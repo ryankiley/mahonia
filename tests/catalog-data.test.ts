@@ -11,6 +11,7 @@ import { csvToCatalogRows } from "../scripts/catalogCsv";
 import { runCatalogChecks } from "../scripts/catalogChecks";
 import { CATALOG_CSV } from "../scripts/paths";
 import { GEAR_TRAITS } from "../shared/catalogAxes";
+import { isProductSlug, productSlug } from "../shared/catalogSlug";
 
 const rows = csvToCatalogRows(readFileSync(CATALOG_CSV, "utf8"));
 const findings = runCatalogChecks(rows);
@@ -46,5 +47,18 @@ describe("seed/catalog.csv data quality", () => {
   it("every gear type in shared/catalogAxes.ts is a live catalog type", () => {
     const live = new Set(rows.map((r) => (r.commonName ?? "").toLowerCase()));
     expect(Object.keys(GEAR_TRAITS).filter((t) => !live.has(t))).toEqual([]);
+  });
+
+  it("every row carries the cited words its product page shows", () => {
+    expect(rows.filter((r) => !(r.quote ?? "").trim()).map((r) => r.name)).toEqual([]);
+  });
+
+  it("every product has one address and no two products share it", () => {
+    // the slug is what /catalog/<brand>/<product> resolves, and "Pack this" by it;
+    // the build's slug-collision rule is the gate, this is the count behind it
+    const products = new Set(rows.map((r) => `${(r.brand ?? "").toLowerCase()}|${r.name.toLowerCase()}`));
+    const slugs = new Set(rows.map((r) => productSlug(r.brand, r.name)));
+    expect(slugs.size).toBe(products.size);
+    expect(rows.every((r) => isProductSlug(productSlug(r.brand, r.name)))).toBe(true);
   });
 });

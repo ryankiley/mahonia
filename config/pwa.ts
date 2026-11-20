@@ -95,7 +95,17 @@ export const PWA_OPTIONS: Partial<ModuleOptions> = {
     // open. It is kept on the device the first time a map loads it instead (the
     // "map-renderer" rule below). The first entry is Workbox's own default, which a list
     // here replaces.
-    globIgnores: ["**/node_modules/**/*", "**/_nuxt/maplibre*"],
+    //
+    // Nor the catalog product pages. @vite-pwa/nuxt appends `**/_payload.json` to the
+    // patterns above whenever a route rule prerenders (the static pages' payloads, which
+    // the shell renders them from), and /catalog/** prerenders thousands of pages with a
+    // payload each. Left in, they made the worker's manifest 2,468 entries and the
+    // worker itself 254 KB, and every new visitor fetched thousands of files of gear
+    // weights in the background to boot an app that never shows them offline. The
+    // pages exist to cost nothing at runtime (see nuxt.config's /catalog rule), and
+    // a precache is the one thing that could undo that. A product page visited
+    // online still reaches its payload the ordinary way.
+    globIgnores: ["**/node_modules/**/*", "**/_nuxt/maplibre*", "catalog/**"],
     // Disable the plugin's default catch-all navigation fallback: it binds to a
     // non-precached "/" (the auto-precache of the fallback only runs in dev, not
     // the prod build), so it would throw on every navigation. The `/e` route

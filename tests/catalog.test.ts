@@ -163,6 +163,12 @@ describe("serializeCsv + csvToCatalogRows round-trip", () => {
     expect(csvToCatalogRows(reversed)).toEqual(csvToCatalogRows(csv));
   });
 
+  it("reads the quote, null when blank", () => {
+    expect(csvToCatalogRows(csv)[0].quote).toBeNull();
+    const quoted = csvToCatalogRows(csvOf({ brand: "Durston", name: "X-Mid 2", category_hint: "shelter", weight_mg: 887_000, quote: "Complete Tent: 31.3 oz / 890 g" }));
+    expect(quoted[0]).toMatchObject({ name: "X-Mid 2", quote: "Complete Tent: 31.3 oz / 890 g" });
+  });
+
   it("rejects an invalid weight_source", () => {
     expect(() => csvToCatalogRows(csvOf({ weight_source: "guessed" }))).toThrow(/weight_source/);
   });

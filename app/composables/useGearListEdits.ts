@@ -2,7 +2,7 @@ import type { DayPatch, ItemPatch, Op } from "~~/shared/ops";
 import { MAX_ITEMS } from "~~/shared/ops";
 import { uid } from "~~/shared/id";
 import type { CatalogSearchResult } from "~~/shared/catalogSearch";
-import { keptGearType, pickFromCatalog } from "~~/shared/catalogMatch";
+import { type CatalogPickRow, keptGearType, pickFromCatalog, withCatalogPick } from "~~/shared/catalogMatch";
 import { splitWeightTail } from "~~/shared/pasteList";
 import { counted, formatCount, tidyText } from "~~/shared/tidyText";
 import { isWaterName, waterMgFromMl, waterPhrase } from "~~/shared/water";
@@ -254,6 +254,30 @@ export function createEdits({
       personId: usePersonFilter().assignTarget(snapshot.value.people),
       sortOrder: nextSortOrder(snapshot.value.items, folderId, nest.parentId),
     };
+    dispatch({ t: "addItem", item });
+    return id;
+  }
+
+  // Add a catalog product as a row: the catalog page's "Pack this", arriving with the
+  // page (app/utils/packFromCatalog.ts). A complete row in one dispatch, like
+  // addVaultItem above and for the same reason; but the VALUES are the product's, so it
+  // takes them by the rule every catalog pick shares (pickFromCatalog), keeping nothing
+  // of its own: linked, nothing overridden, the link's weight the baseline the "catalog
+  // changed" nudge compares against.
+  function addCatalogItem(pick: CatalogPickRow, folderId: string | null): string {
+    if (!snapshot.value) return "";
+    const id = uid();
+    const row: Item = {
+      id,
+      folderId,
+      name: pick.name,
+      unitWeightMg: 0,
+      qty: 1,
+      classification: null,
+      personId: usePersonFilter().assignTarget(snapshot.value.people),
+      sortOrder: nextSortOrder(snapshot.value.items, folderId),
+    };
+    const item = withCatalogPick(row, pickFromCatalog(pick, {}, { folderId, folders: snapshot.value.folders }));
     dispatch({ t: "addItem", item });
     return id;
   }
@@ -545,7 +569,7 @@ export function createEdits({
   return {
     setMeta, setUnit, addFolder, updateFolder, moveFolderBefore, addDay,
     updateDay, addWaypoint, updateWaypoint, removeWaypoint, reshapeRoute, removeDay,
-    addPerson, updatePerson, removePerson, removeFolder, addBlankItem, addVaultItem,
+    addPerson, updatePerson, removePerson, removeFolder, addBlankItem, addVaultItem, addCatalogItem,
     addBlankItemAfter, pasteItemsAfter, isEmptyRow, discardEmpty, updateItem, updateItems, removeItem,
     setItemWeight,
     addChild, nestItem, unnest, moveItem, duplicateItem,

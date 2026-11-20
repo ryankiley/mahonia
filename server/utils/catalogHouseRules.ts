@@ -37,6 +37,7 @@ function asCsvRow(r: RuleRow): CatalogCsvRow {
     kcal: null,
     weightSource: r.weightSource,
     sourceUrl: r.sourceUrl,
+    quote: r.sourceQuote,
     searchTerms: null,
   };
 }

@@ -108,7 +108,7 @@ describe("the map's renderer offline", () => {
   const keeps = (path: string) => (rule.urlPattern as RegExp).test(new URL(path, "https://mahonia.app").href);
 
   it("isn't precached, so nobody downloads it for a map they never open", () => {
-    expect(PWA_OPTIONS.generateSW?.globIgnores).toEqual(["**/node_modules/**/*", "**/_nuxt/maplibre*"]);
+    expect(PWA_OPTIONS.generateSW?.globIgnores).toContain("**/_nuxt/maplibre*");
   });
 
   it("is kept the first time a map loads it, and served from the device after", () => {
@@ -169,5 +169,16 @@ describe("unsent edits have one queue, the editor's", () => {
     applyOps(s, [{ t: "updateItem", id: "i1", patch: { unitWeightMg: 538_000 } }]); // then a correction
     applyOps(s, failedSend); // then the worker's copy of the first send
     expect(s.items[0]?.unitWeightMg).toBe(500_000);
+  });
+});
+
+describe("the precache", () => {
+  it("leaves the catalog product pages out", () => {
+    // @vite-pwa/nuxt adds `**/_payload.json` to the precache of every prerendering
+    // app; the product pages under /catalog each have one, and none of them is the
+    // shell (config/pwa.ts says the rest). A build check would be the real gate —
+    // this pins the one line that keeps them out.
+    expect(PWA_OPTIONS.generateSW?.globIgnores).toContain("catalog/**");
+    expect(PWA_OPTIONS.generateSW?.globPatterns).toEqual(["**/*.{js,css,woff2}"]);
   });
 });

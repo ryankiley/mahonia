@@ -34,6 +34,7 @@ export type BuiltRow = {
   weight_mg: number;
   weight_source: string;
   source_url: string;
+  quote: string;
   kcal: number | null;
 };
 
@@ -74,6 +75,7 @@ export function buildCatalog(files: readonly ResearchFile[]): CatalogBuild {
         weight_mg: specToMg(Number(row.weight_value), (row.weight_unit ?? "").trim() as Unit, row.weight_secondary),
         weight_source: row.weight_source ?? "",
         source_url: (row.source_url ?? "").trim(),
+        quote: (row.quote ?? "").trim(),
         kcal: row.kcal ?? null,
       });
       if (row.attributes && Object.keys(row.attributes).length) handWritten++;
