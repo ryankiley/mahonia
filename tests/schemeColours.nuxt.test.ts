@@ -21,6 +21,8 @@ function deviceMode(dark: boolean) {
 }
 
 const LOOK = { dark: { ink: "#ffffff", ground: "#000000" }, light: { ink: "#000000", ground: "#ffffff" } };
+// the theme's colours as the page's tokens would resolve them, for the mode the device is in
+const theme = () => (window.matchMedia("(prefers-color-scheme: dark)").matches ? LOOK.dark : LOOK.light);
 
 describe("useSchemeColours", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -28,7 +30,7 @@ describe("useSchemeColours", () => {
   it("follows the device's mode, and changes with it, until a colour is picked", async () => {
     const device = deviceMode(false);
     const scope = effectScope();
-    const c = scope.run(() => useSchemeColours(LOOK))!;
+    const c = scope.run(() => useSchemeColours(theme))!;
     expect([c.ink.value, c.ground.value, c.picked.value]).toEqual(["#000000", "#ffffff", false]);
     device.set(true);
     await nextTick();
@@ -39,7 +41,7 @@ describe("useSchemeColours", () => {
   it("fixes both colours at the first pick, and ignores the device from then on", async () => {
     const device = deviceMode(true);
     const scope = effectScope();
-    const c = scope.run(() => useSchemeColours(LOOK))!;
+    const c = scope.run(() => useSchemeColours(theme))!;
     c.pick("ink", "#ff3b30");
     expect([c.ink.value, c.ground.value, c.picked.value]).toEqual(["#ff3b30", "#000000", true]);
     device.set(false); // the phone turns light at sunrise
@@ -53,7 +55,7 @@ describe("useSchemeColours", () => {
   it("stops listening to the device when the page goes away", () => {
     const device = deviceMode(true);
     const scope = effectScope();
-    scope.run(() => useSchemeColours(LOOK));
+    scope.run(() => useSchemeColours(theme));
     expect(device.listening()).toBe(1);
     scope.stop();
     expect(device.listening()).toBe(0);

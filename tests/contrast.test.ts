@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contrast, luminance, mix, readableShare, rgbOf, type Rgb } from "../shared/contrast";
+import { contrast, hexOf, luminance, mix, readableShare, rgbOf, type Rgb } from "../shared/contrast";
 
 const BLACK: Rgb = [0, 0, 0];
 const WHITE: Rgb = [255, 255, 255];
@@ -32,5 +32,19 @@ describe("contrast", () => {
   it("goes all the way to the ink when nothing less reads", () => {
     const grey = rgbOf("#777777");
     expect(readableShare(grey, WHITE, 0.5, grey, 21)).toBe(1);
+  });
+});
+
+describe("hexOf", () => {
+  it("turns a colour as the browser computes one into hex for a colour input", () => {
+    expect(hexOf("rgb(0, 0, 0)")).toBe("#000000");
+    expect(hexOf("rgb(255, 255, 255)")).toBe("#ffffff");
+    expect(hexOf("rgb(255 59 48 / 1)")).toBe("#ff3b30");
+    expect(hexOf("rgba(18, 52, 86, 0.5)")).toBe("#123456");
+  });
+
+  it("gives nothing for what it can't read", () => {
+    expect(hexOf("")).toBeUndefined();
+    expect(hexOf("oklch(0.5 0.1 200)")).toBeUndefined();
   });
 });

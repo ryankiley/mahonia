@@ -205,13 +205,15 @@ const [reveal, pickReveal] = rememberedChoice<SpinReveal>("gear.spin.reveal.v1",
 /** the word for a menu's current choice, for its trigger's spoken name */
 const labelOf = (options: readonly { key: string; label: string }[], key: string) =>
   options.find((o) => o.key === key)?.label ?? "";
-// THE COLOURS follow the device's light or dark mode until someone picks one: a white line on
-// black in dark mode, black on white in light, changing with it (Ryan, 2026-11-28). The first
-// pick fixes both, and the mode is ignored from then on (useSchemeColours).
-const { ink, ground, picked, pick } = useSchemeColours({
-  dark: { ink: "#ffffff", ground: "#000000" },
-  light: { ink: "#000000", ground: "#ffffff" },
-});
+// THE COLOURS are the theme's own line on its own page, following the device's light or dark
+// mode, until someone picks one (Ryan, 2026-11-28). The first pick fixes both, and the mode is
+// ignored from then on (useSchemeColours).
+const { ink, ground, picked, pick } = useSchemeColours();
+/** the two colour chips, line first */
+const SWATCHES = [
+  { key: "ink", label: "Line color", value: ink },
+  { key: "ground", label: "Background color", value: ground },
+] as const;
 
 // THE WHOLE PAGE IS THE GROUND. The background runs edge to edge, the stage draws on a clear
 // canvas over it, and the line floats on the page itself. Until a colour is picked that is the
@@ -499,29 +501,16 @@ const saveLabel = computed(() =>
           <span class="spin-dock__colors">
             <!-- The dot is ours and the picker is the system's: the native input lies over the
                  whole chip, transparent, so a press anywhere on it opens the panel. -->
-            <Tooltip text="Line color">
+            <Tooltip v-for="s in SWATCHES" :key="s.key" :text="s.label">
               <label class="spin-swatch">
-                <span class="spin-swatch__dot" :style="{ background: ink }" aria-hidden="true" />
+                <span class="spin-swatch__dot" :style="{ background: s.value.value }" aria-hidden="true" />
                 <input
-                  :value="ink"
+                  :value="s.value.value"
                   type="color"
                   autocomplete="off"
                   class="spin-swatch__input"
-                  aria-label="Line color"
-                  @input="pick('ink', ($event.target as HTMLInputElement).value)"
-                />
-              </label>
-            </Tooltip>
-            <Tooltip text="Background color">
-              <label class="spin-swatch">
-                <span class="spin-swatch__dot" :style="{ background: ground }" aria-hidden="true" />
-                <input
-                  :value="ground"
-                  type="color"
-                  autocomplete="off"
-                  class="spin-swatch__input"
-                  aria-label="Background color"
-                  @input="pick('ground', ($event.target as HTMLInputElement).value)"
+                  :aria-label="s.label"
+                  @input="pick(s.key, ($event.target as HTMLInputElement).value)"
                 />
               </label>
             </Tooltip>
