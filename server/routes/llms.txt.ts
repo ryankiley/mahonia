@@ -16,8 +16,9 @@ export default defineEventHandler((event) => {
   return [
     "# Mahonia",
     "",
-    "> A gear-list and pack-weight tracker for hikers. Make a packing list,",
-    "> see what it weighs, and share it. No login needed, no app.",
+    "> An outdoor gear-list and pack-weight tracker for hiking, backpacking and",
+    "> trail running. Make a list, see what it weighs, and share it. No login",
+    "> needed, no app.",
     "",
     "The list editor (/e) is a client-rendered app whose data lives behind an edit",
     "token in the URL fragment, so it serves no readable HTML to a fetch. Use the",
