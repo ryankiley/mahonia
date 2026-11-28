@@ -57,7 +57,11 @@ const FILL_DOWN = 0.58;
 const LINE_OF_SHORT_SIDE = 0.0023;
 /** How strongly a way out is drawn, while the line draws itself on, where the walk will come
  *  back along it: faint, so the way back reads as the second pass when it inks it in. */
-const FAINT_ALPHA = 0.3;
+export const FAINT_ALPHA = 0.3;
+/** …but only a way back at least this share of the line: an out-and-back, a lollipop's stem.
+ *  A shorter one (the walk to and from a trailhead, a loop closing a little past its start)
+ *  sat faint as a stub for the whole draw waiting to be inked, so it is drawn solid. */
+const REINK_LEAST_SHARE = 0.05;
 /** Heights are averaged over this far either side along the track. A watch's or a phone's
  *  elevation jitters by a few metres from one point to the next, nothing at the size of a
  *  walk, but on a flat route drawn at twelve times life it stood up as a row of spikes. */
@@ -114,14 +118,14 @@ export interface SpinModel {
    *  with nothing to ink adds nothing, so the line picks up at the next start without a
    *  pause. */
   along: Float64Array;
-  /** For a segment (point i − 1 to point i) that the walk later comes back along, when the
-   *  pen inks it in, on the `along` timeline: the moment it passes point i − 1 (2i) and point
+  /** For a segment (point i − 1 to point i) that the walk later comes back along (a way back
+   *  of REINK_LEAST_SHARE of the line or more), when the pen inks it in, on the `along` timeline: the moment it passes point i − 1 (2i) and point
    *  i (2i + 1). Until then, drawn, it is faint. NaN for a segment that is solid as soon as it
    *  is drawn; left out when the walk never goes back over itself. */
   inked?: Float64Array;
-  /** The way backs the line lifts across (Reink): left out with `inked`. Each lift's ends are
-   *  joined to the way out it went back along, where the walk joined and left it, so the
-   *  line runs on unbroken. */
+  /** The way backs the line lifts across (Reink), inked in or not: left out when there are
+   *  none. Each lift's ends are joined to the way out it went back along, where the walk
+   *  joined and left it, so the line runs on unbroken. */
   reinks?: readonly Reink[];
 }
 
@@ -133,8 +137,8 @@ export type Reink = readonly [at: number, from: number, to: number];
 /**
  * When a line drawing itself on gets to each point, and when each faint segment is inked in
  * (SpinModel's along and inked): the pen walks the line at an even pace, and at a lift after a
- * way back it walks the way out again at the same pace, inking it in, before it picks up at
- * the next start.
+ * way back (one of REINK_LEAST_SHARE of the line or more) it walks the way out again at the
+ * same pace, inking it in, before it picks up at the next start.
  */
 export function spinTimeline(
   m: Pick<SpinModel, "e" | "n" | "u" | "starts">,
@@ -142,13 +146,17 @@ export function spinTimeline(
 ): Pick<SpinModel, "along" | "inked" | "reinks"> {
   const count = m.e.length;
   const step = (i: number) => (m.starts[i] ? 0 : Math.hypot(m.e[i]! - m.e[i - 1]!, m.n[i]! - m.n[i - 1]!, m.u[i]! - m.u[i - 1]!));
-  const ways = new Map<number, Reink>();
-  for (const r of reinks) if (r[0] > 0 && r[0] < count && m.starts[r[0]] && r[1] !== r[2]) ways.set(r[0], r);
   const wayLength = ([, from, to]: Reink) => {
     let length = 0;
     for (let i = Math.min(from, to) + 1; i <= Math.max(from, to); i++) length += step(i);
     return length;
   };
+  let line = 0;
+  for (let i = 1; i < count; i++) line += step(i);
+  const valid = reinks.filter((r) => r[0] > 0 && r[0] < count && m.starts[r[0]] && r[1] !== r[2]);
+  // the ways back long enough to be drawn faint and inked in
+  const ways = new Map<number, Reink>();
+  for (const r of valid) if (wayLength(r) >= REINK_LEAST_SHARE * line) ways.set(r[0], r);
   const along = new Float64Array(count);
   for (let i = 1; i < count; i++) {
     const way = ways.get(i);
@@ -156,7 +164,9 @@ export function spinTimeline(
   }
   const total = along[count - 1]!;
   for (let i = 0; i < count; i++) along[i] = total > 0 ? along[i]! / total : 1;
-  if (!ways.size || !(total > 0)) return { along };
+  // every way back is joined to the line (traceSpin), inked in or not
+  const joins = valid.length ? { reinks: valid } : {};
+  if (!ways.size || !(total > 0)) return { along, ...joins };
   const inked = new Float64Array(2 * count).fill(Number.NaN);
   for (const [at, from, to] of ways.values()) {
     // the pen at the way out's `from` end when the line lifts, at its `to` end when it starts again
@@ -174,7 +184,7 @@ export function spinTimeline(
       t = next;
     }
   }
-  return { along, inked, reinks: [...ways.values()] };
+  return { along, inked, ...joins };
 }
 
 /**
@@ -561,9 +571,9 @@ const share = (t: number, from: number, to: number) => (to > from ? Math.min(1, 
  * drawn from point i − 1 as the pen walks it, and inked in from whichever end the way back
  * reaches first. Whether it traced anything.
  */
-function traceSpin(
+export function traceSpin(
   ctx: CanvasRenderingContext2D,
-  m: SpinModel,
+  m: Pick<SpinModel, "e" | "starts" | "along" | "inked" | "reinks">,
   drawn: number,
   x: (i: number) => number,
   y: (i: number) => number,

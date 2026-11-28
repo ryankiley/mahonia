@@ -325,6 +325,18 @@ describe("drawing the line on", () => {
     }
   });
 
+  it("draws a short way back solid, adding no time, and still joins it to the line", () => {
+    // out east 40 units, then a lift whose way back covers only the first of them (5% of the line is 2)
+    const e = Float64Array.from({ length: 42 }, (_, i) => (i < 41 ? i : 0.5));
+    const parts = { e, n: new Float64Array(42), u: new Float64Array(42), starts: Uint8Array.from({ length: 42 }, (_, i) => (i === 0 || i === 41 ? 1 : 0)) };
+    const short = spinTimeline(parts, [[41, 1, 0]]);
+    expect(short.inked).toBeUndefined();
+    expect(short.along[41]).toBe(short.along[40]);
+    expect(short.reinks).toEqual([[41, 1, 0]]);
+    // the same lift going back over five of them is inked in
+    expect(spinTimeline(parts, [[41, 5, 0]]).inked).toBeDefined();
+  });
+
   it("adds no time where the line lifts with nothing to ink in, and leaves a walk that never goes back solid", () => {
     const parts = { e: Float64Array.of(0, 1, 5, 6), n: new Float64Array(4), u: new Float64Array(4), starts: Uint8Array.of(1, 0, 1, 0) };
     const { along, inked } = spinTimeline(parts, []);
