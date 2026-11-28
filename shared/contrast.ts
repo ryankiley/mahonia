@@ -58,10 +58,16 @@ const PLATES = {
   light: { hover: 0.035, open: 0.065, openHover: 0.1 },
   dark: { hover: 0.075, open: 0.13, openHover: 0.18 },
 } as const;
-const WASH_SHARE = 0.08; // --background-field, the bar's wash
-/** As far off its ground as the theme's bar stands on black (1.14:1): what a bar has to clear. */
-export const BAR_CONTRAST = contrast(mix(BLACK, WHITE, WASH_SHARE), BLACK);
-const WHITE_BAR = mix(WHITE, BLACK, WASH_SHARE);
+/** The bar's wash of the ink on the theme's own paper (--background-dock): 4% on white, where
+ *  the field's 8% read too dark against the page (Ryan, 2026-11-28), and 8% of white on black. */
+const WASH_SHARE = { light: 0.04, dark: 0.08 } as const;
+/** As far off its ground as the theme's bar stands on its own paper (1.09:1 on white, 1.14:1 on
+ *  black): what a bar has to clear, in each scheme. */
+export const BAR_CONTRAST = {
+  light: contrast(mix(WHITE, BLACK, WASH_SHARE.light), WHITE),
+  dark: contrast(mix(BLACK, WHITE, WASH_SHARE.dark), BLACK),
+};
+const WHITE_BAR = mix(WHITE, BLACK, WASH_SHARE.light);
 /** As far off the bar as each of the theme's plates stands on white, the nearer of its two
  *  modes (1.08, 1.15 and 1.24:1): what each plate has to clear. */
 export const PLATE_CONTRAST = {
@@ -97,10 +103,10 @@ export interface BarInks {
  * clear WCAG: the muted words 4.5:1 on the background, the chevrons 3:1 on the bar and on an open
  * trigger's plate. Over black and white the theme's shares already clear, and nothing changes.
  *
- * The bar is a wash of the ink over the background, 8% in the theme, which all but vanishes over
- * a saturated mid-tone (a pure red under white ink stood 1.04:1 off its ground). So it
- * strengthens until it stands off the background as far as the theme's does on black; the most
- * any colour needs is about 20%.
+ * The bar is a wash of the ink over the background, 4% on the theme's white and 8% on its black,
+ * which all but vanishes over a saturated mid-tone (a pure red under white ink stood 1.04:1 off
+ * its ground). So it strengthens until it stands off the background as far as the theme's does on
+ * its own paper; the most any colour needs is about 20%.
  *
  * And it goes toward the ink, as the theme's does, unless that would cost the words on it their
  * 4.5:1. The bar's words and its open plate are a step nearer the ink than the background is, and
@@ -118,7 +124,7 @@ export function barInks(ground: Rgb, scheme: "light" | "dark"): BarInks {
   const [ink, paper] = scheme === "light" ? [BLACK, WHITE] : [WHITE, BLACK];
   const step = PLATES[scheme];
   const toward = (tone: Rgb) => {
-    const wash = mix(ground, tone, readableShare(ground, tone, WASH_SHARE, ground, BAR_CONTRAST));
+    const wash = mix(ground, tone, readableShare(ground, tone, WASH_SHARE[scheme], ground, BAR_CONTRAST[scheme]));
     const plate = (key: keyof typeof step) =>
       mix(wash, tone, readableShare(wash, tone, step[key], wash, PLATE_CONTRAST[key]));
     return { tone, wash, hover: plate("hover"), open: plate("open"), openHover: plate("openHover") };

@@ -633,11 +633,11 @@ const saveLabel = computed(() =>
   max-width: 100%;
   padding: var(--dock-pad);
   border-radius: calc(var(--dock-control) / 2 + var(--dock-pad));
-  /* The theme's wash of the ink (--background-field), laid on the page and solid, or on a
+  /* The theme's dock (--background-dock), laid on the page and solid, or on a
      picked background its own (`inks` in the script), solid too: where the bar floats over the
      stage (a short screen, below) it covers the line, so its words are on the colour they were
      measured on and not on a line passing under them. */
-  background: var(--spin-wash, color-mix(in srgb, var(--foreground-primary) var(--background-hover-opacity), var(--background-primary)));
+  background: var(--spin-wash, var(--background-dock));
 }
 /* The menus' triggers. OptionMenu's button is its own element, so these reach it through
    :deep(); the glyph, word and chevron inside are this page's slot content. A tab's size,
