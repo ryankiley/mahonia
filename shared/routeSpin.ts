@@ -491,6 +491,20 @@ export const pitchFor = (m: Pick<SpinModel, "halfHeight">): number => {
 
 /** The turn, in radians, this far into the spin. */
 export const spinAngle = (ms: number): number => (ms / SPIN_PERIOD_MS) * 2 * Math.PI;
+/** The stage `ms` later: its time into the video's loop and its turn. Spinning on its own,
+ *  both go on and the time starts again each loop. Held, the hand has the turn, and the line
+ *  goes on drawing itself on; it waits at the loop's end rather than starting again under the
+ *  hand, and starts again once let go. */
+export function stageAfter(
+  s: { clock: number; angle: number },
+  ms: number,
+  loopMs: number,
+  held: boolean,
+): { clock: number; angle: number } {
+  if (held) return { clock: Math.min(s.clock + ms, loopMs), angle: s.angle };
+  return { clock: (s.clock + ms) % loopMs, angle: s.angle + spinAngle(ms) };
+}
+
 /** How long a video of `turns` full turns runs, in milliseconds and in seconds. */
 export const videoMs = (turns: number): number => turns * SPIN_PERIOD_MS;
 export const videoSeconds = (turns: number): number => videoMs(turns) / 1000;
