@@ -264,7 +264,7 @@ useSeoMeta({
   ogImageWidth: 1200,
   ogImageHeight: 630,
   ogImageType: "image/png",
-  ogImageAlt: "A hiking route drawn as one white line on black, turned in 3D.",
+  ogImageAlt: "A route drawn as one white line on black, turned in 3D.",
   twitterImage: previewImage,
 });
 useHead({
@@ -396,7 +396,7 @@ const saveLabel = computed(() =>
         </Tooltip>
         <Transition name="menu">
           <MenuList v-if="aboutOpen" tag="div" role="dialog" aria-label="About this page" class="spin-info">
-            <p>Turn a hike into a spinning 3D video.</p>
+            <p>Turn a hike, run or ride into a spinning 3D video.</p>
             <p class="t-muted">{{ PRIVACY }}</p>
           </MenuList>
         </Transition>
@@ -528,7 +528,7 @@ const saveLabel = computed(() =>
           </Tooltip>
         </div>
         <p class="t-muted spin-screen__note">
-          A free tool from <NuxtLink to="/" class="prose-link">Mahonia</NuxtLink>, a packing list app for hikers.
+          A free tool from <NuxtLink to="/" class="prose-link">Mahonia</NuxtLink>, an app for outdoor gear lists.
         </p>
       </div>
     </main>
@@ -618,7 +618,7 @@ const saveLabel = computed(() =>
 .spin-screen__note {
   font-size: var(--text-chrome);
   text-align: center;
-  /* two even lines on a phone, not a long one and a stranded "for hikers." */
+  /* two even lines on a phone, not a long one and a stranded "gear lists." */
   text-wrap: balance;
 }
 /* the name in the sentence's own colour, its underline saying it's a link: in the page's

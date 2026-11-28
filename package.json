@@ -3,7 +3,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "A no-login ultralight gear-list / pack-weight tracker — a better LighterPack.",
+  "description": "An outdoor gear-list and pack-weight tracker.",
   "engines": {
     "node": "26.x"
   },
