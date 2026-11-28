@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TrackPoint } from "../shared/gpx";
-import { DRAW_ON_MS, drawnAt, drawSpin, pitchFor, projectSpin, retraces, SPIN_PERIOD_MS, spinAngle, spinModel } from "../shared/routeSpin";
+import { DRAW_ON_MS, drawnAt, drawSpin, pitchFor, projectSpin, retraces, SPIN_PERIOD_MS, spinAngle, spinModel, spinTimeline } from "../shared/routeSpin";
 
 // A loop about 4.4 km across, highest at its north end and lowest at its south.
 const loop = (relief: number | null, n = 400): TrackPoint[] =>
@@ -53,6 +53,31 @@ describe("spinModel", () => {
     const m = spinModel(loop(3))!;
     expect(m.exaggeration).toBe(12);
     expect(m.halfHeight).toBeLessThan(0.01);
+  });
+
+  it("smooths a jittering elevation before drawing it tall: one point's spike stands under half its height", () => {
+    const smooth = spinModel(loop(3))!;
+    const spiky = spinModel(loop(3).map((p, i) => (i === 100 ? { ...p, ele: p.ele! + 20 } : p)))!;
+    // the relief in the route's own radius, before it is drawn tall
+    const relief = (m: typeof smooth) => (2 * m.halfHeight) / m.exaggeration;
+    expect(relief(spiky) / relief(smooth)).toBeLessThan(1 + 10 / 3);
+  });
+
+  it("looks down on a flat route, further the flatter it is, and keeps a mountain's low camera", () => {
+    const degrees = (h: number) => (pitchFor({ halfHeight: h }) * 180) / Math.PI;
+    expect(degrees(spinModel(loop(600))!.halfHeight)).toBeCloseTo(4, 9);
+    expect(degrees(0)).toBeCloseTo(35, 9);
+    const flat = degrees(spinModel(loop(3))!.halfHeight);
+    expect(flat).toBeGreaterThan(30);
+    expect(flat).toBeLessThan(35);
+    // from flat to mountain with no step between
+    let before = degrees(0);
+    for (let h = 0.01; h <= 0.6; h += 0.01) {
+      const now = degrees(h);
+      expect(now).toBeLessThanOrEqual(before);
+      expect(before - now).toBeLessThan(1.5);
+      before = now;
+    }
   });
 
   it("lies flat and is looked down on when the file has no elevation", () => {
@@ -150,6 +175,21 @@ describe("retraces", () => {
     expect(retraces(t.x, t.y, t.z)).toHaveLength(1);
   });
 
+  it("finds it under trees, where the way back strays twenty metres off the way out", () => {
+    const t = walk([...out, ...back([0, 20, 3])]);
+    const runs = retraces(t.x, t.y, t.z);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]![1]).toBe(t.x.length - 1);
+  });
+
+  it("says which stretch of the way out it went back along, and that it went back the way it came", () => {
+    const t = walk([...out, ...back()]);
+    const [first, , from, to] = retraces(t.x, t.y, t.z)[0]!;
+    // from the way out's point beside the first retraced point, back to the start
+    expect(Math.abs(from - (200 - first))).toBeLessThanOrEqual(3);
+    expect(to).toBeLessThanOrEqual(1);
+  });
+
   it("finds it with no elevation to compare", () => {
     const t = walk([...out, ...back()]);
     expect(retraces(t.x, t.y, null)).toHaveLength(1);
@@ -227,12 +267,12 @@ describe("the way it turns", () => {
 
 describe("retraces, on a way back that wanders", () => {
   it("joins two retraced stretches a brief wander apart, rather than leaving a stray dash", () => {
-    // 1 km out; back along it, but 25 m off for 60 m in the middle (beyond the 12 m reach)
+    // 1 km out; back along it, but 45 m off for 60 m in the middle (beyond the 25 m reach)
     const out: [number, number, number][] = Array.from({ length: 101 }, (_, i) => [i * 10, 0, i]);
     const back = out
       .slice(0, -1)
       .reverse()
-      .map(([x, y, z]) => [x, x > 470 && x < 530 ? y + 25 : y, z] as [number, number, number]);
+      .map(([x, y, z]) => [x, x > 470 && x < 530 ? y + 45 : y, z] as [number, number, number]);
     const all = [...out, ...back];
     const runs = retraces(all.map((p) => p[0]), all.map((p) => p[1]), all.map((p) => p[2]));
     expect(runs).toHaveLength(1);
@@ -261,7 +301,7 @@ describe("drawing the line on", () => {
     expect(drawnAt("whole", 1234)).toBe(1);
   });
 
-  it("measures the way along from 0 to 1, adding nothing where the line lifts", () => {
+  it("times an out-and-back as two walks: the way out drawn, then inked in walking back", () => {
     const way: TrackPoint[] = Array.from({ length: 200 }, (_, i) => ({
       lat: 44.1 + i * 0.0002,
       lon: -121.77 + 0.0001 * Math.sin(i / 5),
@@ -270,26 +310,58 @@ describe("drawing the line on", () => {
     const m = spinModel([...way, ...way.slice(0, -1).reverse()])!;
     expect(m.along[0]).toBe(0);
     expect(m.along[m.along.length - 1]).toBe(1);
-    for (let i = 1; i < m.along.length; i++) {
-      expect(m.along[i]!).toBeGreaterThanOrEqual(m.along[i - 1]!);
-      if (m.starts[i]) expect(m.along[i]).toBe(m.along[i - 1]);
+    for (let i = 1; i < m.along.length; i++) expect(m.along[i]!).toBeGreaterThanOrEqual(m.along[i - 1]!);
+    // the way back is the lift at the end: half the time, give or take the turnaround's few points
+    const lift = m.starts.lastIndexOf(1);
+    expect(lift).toBe(m.e.length - 1);
+    expect(m.along[lift - 1]).toBeCloseTo(0.5, 1);
+    // and it inks the way out from the turnaround back to the start, ending as the walk does
+    const inked = m.inked!;
+    expect(Math.max(...inked.filter((t) => !Number.isNaN(t)))).toBeCloseTo(1, 9);
+    for (let i = 2; i < lift - 15; i++) {
+      expect(inked[2 * i]).toBeGreaterThan(inked[2 * i + 1]!);
+      expect(inked[2 * i + 1]).toBeCloseTo(inked[2 * (i + 1)]!, 9);
+      expect(inked[2 * i + 1]).toBeGreaterThan(m.along[i]!);
     }
+  });
+
+  it("draws a short way back solid, adding no time, and still joins it to the line", () => {
+    // out east 40 units, then a lift whose way back covers only the first of them (5% of the line is 2)
+    const e = Float64Array.from({ length: 42 }, (_, i) => (i < 41 ? i : 0.5));
+    const parts = { e, n: new Float64Array(42), u: new Float64Array(42), starts: Uint8Array.from({ length: 42 }, (_, i) => (i === 0 || i === 41 ? 1 : 0)) };
+    const short = spinTimeline(parts, [[41, 1, 0]]);
+    expect(short.inked).toBeUndefined();
+    expect(short.along[41]).toBe(short.along[40]);
+    expect(short.reinks).toEqual([[41, 1, 0]]);
+    // the same lift going back over five of them is inked in
+    expect(spinTimeline(parts, [[41, 5, 0]]).inked).toBeDefined();
+  });
+
+  it("adds no time where the line lifts with nothing to ink in, and leaves a walk that never goes back solid", () => {
+    const parts = { e: Float64Array.of(0, 1, 5, 6), n: new Float64Array(4), u: new Float64Array(4), starts: Uint8Array.of(1, 0, 1, 0) };
+    const { along, inked } = spinTimeline(parts, []);
+    expect(Array.from(along)).toEqual([0, 0.5, 0.5, 1]);
+    expect(inked).toBeUndefined();
+    expect(spinModel(loop(600))!.inked).toBeUndefined();
   });
 
   // the calls drawSpin makes on its canvas, the points in order
   const recorder = () => {
-    const path: { op: "move" | "line"; x: number; y: number }[] = [];
-    let stroked = 0;
+    type Op = { op: "move" | "line"; x: number; y: number };
+    const path: Op[] = [];
+    let current: Op[] = [];
+    const stroked: { alpha: number; path: Op[] }[] = [];
     const grounds: string[] = [];
     const ctx = {
+      globalAlpha: 1,
       fillRect: () => grounds.push("fill"),
       clearRect: () => grounds.push("clear"),
-      beginPath() {},
-      moveTo: (x: number, y: number) => path.push({ op: "move", x, y }),
-      lineTo: (x: number, y: number) => path.push({ op: "line", x, y }),
-      stroke: () => stroked++,
-    } as unknown as CanvasRenderingContext2D;
-    return { ctx, path, grounds, strokes: () => stroked };
+      beginPath: () => (current = []),
+      moveTo: (x: number, y: number) => [path, current].forEach((p) => p.push({ op: "move", x, y })),
+      lineTo: (x: number, y: number) => [path, current].forEach((p) => p.push({ op: "line", x, y })),
+      stroke: () => stroked.push({ alpha: ctx.globalAlpha, path: current }),
+    };
+    return { ctx: ctx as unknown as CanvasRenderingContext2D, path, grounds, strokes: () => stroked.length, stroked };
   };
   // three points due east, evenly spaced, the camera's angle 0 looking north at them
   const straight = {
@@ -320,6 +392,58 @@ describe("drawing the line on", () => {
     drawSpin(stage.ctx, straight, 0, noGround);
     expect(stage.grounds).toEqual(["clear"]);
     expect(stage.path.map((p) => Math.round(p.x))).toEqual([0, 100, 200]);
+  });
+
+  // out east from -1 to 1, then back the way it came, to a start at -1: the way back is a
+  // lift with the way out to ink in, from its far end (point 2) to its near one (point 0)
+  const outAndBack = (() => {
+    const parts = { e: Float64Array.of(-1, 0, 1, -1), n: new Float64Array(4), u: new Float64Array(4), starts: Uint8Array.of(1, 0, 0, 1) };
+    return { ...parts, halfHeight: 0, exaggeration: 0, ...spinTimeline(parts, [[3, 2, 0]]) };
+  })();
+  const xs = (ops: { x: number }[]) => ops.map((p) => Math.round(p.x));
+
+  it("draws a way out faint, while the pen is still on it", () => {
+    const { ctx, stroked } = recorder();
+    drawSpin(ctx, outAndBack, 0, { ...frame, drawn: 0.25 });
+    expect(stroked).toHaveLength(1);
+    expect(stroked[0]!.alpha).toBeLessThan(0.5);
+    expect(xs(stroked[0]!.path)).toEqual([0, 100]);
+  });
+
+  it("inks the way out in on the way back, from the turnaround, over the faint line", () => {
+    const { ctx, stroked } = recorder();
+    // half way back from the turnaround: point 2 (200) to a quarter of the way to point 0
+    drawSpin(ctx, outAndBack, 0, { ...frame, drawn: 0.625 });
+    const [faint, solid] = stroked;
+    expect(faint!.alpha).toBeLessThan(0.5);
+    expect(xs(faint!.path)).toEqual([0, 100, 150]);
+    expect(solid!.alpha).toBe(1);
+    // and the turnaround joined to the way out: here, the same place
+    expect(xs(solid!.path)).toEqual([150, 200, 200]);
+  });
+
+  it("draws an out-and-back whole as one solid line, the same as one drawn on to its end", () => {
+    for (const drawn of [1, undefined]) {
+      const { ctx, stroked } = recorder();
+      drawSpin(ctx, outAndBack, 0, { ...frame, drawn });
+      expect(stroked).toHaveLength(1);
+      expect(stroked[0]!.alpha).toBe(1);
+      // the way out, then the lift's two ends joined to it: at the turnaround, and back at the start
+      expect(xs(stroked[0]!.path)).toEqual([0, 100, 200, 200, 0, 0]);
+    }
+  });
+
+  it("joins a way back's ends to the way out, so the line doesn't break where the walk left it", () => {
+    // out east to 1, back along it to 0, then on north from beside it: the start the line
+    // picks up at sits a little off the way out, as a recorded way back does
+    const parts = { e: Float64Array.of(-1, 0, 1, 0.05, 0.05), n: Float64Array.of(0, 0, 0, 0.05, 1), u: new Float64Array(5), starts: Uint8Array.of(1, 0, 0, 1, 0) };
+    const m = { ...parts, halfHeight: 0, exaggeration: 0, ...spinTimeline(parts, [[3, 2, 1]]) };
+    const { ctx, stroked } = recorder();
+    drawSpin(ctx, m, 0, { ...frame, drawn: 1 });
+    const ops = stroked[0]!.path.map((p) => `${p.op} ${Math.round(p.x)}`);
+    // from the way out's point 1 (x 100) to the start at x 105: one line, no jump
+    expect(ops).toContain("move 100");
+    expect(ops.at(ops.indexOf("move 100") + 1)).toBe("line 105");
   });
 
   it("draws nothing at all before the pen sets off, and every point once it has finished", () => {
