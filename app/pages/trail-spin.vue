@@ -205,16 +205,24 @@ const [reveal, pickReveal] = rememberedChoice<SpinReveal>("gear.spin.reveal.v1",
 /** the word for a menu's current choice, for its trigger's spoken name */
 const labelOf = (options: readonly { key: string; label: string }[], key: string) =>
   options.find((o) => o.key === key)?.label ?? "";
-const ink = ref("#ffffff");
-const ground = ref("#000000");
+// THE COLOURS are the theme's own line on its own page, following the device's light or dark
+// mode, until someone picks one (Ryan, 2026-11-28). The first pick fixes both, and the mode is
+// ignored from then on (useSchemeColours).
+const { ink, ground, picked, pick } = useSchemeColours();
+/** the two colour chips, line first */
+const SWATCHES = [
+  { key: "ink", label: "Line color", value: ink },
+  { key: "ground", label: "Background color", value: ground },
+] as const;
 
-// THE WHOLE PAGE IS THE GROUND. The picked background runs edge to edge, the stage draws
-// the same colour and so has no edge of its own, and the line floats on the page itself.
-// The page's own words take whichever colour scheme reads on that ground: every token is a
-// light-dark() pair, so one color-scheme on the body turns the bar, the buttons and the
-// line under it dark-on-light or light-on-dark together. Light when black text outcontrasts
-// white on it, which by WCAG's luminance is above about 0.18.
-const scheme = computed(() => (luminance(rgbOf(ground.value)) > 0.179 ? "light" : "dark"));
+// THE WHOLE PAGE IS THE GROUND. The background runs edge to edge, the stage draws on a clear
+// canvas over it, and the line floats on the page itself. Until a colour is picked that is the
+// theme's own page, black or white by the device's mode, and the theme's tokens already read on
+// it. A picked background is the page's own, and the page's words take whichever colour scheme
+// reads on it: every token is a light-dark() pair, so one color-scheme on the root turns the
+// bar, the buttons and the line under it dark-on-light or light-on-dark together. Light when
+// black text outcontrasts white on it, which by WCAG's luminance is above about 0.18.
+const scheme = computed(() => (picked.value ? (luminance(rgbOf(ground.value)) > 0.179 ? "light" : "dark") : null));
 
 // THE QUIETER INKS, worked out for the picked background (shared/contrast.ts). The theme's
 // secondary and tertiary greys are fixed shares of ink over pure black or white; over a
@@ -236,6 +244,8 @@ const WASH_SHARE = 0.08; // --background-hover-opacity
 const WASH_FOCUS_STEP = 0.02; // --background-field-focus, 10% to the field's 8%
 const WASH_CONTRAST = 1.14; // the theme's 8% wash over black
 const inks = computed(() => {
+  // on the theme's own black or white the theme's own shares already read
+  if (!scheme.value) return {};
   const back = rgbOf(ground.value);
   const ink: Rgb = scheme.value === "light" ? [0, 0, 0] : [255, 255, 255];
   const washShare = readableShare(back, ink, WASH_SHARE, back, WASH_CONTRAST);
@@ -286,14 +296,15 @@ useHead({
   // (A dark-mode extension can still repaint the page; none of the opt-outs tried stopped
   // the one on Ryan's phone, so the page carries none.)
   htmlAttrs: {
-    class: computed(() => `spin-scheme-${scheme.value}`),
+    // none while the page follows the device: the root's own `light dark` then does
+    class: computed(() => (scheme.value ? `spin-scheme-${scheme.value}` : "")),
   },
   bodyAttrs: {
     class: "bare",
     // Held still: one screen with nothing to scroll to. The rubber band is already off
     // (overscroll-behavior-y, reset.scss), and only on y: the shorthand's x half would turn
     // off a Mac's two-finger swipe back.
-    style: computed(() => `background: ${ground.value}; overflow: hidden`),
+    style: computed(() => (picked.value ? `background: ${ground.value}; ` : "") + "overflow: hidden"),
   },
 });
 
@@ -490,16 +501,17 @@ const saveLabel = computed(() =>
           <span class="spin-dock__colors">
             <!-- The dot is ours and the picker is the system's: the native input lies over the
                  whole chip, transparent, so a press anywhere on it opens the panel. -->
-            <Tooltip text="Line color">
+            <Tooltip v-for="s in SWATCHES" :key="s.key" :text="s.label">
               <label class="spin-swatch">
-                <span class="spin-swatch__dot" :style="{ background: ink }" aria-hidden="true" />
-                <input v-model="ink" type="color" autocomplete="off" class="spin-swatch__input" aria-label="Line color" />
-              </label>
-            </Tooltip>
-            <Tooltip text="Background color">
-              <label class="spin-swatch">
-                <span class="spin-swatch__dot" :style="{ background: ground }" aria-hidden="true" />
-                <input v-model="ground" type="color" autocomplete="off" class="spin-swatch__input" aria-label="Background color" />
+                <span class="spin-swatch__dot" :style="{ background: s.value.value }" aria-hidden="true" />
+                <input
+                  :value="s.value.value"
+                  type="color"
+                  autocomplete="off"
+                  class="spin-swatch__input"
+                  :aria-label="s.label"
+                  @input="pick(s.key, ($event.target as HTMLInputElement).value)"
+                />
               </label>
             </Tooltip>
           </span>

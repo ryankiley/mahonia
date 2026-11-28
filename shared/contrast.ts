@@ -8,6 +8,14 @@ export function rgbOf(hex: string): Rgb {
   return [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)) as unknown as Rgb;
 }
 
+/** "#rrggbb" for a colour as the browser computes one ("rgb(0, 0, 0)", "rgb(0 0 0 / 1)"), for a
+ *  colour input, which takes nothing else. Undefined for anything it can't read. */
+export function hexOf(css: string): string | undefined {
+  const m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(css.trim());
+  if (!m) return undefined;
+  return "#" + m.slice(1, 4).map((c) => Math.min(255, Math.round(Number(c))).toString(16).padStart(2, "0")).join("");
+}
+
 /** WCAG's relative luminance: 0 for black, 1 for white. */
 export function luminance([r, g, b]: Rgb): number {
   const channel = (c: number) => {
