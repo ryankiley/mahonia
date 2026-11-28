@@ -19,7 +19,7 @@ import {
   type VideoTurns,
 } from "~~/shared/routeSpin";
 import { formatDistance, heightWithUnit, resolveDistanceUnit } from "~~/shared/trailDistance";
-import { mix, readableShare, rgbOf, luminance, type Rgb } from "~~/shared/contrast";
+import { barInks, rgbOf, schemeOn, type Rgb } from "~~/shared/contrast";
 import RouteSpin from "~/components/RouteSpin.vue";
 import { spinExampleTrack } from "~/data/spinExample";
 import { IconChevronDownMedium, IconCircleInfo, IconMap, IconWave, IconWriting } from "~/icons/central";
@@ -220,43 +220,27 @@ const SWATCHES = [
 // theme's own page, black or white by the device's mode, and the theme's tokens already read on
 // it. A picked background is the page's own, and the page's words take whichever colour scheme
 // reads on it: every token is a light-dark() pair, so one color-scheme on the root turns the
-// bar, the buttons and the line under it dark-on-light or light-on-dark together. Light when
-// black text outcontrasts white on it, which by WCAG's luminance is above about 0.18.
-const scheme = computed(() => (picked.value ? (luminance(rgbOf(ground.value)) > 0.179 ? "light" : "dark") : null));
+// bar, the buttons and the line under it dark-on-light or light-on-dark together (schemeOn).
+const scheme = computed(() => (picked.value ? schemeOn(rgbOf(ground.value)) : null));
 
-// THE QUIETER INKS, worked out for the picked background (shared/contrast.ts). The theme's
-// secondary and tertiary greys are fixed shares of ink over pure black or white; over a
-// mid-tone (an orange, a teal) the same shares fall below what reads. So each starts at the
-// theme's share and takes more ink until it clears WCAG: secondary sets the muted words, 4.5:1
-// against the background; tertiary the menus' chevrons, 3:1 against the bar's wash (below).
-// Over black and white the theme's own shares already clear, and nothing changes.
-//
-// THE BAR, too. It is a wash of the ink over the background, 8% in the theme, which shows on
-// black and white and all but vanishes over a saturated mid-tone: a pure red or blue under
-// white ink moved the bar 1.04:1 off its ground, and white over a pale yellow less. So the
-// wash strengthens until the bar stands off the ground at least as far as the theme's own
-// does on black (1.14:1); the most any colour needs is about 20%. The chevrons are measured
-// against that wash, and the bar's hover keeps the theme's step above it. Mixed in sRGB, the
-// space the arithmetic above uses, so what's drawn is what was measured.
-const SECONDARY_SHARE = 0.65; // #a8a8a8 on black, #595959 on white
-const TERTIARY_SHARE = 0.53; // #878787 on black, #767676 on white
-const WASH_SHARE = 0.08; // --background-hover-opacity
-const WASH_FOCUS_STEP = 0.02; // --background-field-focus, 10% to the field's 8%
-const WASH_CONTRAST = 1.14; // the theme's 8% wash over black
+// THE QUIETER INKS AND THE BAR, worked out again for the picked background (barInks in
+// shared/contrast.ts): the muted words and the chevrons take more ink until they read, and the
+// bar strengthens until it shows, leaning toward the paper rather than the ink where a wash of
+// the ink would cost its words their contrast. The secondary and tertiary inks replace the
+// theme's tokens on this page; the bar and its plates are its own (`--spin-*`), since a
+// popover's card must keep the theme's plates. Following the device, none of it is set, and
+// the theme's tokens stand.
 const inks = computed(() => {
-  // on the theme's own black or white the theme's own shares already read
   if (!scheme.value) return {};
-  const back = rgbOf(ground.value);
-  const ink: Rgb = scheme.value === "light" ? [0, 0, 0] : [255, 255, 255];
-  const washShare = readableShare(back, ink, WASH_SHARE, back, WASH_CONTRAST);
-  const wash = mix(back, ink, washShare);
-  const css = (share: number) => `rgb(${mix(back, ink, share).map(Math.round).join(" ")})`;
-  const washCss = (share: number) => `color-mix(in srgb, var(--foreground-primary) ${Math.round(share * 100)}%, transparent)`;
+  const i = barInks(rgbOf(ground.value), scheme.value);
+  const css = (c: Rgb) => `rgb(${c.join(" ")})`;
   return {
-    "--foreground-secondary": css(readableShare(back, ink, SECONDARY_SHARE, back, 4.5)),
-    "--foreground-tertiary": css(readableShare(back, ink, TERTIARY_SHARE, wash, 3)),
-    "--background-field": washCss(washShare),
-    "--background-field-focus": washCss(washShare + WASH_FOCUS_STEP),
+    "--foreground-secondary": css(i.secondary),
+    "--foreground-tertiary": css(i.tertiary),
+    "--spin-wash": css(i.wash),
+    "--spin-hover": css(i.hover),
+    "--spin-open": css(i.open),
+    "--spin-open-hover": css(i.openHover),
   };
 });
 // `bare` drops the site footer (layouts/default.vue): this page is one screen, the tool and
@@ -649,9 +633,11 @@ const saveLabel = computed(() =>
   max-width: 100%;
   padding: var(--dock-pad);
   border-radius: calc(var(--dock-control) / 2 + var(--dock-pad));
-  /* a wash of the page's ink over the picked background; the inks inside it are worked
-     out against that wash (see `inks` in the script) */
-  background: var(--background-field);
+  /* The theme's wash of the ink (--background-field), laid on the page and solid, or on a
+     picked background its own (`inks` in the script), solid too: where the bar floats over the
+     stage (a short screen, below) it covers the line, so its words are on the colour they were
+     measured on and not on a line passing under them. */
+  background: var(--spin-wash, color-mix(in srgb, var(--foreground-primary) var(--background-hover-opacity), var(--background-primary)));
 }
 /* The menus' triggers. OptionMenu's button is its own element, so these reach it through
    :deep(); the glyph, word and chevron inside are this page's slot content. A tab's size,
@@ -667,7 +653,7 @@ const saveLabel = computed(() =>
   white-space: nowrap;
 }
 .spin-dock :deep(.spin-menu[aria-expanded="true"]) {
-  background: var(--background-selected);
+  background: var(--spin-open, var(--background-selected));
 }
 /* A menu's list opened from the dock hangs the app's 4px off the BAR, not off its button: the
    button sits inside the bar's padding, and 4px off it put the list's edge over the bar's. */
@@ -742,12 +728,18 @@ const saveLabel = computed(() =>
 }
 /* Under a pointer, the page's controls all take the same soft plate: the dock's menu triggers
    and color chips, and the round buttons up top (a ghost button's own hover only brightens
-   its glyph). */
+   its glyph). On a picked background the dock's are a step in the bar's own direction
+   (`inks` in the script), and Save's a step past its plate. */
 @media (hover: hover) and (pointer: fine) {
   .spin-dock :deep(.spin-menu:hover),
-  .spin-round:hover,
   .spin-swatch:hover {
+    background: var(--spin-hover, var(--background-hover-subtle));
+  }
+  .spin-round:hover {
     background: var(--background-hover-subtle);
+  }
+  .spin-dock__save:hover {
+    background: var(--spin-open-hover, var(--background-selected-hover));
   }
 }
 .spin-dock :deep(.spin-menu),
@@ -779,6 +771,7 @@ const saveLabel = computed(() =>
 .spin-dock__save {
   padding: 0;
   margin-inline-start: var(--space-2);
+  background: var(--spin-open, var(--background-selected));
 }
 /* the button stays enabled-looking while it saves: the ring is the state, not a grey-out */
 .spin-dock__save:disabled:has(.spin-dock__ring) {
