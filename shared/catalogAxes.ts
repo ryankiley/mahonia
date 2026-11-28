@@ -188,6 +188,7 @@ export const GEAR_TRAITS: Record<string, GearTraits> = {
   "granola bar": FOOD,
   "candy bar": FOOD,
   "energy chews": FOOD,
+  "energy gel": FOOD,
   "energy waffle": FOOD,
   "nut butter": FOOD,
   snack: FOOD,
