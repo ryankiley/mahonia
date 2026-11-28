@@ -231,8 +231,10 @@ export function runCatalogChecks(rows: CatalogCsvRow[]): Finding[] {
         // are DISTINCT products that merely share a weight (inReach Mini vs
         // Mini 2; Plex Solo vs Plex Solo Classic) — not a dup. Only flag when the
         // extra tokens are generic descriptors ("swiss army knife", "water filter").
+        // A caffeine marker is the same kind of word: a caffeinated gel weighs what
+        // its plain sibling does (Maurten Gel 100 vs Gel 100 Caf 100).
         const extra = lo.filter((t) => !sh.includes(t));
-        const VERSION = /^(\d+\+?|classic|pro|lite|ul|sl|lt|hv|nxt|elite|max|plus|air|se|x|mini|micro)$/;
+        const VERSION = /^(\d+\+?|classic|pro|lite|ul|sl|lt|hv|nxt|elite|max|plus|air|se|x|mini|micro|caf|caffeine|caffeinated)$/;
         if (extra.length > 0 && extra.every((t) => VERSION.test(t))) continue;
         err(
           "duplicate-name",

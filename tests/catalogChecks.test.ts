@@ -67,6 +67,16 @@ describe("catalog conventions are errors, not warnings", () => {
     expect(codes([row({ name: "Air", categoryHint: "electronics", weightMg: 600_000, commonName: "Laptop" })], "warning")).not.toContain("attr-gap");
   });
 
+  it("duplicate-name: one name inside another at the same weight, unless the extra words mark a sibling product", () => {
+    const knife = (name: string) => row({ brand: "Victorinox", name, commonName: "Knife", categoryHint: "other", weightMg: 21_000 });
+    expect(codes([knife("Classic SD"), knife("Classic SD Swiss Army Knife")], "error")).toContain("duplicate-name");
+    expect(codes([knife("Classic SD"), knife("Classic SD Pro")], "error")).not.toContain("duplicate-name");
+    // a caffeinated gel weighs what its plain sibling does (Maurten Gel 100 / Gel 100 Caf 100)
+    const gel = (name: string) => row({ brand: "Maurten", name, commonName: "Energy gel", categoryHint: "consumable", weightMg: 40_000, kcal: 100 });
+    expect(codes([gel("Gel 100"), gel("Gel 100 Caf 100")], "error")).not.toContain("duplicate-name");
+    expect(codes([gel("Energy Gel"), gel("Energy Gel Caffeine")], "error")).not.toContain("duplicate-name");
+  });
+
   it("name-repeats-brand: the UI joins brand + name", () => {
     expect(codes([row({ brand: "Apple", name: "Apple Watch SE 3", categoryHint: "electronics", weightMg: 30_000, commonName: "Smartwatch" })], "error")).toContain("name-repeats-brand");
   });

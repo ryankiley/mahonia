@@ -774,12 +774,12 @@ Osprey,Atmos AG 65,Backpack,"L/XL, 68L",torso=L/XL; volume_l=68,,pack,2180419,ma
 Osprey,Atmos AG 65,Backpack,"S/M, 65L",torso=S/M; volume_l=65,,pack,2092422,manufacturer,https://web.archive.org/web/2id_/https://www.osprey.com/atmos-ag-65-atmos65s22-415,
 Osprey,Aura AG 65,Backpack,"Women's M/L, 65L",fit=Women's; torso=M/L; volume_l=65,,pack,2085164,manufacturer,https://web.archive.org/web/2id_/https://www.osprey.com/aura-ag-65-aura65s22-224,
 Osprey,Aura AG 65,Backpack,"Women's XS/S, 62L",fit=Women's; torso=XS/S; volume_l=62,,pack,2026197,manufacturer,https://web.archive.org/web/2id_/https://www.osprey.com/aura-ag-65-aura65s22-224,
-Osprey,Duro Pro 10,Hydration vest,Men's Large,fit=Men's; size=L; volume_l=10,,pack,222260,manufacturer,https://web.archive.org/web/20260415031151/https://www.osprey.com/duro-pro-10-w-flasks,
-Osprey,Duro Pro 10,Hydration vest,Men's Medium,fit=Men's; size=M; volume_l=10,,pack,213188,manufacturer,https://web.archive.org/web/20260415031151/https://www.osprey.com/duro-pro-10-w-flasks,
-Osprey,Duro Pro 10,Hydration vest,Men's Small,fit=Men's; size=S; volume_l=10,,pack,204117,manufacturer,https://web.archive.org/web/20260415031151/https://www.osprey.com/duro-pro-10-w-flasks,
-Osprey,Dyna Pro 10,Hydration vest,Women's Large,fit=Women's; size=L; volume_l=10,,pack,204117,manufacturer,https://web.archive.org/web/20260415072631/https://www.osprey.com/dyna-pro-10-w-flasks,
-Osprey,Dyna Pro 10,Hydration vest,Women's Medium,fit=Women's; size=M; volume_l=10,,pack,195045,manufacturer,https://web.archive.org/web/20260415072631/https://www.osprey.com/dyna-pro-10-w-flasks,
-Osprey,Dyna Pro 10,Hydration vest,Women's Small,fit=Women's; size=S; volume_l=10,,pack,190509,manufacturer,https://web.archive.org/web/20260415072631/https://www.osprey.com/dyna-pro-10-w-flasks,
+Osprey,Duro Pro 10,Running vest,Men's Large,fit=Men's; size=L; volume_l=10,,pack,222260,manufacturer,https://web.archive.org/web/20260415031151/https://www.osprey.com/duro-pro-10-w-flasks,
+Osprey,Duro Pro 10,Running vest,Men's Medium,fit=Men's; size=M; volume_l=10,,pack,213188,manufacturer,https://web.archive.org/web/20260415031151/https://www.osprey.com/duro-pro-10-w-flasks,
+Osprey,Duro Pro 10,Running vest,Men's Small,fit=Men's; size=S; volume_l=10,,pack,204117,manufacturer,https://web.archive.org/web/20260415031151/https://www.osprey.com/duro-pro-10-w-flasks,
+Osprey,Dyna Pro 10,Running vest,Women's Large,fit=Women's; size=L; volume_l=10,,pack,204117,manufacturer,https://web.archive.org/web/20260415072631/https://www.osprey.com/dyna-pro-10-w-flasks,
+Osprey,Dyna Pro 10,Running vest,Women's Medium,fit=Women's; size=M; volume_l=10,,pack,195045,manufacturer,https://web.archive.org/web/20260415072631/https://www.osprey.com/dyna-pro-10-w-flasks,
+Osprey,Dyna Pro 10,Running vest,Women's Small,fit=Women's; size=S; volume_l=10,,pack,190509,manufacturer,https://web.archive.org/web/20260415072631/https://www.osprey.com/dyna-pro-10-w-flasks,
 Osprey,Eja 48,Backpack,Women's M/L,fit=Women's; torso=M/L; volume_l=48,,pack,1288202,manufacturer,https://www.osprey.com/gb/media/user_manuals/OM_Exos_Eja_S22_ENG.pdf,
 Osprey,Eja 48,Backpack,Women's XS/S,fit=Women's; torso=XS/S; volume_l=45,,pack,1247379,manufacturer,https://www.osprey.com/gb/media/user_manuals/OM_Exos_Eja_S22_ENG.pdf,
 Osprey,Eja 58,Backpack,Women's M/L,fit=Women's; torso=M/L; volume_l=58,,pack,1315418,manufacturer,https://www.osprey.com/gb/media/user_manuals/OM_Exos_Eja_S22_ENG.pdf,
@@ -3227,8 +3227,25 @@ Good To-Go,Mushroom Risotto,Meal,,,,consumable,116200,manufacturer,https://www.l
 Good To-Go,Mushroom Risotto,Meal,2 servings,,,consumable,212621,measured,https://mahonia.app/s/P3PWAH8RMCVR,820
 GSI Outdoors,Isobutane Fuel Cartridge,Fuel canister,"110g, net fuel",fuel_g=110,,consumable,110000,manufacturer,https://www.kitterytradingpost.com/camping-travel/camp-stoves-grills-heaters/fuel-canisters/gsi-outdoors-isobutane-110g.-fuel-cartridge-95913.html,
 GSI Outdoors,Isobutane Fuel Cartridge,Fuel canister,"230g, net fuel",fuel_g=230,,consumable,230000,manufacturer,https://www.kitterytradingpost.com/camping-travel/camp-stoves-grills-heaters/fuel-canisters/gsi-outdoors-isobutane-230g.-fuel-cartridge-95915.html,
+GU,Liquid Energy,Energy gel,,,,consumable,59817,manufacturer,https://guenergy.com/products/liquid-energy,100
+GU,Original Energy Gel,Energy gel,,,,consumable,32000,manufacturer,https://guenergy.com/cdn/shop/files/Revised_Energy_Gels_-_SFP_-_Sour_Peach.png,100
+GU,Roctane Energy Gel,Energy gel,,,,consumable,32000,manufacturer,https://guenergy.com/cdn/shop/files/GU_Roctane_Energy_Gel_-_Cold_Brew_Nutritionals.jpg,100
 GurneyGoo,Anti Chafing,Anti-chafe balm,"Pocket, 10ml",volume_l=0.01,,consumable,11000,manufacturer,https://www.garagegrowngear.com/products/gurneygoo-anti-chafing,
 Honey Stinger,Organic Honey Waffle,Energy waffle,,,,consumable,30050,manufacturer,https://honeystinger.com/products/honey,150
+Huma,Energy Gel (Apples & Cinnamon),Energy gel,,,,consumable,43000,manufacturer,https://humagel.com/cdn/shop/files/Original_AppCinn_NF_graphic_2026_sm.webp,100
+Huma,Energy Gel (Blueberries),Energy gel,,,,consumable,43000,manufacturer,https://humagel.com/cdn/shop/files/Original_Blueberries_NF_graphic_2026_sm.webp,100
+Huma,Energy Gel (Chocolate),Energy gel,,,,consumable,36000,manufacturer,https://humagel.com/cdn/shop/files/Original_Chocolate_NF_graphic_2026_sm.webp,100
+Huma,Energy Gel (Double-Shot Mocha),Energy gel,,,,consumable,36000,manufacturer,https://humagel.com/cdn/shop/files/Original_Doubleshot_NF_graphic_2026_sm.webp,100
+Huma,Energy Gel (Lemonade),Energy gel,,,,consumable,40000,manufacturer,https://humagel.com/cdn/shop/files/Original_Lemonade_NF_graphic_2026_sm.webp,100
+Huma,Energy Gel (Mangoes),Energy gel,,,,consumable,42000,manufacturer,https://humagel.com/cdn/shop/files/Original_Mangoes_NF_graphic_2026_sm.webp,100
+Huma,Energy Gel (Raspberries),Energy gel,,,,consumable,43000,manufacturer,https://humagel.com/cdn/shop/files/Original_Raspberries_NF_graphic_2026_sm.webp,100
+Huma,Energy Gel (Strawberries),Energy gel,,,,consumable,43000,manufacturer,https://humagel.com/cdn/shop/files/Original_Strawberries_NF_graphic_2026_sm.webp,100
+Huma,Energy Gel PLUS (Bananas & Berries),Energy gel,,,,consumable,42000,manufacturer,https://humagel.com/cdn/shop/files/PLUS_BananaBerries_NF_graphic_2026.webp,100
+Huma,Energy Gel PLUS (Berries & Pomegranate),Energy gel,,,,consumable,42000,manufacturer,https://humagel.com/cdn/shop/files/PLUS_PomBerry_NF_graphic_2026.webp,100
+Huma,Energy Gel PLUS (Chocolate Peanut Butter),Energy gel,,,,consumable,37000,manufacturer,https://humagel.com/cdn/shop/files/PLUS_ChocPB_NF_graphic_2026.webp,100
+Huma,Energy Gel PLUS (Lemons & Limes),Energy gel,,,,consumable,42000,manufacturer,https://humagel.com/cdn/shop/files/PLUS_LemLime_NF_graphic_2026.webp,100
+Huma,Energy Gel PLUS (Oranges & Mangoes),Energy gel,,,,consumable,42000,manufacturer,https://humagel.com/cdn/shop/files/PLUS_OrangeMango_NF_graphic_2026.webp,100
+Huma,Energy Gel PLUS (Strawberry Lemonade),Energy gel,,,,consumable,44000,manufacturer,https://humagel.com/cdn/shop/files/PLUS_StrawLem_NF_graphic_2026.webp,100
 Huppy,Toothpaste Tablets,Toothpaste tablets,Tin,,,consumable,48000,manufacturer,https://www.garagegrowngear.com/products/toothpaste-tablets-by-huppy,
 Huppy,Toothpaste Tablets,Toothpaste tablets,Travel Pack,,,consumable,3000,manufacturer,https://www.garagegrowngear.com/products/toothpaste-tablets-by-huppy,
 HydraPak,Bottle Bright Gear Cleaning Tablets,Cleaning tablets,,,,consumable,18000,manufacturer,https://www.garagegrowngear.com/products/gear-cleaning-tablets-by-bottle-bright,
@@ -3254,12 +3271,17 @@ Kovea,Gas Canister,Fuel canister,"450g, net fuel",fuel_g=450,,consumable,450000,
 Liquid I.V.,Hydration Multiplier,Electrolyte mix,,,,consumable,15876,manufacturer,https://www.fairwaymarket.com/product/liquid-iv-hydration-multiplier-electrolyte-drink-mix-sticks-056-oz-10-count-id-00810125970535,45
 Matador,Refillable Toothpaste Tube,Toothpaste tube,1-week,,,consumable,7000,manufacturer,https://www.matadorequipment.com/products/refillable-toothpaste-tubes,
 Matador,Refillable Toothpaste Tube,Toothpaste tube,2-week,,,consumable,8000,manufacturer,https://www.matadorequipment.com/products/refillable-toothpaste-tubes,
+Maurten,Gel 100,Energy gel,,,,consumable,40000,manufacturer,https://www.maurten.com/products/gel-100-box,100
+Maurten,Gel 100 Caf 100,Energy gel,,,,consumable,40000,manufacturer,https://www.maurten.com/products/gel-100-caf-100-box,100
+Maurten,Gel 160,Energy gel,,,,consumable,65000,manufacturer,https://www.maurten.com/products/gel-160-box,160
 Mountain House,Beef Stroganoff,Meal,"Pro-Pak, net",,,consumable,130408,manufacturer,https://lintonoutdoors.com/mountain-house-beef-stroganoff-propak/,590
 Mountain House,Biscuits and Gravy,Meal,"2 servings, net",,,consumable,124738,manufacturer,https://lintonoutdoors.com/mountain-house-biscuits-and-gravy/,540
 MSR,IsoPro Fuel Canister,Fuel canister,"110g, net fuel",fuel_g=110,,consumable,110000,manufacturer,https://cascadedesigns.com/products/msr-isopro-fuel,
 MSR,IsoPro Fuel Canister,Fuel canister,"227g, net fuel",fuel_g=227,,consumable,227000,manufacturer,https://cascadedesigns.com/products/msr-isopro-fuel,
 MSR,IsoPro Fuel Canister,Fuel canister,"450g, net fuel",fuel_g=450,,consumable,450000,manufacturer,https://cascadedesigns.com/products/msr-isopro-fuel,
 Nature Valley,Crunchy Granola Bars,Granola bar,2 bars,,,consumable,42000,manufacturer,https://www.naturevalley.com/products/oats-n-honey-crunchy-granola-bars,190
+Neversecond,C30 Energy Gel,Energy gel,,,,consumable,74000,measured,https://r2-bike.com/NEVERSECOND-Energy-Gel-C30-Citrus-60-ml,120
+Neversecond,C30+ Caffeine Energy Gel,Energy gel,,,,consumable,73000,measured,https://r2-bike.com/NEVERSECOND-Energy-Gel-C30-Cola-60-ml,120
 Olyra,Crème Breakfast Biscuit (Dark Chocolate),Snack,,,,consumable,37500,manufacturer,https://olyrafoods.com/products/dark-chocolate-sandwich-breakfast-biscuits,180
 Optimus,Universal Gas,Fuel canister,"230g, net fuel",fuel_g=230,,consumable,230000,manufacturer,https://www.climbers-shop.com/camping/fuel/optimus-universal-gas-230g__11104611,
 PACT Outdoors,Bathroom Wipes,Wipes,,,,consumable,2000,manufacturer,https://www.garagegrowngear.com/products/wipes-by-pact-outdoors,
@@ -3271,6 +3293,9 @@ Peter Rabbit Organics,Organic Fruit Snack (Strawberry & Banana),Fruit snack,,,,c
 Pika Outdoors,Summit Suds Powdered Soap,Soap,1oz bottle,,,consumable,40000,manufacturer,https://www.garagegrowngear.com/products/summit-suds-powdered-soap-by-pika-outdoors,
 Pika Outdoors,Summit Suds Powdered Soap,Soap,3oz packet,,,consumable,91000,manufacturer,https://www.garagegrowngear.com/products/summit-suds-powdered-soap-by-pika-outdoors,
 Pop-Tarts,Frosted Strawberry Toaster Pastries,Snack,2 pastries,,,consumable,96000,manufacturer,https://foods.fatsecret.com/calories-nutrition/kelloggs/pop-tarts-frosted---strawberry/1-pastry,370
+Precision Fuel & Hydration,PF 30 Caffeine Gel,Energy gel,,,,consumable,51000,manufacturer,https://www.precisionhydration.com/us/en/products/pf-30-caffeine-gel/,120
+Precision Fuel & Hydration,PF 30 Gel,Energy gel,,,,consumable,51000,manufacturer,https://www.precisionhydration.com/us/en/products/pf-30-gel/,120
+Precision Fuel & Hydration,PF 90 Gel,Energy gel,,,,consumable,153000,manufacturer,https://www.precisionhydration.com/us/en/products/pf-90-gel/,360
 Primus,Power Gas,Fuel canister,"100g, net fuel",fuel_g=100,,consumable,100000,manufacturer,https://primusequipment.ca/products/power-gas,
 Primus,Power Gas,Fuel canister,"230g, net fuel",fuel_g=230,,consumable,230000,manufacturer,https://primusequipment.ca/products/power-gas,
 Primus,Power Gas,Fuel canister,"450g, net fuel",fuel_g=450,,consumable,450000,manufacturer,https://primusequipment.ca/products/power-gas,
@@ -3294,6 +3319,11 @@ Sawyer,Picaridin Insect Repellent,Insect repellent,4oz lotion,,,consumable,13600
 Sea to Summit,Wilderness Wipes,Wipes,"Compact, 12-pack",,,consumable,93000,manufacturer,https://www.garagegrowngear.com/products/wilderness-wipes-by-sea-to-summit,
 Sea to Summit,Wilderness Wipes,Wipes,"Compact, 36-pack",,,consumable,292000,manufacturer,https://www.garagegrowngear.com/products/wilderness-wipes-by-sea-to-summit,
 Sea to Summit,Wilderness Wipes,Wipes,"X-Large, 8-pack",size=XL,,consumable,122000,manufacturer,https://www.garagegrowngear.com/products/wilderness-wipes-by-sea-to-summit,
+SiS,GO Energy + Caffeine Gel (Berry),Energy gel,,,,consumable,60000,manufacturer,https://www.cotswoldoutdoor.com/p/sis-go-energy-caffeine-gel-berry-E6314099.html,89
+SiS,GO Energy + Caffeine Gel (Cola),Energy gel,,,,consumable,60000,manufacturer,https://www.cotswoldoutdoor.com/p/sis-go-energy-caffeine-gel-cola-E6314100.html,89
+SiS,GO Energy + Electrolyte Gel (Lemon and Mint),Energy gel,,,,consumable,60000,manufacturer,https://www.cotswoldoutdoor.com/p/sis-go-energy-electrolyte-gel-lemon-mint-E6314110.html,86
+SiS,GO Energy + Electrolyte Gel (Raspberry),Energy gel,,,,consumable,60000,manufacturer,https://www.cotswoldoutdoor.com/p/sis-go-energy-electrolytes-gel-raspberry-E6314108.html,87
+SiS,GO Isotonic Energy Gel,Energy gel,,,,consumable,60000,manufacturer,https://www.cotswoldoutdoor.com/p/sis-go-isotonic-energy-gel-orange-E6314096.html,87
 SKIN1004,Madagascar Centella Hyalu-Cica Water-Fit Sun Serum SPF50+,Sunscreen,50ml,volume_l=0.05,,consumable,50000,manufacturer,https://www.skin1004.com/products/hyalu-cica-water-fit-sun-serum-uv,
 Skratch Labs,Hydration Sport Drink Mix,Electrolyte mix,,,,consumable,22000,manufacturer,https://www.skratchlabs.com/products/hydration-sport-drink-mix,80
 Skratch Labs,Sport Energy Chews (Raspberry),Energy chews,,,,consumable,50000,manufacturer,https://www.skratchlabs.com/products/energy-chews-sport-fuel,160
@@ -3303,6 +3333,12 @@ Snow Peak,GigaPower Fuel 250 Gold,Fuel canister,"220g, net fuel",fuel_g=220,,con
 Soto,Power Gas 105 Triple Mix,Fuel canister,"105g, net fuel",fuel_g=105,,consumable,105000,manufacturer,https://soto.shinfuji.co.jp/products/sod-710t/,
 Soto,Power Gas 250 Triple Mix,Fuel canister,"230g, net fuel",fuel_g=230,,consumable,230000,manufacturer,https://soto.shinfuji.co.jp/products/sod-725t/,
 Soto,Power Gas 500 Triple Mix,Fuel canister,"460g, net fuel",fuel_g=460,,consumable,460000,manufacturer,https://soto.shinfuji.co.jp/products/sod-750t/,
+Spring Energy,Awesome Sauce,Energy gel,,,,consumable,60000,manufacturer,https://web.archive.org/web/20251201063838/https://myspringenergy.com/products/awesome-sauce-vegan,180
+Spring Energy,Canaberry,Energy gel,,,,consumable,46000,manufacturer,https://web.archive.org/web/20251126170051/https://myspringenergy.com/products/canaberry,100
+Spring Energy,Long Haul,Energy gel,,,,consumable,52000,manufacturer,https://web.archive.org/web/20251129084955/https://myspringenergy.com/products/long-haul-energy-gel,140
+Spring Energy,Mango Mint,Energy gel,,,,consumable,49000,manufacturer,https://web.archive.org/web/20251126080326/https://myspringenergy.com/products/hill-aid-energy-gel-with-30-mg-caffein-100-kcal,120
+Spring Energy,Peach Cobbler Gel XL,Energy gel,,,,consumable,110000,manufacturer,https://web.archive.org/web/20260711083215/https://myspringenergy.com/products/peach-cobbler-gel-210-kcal,210
+Spring Energy,Speednut,Energy gel,,,,consumable,52000,manufacturer,https://web.archive.org/web/20251211180337/https://myspringenergy.com/products/speednut-caffeinated-energy-gel,250
 Starbucks,VIA Instant Coffee,Instant coffee,,,,consumable,3118,manufacturer,https://www.target.com/p/starbucks-via-instant-coffee-medium-roast-packets-pike-place-roast-packets-8ct-0-11oz/-/A-15251130,10
 Sun Bum,Sunscreen Lip Balm SPF 30,Lip balm,0.15oz,,,consumable,4252,manufacturer,https://www.sunbum.com/products/signature-spf-30-sunscreen-lip-balm,
 Tini Naturals,Mini Travel Size Deodorant,Deodorant,,,,consumable,11340,manufacturer,https://www.amazon.com/Naturals-Travel-Deodorant-Aluminum-Coconut/dp/B0FQXQCKYS,

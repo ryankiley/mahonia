@@ -508,6 +508,7 @@ export const EXTRA_TERMS: Record<string, readonly string[]> = {
   "protein bar": ["bar", "protein snack", "recovery bar", "protein bars"],
   "granola bar": ["cereal bar", "muesli bar", "bar", "oat bar", "flapjack", "breakfast bar"],
   "energy chews": ["chews", "energy gummies", "gummies", "sport chews", "energy blocks", "energy jelly", "jelly babies"],
+  "energy gel": ["gel", "gels", "energy gels", "sports gel", "sport gel", "carb gel", "carbohydrate gel", "running gel", "endurance gel", "race gel", "isotonic gel", "caffeine gel", "hydrogel", "gel sachet", "gel pouch", "race fuel"],
   "energy waffle": ["waffle", "stroopwafel", "stroopwafels", "energy waffles", "wafer"],
   "electrolyte mix": ["electrolytes", "hydration mix", "drink mix", "hydration tablets", "electrolyte tablets", "electrolyte powder", "salt tabs", "salt tablets", "hydration powder", "electrolyte drink", "sports drink", "isotonic", "rehydration", "hydration sachets", "electrolyte chews"],
   snack: ["snacks", "trail snack", "hiking snack", "biscuit", "biscuits", "cookie", "cookies", "pastry", "pastries", "treat", "treats"],
