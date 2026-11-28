@@ -30,8 +30,11 @@ export type SpinReveal = (typeof SPIN_REVEALS)[number];
 export const isSpinReveal = (v: unknown): v is SpinReveal => SPIN_REVEALS.includes(v as SpinReveal);
 /** How long the line takes to draw itself on: the same in a video of any length, so the
  *  length is only how long it then goes on turning whole. Six seconds is a little over half
- *  a turn, and leaves a ten-second video four to show the whole route turning. */
+ *  a turn, and leaves a ten-second video four to show the whole route turning. A line with a
+ *  way back to ink in takes longer (SpinModel's drawOnMs)… */
 export const DRAW_ON_MS = 6000;
+/** …but never more than this, which still leaves a ten-second video two seconds turning whole. */
+export const DRAW_ON_MAX_MS = 8000;
 /** How far above the horizon the camera sits when there is elevation to look at. */
 const PITCH = (4 * Math.PI) / 180;
 /** And when there isn't: a flat track seen from 4° is a line, so it is looked down on. A
@@ -123,6 +126,11 @@ export interface SpinModel {
    *  i (2i + 1). Until then, drawn, it is faint. NaN for a segment that is solid as soon as it
    *  is drawn; left out when the walk never goes back over itself. */
   inked?: Float64Array;
+  /** How long the line takes to draw itself on, in milliseconds, when it has a way back to ink
+   *  in: longer than DRAW_ON_MS by the inking's time, so new ground goes down at the pace it
+   *  would with nothing to ink, up to DRAW_ON_MAX_MS. Inking in the same six seconds took its
+   *  time from the rest of the line, and the trail's end rushed. Left out at DRAW_ON_MS. */
+  drawOnMs?: number;
   /** The way backs the line lifts across (Reink), inked in or not: left out when there are
    *  none. Each lift's ends are joined to the way out it went back along, where the walk
    *  joined and left it, so the line runs on unbroken. */
@@ -136,14 +144,15 @@ export type Reink = readonly [at: number, from: number, to: number];
 
 /**
  * When a line drawing itself on gets to each point, and when each faint segment is inked in
- * (SpinModel's along and inked): the pen walks the line at an even pace, and at a lift after a
- * way back (one of REINK_LEAST_SHARE of the line or more) it walks the way out again at the
- * same pace, inking it in, before it picks up at the next start.
+ * (SpinModel's along and inked), and how long it takes (drawOnMs): the pen walks the line at an
+ * even pace, and at a lift after a way back (one of REINK_LEAST_SHARE of the line or more) it
+ * walks the way out again at the same pace, inking it in, before it picks up at the next start:
+ * one pen at one speed, following the walk.
  */
 export function spinTimeline(
   m: Pick<SpinModel, "e" | "n" | "u" | "starts">,
   reinks: readonly Reink[],
-): Pick<SpinModel, "along" | "inked" | "reinks"> {
+): Pick<SpinModel, "along" | "inked" | "reinks" | "drawOnMs"> {
   const count = m.e.length;
   const step = (i: number) => (m.starts[i] ? 0 : Math.hypot(m.e[i]! - m.e[i - 1]!, m.n[i]! - m.n[i - 1]!, m.u[i]! - m.u[i - 1]!));
   const wayLength = ([, from, to]: Reink) => {
@@ -168,6 +177,7 @@ export function spinTimeline(
   const joins = valid.length ? { reinks: valid } : {};
   if (!ways.size || !(total > 0)) return { along, ...joins };
   const inked = new Float64Array(2 * count).fill(Number.NaN);
+  const drawOnMs = Math.min(DRAW_ON_MAX_MS, (DRAW_ON_MS * total) / line);
   for (const [at, from, to] of ways.values()) {
     // the pen at the way out's `from` end when the line lifts, at its `to` end when it starts again
     let t = along[at - 1]!;
@@ -184,7 +194,7 @@ export function spinTimeline(
       t = next;
     }
   }
-  return { along, inked, ...joins };
+  return { along, inked, ...joins, drawOnMs };
 }
 
 /**
@@ -486,13 +496,14 @@ export const videoMs = (turns: number): number => turns * SPIN_PERIOD_MS;
 export const videoSeconds = (turns: number): number => videoMs(turns) / 1000;
 
 /** How much of the line is drawn `ms` into a video (or the stage's loop of one): all of it
- *  when it appears whole; drawn on, none at the start and all of it after DRAW_ON_MS, easing
+ *  when it appears whole; drawn on, none at the start and all of it after `drawOnMs` (the
+ *  model's, DRAW_ON_MS unless it has a way back to ink in), easing
  *  in and out (smoothstep) so the pen sets off and arrives rather than starting and stopping
  *  dead. */
-export function drawnAt(reveal: SpinReveal, ms: number): number {
-  if (reveal === "whole" || ms >= DRAW_ON_MS) return 1;
+export function drawnAt(reveal: SpinReveal, ms: number, drawOnMs = DRAW_ON_MS): number {
+  if (reveal === "whole" || ms >= drawOnMs) return 1;
   if (ms <= 0) return 0;
-  const t = ms / DRAW_ON_MS;
+  const t = ms / drawOnMs;
   return t * t * (3 - 2 * t);
 }
 
@@ -516,8 +527,8 @@ function spinScale(m: SpinModel, box: { width: number; height: number }): number
  * camera straight overhead would see the map the right way up.
  *
  * A growing angle turns the route CLOCKWISE seen from above: its far side travels right
- * across the screen and its near side left, as the video /trail-spin was modelled on turns (its
- * summit, highest while farthest away, moves rightward then).
+ * across the screen and its near side left (a summit, highest while farthest away, moves
+ * rightward then).
  */
 export function projectSpin(m: SpinModel, angle: number, pitch: number, out?: Float64Array): Float64Array {
   const xy = out && out.length === m.e.length * 2 ? out : new Float64Array(m.e.length * 2);

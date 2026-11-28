@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TrackPoint } from "../shared/gpx";
-import { DRAW_ON_MS, drawnAt, drawSpin, pitchFor, projectSpin, retraces, SPIN_PERIOD_MS, spinAngle, spinModel, spinTimeline } from "../shared/routeSpin";
+import { DRAW_ON_MAX_MS, DRAW_ON_MS, drawnAt, drawSpin, pitchFor, projectSpin, retraces, SPIN_PERIOD_MS, spinAngle, spinModel, spinTimeline } from "../shared/routeSpin";
 
 // A loop about 4.4 km across, highest at its north end and lowest at its south.
 const loop = (relief: number | null, n = 400): TrackPoint[] =>
@@ -296,12 +296,18 @@ describe("drawing the line on", () => {
     expect(drawnAt("draw", DRAW_ON_MS * 0.1)).toBeLessThan(0.1);
   });
 
+  it("draws on over the model's own time when it has one", () => {
+    expect(drawnAt("draw", 4000, 8000)).toBeCloseTo(0.5, 9);
+    expect(drawnAt("draw", 7000, 8000)).toBeLessThan(1);
+    expect(drawnAt("draw", 8000, 8000)).toBe(1);
+  });
+
   it("draws the whole line from the first frame when it appears whole", () => {
     expect(drawnAt("whole", 0)).toBe(1);
     expect(drawnAt("whole", 1234)).toBe(1);
   });
 
-  it("times an out-and-back as two walks: the way out drawn, then inked in walking back", () => {
+  it("times an out-and-back as two walks at one pace: the way out drawn, then inked in walking back", () => {
     const way: TrackPoint[] = Array.from({ length: 200 }, (_, i) => ({
       lat: 44.1 + i * 0.0002,
       lon: -121.77 + 0.0001 * Math.sin(i / 5),
@@ -315,6 +321,9 @@ describe("drawing the line on", () => {
     const lift = m.starts.lastIndexOf(1);
     expect(lift).toBe(m.e.length - 1);
     expect(m.along[lift - 1]).toBeCloseTo(0.5, 1);
+    // and the draw would take twice as long, so the way out went down at the pace it would
+    // alone, but takes no longer than DRAW_ON_MAX_MS
+    expect(m.drawOnMs).toBe(DRAW_ON_MAX_MS);
     // and it inks the way out from the turnaround back to the start, ending as the walk does
     const inked = m.inked!;
     expect(Math.max(...inked.filter((t) => !Number.isNaN(t)))).toBeCloseTo(1, 9);
@@ -333,8 +342,12 @@ describe("drawing the line on", () => {
     expect(short.inked).toBeUndefined();
     expect(short.along[41]).toBe(short.along[40]);
     expect(short.reinks).toEqual([[41, 1, 0]]);
-    // the same lift going back over five of them is inked in
-    expect(spinTimeline(parts, [[41, 5, 0]]).inked).toBeDefined();
+    expect(short.drawOnMs).toBeUndefined();
+    // the same lift going back over five of them is inked in, and the draw grows by that
+    // much: 40 units of new ground still take DRAW_ON_MS
+    const five = spinTimeline(parts, [[41, 5, 0]]);
+    expect(five.inked).toBeDefined();
+    expect(five.drawOnMs).toBeCloseTo((DRAW_ON_MS * 45) / 40, 9);
   });
 
   it("adds no time where the line lifts with nothing to ink in, and leaves a walk that never goes back solid", () => {
@@ -395,7 +408,8 @@ describe("drawing the line on", () => {
   });
 
   // out east from -1 to 1, then back the way it came, to a start at -1: the way back is a
-  // lift with the way out to ink in, from its far end (point 2) to its near one (point 0)
+  // lift with the way out to ink in, from its far end (point 2) to its near one (point 0), at
+  // the same pace: the way out's two segments end at a quarter and a half, the inking at 1
   const outAndBack = (() => {
     const parts = { e: Float64Array.of(-1, 0, 1, -1), n: new Float64Array(4), u: new Float64Array(4), starts: Uint8Array.of(1, 0, 0, 1) };
     return { ...parts, halfHeight: 0, exaggeration: 0, ...spinTimeline(parts, [[3, 2, 0]]) };

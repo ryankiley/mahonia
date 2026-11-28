@@ -117,7 +117,7 @@ function painterFor(job: SpinVideoJob) {
   let scratch: Float64Array | undefined;
   const draw = (share: number) => {
     const ms = share * length;
-    scratch = drawSpin(ctx, job.model, job.from + spinAngle(ms), { ...look, drawn: drawnAt(job.reveal, ms) }, scratch);
+    scratch = drawSpin(ctx, job.model, job.from + spinAngle(ms), { ...look, drawn: drawnAt(job.reveal, ms, job.model.drawOnMs) }, scratch);
   };
   return { canvas, width, height, draw };
 }

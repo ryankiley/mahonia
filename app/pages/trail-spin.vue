@@ -167,8 +167,7 @@ const FORMATS = [
   { key: "square", label: "Square", icon: FrameSquareGlyph },
 ];
 const LENGTHS = VIDEO_TURN_CHOICES.map((t) => ({ key: String(t), label: `${videoSeconds(t)} seconds` }));
-// Drawn on first, and the default: the look the page was modelled on, a trail drawing itself
-// while it turns. Central's line with a pen at its end, and the same kind of line without
+// Drawn on first, and the default: a trail drawing itself while it turns. Central's line with a pen at its end, and the same kind of line without
 // one (Ryan's pick of IconWriting, 2026-11-28).
 const REVEALS = [
   { key: "draw", label: "Draw on", icon: IconWriting },

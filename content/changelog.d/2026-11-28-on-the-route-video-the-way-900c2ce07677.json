@@ -1,0 +1,6 @@
+{
+  "date": "2026-11-28",
+  "changed": [
+    "On the route video, a route with a way back now takes a little longer to draw, so the end of the trail no longer rushes."
+  ]
+}
