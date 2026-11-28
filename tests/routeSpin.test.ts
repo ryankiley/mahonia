@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TrackPoint } from "../shared/gpx";
-import { DRAW_ON_MAX_MS, DRAW_ON_MS, drawnAt, drawSpin, pitchFor, projectSpin, retraces, SPIN_PERIOD_MS, spinAngle, spinModel, spinTimeline } from "../shared/routeSpin";
+import { DRAW_ON_MAX_MS, DRAW_ON_MS, drawnAt, drawSpin, pitchFor, projectSpin, retraces, SPIN_PERIOD_MS, spinAngle, spinModel, spinTimeline, stageAfter } from "../shared/routeSpin";
 
 // A loop about 4.4 km across, highest at its north end and lowest at its south.
 const loop = (relief: number | null, n = 400): TrackPoint[] =>
@@ -249,6 +249,29 @@ describe("spinModel on an out-and-back", () => {
     expect(both.e.length - once.e.length).toBeLessThan(15);
     expect(both.starts[0]).toBe(1);
     expect(Array.from(both.starts).filter(Boolean)).toHaveLength(2);
+  });
+});
+
+describe("the stage, spinning and held", () => {
+  it("spins on its own, and starts its loop again", () => {
+    const s = stageAfter({ clock: 9000, angle: 1 }, 2000, 10_000, false);
+    expect(s.clock).toBe(1000);
+    expect(s.angle).toBeCloseTo(1 + spinAngle(2000), 12);
+  });
+
+  it("goes on drawing the line on while held, the turn left to the hand", () => {
+    const s = stageAfter({ clock: 2000, angle: 1 }, 500, 10_000, true);
+    expect(s.clock).toBe(2500);
+    expect(s.angle).toBe(1);
+    expect(drawnAt("draw", s.clock)).toBeGreaterThan(drawnAt("draw", 2000));
+  });
+
+  it("waits at the loop's end while held, rather than starting again under the hand", () => {
+    const held = stageAfter({ clock: 9800, angle: 1 }, 500, 10_000, true);
+    expect(held.clock).toBe(10_000);
+    expect(drawnAt("draw", held.clock)).toBe(1);
+    // and starts again once let go
+    expect(stageAfter(held, 100, 10_000, false).clock).toBe(100);
   });
 });
 

@@ -24,6 +24,7 @@ import {
   drawSpin,
   SPIN_START_ANGLE,
   spinAngle,
+  stageAfter,
   videoMs,
   type SpinFormat,
   type SpinModel,
@@ -118,19 +119,16 @@ function paint() {
 
 function tick(now: number) {
   raf = 0;
-  if (last) {
-    angle += spinAngle(now - last);
-    clock = (clock + now - last) % loopMs();
-  }
+  if (last) ({ clock, angle } = stageAfter({ clock, angle }, now - last, loopMs(), drag !== null));
   last = now;
   paint();
   schedule();
 }
-/** Spinning only while nobody has hold of it, nothing is being saved, and motion is welcome
- *  (a hidden tab gets no frames anyway). Otherwise it holds still and repaints when something
- *  changes. */
+/** Running while nothing is being saved and motion is welcome (a hidden tab gets no frames
+ *  anyway): spinning, or held, when the drag has the turn and the line goes on drawing itself
+ *  on (stageAfter). Otherwise it holds still and repaints when something changes. */
 function schedule() {
-  if (raf || drag || saveAbort || reduce?.matches) return;
+  if (raf || saveAbort || reduce?.matches) return;
   raf = requestAnimationFrame(tick);
 }
 function stop() {
@@ -143,13 +141,13 @@ function onDown(e: PointerEvent) {
   if (e.button !== 0) return;
   (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   drag = { x: e.clientX, angle };
-  stop();
 }
 function onMove(e: PointerEvent) {
   const canvas = canvasRef.value;
   if (!drag || !canvas) return;
   angle = drag.angle - ((e.clientX - drag.x) / canvas.clientWidth) * DRAG_TURN;
-  paint();
+  // a running stage draws it next frame; a still one (reduced motion, saving) now
+  if (!raf) paint();
 }
 function onUp() {
   if (!drag) return;
