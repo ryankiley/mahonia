@@ -77,7 +77,7 @@ describe("barInks", () => {
       const need = (what: string, ratio: number, floor: number) => {
         if (ratio < floor) misses.push(`${ground} ${what} ${ratio.toFixed(2)}`);
       };
-      need("bar off its ground", contrast(i.wash, ground), BAR_CONTRAST);
+      need("bar off its ground", contrast(i.wash, ground), BAR_CONTRAST[scheme]);
       need("hover plate off the bar", contrast(i.hover, i.wash), PLATE_CONTRAST.hover);
       need("open plate off the bar", contrast(i.open, i.wash), PLATE_CONTRAST.open);
       need("Save's hover off the bar", contrast(i.openHover, i.wash), PLATE_CONTRAST.openHover);
@@ -97,7 +97,7 @@ describe("barInks", () => {
     expect(black.wash).toEqual(mix(BLACK, WHITE, 0.08));
     expect(black.open).toEqual(mix(black.wash, WHITE, 0.13));
     const white = barInks(WHITE, "light");
-    expect(white.wash).toEqual(mix(WHITE, BLACK, 0.08));
+    expect(white.wash).toEqual(mix(WHITE, BLACK, 0.04));
     expect(white.open).toEqual(mix(white.wash, BLACK, 0.065));
   });
 
