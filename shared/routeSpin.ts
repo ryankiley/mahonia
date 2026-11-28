@@ -6,11 +6,12 @@
 // on screen while it turns, and its shape on the map is what comes and goes. One turn every
 // ten seconds. Orthographic: nothing grows as it nears you, and the turn alone carries the
 // depth. The line is there whole from the first frame, or draws itself on from the trail's
-// start to its end while it turns (drawnAt).
+// start to its end while it turns (drawnAt). Drawn on, a way out the walk later comes back
+// along goes down faint, and the way back inks it in.
 //
 // Arithmetic over track points, and one function that draws it on a canvas. The stage
 // (app/components/RouteSpin.vue) owns the loop and the size, the page the colours.
-import { M_PER_DEG, segmentAt } from "./polyline";
+import { M_PER_DEG } from "./polyline";
 import type { TrackPoint } from "./gpx";
 import { filledElevations } from "./profile";
 
@@ -33,7 +34,8 @@ export const isSpinReveal = (v: unknown): v is SpinReveal => SPIN_REVEALS.includ
 export const DRAW_ON_MS = 6000;
 /** How far above the horizon the camera sits when there is elevation to look at. */
 const PITCH = (4 * Math.PI) / 180;
-/** And when there isn't: a flat track seen from 4° is a line, so it is looked down on. */
+/** And when there isn't: a flat track seen from 4° is a line, so it is looked down on. A
+ *  route with a little height is looked down on part way (pitchFor). */
 const FLAT_PITCH = (35 * Math.PI) / 180;
 /** The relief, top to bottom, as a share of the route's reach from the middle of its bounds
  *  (the size it was tuned against, kept when the turn moved to a tighter centre)… */
@@ -53,6 +55,13 @@ const FILL_ACROSS_NARROW = 0.84;
 const FILL_DOWN = 0.58;
 /** The line's weight, as a share of the frame's short side (about 2.5 px at 1080). */
 const LINE_OF_SHORT_SIDE = 0.0023;
+/** How strongly a way out is drawn, while the line draws itself on, where the walk will come
+ *  back along it: faint, so the way back reads as the second pass when it inks it in. */
+const FAINT_ALPHA = 0.3;
+/** Heights are averaged over this far either side along the track. A watch's or a phone's
+ *  elevation jitters by a few metres from one point to the next, nothing at the size of a
+ *  walk, but on a flat route drawn at twelve times life it stood up as a row of spikes. */
+const SMOOTH_M = 40;
 
 /** The shapes a video comes in, in pixels: vertical for a phone held upright (a story, a
  *  reel), wide for a screen, square for a feed. */
@@ -65,10 +74,12 @@ export type SpinFormat = keyof typeof SPIN_FORMATS;
 export const isSpinFormat = (v: unknown): v is SpinFormat => typeof v === "string" && v in SPIN_FORMATS;
 
 /** How near the earlier path a point has to be to count as going back over it: across the
- *  ground, and in height. A recorded track's return wanders a few metres off its way out;
- *  the legs of a switchback can sit ten metres apart across the ground, and are told apart
- *  by height, since a climb puts them metres above one another. */
-const RETRACE_ACROSS_M = 12;
+ *  ground, and in height. A recorded track's return wanders off its way out, a few metres in
+ *  the open and twenty or more under trees, where at 12 m whole stretches of a way back
+ *  stayed drawn as a second strand beside the first. The legs of a switchback can sit ten
+ *  metres apart across the ground, and are told apart by height, since a climb puts them
+ *  metres above one another. */
+const RETRACE_ACROSS_M = 25;
 const RETRACE_UP_M = 10;
 /** How long a stretch on earlier ground has to run before it is one: shorter, it is a
  *  crossing, or a switchback's turn, and keeps its line. */
@@ -97,10 +108,73 @@ export interface SpinModel {
   /** 1 where the line lifts and starts again: after a stretch that went back over ground
    *  the line has already drawn (see retraces). The first point is always a start. */
   starts: Uint8Array;
-  /** How far along the drawn line each point is, as a share of its whole length: 0 at the
-   *  first point, 1 at the last. The jump where it lifts adds nothing, so a line drawing
-   *  itself on picks up at the next start without a pause. */
+  /** When a line drawing itself on reaches each point, as a share of the time it takes: 0 at
+   *  the first point, 1 at the last, at an even pace along the line. Where it lifts after a
+   *  way back, the time it takes to ink in the way out it went back along (inked); a jump
+   *  with nothing to ink adds nothing, so the line picks up at the next start without a
+   *  pause. */
   along: Float64Array;
+  /** For a segment (point i − 1 to point i) that the walk later comes back along, when the
+   *  pen inks it in, on the `along` timeline: the moment it passes point i − 1 (2i) and point
+   *  i (2i + 1). Until then, drawn, it is faint. NaN for a segment that is solid as soon as it
+   *  is drawn; left out when the walk never goes back over itself. */
+  inked?: Float64Array;
+  /** The way backs the line lifts across (Reink): left out with `inked`. Each lift's ends are
+   *  joined to the way out it went back along, where the walk joined and left it, so the
+   *  line runs on unbroken. */
+  reinks?: readonly Reink[];
+}
+
+/** A way back, as the model draws it: the start the line lifts to after it, `at`, and the way
+ *  out it went back along, from point `from` to point `to` (so from > to when it went back
+ *  the way it came, as nearly every way back does). */
+export type Reink = readonly [at: number, from: number, to: number];
+
+/**
+ * When a line drawing itself on gets to each point, and when each faint segment is inked in
+ * (SpinModel's along and inked): the pen walks the line at an even pace, and at a lift after a
+ * way back it walks the way out again at the same pace, inking it in, before it picks up at
+ * the next start.
+ */
+export function spinTimeline(
+  m: Pick<SpinModel, "e" | "n" | "u" | "starts">,
+  reinks: readonly Reink[],
+): Pick<SpinModel, "along" | "inked" | "reinks"> {
+  const count = m.e.length;
+  const step = (i: number) => (m.starts[i] ? 0 : Math.hypot(m.e[i]! - m.e[i - 1]!, m.n[i]! - m.n[i - 1]!, m.u[i]! - m.u[i - 1]!));
+  const ways = new Map<number, Reink>();
+  for (const r of reinks) if (r[0] > 0 && r[0] < count && m.starts[r[0]] && r[1] !== r[2]) ways.set(r[0], r);
+  const wayLength = ([, from, to]: Reink) => {
+    let length = 0;
+    for (let i = Math.min(from, to) + 1; i <= Math.max(from, to); i++) length += step(i);
+    return length;
+  };
+  const along = new Float64Array(count);
+  for (let i = 1; i < count; i++) {
+    const way = ways.get(i);
+    along[i] = along[i - 1]! + (m.starts[i] ? (way ? wayLength(way) : 0) : step(i));
+  }
+  const total = along[count - 1]!;
+  for (let i = 0; i < count; i++) along[i] = total > 0 ? along[i]! / total : 1;
+  if (!ways.size || !(total > 0)) return { along };
+  const inked = new Float64Array(2 * count).fill(Number.NaN);
+  for (const [at, from, to] of ways.values()) {
+    // the pen at the way out's `from` end when the line lifts, at its `to` end when it starts again
+    let t = along[at - 1]!;
+    const back = from > to;
+    for (let p = from; p !== to; p += back ? -1 : 1) {
+      const q = back ? p - 1 : p + 1;
+      const segment = Math.max(p, q);
+      const next = t + step(segment) / total;
+      // a stretch walked more than twice is inked by the first walk back along it
+      if (Number.isNaN(inked[2 * segment]!)) {
+        inked[2 * segment] = back ? next : t;
+        inked[2 * segment + 1] = back ? t : next;
+      }
+      t = next;
+    }
+  }
+  return { along, inked, reinks: [...ways.values()] };
 }
 
 /**
@@ -109,7 +183,8 @@ export interface SpinModel {
  * the two passes never quite coincide (a recorded track wanders a few metres either way), and
  * read as a doubled, shimmering strand; drawn once, the line is the shape of the ground walked.
  *
- * Each is [first, last] point index. A point is on earlier ground when it lies within
+ * Each is [first, last, from, to]: its first and last point, and the points of the way out
+ * nearest them, so from > to when it went back the way it came. A point is on earlier ground when it lies within
  * RETRACE_ACROSS_M of a segment walked at least RETRACE_LAG_M before it, and within RETRACE_UP_M
  * of that segment's height (when there is height to compare). A run of such points counts once
  * it is RETRACE_MIN_M long, and two runs a brief wander apart (RETRACE_BRIDGE_M) count as one.
@@ -119,7 +194,7 @@ export function retraces(
   x: readonly number[],
   y: readonly number[],
   z: readonly number[] | null,
-): [number, number][] {
+): [first: number, last: number, from: number, to: number][] {
   const count = x.length;
   const along = new Float64Array(count);
   for (let i = 1; i < count; i++) along[i] = along[i - 1]! + Math.hypot(x[i]! - x[i - 1]!, y[i]! - y[i - 1]!);
@@ -138,47 +213,60 @@ export function retraces(
       else if (list.at(-1) !== s) list.push(s);
     }
   };
-  const onSegment = (i: number, s: number) => {
+  /** how far point i lies from segment s across the ground, and which of its ends it is
+   *  nearer; Infinity when it is too far off it in height */
+  const offSegment = (i: number, s: number): [number, number] => {
     const ax = x[s - 1]!;
     const ay = y[s - 1]!;
     const dx = x[s]! - ax;
     const dy = y[s]! - ay;
     const length2 = dx * dx + dy * dy;
     const t = length2 ? Math.max(0, Math.min(1, ((x[i]! - ax) * dx + (y[i]! - ay) * dy) / length2)) : 0;
-    if (Math.hypot(x[i]! - ax - t * dx, y[i]! - ay - t * dy) > RETRACE_ACROSS_M) return false;
-    return !z || Math.abs(z[i]! - (z[s - 1]! + t * (z[s]! - z[s - 1]!))) <= RETRACE_UP_M;
+    const end = t < 0.5 ? s - 1 : s;
+    if (z && Math.abs(z[i]! - (z[s - 1]! + t * (z[s]! - z[s - 1]!))) > RETRACE_UP_M) return [Infinity, end];
+    return [Math.hypot(x[i]! - ax - t * dx, y[i]! - ay - t * dy), end];
   };
 
-  const runs: [number, number][] = [];
+  const runs: [number, number, number, number][] = [];
   let filed = 0;
   let from = -1;
+  let wayFrom = -1;
+  let wayTo = -1;
   const close = (to: number) => {
-    if (from >= 0 && to > from + 1 && along[to]! - along[from]! >= RETRACE_MIN_M) runs.push([from, to]);
+    if (from >= 0 && to > from + 1 && along[to]! - along[from]! >= RETRACE_MIN_M) runs.push([from, to, wayFrom, wayTo]);
     from = -1;
   };
-  /** whether point i lies on a segment filed so far, in its cell or the eight round it */
+  /** the nearest point of the path filed so far that point i lies on, in its cell or the
+   *  eight round it, or -1 */
   const onEarlierPath = (i: number) => {
     const cx = Math.floor(x[i]! / cell);
     const cy = Math.floor(y[i]! / cell);
+    let nearest = RETRACE_ACROSS_M;
+    let at = -1;
     for (let dx = -1; dx <= 1; dx++) {
       for (let dy = -1; dy <= 1; dy++) {
-        for (const s of grid.get(key(cx + dx, cy + dy)) ?? []) if (onSegment(i, s)) return true;
+        for (const s of grid.get(key(cx + dx, cy + dy)) ?? []) {
+          const [off, end] = offSegment(i, s);
+          if (off <= nearest) [nearest, at] = [off, end];
+        }
       }
     }
-    return false;
+    return at;
   };
   for (let i = 0; i < count; i++) {
     while (filed + 1 < count && along[filed + 1]! <= along[i]! - RETRACE_LAG_M) file(++filed);
     const on = onEarlierPath(i);
-    if (on && from < 0) from = i;
-    else if (!on && from >= 0) close(i - 1);
+    if (on >= 0) {
+      if (from < 0) [from, wayFrom] = [i, on];
+      wayTo = on;
+    } else if (from >= 0) close(i - 1);
   }
   close(count - 1);
   // join stretches only a brief wander apart
-  const joined: [number, number][] = [];
+  const joined: [number, number, number, number][] = [];
   for (const run of runs) {
     const prev = joined.at(-1);
-    if (prev && along[run[0]]! - along[prev[1]]! < RETRACE_BRIDGE_M) prev[1] = run[1];
+    if (prev && along[run[0]]! - along[prev[1]]! < RETRACE_BRIDGE_M) [prev[1], prev[3]] = [run[1], run[3]];
     else joined.push(run);
   }
   return joined;
@@ -285,20 +373,7 @@ export function spinModel(points: readonly TrackPoint[]): SpinModel | null {
   let reach = 0;
   for (let i = 0; i < east.length; i++) reach = Math.max(reach, Math.hypot(east[i]!, north[i]!));
 
-  const ele = filledElevations(points);
-  // a loop, not Math.min(...ele): a long watch track is more arguments than a call can take
-  let lowest = Infinity;
-  let highest = -Infinity;
-  for (const v of ele) {
-    lowest = Math.min(lowest, v);
-    highest = Math.max(highest, v);
-  }
-  const relief = ele.length ? highest - lowest : 0;
-  const exaggeration = relief > 0 ? Math.min((RELIEF_OF_RADIUS * reach) / relief, MAX_EXAGGERATION) : 0;
-  const mid = (lowest + highest) / 2;
-
-  // Thinned to a point every few metres before anything walks the track point by point (the
-  // extremes above are the full track's).
+  // Thinned to a point every few metres before anything walks the track point by point.
   const kept: number[] = [0];
   for (let i = 1; i < east.length; i++) {
     const k = kept.at(-1)!;
@@ -306,13 +381,26 @@ export function spinModel(points: readonly TrackPoint[]): SpinModel | null {
   }
   const x = kept.map((i) => east[i]!);
   const y = kept.map((i) => north[i]!);
-  const z = ele.length ? kept.map((i) => ele[i]!) : null;
+  const ele = filledElevations(points);
+  const z = ele.length ? smoothHeights(x, y, kept.map((i) => ele[i]!)) : null;
+
+  // a loop, not Math.min(...z): a long watch track is more arguments than a call can take
+  let lowest = Infinity;
+  let highest = -Infinity;
+  for (const v of z ?? []) {
+    lowest = Math.min(lowest, v);
+    highest = Math.max(highest, v);
+  }
+  const relief = z ? highest - lowest : 0;
+  const exaggeration = relief > 0 ? Math.min((RELIEF_OF_RADIUS * reach) / relief, MAX_EXAGGERATION) : 0;
+  const mid = (lowest + highest) / 2;
 
   // A retraced stretch keeps its two ends, so the line runs up to where it starts and picks
   // up again where it ends, and leaves out everything between.
   const skip = new Uint8Array(x.length);
   const restart = new Uint8Array(x.length);
-  for (const [first, last] of retraces(x, y, z)) {
+  const ways = retraces(x, y, z);
+  for (const [first, last] of ways) {
     skip.fill(1, first + 1, last);
     restart[last] = 1;
   }
@@ -321,8 +409,11 @@ export function spinModel(points: readonly TrackPoint[]): SpinModel | null {
   const n: number[] = [];
   const u: number[] = [];
   const starts: number[] = [];
+  /** the model point each track point is drawn as: itself, or the last one kept before it */
+  const drawnAs = new Int32Array(x.length);
   const lastIndex = x.length - 1;
   for (let i = 0; i < x.length; i++) {
+    drawnAs[i] = Math.max(0, e.length - 1);
     if (skip[i]) continue;
     const pe = (x[i]! - cx) / radius;
     const pn = (y[i]! - cy) / radius;
@@ -335,28 +426,48 @@ export function spinModel(points: readonly TrackPoint[]): SpinModel | null {
     n.push(pn);
     u.push(pu);
     starts.push(k < 0 || restart[i] ? 1 : 0);
+    drawnAs[i] = e.length - 1;
   }
-  // measured in the model's own units, height drawn tall and all: the length on screen,
-  // so the line draws on at an even pace however the route climbs
-  const along = new Float64Array(e.length);
-  for (let i = 1; i < e.length; i++) {
-    along[i] = along[i - 1]! + (starts[i] ? 0 : Math.hypot(e[i]! - e[i - 1]!, n[i]! - n[i - 1]!, u[i]! - u[i - 1]!));
-  }
-  const total = along[e.length - 1]!;
-  for (let i = 0; i < e.length; i++) along[i] = total > 0 ? along[i]! / total : 1;
+  const line = { e: Float64Array.from(e), n: Float64Array.from(n), u: Float64Array.from(u), starts: Uint8Array.from(starts) };
+  const reinks = ways.map(([, last, from, to]): Reink => [drawnAs[last]!, drawnAs[from]!, drawnAs[to]!]);
   return {
-    e: Float64Array.from(e),
-    n: Float64Array.from(n),
-    u: Float64Array.from(u),
+    ...line,
     halfHeight: (relief * exaggeration) / 2 / radius,
     exaggeration,
-    starts: Uint8Array.from(starts),
-    along,
+    ...spinTimeline(line, reinks),
   };
 }
 
-/** The camera's angle above the horizon for this line. */
-export const pitchFor = (m: SpinModel): number => (m.exaggeration ? PITCH : FLAT_PITCH);
+/** Each height averaged with those within SMOOTH_M of it along the track, over a track in metres. */
+function smoothHeights(x: readonly number[], y: readonly number[], z: readonly number[]): number[] {
+  const along = new Float64Array(x.length);
+  for (let i = 1; i < x.length; i++) along[i] = along[i - 1]! + Math.hypot(x[i]! - x[i - 1]!, y[i]! - y[i - 1]!);
+  const out: number[] = [];
+  let lo = 0;
+  let hi = 0;
+  let sum = 0;
+  for (let i = 0; i < z.length; i++) {
+    while (hi < z.length && along[hi]! <= along[i]! + SMOOTH_M) sum += z[hi++]!;
+    while (along[lo]! < along[i]! - SMOOTH_M) sum -= z[lo++]!;
+    out.push(sum / (hi - lo));
+  }
+  return out;
+}
+
+/** The turn's height on screen, as a share of its radius, it never stands below: a route with
+ *  no height at all, seen from FLAT_PITCH. */
+const LEAST_STANDING = Math.sin(FLAT_PITCH);
+
+/** The camera's angle above the horizon for this line: PITCH, unless the line is too flat to
+ *  stand LEAST_STANDING tall seen from there (a route whose height was capped at
+ *  MAX_EXAGGERATION, or a file with none), when it looks down just far enough that it does.
+ *  A mountain keeps the low camera; a flat route is looked down on, and the two meet with
+ *  no step between. */
+export const pitchFor = (m: Pick<SpinModel, "halfHeight">): number => {
+  // standing = h·cos p + sin p = √(1 + h²)·sin(p + atan h)
+  const h = m.halfHeight;
+  return Math.max(PITCH, Math.asin(Math.min(1, LEAST_STANDING / Math.hypot(1, h))) - Math.atan(h));
+};
 
 /** The turn, in radians, this far into the spin. */
 export const spinAngle = (ms: number): number => (ms / SPIN_PERIOD_MS) * 2 * Math.PI;
@@ -436,9 +547,64 @@ export interface SpinFrame {
    *  unless said. The stage's frame is the room between the bars, and its turn sits on the
    *  middle of the screen, which the room needn't be centred on. */
   middleY?: number;
-  /** How much of the line to draw, from its start, as a share of its length (drawnAt): all
-   *  of it unless said. */
+  /** How far the line has got drawing itself on, as a share of the time it takes (drawnAt,
+   *  on the model's along timeline): all the way unless said. */
   drawn?: number;
+}
+
+/** How far into [from, to] the moment `t` is, as a share: 0 before it, 1 after. */
+const share = (t: number, from: number, to: number) => (to > from ? Math.min(1, Math.max(0, (t - from) / (to - from))) : t >= to ? 1 : 0);
+
+/**
+ * The part of the line `drawn` (SpinModel's along timeline) into its drawing on, as one path:
+ * what is solid by then, or with `faint`, what is drawn but not yet inked in. Each segment is
+ * drawn from point i − 1 as the pen walks it, and inked in from whichever end the way back
+ * reaches first. Whether it traced anything.
+ */
+function traceSpin(
+  ctx: CanvasRenderingContext2D,
+  m: SpinModel,
+  drawn: number,
+  x: (i: number) => number,
+  y: (i: number) => number,
+  faint: boolean,
+): boolean {
+  let open = -1; // the point the path's last line ended on, or -1 when it ended between two
+  let traced = false;
+  /** the line from point a to point b, from and to as shares of the way */
+  const piece = (a: number, b: number, from: number, to: number) => {
+    if (to <= from) return;
+    const [ax, ay, bx, by] = [x(a), y(a), x(b), y(b)];
+    if (from > 0 || open !== a) ctx.moveTo(ax + (bx - ax) * from, ay + (by - ay) * from);
+    ctx.lineTo(ax + (bx - ax) * to, ay + (by - ay) * to);
+    open = to === 1 ? b : -1;
+    traced = true;
+  };
+  ctx.beginPath();
+  for (let i = 1; i < m.e.length && m.along[i - 1]! <= drawn; i++) {
+    if (m.starts[i]) {
+      // a lift across a way back: onto the way out as the pen sets off back along it, and off
+      // it to the next start once it has
+      const way = faint ? undefined : m.reinks?.find((r) => r[0] === i);
+      if (way) {
+        piece(i - 1, way[1], 0, 1);
+        if (drawn >= m.along[i]!) piece(way[2], i, 0, 1);
+      }
+      continue;
+    }
+    const walked = share(drawn, m.along[i - 1]!, m.along[i]!);
+    const a = m.inked?.[2 * i] ?? Number.NaN;
+    const b = m.inked?.[2 * i + 1] ?? Number.NaN;
+    // the inked share, from the end the pen came in at
+    const [inFrom, inTo] = Number.isNaN(a) ? [0, walked] : a <= b ? [0, share(drawn, a, b)] : [1 - share(drawn, b, a), 1];
+    if (!faint) piece(i - 1, i, inFrom, inTo);
+    else if (!Number.isNaN(a)) {
+      // drawn, less what is inked: before it, and after it
+      piece(i - 1, i, 0, Math.min(walked, inFrom));
+      piece(i - 1, i, inTo, walked);
+    }
+  }
+  return traced;
 }
 
 /**
@@ -464,22 +630,17 @@ export function drawSpin(
   if (drawn <= 0) return xy;
   const x = (i: number) => width / 2 + xy[2 * i]! * scale;
   const y = (i: number) => middleY - xy[2 * i + 1]! * scale;
-  // the segment the pen is on (from point `last`), and how far along it: the walk the
-  // track's own resamplers use, which never stops on the jump where the line lifts
-  const { i: last, f } = drawn >= 1 ? { i: m.e.length - 1, f: 0 } : segmentAt(m.along, drawn);
-  ctx.beginPath();
-  for (let i = 0; i <= last; i++) {
-    if (m.starts[i]) ctx.moveTo(x(i), y(i));
-    else ctx.lineTo(x(i), y(i));
-  }
-  const next = last + 1;
-  if (f > 0 && next < m.e.length && !m.starts[next]) {
-    ctx.lineTo(x(last) + (x(next) - x(last)) * f, y(last) + (y(next) - y(last)) * f);
-  }
   ctx.lineWidth = Math.max(minLine, Math.min(width, height) * LINE_OF_SHORT_SIDE);
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
   ctx.strokeStyle = ink;
-  ctx.stroke();
+  // While it draws on, the way out of a way back goes down faint first, and the solid line,
+  // drawn over it, inks it in. Whole, every segment is solid and the faint pass draws nothing.
+  if (m.inked && drawn < 1) {
+    ctx.globalAlpha = FAINT_ALPHA;
+    if (traceSpin(ctx, m, drawn, x, y, true)) ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  if (traceSpin(ctx, m, drawn, x, y, false)) ctx.stroke();
   return xy;
 }
