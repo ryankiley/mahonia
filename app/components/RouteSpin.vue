@@ -111,7 +111,7 @@ function paint() {
     middleY: place.middleY * ratio,
     // a stage held still for reduced motion shows the line whole: there's no next frame to
     // draw any more of it in
-    drawn: reduce?.matches ? 1 : drawnAt(props.reveal, clock),
+    drawn: reduce?.matches ? 1 : drawnAt(props.reveal, clock, props.model.drawOnMs),
   };
   scratch = drawSpin(ctx, props.model, angle, frame, scratch);
 }
