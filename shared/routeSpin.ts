@@ -627,7 +627,7 @@ export function stageAfter(
 ): { clock: number; angle: number; grace: number } {
   const grace = held ? GRACE_AFTER_HOLD_MS : Math.max(0, (s.grace ?? 0) - ms);
   return {
-    clock: held || grace > 0 ? Math.min(s.clock + ms, loopMs) : (s.clock + ms) % loopMs,
+    clock: grace > 0 ? Math.min(s.clock + ms, loopMs) : (s.clock + ms) % loopMs,
     angle: held ? s.angle : s.angle + spinAngle(ms),
     grace,
   };
@@ -709,7 +709,7 @@ export interface SpinFrame {
 /** The heart rate's ramp on this ground ("#rrggbb", as the page's colours are), coolest first:
  *  HEART_RAMPS' stops for a light ground or a dark one, which the GPU blends through, in the
  *  colour space it draws in (spinGl's colorSpace): HEART_RAMPS_P3's on a P3 canvas. */
-export function heartStops(ground: string, space: "srgb" | "display-p3" = "srgb"): Rgb[] {
+export function heartStops(ground: string, space: PredefinedColorSpace = "srgb"): Rgb[] {
   return (space === "display-p3" ? HEART_RAMPS_P3 : HEART_RAMPS)[schemeOn(rgbOf(ground))].map(rgbOf);
 }
 

@@ -66,8 +66,8 @@ export interface GlLook {
 }
 
 export interface SpinGl {
-  /** what the canvas draws in: Display P3 where it was asked for and the browser can */
-  readonly colorSpace: "srgb" | "display-p3";
+  /** what the canvas draws in: Display P3 where the screen shows it and the browser can */
+  readonly colorSpace: PredefinedColorSpace;
   draw(line: GlLine, view: GlView, look: GlLook): void;
   /** Lets the context go now rather than when the page is collected: browsers keep only a
    *  handful of WebGL contexts live at once. */
@@ -75,11 +75,6 @@ export interface SpinGl {
 }
 
 const MAX_STOPS = 8;
-
-/** Whether the screen shows Display P3: where it does, the line is drawn in it (spinGl's `p3`),
- *  and its heart rate in HEART_RAMPS_P3's more vivid stops. */
-export const screenShowsP3 = (): boolean =>
-  typeof matchMedia === "function" && matchMedia("(color-gamut: p3)").matches;
 
 /** An sRGB colour (0 to 255) as Display P3's red, green and blue (0 to 1): the same colour, so
  *  the ink and the ground look as they do on the page. Both use sRGB's transfer curve; between
@@ -179,14 +174,17 @@ const UNIFORMS = ["uSize", "uTurn", "uPlace", "uHalf", "uDrawn", "uInk", "uStops
 
 /**
  * The GPU's drawing on `canvas`, or null where there's no WebGL2. `keep` to read the canvas back
- * after it's drawn (a video encoder takes its frames from it); `p3` to draw in Display P3 where
- * the browser can (a frame taken from it is then P3, and a video tagged so).
+ * after it's drawn (a video encoder takes its frames from it). It draws in Display P3 where the
+ * screen shows it and the browser can (a frame taken from it is then P3, and a video tagged so),
+ * and says so in colorSpace, for the stops to be given in.
  */
-export function spinGl(canvas: HTMLCanvasElement, { keep = false, p3 = false } = {}): SpinGl | null {
+export function spinGl(canvas: HTMLCanvasElement, { keep = false } = {}): SpinGl | null {
   const gl = canvas.getContext("webgl2", { antialias: false, depth: false, stencil: false, preserveDrawingBuffer: keep }) as WebGL2RenderingContext | null;
   if (!gl) return null;
-  const colorSpace = p3 && "drawingBufferColorSpace" in gl ? "display-p3" : "srgb";
-  const inSpace = (c: Rgb) => (colorSpace === "display-p3" ? p3FromSrgb(c) : [c[0] / 255, c[1] / 255, c[2] / 255]);
+  const colorSpace: PredefinedColorSpace =
+    "drawingBufferColorSpace" in gl && matchMedia("(color-gamut: p3)").matches ? "display-p3" : "srgb";
+  const inSpace = (c: Rgb): [number, number, number] =>
+    colorSpace === "display-p3" ? p3FromSrgb(c) : [c[0] / 255, c[1] / 255, c[2] / 255];
   const setUpInSpace = () => {
     gl.drawingBufferColorSpace = colorSpace;
     return setUp(gl);
@@ -218,8 +216,8 @@ export function spinGl(canvas: HTMLCanvasElement, { keep = false, p3 = false } =
     // the whole drawing buffer, which a browser may make smaller than the canvas (each caps
     // it): positions are in the view's pixels (uSize), so they land in whatever it gave
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-    const g = look.ground && inSpace(look.ground);
-    gl.clearColor(g ? g[0]! : 0, g ? g[1]! : 0, g ? g[2]! : 0, g ? 1 : 0);
+    const ground = look.ground ? inSpace(look.ground) : null;
+    gl.clearColor(...(ground ?? ([0, 0, 0] as const)), ground ? 1 : 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     if (view.drawn <= 0) return;
     if (line !== shown) {

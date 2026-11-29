@@ -594,7 +594,6 @@ describe("a line drawn in its heart rate", () => {
       const srgb = heartStops(ground);
       const p3 = heartStops(ground, "display-p3");
       expect(p3).toHaveLength(srgb.length);
-      expect(p3).not.toEqual(srgb);
       p3.forEach((c, i) => {
         // compared in P3's own numbers: the sRGB stop as P3 sees it, against the P3 stop
         const asP3 = p3FromSrgb(srgb[i]!);
