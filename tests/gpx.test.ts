@@ -470,6 +470,30 @@ describe("reading a route out of somebody else's file", () => {
   });
 });
 
+describe("a recorded track's heart rate", () => {
+  it("reads a GPX's from Garmin's TrackPointExtension, as Strava and Coros write it, or an older <heartrate>", () => {
+    const gpx = xml(`<gpx xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1" version="1.1"><trk><trkseg>
+      <trkpt lat="45.33" lon="-121.71"><ele>1800</ele><extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>131</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions></trkpt>
+      <trkpt lat="45.34" lon="-121.70"><ele>1850</ele><extensions><heartrate>144</heartrate></extensions></trkpt>
+      <trkpt lat="45.35" lon="-121.69"><ele>1900</ele></trkpt>
+    </trkseg></trk></gpx>`);
+    expect(gpxPoints(gpx).map((p) => p.hr)).toEqual([131, 144, undefined]);
+  });
+
+  it("reads a TCX's HeartRateBpm", () => {
+    const tcx = xml(TCX.replace("<AltitudeMeters>1850</AltitudeMeters>", "<AltitudeMeters>1850</AltitudeMeters><HeartRateBpm><Value>152</Value></HeartRateBpm>"));
+    expect(gpxPoints(tcx).map((p) => p.hr)).toEqual([undefined, 152, undefined]);
+  });
+
+  it("drops a reading no heart makes, and gives a planned route none", () => {
+    const glitch = xml(GPX.replace("<ele>1850</ele>", "<ele>1850</ele><extensions><hr>0</hr></extensions>").replace("<ele>1900</ele>", "<ele>1900</ele><extensions><hr>255</hr></extensions>"));
+    expect(gpxPoints(glitch).map((p) => p.hr)).toEqual([undefined, undefined, undefined]);
+    // a <rte> is somebody's plan, not their walk
+    const planned = xml(`<gpx><rte><rtept lat="45.33" lon="-121.71"><extensions><hr>120</hr></extensions></rtept><rtept lat="45.34" lon="-121.70"/></rte></gpx>`);
+    expect(gpxPoints(planned).every((p) => p.hr === undefined)).toBe(true);
+  });
+});
+
 describe("KMZ — a KML in a zip", () => {
   const zip = (name: string, body: string, { deflate = false }: { deflate?: boolean } = {}) =>
     zipEntries([{ name, body, deflate }]);
@@ -751,6 +775,16 @@ describe("fileRouteName", () => {
     expect(fileRouteName("Timberline_Trail_600.gpx")).toBe("Timberline Trail 600");
     expect(fileRouteName("South Sister Climber Trail.gpx")).toBe("South Sister Climber Trail");
     expect(fileRouteName("Keoneheʻeheʻe__Sliding_Sands.kmz")).toBe("Keoneheʻeheʻe Sliding Sands");
+  });
+
+  it("leaves off the date and time a watch stamps on the end, and splits a name run together", () => {
+    // Coros: place, activity and when, as one word
+    expect(fileRouteName("SanBernardinoCountyHike20261031034448.fit")).toBe("San Bernardino County Hike");
+    expect(fileRouteName("Morning_Run_2026-10-31_07-30.gpx")).toBe("Morning Run");
+    expect(fileRouteName("Ridge Loop 20261031T073012.tcx")).toBe("Ridge Loop");
+    // a number that isn't a date stays, and two words run together stay as written
+    expect(fileRouteName("Timberline_Trail_600.gpx")).toBe("Timberline Trail 600");
+    expect(fileRouteName("McKenzie.gpx")).toBe("McKenzie");
   });
 
   it("gives no name for a file named by number, as a watch names its own", () => {

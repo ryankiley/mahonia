@@ -8,12 +8,15 @@ export function rgbOf(hex: string): Rgb {
   return [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)) as unknown as Rgb;
 }
 
+/** "#rrggbb" for a colour: rgbOf's other way round. */
+export const hexOfRgb = (c: Rgb): string => "#" + c.map((v) => v.toString(16).padStart(2, "0")).join("");
+
 /** "#rrggbb" for a colour as the browser computes one ("rgb(0, 0, 0)", "rgb(0 0 0 / 1)"), for a
  *  colour input, which takes nothing else. Undefined for anything it can't read. */
 export function hexOf(css: string): string | undefined {
   const m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(css.trim());
   if (!m) return undefined;
-  return "#" + m.slice(1, 4).map((c) => Math.min(255, Math.round(Number(c))).toString(16).padStart(2, "0")).join("");
+  return hexOfRgb(m.slice(1, 4).map((c) => Math.min(255, Math.round(Number(c)))) as unknown as Rgb);
 }
 
 /** WCAG's relative luminance: 0 for black, 1 for white. */
@@ -90,9 +93,9 @@ export interface BarInks {
   wash: Rgb;
   /** a control on the bar under a pointer */
   hover: Rgb;
-  /** a menu's trigger while its menu is open, and Save */
+  /** a menu's trigger while its menu is open, and Download */
   open: Rgb;
-  /** Save under a pointer */
+  /** Download under a pointer */
   openHover: Rgb;
 }
 
@@ -115,9 +118,10 @@ export interface BarInks {
  * 2026-11-28). There the bar goes the other way, toward the paper: lighter under black words,
  * darker under white, which can only add to their contrast.
  *
- * The plates a control on the bar sits on (under a pointer, while its menu is open, and Save's)
- * take the theme's steps in the bar's direction, strengthened like the bar until each stands off
- * it as far as the theme's does on white: over a magenta, Save's plate was 1.05:1 off the bar,
+ * The plates a control on the page sits on (under a pointer, while its menu is open, and
+ * Download's) take the theme's steps in the bar's direction, strengthened like the bar until each
+ * stands off it as far as the theme's does on white: over a magenta, the save button's plate was
+ * 1.05:1 off the bar,
  * and a soft button that doesn't show is a glyph.
  */
 export function barInks(ground: Rgb, scheme: "light" | "dark"): BarInks {

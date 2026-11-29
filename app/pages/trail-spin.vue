@@ -7,6 +7,7 @@
 // browser (readRouteFile, the Trip tab's reader, loaded with the first file) and never sent
 // anywhere; the CSP's `connect-src 'self'` makes that a fact, as it does for the Trip tab.
 import {
+  heartColors,
   isSpinFormat,
   isSpinReveal,
   isVideoTurns,
@@ -19,10 +20,10 @@ import {
   type VideoTurns,
 } from "~~/shared/routeSpin";
 import { formatDistance, heightWithUnit, resolveDistanceUnit } from "~~/shared/trailDistance";
-import { barInks, rgbOf, schemeOn, type Rgb } from "~~/shared/contrast";
+import { barInks, hexOfRgb, rgbOf, schemeOn } from "~~/shared/contrast";
 import RouteSpin from "~/components/RouteSpin.vue";
 import { spinExampleTrack } from "~/data/spinExample";
-import { IconChevronDownMedium, IconCircleInfo, IconMap, IconWave, IconWriting } from "~/icons/central";
+import { IconChevronDownMedium, IconCircleInfo, IconHeart, IconMap, IconWave, IconWriting } from "~/icons/central";
 import { FrameSquareGlyph, FrameVerticalGlyph, FrameWideGlyph, SaveGlyph } from "~/icons/mahonia";
 import { SvgIcon } from "~/utils/icon";
 import { SAVE_PROGRESS_MS } from "~/utils/spinVideo";
@@ -108,6 +109,9 @@ async function open(file: File) {
     }
     const model = spinModel(read.points);
     if (!model) throw new Error("no line");
+    // a route with a heart rate opens drawn in it: the colours are the first thing that says
+    // the file had one
+    heat.value = !!model.heat;
     spun.value = {
       model,
       // the file's own name for its route, else one from the file's name, else a plain one
@@ -213,6 +217,28 @@ const SWATCHES = [
   { key: "ink", label: "Line color", value: ink },
   { key: "ground", label: "Background color", value: ground },
 ] as const;
+// THE HEART RATE. A route whose file carries one (a watch's FIT, most recorded GPX and TCX) is
+// drawn in it, cool where the heart was easy and hot where it worked (shared/routeSpin.ts,
+// heartColors), until it's turned off in the menu of how the line appears, a row of its own
+// under the reveal's two choices: it is how the line appears too, and a control of its own in
+// the dock pushed it past a 375px phone (Ryan, 2026-11-28, who also moved Save to the top bar).
+// While it's on, the line has no colour to pick, so the line chip folds away (and back when it's
+// turned off, the bar gliding to its new width rather than jumping), and the route's card says
+// what the ramp's two ends mean in beats a minute. Offered only for a route that has a
+// heart rate. Not remembered, like the colours: a new route opens in its heart rate again.
+const heat = ref(false);
+/** the menu's row for it: offered only for a route with a heart rate */
+const heatToggles = computed(() =>
+  spun.value?.model.heat ? [{ key: "heat", label: "Color by heart rate", icon: IconHeart, on: heat.value }] : undefined,
+);
+/** how a screen reader hears that the line is drawn in it, after the line's own name */
+const heatSpoken = computed(() => (heat.value ? ", colored by heart rate" : ""));
+/** the ramp for the ground, worked out once a change of ground, not once a frame */
+const heatColors = computed(() => heartColors(ground.value));
+/** the same ramp as a CSS gradient, for the card's key */
+const heatRamp = computed(() => `linear-gradient(to right, ${heatColors.value.join(", ")})`);
+/** the colour chips the dock shows: the line's folds away while the line is drawn in its heart rate */
+const swatches = computed(() => (heat.value ? SWATCHES.filter((s) => s.key !== "ink") : SWATCHES));
 
 // THE WHOLE PAGE IS THE GROUND. The background runs edge to edge, the stage draws on a clear
 // canvas over it, and the line floats on the page itself. Until a colour is picked that is the
@@ -232,22 +258,23 @@ const scheme = computed(() => (picked.value ? schemeOn(rgbOf(ground.value)) : nu
 const inks = computed(() => {
   if (!scheme.value) return {};
   const i = barInks(rgbOf(ground.value), scheme.value);
-  const css = (c: Rgb) => `rgb(${c.join(" ")})`;
   return {
-    "--foreground-secondary": css(i.secondary),
-    "--foreground-tertiary": css(i.tertiary),
-    "--spin-wash": css(i.wash),
-    "--spin-hover": css(i.hover),
-    "--spin-open": css(i.open),
-    "--spin-open-hover": css(i.openHover),
+    "--foreground-secondary": hexOfRgb(i.secondary),
+    "--foreground-tertiary": hexOfRgb(i.tertiary),
+    "--spin-wash": hexOfRgb(i.wash),
+    "--spin-hover": hexOfRgb(i.hover),
+    "--spin-open": hexOfRgb(i.open),
+    "--spin-open-hover": hexOfRgb(i.openHover),
   };
 });
 // `bare` drops the site footer (layouts/default.vue): this page is one screen, the tool and
 // nothing under it, and it doesn't scroll.
-// What it does, in the words people search with: the title is the page's whole name. The tab
+// What it does, in the words people search with: the title is the page's whole name. Not "a
+// spinning 3D video" (it isn't one) and not a GPX's alone (FIT, TCX and KML work too): the
+// formats are in the description, where search reads them (Ryan's pick, 2026-11-28). The tab
 // and a shared link's preview both carry the site's after it, as every page's tab does: a
 // preview in Messages shows only this title and the domain.
-const PAGE_TITLE = "Turn a GPX into a spinning 3D video";
+const PAGE_TITLE = "Make a video of your route in 3D";
 const TITLE = `${PAGE_TITLE} — Mahonia`;
 const PAGE_DESCRIPTION =
   "Turn a GPX, KML, TCX or FIT file into a spinning 3D line, and save it as a video: vertical, wide or square. Free, no account, and the file never leaves your browser.";
@@ -336,9 +363,9 @@ async function save() {
     recording.value = null;
   }
 }
-/** Save's name, for its tooltip and a screen reader alike: the count while it saves. */
+/** Download's name for a screen reader while it saves, with the count; its word otherwise. */
 const saveLabel = computed(() =>
-  recording.value === null ? "Save video" : `Saving video, ${Math.floor(recording.value * 100)}%`,
+  recording.value === null ? undefined : `Downloading, ${Math.floor(recording.value * 100)}%`,
 );
 </script>
 
@@ -348,58 +375,97 @@ const saveLabel = computed(() =>
        you're making, with whose tool it is under it. No footer: the page is marked bare (see
        useHead above). -->
   <div class="spin-screen" :style="inks">
-    <!-- What the page is and what it's showing, in the corner: no mark, no section name, no
-         account. The page is one tool, and its way home is the name in the line under the
-         dock. -->
+    <!-- No mark, no section name, no account up top: the page is one tool, and its way home is
+         the name in the line under the dock. -->
     <header class="wrap spin-screen__top">
-      <!-- the map opens your route's details: the route is what the page shows, not a setting
-           of the video, so it sits up here with the (i) and leaves the dock to the video -->
-      <div v-if="spun" ref="infoRef" class="menu">
-        <Tooltip text="Route info" preferred-placement="bottom" :disabled="infoOpen">
-          <button
-            type="button"
-            class="btn btn--icon btn--ghost spin-round"
-            aria-label="Route info"
-            aria-haspopup="dialog"
-            :aria-expanded="infoOpen"
-            @click="infoOpen = !infoOpen"
-          >
-            <!-- the map, as the Trip tab marks a route -->
-            <SvgIcon :icon="IconMap" />
-          </button>
-        </Tooltip>
-        <!-- the app's popover (MenuList, drawn as a card): a dialog, since it holds the
-             route's details rather than a list of choices -->
-        <Transition name="menu">
-          <MenuList v-if="infoOpen" tag="div" role="dialog" aria-label="Route" class="spin-info">
-            <p class="spin-info__name">{{ spun.name }}</p>
-            <p class="t-muted">{{ facts }}</p>
-            <button class="btn btn--soft spin-info__change" type="button" :disabled="busy" @click="changeRoute">
-              {{ busy ? "Reading…" : "Change route" }}
+      <!-- What the page is and the route it's showing, in the top left: the (i), and the map once
+           there's a route of your own, each opening its card rightward from under it. -->
+      <div class="spin-screen__corner">
+        <div ref="aboutRef" class="menu spin-screen__about">
+          <Tooltip text="About this page" preferred-placement="bottom" :disabled="aboutOpen">
+            <button
+              type="button"
+              class="btn btn--icon btn--ghost spin-round"
+              aria-label="About this page"
+              aria-haspopup="dialog"
+              :aria-expanded="aboutOpen"
+              @click="aboutOpen = !aboutOpen"
+            >
+              <SvgIcon :icon="IconCircleInfo" />
             </button>
-          </MenuList>
-        </Transition>
+          </Tooltip>
+          <Transition name="menu">
+            <MenuList v-if="aboutOpen" tag="div" role="dialog" aria-label="About this page" class="spin-info" side="start">
+              <p>Your hike, run or ride, drawn on and turning in 3D, saved as a video.</p>
+              <p class="t-muted">{{ PRIVACY }}</p>
+            </MenuList>
+          </Transition>
+        </div>
+        <!-- the map opens your route's details: the route is what the page shows, not a setting
+             of the video, so it sits up here with the (i) and leaves the dock to the video -->
+        <div v-if="spun" ref="infoRef" class="menu">
+          <Tooltip text="Route info" preferred-placement="bottom" :disabled="infoOpen">
+            <button
+              type="button"
+              class="btn btn--icon btn--ghost spin-round"
+              aria-label="Route info"
+              aria-haspopup="dialog"
+              :aria-expanded="infoOpen"
+              @click="infoOpen = !infoOpen"
+            >
+              <!-- the map, as the Trip tab marks a route -->
+              <SvgIcon :icon="IconMap" />
+            </button>
+          </Tooltip>
+          <!-- the app's popover (MenuList, drawn as a card): a dialog, since it holds the
+               route's details rather than a list of choices -->
+          <Transition name="menu">
+            <MenuList v-if="infoOpen" tag="div" role="dialog" aria-label="Route" class="spin-info" side="start">
+              <p class="spin-info__name">{{ spun.name }}</p>
+              <p class="t-muted">{{ facts }}</p>
+              <!-- while the line is drawn in its heart rate, what the coolest and the hottest colour
+                   stand for -->
+              <p v-if="heat && spun.model.heartRate" class="t-muted spin-info__key">
+                <span class="visually-hidden">Heart rate,</span>
+                <span class="t-num">{{ spun.model.heartRate.low }}</span>
+                <span class="spin-info__ramp" :style="{ background: heatRamp }" aria-hidden="true" />
+                <span class="visually-hidden">to</span>
+                <span class="t-num">{{ spun.model.heartRate.high }} bpm</span>
+              </p>
+              <button class="btn btn--soft spin-info__change" type="button" :disabled="busy" @click="changeRoute">
+                {{ busy ? "Reading…" : "Change route" }}
+              </button>
+            </MenuList>
+          </Transition>
+        </div>
       </div>
-      <div ref="aboutRef" class="menu spin-screen__about">
-        <Tooltip text="About this page" preferred-placement="bottom" :disabled="aboutOpen">
-          <button
-            type="button"
-            class="btn btn--icon btn--ghost spin-round"
-            aria-label="About this page"
-            aria-haspopup="dialog"
-            :aria-expanded="aboutOpen"
-            @click="aboutOpen = !aboutOpen"
-          >
-            <SvgIcon :icon="IconCircleInfo" />
-          </button>
-        </Tooltip>
-        <Transition name="menu">
-          <MenuList v-if="aboutOpen" tag="div" role="dialog" aria-label="About this page" class="spin-info">
-            <p>Turn a hike, run or ride into a spinning 3D video.</p>
-            <p class="t-muted">{{ PRIVACY }}</p>
-          </MenuList>
-        </Transition>
-      </div>
+      <!-- The one action, in the top right once there's a route of your own, in words: it was a
+           round glyph in the dock, then up here beside the map, and Ryan wanted it plainly a
+           button (2026-11-28). The app's soft button, a tint of the ink. While it saves, a ring
+           fills where the glyph was, so the button never changes width, and the count is in its
+           name for a screen reader. -->
+      <button
+        v-if="spun"
+        class="btn btn--soft spin-save"
+        type="button"
+        :aria-label="saveLabel"
+        :disabled="!canRecord || recording !== null"
+        @click="save"
+      >
+        <SvgIcon v-if="recording === null" :icon="SaveGlyph" />
+        <svg v-else class="spin-save__ring" viewBox="0 0 24 24" aria-hidden="true">
+          <circle class="spin-save__ring-track" cx="12" cy="12" r="9" />
+          <circle
+            class="spin-save__ring-fill"
+            cx="12"
+            cy="12"
+            r="9"
+            pathLength="100"
+            :style="{ strokeDashoffset: 100 - Math.max(1, recording * 100), transitionDuration: `${SAVE_PROGRESS_MS}ms` }"
+          />
+        </svg>
+        <span>Download</span>
+      </button>
     </header>
     <main id="main-content" tabindex="-1" class="spin-screen__main">
       <h1 class="visually-hidden">{{ PAGE_TITLE }}</h1>
@@ -420,9 +486,10 @@ const saveLabel = computed(() =>
           v-if="shown"
           ref="stageRef"
           :model="shown"
-          :label="spun ? `${spun.name}, turning in 3D` : 'An example route, turning in 3D'"
+          :label="spun ? `${spun.name}, turning in 3D${heatSpoken}` : 'An example route, turning in 3D'"
           :ink="ink"
           :ground="ground"
+          :heat="heat ? heatColors : undefined"
           :reveal="spun ? reveal : EXAMPLE_REVEAL"
           :turns="spun ? turns : EXAMPLE_TURNS"
         />
@@ -470,10 +537,12 @@ const saveLabel = computed(() =>
             :options="REVEALS"
             :current="reveal"
             label="How the line appears"
-            :trigger-label="`How the line appears: ${labelOf(REVEALS, reveal)}`"
+            :trigger-label="`How the line appears: ${labelOf(REVEALS, reveal)}${heatSpoken}`"
             tooltip
             trigger-class="spin-menu"
+            :toggles="heatToggles"
             @pick="pickReveal"
+            @toggle="heat = !heat"
           >
             <template #trigger="{ active, open }">
               <SvgIcon v-if="active?.icon" :icon="active.icon" aria-hidden="true" />
@@ -481,10 +550,11 @@ const saveLabel = computed(() =>
             </template>
           </OptionMenu>
           <span class="spin-dock__rule" aria-hidden="true" />
-          <span class="spin-dock__colors">
-            <!-- The dot is ours and the picker is the system's: the native input lies over the
-                 whole chip, transparent, so a press anywhere on it opens the panel. -->
-            <Tooltip v-for="s in SWATCHES" :key="s.key" :text="s.label">
+          <!-- The dot is ours and the picker is the system's: the native input lies over the
+               whole chip, transparent, so a press anywhere on it opens the panel. A chip that
+               goes or comes back glides (the spin-slot transition below). -->
+          <TransitionGroup tag="span" name="spin-slot" class="spin-dock__colors">
+            <Tooltip v-for="s in swatches" :key="s.key" :text="s.label" class="spin-slot">
               <label class="spin-swatch">
                 <span class="spin-swatch__dot" :style="{ background: s.value.value }" aria-hidden="true" />
                 <input
@@ -497,34 +567,7 @@ const saveLabel = computed(() =>
                 />
               </label>
             </Tooltip>
-          </span>
-          <!-- The one action, on a plate of its own so it reads as one (and needs no rule before
-               it): the app's soft button, a tint of the ink rather than a solid disc, which was
-               harsh beside the bar's quiet controls (Ryan, 2026-11-28). Round, so the plate
-               stays one height. While it saves, a ring fills round where the glyph was: the
-               button never changes width, and the count is in its name for a screen reader. -->
-          <Tooltip :text="saveLabel">
-            <button
-              class="btn btn--soft spin-dock__save"
-              type="button"
-              :aria-label="saveLabel"
-              :disabled="!canRecord || recording !== null"
-              @click="save"
-            >
-              <SvgIcon v-if="recording === null" :icon="SaveGlyph" />
-              <svg v-else class="spin-dock__ring" viewBox="0 0 24 24" aria-hidden="true">
-                <circle class="spin-dock__ring-track" cx="12" cy="12" r="9" />
-                <circle
-                  class="spin-dock__ring-fill"
-                  cx="12"
-                  cy="12"
-                  r="9"
-                  pathLength="100"
-                  :style="{ strokeDashoffset: 100 - Math.max(1, recording * 100), transitionDuration: `${SAVE_PROGRESS_MS}ms` }"
-                />
-              </svg>
-            </button>
-          </Tooltip>
+          </TransitionGroup>
         </div>
         <p class="t-muted spin-screen__note">
           A free tool from <NuxtLink to="/" class="prose-link">Mahonia</NuxtLink>, an app for outdoor gear lists.
@@ -538,7 +581,7 @@ const saveLabel = computed(() =>
 /* EXACTLY a screen, and nothing scrolls: the stage takes whatever the top bar and the dock
    leave, down to nothing on a short screen, rather than pushing the page past the window.
    The body is held still too (useHead above), as the editor holds its page.
-   The dock's control size lives here, not on the dock: the top bar's two buttons are it too. */
+   The dock's control size lives here, not on the dock: the top bar's buttons are it too. */
 .spin-screen {
   --dock-control: var(--field-h);
   --dock-pad: var(--space-2);
@@ -547,10 +590,10 @@ const saveLabel = computed(() =>
   height: 100svh;
   overflow: hidden;
 }
-/* the route's map and the (i), at the trailing edge, the dock's step between them */
+/* The (i) and the route's map in the top left, Download in the top right */
 .spin-screen__top {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   align-items: center;
   gap: var(--space-1);
   /* the window's full width, not the page column's: the (i) belongs in the corner at every
@@ -558,12 +601,17 @@ const saveLabel = computed(() =>
   max-width: none;
   padding-block: var(--space-2);
 }
-/* The button pulled out by its own inset round its glyph, so the glyph (not the button) sits
-   on the page's gutter: as far from the right edge as the bar's padding and that same inset
-   put it from the top. The menu wrapper stays on the gutter, so its card's edge lines up
-   with the glyph's. */
+.spin-screen__corner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+/* The (i) pulled out by its own inset round its glyph, so the glyph (not the button) sits on
+   the page's gutter: as far from the left edge as the bar's padding and that same inset put it
+   from the top. The menu wrapper stays on the gutter, so its card's edge lines up with the
+   glyph's. */
 .spin-screen__about .spin-round {
-  margin-inline-end: calc((var(--icon) - var(--dock-control)) / 2);
+  margin-inline-start: calc((var(--icon) - var(--dock-control)) / 2);
 }
 .spin-screen__main {
   flex: 1 1 0;
@@ -600,7 +648,8 @@ const saveLabel = computed(() =>
 }
 
 /* THE DOCK (and the line under it): the video, in one plate. Its shape, length and reveal
-   (each a menu showing the choice made), its colors, and Save.
+   (each a menu showing the choice made, the heart rate a row in the reveal's), and its colors:
+   the background's alone while the line is drawn in its heart rate. Download is up top.
    Sized and rounded like the portfolio's nav island (ExpandableTabs there): 36px controls
    (--field-h, set on .spin-screen as --dock-control) on 8px of padding, a 52px bar, 4px
    between controls, every control a pill and the plate's corner its padding plus theirs
@@ -659,13 +708,6 @@ const saveLabel = computed(() =>
 .spin-dock :deep(.menu__list--above) {
   bottom: calc(100% + var(--dock-pad) + var(--space-1));
 }
-/* Under an iPhone's 375px (the 360px most Android phones are), three menus left the bar 6px
-   too wide for the screen and squeezed Save: each trigger gives up 8px of its padding. */
-@media (max-width: 23.4rem) {
-  .spin-dock :deep(.spin-menu) {
-    padding-inline: var(--space-2) var(--space-1);
-  }
-}
 .spin-dock__rule {
   flex: none;
   align-self: stretch;
@@ -703,32 +745,42 @@ const saveLabel = computed(() =>
 .spin-info__name {
   font-weight: var(--font-weight-semibold);
 }
+/* the key under the numbers: the two ends' beats either side of the ramp, drawn as the line's
+   own colours */
+.spin-info__key {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.spin-info__ramp {
+  flex: 1;
+  min-inline-size: calc(64 * var(--px));
+  block-size: calc(4 * var(--px));
+  border-radius: var(--radius-pill);
+}
 .spin-info__change {
   justify-self: start;
   margin-top: var(--space-2);
   min-height: var(--control-compact);
   padding-inline: var(--space-3);
 }
-/* The round buttons: the page's (i) and the route's map up top, and Save. Each the dock's
-   control size; .btn makes them pills. Every icon-only control on the page carries the app's
-   Tooltip (a mouse or a keyboard, never a touch), as the menus do through OptionMenu's own. */
-.spin-round,
-.spin-dock__save {
+/* The round buttons up top: the page's (i) and the route's map. Each the dock's control size;
+   .btn makes them pills. Every icon-only control on the page carries the app's Tooltip (a mouse
+   or a keyboard, never a touch), as the menus do through OptionMenu's own. Every glyph on the
+   page is in the one ink, the menus' glyphs and words included; only the chevrons step down a
+   tone (--foreground-tertiary, worked out for the ground). A ghost button's own quieter ink
+   made the map and the (i) a third colour beside them (Ryan, 2026-11-28: "All icons should be
+   same colour. Chevrons just a lighter tone of it"). */
+.spin-round {
   flex: none;
   inline-size: var(--dock-control);
   min-height: var(--dock-control);
-}
-/* Every glyph on the page in the one ink, the menus' glyphs and words included; only the
-   chevrons step down a tone (--foreground-tertiary, worked out for the ground). A ghost
-   button's own quieter ink made the map and the (i) a third colour beside them (Ryan,
-   2026-11-28: "All icons should be same colour. Chevrons just a lighter tone of it"). */
-.spin-round {
   color: var(--foreground-primary);
 }
 /* Under a pointer, the page's controls all take the same soft plate: the dock's menu triggers
    and color chips, and the round buttons up top (a ghost button's own hover only brightens
    its glyph). On a picked background the dock's are a step in the bar's own direction
-   (`inks` in the script), and Save's a step past its plate. */
+   (`inks` in the script), and Download's a step past its plate. */
 @media (hover: hover) and (pointer: fine) {
   .spin-dock :deep(.spin-menu:hover),
   .spin-swatch:hover {
@@ -737,7 +789,7 @@ const saveLabel = computed(() =>
   .spin-round:hover {
     background: var(--background-hover-subtle);
   }
-  .spin-dock__save:hover {
+  .spin-save:hover {
     background: var(--spin-open-hover, var(--background-selected-hover));
   }
 }
@@ -765,18 +817,27 @@ const saveLabel = computed(() =>
   cursor: default;
   opacity: var(--opacity-disabled);
 }
-/* a step of its own after the colors, more than the 4px between the dock's controls: it is
-   the action, and the chips beside it are settings */
-.spin-dock__save {
-  padding: 0;
-  margin-inline-start: var(--space-2);
+/* Download: the dock's height, its glyph and word in the menus' type, on the soft plate. The
+   plate shows, so it's the plate (not a glyph, as the (i)'s) that keeps to the corner: as far in
+   from the right edge as the bar's padding puts it from the top, pulled out of the wider gutter
+   (unless a safe-area inset needs the room). */
+.spin-save {
+  flex: none;
+  margin-inline-end: calc(
+    max(var(--space-2), env(safe-area-inset-right)) - max(var(--space-4), env(safe-area-inset-right))
+  );
+  gap: var(--space-2);
+  min-height: var(--dock-control);
+  padding-inline: var(--space-3) var(--space-4);
+  font-size: var(--text-chrome);
+  font-weight: var(--font-weight-semibold);
   background: var(--spin-open, var(--background-selected));
 }
 /* the button stays enabled-looking while it saves: the ring is the state, not a grey-out */
-.spin-dock__save:disabled:has(.spin-dock__ring) {
+.spin-save:disabled:has(.spin-save__ring) {
   opacity: 1;
 }
-.spin-dock__ring {
+.spin-save__ring {
   inline-size: var(--icon);
   block-size: var(--icon);
   rotate: -90deg;
@@ -784,7 +845,7 @@ const saveLabel = computed(() =>
   stroke: currentColor;
   stroke-width: 2.5;
 }
-.spin-dock__ring-track {
+.spin-save__ring-track {
   opacity: 0.25;
 }
 /* The fill glides from one report to the next: a linear move over the save's own report beat
@@ -792,13 +853,45 @@ const saveLabel = computed(() =>
    continuous sweep at the encoder's pace rather than a step every report. Drawn as an offset
    into one dash the circle's length, which animates where a changing dash length doesn't
    everywhere. */
-.spin-dock__ring-fill {
+.spin-save__ring-fill {
   stroke-linecap: round;
   stroke-dasharray: 100;
   transition-property: stroke-dashoffset;
   transition-timing-function: linear;
 }
 
+/* A color chip's place in the dock. The line's goes while the line is drawn in its heart rate:
+   it narrows to nothing and takes the gap after it, so the bar glides to its new width
+   (--spring-move, a thing giving up width) rather than jumping, and the chip shrinks and fades
+   from the middle as it goes. Leaving, the fade runs on half the fade's beat, so the dot is gone
+   before the room is; coming back, it waits a quarter of the move for room to open. Clipped, so
+   the chip inside narrows with it; its focus ring is drawn inside it. */
+.spin-slot {
+  justify-content: center;
+  inline-size: var(--dock-control);
+  overflow: hidden;
+}
+.spin-slot-enter-active,
+.spin-slot-leave-active {
+  transition:
+    inline-size var(--spring-move-dur) var(--spring-move),
+    margin-inline-end var(--spring-move-dur) var(--spring-move),
+    opacity var(--slot-fade),
+    scale var(--spring-move-dur) var(--spring-move);
+}
+.spin-slot-enter-active {
+  --slot-fade: var(--spring-fade-dur) var(--spring-fade) calc(var(--spring-move-dur) / 4);
+}
+.spin-slot-leave-active {
+  --slot-fade: calc(var(--spring-fade-dur) / 2) var(--spring-fade);
+}
+.spin-slot-enter-from,
+.spin-slot-leave-to {
+  inline-size: 0;
+  margin-inline-end: calc(-1 * var(--space-1));
+  opacity: 0;
+  scale: 0.5;
+}
 /* A color chip: a round control the dock's size, with a menu trigger's hover and a dot in
    it. */
 .spin-swatch {

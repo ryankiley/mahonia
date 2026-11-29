@@ -36,11 +36,7 @@ function spinCardSvg(): string {
   const at = (i: number) =>
     `${(SPIN_CARD_WIDTH / 2 + (xy[2 * i]! - midX) * scale).toFixed(1)} ${(SPIN_CARD_HEIGHT / 2 - (xy[2 * i + 1]! - midY) * scale).toFixed(1)}`;
   let d = "";
-  for (let i = 0; i < m.e.length; i++) {
-    // a lift across a way back is joined to the way out at both ends, as the stage draws it
-    const way = m.reinks?.find((r) => r[0] === i);
-    d += way ? `L${at(way[1])}M${at(way[2])}L${at(i)}` : `${m.starts[i] ? "M" : "L"}${at(i)}`;
-  }
+  for (let i = 0; i < m.e.length; i++) d += `${m.starts[i] ? "M" : "L"}${at(i)}`;
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${SPIN_CARD_WIDTH}" height="${SPIN_CARD_HEIGHT}">`,
     `<rect width="100%" height="100%" fill="#000"/>`,

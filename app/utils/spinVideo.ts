@@ -66,6 +66,8 @@ interface SpinVideoJob {
   reveal: SpinReveal;
   ink: string;
   ground: string;
+  /** the colours to draw the line's heart rate in, when it is (SpinFrame's heat) */
+  heat?: readonly string[];
   onProgress: (share: number) => void;
   /** aborted when the stage goes away mid-save: the work stops, and nothing is kept */
   signal?: AbortSignal;
@@ -112,7 +114,7 @@ function painterFor(job: SpinVideoJob) {
   canvas.height = height;
   const ctx = canvas.getContext("2d", { alpha: false });
   if (!ctx) return null;
-  const look = { width, height, ink: job.ink, ground: job.ground };
+  const look = { width, height, ink: job.ink, ground: job.ground, heat: job.heat };
   const length = videoMs(job.turns);
   let scratch: Float64Array | undefined;
   const draw = (share: number) => {

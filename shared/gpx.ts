@@ -16,16 +16,19 @@
 // packing list. The arithmetic the reducer and the charts need — parsing a stored profile,
 // climbs per day, grade bands — lives in profile.ts precisely so this file can stay off
 // that path. Import FROM profile.ts freely; never make profile.ts import from here.
-import { fitRoute, isFit } from "./fit";
+import { bpmOf, fitRoute, isFit } from "./fit";
 import { segmentAt, validLatLon } from "./polyline";
 import { CLIMB_SAMPLE_M, filledElevations, PROFILE_SAMPLES, totalClimb } from "./profile";
 import type { WaypointKind } from "./types";
 
-/** One point off the track. `ele` is often absent — plenty of tracks carry no elevation. */
+/** One point off the track. `ele` is often absent — plenty of tracks carry no elevation. `hr`
+ *  is the heart rate a watch recorded there, in beats a minute, read for /trail-spin's line and
+ *  never kept: nothing stores a track's points, only the shape drawn from them. */
 export interface TrackPoint {
   lat: number;
   lon: number;
   ele?: number;
+  hr?: number;
 }
 
 export interface GpxStats {
@@ -87,8 +90,11 @@ export function gpxPoints(doc: Document): TrackPoint[] {
     const lat = finiteTextNumber(n.getAttribute("lat"));
     const lon = finiteTextNumber(n.getAttribute("lon"));
     if (!validLatLon(lat, lon)) return;
-    const ele = finiteTextNumber(localText(n, "ele"));
-    out.push(Number.isFinite(ele) ? { lat, lon, ele } : { lat, lon });
+    // A recorded track's heart rate rides in its extensions: Garmin's TrackPointExtension
+    // (<gpxtpx:hr>, which Strava, Coros and most others write too), else an older exporter's
+    // <heartrate>. Only on a track: a planned route has nobody's heart in it.
+    const read = localTexts(n, track.length ? ["ele", "hr", "heartrate"] : ["ele"]);
+    out.push(trackPoint(lat, lon, read.ele, read.hr ?? read.heartrate));
   };
   for (const n of nodes) {
     add(n);
@@ -254,6 +260,29 @@ function localText(el: Element, name: string): string | null {
     if (child.localName.toLowerCase() === want) return child.textContent;
   }
   return null;
+}
+
+/** The text of the first descendant of each name (lower-cased, local), in one walk of the
+ *  element: a track point's readings (its height, its heart rate) are read together, not with
+ *  a walk each. */
+function localTexts(el: Element, names: readonly string[]): Record<string, string | null> {
+  const want = new Set(names.map((n) => n.toLowerCase()));
+  const found: Record<string, string | null> = {};
+  for (const child of el.getElementsByTagName("*")) {
+    const name = child.localName.toLowerCase();
+    if (want.has(name) && !(name in found)) found[name] = child.textContent;
+  }
+  return found;
+}
+
+/** A point from its position and the text of its height and heart rate, each kept only when
+ *  it is one: a blank height is no height, not sea level. */
+function trackPoint(lat: number, lon: number, eleText: string | null | undefined, hrText: string | null | undefined): TrackPoint {
+  const ele = finiteTextNumber(eleText);
+  const point: TrackPoint = Number.isFinite(ele) ? { lat, lon, ele } : { lat, lon };
+  const hr = bpmOf(finiteTextNumber(hrText));
+  if (hr != null) point.hr = hr;
+  return point;
 }
 
 /** One file out of a zip: its name as the archive spells it, and its bytes, inflated. */
@@ -464,14 +493,15 @@ function kmlLinePoints(doc: Document): TrackPoint[] {
 function tcxPoints(doc: Document): TrackPoint[] {
   const out: TrackPoint[] = [];
   for (const n of byLocalName(doc, "Trackpoint")) {
-    const lat = finiteTextNumber(localText(n, "LatitudeDegrees"));
-    const lon = finiteTextNumber(localText(n, "LongitudeDegrees"));
+    const read = localTexts(n, ["LatitudeDegrees", "LongitudeDegrees", "AltitudeMeters", "HeartRateBpm"]);
+    const lat = finiteTextNumber(read.latitudedegrees);
+    const lon = finiteTextNumber(read.longitudedegrees);
     if (!validLatLon(lat, lon)) continue;
     // Number(null) is 0, so an absent altitude must be kept distinct from a
-    // genuine sea-level reading. Otherwise one incomplete TCX point invents a
-    // descent to sea level and makes the whole profile look measured.
-    const ele = finiteTextNumber(localText(n, "AltitudeMeters"));
-    out.push(Number.isFinite(ele) ? { lat, lon, ele } : { lat, lon });
+    // genuine sea-level reading (trackPoint does). Otherwise one incomplete TCX point invents
+    // a descent to sea level and makes the whole profile look measured.
+    // <HeartRateBpm><Value>142</Value></HeartRateBpm>: the element's text is its one value's
+    out.push(trackPoint(lat, lon, read.altitudemeters, read.heartratebpm));
   }
   return out;
 }
@@ -716,15 +746,26 @@ function parseRoute(fit: Uint8Array | null, text: string): Omit<RouteFile, "stat
   return { points: gpxPoints(doc), pins: filePins(doc), name: routeName(doc) };
 }
 
+/** A date, and a time of day after it if there is one, ending a file's name: "20261031034448",
+ *  "2026-10-31_07-30", "20261031T073012". When the walk was, which a watch stamps on its files,
+ *  not what it was called. */
+const TRAILING_STAMP = /[\s_-]*\d{4}[-_]?\d{2}[-_]?\d{2}(?:[T\s_-]?\d{2}[-_:]?\d{2}(?:[-_:]?\d{2})?)?$/;
+
 /**
  * A name for a route from its FILE's name, for a file that gives none of its own (a FIT, a
- * GeoJSON, a TCX activity, a GPX without one): the name less its extension, with underscores
- * read as the spaces they stand for ("Timberline_Trail_600.gpx" is "Timberline Trail 600").
+ * GeoJSON, a TCX activity, a GPX without one): the name less its extension and any date and
+ * time stamped on its end, with underscores read as the spaces they stand for
+ * ("Timberline_Trail_600.gpx" is "Timberline Trail 600"). A name written as one run of
+ * capitalised words, as Coros writes them, is split into them:
+ * "SanBernardinoCountyHike20261031034448.fit" is "San Bernardino County Hike", the name the GPX
+ * of the same walk gives itself. Only at three words or more, so "McKenzie" stays whole.
  * Undefined when what's left has no letter in it: a watch names its files by number
  * ("17345678901.fit"), and a number isn't a name.
  */
 export function fileRouteName(fileName: string): string | undefined {
-  const name = fileName.replace(/\.[^.]+$/, "").replace(/[_\s]+/g, " ").trim();
+  let name = fileName.replace(/\.[^.]+$/, "").replace(TRAILING_STAMP, "").replace(/[_\s]+/g, " ").trim();
+  const joints = /(\p{Ll})(\p{Lu})/gu;
+  if (!name.includes(" ") && (name.match(joints)?.length ?? 0) >= 2) name = name.replace(joints, "$1 $2");
   return /\p{L}/u.test(name) ? name : undefined;
 }
 
