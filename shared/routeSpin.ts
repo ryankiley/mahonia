@@ -615,15 +615,28 @@ export function traceSpin(
     open = to === 1 ? b : -1;
     traced = true;
   };
+  /** when point p is first on the solid line: when the pen draws it, or where the line there
+   *  is faint, when it's inked in */
+  const solidAt = (p: number) => {
+    let at = Infinity;
+    for (const i of [p, p + 1]) {
+      if (i < 1 || i >= m.e.length || m.starts[i]) continue;
+      const a = m.inked?.[2 * i] ?? Number.NaN;
+      at = Math.min(at, Number.isNaN(a) ? m.along[p]! : p === i ? m.inked![2 * i + 1]! : a);
+    }
+    return at === Infinity ? m.along[p]! : at;
+  };
   ctx.beginPath();
   for (let i = 1; i < m.e.length && m.along[i - 1]! <= drawn; i++) {
     if (m.starts[i]) {
       // a lift across a way back: onto the way out as the pen sets off back along it, and off
-      // it to the next start once it has
+      // it to the next start once it has; each join once the line at its far end is solid, or
+      // a short way back on a stretch still faint (a longer way back inks it later) left two
+      // black ticks on the grey
       const way = faint ? undefined : m.reinks?.find((r) => r[0] === i);
       if (way) {
-        piece(i - 1, way[1], 0, 1);
-        if (drawn >= m.along[i]!) piece(way[2], i, 0, 1);
+        if (drawn >= solidAt(way[1])) piece(i - 1, way[1], 0, 1);
+        if (drawn >= m.along[i]! && drawn >= solidAt(way[2])) piece(way[2], i, 0, 1);
       }
       continue;
     }
