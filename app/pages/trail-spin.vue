@@ -396,7 +396,7 @@ const saveLabel = computed(() =>
           </Tooltip>
           <Transition name="menu">
             <MenuList v-if="aboutOpen" tag="div" role="dialog" aria-label="About this page" class="spin-info" side="start">
-              <p>Your hike, run or ride, drawn on and turning in 3D, saved as a video.</p>
+              <p>Your hike, run or ride, drawn on and turning in 3D.</p>
               <p class="t-muted">{{ PRIVACY }}</p>
             </MenuList>
           </Transition>
@@ -733,13 +733,10 @@ const saveLabel = computed(() =>
   max-width: min(28rem, calc(100vw - 2 * var(--space-4)));
   padding: var(--radius-4);
 }
-/* Balanced, not the paragraphs' usual `pretty`: lines of even length are what a card this
-   size wants, and balance holds still when MenuList pulls the card in to its longest line,
-   where `pretty` re-broke the lines shorter each time and left the card padded on one side
-   in WebKit, then taller than it needed to be. */
-.spin-info p {
-  text-wrap: balance;
-}
+/* (Its paragraphs wrap as every paragraph does, `pretty`. Balanced, a two-line sentence broke
+   at half the card's width beside a full-width line under it and read as broken (Ryan,
+   2026-11-28); hugText now measures again when WebKit re-breaks a narrowed card, which is
+   what balance was holding still.) */
 /* the route's name, the card's heading: the page's ink, as the (i) card's first line is, not
    t-label's quieter one */
 .spin-info__name {

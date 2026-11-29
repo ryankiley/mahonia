@@ -9,5 +9,8 @@
     "The route video page's Save button is now a Download button in the top right, with the info and route buttons in the top left.",
     "The route video page is now titled Make a video of your route in 3D.",
     "A route from a watch's file is named without the date and time stamped on the file, as San Bernardino County Hike."
+  ],
+  "fixed": [
+    "A card of words breaks a wrapped sentence to match the lines under it, rather than one long line over a short one."
   ]
 }
