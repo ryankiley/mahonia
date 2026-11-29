@@ -89,12 +89,19 @@ describe("the stage, tilted by hand", () => {
     expect(pitch()).toBeCloseTo(own + Math.PI / 4, 9);
   });
 
-  it("stops at straight overhead, and at the horizon the other way", async () => {
+  it("stops at straight overhead, and straight underneath the other way", async () => {
     const { room } = await held({ x: 0, y: 900 });
     expect(pitch()).toBeCloseTo(Math.PI / 2, 9);
     await room.trigger("pointermove", { clientX: 400, clientY: 200 - 900, pointerId: 1 });
     frame(1032);
-    expect(pitch()).toBeCloseTo(0, 9);
+    expect(pitch()).toBeCloseTo(-Math.PI / 2, 9);
+  });
+
+  it("lowers the camera past the horizon with a drag up, to look at the line from below", async () => {
+    // 12 px of slop, then 300 of the stage's 600 up: a right angle down from its own height
+    await held({ x: 0, y: -(12 + 300) });
+    expect(pitch()).toBeCloseTo(own - Math.PI / 2, 9);
+    expect(pitch()).toBeLessThan(0);
   });
 
   it("keeps the camera level through the drift of a hand that is turning the route", async () => {

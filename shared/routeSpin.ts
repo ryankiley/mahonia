@@ -664,7 +664,8 @@ export const SPIN_START_ANGLE = Math.PI / 4;
  *  turn, from the line's widest possible extent rather than any one frame's, so the line
  *  never breathes in and out as it turns. */
 function spinScale(m: SpinModel, box: { width: number; height: number }, pitch: number): number {
-  const tallest = m.halfHeight * Math.cos(pitch) + Math.sin(pitch);
+  // seen from below the horizon as tall as from as far above it
+  const tallest = m.halfHeight * Math.cos(pitch) + Math.abs(Math.sin(pitch));
   return Math.min(box.width / 2, box.height / 2 / tallest);
 }
 
@@ -712,9 +713,10 @@ export interface SpinFrame {
    *  unless said. The stage's frame is the room between the bars, and its turn sits on the
    *  middle of the screen, which the room needn't be centred on. */
   middleY?: number;
-  /** The camera's height above the horizon, in radians: the line's own (pitchFor) unless said.
-   *  The stage says it while a hand has the camera tilted, and the turn is sized to stay inside
-   *  the box from there: seen from higher up it stands taller on screen, so it is drawn smaller. */
+  /** The camera's height above the horizon, in radians, below it if negative: the line's own
+   *  (pitchFor) unless said. The stage says it while a hand has the camera tilted, and the turn
+   *  is sized to stay inside the box from there: seen from farther above or below it stands
+   *  taller on screen, so it is drawn smaller. */
   pitch?: number;
 }
 
