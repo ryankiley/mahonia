@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { TrackPoint } from "../shared/gpx";
 import { contrast, mix, rgbOf } from "../shared/contrast";
 import { p3FromSrgb } from "../shared/spinGl";
-import { DRAW_ON_MAX_MS, DRAW_ON_MS, drawnAt, heartStops, pitchFor, projectSpin, GRACE_AFTER_HOLD_MS, retraces, SPIN_PERIOD_MS, spinAngle, spinModel, spinTimeline, spinView, stageAfter } from "../shared/routeSpin";
+import { DRAW_ON_MAX_MS, DRAW_ON_MS, drawnAt, heartStops, metresPerDegree, pitchFor, projectSpin, GRACE_AFTER_HOLD_MS, retraces, SPIN_PERIOD_MS, spinAngle, spinModel, spinTimeline, spinView, stageAfter } from "../shared/routeSpin";
 
 // A loop about 4.4 km across, highest at its north end and lowest at its south.
 const loop = (relief: number | null, n = 400): TrackPoint[] =>
@@ -15,6 +15,30 @@ const loop = (relief: number | null, n = 400): TrackPoint[] =>
 const radiusOf = (m: NonNullable<ReturnType<typeof spinModel>>) =>
   Math.max(...Array.from(m.e, (e, i) => Math.hypot(e, m.n[i]!)));
 
+// An equilateral triangle on the equator, 2 km a side on the ground, walked round its edges, a
+// point every 20 m: 0.018° of longitude across its foot, and its top 1,735 m north, which on
+// the ellipsoid is 0.0156935° of latitude (a degree of latitude there is 110,574 m, of longitude
+// 111,319 m). Its corners are points 0, 100 and 200.
+const triangle = (): TrackPoint[] => {
+  const corners = [[0, 0], [0, 0.018], [0.01569352, 0.009]] as const;
+  const track: TrackPoint[] = [];
+  for (let k = 0; k < 3; k++) {
+    const [a, b] = [corners[k]!, corners[(k + 1) % 3]!];
+    for (let i = 0; i < 100; i++) track.push({ lat: a[0] + ((b[0] - a[0]) * i) / 100, lon: a[1] + ((b[1] - a[1]) * i) / 100 });
+  }
+  track.push({ lat: 0, lon: 0 });
+  return track;
+};
+
+/** A point on the WGS84 ellipsoid as a position from the Earth's centre, in metres: the
+ *  standard conversion, worked out apart from the model's degree lengths to check them. */
+function fromCentre(lat: number, lon: number): [number, number, number] {
+  const [phi, lam] = [(lat * Math.PI) / 180, (lon * Math.PI) / 180];
+  const [a, e2] = [6_378_137, 0.006_694_379_990_14];
+  const n = a / Math.sqrt(1 - e2 * Math.sin(phi) ** 2);
+  return [n * Math.cos(phi) * Math.cos(lam), n * Math.cos(phi) * Math.sin(lam), n * (1 - e2) * Math.sin(phi)];
+}
+
 describe("spinModel", () => {
   it("measures the route in its own radius, about its middle", () => {
     const m = spinModel(loop(600))!;
@@ -24,20 +48,33 @@ describe("spinModel", () => {
   });
 
   it("turns about the centre of the smallest circle round the route, not the middle of its bounds", () => {
-    // an equilateral triangle on the equator, 2 km a side, walked round its edges: the
-    // middle of its bounds is half way up, the middle of its circle a third of the way
-    const corners = [[0, 0], [0, 0.018], [0.0155885, 0.009]] as const;
-    const track: TrackPoint[] = [];
-    for (let k = 0; k < 3; k++) {
-      const [a, b] = [corners[k]!, corners[(k + 1) % 3]!];
-      for (let i = 0; i < 100; i++) track.push({ lat: a[0] + ((b[0] - a[0]) * i) / 100, lon: a[1] + ((b[1] - a[1]) * i) / 100 });
-    }
-    track.push({ lat: 0, lon: 0 });
-    const m = spinModel(track)!;
+    // the middle of the triangle's bounds is half way up, the middle of its circle a third of the way
+    const m = spinModel(triangle())!;
     expect(radiusOf(m)).toBeCloseTo(1, 6);
     expect(Math.max(...m.n)).toBeCloseTo(1, 2);
     expect(Math.min(...m.n)).toBeCloseTo(-0.5, 2);
     expect(Math.max(...m.e)).toBeCloseTo(-Math.min(...m.e), 3);
+  });
+
+  it("draws a route in its true proportions: an equilateral triangle on the ground stays one", () => {
+    // on a sphere's degrees its two climbing sides came out half a percent longer than its foot
+    const m = spinModel(triangle())!;
+    const side = (a: number, b: number) => Math.hypot(m.e[a]! - m.e[b]!, m.n[a]! - m.n[b]!);
+    expect(side(100, 200) / side(0, 100)).toBeCloseTo(1, 5);
+    expect(side(200, 0) / side(0, 100)).toBeCloseTo(1, 5);
+  });
+
+  it("measures a degree as long as it is on the ellipsoid, from the equator to the poles", () => {
+    const step = 0.001;
+    for (const lat of [0, 20.7, 45, 64, 89]) {
+      const north = Math.hypot(...fromCentre(lat + step / 2, 10).map((v, k) => v - fromCentre(lat - step / 2, 10)[k]!)) / step;
+      const east = Math.hypot(...fromCentre(lat, 10 + step / 2).map((v, k) => v - fromCentre(lat, 10 - step / 2)[k]!)) / step;
+      expect(metresPerDegree(lat).north / north).toBeCloseTo(1, 7);
+      expect(metresPerDegree(lat).east / east).toBeCloseTo(1, 7);
+    }
+    // the figures a sphere of 111,320 m a degree had for both
+    expect(metresPerDegree(0).north).toBeCloseTo(110_574.3, 1);
+    expect(metresPerDegree(0).east).toBeCloseTo(111_319.5, 1);
   });
 
   it("draws a mountain's relief at the same share of its size, whatever its height", () => {
