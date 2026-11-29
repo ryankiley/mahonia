@@ -14,7 +14,7 @@
 // centred on the screen and still clear of the bars above and below it. It draws the line
 // with the video's own function and ink, on a transparent canvas over the page, whose
 // background is the video's ground: the same picture without repainting the ground every
-// frame (see SpinFrame.ground). The video's SHAPE is not shown here:
+// frame (see SpinFrame.clear). The video's SHAPE is not shown here:
 // vertical, wide or square is a choice about the file Save makes, and the preview is the
 // route, not a mock-up of a frame. Its TIME is: the stage plays the video's length over and
 // over, so a line that draws itself on draws again each time round, as the saved file will
@@ -107,6 +107,8 @@ function paint() {
     width: w,
     height: h,
     ink: props.ink,
+    ground: props.ground,
+    clear: true,
     minLine: MIN_LINE_PX * ratio,
     fit: { width: place.width * ratio, height: place.height * ratio },
     middleY: place.middleY * ratio,
@@ -202,10 +204,10 @@ watch(
   () => (clock %= loopMs()),
 );
 // a still stage (reduced motion, held, saving) has no next frame to show a new ink in; a
-// spinning one does, and a second paint per picker step would only repeat it. (A new ground
-// is the page's to show: the canvas doesn't paint one.)
+// spinning one does, and a second paint per picker step would only repeat it. A new ground
+// is the page's to show, but the faint line's colour is mixed from it (faintInk).
 watch(
-  () => props.ink,
+  () => [props.ink, props.ground],
   () => {
     if (!raf) paint();
   },

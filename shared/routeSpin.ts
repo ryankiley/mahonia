@@ -11,6 +11,7 @@
 //
 // Arithmetic over track points, and one function that draws it on a canvas. The stage
 // (app/components/RouteSpin.vue) owns the loop and the size, the page the colours.
+import { hexOf, mix, rgbOf } from "./contrast";
 import { M_PER_DEG } from "./polyline";
 import type { TrackPoint } from "./gpx";
 import { filledElevations } from "./profile";
@@ -59,8 +60,18 @@ const FILL_DOWN = 0.58;
 /** The line's weight, as a share of the frame's short side (about 2.5 px at 1080). */
 const LINE_OF_SHORT_SIDE = 0.0023;
 /** How strongly a way out is drawn, while the line draws itself on, where the walk will come
- *  back along it: faint, so the way back reads as the second pass when it inks it in. */
-export const FAINT_ALPHA = 0.3;
+ *  back along it: faint, so the way back reads as the second pass when it inks it in. A share
+ *  of the ink in its own solid colour (faintInk), not the ink at an opacity: see-through, the
+ *  faint line showed whatever it crossed through it. */
+const FAINT_SHARE = 0.3;
+
+/** The faint line's colour: FAINT_SHARE of the way from the ground to the ink, the tone the ink
+ *  at that opacity makes over the ground, but solid. CSS colours, as a colour input or the
+ *  browser gives them ("#rrggbb", "rgb(…)"); "#rrggbb" back. */
+export function faintInk(ink: string, ground: string): string {
+  const rgb = (c: string) => rgbOf(hexOf(c) ?? c);
+  return "#" + mix(rgb(ground), rgb(ink), FAINT_SHARE).map((c) => c.toString(16).padStart(2, "0")).join("");
+}
 /** …but only a way back at least this share of the line: an out-and-back, a lollipop's stem.
  *  A shorter one (the walk to and from a trailhead, a loop closing a little past its start)
  *  sat faint as a stub for the whole draw waiting to be inked, so it is drawn solid. */
@@ -566,11 +577,14 @@ export interface SpinFrame {
   width: number;
   height: number;
   ink: string;
-  /** The colour of the whole frame behind the line, painted first. The video's frames need
-   *  it; the stage leaves it out and clears to transparent, because the page behind it is
-   *  already that colour, and filling a full-screen canvas every frame was most of what the
-   *  GPU did to draw the stage (3.3 of 3.6 ms a frame at a 5K size in Chrome, 2026-11-28). */
-  ground?: string;
+  /** The colour behind the line: painted over the whole frame first, and the faint line's
+   *  colour is mixed from it (faintInk). */
+  ground: string;
+  /** Clear the frame to transparent instead of painting the ground. The stage does: the page
+   *  behind it is already that colour, and filling a full-screen canvas every frame was most
+   *  of what the GPU did to draw the stage (3.3 of 3.6 ms a frame at a 5K size in Chrome,
+   *  2026-11-28). The video's frames need the ground. */
+  clear?: boolean;
   /** The thinnest the line may get, in device pixels. A small stage would otherwise draw
    *  the video's weight scaled down to a hairline. */
   minLine?: number;
@@ -663,14 +677,14 @@ export function drawSpin(
   ctx: CanvasRenderingContext2D,
   m: SpinModel,
   angle: number,
-  { width, height, ink, ground, minLine = 1, fit, middleY = height / 2, drawn = 1 }: SpinFrame,
+  { width, height, ink, ground, clear = false, minLine = 1, fit, middleY = height / 2, drawn = 1 }: SpinFrame,
   scratch?: Float64Array,
 ): Float64Array {
-  if (ground) {
+  if (clear) {
+    ctx.clearRect(0, 0, width, height);
+  } else {
     ctx.fillStyle = ground;
     ctx.fillRect(0, 0, width, height);
-  } else {
-    ctx.clearRect(0, 0, width, height);
   }
   const box = fit ?? { width: width * (width > height ? FILL_ACROSS_WIDE : FILL_ACROSS_NARROW), height: height * FILL_DOWN };
   const scale = spinScale(m, box);
@@ -681,14 +695,13 @@ export function drawSpin(
   ctx.lineWidth = Math.max(minLine, Math.min(width, height) * LINE_OF_SHORT_SIDE);
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
-  ctx.strokeStyle = ink;
   // While it draws on, the way out of a way back goes down faint first, and the solid line,
   // drawn over it, inks it in. Whole, every segment is solid and the faint pass draws nothing.
   if (m.inked && drawn < 1) {
-    ctx.globalAlpha = FAINT_ALPHA;
+    ctx.strokeStyle = faintInk(ink, ground);
     if (traceSpin(ctx, m, drawn, x, y, true)) ctx.stroke();
-    ctx.globalAlpha = 1;
   }
+  ctx.strokeStyle = ink;
   if (traceSpin(ctx, m, drawn, x, y, false)) ctx.stroke();
   return xy;
 }
