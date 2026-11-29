@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TrackPoint } from "../shared/gpx";
-import { DRAW_ON_MAX_MS, DRAW_ON_MS, drawnAt, drawSpin, pitchFor, projectSpin, retraces, SPIN_PERIOD_MS, spinAngle, spinModel, spinTimeline, stageAfter } from "../shared/routeSpin";
+import { DRAW_ON_MAX_MS, DRAW_ON_MS, drawnAt, drawSpin, faintInk, pitchFor, projectSpin, retraces, SPIN_PERIOD_MS, spinAngle, spinModel, spinTimeline, stageAfter } from "../shared/routeSpin";
 
 // A loop about 4.4 km across, highest at its north end and lowest at its south.
 const loop = (relief: number | null, n = 400): TrackPoint[] =>
@@ -386,16 +386,17 @@ describe("drawing the line on", () => {
     type Op = { op: "move" | "line"; x: number; y: number };
     const path: Op[] = [];
     let current: Op[] = [];
-    const stroked: { alpha: number; path: Op[] }[] = [];
+    const stroked: { alpha: number; style: string; path: Op[] }[] = [];
     const grounds: string[] = [];
     const ctx = {
       globalAlpha: 1,
+      strokeStyle: "",
       fillRect: () => grounds.push("fill"),
       clearRect: () => grounds.push("clear"),
       beginPath: () => (current = []),
       moveTo: (x: number, y: number) => [path, current].forEach((p) => p.push({ op: "move", x, y })),
       lineTo: (x: number, y: number) => [path, current].forEach((p) => p.push({ op: "line", x, y })),
-      stroke: () => stroked.push({ alpha: ctx.globalAlpha, path: current }),
+      stroke: () => stroked.push({ alpha: ctx.globalAlpha, style: ctx.strokeStyle, path: current }),
     };
     return { ctx: ctx as unknown as CanvasRenderingContext2D, path, grounds, strokes: () => stroked.length, stroked };
   };
@@ -409,7 +410,7 @@ describe("drawing the line on", () => {
     starts: Uint8Array.of(1, 0, 0),
     along: Float64Array.of(0, 0.5, 1),
   };
-  const frame = { width: 200, height: 200, ink: "#fff", ground: "#000", fit: { width: 200, height: 200 } };
+  const frame = { width: 200, height: 200, ink: "#ffffff", ground: "#000000", fit: { width: 200, height: 200 } };
 
   it("ends the line part way between two points, where the pen has got to", () => {
     const { ctx, path } = recorder();
@@ -419,13 +420,12 @@ describe("drawing the line on", () => {
     expect(path.map((p) => Math.round(p.x))).toEqual([0, 100, 150]);
   });
 
-  it("fills the frame with the ground when given one (the video), and clears it when not (the stage)", () => {
+  it("fills the frame with the ground (the video), or clears it when told to (the stage)", () => {
     const video = recorder();
     drawSpin(video.ctx, straight, 0, frame);
     expect(video.grounds).toEqual(["fill"]);
     const stage = recorder();
-    const { ground: _, ...noGround } = frame;
-    drawSpin(stage.ctx, straight, 0, noGround);
+    drawSpin(stage.ctx, straight, 0, { ...frame, clear: true });
     expect(stage.grounds).toEqual(["clear"]);
     expect(stage.path.map((p) => Math.round(p.x))).toEqual([0, 100, 200]);
   });
@@ -439,12 +439,21 @@ describe("drawing the line on", () => {
   })();
   const xs = (ops: { x: number }[]) => ops.map((p) => Math.round(p.x));
 
-  it("draws a way out faint, while the pen is still on it", () => {
+  it("draws a way out faint, while the pen is still on it, in a solid colour of its own", () => {
     const { ctx, stroked } = recorder();
     drawSpin(ctx, outAndBack, 0, { ...frame, drawn: 0.25 });
     expect(stroked).toHaveLength(1);
-    expect(stroked[0]!.alpha).toBeLessThan(0.5);
+    // the white ink 30% of the way in from the black ground, opaque: nothing shows through it
+    expect(stroked[0]!.style).toBe("#4d4d4d");
+    expect(stroked[0]!.alpha).toBe(1);
     expect(xs(stroked[0]!.path)).toEqual([0, 100]);
+  });
+
+  it("mixes the faint colour from the ground, as the ink at 30% would look over it, from either way of writing a colour", () => {
+    expect(faintInk("#ffffff", "#000000")).toBe("#4d4d4d");
+    expect(faintInk("rgb(255, 0, 0)", "rgb(0 0 0 / 1)")).toBe("#4d0000");
+    // a picked line on a picked background: 30% of the way from the paper to the ink
+    expect(faintInk("#1a2b3c", "#f0e0d0")).toBe("#b0aaa4");
   });
 
   it("inks the way out in on the way back, from the turnaround, over the faint line", () => {
@@ -452,9 +461,9 @@ describe("drawing the line on", () => {
     // half way back from the turnaround: point 2 (200) to a quarter of the way to point 0
     drawSpin(ctx, outAndBack, 0, { ...frame, drawn: 0.625 });
     const [faint, solid] = stroked;
-    expect(faint!.alpha).toBeLessThan(0.5);
+    expect(faint!.style).toBe(faintInk(frame.ink, frame.ground));
     expect(xs(faint!.path)).toEqual([0, 100, 150]);
-    expect(solid!.alpha).toBe(1);
+    expect(solid!.style).toBe(frame.ink);
     // and the turnaround joined to the way out: here, the same place
     expect(xs(solid!.path)).toEqual([150, 200, 200]);
   });
@@ -464,7 +473,7 @@ describe("drawing the line on", () => {
       const { ctx, stroked } = recorder();
       drawSpin(ctx, outAndBack, 0, { ...frame, drawn });
       expect(stroked).toHaveLength(1);
-      expect(stroked[0]!.alpha).toBe(1);
+      expect(stroked[0]!.style).toBe(frame.ink);
       // the way out, then the lift's two ends joined to it: at the turnaround, and back at the start
       expect(xs(stroked[0]!.path)).toEqual([0, 100, 200, 200, 0, 0]);
     }
@@ -527,15 +536,15 @@ describe("joining a short way back that sits on a longer one", () => {
     const rows = new Set<number>();
     let pass = 0;
     const ctx = {
-      globalAlpha: 1,
+      strokeStyle: "",
       fillRect() {},
       clearRect() {},
       beginPath: () => pass++,
-      moveTo: (_x: number, y: number) => ctx.globalAlpha === 1 && rows.add(Math.round(y)),
-      lineTo: (_x: number, y: number) => ctx.globalAlpha === 1 && rows.add(Math.round(y)),
+      moveTo: (_x: number, y: number) => ctx.strokeStyle === "#000000" && rows.add(Math.round(y)),
+      lineTo: (_x: number, y: number) => ctx.strokeStyle === "#000000" && rows.add(Math.round(y)),
       stroke() {},
     };
-    drawSpin(ctx as unknown as CanvasRenderingContext2D, m, 0, { width: 400, height: 400, ink: "#000", fit: { width: 400, height: 400 }, drawn });
+    drawSpin(ctx as unknown as CanvasRenderingContext2D, m, 0, { width: 400, height: 400, ink: "#000000", ground: "#ffffff", fit: { width: 400, height: 400 }, drawn });
     return rows;
   };
   const row = (k: number) => {
