@@ -1,0 +1,9 @@
+{
+  "date": "2026-11-29",
+  "changed": [
+    "The route video page's example is now a recorded walk of the Timberline Trail."
+  ],
+  "added": [
+    "On the route video page, drag a route up or down to look over it; it settles back when you let go."
+  ]
+}

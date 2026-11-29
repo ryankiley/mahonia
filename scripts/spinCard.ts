@@ -1,5 +1,6 @@
 // /trail-spin's link preview: the example route whole, turned an eighth of the way round
-// (where the stage starts), white on black, and nothing else. No words and no mark: the
+// (where the stage starts) and seen from a little higher than the stage's camera (CARD_PITCH),
+// white on black, and nothing else. No words and no mark: the
 // title, the description and the site's name under a preview already say what it is and
 // whose, and a line reads at any size a preview is shown at.
 //
@@ -11,18 +12,21 @@
 import { Resvg } from "@resvg/resvg-js";
 import { spinExampleTrack } from "../app/data/spinExample";
 import { OG_IMAGE_HEIGHT as SPIN_CARD_HEIGHT, OG_IMAGE_WIDTH as SPIN_CARD_WIDTH } from "../shared/ogCard";
-import { pitchFor, projectSpin, SPIN_START_ANGLE, spinModel } from "../shared/routeSpin";
+import { projectSpin, SPIN_START_ANGLE, spinModel } from "../shared/routeSpin";
 /** The box this one frame fills, centred on the card. A still has no turn to keep room for,
  *  so it's the frame's own extent that fits, not the whole turn's the stage and the video
  *  allow for. */
 const ROUTE_BOX = { width: 1000, height: 460 };
+/** The camera's height above the horizon for the card: 20°, where the stage sits at 4°. From
+ *  the stage's height the loop's near and far sides lie over each other in a still. */
+const CARD_PITCH = (20 * Math.PI) / 180;
 /** Heavier than the video's line at this size: a preview is mostly seen as a thumbnail. */
 const LINE_PX = 3;
 
 function spinCardSvg(): string {
   const m = spinModel(spinExampleTrack());
   if (!m) throw new Error("the example has no line");
-  const xy = projectSpin(m, SPIN_START_ANGLE, pitchFor(m));
+  const xy = projectSpin(m, SPIN_START_ANGLE, CARD_PITCH);
   let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity;
   for (let i = 0; i < xy.length; i += 2) {
     left = Math.min(left, xy[i]!);

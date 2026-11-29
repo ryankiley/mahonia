@@ -507,6 +507,22 @@ describe("spinView", () => {
     expect(spinView(straight, { width: 1080, height: 1920 }).lineWidth).toBeGreaterThanOrEqual(3);
     expect(spinView(straight, { width: 300, height: 300, minLine: 4 }).lineWidth).toBe(4);
   });
+
+  it("sizes the turn for the camera it's given: looked down on, it stands taller and is drawn smaller", () => {
+    const m = spinModel(loop(600))!;
+    // a wide room, where the height is what limits the turn
+    const wide = { width: 2000, height: 1000, fit: { width: 1800, height: 600 } };
+    const own = spinView(m, wide);
+    const overhead = spinView(m, { ...wide, pitch: Math.PI / 2 });
+    expect(own.pitch).toBe(pitchFor(m));
+    expect(overhead.pitch).toBe(Math.PI / 2);
+    // from straight overhead the turn is its circle: a radius is half the box's height
+    expect(overhead.scale).toBeCloseTo(300, 6);
+    expect(overhead.scale).toBeLessThan(own.scale);
+    // a tall room, where the width limits it: the camera's height changes nothing
+    const tall = { width: 800, height: 2000, fit: { width: 600, height: 1600 } };
+    expect(spinView(m, { ...tall, pitch: Math.PI / 2 }).scale).toBe(spinView(m, tall).scale);
+  });
 });
 
 describe("a route across the 180th meridian", () => {

@@ -13,8 +13,9 @@ export interface Spring {
   damping: number;
 }
 
-/** duration + bounce → stiffness/damping, mass 1. */
-function springOf(ms: number, bounce = 0): Spring {
+/** duration + bounce → stiffness/damping, mass 1. Exported for a spring that isn't one of the
+ *  stylesheet's: /trail-spin's camera coming back to its height (RouteSpin). */
+export function springOf(ms: number, bounce = 0): Spring {
   const d = ms / 1000;
   return { stiffness: (2 * Math.PI / d) ** 2, damping: (4 * Math.PI * (1 - bounce)) / d };
 }

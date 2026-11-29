@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // The stage /trail-spin draws on: the route turning on a canvas, and turned by hand when
-// dragged. What it looks like is shared/routeSpin.ts; this is the loop, the size and the
-// drag, and the hand-off to the page's Save video.
+// dragged: side to side to turn it, up and down to tilt the camera over it, which eases back
+// to its own height when let go. What it looks like is shared/routeSpin.ts; this is the loop,
+// the size and the drag, and the hand-off to the page's Save video.
 //
 // Not a .client component, though it only ever runs in the browser: /trail-spin renders it only
 // once it has a route, which is never on the server. The .client wrapper ran this file's
@@ -23,6 +24,7 @@ import { rgbOf } from "~~/shared/contrast";
 import {
   drawnAt,
   heartStops,
+  pitchFor,
   SPIN_START_ANGLE,
   spinAngle,
   spinView,
@@ -53,6 +55,20 @@ const props = defineProps<{
  *  finger: a drag to the right turns it back against its own clockwise spin
  *  (projectSpin), whose near side travels left. */
 const DRAG_TURN = Math.PI;
+/** And a drag the stage's full height tilts the camera as far, so half its height is a right
+ *  angle: from the horizon to straight overhead, where it stops. The near side follows the
+ *  finger here too: a drag down lifts the camera and the near side drops. */
+const DRAG_TILT = Math.PI;
+/** How far up or down a drag goes before it tilts, in CSS pixels: a hand turning the route
+ *  drifts a little off level, and the camera shouldn't bob with it. */
+const TILT_SLOP_PX = 12;
+/** Let go, the camera comes back on a spring with no bounce, slower than the one the app's
+ *  panels travel on (--spring-move, 420): that one brought it nine tenths of the way in a fifth
+ *  of a second, which whips a whole route round. On this it sets off gently, is half way in a
+ *  fifth of a second and nine tenths in a half, and lands without a bump in about a second. */
+const TILT_SPRING = springOf(800);
+/** Close enough to its own height to be there, in radians: a twentieth of a degree. */
+const TILT_SETTLED = 0.001;
 /** The line's floor on screen, in CSS pixels: the line is weighed against the stage's short
  *  side, as the video's is against its frame, and a phone's short side is a third of a
  *  1080p frame, where that weight is a hairline. A quarter up from 1.5 with the line's own
@@ -78,7 +94,12 @@ let grace = 0;
 const loopMs = () => videoMs(props.turns);
 let raf = 0;
 let last = 0;
-let drag: { x: number; angle: number } | null = null;
+let drag: { x: number; y: number; angle: number; tilt: number } | null = null;
+/** how far the camera is tilted off its own height (pitchFor), in radians: a hand's doing */
+let tilt = 0;
+/** the tilt easing back once let go: where it was let go from, and when (the frame's clock,
+ *  taken from the first frame after) */
+let settling: { from: number; at: number | null } | null = null;
 let reduce: MediaQueryList | null = null;
 /** set while Save makes its video: the stage holds still and leaves the frames to the
  *  encoder, and leaving the page aborts it */
@@ -126,6 +147,7 @@ function paint() {
     minLine: MIN_LINE_PX * ratio,
     fit: { width: place.width * ratio, height: place.height * ratio },
     middleY: place.middleY * ratio,
+    pitch: pitchFor(props.model) + tilt,
   });
   // a stage held still for reduced motion shows the line whole: there's no next frame to draw
   // any more of it in
@@ -137,6 +159,11 @@ function tick(now: number) {
   raf = 0;
   if (last) ({ clock, angle, grace } = stageAfter({ clock, angle, grace }, now - last, loopMs(), drag !== null));
   last = now;
+  if (settling) {
+    settling.at ??= now;
+    tilt = springAt((now - settling.at) / 1000, TILT_SPRING, settling.from, 0);
+    if (Math.abs(tilt) < TILT_SETTLED) level();
+  }
   paint();
   schedule();
 }
@@ -153,21 +180,38 @@ function stop() {
   last = 0;
 }
 
+/** The camera back at its own height, with nothing left easing. */
+function level() {
+  tilt = 0;
+  settling = null;
+}
 function onDown(e: PointerEvent) {
   if (e.button !== 0) return;
   (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-  drag = { x: e.clientX, angle };
+  // caught on its way back, the tilt is the hand's again from where it had got to
+  settling = null;
+  drag = { x: e.clientX, y: e.clientY, angle, tilt };
 }
 function onMove(e: PointerEvent) {
   const canvas = canvasRef.value;
   if (!drag || !canvas) return;
   angle = drag.angle - ((e.clientX - drag.x) / canvas.clientWidth) * DRAG_TURN;
+  const down = e.clientY - drag.y;
+  const past = Math.sign(down) * Math.max(0, Math.abs(down) - TILT_SLOP_PX);
+  // from the horizon to straight overhead, and no further
+  const own = pitchFor(props.model);
+  tilt = Math.min(Math.PI / 2 - own, Math.max(-own, drag.tilt + (past / canvas.clientHeight) * DRAG_TILT));
   // a running stage draws it next frame; a still one (reduced motion, saving) now
   if (!raf) paint();
 }
 function onUp() {
   if (!drag) return;
   drag = null;
+  // a still stage has no frames to ease back over: its camera is back at once
+  if (saveAbort || reduce?.matches) {
+    level();
+    paint();
+  } else if (tilt) settling = { from: tilt, at: null };
   schedule();
 }
 
@@ -207,6 +251,7 @@ watch(
     angle = SPIN_START_ANGLE;
     clock = 0;
     grace = 0;
+    level();
     paint();
   },
 );
@@ -238,9 +283,12 @@ watch(
 // app/utils/spinVideo.ts. A line that appears whole starts where the stage is, at the angle
 // you were looking from. One that draws on starts where the stage's time round began, so the
 // file is the loop you were watching, from its first frame. The stage holds still while it
-// saves, and leaving the page calls the save off.
+// saves, and leaving the page calls the save off. The video is always seen from the line's own
+// height: a tilt is a look, not a setting, and one still easing back is set down first.
 async function record(format: SpinFormat, onProgress: (share: number) => void): Promise<Blob> {
   stop();
+  level();
+  paint();
   saveAbort = new AbortController();
   try {
     return await saveSpinVideo({
