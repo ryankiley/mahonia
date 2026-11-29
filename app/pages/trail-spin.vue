@@ -89,8 +89,10 @@ function loadReader() {
   });
   return reader;
 }
+/** asked for ahead of the file, and a failed fetch left for the read itself to report */
+const warmReader = () => void loadReader().catch(() => {});
 function pickFile() {
-  void loadReader().catch(() => {});
+  warmReader();
   inputRef.value?.click();
 }
 
@@ -140,7 +142,7 @@ const carriesFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files")
 function onDragOver(e: DragEvent) {
   if (!carriesFiles(e)) return;
   e.preventDefault();
-  if (!dropping.value) void loadReader().catch(() => {});
+  if (!dropping.value) warmReader();
   dropping.value = true;
 }
 function onDragLeave(e: DragEvent) {
@@ -169,40 +171,29 @@ const FORMATS = [
   { key: "vertical", label: "Vertical", icon: FrameVerticalGlyph },
   { key: "wide", label: "Wide", icon: FrameWideGlyph },
   { key: "square", label: "Square", icon: FrameSquareGlyph },
-];
+] satisfies { key: SpinFormat; label: string; icon: unknown }[];
 const LENGTHS = VIDEO_TURN_CHOICES.map((t) => ({ key: String(t), label: `${videoSeconds(t)} seconds` }));
 // Drawn on first, and the default: a trail drawing itself while it turns. Central's line with a pen at its end, and the same kind of line without
 // one (Ryan's pick of IconWriting, 2026-11-28).
 const REVEALS = [
   { key: "draw", label: "Draw on", icon: IconWriting },
   { key: "whole", label: "All at once", icon: IconWave },
-];
-// The video's shape, length and reveal are remembered: they're how you export, and a second
-// visit means the same again. Each is read back on mount (the prerendered page has no
-// storage), saved on every change, and set by its menu's pick, which passes a string key and
-// is kept only when `read` makes one of the choices of it. The colours are not remembered:
-// they're one route's look, and a page that opened in last week's colours read as broken.
-// (Their inputs say autocomplete="off" too, so a browser restoring a reloaded form can't put
-// one back.)
-function rememberedChoice<T extends string | number>(key: string, initial: T, read: (raw: string) => T | null) {
-  const value = ref(initial) as Ref<T>;
-  const pick = (raw: string) => {
-    const v = read(raw);
-    if (v !== null) value.value = v;
-  };
-  onMounted(() => pick(recall(key) ?? ""));
-  watch(value, (v) => remember(key, String(v)));
-  return [value, pick] as const;
-}
+] satisfies { key: SpinReveal; label: string; icon: unknown }[];
+// The video's shape, length and reveal are remembered (useRememberedChoice): they're how you
+// export, and a second visit means the same again. Each is set by its menu's pick, which
+// passes a string key. The colours are not remembered: they're one route's look, and a page
+// that opened in last week's colours read as broken. (Their inputs say autocomplete="off" too,
+// so a browser restoring a reloaded form can't put one back.)
 // Vertical first: most of these are made to post from a phone, where it fills the screen. Once
 // picked, a shape is remembered, so the default only decides a first save.
-const [format, pickFormat] = rememberedChoice<SpinFormat>("gear.spin.format.v1", "vertical", (r) =>
+const [format, pickFormat] = useRememberedChoice<SpinFormat>("gear.spin.format.v1", "vertical", (r) =>
   isSpinFormat(r) ? r : null,
 );
-const [turns, pickLength] = rememberedChoice<VideoTurns>("gear.spin.turns.v1", 1, (r) =>
-  isVideoTurns(Number(r)) ? (Number(r) as VideoTurns) : null,
-);
-const [reveal, pickReveal] = rememberedChoice<SpinReveal>("gear.spin.reveal.v1", "draw", (r) =>
+const [turns, pickLength] = useRememberedChoice<VideoTurns>("gear.spin.turns.v1", 1, (r) => {
+  const n = Number(r);
+  return isVideoTurns(n) ? n : null;
+});
+const [reveal, pickReveal] = useRememberedChoice<SpinReveal>("gear.spin.reveal.v1", "draw", (r) =>
   isSpinReveal(r) ? r : null,
 );
 /** the word for a menu's current choice, for its trigger's spoken name */
@@ -269,7 +260,6 @@ const inks = computed(() => {
     "--spin-wash": hexOfRgb(i.wash),
     "--spin-hover": hexOfRgb(i.hover),
     "--spin-open": hexOfRgb(i.open),
-    "--spin-open-hover": hexOfRgb(i.openHover),
   };
 });
 // `bare` drops the site footer (layouts/default.vue): this page is one screen, the tool and
@@ -446,7 +436,8 @@ const saveLabel = computed(() =>
       </div>
       <!-- The one action, in the top right once there's a route of your own, in words: it was a
            round glyph in the dock, then up here beside the map, and Ryan wanted it plainly a
-           button (2026-11-28). The app's soft button, a tint of the ink. While it saves, a ring
+           button (2026-11-28). On the dock's own plate, not the soft button's darker one (Ryan,
+           2026-11-29: "the same colour math as the floating bar"). While it saves, a ring
            fills where the glyph was, so the button never changes width, and the count is in its
            name for a screen reader. -->
       <button
@@ -782,7 +773,7 @@ const saveLabel = computed(() =>
 /* Under a pointer, the page's controls all take the same soft plate: the dock's menu triggers
    and color chips, and the round buttons up top (a ghost button's own hover only brightens
    its glyph). On a picked background the dock's are a step in the bar's own direction
-   (`inks` in the script), and Download's a step past its plate. */
+   (`inks` in the script). */
 @media (hover: hover) and (pointer: fine) {
   .spin-dock :deep(.spin-menu:hover),
   .spin-swatch:hover {
@@ -791,12 +782,16 @@ const saveLabel = computed(() =>
   .spin-round:hover {
     background: var(--background-hover-subtle);
   }
+  /* The bar as a button, at the foot before there's a route and up top as Download after: one
+     step on under a pointer, the bar's own on a picked background. */
+  .spin-dock--upload:hover,
   .spin-save:hover {
-    background: var(--spin-open-hover, var(--background-selected-hover));
+    background: var(--spin-hover, var(--background-field-focus));
   }
 }
 .spin-dock :deep(.spin-menu),
-.spin-swatch {
+.spin-swatch,
+.spin-dock--upload {
   transition: background-color var(--spring-fade-dur) var(--spring-fade);
 }
 /* The start state: the bar as one button. The dock's height and corner (its control plus its
@@ -808,18 +803,13 @@ const saveLabel = computed(() =>
   font-size: var(--text-base);
   font-weight: var(--font-weight-semibold);
   color: var(--foreground-primary);
-  transition: background-color var(--spring-fade-dur) var(--spring-fade);
-}
-@media (hover: hover) and (pointer: fine) {
-  .spin-dock--upload:hover {
-    background: var(--background-field-focus);
-  }
 }
 .spin-dock--upload:disabled {
   cursor: default;
   opacity: var(--opacity-disabled);
 }
-/* Download: the dock's height, its glyph and word in the menus' type, on the soft plate. The
+/* Download: the dock's height, its glyph and word in the menus' type, on the dock's plate (the
+   soft button's own read too dark beside the bar, sitting on the page as the bar does). The
    plate shows, so it's the plate (not a glyph, as the (i)'s) that keeps to the corner: as far in
    from the right edge as the bar's padding puts it from the top, pulled out of the wider gutter
    (unless a safe-area inset needs the room). */
@@ -833,7 +823,7 @@ const saveLabel = computed(() =>
   padding-inline: var(--space-3) var(--space-4);
   font-size: var(--text-chrome);
   font-weight: var(--font-weight-semibold);
-  background: var(--spin-open, var(--background-selected));
+  background: var(--spin-wash, var(--background-dock));
 }
 /* the button stays enabled-looking while it saves: the ring is the state, not a grey-out */
 .spin-save:disabled:has(.spin-save__ring) {

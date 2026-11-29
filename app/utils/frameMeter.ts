@@ -50,7 +50,8 @@ export function showFrameMeter(): () => void {
     gaps.forEach((gap, i) => {
       const late = gap > usual * SLOW;
       if (late) slow++;
-      // two px a millisecond, so a 60 Hz frame stands 33 px and a dropped one twice that
+      // two px a millisecond, so a 60 Hz frame stands 33 px, and a dropped one as tall as the
+      // graph goes (52)
       const bar = Math.min(HEIGHT - 20, gap * 2);
       ctx.fillStyle = late ? "#ff5a4f" : "#4cc38a";
       ctx.fillRect(i, HEIGHT - bar, 1, bar);

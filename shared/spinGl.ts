@@ -13,7 +13,8 @@
 // The vertex shader projects each end the way projectSpin does and colours it; the fragment
 // shader only measures and blends. The segments go up to the GPU once a line, and a frame is a
 // few numbers (the turn, the camera's height, where the line sits, how much of it is drawn and
-// in what) and one draw call.
+// in what) and one draw call, or three for a line in its heart rate, where which stretch is in
+// front shows (draw).
 //
 // Self-contained (no imports), so the portfolio's hikes tile keeps a copy of this file as it is
 // and its drift check compares the two.
@@ -75,6 +76,8 @@ export interface SpinGl {
 }
 
 const MAX_STOPS = 8;
+/** A route's depth (within about 1.4 of its middle) as the GPU's, which runs −1 to 1. */
+const DEPTH_OF_UNIT = 0.5;
 
 /** An sRGB colour (0 to 255) as Display P3's red, green and blue (0 to 1): the same colour, so
  *  the ink and the ground look as they do on the page. Both use sRGB's transfer curve; between
@@ -119,6 +122,7 @@ uniform vec3 uInk;
 uniform vec3 uStops[${MAX_STOPS}];
 uniform int uStopCount;
 uniform float uHeat;
+uniform float uBias;
 out vec2 vP;
 flat out vec2 vA;
 flat out vec2 vB;
@@ -128,6 +132,10 @@ vec2 project(vec3 p) {
   float x = p.x * uTurn.x + p.y * uTurn.y;
   float y = p.z * uTurn.z + (p.y * uTurn.x - p.x * uTurn.y) * uTurn.w;
   return vec2(uPlace.y + x * uPlace.x, uPlace.z - y * uPlace.x);
+}
+// how far from the camera, in the route's own units: along the way it looks
+float away(vec3 p) {
+  return (p.y * uTurn.x - p.x * uTurn.y) * uTurn.z - p.z * uTurn.w;
 }
 vec3 colourAt(float heat) {
   if (heat < 0.0 || uStopCount < 2) return uInk;
@@ -151,7 +159,9 @@ void main() {
   vB = b;
   vColourA = colourAt(aHeat.x);
   vColourB = mix(vColourA, colourAt(aHeat.y), to);
-  gl_Position = vec4(p / uSize * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
+  float za = away(aFrom);
+  float z = aCorner.x < 0.0 ? za : mix(za, away(aTo), to);
+  gl_Position = vec4(p / uSize * vec2(2.0, -2.0) + vec2(-1.0, 1.0), z * ${DEPTH_OF_UNIT.toFixed(2)} - uBias, 1.0);
 }`;
 
 const FRAGMENT = `#version 300 es
@@ -162,15 +172,17 @@ flat in vec2 vB;
 flat in vec3 vColourA;
 flat in vec3 vColourB;
 uniform float uHalf;
+uniform bool uDepthOnly;
 out vec4 colour;
 void main() {
   vec2 ab = vB - vA;
   float t = clamp(dot(vP - vA, ab) / max(dot(ab, ab), 1e-9), 0.0, 1.0);
   float cover = clamp(uHalf + 0.5 - distance(vP, vA + ab * t), 0.0, 1.0);
+  if (uDepthOnly && cover <= 0.0) discard;
   colour = vec4(mix(vColourA, vColourB, t) * cover, cover);
 }`;
 
-const UNIFORMS = ["uSize", "uTurn", "uPlace", "uHalf", "uDrawn", "uInk", "uStops", "uStopCount", "uHeat"] as const;
+const UNIFORMS = ["uSize", "uTurn", "uPlace", "uHalf", "uDrawn", "uInk", "uStops", "uStopCount", "uHeat", "uBias", "uDepthOnly"] as const;
 
 /**
  * The GPU's drawing on `canvas`, or null where there's no WebGL2. `keep` to read the canvas back
@@ -179,7 +191,7 @@ const UNIFORMS = ["uSize", "uTurn", "uPlace", "uHalf", "uDrawn", "uInk", "uStops
  * and says so in colorSpace, for the stops to be given in.
  */
 export function spinGl(canvas: HTMLCanvasElement, { keep = false } = {}): SpinGl | null {
-  const gl = canvas.getContext("webgl2", { antialias: false, depth: false, stencil: false, preserveDrawingBuffer: keep }) as WebGL2RenderingContext | null;
+  const gl = canvas.getContext("webgl2", { antialias: false, depth: true, stencil: false, preserveDrawingBuffer: keep }) as WebGL2RenderingContext | null;
   if (!gl) return null;
   const colorSpace: PredefinedColorSpace =
     "drawingBufferColorSpace" in gl && matchMedia("(color-gamut: p3)").matches ? "display-p3" : "srgb";
@@ -218,7 +230,15 @@ export function spinGl(canvas: HTMLCanvasElement, { keep = false } = {}): SpinGl
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     const ground = look.ground ? inSpace(look.ground) : null;
     gl.clearColor(...(ground ?? ([0, 0, 0] as const)), ground ? 1 : 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
+    const ramp = look.stops ?? [];
+    const count = Math.min(ramp.length, MAX_STOPS);
+    // Which stretch is in front only shows where two of them differ in colour, and a line with
+    // no ramp is the ink everywhere (the shader's own test, fewer than two stops): it is drawn
+    // once, in walking order, and its depth is neither cleared nor written.
+    const inOneInk = count < 2;
+    gl.colorMask(true, true, true, true);
+    gl.depthMask(!inOneInk);
+    gl.clear(inOneInk ? gl.COLOR_BUFFER_BIT : gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     if (view.drawn <= 0) return;
     if (line !== shown) {
       const data = glSegments(line);
@@ -227,8 +247,6 @@ export function spinGl(canvas: HTMLCanvasElement, { keep = false } = {}): SpinGl
       segments = data.length / GL_SEGMENT;
       shown = line;
     }
-    const ramp = look.stops ?? [];
-    const count = Math.min(ramp.length, MAX_STOPS);
     for (let s = 0; s < count; s++) for (let k = 0; k < 3; k++) stops[s * 3 + k] = ramp[s]![k]! / 255;
     gl.uniform2f(at.uSize, view.width, view.height);
     gl.uniform4f(at.uTurn, Math.cos(view.angle), Math.sin(view.angle), Math.cos(view.pitch), Math.sin(view.pitch));
@@ -239,6 +257,30 @@ export function spinGl(canvas: HTMLCanvasElement, { keep = false } = {}): SpinGl
     gl.uniform3fv(at.uStops, stops);
     gl.uniform1i(at.uStopCount, count);
     gl.uniform1f(at.uHeat, look.heat ?? 1);
+    if (inOneInk) {
+      gl.depthFunc(gl.ALWAYS);
+      gl.uniform1i(at.uDepthOnly, 0);
+      gl.uniform1f(at.uBias, 0);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, segments);
+      return;
+    }
+    // Three times, so a stretch nearer the camera is drawn over one farther off, whichever was
+    // walked first: once for depth alone, the nearest stretch at each pixel, soft edge and all;
+    // then in colour whatever lies behind that, and last the nearest itself, so its soft edge
+    // blends over what's behind it. Nearer means by more than two of the line's widths, so a
+    // stretch's own joins, and a strand running beside itself, keep walking order.
+    gl.colorMask(false, false, false, false);
+    gl.depthFunc(gl.LESS);
+    gl.uniform1i(at.uDepthOnly, 1);
+    gl.uniform1f(at.uBias, 0);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, segments);
+    gl.colorMask(true, true, true, true);
+    gl.depthMask(false);
+    gl.uniform1i(at.uDepthOnly, 0);
+    gl.uniform1f(at.uBias, ((2 * view.lineWidth) / view.scale) * DEPTH_OF_UNIT);
+    gl.depthFunc(gl.GREATER);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, segments);
+    gl.depthFunc(gl.LEQUAL);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, segments);
   };
 
@@ -298,6 +340,7 @@ function setUp(gl: WebGL2RenderingContext) {
   }
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.enable(gl.DEPTH_TEST);
   const at = Object.fromEntries(UNIFORMS.map((name) => [name, gl.getUniformLocation(program, name)])) as Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>;
   return { instances, at };
 }

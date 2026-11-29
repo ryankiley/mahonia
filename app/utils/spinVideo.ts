@@ -91,8 +91,11 @@ export function canSaveVideo(): boolean {
 }
 
 /** The video, saved the best way this browser has. When both ways fail, the error says why
- *  each did. */
+ *  each did. Both draw on one painter, let go when the save is over however it ends: browsers
+ *  keep only a handful of GPU contexts live. */
 export async function saveSpinVideo(job: SpinVideoJob): Promise<Blob> {
+  const paint = painterFor(job);
+  if (!paint) throw new Error("no WebGL2 to draw the frames with");
   const failures: string[] = [];
   const attempt = async (way: string, run: () => Promise<Blob | null>) => {
     try {
@@ -108,9 +111,14 @@ export async function saveSpinVideo(job: SpinVideoJob): Promise<Blob> {
       return null;
     }
   };
-  const video = (await attempt("frame by frame", () => encodeFrames(job))) ?? (await attempt("as it plays", () => recordAsItPlays(job)));
-  if (video) return video;
-  throw new Error(failures.join("; "));
+  try {
+    const video =
+      (await attempt("frame by frame", () => encodeFrames(job, paint))) ?? (await attempt("as it plays", () => recordAsItPlays(job, paint)));
+    if (video) return video;
+    throw new Error(failures.join("; "));
+  } finally {
+    paint.dispose();
+  }
 }
 
 /**
@@ -137,6 +145,7 @@ function painterFor(job: SpinVideoJob) {
   };
   return { canvas, width, height, draw, dispose: () => gpu.dispose() };
 }
+type Painter = NonNullable<ReturnType<typeof painterFor>>;
 
 /** job.onProgress, but at most every SAVE_PROGRESS_MS: each report re-renders the page's ring,
  *  on the thread drawing the frames. */
@@ -152,10 +161,10 @@ function progressFor(job: SpinVideoJob) {
 
 // ---- 1. Frame by frame ----
 
-/** The promise, or an error once `ms` has passed without it. */
-function within<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
+/** The promise, or an error once STALL_MS has passed without it. */
+function within<T>(promise: Promise<T>, what: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(`${what} didn't answer`)), ms)));
+  const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(`${what} didn't answer`)), STALL_MS)));
   return Promise.race([promise, late]).finally(() => clearTimeout(timer));
 }
 
@@ -170,7 +179,7 @@ async function avcConfig(width: number, height: number): Promise<VideoEncoderCon
       avc: { format: "avc" },
     };
     try {
-      if ((await within(VideoEncoder.isConfigSupported(config), STALL_MS, "the encoder's support check")).supported) return config;
+      if ((await within(VideoEncoder.isConfigSupported(config), "the encoder's support check")).supported) return config;
     } catch {
       // a codec string this browser can't parse is a no, not an error
     }
@@ -201,15 +210,11 @@ const dequeued = (encoder: VideoEncoder) =>
  * without a second copy (and page to disk), so a save peaks near the file's size rather than
  * twice it.
  */
-async function encodeFrames(job: SpinVideoJob): Promise<Blob | null> {
+async function encodeFrames(job: SpinVideoJob, paint: Painter): Promise<Blob | null> {
   if (typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined") return null;
-  const paint = painterFor(job);
-  const config = paint && (await avcConfig(paint.width, paint.height));
-  if (!paint || !config) {
-    paint?.dispose();
-    return null;
-  }
   const { width, height } = paint;
+  const config = await avcConfig(width, height);
+  if (!config) return null;
 
   const samples: Mp4Sample[] = [];
   const parts: Blob[] = [];
@@ -261,10 +266,9 @@ async function encodeFrames(job: SpinVideoJob): Promise<Blob | null> {
       }
       report(i / frames);
     }
-    await within(encoder.flush(), STALL_MS, "the encoder's last frames");
+    await within(encoder.flush(), "the encoder's last frames");
   } finally {
     if (encoder.state !== "closed") encoder.close();
-    paint.dispose();
   }
   if (failure) throw failure;
   fold();
@@ -280,21 +284,12 @@ function recorderType(): string | null {
   return RECORDER_TYPES.find((t) => MediaRecorder.isTypeSupported(t)) ?? null;
 }
 
-async function recordAsItPlays(job: SpinVideoJob): Promise<Blob | null> {
+async function recordAsItPlays(job: SpinVideoJob, paint: Painter): Promise<Blob | null> {
   const type = recorderType();
-  const paint = type ? painterFor(job) : null;
-  if (!type || !paint) return null;
-  let stream: MediaStream;
-  let recorder: MediaRecorder;
-  try {
-    paint.draw(0);
-    stream = paint.canvas.captureStream(VIDEO_FPS);
-    recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: VIDEO_BITRATE });
-  } catch (e) {
-    // let the painter's context go: browsers keep only a handful live
-    paint.dispose();
-    throw e;
-  }
+  if (!type) return null;
+  paint.draw(0);
+  const stream = paint.canvas.captureStream(VIDEO_FPS);
+  const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: VIDEO_BITRATE });
   const chunks: Blob[] = [];
   recorder.ondataavailable = (e) => {
     if (e.data.size) chunks.push(e.data);
@@ -316,10 +311,11 @@ async function recordAsItPlays(job: SpinVideoJob): Promise<Blob | null> {
       requestAnimationFrame(tick);
     });
   } finally {
-    recorder.stop();
+    // a recorder that failed has stopped itself already, and stopping it again throws, which
+    // left the stream's track held
+    if (recorder.state !== "inactive") recorder.stop();
     await stopped;
     for (const track of stream.getTracks()) track.stop();
-    paint.dispose();
   }
   if (!chunks.length) throw new Error(`the recorder (${type}) gave no data`);
   return new Blob(chunks, { type: type.split(";")[0] });

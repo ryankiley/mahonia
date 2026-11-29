@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { TrackPoint } from "../shared/gpx";
 import { contrast, mix, rgbOf } from "../shared/contrast";
 import { p3FromSrgb } from "../shared/spinGl";
-import { DRAW_ON_MAX_MS, DRAW_ON_MS, drawnAt, heartStops, pitchFor, projectSpin, GRACE_AFTER_HOLD_MS, retraces, SPIN_PERIOD_MS, spinAngle, spinModel, spinTimeline, spinView, stageAfter } from "../shared/routeSpin";
+import { DRAW_ON_MAX_MS, DRAW_ON_MS, drawnAt, heartStops, metresPerDegree, pitchFor, projectSpin, GRACE_AFTER_HOLD_MS, retraces, SPIN_PERIOD_MS, spinAngle, spinModel, spinTimeline, spinView, stageAfter, type SpinModel } from "../shared/routeSpin";
 
 // A loop about 4.4 km across, highest at its north end and lowest at its south.
 const loop = (relief: number | null, n = 400): TrackPoint[] =>
@@ -12,8 +12,37 @@ const loop = (relief: number | null, n = 400): TrackPoint[] =>
     return relief === null ? p : { ...p, ele: 1500 + (relief / 2) * Math.cos(a) };
   });
 
-const radiusOf = (m: NonNullable<ReturnType<typeof spinModel>>) =>
-  Math.max(...Array.from(m.e, (e, i) => Math.hypot(e, m.n[i]!)));
+const radiusOf = (m: SpinModel) => Math.max(...Array.from(m.e, (e, i) => Math.hypot(e, m.n[i]!)));
+/** the model's highest point */
+function topOf(m: SpinModel): number {
+  let top = 0;
+  for (let i = 1; i < m.u.length; i++) if (m.u[i]! > m.u[top]!) top = i;
+  return top;
+}
+
+// An equilateral triangle on the equator, 2 km a side on the ground, walked round its edges, a
+// point every 20 m: 0.018° of longitude across its foot, and its top 1,735 m north, which on
+// the ellipsoid is 0.0156935° of latitude (a degree of latitude there is 110,574 m, of longitude
+// 111,319 m). Its corners are points 0, 100 and 200.
+const triangle = (): TrackPoint[] => {
+  const corners = [[0, 0], [0, 0.018], [0.01569352, 0.009]] as const;
+  const track: TrackPoint[] = [];
+  for (let k = 0; k < 3; k++) {
+    const [a, b] = [corners[k]!, corners[(k + 1) % 3]!];
+    for (let i = 0; i < 100; i++) track.push({ lat: a[0] + ((b[0] - a[0]) * i) / 100, lon: a[1] + ((b[1] - a[1]) * i) / 100 });
+  }
+  track.push({ lat: 0, lon: 0 });
+  return track;
+};
+
+/** A point on the WGS84 ellipsoid as a position from the Earth's centre, in metres: the
+ *  standard conversion, worked out apart from the model's degree lengths to check them. */
+function fromCentre(lat: number, lon: number): [number, number, number] {
+  const [phi, lam] = [(lat * Math.PI) / 180, (lon * Math.PI) / 180];
+  const [a, e2] = [6_378_137, 0.006_694_379_990_14];
+  const n = a / Math.sqrt(1 - e2 * Math.sin(phi) ** 2);
+  return [n * Math.cos(phi) * Math.cos(lam), n * Math.cos(phi) * Math.sin(lam), n * (1 - e2) * Math.sin(phi)];
+}
 
 describe("spinModel", () => {
   it("measures the route in its own radius, about its middle", () => {
@@ -24,20 +53,33 @@ describe("spinModel", () => {
   });
 
   it("turns about the centre of the smallest circle round the route, not the middle of its bounds", () => {
-    // an equilateral triangle on the equator, 2 km a side, walked round its edges: the
-    // middle of its bounds is half way up, the middle of its circle a third of the way
-    const corners = [[0, 0], [0, 0.018], [0.0155885, 0.009]] as const;
-    const track: TrackPoint[] = [];
-    for (let k = 0; k < 3; k++) {
-      const [a, b] = [corners[k]!, corners[(k + 1) % 3]!];
-      for (let i = 0; i < 100; i++) track.push({ lat: a[0] + ((b[0] - a[0]) * i) / 100, lon: a[1] + ((b[1] - a[1]) * i) / 100 });
-    }
-    track.push({ lat: 0, lon: 0 });
-    const m = spinModel(track)!;
+    // the middle of the triangle's bounds is half way up, the middle of its circle a third of the way
+    const m = spinModel(triangle())!;
     expect(radiusOf(m)).toBeCloseTo(1, 6);
     expect(Math.max(...m.n)).toBeCloseTo(1, 2);
     expect(Math.min(...m.n)).toBeCloseTo(-0.5, 2);
     expect(Math.max(...m.e)).toBeCloseTo(-Math.min(...m.e), 3);
+  });
+
+  it("draws a route in its true proportions: an equilateral triangle on the ground stays one", () => {
+    // on a sphere's degrees its two climbing sides came out half a percent longer than its foot
+    const m = spinModel(triangle())!;
+    const side = (a: number, b: number) => Math.hypot(m.e[a]! - m.e[b]!, m.n[a]! - m.n[b]!);
+    expect(side(100, 200) / side(0, 100)).toBeCloseTo(1, 5);
+    expect(side(200, 0) / side(0, 100)).toBeCloseTo(1, 5);
+  });
+
+  it("measures a degree as long as it is on the ellipsoid, from the equator to the poles", () => {
+    const step = 0.001;
+    for (const lat of [0, 20.7, 45, 64, 89]) {
+      const north = Math.hypot(...fromCentre(lat + step / 2, 10).map((v, k) => v - fromCentre(lat - step / 2, 10)[k]!)) / step;
+      const east = Math.hypot(...fromCentre(lat, 10 + step / 2).map((v, k) => v - fromCentre(lat, 10 - step / 2)[k]!)) / step;
+      expect(metresPerDegree(lat).north / north).toBeCloseTo(1, 7);
+      expect(metresPerDegree(lat).east / east).toBeCloseTo(1, 7);
+    }
+    // the figures a sphere of 111,320 m a degree had for both
+    expect(metresPerDegree(0).north).toBeCloseTo(110_574.3, 1);
+    expect(metresPerDegree(0).east).toBeCloseTo(111_319.5, 1);
   });
 
   it("draws a mountain's relief at the same share of its size, whatever its height", () => {
@@ -47,7 +89,7 @@ describe("spinModel", () => {
     expect(high.halfHeight).toBeCloseTo(0.55, 6);
     expect(low.exaggeration).toBeCloseTo(3 * high.exaggeration, 6);
     // the north end is the top
-    const top = m3Top(high);
+    const top = topOf(high);
     expect(high.n[top]).toBeGreaterThan(0.9);
   });
 
@@ -137,13 +179,18 @@ describe("projectSpin", () => {
     const round = projectSpin(m, 0.4 + spinAngle(SPIN_PERIOD_MS), pitchFor(m));
     for (let i = 0; i < start.length; i++) expect(round[i]).toBeCloseTo(start[i]!, 9);
   });
-});
 
-function m3Top(m: NonNullable<ReturnType<typeof spinModel>>): number {
-  let top = 0;
-  for (let i = 1; i < m.u.length; i++) if (m.u[i]! > m.u[top]!) top = i;
-  return top;
-}
+  it("turns clockwise seen from above: the far side travels right, the near side left", () => {
+    // one point due north (the far side, at angle 0) and one due south (the near side)
+    const m = { e: Float64Array.of(0, 0), n: Float64Array.of(1, -1), u: Float64Array.of(0, 0), halfHeight: 0, exaggeration: 0, starts: Uint8Array.of(1, 0), along: Float64Array.of(0, 1) };
+    const now = projectSpin(m, 0, 0.07);
+    const later = projectSpin(m, 0.1, 0.07);
+    expect(later[0]! - now[0]!).toBeGreaterThan(0); // far side, rightward
+    expect(later[2]! - now[2]!).toBeLessThan(0); // near side, leftward
+    // and the far side is the higher on screen, a camera above the horizon looking at it
+    expect(now[1]!).toBeGreaterThan(now[3]!);
+  });
+});
 
 describe("retraces", () => {
   // Tracks in metres, a point every 10 m, so the shapes are easy to reason about.
@@ -235,6 +282,19 @@ describe("retraces", () => {
     expect(runs[0]![0]).toBeGreaterThanOrEqual(stem.length + loop.length - 4);
     expect(runs[0]![1]).toBe(t.x.length - 1);
   });
+
+  it("joins two retraced stretches a brief wander apart, rather than leaving a stray dash", () => {
+    // 1 km out; back along it, but 45 m off for 60 m in the middle (beyond the 25 m reach)
+    const out: [number, number, number][] = Array.from({ length: 101 }, (_, i) => [i * 10, 0, i]);
+    const back = out
+      .slice(0, -1)
+      .reverse()
+      .map(([x, y, z]) => [x, x > 470 && x < 530 ? y + 45 : y, z] as [number, number, number]);
+    const all = [...out, ...back];
+    const runs = retraces(all.map((p) => p[0]), all.map((p) => p[1]), all.map((p) => p[2]));
+    expect(runs).toHaveLength(1);
+    expect(runs[0]![1]).toBe(all.length - 1);
+  });
 });
 
 /** A climb 200 points north (about 4.4 km, 800 m up), and back down it to the start; then,
@@ -252,7 +312,7 @@ const northAndBack = (on = 0): TrackPoint[] => {
 
 describe("spinModel on an out-and-back", () => {
   /** the model point nearest a place on the map, among points from..to */
-  const nearest = (m: NonNullable<ReturnType<typeof spinModel>>, e: number, n: number, from: number, to: number) => {
+  const nearest = (m: SpinModel, e: number, n: number, from: number, to: number) => {
     let at = from;
     for (let i = from; i < to; i++) if (Math.hypot(m.e[i]! - e, m.n[i]! - n) < Math.hypot(m.e[at]! - e, m.n[at]! - n)) at = i;
     return at;
@@ -356,34 +416,6 @@ describe("the stage, spinning and held", () => {
   });
 });
 
-describe("the way it turns", () => {
-  it("turns clockwise seen from above: the far side travels right, the near side left", () => {
-    // one point due north (the far side, at angle 0) and one due south (the near side)
-    const m = { e: Float64Array.of(0, 0), n: Float64Array.of(1, -1), u: Float64Array.of(0, 0), halfHeight: 0, exaggeration: 0, starts: Uint8Array.of(1, 0), along: Float64Array.of(0, 1) };
-    const now = projectSpin(m, 0, 0.07);
-    const later = projectSpin(m, 0.1, 0.07);
-    expect(later[0]! - now[0]!).toBeGreaterThan(0); // far side, rightward
-    expect(later[2]! - now[2]!).toBeLessThan(0); // near side, leftward
-    // and the far side is the higher on screen, a camera above the horizon looking at it
-    expect(now[1]!).toBeGreaterThan(now[3]!);
-  });
-});
-
-describe("retraces, on a way back that wanders", () => {
-  it("joins two retraced stretches a brief wander apart, rather than leaving a stray dash", () => {
-    // 1 km out; back along it, but 45 m off for 60 m in the middle (beyond the 25 m reach)
-    const out: [number, number, number][] = Array.from({ length: 101 }, (_, i) => [i * 10, 0, i]);
-    const back = out
-      .slice(0, -1)
-      .reverse()
-      .map(([x, y, z]) => [x, x > 470 && x < 530 ? y + 45 : y, z] as [number, number, number]);
-    const all = [...out, ...back];
-    const runs = retraces(all.map((p) => p[0]), all.map((p) => p[1]), all.map((p) => p[2]));
-    expect(runs).toHaveLength(1);
-    expect(runs[0]![1]).toBe(all.length - 1);
-  });
-});
-
 describe("drawing the line on", () => {
   it("draws none of it at the start, all of it after DRAW_ON_MS, and more each moment between", () => {
     expect(drawnAt("draw", 0)).toBe(0);
@@ -447,7 +479,6 @@ describe("drawing the line on", () => {
     const parts = { e: Float64Array.of(0, 1, 5, 6), n: new Float64Array(4), u: new Float64Array(4), starts: Uint8Array.of(1, 0, 1, 0) };
     expect(Array.from(spinTimeline(parts).along)).toEqual([0, 0.5, 0.5, 1]);
   });
-
 });
 
 describe("spinView", () => {
@@ -500,8 +531,8 @@ describe("a route across the 180th meridian", () => {
 
 describe("a line drawn in its heart rate", () => {
   /** the loop, its heart rate set point by point (undefined: no reading there) */
-  const beating = (hr: (i: number) => number | undefined, n = 400): TrackPoint[] =>
-    loop(600, n).map((p, i) => {
+  const beating = (hr: (i: number) => number | undefined): TrackPoint[] =>
+    loop(600).map((p, i) => {
       const beat = hr(i);
       return beat === undefined ? p : { ...p, hr: beat };
     });
@@ -566,10 +597,10 @@ describe("a line drawn in its heart rate", () => {
   });
 
   // the ramp as the GPU blends it: straight between each stop and the next
-  const blended = (ground: string, samples = 48) => {
+  const blended = (ground: string) => {
     const stops = heartStops(ground);
-    return Array.from({ length: samples + 1 }, (_, k) => {
-      const x = (k / samples) * (stops.length - 1);
+    return Array.from({ length: 49 }, (_, k) => {
+      const x = (k / 48) * (stops.length - 1);
       const i = Math.min(Math.floor(x), stops.length - 2);
       return mix(stops[i]!, stops[i + 1]!, x - i);
     });

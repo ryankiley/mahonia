@@ -83,6 +83,9 @@ let reduce: MediaQueryList | null = null;
 /** set while Save makes its video: the stage holds still and leaves the frames to the
  *  encoder, and leaving the page aborts it */
 let saveAbort: AbortController | null = null;
+/** set when the stage leaves the page: a save called off by that ends a moment later, and must
+ *  not set a stage with no canvas spinning again, a frame loop nothing would ever stop */
+let gone = false;
 /** The GPU's drawing on the canvas, transparent and cleared each frame: the page behind it is
  *  the ground. Null where there's no WebGL2, and the stage stays empty. */
 let gpu: SpinGl | null = null;
@@ -141,7 +144,7 @@ function tick(now: number) {
  *  anyway): spinning, or held, when the drag has the turn and the line goes on drawing itself
  *  on (stageAfter). Otherwise it holds still and repaints when something changes. */
 function schedule() {
-  if (raf || saveAbort || reduce?.matches) return;
+  if (raf || saveAbort || gone || reduce?.matches) return;
   raf = requestAnimationFrame(tick);
 }
 function stop() {
@@ -189,6 +192,7 @@ onMounted(() => {
   schedule();
 });
 onBeforeUnmount(() => {
+  gone = true;
   stop();
   gpu?.dispose();
   saveAbort?.abort();
@@ -219,7 +223,8 @@ watch(
 );
 // a still stage (reduced motion, saving) has no next frame to show new colours in; a
 // spinning one does, and a second paint per picker step would only repeat it. A new ground is
-// the page's to show (the stage clears to it), but the heart rate's ramp is chosen by it.
+// the page's to show (the stage's canvas is clear over it), but the heart rate's ramp is chosen
+// by it.
 watch(
   look,
   () => {

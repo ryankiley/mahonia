@@ -17,7 +17,6 @@
 // (shared/spinGl.ts); the stage (app/components/RouteSpin.vue) owns the loop and the size, the
 // page the colours.
 import { rgbOf, schemeOn, type Rgb } from "./contrast";
-import { M_PER_DEG } from "./polyline";
 import type { TrackPoint } from "./gpx";
 import type { GlView } from "./spinGl";
 import { filledElevations } from "./profile";
@@ -324,6 +323,22 @@ export function retraces(
   return joined;
 }
 
+/** The ellipsoid GPS gives its positions on (WGS84): its radius at the equator, in metres, and
+ *  its eccentricity squared, how far it is flattened toward the poles. */
+const WGS84_A = 6_378_137;
+const WGS84_E2 = 0.006_694_379_990_14;
+
+/** How many metres a degree of latitude (north) and of longitude (east) span at this latitude, on
+ *  that ellipsoid. A sphere makes the two one number, 111,320 m, which drew every route a little
+ *  too tall north to south for its width: 0.7% at the equator, 0.3% at 45°, up to 1.6 px across a
+ *  vertical video (measured on ten real trails, 2026-11-29). */
+export function metresPerDegree(lat: number): { north: number; east: number } {
+  const phi = (lat * Math.PI) / 180;
+  const w = 1 - WGS84_E2 * Math.sin(phi) ** 2;
+  const radian = Math.PI / 180;
+  return { north: ((WGS84_A * (1 - WGS84_E2)) / w ** 1.5) * radian, east: (WGS84_A / Math.sqrt(w)) * Math.cos(phi) * radian };
+}
+
 /**
  * The smallest circle round a set of points: its centre and radius (Welzl's algorithm, in
  * its incremental form). The points are taken in a fixed shuffled order, so it runs in about
@@ -391,7 +406,8 @@ function smallestCircle(x: readonly number[], y: readonly number[]): { cx: numbe
  * is the model's unit. A turn is as wide as that circle at its widest moment, and on a phone,
  * or in a vertical or square video, the width is what limits how big the line can be drawn;
  * about the middle of the track's bounds it swept a wider circle (Timberline's, 7% wider).
- * Flat-earth arithmetic is plenty at the size of a walk. A track across the 180th meridian
+ * Flat-earth arithmetic about the track's middle is plenty at the size of a walk, with a degree
+ * measured where the track is (metresPerDegree). A track across the 180th meridian
  * (Taveuni in Fiji straddles it, as do the Aleutians and Chukotka) is taken the short way
  * round: its longitudes jump from 179.9 to -179.9, and read as they come the loop was as wide
  * as the world and drew as one straight line.
@@ -405,21 +421,13 @@ export function spinModel(points: readonly TrackPoint[]): SpinModel | null {
     if (i) lon += Math.round((lons[i - 1]! - lon) / 360) * 360;
     lons[i] = lon;
   }
-  let minLat = Infinity;
-  let maxLat = -Infinity;
-  let minLon = Infinity;
-  let maxLon = -Infinity;
-  points.forEach((p, i) => {
-    minLat = Math.min(minLat, p.lat);
-    maxLat = Math.max(maxLat, p.lat);
-    minLon = Math.min(minLon, lons[i]!);
-    maxLon = Math.max(maxLon, lons[i]!);
-  });
+  const [minLat, maxLat] = extent(points.map((p) => p.lat));
+  const [minLon, maxLon] = extent(lons);
   const lat0 = (minLat + maxLat) / 2;
   const lon0 = (minLon + maxLon) / 2;
-  const perDegEast = M_PER_DEG * Math.cos((lat0 * Math.PI) / 180);
-  const east = points.map((_, i) => (lons[i]! - lon0) * perDegEast);
-  const north = points.map((p) => (p.lat - lat0) * M_PER_DEG);
+  const perDeg = metresPerDegree(lat0);
+  const east = points.map((_, i) => (lons[i]! - lon0) * perDeg.east);
+  const north = points.map((p) => (p.lat - lat0) * perDeg.north);
   const { cx, cy, r: radius } = smallestCircle(east, north);
   if (!(radius > 0)) return null;
   let reach = 0;
@@ -486,7 +494,8 @@ export function spinModel(points: readonly TrackPoint[]): SpinModel | null {
     const end = i === lastIndex || joinFrom[i]! >= 0 || joinTo[i]! >= 0;
     if (k >= 0 && !end && Math.hypot(point[0]! - e[k]!, point[1]! - n[k]!, point[2]! - u[k]!) < THIN_OF_RADIUS) continue;
     if (joinTo[i]! >= 0) push(joinTo[i]!, true);
-    push(i, k < 0 && joinTo[i]! < 0, point);
+    // the line's first point is the track's, which is never a way back's last (joinTo)
+    push(i, k < 0, point);
     if (joinFrom[i]! >= 0) push(joinFrom[i]!, false);
   }
   // Heights about the line's own middle, the lift included, so the turn sits centred on it.

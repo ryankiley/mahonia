@@ -80,11 +80,9 @@ describe("barInks", () => {
       need("bar off its ground", contrast(i.wash, ground), BAR_CONTRAST[scheme]);
       need("hover plate off the bar", contrast(i.hover, i.wash), PLATE_CONTRAST.hover);
       need("open plate off the bar", contrast(i.open, i.wash), PLATE_CONTRAST.open);
-      need("Save's hover off the bar", contrast(i.openHover, i.wash), PLATE_CONTRAST.openHover);
       need("words on the bar", contrast(ink, i.wash), 4.5);
       need("words under a pointer", contrast(ink, i.hover), 4.5);
       need("words on an open trigger", contrast(ink, i.open), 4.5);
-      need("Save's glyph under a pointer", contrast(ink, i.openHover), 3);
       need("chevron on the bar", contrast(i.tertiary, i.wash), 3);
       need("chevron on an open trigger", contrast(i.tertiary, i.open), 3);
       need("muted words", contrast(i.secondary, ground), 4.5);

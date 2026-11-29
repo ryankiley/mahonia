@@ -58,8 +58,8 @@ const WHITE: Rgb = [255, 255, 255];
 const SECONDARY_SHARE = 0.65;
 const TERTIARY_SHARE = 0.53;
 const PLATES = {
-  light: { hover: 0.035, open: 0.065, openHover: 0.1 },
-  dark: { hover: 0.075, open: 0.13, openHover: 0.18 },
+  light: { hover: 0.035, open: 0.065 },
+  dark: { hover: 0.075, open: 0.13 },
 } as const;
 /** The bar's wash of the ink on the theme's own paper (--background-dock): 4% on white, where
  *  the field's 8% read too dark against the page (Ryan, 2026-11-28), and 8% of white on black. */
@@ -72,11 +72,10 @@ export const BAR_CONTRAST = {
 };
 const WHITE_BAR = mix(WHITE, BLACK, WASH_SHARE.light);
 /** As far off the bar as each of the theme's plates stands on white, the nearer of its two
- *  modes (1.08, 1.15 and 1.24:1): what each plate has to clear. */
+ *  modes (1.08 and 1.15:1): what each plate has to clear. */
 export const PLATE_CONTRAST = {
   hover: contrast(mix(WHITE_BAR, BLACK, PLATES.light.hover), WHITE_BAR),
   open: contrast(mix(WHITE_BAR, BLACK, PLATES.light.open), WHITE_BAR),
-  openHover: contrast(mix(WHITE_BAR, BLACK, PLATES.light.openHover), WHITE_BAR),
 };
 
 /** The colour scheme whose words read on a background: light (black words) where black
@@ -91,12 +90,10 @@ export interface BarInks {
   tertiary: Rgb;
   /** the bar */
   wash: Rgb;
-  /** a control on the bar under a pointer */
+  /** a control on the bar under a pointer, and Download (the bar's plate, up top) under one */
   hover: Rgb;
-  /** a menu's trigger while its menu is open, and Download */
+  /** a menu's trigger while its menu is open */
   open: Rgb;
-  /** Download under a pointer */
-  openHover: Rgb;
 }
 
 /**
@@ -118,11 +115,11 @@ export interface BarInks {
  * 2026-11-28). There the bar goes the other way, toward the paper: lighter under black words,
  * darker under white, which can only add to their contrast.
  *
- * The plates a control on the page sits on (under a pointer, while its menu is open, and
- * Download's) take the theme's steps in the bar's direction, strengthened like the bar until each
- * stands off it as far as the theme's does on white: over a magenta, the save button's plate was
- * 1.05:1 off the bar,
- * and a soft button that doesn't show is a glyph.
+ * The plates a control on the bar sits on (under a pointer, and while its menu is open) take the
+ * theme's steps in the bar's direction, strengthened like the bar until each stands off it as far
+ * as the theme's does on white: over a magenta, a plate was 1.05:1 off the bar, and a plate that
+ * doesn't show is no state at all. Download, up top, is the bar's own wash on the page, and the
+ * bar's hover step under a pointer.
  */
 export function barInks(ground: Rgb, scheme: "light" | "dark"): BarInks {
   const [ink, paper] = scheme === "light" ? [BLACK, WHITE] : [WHITE, BLACK];
@@ -131,7 +128,7 @@ export function barInks(ground: Rgb, scheme: "light" | "dark"): BarInks {
     const wash = mix(ground, tone, readableShare(ground, tone, WASH_SHARE[scheme], ground, BAR_CONTRAST[scheme]));
     const plate = (key: keyof typeof step) =>
       mix(wash, tone, readableShare(wash, tone, step[key], wash, PLATE_CONTRAST[key]));
-    return { tone, wash, hover: plate("hover"), open: plate("open"), openHover: plate("openHover") };
+    return { tone, wash, hover: plate("hover"), open: plate("open") };
   };
   const inkward = toward(ink);
   const bar = contrast(ink, inkward.open) >= 4.5 ? inkward : toward(paper);
@@ -145,6 +142,5 @@ export function barInks(ground: Rgb, scheme: "light" | "dark"): BarInks {
     wash: bar.wash,
     hover: bar.hover,
     open: bar.open,
-    openHover: bar.openHover,
   };
 }
