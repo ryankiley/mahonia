@@ -316,7 +316,9 @@ async function recordAsItPlays(job: SpinVideoJob): Promise<Blob | null> {
       requestAnimationFrame(tick);
     });
   } finally {
-    recorder.stop();
+    // a recorder that failed has stopped itself already, and stopping it again throws, which
+    // left the stream's track and the painter's GPU context held
+    if (recorder.state !== "inactive") recorder.stop();
     await stopped;
     for (const track of stream.getTracks()) track.stop();
     paint.dispose();
