@@ -13,7 +13,8 @@
 // The vertex shader projects each end the way projectSpin does and colours it; the fragment
 // shader only measures and blends. The segments go up to the GPU once a line, and a frame is a
 // few numbers (the turn, the camera's height, where the line sits, how much of it is drawn and
-// in what) and one draw call.
+// in what) and one draw call, or three for a line in its heart rate, where which stretch is in
+// front shows (draw).
 //
 // Self-contained (no imports), so the portfolio's hikes tile keeps a copy of this file as it is
 // and its drift check compares the two.
@@ -229,9 +230,15 @@ export function spinGl(canvas: HTMLCanvasElement, { keep = false } = {}): SpinGl
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     const ground = look.ground ? inSpace(look.ground) : null;
     gl.clearColor(...(ground ?? ([0, 0, 0] as const)), ground ? 1 : 0);
+    const ramp = look.stops ?? [];
+    const count = Math.min(ramp.length, MAX_STOPS);
+    // Which stretch is in front only shows where two of them differ in colour, and a line with
+    // no ramp is the ink everywhere (the shader's own test, fewer than two stops): it is drawn
+    // once, in walking order, and its depth is neither cleared nor written.
+    const inOneInk = count < 2;
     gl.colorMask(true, true, true, true);
-    gl.depthMask(true);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.depthMask(!inOneInk);
+    gl.clear(inOneInk ? gl.COLOR_BUFFER_BIT : gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     if (view.drawn <= 0) return;
     if (line !== shown) {
       const data = glSegments(line);
@@ -240,8 +247,6 @@ export function spinGl(canvas: HTMLCanvasElement, { keep = false } = {}): SpinGl
       segments = data.length / GL_SEGMENT;
       shown = line;
     }
-    const ramp = look.stops ?? [];
-    const count = Math.min(ramp.length, MAX_STOPS);
     for (let s = 0; s < count; s++) for (let k = 0; k < 3; k++) stops[s * 3 + k] = ramp[s]![k]! / 255;
     gl.uniform2f(at.uSize, view.width, view.height);
     gl.uniform4f(at.uTurn, Math.cos(view.angle), Math.sin(view.angle), Math.cos(view.pitch), Math.sin(view.pitch));
@@ -252,6 +257,13 @@ export function spinGl(canvas: HTMLCanvasElement, { keep = false } = {}): SpinGl
     gl.uniform3fv(at.uStops, stops);
     gl.uniform1i(at.uStopCount, count);
     gl.uniform1f(at.uHeat, look.heat ?? 1);
+    if (inOneInk) {
+      gl.depthFunc(gl.ALWAYS);
+      gl.uniform1i(at.uDepthOnly, 0);
+      gl.uniform1f(at.uBias, 0);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, segments);
+      return;
+    }
     // Three times, so a stretch nearer the camera is drawn over one farther off, whichever was
     // walked first: once for depth alone, the nearest stretch at each pixel, soft edge and all;
     // then in colour whatever lies behind that, and last the nearest itself, so its soft edge
