@@ -33,7 +33,7 @@ import {
   type SpinReveal,
   type VideoTurns,
 } from "~~/shared/routeSpin";
-import { spinGl, type GlLook, type SpinGl } from "~~/shared/spinGl";
+import { screenShowsP3, spinGl, type GlLook, type SpinGl } from "~~/shared/spinGl";
 
 const props = defineProps<{
   model: SpinModel;
@@ -73,8 +73,8 @@ const canvasRef = useTemplateRef<HTMLCanvasElement>("canvasRef");
 let angle = SPIN_START_ANGLE;
 /** how far into the video the stage is, in ms: it starts again from 0 each time round */
 let clock = 0;
-/** how much of its rest after a drag is left, in ms (stageAfter) */
-let rest = 0;
+/** how much of its grace after a drag is left, in ms (stageAfter) */
+let grace = 0;
 const loopMs = () => videoMs(props.turns);
 let raf = 0;
 let last = 0;
@@ -86,10 +86,13 @@ let saveAbort: AbortController | null = null;
 /** The GPU's drawing on the canvas, transparent and cleared each frame: the page behind it is
  *  the ground. Null where there's no WebGL2, and the stage stays empty. */
 let gpu: SpinGl | null = null;
+/** what the canvas draws in: Display P3 on a screen that shows it, so the heart rate's ramp can
+ *  be more vivid than sRGB holds */
+const space = ref<SpinGl["colorSpace"]>("srgb");
 /** what the GPU draws the line in, worked out when the colours change, not each frame */
 const look = computed<GlLook>(() => ({
   ink: rgbOf(props.ink),
-  stops: props.heat ? heartStops(props.ground) : undefined,
+  stops: props.heat ? heartStops(props.ground, space.value) : undefined,
 }));
 /** where the screen's middle falls in the room, and the box the turn fits round it, in CSS
  *  pixels: measured when the room changes size, not each frame */
@@ -129,7 +132,7 @@ function paint() {
 
 function tick(now: number) {
   raf = 0;
-  if (last) ({ clock, angle, rest } = stageAfter({ clock, angle, rest }, now - last, loopMs(), drag !== null));
+  if (last) ({ clock, angle, grace } = stageAfter({ clock, angle, grace }, now - last, loopMs(), drag !== null));
   last = now;
   paint();
   schedule();
@@ -172,7 +175,8 @@ const onMotionPref = () => {
   schedule();
 };
 onMounted(() => {
-  gpu = spinGl(canvasRef.value!);
+  gpu = spinGl(canvasRef.value!, { p3: screenShowsP3() });
+  space.value = gpu?.colorSpace ?? "srgb";
   reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
   reduce.addEventListener("change", onMotionPref);
   resize = new ResizeObserver(() => {
@@ -198,7 +202,7 @@ watch(
   () => {
     angle = SPIN_START_ANGLE;
     clock = 0;
-    rest = 0;
+    grace = 0;
     paint();
   },
 );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GL_SEGMENT, glSegments } from "../shared/spinGl";
+import { GL_SEGMENT, glSegments, p3FromSrgb } from "../shared/spinGl";
 
 // The shaders run only on a GPU; what goes up to it is tested here. (Where a frame puts the line
 // and the ramp it's blended through are routeSpin's, and tested with it.)
@@ -34,5 +34,19 @@ describe("the GPU's segments", () => {
   it("gives every end no reading when the line carries no heart rate", () => {
     const s = glSegments({ ...line, heat: undefined });
     for (let k = 0; k < 3; k++) expect(Array.from(s.subarray(k * GL_SEGMENT + 8, (k + 1) * GL_SEGMENT))).toEqual([-1, -1]);
+  });
+});
+
+describe("an sRGB colour on a P3 canvas", () => {
+  it("keeps white, black and grey as they are", () => {
+    for (const v of [0, 128, 255]) for (const c of p3FromSrgb([v, v, v])) expect(c).toBeCloseTo(v / 255, 4);
+  });
+
+  it("puts sRGB's red inside P3's, short of its corner", () => {
+    // sRGB red is color(display-p3 0.9175 0.2003 0.1386)
+    const [r, g, b] = p3FromSrgb([255, 0, 0]);
+    expect(r).toBeCloseTo(0.9175, 3);
+    expect(g).toBeCloseTo(0.2003, 3);
+    expect(b).toBeCloseTo(0.1386, 3);
   });
 });

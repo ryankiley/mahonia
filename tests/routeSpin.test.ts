@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { TrackPoint } from "../shared/gpx";
 import { contrast, mix, rgbOf } from "../shared/contrast";
-import { DRAW_ON_MAX_MS, DRAW_ON_MS, drawnAt, heartStops, pitchFor, projectSpin, REST_AFTER_HOLD_MS, retraces, SPIN_PERIOD_MS, spinAngle, spinModel, spinTimeline, spinView, stageAfter } from "../shared/routeSpin";
+import { p3FromSrgb } from "../shared/spinGl";
+import { DRAW_ON_MAX_MS, DRAW_ON_MS, drawnAt, heartStops, pitchFor, projectSpin, GRACE_AFTER_HOLD_MS, retraces, SPIN_PERIOD_MS, spinAngle, spinModel, spinTimeline, spinView, stageAfter } from "../shared/routeSpin";
 
 // A loop about 4.4 km across, highest at its north end and lowest at its south.
 const loop = (relief: number | null, n = 400): TrackPoint[] =>
@@ -328,25 +329,30 @@ describe("the stage, spinning and held", () => {
     expect(drawnAt("draw", held.clock)).toBe(1);
   });
 
-  it("rests where the hand left it for a moment once let go, then turns on and starts again", () => {
+  it("turns on the moment it's let go at the loop's end, and turns a while before starting again", () => {
     let s = stageAfter({ clock: 9800, angle: 1 }, 500, 10_000, true);
-    // let go: still where it was put, and still at the loop's end, all through the rest
-    for (let t = 0; t < REST_AFTER_HOLD_MS - 100; t += 100) s = stageAfter(s, 100, 10_000, false);
-    expect(s).toMatchObject({ clock: 10_000, angle: 1 });
-    expect(s.rest).toBeGreaterThan(0);
-    // the rest over, it turns on and starts its loop again
+    // let go: turning at once, but still whole at the loop's end through the grace
+    for (let t = 0; t < GRACE_AFTER_HOLD_MS - 100; t += 100) s = stageAfter(s, 100, 10_000, false);
+    expect(s.clock).toBe(10_000);
+    expect(s.angle).toBeCloseTo(1 + spinAngle(GRACE_AFTER_HOLD_MS - 100), 12);
+    expect(s.grace).toBeGreaterThan(0);
+    // the grace over, it starts its loop again
     s = stageAfter(s, 100, 10_000, false);
-    s = stageAfter(s, 100, 10_000, false);
-    expect(s.rest).toBe(0);
+    expect(s.grace).toBe(0);
     expect(s.clock).toBe(100);
-    expect(s.angle).toBeGreaterThan(1);
   });
 
-  it("rests after a hold in the middle of the loop too, the line drawing on meanwhile", () => {
+  it("turns on the moment it's let go in the middle of the loop, the line drawing on", () => {
     let s = stageAfter({ clock: 2000, angle: 1 }, 100, 10_000, true);
     s = stageAfter(s, 500, 10_000, false);
-    expect(s.angle).toBe(1);
+    expect(s.angle).toBeCloseTo(1 + spinAngle(500), 12);
     expect(s.clock).toBe(2600);
+  });
+
+  it("starts its loop again on time when let go with time to spare", () => {
+    let s = stageAfter({ clock: 2000, angle: 1 }, 100, 10_000, true);
+    for (let t = 0; t < 7900; t += 100) s = stageAfter(s, 100, 10_000, false);
+    expect(s.clock).toBe(0);
   });
 });
 
@@ -579,6 +585,23 @@ describe("a line drawn in its heart rate", () => {
       const now = contrast(c, black);
       expect(now).toBeGreaterThan(brightest * 0.95);
       brightest = Math.max(brightest, now);
+    }
+  });
+
+  it("is more vivid on a P3 screen at every stop, the same hues in the same order", () => {
+    const spread = (c: readonly number[]) => Math.max(...c) - Math.min(...c);
+    for (const ground of ["#000000", "#ffffff"]) {
+      const srgb = heartStops(ground);
+      const p3 = heartStops(ground, "display-p3");
+      expect(p3).toHaveLength(srgb.length);
+      expect(p3).not.toEqual(srgb);
+      p3.forEach((c, i) => {
+        // compared in P3's own numbers: the sRGB stop as P3 sees it, against the P3 stop
+        const asP3 = p3FromSrgb(srgb[i]!);
+        expect(spread(c.map((v) => v / 255))).toBeGreaterThan(spread(asP3));
+        // and the same hue: its strongest channel is the same one
+        expect(c.indexOf(Math.max(...c))).toBe(asP3.indexOf(Math.max(...asP3)));
+      });
     }
   });
 
