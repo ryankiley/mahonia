@@ -663,8 +663,7 @@ export const SPIN_START_ANGLE = Math.PI / 4;
 /** Model units to pixels for a turn that stays inside `box`, centred: fixed for the whole
  *  turn, from the line's widest possible extent rather than any one frame's, so the line
  *  never breathes in and out as it turns. */
-function spinScale(m: SpinModel, box: { width: number; height: number }): number {
-  const pitch = pitchFor(m);
+function spinScale(m: SpinModel, box: { width: number; height: number }, pitch: number): number {
   const tallest = m.halfHeight * Math.cos(pitch) + Math.sin(pitch);
   return Math.min(box.width / 2, box.height / 2 / tallest);
 }
@@ -713,6 +712,10 @@ export interface SpinFrame {
    *  unless said. The stage's frame is the room between the bars, and its turn sits on the
    *  middle of the screen, which the room needn't be centred on. */
   middleY?: number;
+  /** The camera's height above the horizon, in radians: the line's own (pitchFor) unless said.
+   *  The stage says it while a hand has the camera tilted, and the turn is sized to stay inside
+   *  the box from there: seen from higher up it stands taller on screen, so it is drawn smaller. */
+  pitch?: number;
 }
 
 /** The heart rate's ramp on this ground ("#rrggbb", as the page's colours are), coolest first:
@@ -725,15 +728,18 @@ export function heartStops(ground: string, space: PredefinedColorSpace = "srgb")
 /** Where a frame puts the line, for the GPU to draw it there (spinGl's GlView, less the turn
  *  and how much is drawn): the canvas, device pixels to the route's radius, where its middle
  *  falls, the camera's height and the line's width. */
-export function spinView(m: SpinModel, { width, height, minLine = 1, fit, middleY = height / 2 }: SpinFrame): Omit<GlView, "angle" | "drawn"> {
+export function spinView(
+  m: SpinModel,
+  { width, height, minLine = 1, fit, middleY = height / 2, pitch = pitchFor(m) }: SpinFrame,
+): Omit<GlView, "angle" | "drawn"> {
   const box = fit ?? { width: width * (width > height ? FILL_ACROSS_WIDE : FILL_ACROSS_NARROW), height: height * FILL_DOWN };
   return {
     width,
     height,
-    scale: spinScale(m, box),
+    scale: spinScale(m, box, pitch),
     cx: width / 2,
     cy: middleY,
-    pitch: pitchFor(m),
+    pitch,
     lineWidth: Math.max(minLine, Math.min(width, height) * LINE_OF_SHORT_SIDE),
   };
 }
