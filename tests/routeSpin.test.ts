@@ -513,3 +513,43 @@ describe("a route across the 180th meridian", () => {
     across.n.forEach((n, i) => expect(n).toBeCloseTo(home.n[i]!, 6));
   });
 });
+
+describe("joining a short way back that sits on a longer one", () => {
+  // out east 40 units; a short way back near its end (under the share that's inked in), the
+  // walk coming back west a little to the north, and at the end the long way back over the
+  // whole way out
+  const e = [...Array.from({ length: 41 }, (_, i) => i), ...Array.from({ length: 20 }, (_, i) => 38 - i), 0];
+  const n = [...Array(41).fill(0), ...Array(20).fill(0.5), 0];
+  const starts = e.map((_, i) => (i === 0 || i === 41 || i === 61 ? 1 : 0));
+  const parts = { e: Float64Array.from(e), n: Float64Array.from(n), u: new Float64Array(62), starts: Uint8Array.from(starts) };
+  const m = { ...parts, halfHeight: 0, exaggeration: 0, ...spinTimeline(parts, [[41, 39, 37], [61, 40, 0]]) };
+  const solidRows = (drawn: number) => {
+    const rows = new Set<number>();
+    let pass = 0;
+    const ctx = {
+      globalAlpha: 1,
+      fillRect() {},
+      clearRect() {},
+      beginPath: () => pass++,
+      moveTo: (_x: number, y: number) => ctx.globalAlpha === 1 && rows.add(Math.round(y)),
+      lineTo: (_x: number, y: number) => ctx.globalAlpha === 1 && rows.add(Math.round(y)),
+      stroke() {},
+    };
+    drawSpin(ctx as unknown as CanvasRenderingContext2D, m, 0, { width: 400, height: 400, ink: "#000", fit: { width: 400, height: 400 }, drawn });
+    return rows;
+  };
+  const row = (k: number) => {
+    const rows = solidRows(1);
+    return [...rows].sort((a, b) => a - b)[k]!;
+  };
+
+  it("leaves its joins off the faint way out until that is inked in", () => {
+    // just after the short way back: the way out (the near row) is still faint
+    const early = solidRows(m.along[45]!);
+    expect(early.has(row(0)) || early.has(row(1))).toBe(true); // the walk on, drawn solid
+    const wayOutRow = Math.max(...solidRows(1)); // n = 0 sits lower on screen than n = 0.5
+    expect(early.has(wayOutRow)).toBe(false);
+    // and once the long way back has inked it, the joins are there
+    expect(solidRows(1).has(wayOutRow)).toBe(true);
+  });
+});
