@@ -2,5 +2,8 @@
   "date": "2026-11-29",
   "fixed": [
     "Where a turning route's line crosses itself, the stretch nearer you is now drawn in front."
+  ],
+  "changed": [
+    "The route video page's Download button is now the same tone as the bar at the foot of the page."
   ]
 }
