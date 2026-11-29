@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TrackPoint } from "../shared/gpx";
-import { contrast, rgbOf } from "../shared/contrast";
-import { DRAW_ON_MAX_MS, DRAW_ON_MS, drawnAt, drawSpin, heartColors, pitchFor, projectSpin, REST_AFTER_HOLD_MS, retraces, SPIN_PERIOD_MS, spinAngle, spinModel, spinTimeline, stageAfter } from "../shared/routeSpin";
+import { contrast, mix, rgbOf } from "../shared/contrast";
+import { DRAW_ON_MAX_MS, DRAW_ON_MS, drawnAt, heartStops, pitchFor, projectSpin, REST_AFTER_HOLD_MS, retraces, SPIN_PERIOD_MS, spinAngle, spinModel, spinTimeline, spinView, stageAfter } from "../shared/routeSpin";
 
 // A loop about 4.4 km across, highest at its north end and lowest at its south.
 const loop = (relief: number | null, n = 400): TrackPoint[] =>
@@ -13,27 +13,6 @@ const loop = (relief: number | null, n = 400): TrackPoint[] =>
 
 const radiusOf = (m: NonNullable<ReturnType<typeof spinModel>>) =>
   Math.max(...Array.from(m.e, (e, i) => Math.hypot(e, m.n[i]!)));
-
-// the calls drawSpin makes on its canvas, the points in order, and each stroke's colour and
-// path; the line's weight as last set
-const recorder = () => {
-  type Op = { op: "move" | "line"; x: number; y: number };
-  const path: Op[] = [];
-  let current: Op[] = [];
-  const stroked: { style: string; path: Op[] }[] = [];
-  const grounds: string[] = [];
-  const ctx = {
-    lineWidth: 0,
-    strokeStyle: "",
-    fillRect: () => grounds.push("fill"),
-    clearRect: () => grounds.push("clear"),
-    beginPath: () => (current = []),
-    moveTo: (x: number, y: number) => [path, current].forEach((p) => p.push({ op: "move", x, y })),
-    lineTo: (x: number, y: number) => [path, current].forEach((p) => p.push({ op: "line", x, y })),
-    stroke: () => stroked.push({ style: ctx.strokeStyle, path: current }),
-  };
-  return { ctx: ctx as unknown as CanvasRenderingContext2D, raw: ctx, path, grounds, stroked };
-};
 
 describe("spinModel", () => {
   it("measures the route in its own radius, about its middle", () => {
@@ -463,7 +442,10 @@ describe("drawing the line on", () => {
     expect(Array.from(spinTimeline(parts).along)).toEqual([0, 0.5, 0.5, 1]);
   });
 
-  // three points due east, evenly spaced, the camera's angle 0 looking north at them
+});
+
+describe("spinView", () => {
+  // three points due east, evenly spaced: 1 either side of the middle
   const straight = {
     e: Float64Array.of(-1, 0, 1),
     n: Float64Array.of(0, 0, 0),
@@ -473,43 +455,20 @@ describe("drawing the line on", () => {
     starts: Uint8Array.of(1, 0, 0),
     along: Float64Array.of(0, 0.5, 1),
   };
-  const frame = { width: 200, height: 200, ink: "#ffffff", ground: "#000000", fit: { width: 200, height: 200 } };
 
-  it("ends the line part way between two points, where the pen has got to", () => {
-    const { ctx, path } = recorder();
-    drawSpin(ctx, straight, 0, { ...frame, drawn: 0.75 });
-    expect(path.map((p) => p.op)).toEqual(["move", "line", "line"]);
-    // from x 0 (the left end) through 100 (the middle), and stopping half way to 200
-    expect(path.map((p) => Math.round(p.x))).toEqual([0, 100, 150]);
+  it("puts the turn's middle where the frame says, as big as fits the box it's given", () => {
+    const view = spinView(straight, { width: 200, height: 300, fit: { width: 200, height: 200 }, middleY: 120 });
+    // the line reaches 1 either side of its middle: across the box's 200 is 100 to the unit
+    expect(view).toMatchObject({ width: 200, height: 300, scale: 100, cx: 100, cy: 120 });
+    // with no box, a share of the frame (the video's)
+    expect(spinView(straight, { width: 1000, height: 1000 }).scale).toBeLessThan(500);
   });
 
-  it("fills the frame with the ground (the video), or clears it when told to (the stage)", () => {
-    const video = recorder();
-    drawSpin(video.ctx, straight, 0, frame);
-    expect(video.grounds).toEqual(["fill"]);
-    const stage = recorder();
-    drawSpin(stage.ctx, straight, 0, { ...frame, clear: true });
-    expect(stage.grounds).toEqual(["clear"]);
-    expect(stage.path.map((p) => Math.round(p.x))).toEqual([0, 100, 200]);
-  });
-
-  it("lifts the pen where the line starts again", () => {
-    const parts = { e: Float64Array.of(-1, 0, 0.5, 1), n: new Float64Array(4), u: new Float64Array(4), starts: Uint8Array.of(1, 0, 1, 0) };
-    const { ctx, stroked } = recorder();
-    drawSpin(ctx, { ...parts, halfHeight: 0, exaggeration: 0, ...spinTimeline(parts) }, 0, frame);
-    expect(stroked).toHaveLength(1);
-    expect(stroked[0]!.style).toBe(frame.ink);
-    expect(stroked[0]!.path.map((p) => `${p.op} ${Math.round(p.x)}`)).toEqual(["move 0", "line 100", "move 150", "line 200"]);
-  });
-
-  it("draws nothing at all before the pen sets off, and every point once it has finished", () => {
-    const none = recorder();
-    drawSpin(none.ctx, straight, 0, { ...frame, drawn: 0 });
-    expect(none.path).toHaveLength(0);
-    expect(none.stroked).toHaveLength(0);
-    const all = recorder();
-    drawSpin(all.ctx, straight, 0, frame);
-    expect(all.path.map((p) => Math.round(p.x))).toEqual([0, 100, 200]);
+  it("draws the line heavy enough to keep its colour in a video, and no thinner than the floor", () => {
+    // three pixels or more at 1080: a video keeps colour at half its resolution, and a thinner
+    // line had its colour averaged away with the ground beside it
+    expect(spinView(straight, { width: 1080, height: 1920 }).lineWidth).toBeGreaterThanOrEqual(3);
+    expect(spinView(straight, { width: 300, height: 300, minLine: 4 }).lineWidth).toBe(4);
   });
 });
 
@@ -585,45 +544,6 @@ describe("a line drawn in its heart rate", () => {
     expect(Number.isNaN(m.heat![50])).toBe(false);
   });
 
-  // what each stroke drew: its colour, and how many lines it laid down
-  const strokes = (m: NonNullable<ReturnType<typeof spinModel>>, frame: Partial<Parameters<typeof drawSpin>[3]>) => {
-    const { ctx, stroked } = recorder();
-    drawSpin(ctx, m, 0, { width: 400, height: 400, ink: "#ffffff", ground: "#000000", ...frame });
-    return stroked.map((s) => ({ style: s.style, lines: s.path.filter((p) => p.op === "line").length }));
-  };
-  const onBlack = heartColors("#000000");
-
-  it("draws every segment once, each in its step of the ramp for the ground", () => {
-    const m = spinModel(beating((i) => 100 + (60 * i) / 400))!;
-    const plain = strokes(m, {});
-    expect(plain).toEqual([{ style: "#ffffff", lines: m.e.length - 1 }]);
-    const hot = strokes(m, { heat: onBlack });
-    expect(hot.reduce((sum, s) => sum + s.lines, 0)).toBe(m.e.length - 1);
-    // a climb from easy to hard uses the whole ramp, coolest to hottest, and never the ink
-    expect(hot.map((s) => s.style)).toEqual(onBlack);
-    expect(strokes(m, { heat: heartColors("#ffffff"), ink: "#000000", ground: "#ffffff" }).map((s) => s.style)).toEqual(heartColors("#ffffff"));
-  });
-
-  it("draws the line at one weight, in its heart rate or in one ink", () => {
-    const weight = (m: NonNullable<ReturnType<typeof spinModel>>, heat?: readonly string[]) => {
-      const { ctx, raw } = recorder();
-      drawSpin(ctx, m, 0, { width: 1080, height: 1920, ink: "#ffffff", ground: "#000000", heat });
-      return raw.lineWidth;
-    };
-    const m = spinModel(beating((i) => 100 + (60 * i) / 400))!;
-    // three pixels or more at 1080: heavy enough that a video's half-resolution colour keeps the ramp's
-    expect(weight(m)).toBeGreaterThanOrEqual(3);
-    expect(weight(m, onBlack)).toBe(weight(m));
-    expect(weight(spinModel(loop(600))!, onBlack)).toBe(weight(m));
-  });
-
-  it("keeps the ink where there's no reading, and draws a line with no heart rate in the ink alone", () => {
-    const gappy = spinModel(beating((i) => (i >= 100 && i < 200 ? undefined : 130 + (i % 7))))!;
-    const inked = strokes(gappy, { heat: onBlack }).find((s) => s.style === "#ffffff");
-    expect(inked?.lines).toBeGreaterThan(50);
-    expect(strokes(spinModel(loop(600))!, { heat: onBlack })).toEqual([{ style: "#ffffff", lines: spinModel(loop(600))!.e.length - 1 }]);
-  });
-
   it("draws the way back in its own heart rate, not the way out's", () => {
     // an easy climb and a hard way back down it
     const m = spinModel(northAndBack().map((p, i) => ({ ...p, hr: i < 200 ? 100 : 160 })))!;
@@ -639,16 +559,32 @@ describe("a line drawn in its heart rate", () => {
     expect(lifted).toBeGreaterThan(0);
   });
 
+  // the ramp as the GPU blends it: straight between each stop and the next
+  const blended = (ground: string, samples = 48) => {
+    const stops = heartStops(ground);
+    return Array.from({ length: samples + 1 }, (_, k) => {
+      const x = (k / samples) * (stops.length - 1);
+      const i = Math.min(Math.floor(x), stops.length - 2);
+      return mix(stops[i]!, stops[i + 1]!, x - i);
+    });
+  };
+
   it("gets brighter as it gets hotter on black", () => {
-    const against = heartColors("#000000").map((c) => contrast(rgbOf(c), rgbOf("#000000")));
-    expect(against).toHaveLength(16);
-    expect(isSorted(against)).toBe(true);
+    const black = rgbOf("#000000");
+    expect(isSorted(heartStops("#000000").map((c) => contrast(c, black)))).toBe(true);
+    // and blended, never falls visibly behind: between the first two stops, already within 5%
+    // of each other, the straight blend sags 3% (2026-11-29), which no eye can see
+    let brightest = 0;
+    for (const c of blended("#000000")) {
+      const now = contrast(c, black);
+      expect(now).toBeGreaterThan(brightest * 0.95);
+      brightest = Math.max(brightest, now);
+    }
   });
 
-  it("is vivid at every step on either ground, never a pastel or a muddy dark", () => {
+  it("is vivid all the way on either ground, never a pastel or a muddy dark", () => {
     for (const ground of ["#000000", "#ffffff"]) {
-      for (const c of heartColors(ground)) {
-        const [r, g, b] = rgbOf(c);
+      for (const [r, g, b] of blended(ground)) {
         // how far its strongest channel stands from its weakest: grey is 0, a pure hue 255
         expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeGreaterThan(140);
         // and lit: a deep red at half brightness was the mud
