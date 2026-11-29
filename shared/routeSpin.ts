@@ -115,6 +115,13 @@ const HEART_RAMPS = {
   light: ["#167afa", "#8341fe", "#d805d9", "#fc0180", "#fe2535", "#ff591a", "#ff7e21"],
   dark: ["#2d69de", "#8a4af5", "#d420d5", "#ff3571", "#ff6e4b", "#fe9052", "#ffb164"],
 } as const;
+/** The same stops for a screen that shows Display P3: each at its sRGB stop's OKLCH lightness
+ *  and hue, at as much chroma as P3 holds there, 10 to 40% more (the dark ground's blue the
+ *  most, then the reds), written as P3's own red, green and blue (2026-11-29). */
+const HEART_RAMPS_P3 = {
+  light: ["#2c75ff", "#7b3aff", "#cc00d9", "#f1007e", "#f90029", "#f95300", "#fb7a00"],
+  dark: ["#2059ff", "#843bff", "#cb00d9", "#ff006a", "#ff6439", "#ff8a3d", "#ffaf54"],
+} as const;
 
 /** The shapes a video comes in, in pixels: vertical for a phone held upright (a story, a
  *  reel), wide for a screen, square for a feed. */
@@ -697,9 +704,10 @@ export interface SpinFrame {
 }
 
 /** The heart rate's ramp on this ground ("#rrggbb", as the page's colours are), coolest first:
- *  HEART_RAMPS' stops for a light ground or a dark one, which the GPU blends through. */
-export function heartStops(ground: string): Rgb[] {
-  return HEART_RAMPS[schemeOn(rgbOf(ground))].map(rgbOf);
+ *  HEART_RAMPS' stops for a light ground or a dark one, which the GPU blends through, in the
+ *  colour space it draws in (spinGl's colorSpace): HEART_RAMPS_P3's on a P3 canvas. */
+export function heartStops(ground: string, space: "srgb" | "display-p3" = "srgb"): Rgb[] {
+  return (space === "display-p3" ? HEART_RAMPS_P3 : HEART_RAMPS)[schemeOn(rgbOf(ground))].map(rgbOf);
 }
 
 /** Where a frame puts the line, for the GPU to draw it there (spinGl's GlView, less the turn

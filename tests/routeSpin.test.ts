@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TrackPoint } from "../shared/gpx";
 import { contrast, mix, rgbOf } from "../shared/contrast";
+import { p3FromSrgb } from "../shared/spinGl";
 import { DRAW_ON_MAX_MS, DRAW_ON_MS, drawnAt, heartStops, pitchFor, projectSpin, REST_AFTER_HOLD_MS, retraces, SPIN_PERIOD_MS, spinAngle, spinModel, spinTimeline, spinView, stageAfter } from "../shared/routeSpin";
 
 // A loop about 4.4 km across, highest at its north end and lowest at its south.
@@ -579,6 +580,23 @@ describe("a line drawn in its heart rate", () => {
       const now = contrast(c, black);
       expect(now).toBeGreaterThan(brightest * 0.95);
       brightest = Math.max(brightest, now);
+    }
+  });
+
+  it("is more vivid on a P3 screen at every stop, the same hues in the same order", () => {
+    const spread = (c: readonly number[]) => Math.max(...c) - Math.min(...c);
+    for (const ground of ["#000000", "#ffffff"]) {
+      const srgb = heartStops(ground);
+      const p3 = heartStops(ground, "display-p3");
+      expect(p3).toHaveLength(srgb.length);
+      expect(p3).not.toEqual(srgb);
+      p3.forEach((c, i) => {
+        // compared in P3's own numbers: the sRGB stop as P3 sees it, against the P3 stop
+        const asP3 = p3FromSrgb(srgb[i]!);
+        expect(spread(c.map((v) => v / 255))).toBeGreaterThan(spread(asP3));
+        // and the same hue: its strongest channel is the same one
+        expect(c.indexOf(Math.max(...c))).toBe(asP3.indexOf(Math.max(...asP3)));
+      });
     }
   });
 

@@ -51,19 +51,23 @@ export interface GlView {
 
 /** What a frame is drawn in: its colours red, green and blue, 0 to 255. */
 export interface GlLook {
-  /** the line where it has no heart rate, or isn't drawn in one */
+  /** the line where it has no heart rate, or isn't drawn in one: sRGB, as the page's colours
+   *  are, and shown the same on a P3 canvas (p3FromSrgb) */
   ink: Rgb;
-  /** painted behind it first; left out, the canvas is cleared to transparent and whatever is
-   *  behind it shows */
+  /** painted behind it first, sRGB as the ink; left out, the canvas is cleared to transparent
+   *  and whatever is behind it shows */
   ground?: Rgb;
-  /** the heart rate's ramp, coolest first, blended through continuously: two to eight colours.
-   *  Left out, the line is the ink. */
+  /** the heart rate's ramp, coolest first, blended through continuously: two to eight colours,
+   *  in the canvas's own colour space (SpinGl's colorSpace), so a P3 ramp can be more vivid
+   *  than sRGB holds. Left out, the line is the ink. */
   stops?: readonly Rgb[];
   /** how far the line has faded from the ink into its heart rate, 0 to 1: 1 when left out */
   heat?: number;
 }
 
 export interface SpinGl {
+  /** what the canvas draws in: Display P3 where it was asked for and the browser can */
+  readonly colorSpace: "srgb" | "display-p3";
   draw(line: GlLine, view: GlView, look: GlLook): void;
   /** Lets the context go now rather than when the page is collected: browsers keep only a
    *  handful of WebGL contexts live at once. */
@@ -71,6 +75,21 @@ export interface SpinGl {
 }
 
 const MAX_STOPS = 8;
+
+/** Whether the screen shows Display P3: where it does, the line is drawn in it (spinGl's `p3`),
+ *  and its heart rate in HEART_RAMPS_P3's more vivid stops. */
+export const screenShowsP3 = (): boolean =>
+  typeof matchMedia === "function" && matchMedia("(color-gamut: p3)").matches;
+
+/** An sRGB colour (0 to 255) as Display P3's red, green and blue (0 to 1): the same colour, so
+ *  the ink and the ground look as they do on the page. Both use sRGB's transfer curve; between
+ *  them, linear sRGB to linear P3. */
+export function p3FromSrgb(c: Rgb): [number, number, number] {
+  const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  const enc = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+  const [r, g, b] = c.map((v) => lin(v / 255)) as [number, number, number];
+  return [enc(0.822462 * r + 0.177538 * g), enc(0.033194 * r + 0.966806 * g), enc(0.017083 * r + 0.072397 * g + 0.91052 * b)];
+}
 /** A segment's numbers: its two ends' east, north and up, the pen's along at each, and the
  *  heat at each (−1 for none). */
 export const GL_SEGMENT = 10;
@@ -160,12 +179,19 @@ const UNIFORMS = ["uSize", "uTurn", "uPlace", "uHalf", "uDrawn", "uInk", "uStops
 
 /**
  * The GPU's drawing on `canvas`, or null where there's no WebGL2. `keep` to read the canvas back
- * after it's drawn (a video encoder takes its frames from it).
+ * after it's drawn (a video encoder takes its frames from it); `p3` to draw in Display P3 where
+ * the browser can (a frame taken from it is then P3, and a video tagged so).
  */
-export function spinGl(canvas: HTMLCanvasElement, { keep = false } = {}): SpinGl | null {
+export function spinGl(canvas: HTMLCanvasElement, { keep = false, p3 = false } = {}): SpinGl | null {
   const gl = canvas.getContext("webgl2", { antialias: false, depth: false, stencil: false, preserveDrawingBuffer: keep }) as WebGL2RenderingContext | null;
   if (!gl) return null;
-  let parts = setUp(gl);
+  const colorSpace = p3 && "drawingBufferColorSpace" in gl ? "display-p3" : "srgb";
+  const inSpace = (c: Rgb) => (colorSpace === "display-p3" ? p3FromSrgb(c) : [c[0] / 255, c[1] / 255, c[2] / 255]);
+  const setUpInSpace = () => {
+    gl.drawingBufferColorSpace = colorSpace;
+    return setUp(gl);
+  };
+  let parts = setUpInSpace();
   if (!parts) return null;
   let shown: GlLine | null = null;
   let segments = 0;
@@ -177,7 +203,7 @@ export function spinGl(canvas: HTMLCanvasElement, { keep = false } = {}): SpinGl
     parts = null;
   };
   const onRestored = () => {
-    parts = setUp(gl);
+    parts = setUpInSpace();
     shown = null;
     if (last) draw(...last);
   };
@@ -192,8 +218,8 @@ export function spinGl(canvas: HTMLCanvasElement, { keep = false } = {}): SpinGl
     // the whole drawing buffer, which a browser may make smaller than the canvas (each caps
     // it): positions are in the view's pixels (uSize), so they land in whatever it gave
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-    const g = look.ground;
-    gl.clearColor(g ? g[0] / 255 : 0, g ? g[1] / 255 : 0, g ? g[2] / 255 : 0, g ? 1 : 0);
+    const g = look.ground && inSpace(look.ground);
+    gl.clearColor(g ? g[0]! : 0, g ? g[1]! : 0, g ? g[2]! : 0, g ? 1 : 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     if (view.drawn <= 0) return;
     if (line !== shown) {
@@ -211,7 +237,7 @@ export function spinGl(canvas: HTMLCanvasElement, { keep = false } = {}): SpinGl
     gl.uniform3f(at.uPlace, view.scale, view.cx, view.cy);
     gl.uniform1f(at.uHalf, view.lineWidth / 2);
     gl.uniform1f(at.uDrawn, view.drawn);
-    gl.uniform3f(at.uInk, look.ink[0] / 255, look.ink[1] / 255, look.ink[2] / 255);
+    gl.uniform3fv(at.uInk, inSpace(look.ink));
     gl.uniform3fv(at.uStops, stops);
     gl.uniform1i(at.uStopCount, count);
     gl.uniform1f(at.uHeat, look.heat ?? 1);
@@ -219,6 +245,7 @@ export function spinGl(canvas: HTMLCanvasElement, { keep = false } = {}): SpinGl
   };
 
   return {
+    colorSpace,
     draw,
     dispose() {
       canvas.removeEventListener("webglcontextlost", onLost);
