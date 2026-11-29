@@ -12,18 +12,20 @@
 // the route about the middle of the SCREEN, which that room needn't be centred on: as big a
 // turn as fits round the screen's middle without reaching the room's nearer edge, so it is
 // centred on the screen and still clear of the bars above and below it. It draws the line
-// with the video's own function and ink, on a transparent canvas over the page, whose
-// background is the video's ground: the same picture without repainting the ground every
-// frame (see SpinFrame.clear). The video's SHAPE is not shown here:
+// with the video's own drawing and ink (the GPU's, shared/spinGl.ts), on a transparent canvas
+// over the page, whose background is the video's ground: the same picture without repainting
+// the ground every frame. The video's SHAPE is not shown here:
 // vertical, wide or square is a choice about the file Save makes, and the preview is the
 // route, not a mock-up of a frame. Its TIME is: the stage plays the video's length over and
 // over, so a line that draws itself on draws again each time round, as the saved file will
 // when a player repeats it.
+import { rgbOf } from "~~/shared/contrast";
 import {
   drawnAt,
-  drawSpin,
+  heartStops,
   SPIN_START_ANGLE,
   spinAngle,
+  spinView,
   stageAfter,
   videoMs,
   type SpinFormat,
@@ -31,16 +33,17 @@ import {
   type SpinReveal,
   type VideoTurns,
 } from "~~/shared/routeSpin";
+import { spinGl, type GlLook, type SpinGl } from "~~/shared/spinGl";
 
 const props = defineProps<{
   model: SpinModel;
   label: string;
   /** the line's colour, which the stage draws, and the ground's, which the page paints behind
-   *  it and the saved video fills its frames with; CSS colours */
+   *  it and the saved video fills its frames with; "#rrggbb", as the page's colours are */
   ink: string;
   ground: string;
-  /** the colours to draw the line's heart rate in, when it is drawn in it (SpinFrame's heat) */
-  heat?: readonly string[];
+  /** whether the line is drawn in its heart rate (the model's heat), in heartStops' ramp for the ground */
+  heat?: boolean;
   /** the video's: how the line appears, and how many turns long it is */
   reveal: SpinReveal;
   turns: VideoTurns;
@@ -76,15 +79,18 @@ const loopMs = () => videoMs(props.turns);
 let raf = 0;
 let last = 0;
 let drag: { x: number; angle: number } | null = null;
-let scratch: Float64Array | undefined;
 let reduce: MediaQueryList | null = null;
 /** set while Save makes its video: the stage holds still and leaves the frames to the
  *  encoder, and leaving the page aborts it */
 let saveAbort: AbortController | null = null;
-/** Transparent, and cleared each frame rather than filled: the page shows through as the
- *  ground. An opaque canvas (`alpha: false`) forced a full-canvas fill every frame, which at a
- *  5K size was most of the GPU's work, and composited no cheaper (measured 2026-11-28). */
-let ctx: CanvasRenderingContext2D | null = null;
+/** The GPU's drawing on the canvas, transparent and cleared each frame: the page behind it is
+ *  the ground. Null where there's no WebGL2, and the stage stays empty. */
+let gpu: SpinGl | null = null;
+/** what the GPU draws the line in, worked out when the colours change, not each frame */
+const look = computed<GlLook>(() => ({
+  ink: rgbOf(props.ink),
+  stops: props.heat ? heartStops(props.ground) : undefined,
+}));
 /** where the screen's middle falls in the room, and the box the turn fits round it, in CSS
  *  pixels: measured when the room changes size, not each frame */
 let place = { middleY: 0, width: 0, height: 0 };
@@ -99,7 +105,7 @@ function measure() {
 
 function paint() {
   const canvas = canvasRef.value;
-  if (!canvas || !ctx) return;
+  if (!canvas || !gpu) return;
   const ratio = Math.min(window.devicePixelRatio || 1, MAX_RATIO);
   const w = Math.round(canvas.clientWidth * ratio);
   const h = Math.round(canvas.clientHeight * ratio);
@@ -108,21 +114,17 @@ function paint() {
     canvas.width = w;
     canvas.height = h;
   }
-  const frame = {
+  const view = spinView(props.model, {
     width: w,
     height: h,
-    ink: props.ink,
-    ground: props.ground,
-    heat: props.heat,
-    clear: true,
     minLine: MIN_LINE_PX * ratio,
     fit: { width: place.width * ratio, height: place.height * ratio },
     middleY: place.middleY * ratio,
-    // a stage held still for reduced motion shows the line whole: there's no next frame to
-    // draw any more of it in
-    drawn: reduce?.matches ? 1 : drawnAt(props.reveal, clock, props.model.drawOnMs),
-  };
-  scratch = drawSpin(ctx, props.model, angle, frame, scratch);
+  });
+  // a stage held still for reduced motion shows the line whole: there's no next frame to draw
+  // any more of it in
+  const drawn = reduce?.matches ? 1 : drawnAt(props.reveal, clock, props.model.drawOnMs);
+  gpu.draw(props.model, { ...view, angle, drawn }, look.value);
 }
 
 function tick(now: number) {
@@ -170,7 +172,7 @@ const onMotionPref = () => {
   schedule();
 };
 onMounted(() => {
-  ctx = canvasRef.value!.getContext("2d");
+  gpu = spinGl(canvasRef.value!);
   reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
   reduce.addEventListener("change", onMotionPref);
   resize = new ResizeObserver(() => {
@@ -184,6 +186,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   stop();
+  gpu?.dispose();
   saveAbort?.abort();
   resize?.disconnect();
   reduce?.removeEventListener("change", onMotionPref);
@@ -210,11 +213,11 @@ watch(
   () => props.turns,
   () => (clock %= loopMs()),
 );
-// a still stage (reduced motion, held, saving) has no next frame to show a new ink in; a
+// a still stage (reduced motion, saving) has no next frame to show new colours in; a
 // spinning one does, and a second paint per picker step would only repeat it. A new ground is
-// the page's to show (the stage clears to it), and the ramp for it comes in as a new heat.
+// the page's to show (the stage clears to it), but the heart rate's ramp is chosen by it.
 watch(
-  () => [props.ink, props.heat],
+  look,
   () => {
     if (!raf) paint();
   },

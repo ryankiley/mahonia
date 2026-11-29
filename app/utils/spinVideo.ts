@@ -10,17 +10,19 @@
 //    time, so a video takes as long to save as it runs, and a frame the device was too busy
 //    to draw is a frame the video repeats. For a browser with no video encoder.
 //
-// Both draw with drawSpin at the format's full size, so the two can't come out looking
-// different.
+// Both draw at the format's full size with the stage's own drawing (the GPU's, shared/spinGl.ts),
+// so the two can't come out looking different, nor the stage and the file.
 //
 // It runs on the page, not in a worker. A worker kept the page's thread free while it saved
 // (its longest busy stretch 3 ms rather than about 21), but saved no faster, and Safari's never
 // answered: a save sat at 0% until a watchdog gave up on it (2026-11-27). The stage holds
 // still while it saves anyway.
 import { mp4Blob, mp4Colour, type Mp4Colour, type Mp4Sample } from "~~/shared/mp4";
+import { rgbOf } from "~~/shared/contrast";
 import {
   drawnAt,
-  drawSpin,
+  heartStops,
+  spinView,
   SPIN_FORMATS,
   spinAngle,
   videoMs,
@@ -30,6 +32,7 @@ import {
   type SpinReveal,
   type VideoTurns,
 } from "~~/shared/routeSpin";
+import { spinGl } from "~~/shared/spinGl";
 
 const VIDEO_FPS = 60;
 /** Line art on a flat ground compresses well; this is generous for 1080p at 60. */
@@ -64,18 +67,27 @@ interface SpinVideoJob {
   turns: VideoTurns;
   /** whether the line draws itself on from the first frame, or is there whole */
   reveal: SpinReveal;
+  /** the line's colour and the ground's, "#rrggbb" */
   ink: string;
   ground: string;
-  /** the colours to draw the line's heart rate in, when it is (SpinFrame's heat) */
-  heat?: readonly string[];
+  /** whether the line is drawn in its heart rate (the model's heat), in heartStops' ramp for the ground */
+  heat?: boolean;
   onProgress: (share: number) => void;
   /** aborted when the stage goes away mid-save: the work stops, and nothing is kept */
   signal?: AbortSignal;
 }
 
-/** Whether this browser can save a video at all, either way. */
+/** Whether this browser can save a video at all, either way: the frames are drawn on the GPU,
+ *  so a WebGL2 context has to come (a blocklisted GPU has the API and still gives none). Asked
+ *  once, and the context let go. */
+let gpuAnswer: boolean | undefined;
 export function canSaveVideo(): boolean {
-  return typeof VideoEncoder !== "undefined" || recorderType() !== null;
+  if (gpuAnswer === undefined) {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    gpuAnswer = gl !== null;
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+  }
+  return gpuAnswer && (typeof VideoEncoder !== "undefined" || recorderType() !== null);
 }
 
 /** The video, saved the best way this browser has. When both ways fail, the error says why
@@ -102,26 +114,26 @@ export async function saveSpinVideo(job: SpinVideoJob): Promise<Blob> {
 }
 
 /**
- * The video's frames, on a page canvas at the format's full size that is drawn on and never
- * shown: `draw(share)` paints the frame that far through the video, at its angle and with as
- * much of the line as it shows by then. Opaque: every pixel is painted, and an opaque canvas
- * is cheaper to read back. Null when the browser gives no 2D context.
+ * The video's frames, drawn by the GPU on a page canvas at the format's full size that is
+ * never shown: `draw(share)` paints the frame that far through the video, at its angle and
+ * with as much of the line as it shows by then, over the ground, and kept after it's drawn so
+ * the encoder can take it. Null where there's no WebGL2.
  */
 function painterFor(job: SpinVideoJob) {
   const { width, height } = SPIN_FORMATS[job.format];
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext("2d", { alpha: false });
-  if (!ctx) return null;
-  const look = { width, height, ink: job.ink, ground: job.ground, heat: job.heat };
+  const gpu = spinGl(canvas, { keep: true });
+  if (!gpu) return null;
+  const view = spinView(job.model, { width, height });
+  const look = { ink: rgbOf(job.ink), ground: rgbOf(job.ground), stops: job.heat ? heartStops(job.ground) : undefined };
   const length = videoMs(job.turns);
-  let scratch: Float64Array | undefined;
   const draw = (share: number) => {
     const ms = share * length;
-    scratch = drawSpin(ctx, job.model, job.from + spinAngle(ms), { ...look, drawn: drawnAt(job.reveal, ms, job.model.drawOnMs) }, scratch);
+    gpu.draw(job.model, { ...view, angle: job.from + spinAngle(ms), drawn: drawnAt(job.reveal, ms, job.model.drawOnMs) }, look);
   };
-  return { canvas, width, height, draw };
+  return { canvas, width, height, draw, dispose: () => gpu.dispose() };
 }
 
 /** job.onProgress, but at most every SAVE_PROGRESS_MS: each report re-renders the page's ring,
@@ -191,7 +203,10 @@ async function encodeFrames(job: SpinVideoJob): Promise<Blob | null> {
   if (typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined") return null;
   const paint = painterFor(job);
   const config = paint && (await avcConfig(paint.width, paint.height));
-  if (!paint || !config) return null;
+  if (!paint || !config) {
+    paint?.dispose();
+    return null;
+  }
   const { width, height } = paint;
 
   const samples: Mp4Sample[] = [];
@@ -247,6 +262,7 @@ async function encodeFrames(job: SpinVideoJob): Promise<Blob | null> {
     await within(encoder.flush(), STALL_MS, "the encoder's last frames");
   } finally {
     if (encoder.state !== "closed") encoder.close();
+    paint.dispose();
   }
   if (failure) throw failure;
   fold();
@@ -266,9 +282,17 @@ async function recordAsItPlays(job: SpinVideoJob): Promise<Blob | null> {
   const type = recorderType();
   const paint = type ? painterFor(job) : null;
   if (!type || !paint) return null;
-  paint.draw(0);
-  const stream = paint.canvas.captureStream(VIDEO_FPS);
-  const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: VIDEO_BITRATE });
+  let stream: MediaStream;
+  let recorder: MediaRecorder;
+  try {
+    paint.draw(0);
+    stream = paint.canvas.captureStream(VIDEO_FPS);
+    recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: VIDEO_BITRATE });
+  } catch (e) {
+    // let the painter's context go: browsers keep only a handful live
+    paint.dispose();
+    throw e;
+  }
   const chunks: Blob[] = [];
   recorder.ondataavailable = (e) => {
     if (e.data.size) chunks.push(e.data);
@@ -293,6 +317,7 @@ async function recordAsItPlays(job: SpinVideoJob): Promise<Blob | null> {
     recorder.stop();
     await stopped;
     for (const track of stream.getTracks()) track.stop();
+    paint.dispose();
   }
   if (!chunks.length) throw new Error(`the recorder (${type}) gave no data`);
   return new Blob(chunks, { type: type.split(";")[0] });

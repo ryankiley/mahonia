@@ -7,7 +7,7 @@
 // browser (readRouteFile, the Trip tab's reader, loaded with the first file) and never sent
 // anywhere; the CSP's `connect-src 'self'` makes that a fact, as it does for the Trip tab.
 import {
-  heartColors,
+  heartStops,
   isSpinFormat,
   isSpinReveal,
   isVideoTurns,
@@ -219,7 +219,7 @@ const SWATCHES = [
 ] as const;
 // THE HEART RATE. A route whose file carries one (a watch's FIT, most recorded GPX and TCX) is
 // drawn in it, cool where the heart was easy and hot where it worked (shared/routeSpin.ts,
-// heartColors), until it's turned off in the menu of how the line appears, a row of its own
+// heartStops), until it's turned off in the menu of how the line appears, a row of its own
 // under the reveal's two choices: it is how the line appears too, and a control of its own in
 // the dock pushed it past a 375px phone (Ryan, 2026-11-28, who also moved Save to the top bar).
 // While it's on, the line has no colour to pick, so the line chip folds away (and back when it's
@@ -233,10 +233,9 @@ const heatToggles = computed(() =>
 );
 /** how a screen reader hears that the line is drawn in it, after the line's own name */
 const heatSpoken = computed(() => (heat.value ? ", colored by heart rate" : ""));
-/** the ramp for the ground, worked out once a change of ground, not once a frame */
-const heatColors = computed(() => heartColors(ground.value));
-/** the same ramp as a CSS gradient, for the card's key */
-const heatRamp = computed(() => `linear-gradient(to right, ${heatColors.value.join(", ")})`);
+/** the ramp for the ground as a CSS gradient, for the card's key: the stops the GPU blends
+ *  the line through */
+const heatRamp = computed(() => `linear-gradient(to right, ${heartStops(ground.value).map(hexOfRgb).join(", ")})`);
 /** the colour chips the dock shows: the line's folds away while the line is drawn in its heart rate */
 const swatches = computed(() => (heat.value ? SWATCHES.filter((s) => s.key !== "ink") : SWATCHES));
 
@@ -489,7 +488,7 @@ const saveLabel = computed(() =>
           :label="spun ? `${spun.name}, turning in 3D${heatSpoken}` : 'An example route, turning in 3D'"
           :ink="ink"
           :ground="ground"
-          :heat="heat ? heatColors : undefined"
+          :heat="heat"
           :reveal="spun ? reveal : EXAMPLE_REVEAL"
           :turns="spun ? turns : EXAMPLE_TURNS"
         />

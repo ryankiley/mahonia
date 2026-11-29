@@ -11,13 +11,15 @@
 // its own path, lifted just above the way out, so the two passes sit stacked like a ribbon and
 // the pen follows the walk out and back (LIFT_OF_RADIUS). A track that carries a heart rate (a
 // watch's FIT, most recorded GPX and TCX) can be drawn in it instead of one ink: cool where
-// the heart was easy, hot where it worked (heartColors).
+// the heart was easy, hot where it worked (heartStops).
 //
-// Arithmetic over track points, and one function that draws it on a canvas. The stage
-// (app/components/RouteSpin.vue) owns the loop and the size, the page the colours.
-import { hexOfRgb, mix, rgbOf, schemeOn } from "./contrast";
+// Arithmetic over track points, and where a frame puts them (spinView). The GPU draws it
+// (shared/spinGl.ts); the stage (app/components/RouteSpin.vue) owns the loop and the size, the
+// page the colours.
+import { rgbOf, schemeOn, type Rgb } from "./contrast";
 import { M_PER_DEG } from "./polyline";
 import type { TrackPoint } from "./gpx";
+import type { GlView } from "./spinGl";
 import { filledElevations } from "./profile";
 
 /** One full turn, in milliseconds. */
@@ -102,10 +104,7 @@ const HEART_TAIL = 0.05;
 /** …and across this many beats at least: a steady walk that sat at 120 ± 4 isn't a line from
  *  blue to red, and is drawn in the ramp's middle. */
 const HEART_LEAST_SPAN = 20;
-/** How many steps of colour the line is drawn in, each one stroke: enough that neighbours
- *  can't be told apart on a line two or three pixels wide. */
-const HEART_STEPS = 16;
-/** The ramp, coolest to hottest, by the ground it is drawn on. Vivid at every step, never pastel
+/** The ramp, coolest to hottest, by the ground it is drawn on. Vivid all the way, never pastel
  *  and never dark: points along OKLCH at as much chroma as sRGB holds there, hue from blue
  *  through violet, magenta and red to orange (Ryan, 2026-11-28: "vibrant and saturated"). On a
  *  dark ground it ends in a bright amber and grows lighter all the way, so a harder heart is the
@@ -659,9 +658,12 @@ function spinScale(m: SpinModel, box: { width: number; height: number }): number
  * A growing angle turns the route CLOCKWISE seen from above: its far side travels right
  * across the screen and its near side left (a summit, highest while farthest away, moves
  * rightward then).
+ *
+ * The GPU's drawing projects the same way in its vertex shader (spinGl); this is the CPU's
+ * twin, for the link preview's still (scripts/spinCard.ts).
  */
-export function projectSpin(m: SpinModel, angle: number, pitch: number, out?: Float64Array): Float64Array {
-  const xy = out && out.length === m.e.length * 2 ? out : new Float64Array(m.e.length * 2);
+export function projectSpin(m: SpinModel, angle: number, pitch: number): Float64Array {
+  const xy = new Float64Array(m.e.length * 2);
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
   const up = Math.cos(pitch);
@@ -677,18 +679,10 @@ export function projectSpin(m: SpinModel, angle: number, pitch: number, out?: Fl
   return xy;
 }
 
-/** The canvas a frame is drawn on, in device pixels, and what it's drawn in. */
+/** The canvas a frame is drawn on, in device pixels, and where the turn sits on it. */
 export interface SpinFrame {
   width: number;
   height: number;
-  ink: string;
-  /** The colour behind the line: painted over the whole frame first, unless `clear`. */
-  ground: string;
-  /** Clear the frame to transparent instead of painting the ground. The stage does: the page
-   *  behind it is already that colour, and filling a full-screen canvas every frame was most
-   *  of what the GPU did to draw the stage (3.3 of 3.6 ms a frame at a 5K size in Chrome,
-   *  2026-11-28). The video's frames need the ground. */
-  clear?: boolean;
   /** The thinnest the line may get, in device pixels. A small stage would otherwise draw
    *  the video's weight scaled down to a hairline. */
   minLine?: number;
@@ -700,126 +694,26 @@ export interface SpinFrame {
    *  unless said. The stage's frame is the room between the bars, and its turn sits on the
    *  middle of the screen, which the room needn't be centred on. */
   middleY?: number;
-  /** How far the line has got drawing itself on, as a share of the time it takes (drawnAt,
-   *  on the model's along timeline): all the way unless said. */
-  drawn?: number;
-  /** The colours to draw the line's heart rate in, coolest first (heartColors, worked out once
-   *  for the ground by whoever draws, not once a frame): each step of the model's heat in its
-   *  own, where it has one, and a stretch with no reading near it in the ink. */
-  heat?: readonly string[];
 }
 
-/** The colour each of the line's HEART_STEPS steps of heat is drawn in, coolest first, on this
- *  ground ("#rrggbb", as the page's colours are): the ramp for a light ground or a dark one. */
-export function heartColors(ground: string): string[] {
-  const ramp = HEART_RAMPS[schemeOn(rgbOf(ground))].map(rgbOf);
-  return Array.from({ length: HEART_STEPS }, (_, step) => {
-    const at = ((step + 0.5) / HEART_STEPS) * (ramp.length - 1);
-    const from = Math.floor(at);
-    return hexOfRgb(mix(ramp[from]!, ramp[Math.min(from + 1, ramp.length - 1)]!, at - from));
-  });
-}
-/**
- * The line's segments (point i − 1 to point i, at i) grouped by their step of heat, each group
- * in walking order: steps[g] to steps[g + 1] in `order` are step g's, and the last group,
- * HEART_STEPS, the segments with no reading near either end. A segment's step is its two ends'
- * mean, or the one end's that has a reading. Worked out once a model, so a frame walks each
- * segment once however many colours it is drawn in: walking the whole line once a colour was
- * ten times the frame's work (1.3 ms against 0.13 at 10,000 points, 2026-11-28).
- */
-const heatGroups = new WeakMap<Float32Array, { order: Int32Array; steps: Int32Array }>();
-function heatGroupsOf(heat: Float32Array, starts: Uint8Array) {
-  let found = heatGroups.get(heat);
-  if (found) return found;
-  const stepOf = new Int32Array(heat.length).fill(-1);
-  const steps = new Int32Array(HEART_STEPS + 2);
-  for (let i = 1; i < heat.length; i++) {
-    if (starts[i]) continue;
-    const [a, b] = [heat[i - 1]!, heat[i]!];
-    const h = Number.isNaN(a) ? b : Number.isNaN(b) ? a : (a + b) / 2;
-    stepOf[i] = Number.isNaN(h) ? HEART_STEPS : Math.min(HEART_STEPS - 1, Math.floor(h * HEART_STEPS));
-    steps[stepOf[i]! + 1]!++;
-  }
-  for (let g = 1; g < steps.length; g++) steps[g]! += steps[g - 1]!;
-  const order = new Int32Array(steps[steps.length - 1]!);
-  const next = steps.slice();
-  for (let i = 1; i < heat.length; i++) if (stepOf[i]! >= 0) order[next[stepOf[i]!]!++] = i;
-  found = { order, steps };
-  heatGroups.set(heat, found);
-  return found;
+/** The heart rate's ramp on this ground ("#rrggbb", as the page's colours are), coolest first:
+ *  HEART_RAMPS' stops for a light ground or a dark one, which the GPU blends through. */
+export function heartStops(ground: string): Rgb[] {
+  return HEART_RAMPS[schemeOn(rgbOf(ground))].map(rgbOf);
 }
 
-/**
- * The part of the line `drawn` (SpinModel's along timeline) into its drawing on, as one path,
- * each segment (point i − 1 to point i, at i) drawn as the pen walks it: all of them, or only
- * `segments`, in walking order (one colour's worth of a line drawn in several). Points are the
- * projection `xy`, `scale` pixels to the unit about (cx, cy), y up. Whether it traced anything.
- */
-function traceSpin(
-  ctx: CanvasRenderingContext2D,
-  m: Pick<SpinModel, "starts" | "along">,
-  drawn: number,
-  xy: Float64Array,
-  scale: number,
-  cx: number,
-  cy: number,
-  segments?: ArrayLike<number>,
-): boolean {
-  let open = -1; // the point the path's last line ended on, or -1 when it ended between two
-  let traced = false;
-  const count = segments ? segments.length : m.starts.length - 1;
-  ctx.beginPath();
-  for (let k = 0; k < count; k++) {
-    const i = segments ? segments[k]! : k + 1;
-    if (m.along[i - 1]! > drawn) break;
-    const to = m.starts[i] ? 0 : share(drawn, m.along[i - 1]!, m.along[i]!);
-    if (to <= 0) continue;
-    const [ax, ay] = [cx + xy[2 * i - 2]! * scale, cy - xy[2 * i - 1]! * scale];
-    if (open !== i - 1) ctx.moveTo(ax, ay);
-    ctx.lineTo(ax + (cx + xy[2 * i]! * scale - ax) * to, ay + (cy - xy[2 * i + 1]! * scale - ay) * to);
-    open = to === 1 ? i : -1;
-    traced = true;
-  }
-  return traced;
-}
-
-/**
- * One frame. Returns the projected points, to be handed back as `scratch` next frame so a
- * spin at 60 frames a second doesn't allocate at 60 frames a second.
- */
-export function drawSpin(
-  ctx: CanvasRenderingContext2D,
-  m: SpinModel,
-  angle: number,
-  { width, height, ink, ground, clear = false, minLine = 1, fit, middleY = height / 2, drawn = 1, heat }: SpinFrame,
-  scratch?: Float64Array,
-): Float64Array {
-  if (clear) {
-    ctx.clearRect(0, 0, width, height);
-  } else {
-    ctx.fillStyle = ground;
-    ctx.fillRect(0, 0, width, height);
-  }
+/** Where a frame puts the line, for the GPU to draw it there (spinGl's GlView, less the turn
+ *  and how much is drawn): the canvas, device pixels to the route's radius, where its middle
+ *  falls, the camera's height and the line's width. */
+export function spinView(m: SpinModel, { width, height, minLine = 1, fit, middleY = height / 2 }: SpinFrame): Omit<GlView, "angle" | "drawn"> {
   const box = fit ?? { width: width * (width > height ? FILL_ACROSS_WIDE : FILL_ACROSS_NARROW), height: height * FILL_DOWN };
-  const scale = spinScale(m, box);
-  const xy = projectSpin(m, angle, pitchFor(m), scratch);
-  if (drawn <= 0) return xy;
-  ctx.lineWidth = Math.max(minLine, Math.min(width, height) * LINE_OF_SHORT_SIDE);
-  ctx.lineJoin = "round";
-  ctx.lineCap = "round";
-  const cx = width / 2;
-  if (!heat || !m.heat) {
-    ctx.strokeStyle = ink;
-    if (traceSpin(ctx, m, drawn, xy, scale, cx, middleY)) ctx.stroke();
-    return xy;
-  }
-  // One stroke for each step of heat the line has, and one in the ink for the stretches with no
-  // reading: Canvas2D draws a stroke in one colour.
-  const { order, steps } = heatGroupsOf(m.heat, m.starts);
-  for (let g = 0; g <= HEART_STEPS; g++) {
-    if (steps[g] === steps[g + 1]) continue;
-    ctx.strokeStyle = heat[g] ?? ink;
-    if (traceSpin(ctx, m, drawn, xy, scale, cx, middleY, order.subarray(steps[g], steps[g + 1]))) ctx.stroke();
-  }
-  return xy;
+  return {
+    width,
+    height,
+    scale: spinScale(m, box),
+    cx: width / 2,
+    cy: middleY,
+    pitch: pitchFor(m),
+    lineWidth: Math.max(minLine, Math.min(width, height) * LINE_OF_SHORT_SIDE),
+  };
 }
