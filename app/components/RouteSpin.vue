@@ -223,7 +223,8 @@ watch(
 );
 // a still stage (reduced motion, saving) has no next frame to show new colours in; a
 // spinning one does, and a second paint per picker step would only repeat it. A new ground is
-// the page's to show (the stage clears to it), but the heart rate's ramp is chosen by it.
+// the page's to show (the stage's canvas is clear over it), but the heart rate's ramp is chosen
+// by it.
 watch(
   look,
   () => {

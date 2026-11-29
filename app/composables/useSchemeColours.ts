@@ -11,7 +11,7 @@
 
 import { hexOf } from "~~/shared/contrast";
 
-export interface SchemeColours {
+interface SchemeColours {
   ink: string;
   ground: string;
 }
@@ -26,7 +26,7 @@ const BEFORE_THE_BROWSER: SchemeColours = { ink: "#ffffff", ground: "#000000" };
  * themselves can't be read as colours: in development they hold `light-dark(…)` as written, and
  * in production LightningCSS's pair of fallback variables. The element resolves either.
  */
-export function themeColours(): SchemeColours {
+function themeColours(): SchemeColours {
   const probe = document.createElement("span");
   probe.style.cssText =
     "position: absolute; visibility: hidden; color: var(--foreground-primary); background-color: var(--background-primary)";

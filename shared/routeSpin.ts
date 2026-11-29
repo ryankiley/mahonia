@@ -421,16 +421,8 @@ export function spinModel(points: readonly TrackPoint[]): SpinModel | null {
     if (i) lon += Math.round((lons[i - 1]! - lon) / 360) * 360;
     lons[i] = lon;
   }
-  let minLat = Infinity;
-  let maxLat = -Infinity;
-  let minLon = Infinity;
-  let maxLon = -Infinity;
-  points.forEach((p, i) => {
-    minLat = Math.min(minLat, p.lat);
-    maxLat = Math.max(maxLat, p.lat);
-    minLon = Math.min(minLon, lons[i]!);
-    maxLon = Math.max(maxLon, lons[i]!);
-  });
+  const [minLat, maxLat] = extent(points.map((p) => p.lat));
+  const [minLon, maxLon] = extent(lons);
   const lat0 = (minLat + maxLat) / 2;
   const lon0 = (minLon + maxLon) / 2;
   const perDeg = metresPerDegree(lat0);
@@ -502,7 +494,8 @@ export function spinModel(points: readonly TrackPoint[]): SpinModel | null {
     const end = i === lastIndex || joinFrom[i]! >= 0 || joinTo[i]! >= 0;
     if (k >= 0 && !end && Math.hypot(point[0]! - e[k]!, point[1]! - n[k]!, point[2]! - u[k]!) < THIN_OF_RADIUS) continue;
     if (joinTo[i]! >= 0) push(joinTo[i]!, true);
-    push(i, k < 0 && joinTo[i]! < 0, point);
+    // the line's first point is the track's, which is never a way back's last (joinTo)
+    push(i, k < 0, point);
     if (joinFrom[i]! >= 0) push(joinFrom[i]!, false);
   }
   // Heights about the line's own middle, the lift included, so the turn sits centred on it.

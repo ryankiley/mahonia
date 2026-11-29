@@ -117,15 +117,7 @@ const EMPTY_COPY: Record<VaultTab, string> = {
 // a kit is made of gear, so with none the way in is a piece of gear, and the line says so
 const KIT_NEEDS_GEAR = `${KIT_IS} It’s made from your gear, so add some first.`;
 const isTab = (v: unknown): v is VaultTab => VAULT_TABS.some((t) => t === v);
-const tab = ref<VaultTab>("gear");
-onMounted(() => {
-  const saved = recall(TAB_KEY);
-  if (isTab(saved)) tab.value = saved;
-});
-function pickTab(next: string) {
-  tab.value = isTab(next) ? next : "gear";
-  remember(TAB_KEY, tab.value);
-}
+const [tab, pickTab] = useRememberedChoice<VaultTab>(TAB_KEY, "gear", (v) => (isTab(v) ? v : null));
 
 // ---- how you're looking at it --------------------------------------------
 // One control, the order (View); not persisted. There was a second, WHICH gear (all,
