@@ -16,7 +16,13 @@ import { SvgIcon, type IconNode } from "~/utils/icon";
 // caption-sized unit. So the trigger is a slot and everything else lives here: the
 // popover, the check on the current row, outside-tap and Escape.
 // The button itself stays in this component so aria-haspopup/expanded can't drift.
+//
+// A menu can hold one more kind of thing after its choices: `toggles`, settings beside the
+// choice rather than more of it (/trail-spin's heart rate, beside how the line appears), each
+// a checkable row under the shared .menu__foot hairline. Their roles and states live here with
+// the choices', so neither can drift; a press emits `toggle` and shuts the menu, as a pick does.
 type Option = { key: string; label: string; icon?: IconNode };
+type Toggle = Option & { on: boolean };
 
 const props = defineProps<{
   options: readonly Option[];
@@ -58,8 +64,10 @@ const props = defineProps<{
    * while the list is open. The accessible name is still triggerLabel or label.
    */
   tooltip?: boolean;
+  /** settings beside the choice, each on or off, under the choices */
+  toggles?: readonly Toggle[];
 }>();
-const emit = defineEmits<{ pick: [key: string] }>();
+const emit = defineEmits<{ pick: [key: string]; toggle: [key: string] }>();
 
 /** the trigger as it is, with nothing round it: a menu with no tooltip renders as before */
 const Bare: FunctionalComponent = (_, { slots }) => slots.default?.();
@@ -79,9 +87,14 @@ const rootRef = useTemplateRef<HTMLElement>("rootRef");
 useMenuDismiss(open, rootRef);
 
 const active = computed(() => props.options.find((o) => o.key === props.current) ?? props.options[0]);
+const close = () => (open.value = false);
 function pick(key: string) {
-  open.value = false;
+  close();
   emit("pick", key);
+}
+function toggle(key: string) {
+  close();
+  emit("toggle", key);
 }
 </script>
 
@@ -124,6 +137,13 @@ function pick(key: string) {
               :class="{ 'is-on': o.key === current }"
               aria-hidden="true"
             />
+          </button>
+        </li>
+        <li v-for="(t, i) in toggles" :key="t.key" role="none" :class="{ menu__foot: i === 0 }">
+          <button type="button" role="menuitemcheckbox" class="menu__item" :aria-checked="t.on" @click="toggle(t.key)">
+            <SvgIcon v-if="t.icon" :icon="t.icon" aria-hidden="true" />
+            <span>{{ t.label }}</span>
+            <SvgIcon :icon="IconCheckmark1Medium" class="menu__check" :class="{ 'is-on': t.on }" aria-hidden="true" />
           </button>
         </li>
       </MenuList>

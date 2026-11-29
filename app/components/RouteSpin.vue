@@ -39,6 +39,8 @@ const props = defineProps<{
    *  it and the saved video fills its frames with; CSS colours */
   ink: string;
   ground: string;
+  /** the colours to draw the line's heart rate in, when it is drawn in it (SpinFrame's heat) */
+  heat?: readonly string[];
   /** the video's: how the line appears, and how many turns long it is */
   reveal: SpinReveal;
   turns: VideoTurns;
@@ -50,8 +52,9 @@ const props = defineProps<{
 const DRAG_TURN = Math.PI;
 /** The line's floor on screen, in CSS pixels: the line is weighed against the stage's short
  *  side, as the video's is against its frame, and a phone's short side is a third of a
- *  1080p frame, where that weight is a hairline. */
-const MIN_LINE_PX = 1.5;
+ *  1080p frame, where that weight is a hairline. A quarter up from 1.5 with the line's own
+ *  weight (routeSpin's LINE_OF_SHORT_SIDE), so the floor keeps step with it. */
+const MIN_LINE_PX = 1.5 * 1.25;
 /** Pixel density the stage draws at, at most: a 3x phone fills more than twice the pixels of
  *  a 2x one each frame for a thin line nobody can tell apart. */
 const MAX_RATIO = 2;
@@ -67,6 +70,8 @@ const canvasRef = useTemplateRef<HTMLCanvasElement>("canvasRef");
 let angle = SPIN_START_ANGLE;
 /** how far into the video the stage is, in ms: it starts again from 0 each time round */
 let clock = 0;
+/** how much of its rest after a drag is left, in ms (stageAfter) */
+let rest = 0;
 const loopMs = () => videoMs(props.turns);
 let raf = 0;
 let last = 0;
@@ -108,6 +113,7 @@ function paint() {
     height: h,
     ink: props.ink,
     ground: props.ground,
+    heat: props.heat,
     clear: true,
     minLine: MIN_LINE_PX * ratio,
     fit: { width: place.width * ratio, height: place.height * ratio },
@@ -121,7 +127,7 @@ function paint() {
 
 function tick(now: number) {
   raf = 0;
-  if (last) ({ clock, angle } = stageAfter({ clock, angle }, now - last, loopMs(), drag !== null));
+  if (last) ({ clock, angle, rest } = stageAfter({ clock, angle, rest }, now - last, loopMs(), drag !== null));
   last = now;
   paint();
   schedule();
@@ -189,6 +195,7 @@ watch(
   () => {
     angle = SPIN_START_ANGLE;
     clock = 0;
+    rest = 0;
     paint();
   },
 );
@@ -204,10 +211,10 @@ watch(
   () => (clock %= loopMs()),
 );
 // a still stage (reduced motion, held, saving) has no next frame to show a new ink in; a
-// spinning one does, and a second paint per picker step would only repeat it. A new ground
-// is the page's to show, but the faint line's colour is mixed from it (faintInk).
+// spinning one does, and a second paint per picker step would only repeat it. A new ground is
+// the page's to show (the stage clears to it), and the ramp for it comes in as a new heat.
 watch(
-  () => [props.ink, props.ground],
+  () => [props.ink, props.heat],
   () => {
     if (!raf) paint();
   },
@@ -232,6 +239,7 @@ async function record(format: SpinFormat, onProgress: (share: number) => void): 
       reveal: props.reveal,
       ink: props.ink,
       ground: props.ground,
+      heat: props.heat,
       onProgress,
       signal: saveAbort.signal,
     });

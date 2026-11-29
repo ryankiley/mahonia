@@ -314,6 +314,24 @@ describe("fitRoute — the track", () => {
   });
 });
 
+describe("fitRoute — heart rate", () => {
+  const WITH_HR: Field[] = [...RECORD_FIELDS, { num: 3, base: "uint8" }];
+  const sample = ([lat, lon, ele]: [number, number, number], i: number, hr: number) =>
+    data(0, WITH_HR, [1000 + i, semicircles(lat), semicircles(lon), alt16(ele), hr]);
+
+  it("puts a record's heart rate on its point, and none where the sensor had no reading", () => {
+    // 0xFF is the format's "no reading"; 0 is a strap that came off the skin
+    const file = fitFile([definition(0, 20, WITH_HR), ...HOOD.map((p, i) => sample(p, i, [132, 0xff, 0][i]!))]);
+    const { points } = fitRoute(file);
+    closeTo(points, HOOD);
+    expect(points.map((p) => p.hr)).toEqual([132, undefined, undefined]);
+  });
+
+  it("gives a file that records none no heart rate at all", () => {
+    expect(fitRoute(hoodFile()).points.some((p) => "hr" in p)).toBe(false);
+  });
+});
+
 describe("fitRoute — what a device leaves behind", () => {
   it("reads to the very end of a file whose header says 0 data bytes, CRC or no CRC", () => {
     // a watch writes the count last; unplug it first and the header still says 0, and

@@ -73,6 +73,7 @@ export { IconGemini } from "./IconGemini";
 export { IconGlobe2 } from "./IconGlobe2";
 export { IconHashtag } from "./IconHashtag";
 export { IconHead } from "./IconHead";
+export { IconHeart } from "./IconHeart";
 export { IconKey1 } from "./IconKey1";
 export { IconKeyboard } from "./IconKeyboard";
 export { IconLaw } from "./IconLaw";

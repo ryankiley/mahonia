@@ -1,7 +1,6 @@
 {
   "date": "2026-11-28",
   "changed": [
-    "On the route video, a trail you walked back along now draws on faint the first time and fills in solid as you return.",
     "Flat routes in the route video are seen from higher up, so their shape shows instead of a thin line, and GPS height jitter no longer spikes."
   ]
 }

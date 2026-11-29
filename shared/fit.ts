@@ -14,8 +14,9 @@
 // activity and every course file is made of. Its position is two signed 32-bit
 // SEMICIRCLES (2^31 to 180°), its altitude a uint16 in fifths of a metre offset by 500
 // (field 2) or a uint32 the same way (field 78, `enhanced_altitude`, which wins when both
-// are present). A sample with no fix carries the base type's invalid value and is skipped,
-// as is every message that isn't a record. Course files also carry `course_point`
+// are present), and its heart rate a uint8 in beats a minute (field 3), from the watch's own
+// sensor or a strap. A sample with no fix carries the base type's invalid value and is
+// skipped, as is every message that isn't a record. Course files also carry `course_point`
 // (global 32): the named stops a planner placed. Those come back as pins, the way a GPX's
 // <wpt> does, for the caller to OFFER rather than apply; the cues among them (turns,
 // distance markers, category climbs, hazards, a gel reminder) are left out, since a route
@@ -55,6 +56,15 @@ const SIGNATURE = [0x2e, 0x46, 0x49, 0x54];
  */
 export const MAX_FIT_PINS = MAX_WAYPOINTS;
 
+/** The heart rates a reading can be: a resting heart at its slowest to a maximal one at its
+ *  fastest. Anything outside is a sensor's glitch (a strap that slipped reads 0 or 255). */
+const LEAST_BPM = 25;
+const MOST_BPM = 250;
+/** A heart rate as a file wrote it, or undefined when it isn't one. Shared by every reader:
+ *  a FIT's field, a GPX's extension, a TCX's element. */
+export const bpmOf = (raw: number | undefined): number | undefined =>
+  raw !== undefined && Number.isFinite(raw) && raw >= LEAST_BPM && raw <= MOST_BPM ? raw : undefined;
+
 interface FieldDef {
   num: number;
   size: number;
@@ -75,6 +85,7 @@ interface Definition {
   lon?: Slot;
   altitude?: Slot;
   enhanced?: Slot;
+  heartRate?: Slot;
   name?: Slot;
   type?: Slot;
 }
@@ -180,6 +191,7 @@ function readRecords(view: DataView, bytes: Uint8Array, start: number, end: numb
           else if (f.num === 1) def.lon = slot;
           else if (f.num === 2) def.altitude = slot;
           else if (f.num === 78) def.enhanced = slot;
+          else if (f.num === 3) def.heartRate = slot;
         } else if (global === COURSE) {
           if (f.num === 5 && f.base === 0x07) def.name = slot;
         } else if (global === COURSE_POINT) {
@@ -236,8 +248,11 @@ function readData(view: DataView, bytes: Uint8Array, at: number, def: Definition
     const raw =
       (def.enhanced && readNumber(view, at + def.enhanced.at, def.enhanced.f, le)) ??
       (def.altitude && readNumber(view, at + def.altitude.at, def.altitude.f, le));
-    const ele = raw == null ? undefined : raw / 5 - 500;
-    out.points.push(ele == null ? { lat: latDeg, lon: lonDeg } : { lat: latDeg, lon: lonDeg, ele });
+    const point: TrackPoint = { lat: latDeg, lon: lonDeg };
+    if (raw != null) point.ele = raw / 5 - 500;
+    const hr = bpmOf(def.heartRate && readNumber(view, at + def.heartRate.at, def.heartRate.f, le));
+    if (hr != null) point.hr = hr;
+    out.points.push(point);
     return;
   }
   if (out.pins.length >= MAX_FIT_PINS) return;
@@ -278,7 +293,7 @@ function readNumber(view: DataView, at: number, f: FieldDef, le: boolean): numbe
   };
   switch (f.base) {
     case 0x00: // enum: a course point's type
-    case 0x02: // uint8
+    case 0x02: // uint8: heart rate
       return read(1, () => view.getUint8(at), 0xff);
     case 0x04: // uint16: altitude
       return read(2, () => view.getUint16(at, le), 0xffff);
