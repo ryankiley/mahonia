@@ -107,7 +107,9 @@ const RETRACE_MIN_M = 200;
 const RETRACE_LAG_M = 5 * RETRACE_ACROSS_M;
 /** A gap this short between two retraced stretches is the same way back wandering a little
  *  wider for a moment (a recorded track strays more than RETRACE_ACROSS_M now and then): it
- *  joins them, rather than standing alone as a stray dash beside the line. */
+ *  joins them, rather than standing alone as a stray dash beside the line. And a way back that
+ *  leaves its way out this short of where the walk set out has come home, to finish across the
+ *  car park from where it began (spinModel). */
 const RETRACE_BRIDGE_M = 250;
 /** A watch records a point every second or so, a metre apart; nothing the model does can
  *  see finer than a few. Thinned to this first, a 100k-point track is a third the work. */
@@ -150,8 +152,9 @@ export interface SpinModel {
 
 /** A way back, as the model draws it: the start the line lifts to after it, `at`, and the way
  *  out it went back along, from point `from` to point `to` (so from > to when it went back
- *  the way it came, as nearly every way back does). */
-export type Reink = readonly [at: number, from: number, to: number];
+ *  the way it came, as nearly every way back does). With `inkTo`, the pen inking it in walks
+ *  on past `to` to there: a way back that came home short of the start (spinModel). */
+export type Reink = readonly [at: number, from: number, to: number, inkTo?: number];
 
 /**
  * When a line drawing itself on gets to each point, and when each faint segment is inked in
@@ -166,21 +169,26 @@ export function spinTimeline(
 ): Pick<SpinModel, "along" | "inked" | "reinks" | "drawOnMs"> {
   const count = m.e.length;
   const step = (i: number) => (m.starts[i] ? 0 : Math.hypot(m.e[i]! - m.e[i - 1]!, m.n[i]! - m.n[i - 1]!, m.u[i]! - m.u[i - 1]!));
-  const wayLength = ([, from, to]: Reink) => {
+  const span = (from: number, to: number) => {
     let length = 0;
     for (let i = Math.min(from, to) + 1; i <= Math.max(from, to); i++) length += step(i);
     return length;
   };
+  /** how far the pen walks inking a way back in */
+  const inkLength = ([, from, to, inkTo = to]: Reink) => span(from, inkTo);
   let line = 0;
   for (let i = 1; i < count; i++) line += step(i);
-  const valid = reinks.filter((r) => r[0] > 0 && r[0] < count && m.starts[r[0]] && r[1] !== r[2]);
-  // the ways back long enough to be drawn faint and inked in
+  // an inkTo, when given, lies on past `to` the way the pen is going
+  const onPast = ([, from, to, inkTo = to]: Reink) => (from > to ? inkTo >= 0 && inkTo <= to : inkTo >= to && inkTo < count);
+  const valid = reinks.filter((r) => r[0] > 0 && r[0] < count && m.starts[r[0]] && r[1] !== r[2] && onPast(r));
+  // the ways back long enough to be drawn faint and inked in: by the way out they went back
+  // along, not what the pen walks on past it
   const ways = new Map<number, Reink>();
-  for (const r of valid) if (wayLength(r) >= REINK_LEAST_SHARE * line) ways.set(r[0], r);
+  for (const r of valid) if (span(r[1], r[2]) >= REINK_LEAST_SHARE * line) ways.set(r[0], r);
   const along = new Float64Array(count);
   for (let i = 1; i < count; i++) {
     const way = ways.get(i);
-    along[i] = along[i - 1]! + (m.starts[i] ? (way ? wayLength(way) : 0) : step(i));
+    along[i] = along[i - 1]! + (m.starts[i] ? (way ? inkLength(way) : 0) : step(i));
   }
   const total = along[count - 1]!;
   for (let i = 0; i < count; i++) along[i] = total > 0 ? along[i]! / total : 1;
@@ -189,11 +197,12 @@ export function spinTimeline(
   if (!ways.size || !(total > 0)) return { along, ...joins };
   const inked = new Float64Array(2 * count).fill(Number.NaN);
   const drawOnMs = Math.min(DRAW_ON_MAX_MS, (DRAW_ON_MS * total) / line);
-  for (const [at, from, to] of ways.values()) {
-    // the pen at the way out's `from` end when the line lifts, at its `to` end when it starts again
+  for (const [at, from, to, inkTo = to] of ways.values()) {
+    // the pen at the way out's `from` end when the line lifts, at its `to` end (or `inkTo`)
+    // when it starts again
     let t = along[at - 1]!;
     const back = from > to;
-    for (let p = from; p !== to; p += back ? -1 : 1) {
+    for (let p = from; p !== inkTo; p += back ? -1 : 1) {
       const q = back ? p - 1 : p + 1;
       const segment = Math.max(p, q);
       const next = t + step(segment) / total;
@@ -460,7 +469,18 @@ export function spinModel(points: readonly TrackPoint[]): SpinModel | null {
     drawnAs[i] = e.length - 1;
   }
   const line = { e: Float64Array.from(e), n: Float64Array.from(n), u: Float64Array.from(u), starts: Uint8Array.from(starts) };
-  const reinks = ways.map(([, last, from, to]): Reink => [drawnAs[last]!, drawnAs[from]!, drawnAs[to]!]);
+  // A way back that leaves its way out within RETRACE_BRIDGE_M of where the walk set out has
+  // come home, to finish across the car park. The way out's first stretch is ground walked once,
+  // so it was solid as soon as drawn: a black tick at the end of the faint line for as long as
+  // the way out took to draw (a Coros track up San Gorgonio, 2026-11-28, 28 m off its start).
+  // The pen inks it with the rest, walking on to the start. No lift can come before it: a
+  // retraced stretch ends RETRACE_LAG_M + RETRACE_MIN_M along at the soonest.
+  const walked = new Float64Array(x.length);
+  for (let i = 1; i < x.length; i++) walked[i] = walked[i - 1]! + Math.hypot(x[i]! - x[i - 1]!, y[i]! - y[i - 1]!);
+  const reinks = ways.map(([, last, from, to]): Reink => {
+    const way = [drawnAs[last]!, drawnAs[from]!, drawnAs[to]!] as const;
+    return from > to && walked[to]! < RETRACE_BRIDGE_M ? [...way, 0] : way;
+  });
   return {
     ...line,
     halfHeight: (relief * exaggeration) / 2 / radius,

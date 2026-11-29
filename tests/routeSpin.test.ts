@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { TrackPoint } from "../shared/gpx";
-import { DRAW_ON_MAX_MS, DRAW_ON_MS, drawnAt, drawSpin, faintInk, pitchFor, projectSpin, retraces, SPIN_PERIOD_MS, spinAngle, spinModel, spinTimeline, stageAfter } from "../shared/routeSpin";
+import { spinExampleTrack } from "../app/data/spinExample";
+import { haversineM, type TrackPoint } from "../shared/gpx";
+import { M_PER_DEG } from "../shared/polyline";
+import { DRAW_ON_MAX_MS, DRAW_ON_MS, drawnAt, drawSpin, faintInk, pitchFor, projectSpin, retraces, SPIN_PERIOD_MS, spinAngle, spinModel, spinTimeline, stageAfter, type SpinModel } from "../shared/routeSpin";
 
 // A loop about 4.4 km across, highest at its north end and lowest at its south.
 const loop = (relief: number | null, n = 400): TrackPoint[] =>
@@ -560,5 +562,56 @@ describe("joining a short way back that sits on a longer one", () => {
     expect(early.has(wayOutRow)).toBe(false);
     // and once the long way back has inked it, the joins are there
     expect(solidRows(1).has(wayOutRow)).toBe(true);
+  });
+});
+
+describe("an out-and-back that ends across the car park from where it set out", () => {
+  // The first 6 km of the real Timberline Trail (the page's example), out and back: the way back
+  // a few metres to one side of the way out, as a recorded one is, leaving it 100 m short of the
+  // start to finish 30 m from it. A watch's day up a mountain and back to the car ends like that
+  // (a Coros track up San Gorgonio, 2026-11-28, finished 28 m from where it began).
+  const trail = spinExampleTrack();
+  const walked = [0];
+  for (let i = 1; i < trail.length; i++) walked.push(walked[i - 1]! + haversineM(trail[i - 1]!, trail[i]!));
+  const at = (m: number) => walked.findIndex((w) => w >= m);
+  const moved = (p: TrackPoint, north: number, east = 0): TrackPoint => ({
+    ...p,
+    lat: p.lat + north / M_PER_DEG,
+    lon: p.lon + east / (M_PER_DEG * Math.cos((p.lat * Math.PI) / 180)),
+  });
+  /** out 6 km and back as far as `leaveM` from the start, then off the trail to `end` */
+  const outAndBack = (leaveM: number, end: TrackPoint) => {
+    const back = trail.slice(at(leaveM), at(6000)).reverse().map((p) => moved(p, 4));
+    return spinModel([...trail.slice(0, at(6000) + 1), ...back, end])!;
+  };
+  const ink = "#000000";
+  const ground = "#ffffff";
+  /** the colour of each stroke drawSpin makes, `drawn` into the line's drawing on */
+  const strokes = (m: SpinModel, drawn: number) => {
+    const styles: string[] = [];
+    const ctx = { strokeStyle: "", fillRect() {}, clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke: () => styles.push(ctx.strokeStyle) };
+    drawSpin(ctx as unknown as CanvasRenderingContext2D, m, 0, { width: 400, height: 400, ink, ground, drawn });
+    return styles;
+  };
+
+  it("draws its first stretch faint with the rest of the way out, not as a solid tick at the faint line's end", () => {
+    const m = outAndBack(100, moved(trail[0]!, -30));
+    // a quarter of the way in, the pen well up the way out and past the stretch the way back missed
+    expect(strokes(m, 0.25)).toEqual([faintInk(ink, ground)]);
+  });
+
+  it("inks that stretch last, as the pen walking back gets to the start", () => {
+    const m = outAndBack(100, moved(trail[0]!, -30));
+    const lift = m.starts.lastIndexOf(1);
+    // segment 1, from the start: inked as the pen passes the start, when the way back is done
+    expect(m.inked![2]).toBeCloseTo(m.along[lift]!, 9);
+    expect(strokes(m, 1)).toEqual([ink]);
+  });
+
+  it("keeps a stretch walked once from the first frame when the way back leaves the way out a kilometre short of the start", () => {
+    // back to 1 km, then off up another trail: the kilometre before is ground walked once, not
+    // the far side of a car park
+    const m = outAndBack(1000, moved(trail[at(1000)]!, 0, 300));
+    expect(strokes(m, 0.1)).toEqual([faintInk(ink, ground), ink]);
   });
 });
