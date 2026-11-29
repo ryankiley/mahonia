@@ -70,6 +70,8 @@ const canvasRef = useTemplateRef<HTMLCanvasElement>("canvasRef");
 let angle = SPIN_START_ANGLE;
 /** how far into the video the stage is, in ms: it starts again from 0 each time round */
 let clock = 0;
+/** how much of its rest after a drag is left, in ms (stageAfter) */
+let rest = 0;
 const loopMs = () => videoMs(props.turns);
 let raf = 0;
 let last = 0;
@@ -125,7 +127,7 @@ function paint() {
 
 function tick(now: number) {
   raf = 0;
-  if (last) ({ clock, angle } = stageAfter({ clock, angle }, now - last, loopMs(), drag !== null));
+  if (last) ({ clock, angle, rest } = stageAfter({ clock, angle, rest }, now - last, loopMs(), drag !== null));
   last = now;
   paint();
   schedule();
@@ -193,6 +195,7 @@ watch(
   () => {
     angle = SPIN_START_ANGLE;
     clock = 0;
+    rest = 0;
     paint();
   },
 );

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TrackPoint } from "../shared/gpx";
 import { contrast, rgbOf } from "../shared/contrast";
-import { DRAW_ON_MAX_MS, DRAW_ON_MS, drawnAt, drawSpin, heartColors, pitchFor, projectSpin, retraces, SPIN_PERIOD_MS, spinAngle, spinModel, spinTimeline, stageAfter } from "../shared/routeSpin";
+import { DRAW_ON_MAX_MS, DRAW_ON_MS, drawnAt, drawSpin, heartColors, pitchFor, projectSpin, REST_AFTER_HOLD_MS, retraces, SPIN_PERIOD_MS, spinAngle, spinModel, spinTimeline, stageAfter } from "../shared/routeSpin";
 
 // A loop about 4.4 km across, highest at its north end and lowest at its south.
 const loop = (relief: number | null, n = 400): TrackPoint[] =>
@@ -347,8 +347,27 @@ describe("the stage, spinning and held", () => {
     const held = stageAfter({ clock: 9800, angle: 1 }, 500, 10_000, true);
     expect(held.clock).toBe(10_000);
     expect(drawnAt("draw", held.clock)).toBe(1);
-    // and starts again once let go
-    expect(stageAfter(held, 100, 10_000, false).clock).toBe(100);
+  });
+
+  it("rests where the hand left it for a moment once let go, then turns on and starts again", () => {
+    let s = stageAfter({ clock: 9800, angle: 1 }, 500, 10_000, true);
+    // let go: still where it was put, and still at the loop's end, all through the rest
+    for (let t = 0; t < REST_AFTER_HOLD_MS - 100; t += 100) s = stageAfter(s, 100, 10_000, false);
+    expect(s).toMatchObject({ clock: 10_000, angle: 1 });
+    expect(s.rest).toBeGreaterThan(0);
+    // the rest over, it turns on and starts its loop again
+    s = stageAfter(s, 100, 10_000, false);
+    s = stageAfter(s, 100, 10_000, false);
+    expect(s.rest).toBe(0);
+    expect(s.clock).toBe(100);
+    expect(s.angle).toBeGreaterThan(1);
+  });
+
+  it("rests after a hold in the middle of the loop too, the line drawing on meanwhile", () => {
+    let s = stageAfter({ clock: 2000, angle: 1 }, 100, 10_000, true);
+    s = stageAfter(s, 500, 10_000, false);
+    expect(s.angle).toBe(1);
+    expect(s.clock).toBe(2600);
   });
 });
 

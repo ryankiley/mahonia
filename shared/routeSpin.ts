@@ -604,18 +604,24 @@ export const pitchFor = (m: Pick<SpinModel, "halfHeight">): number => {
 
 /** The turn, in radians, this far into the spin. */
 export const spinAngle = (ms: number): number => (ms / SPIN_PERIOD_MS) * 2 * Math.PI;
-/** The stage `ms` later: its time into the video's loop and its turn. Spinning on its own,
- *  both go on and the time starts again each loop. Held, the hand has the turn, and the line
- *  goes on drawing itself on; it waits at the loop's end rather than starting again under the
- *  hand, and starts again once let go. */
+/** Let go, how long the stage stays as the hand left it before it turns on (and, its loop's time
+ *  up, starts again): a moment to see where it was put, rather than the turn or a new drawing
+ *  carrying on the instant the finger lifts (Ryan, 2026-11-29). */
+export const REST_AFTER_HOLD_MS = 1000;
+/** The stage `ms` later: its time into the video's loop, its turn, and how much of its rest after
+ *  a hold is left. Spinning on its own, both go on and the time starts again each loop. Held,
+ *  and for REST_AFTER_HOLD_MS once let go, the turn stays where the hand put it and the line goes
+ *  on drawing itself on; it waits at the loop's end rather than starting again, and starts again
+ *  once the rest is over. */
 export function stageAfter(
-  s: { clock: number; angle: number },
+  s: { clock: number; angle: number; rest?: number },
   ms: number,
   loopMs: number,
   held: boolean,
-): { clock: number; angle: number } {
-  if (held) return { clock: Math.min(s.clock + ms, loopMs), angle: s.angle };
-  return { clock: (s.clock + ms) % loopMs, angle: s.angle + spinAngle(ms) };
+): { clock: number; angle: number; rest: number } {
+  const rest = held ? REST_AFTER_HOLD_MS : Math.max(0, (s.rest ?? 0) - ms);
+  if (held || s.rest) return { clock: Math.min(s.clock + ms, loopMs), angle: s.angle, rest };
+  return { clock: (s.clock + ms) % loopMs, angle: s.angle + spinAngle(ms), rest };
 }
 
 /** How long a video of `turns` full turns runs, in milliseconds and in seconds. */
