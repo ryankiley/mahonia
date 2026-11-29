@@ -523,6 +523,18 @@ describe("spinView", () => {
     const tall = { width: 800, height: 2000, fit: { width: 600, height: 1600 } };
     expect(spinView(m, { ...tall, pitch: Math.PI / 2 }).scale).toBe(spinView(m, tall).scale);
   });
+
+  it("sizes the turn seen from below the horizon as it does from as far above", () => {
+    const m = spinModel(loop(600))!;
+    const wide = { width: 2000, height: 1000, fit: { width: 1800, height: 600 } };
+    for (const pitch of [0.3, 1, Math.PI / 2]) {
+      expect(spinView(m, { ...wide, pitch: -pitch }).scale).toBeCloseTo(spinView(m, { ...wide, pitch }).scale, 9);
+    }
+    // and from below it still fits: the line's lowest and highest points on screen stay in the box
+    const under = spinView(m, { ...wide, pitch: -1 });
+    const ys = projectSpin(m, 0.4, -1).filter((_, i) => i % 2 === 1);
+    expect(Math.max(...ys.map(Math.abs)) * under.scale).toBeLessThanOrEqual(300 + 1e-9);
+  });
 });
 
 describe("a route across the 180th meridian", () => {

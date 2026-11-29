@@ -56,8 +56,9 @@ const props = defineProps<{
  *  (projectSpin), whose near side travels left. */
 const DRAG_TURN = Math.PI;
 /** And a drag the stage's full height tilts the camera as far, so half its height is a right
- *  angle: from the horizon to straight overhead, where it stops. The near side follows the
- *  finger here too: a drag down lifts the camera and the near side drops. */
+ *  angle: from straight underneath to straight overhead, where it stops. The near side follows
+ *  the finger here too: a drag down lifts the camera and the near side drops; a drag up lowers
+ *  it, past the horizon to look up at the line from below. */
 const DRAG_TILT = Math.PI;
 /** How far up or down a drag goes before it tilts, in CSS pixels: a hand turning the route
  *  drifts a little off level, and the camera shouldn't bob with it. */
@@ -198,9 +199,9 @@ function onMove(e: PointerEvent) {
   angle = drag.angle - ((e.clientX - drag.x) / canvas.clientWidth) * DRAG_TURN;
   const down = e.clientY - drag.y;
   const past = Math.sign(down) * Math.max(0, Math.abs(down) - TILT_SLOP_PX);
-  // from the horizon to straight overhead, and no further
+  // from straight underneath to straight overhead, and no further
   const own = pitchFor(props.model);
-  tilt = Math.min(Math.PI / 2 - own, Math.max(-own, drag.tilt + (past / canvas.clientHeight) * DRAG_TILT));
+  tilt = Math.min(Math.PI / 2 - own, Math.max(-Math.PI / 2 - own, drag.tilt + (past / canvas.clientHeight) * DRAG_TILT));
   // a running stage draws it next frame; a still one (reduced motion, saving) now
   if (!raf) paint();
 }

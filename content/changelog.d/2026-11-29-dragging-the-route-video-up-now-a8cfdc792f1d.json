@@ -1,0 +1,6 @@
+{
+  "date": "2026-11-29",
+  "changed": [
+    "Dragging the route video up now tilts the camera past the horizon, so you can look at the route from underneath."
+  ]
+}
