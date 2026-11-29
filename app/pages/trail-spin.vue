@@ -27,7 +27,6 @@ import { IconChevronDownMedium, IconCircleInfo, IconHeart, IconMap, IconWave, Ic
 import { FrameSquareGlyph, FrameVerticalGlyph, FrameWideGlyph, SaveGlyph } from "~/icons/mahonia";
 import { SvgIcon } from "~/utils/icon";
 import { SAVE_PROGRESS_MS } from "~/utils/spinVideo";
-import { screenShowsP3 } from "~~/shared/spinGl";
 
 /** a route the visitor gave the page */
 interface Spun {
@@ -234,13 +233,11 @@ const heatToggles = computed(() =>
 );
 /** how a screen reader hears that the line is drawn in it, after the line's own name */
 const heatSpoken = computed(() => (heat.value ? ", colored by heart rate" : ""));
-/** whether the card's key is drawn in P3, as the line is on a screen that shows it */
-const wideKey = ref(false);
-onMounted(() => (wideKey.value = screenShowsP3() && CSS.supports("color", "color(display-p3 1 0 0)")));
 /** the ramp for the ground as a CSS gradient, for the card's key: the stops the GPU blends
- *  the line through, in P3 where the line is */
+ *  the line through, in P3 where the stage draws it so (and CSS can write it) */
 const heatRamp = computed(() => {
-  const stops = wideKey.value
+  const p3 = stageRef.value?.space === "display-p3" && CSS.supports("color", "color(display-p3 1 0 0)");
+  const stops = p3
     ? heartStops(ground.value, "display-p3").map((c) => `color(display-p3 ${c.map((v) => (v / 255).toFixed(3)).join(" ")})`)
     : heartStops(ground.value).map(hexOfRgb);
   return `linear-gradient(to right, ${stops.join(", ")})`;

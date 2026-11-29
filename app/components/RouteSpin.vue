@@ -33,7 +33,7 @@ import {
   type SpinReveal,
   type VideoTurns,
 } from "~~/shared/routeSpin";
-import { screenShowsP3, spinGl, type GlLook, type SpinGl } from "~~/shared/spinGl";
+import { spinGl, type GlLook, type SpinGl } from "~~/shared/spinGl";
 
 const props = defineProps<{
   model: SpinModel;
@@ -87,7 +87,7 @@ let saveAbort: AbortController | null = null;
  *  the ground. Null where there's no WebGL2, and the stage stays empty. */
 let gpu: SpinGl | null = null;
 /** what the canvas draws in: Display P3 on a screen that shows it, so the heart rate's ramp can
- *  be more vivid than sRGB holds */
+ *  be more vivid than sRGB holds (and the page's key follows it) */
 const space = ref<SpinGl["colorSpace"]>("srgb");
 /** what the GPU draws the line in, worked out when the colours change, not each frame */
 const look = computed<GlLook>(() => ({
@@ -175,7 +175,7 @@ const onMotionPref = () => {
   schedule();
 };
 onMounted(() => {
-  gpu = spinGl(canvasRef.value!, { p3: screenShowsP3() });
+  gpu = spinGl(canvasRef.value!);
   space.value = gpu?.colorSpace ?? "srgb";
   reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
   reduce.addEventListener("change", onMotionPref);
@@ -256,7 +256,7 @@ async function record(format: SpinFormat, onProgress: (share: number) => void): 
   }
 }
 
-defineExpose({ record });
+defineExpose({ record, space });
 </script>
 
 <template>

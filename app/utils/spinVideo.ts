@@ -32,7 +32,7 @@ import {
   type SpinReveal,
   type VideoTurns,
 } from "~~/shared/routeSpin";
-import { screenShowsP3, spinGl } from "~~/shared/spinGl";
+import { spinGl } from "~~/shared/spinGl";
 
 const VIDEO_FPS = 60;
 /** Line art on a flat ground compresses well; this is generous for 1080p at 60. */
@@ -126,7 +126,7 @@ function painterFor(job: SpinVideoJob) {
   canvas.height = height;
   // in P3 where the stage is, so the file looks as the stage did: Chrome's encoder keeps a P3
   // canvas's primaries (smpte432), and mp4Colour tags the file with them (2026-11-29)
-  const gpu = spinGl(canvas, { keep: true, p3: screenShowsP3() });
+  const gpu = spinGl(canvas, { keep: true });
   if (!gpu) return null;
   const view = spinView(job.model, { width, height });
   const look = { ink: rgbOf(job.ink), ground: rgbOf(job.ground), stops: job.heat ? heartStops(job.ground, gpu.colorSpace) : undefined };
