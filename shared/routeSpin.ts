@@ -610,24 +610,27 @@ export const pitchFor = (m: Pick<SpinModel, "halfHeight">): number => {
 
 /** The turn, in radians, this far into the spin. */
 export const spinAngle = (ms: number): number => (ms / SPIN_PERIOD_MS) * 2 * Math.PI;
-/** Let go, how long the stage stays as the hand left it before it turns on (and, its loop's time
- *  up, starts again): a moment to see where it was put, rather than the turn or a new drawing
- *  carrying on the instant the finger lifts (Ryan, 2026-11-29). */
-export const REST_AFTER_HOLD_MS = 1000;
-/** The stage `ms` later: its time into the video's loop, its turn, and how much of its rest after
- *  a hold is left. Spinning on its own, both go on and the time starts again each loop. Held,
- *  and for REST_AFTER_HOLD_MS once let go, the turn stays where the hand put it and the line goes
- *  on drawing itself on; it waits at the loop's end rather than starting again, and starts again
- *  once the rest is over. */
+/** Let go, how long the stage turns at least before its loop starts again: let go just as its
+ *  time ran out, it turns on a while first rather than a new drawing starting the instant the
+ *  finger lifts. The turn itself carries on at once (Ryan, 2026-11-28). */
+export const GRACE_AFTER_HOLD_MS = 2000;
+/** The stage `ms` later: its time into the video's loop, its turn, and how much of its grace
+ *  after a hold is left. Spinning on its own, both go on and the time starts again each loop.
+ *  Held, the turn stays where the hand puts it and the line goes on drawing itself on, waiting
+ *  at the loop's end rather than starting again. Let go, it turns on at once, and waits at the
+ *  loop's end until GRACE_AFTER_HOLD_MS is over. */
 export function stageAfter(
-  s: { clock: number; angle: number; rest?: number },
+  s: { clock: number; angle: number; grace?: number },
   ms: number,
   loopMs: number,
   held: boolean,
-): { clock: number; angle: number; rest: number } {
-  const rest = held ? REST_AFTER_HOLD_MS : Math.max(0, (s.rest ?? 0) - ms);
-  if (held || s.rest) return { clock: Math.min(s.clock + ms, loopMs), angle: s.angle, rest };
-  return { clock: (s.clock + ms) % loopMs, angle: s.angle + spinAngle(ms), rest };
+): { clock: number; angle: number; grace: number } {
+  const grace = held ? GRACE_AFTER_HOLD_MS : Math.max(0, (s.grace ?? 0) - ms);
+  return {
+    clock: held || grace > 0 ? Math.min(s.clock + ms, loopMs) : (s.clock + ms) % loopMs,
+    angle: held ? s.angle : s.angle + spinAngle(ms),
+    grace,
+  };
 }
 
 /** How long a video of `turns` full turns runs, in milliseconds and in seconds. */
