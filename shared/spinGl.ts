@@ -171,17 +171,17 @@ flat in vec2 vB;
 flat in vec3 vColourA;
 flat in vec3 vColourB;
 uniform float uHalf;
-uniform bool uNearest;
+uniform bool uDepthOnly;
 out vec4 colour;
 void main() {
   vec2 ab = vB - vA;
   float t = clamp(dot(vP - vA, ab) / max(dot(ab, ab), 1e-9), 0.0, 1.0);
   float cover = clamp(uHalf + 0.5 - distance(vP, vA + ab * t), 0.0, 1.0);
-  if (uNearest && cover < 0.5) discard;
+  if (uDepthOnly && cover <= 0.0) discard;
   colour = vec4(mix(vColourA, vColourB, t) * cover, cover);
 }`;
 
-const UNIFORMS = ["uSize", "uTurn", "uPlace", "uHalf", "uDrawn", "uInk", "uStops", "uStopCount", "uHeat", "uBias", "uNearest"] as const;
+const UNIFORMS = ["uSize", "uTurn", "uPlace", "uHalf", "uDrawn", "uInk", "uStops", "uStopCount", "uHeat", "uBias", "uDepthOnly"] as const;
 
 /**
  * The GPU's drawing on `canvas`, or null where there's no WebGL2. `keep` to read the canvas back
@@ -252,20 +252,23 @@ export function spinGl(canvas: HTMLCanvasElement, { keep = false } = {}): SpinGl
     gl.uniform3fv(at.uStops, stops);
     gl.uniform1i(at.uStopCount, count);
     gl.uniform1f(at.uHeat, look.heat ?? 1);
-    // Twice, so a stretch nearer the camera is drawn over one farther off whichever was walked
-    // first: once for depth alone, where each stretch's solid core is nearest, then in colour, a
-    // stretch drawn only where nothing is nearer than it by more than two of its widths (its own
-    // joins and a strand beside itself stay as they were; the soft edges still blend).
+    // Three times, so a stretch nearer the camera is drawn over one farther off, whichever was
+    // walked first: once for depth alone, the nearest stretch at each pixel, soft edge and all;
+    // then in colour whatever lies behind that, and last the nearest itself, so its soft edge
+    // blends over what's behind it. Nearer means by more than two of the line's widths, so a
+    // stretch's own joins, and a strand running beside itself, keep walking order.
     gl.colorMask(false, false, false, false);
     gl.depthFunc(gl.LESS);
-    gl.uniform1i(at.uNearest, 1);
+    gl.uniform1i(at.uDepthOnly, 1);
     gl.uniform1f(at.uBias, 0);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, segments);
     gl.colorMask(true, true, true, true);
     gl.depthMask(false);
-    gl.depthFunc(gl.LEQUAL);
-    gl.uniform1i(at.uNearest, 0);
+    gl.uniform1i(at.uDepthOnly, 0);
     gl.uniform1f(at.uBias, ((2 * view.lineWidth) / view.scale) * DEPTH_OF_UNIT);
+    gl.depthFunc(gl.GREATER);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, segments);
+    gl.depthFunc(gl.LEQUAL);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, segments);
   };
 
