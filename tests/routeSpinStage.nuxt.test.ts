@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import RouteSpin from "~/components/RouteSpin.vue";
-import { pitchFor, spinModel } from "~~/shared/routeSpin";
+import { GRACE_AFTER_HOLD_MS, pitchFor, spinAngle, spinModel } from "~~/shared/routeSpin";
 
 // The save, as the stage sees it: work that goes on until it's called off through its signal,
 // which is how leaving the page ends the real one (app/utils/spinVideo.ts).
@@ -89,12 +89,41 @@ describe("the stage, tilted by hand", () => {
     expect(pitch()).toBeCloseTo(own + Math.PI / 4, 9);
   });
 
-  it("stops at straight overhead, and straight underneath the other way", async () => {
-    const { room } = await held({ x: 0, y: 900 });
-    expect(pitch()).toBeCloseTo(Math.PI / 2, 9);
-    await room.trigger("pointermove", { clientX: 400, clientY: 200 - 900, pointerId: 1 });
+  it("doesn't stop: carried on, it goes over the top, and under the other way", async () => {
+    // 12 px of slop, then 900 of the stage's 600: one and a half right angles past overhead
+    const { room } = await held({ x: 0, y: 12 + 900 });
+    expect(pitch()).toBeCloseTo(own + (3 * Math.PI) / 2, 9);
+    await room.trigger("pointermove", { clientX: 400, clientY: 200 - 12 - 900, pointerId: 1 });
     frame(1032);
-    expect(pitch()).toBeCloseTo(-Math.PI / 2, 9);
+    expect(pitch()).toBeCloseTo(own - (3 * Math.PI) / 2, 9);
+  });
+
+  it("turns with the side nearest the camera following the finger, upside down too", async () => {
+    const turned = async (y: number) => {
+      const { room } = await held({ x: 0, y });
+      const from = gpu.frames.at(-1)!.angle;
+      await room.trigger("pointermove", { clientX: 400 + 80, clientY: 200 + y, pointerId: 1 });
+      frame(1032);
+      return gpu.frames.at(-1)!.angle - from;
+    };
+    // a drag right turns it back against its own spin (projectSpin), the near side going right
+    expect(await turned(0)).toBeCloseTo(-Math.PI / 10, 9);
+    // over the top (half a turn past its own height) the near side is the one that was far
+    expect(await turned(12 + 600)).toBeCloseTo(Math.PI / 10, 9);
+  });
+
+  it("eases back the short way round, however many times it went over", async () => {
+    // two whole turns over the top and a tenth of a right angle more: let go, it has only that
+    // tenth to come back, not two turns to unwind
+    const { room } = await held({ x: 0, y: 12 + 2400 + 30 });
+    expect(pitch()).toBeCloseTo(own + 4 * Math.PI + Math.PI / 20, 9);
+    await room.trigger("pointerup", { pointerId: 1 });
+    for (let t = 1032; t < 2600; t += 16) {
+      frame(t);
+      expect(pitch()).toBeGreaterThanOrEqual(own - 1e-9);
+      expect(pitch()).toBeLessThanOrEqual(own + Math.PI / 20 + 1e-9);
+    }
+    expect(pitch()).toBe(own);
   });
 
   it("lowers the camera past the horizon with a drag up, to look at the line from below", async () => {
@@ -154,5 +183,90 @@ describe("the stage, tilted by hand", () => {
       .catch(() => {});
     expect(pitch()).toBe(own);
     stage.unmount();
+  });
+});
+
+describe("the stage, thrown by hand", () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, "clientWidth", "get").mockReturnValue(800);
+    vi.spyOn(HTMLCanvasElement.prototype, "clientHeight", "get").mockReturnValue(600);
+    HTMLElement.prototype.setPointerCapture ??= () => {};
+  });
+  const own = spinAngle(1);
+  // A stage run `into` ms of its loop, then a drag `dx` across and `dy` down over 64 ms, let go
+  // `still` ms after its last move: each frame for the five seconds after, its turn's speed
+  // (radians a ms) and how much of the line it draws.
+  const thrown = async ({ dx = 0, dy = 0, still = 0, into = 0 }) => {
+    const clock = vi.spyOn(performance, "now");
+    const stage = await mountSuspended(RouteSpin, { props });
+    const room = stage.find(".spin");
+    let at = 1000;
+    for (; at <= 1000 + into; at += 16) frame(at);
+    clock.mockReturnValue(at);
+    await room.trigger("pointerdown", { button: 0, clientX: 400, clientY: 200, pointerId: 1 });
+    for (let t = 16; t <= 64; t += 16) {
+      clock.mockReturnValue(at + t);
+      frame(at + t);
+      await room.trigger("pointermove", { clientX: 400 + (dx * t) / 64, clientY: 200 + (dy * t) / 64, pointerId: 1 });
+    }
+    // held still, the frames going on as a browser's would
+    const up = at + 64 + still;
+    for (at += 80; at < up; at += 16) frame(at);
+    at = up;
+    clock.mockReturnValue(at);
+    await room.trigger("pointerup", { pointerId: 1 });
+    // the frame of letting go, which takes in the hand's last move
+    frame(at);
+    const seen: { speed: number; drawn: number }[] = [];
+    for (let i = 0; i < 5000 / 16; i++) {
+      const from = gpu.frames.at(-1)!.angle;
+      frame((at += 16));
+      const f = gpu.frames.at(-1)! as unknown as { angle: number; drawn: number };
+      seen.push({ speed: (f.angle - from) / 16, drawn: f.drawn });
+    }
+    return seen;
+  };
+  const speeds = (seen: { speed: number }[]) => seen.map((f) => f.speed);
+
+  it("thrown against its spin, coasts back, slows through a stop and turns its own way again", async () => {
+    // 160 px right in 64 ms, against its spin: a fifth of a turn's worth a tenth of a second
+    const seen = speeds(await thrown({ dx: 160 }));
+    expect(-seen[0]!).toBeGreaterThan(5 * own);
+    // always easing toward its own spin: never a jump the other way
+    for (let i = 1; i < seen.length; i++) expect(seen[i]!).toBeGreaterThanOrEqual(seen[i - 1]! - 1e-12);
+    // the stop comes a second or two after letting go, not at once
+    const stop = seen.findIndex((s) => s > 0) * 16;
+    expect(stop).toBeGreaterThan(1000);
+    expect(stop).toBeLessThan(2000);
+    // and five seconds on, it's turning its own way at its own speed, within a hair
+    expect(Math.abs(seen.at(-1)! / own - 1)).toBeLessThan(0.01);
+  });
+
+  it("thrown with its spin, coasts on faster and slows to its own speed", async () => {
+    const seen = speeds(await thrown({ dx: -160 }));
+    expect(seen[0]!).toBeGreaterThan(5 * own);
+    for (let i = 1; i < seen.length; i++) expect(seen[i]!).toBeLessThanOrEqual(seen[i - 1]! + 1e-12);
+    expect(Math.abs(seen.at(-1)! / own - 1)).toBeLessThan(0.01);
+  });
+
+  it("throws nothing from a hand that stopped before letting go: it turns on its own way", async () => {
+    for (const s of speeds(await thrown({ dx: 160, still: 300 }))) expect(s).toBeCloseTo(own, 9);
+  });
+
+  it("throws nothing from a flick up or down, however it drifts across on the way", async () => {
+    // 200 px down in 64 ms, drifting 30 px right: a tilt, not a throw
+    for (const s of speeds(await thrown({ dx: 30, dy: 200 }))) expect(s).toBeCloseTo(own, 9);
+  });
+
+  it("doesn't start the line again while a throw coasts: only two seconds after it settles", async () => {
+    // thrown hard against its spin nearly a whole loop (10 s) in, the line long since drawn
+    const seen = await thrown({ dx: 160, into: 9900 });
+    const settledAt = seen.findIndex((f) => Math.abs(f.speed / own - 1) <= 0.05) * 16;
+    const againAt = seen.findIndex((f) => f.drawn < 0.5) * 16;
+    expect(settledAt).toBeGreaterThan(2000);
+    expect(Math.abs(againAt - (settledAt + GRACE_AFTER_HOLD_MS))).toBeLessThanOrEqual(32);
+    // a hand that stopped first threw nothing: the line starts again two seconds after letting go
+    const stopped = await thrown({ dx: 160, still: 300, into: 9900 });
+    expect(Math.abs(stopped.findIndex((f) => f.drawn < 0.5) * 16 - GRACE_AFTER_HOLD_MS)).toBeLessThanOrEqual(32);
   });
 });

@@ -1,0 +1,9 @@
+{
+  "date": "2026-11-29",
+  "added": [
+    "A flicked route video now coasts on the way you threw it, then settles back into its spin."
+  ],
+  "changed": [
+    "Dragging the route video up or down no longer stops at straight overhead or underneath; let go, it comes back upright."
+  ]
+}

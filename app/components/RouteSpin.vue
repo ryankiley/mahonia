@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // The stage /trail-spin draws on: the route turning on a canvas, and turned by hand when
-// dragged: side to side to turn it, up and down to tilt the camera over it, which eases back
-// to its own height when let go. What it looks like is shared/routeSpin.ts; this is the loop,
-// the size and the drag, and the hand-off to the page's Save video.
+// dragged: side to side to turn it, and thrown it coasts before settling back into its spin; up
+// and down to tilt the camera over it, which eases back to its own height when let go. What it
+// looks like is shared/routeSpin.ts; this is the loop, the size and the drag, and the hand-off
+// to the page's Save video.
 //
 // Not a .client component, though it only ever runs in the browser: /trail-spin renders it only
 // once it has a route, which is never on the server. The .client wrapper ran this file's
@@ -36,6 +37,7 @@ import {
   type VideoTurns,
 } from "~~/shared/routeSpin";
 import { spinGl, type GlLook, type SpinGl } from "~~/shared/spinGl";
+import { coast, letGo, sampled, settled, type Sample } from "~/utils/spinThrow";
 
 const props = defineProps<{
   model: SpinModel;
@@ -56,9 +58,9 @@ const props = defineProps<{
  *  (projectSpin), whose near side travels left. */
 const DRAG_TURN = Math.PI;
 /** And a drag the stage's full height tilts the camera as far, so half its height is a right
- *  angle: from straight underneath to straight overhead, where it stops. The near side follows
- *  the finger here too: a drag down lifts the camera and the near side drops; a drag up lowers
- *  it, past the horizon to look up at the line from below. */
+ *  angle. The near side follows the finger here too: a drag down lifts the camera and the near
+ *  side drops; a drag up lowers it, past the horizon to look up at the line from below. It
+ *  doesn't stop: carried on, the camera goes over the top (or under) and round again. */
 const DRAG_TILT = Math.PI;
 /** How far up or down a drag goes before it tilts, in CSS pixels: a hand turning the route
  *  drifts a little off level, and the camera shouldn't bob with it. */
@@ -95,7 +97,13 @@ let grace = 0;
 const loopMs = () => videoMs(props.turns);
 let raf = 0;
 let last = 0;
-let drag: { x: number; y: number; angle: number; tilt: number } | null = null;
+/** a hand's hold: where it pressed, the tilt it found, where it last was across, and the turn
+ *  it has given lately (what a throw is read from) */
+let drag: { y: number; tilt: number; lastX: number; samples: Sample[] } | null = null;
+/** the stage's own turning speed, radians a ms */
+const OWN_SPEED = spinAngle(1);
+/** how fast it turns, radians a ms: its own speed, or a throw's settling back into it */
+let speed = OWN_SPEED;
 /** how far the camera is tilted off its own height (pitchFor), in radians: a hand's doing */
 let tilt = 0;
 /** the tilt easing back once let go: where it was let go from, and when (the frame's clock,
@@ -158,7 +166,19 @@ function paint() {
 
 function tick(now: number) {
   raf = 0;
-  if (last) ({ clock, angle, grace } = stageAfter({ clock, angle, grace }, now - last, loopMs(), drag !== null));
+  if (last) {
+    const ms = now - last;
+    // a throw still coasting holds the loop as a hand does: the line doesn't start again
+    // until the turn has settled into its spin and the grace after that is over
+    const holding = drag !== null || !settled(speed, OWN_SPEED);
+    ({ clock, grace } = stageAfter({ clock, grace }, ms, loopMs(), holding));
+    // held, the turn is the hand's; let go, a throw coasts and settles back into its spin
+    if (!drag) {
+      const step = coast(speed, OWN_SPEED, ms);
+      angle += step.turned;
+      speed = step.speed;
+    }
+  }
   last = now;
   if (settling) {
     settling.at ??= now;
@@ -191,25 +211,35 @@ function onDown(e: PointerEvent) {
   (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   // caught on its way back, the tilt is the hand's again from where it had got to
   settling = null;
-  drag = { x: e.clientX, y: e.clientY, angle, tilt };
+  const at = { t: performance.now(), angle, x: e.clientX, y: e.clientY };
+  drag = { y: e.clientY, tilt, lastX: e.clientX, samples: [at] };
 }
 function onMove(e: PointerEvent) {
   const canvas = canvasRef.value;
   if (!drag || !canvas) return;
-  angle = drag.angle - ((e.clientX - drag.x) / canvas.clientWidth) * DRAG_TURN;
+  // the side nearest the camera follows the finger: over the top, the line is upside down and
+  // the near side is the one that was far, so the same drag turns it the other way round
+  const over = Math.cos(pitchFor(props.model) + tilt) < 0 ? -1 : 1;
+  angle -= over * ((e.clientX - drag.lastX) / canvas.clientWidth) * DRAG_TURN;
+  drag.lastX = e.clientX;
+  drag.samples = sampled(drag.samples, { t: performance.now(), angle, x: e.clientX, y: e.clientY });
   const down = e.clientY - drag.y;
   const past = Math.sign(down) * Math.max(0, Math.abs(down) - TILT_SLOP_PX);
-  // from straight underneath to straight overhead, and no further
-  const own = pitchFor(props.model);
-  tilt = Math.min(Math.PI / 2 - own, Math.max(-Math.PI / 2 - own, drag.tilt + (past / canvas.clientHeight) * DRAG_TILT));
+  // as far as the hand takes it, over the top and round again
+  tilt = drag.tilt + (past / canvas.clientHeight) * DRAG_TILT;
   // a running stage draws it next frame; a still one (reduced motion, saving) now
   if (!raf) paint();
 }
 function onUp() {
   if (!drag) return;
+  const still = saveAbort !== null || reduce?.matches;
+  // a still stage has no frames to coast over: no throw is kept for later
+  speed = still ? OWN_SPEED : letGo(drag.samples, performance.now(), OWN_SPEED);
   drag = null;
-  // a still stage has no frames to ease back over: its camera is back at once
-  if (saveAbort || reduce?.matches) {
+  // back the short way round: however many times it went over, it has under half a turn to go
+  tilt -= 2 * Math.PI * Math.round(tilt / (2 * Math.PI));
+  // nor to ease back over: its camera is back at once
+  if (still) {
     level();
     paint();
   } else if (tilt) settling = { from: tilt, at: null };
@@ -250,6 +280,7 @@ watch(
   () => props.model,
   () => {
     angle = SPIN_START_ANGLE;
+    speed = OWN_SPEED;
     clock = 0;
     grace = 0;
     level();
