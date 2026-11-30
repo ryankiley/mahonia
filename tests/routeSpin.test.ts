@@ -369,32 +369,27 @@ describe("spinModel on an out-and-back", () => {
   });
 });
 
-describe("the stage, spinning and held", () => {
-  it("spins on its own, and starts its loop again", () => {
-    const s = stageAfter({ clock: 9000, angle: 1 }, 2000, 10_000, false);
-    expect(s.clock).toBe(1000);
-    expect(s.angle).toBeCloseTo(1 + spinAngle(2000), 12);
+describe("the stage's loop, running and held", () => {
+  it("runs on its own, and starts again", () => {
+    expect(stageAfter({ clock: 9000 }, 2000, 10_000, false).clock).toBe(1000);
   });
 
-  it("goes on drawing the line on while held, the turn left to the hand", () => {
-    const s = stageAfter({ clock: 2000, angle: 1 }, 500, 10_000, true);
+  it("goes on drawing the line on while held", () => {
+    const s = stageAfter({ clock: 2000 }, 500, 10_000, true);
     expect(s.clock).toBe(2500);
-    expect(s.angle).toBe(1);
     expect(drawnAt("draw", s.clock)).toBeGreaterThan(drawnAt("draw", 2000));
   });
 
   it("waits at the loop's end while held, rather than starting again under the hand", () => {
-    const held = stageAfter({ clock: 9800, angle: 1 }, 500, 10_000, true);
+    const held = stageAfter({ clock: 9800 }, 500, 10_000, true);
     expect(held.clock).toBe(10_000);
     expect(drawnAt("draw", held.clock)).toBe(1);
   });
 
-  it("turns on the moment it's let go at the loop's end, and turns a while before starting again", () => {
-    let s = stageAfter({ clock: 9800, angle: 1 }, 500, 10_000, true);
-    // let go: turning at once, but still whole at the loop's end through the grace
+  it("let go at the loop's end, waits there through the grace before starting again", () => {
+    let s = stageAfter({ clock: 9800 }, 500, 10_000, true);
     for (let t = 0; t < GRACE_AFTER_HOLD_MS - 100; t += 100) s = stageAfter(s, 100, 10_000, false);
     expect(s.clock).toBe(10_000);
-    expect(s.angle).toBeCloseTo(1 + spinAngle(GRACE_AFTER_HOLD_MS - 100), 12);
     expect(s.grace).toBeGreaterThan(0);
     // the grace over, it starts its loop again
     s = stageAfter(s, 100, 10_000, false);
@@ -402,15 +397,14 @@ describe("the stage, spinning and held", () => {
     expect(s.clock).toBe(100);
   });
 
-  it("turns on the moment it's let go in the middle of the loop, the line drawing on", () => {
-    let s = stageAfter({ clock: 2000, angle: 1 }, 100, 10_000, true);
+  it("let go in the middle of the loop, goes on drawing", () => {
+    let s = stageAfter({ clock: 2000 }, 100, 10_000, true);
     s = stageAfter(s, 500, 10_000, false);
-    expect(s.angle).toBeCloseTo(1 + spinAngle(500), 12);
     expect(s.clock).toBe(2600);
   });
 
   it("starts its loop again on time when let go with time to spare", () => {
-    let s = stageAfter({ clock: 2000, angle: 1 }, 100, 10_000, true);
+    let s = stageAfter({ clock: 2000 }, 100, 10_000, true);
     for (let t = 0; t < 7900; t += 100) s = stageAfter(s, 100, 10_000, false);
     expect(s.clock).toBe(0);
   });
@@ -522,6 +516,15 @@ describe("spinView", () => {
     // a tall room, where the width limits it: the camera's height changes nothing
     const tall = { width: 800, height: 2000, fit: { width: 600, height: 1600 } };
     expect(spinView(m, { ...tall, pitch: Math.PI / 2 }).scale).toBe(spinView(m, tall).scale);
+  });
+
+  it("sizes the turn seen upside down, over the top, as it does from as far short of it", () => {
+    const m = spinModel(loop(600))!;
+    const wide = { width: 2000, height: 1000, fit: { width: 1800, height: 600 } };
+    for (const pitch of [0.1, 0.7, 1.3]) {
+      expect(spinView(m, { ...wide, pitch: Math.PI - pitch }).scale).toBeCloseTo(spinView(m, { ...wide, pitch }).scale, 9);
+      expect(spinView(m, { ...wide, pitch: pitch + 2 * Math.PI }).scale).toBeCloseTo(spinView(m, { ...wide, pitch }).scale, 9);
+    }
   });
 
   it("sizes the turn seen from below the horizon as it does from as far above", () => {

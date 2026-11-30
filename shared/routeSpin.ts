@@ -623,23 +623,19 @@ export const spinAngle = (ms: number): number => (ms / SPIN_PERIOD_MS) * 2 * Mat
  *  time ran out, it turns on a while first rather than a new drawing starting the instant the
  *  finger lifts. The turn itself carries on at once (Ryan, 2026-11-28). */
 export const GRACE_AFTER_HOLD_MS = 2000;
-/** The stage `ms` later: its time into the video's loop, its turn, and how much of its grace
- *  after a hold is left. Spinning on its own, both go on and the time starts again each loop.
- *  Held, the turn stays where the hand puts it and the line goes on drawing itself on, waiting
- *  at the loop's end rather than starting again. Let go, it turns on at once, and waits at the
- *  loop's end until GRACE_AFTER_HOLD_MS is over. */
+/** The stage's loop `ms` later: its time into the video's loop, and how much of its grace after
+ *  a hold is left. On its own, the time goes on and starts again each loop. Held (by a hand, or
+ *  by a throw still settling into its spin), the line goes on drawing itself on, waiting at the
+ *  loop's end rather than starting again; let go, it waits there until GRACE_AFTER_HOLD_MS is
+ *  over. The turn is the stage's own (RouteSpin, app/utils/spinThrow). */
 export function stageAfter(
-  s: { clock: number; angle: number; grace?: number },
+  s: { clock: number; grace?: number },
   ms: number,
   loopMs: number,
   held: boolean,
-): { clock: number; angle: number; grace: number } {
+): { clock: number; grace: number } {
   const grace = held ? GRACE_AFTER_HOLD_MS : Math.max(0, (s.grace ?? 0) - ms);
-  return {
-    clock: grace > 0 ? Math.min(s.clock + ms, loopMs) : (s.clock + ms) % loopMs,
-    angle: held ? s.angle : s.angle + spinAngle(ms),
-    grace,
-  };
+  return { clock: grace > 0 ? Math.min(s.clock + ms, loopMs) : (s.clock + ms) % loopMs, grace };
 }
 
 /** How long a video of `turns` full turns runs, in milliseconds and in seconds. */
@@ -664,8 +660,9 @@ export const SPIN_START_ANGLE = Math.PI / 4;
  *  turn, from the line's widest possible extent rather than any one frame's, so the line
  *  never breathes in and out as it turns. */
 function spinScale(m: SpinModel, box: { width: number; height: number }, pitch: number): number {
-  // seen from below the horizon as tall as from as far above it
-  const tallest = m.halfHeight * Math.cos(pitch) + Math.abs(Math.sin(pitch));
+  // seen from below the horizon as tall as from as far above it, and over the top (upside
+  // down) as from as far short of it
+  const tallest = m.halfHeight * Math.abs(Math.cos(pitch)) + Math.abs(Math.sin(pitch));
   return Math.min(box.width / 2, box.height / 2 / tallest);
 }
 
@@ -713,8 +710,9 @@ export interface SpinFrame {
    *  unless said. The stage's frame is the room between the bars, and its turn sits on the
    *  middle of the screen, which the room needn't be centred on. */
   middleY?: number;
-  /** The camera's height above the horizon, in radians, below it if negative: the line's own
-   *  (pitchFor) unless said. The stage says it while a hand has the camera tilted, and the turn
+  /** The camera's angle above the horizon, in radians: negative below it, and past a right
+   *  angle over the top, where the line is seen upside down. The line's own (pitchFor) unless
+   *  said. The stage says it while a hand has the camera tilted, and the turn
    *  is sized to stay inside the box from there: seen from farther above or below it stands
    *  taller on screen, so it is drawn smaller. */
   pitch?: number;
