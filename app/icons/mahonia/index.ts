@@ -43,3 +43,4 @@ export { CanisterGlyph } from "./CanisterGlyph";
 export { UnsetRingGlyph } from "./UnsetRingGlyph";
 export { FrameSquareGlyph, FrameVerticalGlyph, FrameWideGlyph } from "./FrameGlyphs";
 export { SaveGlyph } from "./SaveGlyph";
+export { VideoGlyph } from "./VideoGlyph";

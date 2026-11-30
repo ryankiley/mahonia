@@ -24,7 +24,7 @@ import { barInks, hexOfRgb, rgbOf, schemeOn } from "~~/shared/contrast";
 import RouteSpin from "~/components/RouteSpin.vue";
 import { spinExampleTrack } from "~/data/spinExample";
 import { IconChevronDownMedium, IconCircleInfo, IconHeart, IconMap, IconWave, IconWriting } from "~/icons/central";
-import { FrameSquareGlyph, FrameVerticalGlyph, FrameWideGlyph, SaveGlyph } from "~/icons/mahonia";
+import { FrameSquareGlyph, FrameVerticalGlyph, FrameWideGlyph, SaveGlyph, VideoGlyph } from "~/icons/mahonia";
 import { SvgIcon } from "~/utils/icon";
 import { SAVE_PROGRESS_MS } from "~/utils/spinVideo";
 
@@ -325,7 +325,22 @@ const facts = computed(() => {
 const recording = ref<number | null>(null);
 // read on the client only: the prerendered page has no encoder to ask
 const canRecord = ref(false);
-onMounted(() => (canRecord.value = canSaveVideo()));
+// On a phone the video goes to the share sheet, whose Save Video puts it in Photos; a download
+// there lands in Files, out of reach of the apps it gets posted from (sharesVideo). The sheet
+// only opens straight off a tap, and making the video outlasts the tap that asked for it, so
+// it's two: Make video, then Save video, the one that opens the sheet. Elsewhere it's one,
+// Download.
+const sharing = ref(false);
+onMounted(() => {
+  canRecord.value = canSaveVideo();
+  sharing.value = sharesVideo();
+});
+/** The video made and waiting for its Save video tap. It stays through a sheet put away (or
+ *  used, to post it somewhere too) and goes when the video would come out differently: a new
+ *  route, shape, length, reveal or colour. A tilt is a look, not a setting (RouteSpin), and
+ *  where the turn starts is only where it starts, so neither does. */
+const made = shallowRef<File | null>(null);
+watch([spun, format, turns, reveal, ink, ground, heat], () => (made.value = null));
 
 // `?fps` on the address lays a frame-time graph over the page (app/utils/frameMeter.ts): a way
 // to check the stage on a real screen, a 5K display or a phone, with no console to paste into.
@@ -342,6 +357,7 @@ onBeforeUnmount(() => {
   stopMeter?.();
 });
 async function save() {
+  if (made.value) return shareFile(made.value);
   const stage = stageRef.value;
   const s = spun.value;
   if (!stage || !s || recording.value !== null) return;
@@ -350,7 +366,10 @@ async function save() {
   try {
     const blob = await stage.record(format.value, (share) => (recording.value = share));
     const ext = blob.type === "video/mp4" ? "mp4" : "webm";
-    downloadBlob(`${listFileBase(s.name, "route")}-spin-${format.value}.${ext}`, blob);
+    const file = new File([blob], `${listFileBase(s.name, "route")}-spin-${format.value}.${ext}`, { type: blob.type });
+    // a recorder's WebM, where one ever comes, isn't a video every sheet takes
+    if (sharing.value && navigator.canShare({ files: [file] })) made.value = file;
+    else downloadBlob(file.name, file);
   } catch (e) {
     console.error("Save video failed:", e);
     error.value = "This browser couldn’t record the video.";
@@ -358,10 +377,25 @@ async function save() {
     recording.value = null;
   }
 }
-/** Download's name for a screen reader while it saves, with the count; its word otherwise. */
-const saveLabel = computed(() =>
-  recording.value === null ? undefined : `Downloading, ${Math.floor(recording.value * 100)}%`,
-);
+/** The button's step: its glyph and word, which cross-fade from one to the next. Making shows
+ *  the ring where the glyph was, under the word of the tap that started it. Save video wears
+ *  Download's glyph, not a share arrow: what it's for is keeping the video, and it's the picture
+ *  on the sheet's own Save Video (Ryan, 2026-11-29). */
+const saveStep = computed(() => {
+  if (made.value) return { glyph: "save", word: "Save video" } as const;
+  const word = sharing.value ? "Make video" : "Download";
+  if (recording.value !== null) return { glyph: "ring", word } as const;
+  return { glyph: sharing.value ? "video" : "save", word } as const;
+});
+/** Every word the button can say here, stacked in one place so it's as wide as the longest and
+ *  never changes width as they cross. */
+const saveWords = computed(() => (sharing.value ? ["Make video", "Save video"] : ["Download"]));
+/** The button's name for a screen reader while it makes the video, with the count; its word
+ *  otherwise. */
+const saveLabel = computed(() => {
+  if (recording.value === null) return undefined;
+  return `${sharing.value ? "Making video" : "Downloading"}, ${Math.floor(recording.value * 100)}%`;
+});
 </script>
 
 <template>
@@ -437,9 +471,11 @@ const saveLabel = computed(() =>
       <!-- The one action, in the top right once there's a route of your own, in words: it was a
            round glyph in the dock, then up here beside the map, and Ryan wanted it plainly a
            button (2026-11-28). On the dock's own plate, not the soft button's darker one (Ryan,
-           2026-11-29: "the same colour math as the floating bar"). While it saves, a ring
-           fills where the glyph was, so the button never changes width, and the count is in its
-           name for a screen reader. -->
+           2026-11-29: "the same colour math as the floating bar"). While it makes the video, a
+           ring fills where the glyph was, and the count is in its name for a screen reader. On a
+           phone it's two steps (saveStep), each with its own glyph: Make video, then Save video
+           to open the share sheet. Each glyph and word cross-fades into the next in one place, so
+           the button never changes width. -->
       <button
         v-if="spun"
         class="btn btn--soft spin-save"
@@ -448,19 +484,35 @@ const saveLabel = computed(() =>
         :disabled="!canRecord || recording !== null"
         @click="save"
       >
-        <SvgIcon v-if="recording === null" :icon="SaveGlyph" />
-        <svg v-else class="spin-save__ring" viewBox="0 0 24 24" aria-hidden="true">
-          <circle class="spin-save__ring-track" cx="12" cy="12" r="9" />
-          <circle
-            class="spin-save__ring-fill"
-            cx="12"
-            cy="12"
-            r="9"
-            pathLength="100"
-            :style="{ strokeDashoffset: 100 - Math.max(1, recording * 100), transitionDuration: `${SAVE_PROGRESS_MS}ms` }"
-          />
-        </svg>
-        <span>Download</span>
+        <span class="spin-save__stack">
+          <Transition name="spin-save-glyph">
+            <SvgIcon v-if="saveStep.glyph === 'save'" key="save" :icon="SaveGlyph" />
+            <SvgIcon v-else-if="saveStep.glyph === 'video'" key="video" :icon="VideoGlyph" />
+            <svg v-else key="ring" class="spin-save__ring" viewBox="0 0 24 24" aria-hidden="true">
+              <circle class="spin-save__ring-track" cx="12" cy="12" r="9" />
+              <circle
+                class="spin-save__ring-fill"
+                cx="12"
+                cy="12"
+                r="9"
+                pathLength="100"
+                :style="{
+                  strokeDashoffset: 100 - Math.max(1, (recording ?? 0) * 100),
+                  transitionDuration: `${SAVE_PROGRESS_MS}ms`,
+                }"
+              />
+            </svg>
+          </Transition>
+        </span>
+        <span class="spin-save__stack">
+          <span
+            v-for="word in saveWords"
+            :key="word"
+            class="spin-save__word"
+            :class="{ 'spin-save__word--on': word === saveStep.word }"
+            >{{ word }}</span
+          >
+        </span>
       </button>
     </header>
     <main id="main-content" tabindex="-1" class="spin-screen__main">
@@ -818,7 +870,10 @@ const saveLabel = computed(() =>
   margin-inline-end: calc(
     max(var(--space-2), env(safe-area-inset-right)) - max(var(--space-4), env(safe-area-inset-right))
   );
-  gap: var(--space-2);
+  /* a step tighter than a button's own: the glyphs keep their art inside 4–20 of their 24, so
+     the room their box leaves beside the word already reads as part of the gap (Ryan, 2026-11-29:
+     "a little padded") */
+  gap: var(--space-1);
   min-height: var(--dock-control);
   padding-inline: var(--space-3) var(--space-4);
   font-size: var(--text-chrome);
@@ -828,6 +883,48 @@ const saveLabel = computed(() =>
 /* the button stays enabled-looking while it saves: the ring is the state, not a grey-out */
 .spin-save:disabled:has(.spin-save__ring) {
   opacity: 1;
+}
+/* One place for each of the button's glyphs and each of its words: stacked in a single grid
+   cell, so the leaving one and the arriving one cross where they stand, and the cell is as wide
+   as the widest (the words keep the button's width through Make video → Save video). */
+.spin-save__stack {
+  display: grid;
+  justify-items: start;
+  align-items: center;
+}
+.spin-save__stack > * {
+  grid-area: 1 / 1;
+}
+/* The glyph swap: the leaving one shrinks and blurs away as the arriving one grows in from a
+   quarter its size, on the fade's beat (the copy button's cross-fade, interaction-polish). */
+.spin-save-glyph-enter-active,
+.spin-save-glyph-leave-active {
+  transition-property: opacity, scale, filter;
+  transition-duration: var(--spring-fade-dur);
+  transition-timing-function: var(--spring-fade);
+}
+.spin-save-glyph-enter-from,
+.spin-save-glyph-leave-to {
+  opacity: 0;
+  scale: 0.25;
+  filter: blur(2px);
+}
+/* The words cross on the same beat, with the blur and no shrink: a word that shrank would read as
+   the button changing size. Only the step's own word shows, and only it names the button: the
+   rest keep its place hidden, a leaving word hiding once it has faded (visibility flips at the end
+   going out and at the start coming in). */
+.spin-save__word {
+  visibility: hidden;
+  opacity: 0;
+  filter: blur(2px);
+  transition-property: opacity, filter, visibility;
+  transition-duration: var(--spring-fade-dur);
+  transition-timing-function: var(--spring-fade);
+}
+.spin-save__word--on {
+  visibility: visible;
+  opacity: 1;
+  filter: none;
 }
 .spin-save__ring {
   inline-size: var(--icon);
