@@ -23,6 +23,36 @@ export function downloadBlob(filename: string, blob: Blob): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** Whether a made video goes to the device's share sheet rather than to its downloads: a phone
+ *  or tablet (a coarse pointer) whose browser can share a video file. On an iPhone a download
+ *  lands in Files and never reaches Photos; the sheet's first line is Save Video, beside AirDrop
+ *  and the apps a video gets posted to. A desktop's sheet has no way to keep the file where it
+ *  is, so a desktop downloads. Asked with an empty file of the type the encoder writes. */
+export function sharesVideo(): boolean {
+  if (typeof navigator === "undefined" || typeof navigator.canShare !== "function") return false;
+  if (!matchMedia("(pointer: coarse)").matches) return false;
+  try {
+    return navigator.canShare({ files: [new File([], "video.mp4", { type: "video/mp4" })] });
+  } catch {
+    return false;
+  }
+}
+
+/** Hand a file to the share sheet, from a tap: the sheet opens only while one is fresh, so a
+ *  file that took longer to make than that waits for a tap of its own. Putting the sheet away
+ *  is no failure, and a second tap while one is already opening is ignored. A sheet that won't
+ *  open for any other reason downloads the file instead, so it's never lost. */
+export async function shareFile(file: File): Promise<void> {
+  try {
+    await navigator.share({ files: [file] });
+  } catch (e) {
+    const name = (e as { name?: string } | null)?.name;
+    if (name === "AbortError" || name === "InvalidStateError") return;
+    console.warn("Share failed; downloading instead.", e);
+    downloadBlob(file.name, file);
+  }
+}
+
 // A filesystem-friendly base name for an exported list, named after the list's NAME
 // (what the user typed) — e.g. "Summer JMT" → "summer-jmt.json" — so the saved file
 // is recognisable. Falls back to the URL slug, then "gear" (an unnamed draft has

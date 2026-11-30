@@ -4,11 +4,15 @@ import RouteSpin from "~/components/RouteSpin.vue";
 import { GRACE_AFTER_HOLD_MS, pitchFor, spinAngle, spinModel } from "~~/shared/routeSpin";
 
 // The save, as the stage sees it: work that goes on until it's called off through its signal,
-// which is how leaving the page ends the real one (app/utils/spinVideo.ts).
+// which is how leaving the page ends the real one (app/utils/spinVideo.ts). The job is kept, so
+// a test can have it fall back to recording as it plays (onLive).
+const saving = vi.hoisted(() => ({ job: null as { onLive?: () => void } | null }));
 mockNuxtImport(
   "saveSpinVideo",
-  () => (job: { signal: AbortSignal }) =>
-    new Promise<Blob>((_, reject) => job.signal.addEventListener("abort", () => reject(job.signal.reason))),
+  () => (job: { signal: AbortSignal; onLive?: () => void }) => {
+    saving.job = job;
+    return new Promise<Blob>((_, reject) => job.signal.addEventListener("abort", () => reject(job.signal.reason)));
+  },
 );
 // The GPU's drawing, stood in for (this file runs without WebGL): it keeps where each frame
 // put the line, which is what the stage decides.
@@ -59,6 +63,37 @@ describe("the stage, left while it saves", () => {
     expect(await saved).toBe("called off");
     // the save's end used to set the stage spinning again, with nothing left to draw on
     expect(asked.length).toBe(1);
+  });
+});
+
+describe("the stage, while it saves", () => {
+  // a stage 800 by 600, which a test's page has no layout to give it
+  beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, "clientWidth", "get").mockReturnValue(800);
+    vi.spyOn(HTMLCanvasElement.prototype, "clientHeight", "get").mockReturnValue(600);
+  });
+  const angle = () => gpu.frames.at(-1)!.angle;
+
+  it("keeps turning while the frames are drawn one by one, and holds still once it records as it plays", async () => {
+    const stage = await mountSuspended(RouteSpin, { props });
+    frame(1000);
+    void (stage.vm as unknown as { record: (format: string, onProgress: () => void) => Promise<Blob> })
+      .record("square", () => {})
+      .catch(() => {});
+    frame(1016);
+    const from = angle();
+    for (let i = 1; i <= 60; i++) frame(1016 + 16 * i);
+    // 960 ms on, as far round as it turns in 960 ms when nothing is saving
+    expect(angle() - from).toBeCloseTo(spinAngle(960), 9);
+
+    // the save falls back to recording as it plays: every frame the stage drew would be time
+    // the recording might go without one
+    saving.job!.onLive!();
+    const still = angle();
+    for (let i = 61; i <= 120; i++) frame(1016 + 16 * i);
+    expect(angle()).toBe(still);
+    expect(asked.length).toBe(0);
+    stage.unmount();
   });
 });
 

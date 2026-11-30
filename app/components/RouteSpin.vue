@@ -110,9 +110,12 @@ let tilt = 0;
  *  taken from the first frame after) */
 let settling: { from: number; at: number | null } | null = null;
 let reduce: MediaQueryList | null = null;
-/** set while Save makes its video: the stage holds still and leaves the frames to the
- *  encoder, and leaving the page aborts it */
+/** set while Save makes its video, which leaving the page aborts */
 let saveAbort: AbortController | null = null;
+/** set while a save records as it plays (the fallback, spinVideo): the stage holds still, since
+ *  every frame it drew then is time the recording might go without one. Drawn frame by frame,
+ *  a save leaves it turning. */
+let savingLive = false;
 /** set when the stage leaves the page: a save called off by that ends a moment later, and must
  *  not set a stage with no canvas spinning again, a frame loop nothing would ever stop */
 let gone = false;
@@ -192,7 +195,7 @@ function tick(now: number) {
  *  anyway): spinning, or held, when the drag has the turn and the line goes on drawing itself
  *  on (stageAfter). Otherwise it holds still and repaints when something changes. */
 function schedule() {
-  if (raf || saveAbort || gone || reduce?.matches) return;
+  if (raf || savingLive || gone || reduce?.matches) return;
   raf = requestAnimationFrame(tick);
 }
 function stop() {
@@ -232,7 +235,7 @@ function onMove(e: PointerEvent) {
 }
 function onUp() {
   if (!drag) return;
-  const still = saveAbort !== null || reduce?.matches;
+  const still = savingLive || reduce?.matches;
   // a still stage has no frames to coast over: no throw is kept for later
   speed = still ? OWN_SPEED : letGo(drag.samples, performance.now(), OWN_SPEED);
   drag = null;
@@ -314,11 +317,11 @@ watch(
 // The video is the stage's, in its colours, in the shape the dock chose; how it's made is
 // app/utils/spinVideo.ts. A line that appears whole starts where the stage is, at the angle
 // you were looking from. One that draws on starts where the stage's time round began, so the
-// file is the loop you were watching, from its first frame. The stage holds still while it
-// saves, and leaving the page calls the save off. The video is always seen from the line's own
-// height: a tilt is a look, not a setting, and one still easing back is set down first.
+// file is the loop you were watching, from its first frame. The stage keeps turning while the
+// frames are drawn one by one, and holds still only for a save recorded as it plays; leaving
+// the page calls the save off. The video is always seen from the line's own height: a tilt is
+// a look, not a setting, and one still easing back is set down first.
 async function record(format: SpinFormat, onProgress: (share: number) => void): Promise<Blob> {
-  stop();
   level();
   paint();
   saveAbort = new AbortController();
@@ -333,10 +336,16 @@ async function record(format: SpinFormat, onProgress: (share: number) => void): 
       ground: props.ground,
       heat: props.heat,
       onProgress,
+      onLive: () => {
+        savingLive = true;
+        stop();
+        paint();
+      },
       signal: saveAbort.signal,
     });
   } finally {
     saveAbort = null;
+    savingLive = false;
     schedule();
   }
 }

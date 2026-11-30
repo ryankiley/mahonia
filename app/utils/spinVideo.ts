@@ -15,8 +15,10 @@
 //
 // It runs on the page, not in a worker. A worker kept the page's thread free while it saved
 // (its longest busy stretch 3 ms rather than about 21), but saved no faster, and Safari's never
-// answered: a save sat at 0% until a watchdog gave up on it (2026-11-27). The stage holds
-// still while it saves anyway.
+// answered: a save sat at 0% until a watchdog gave up on it (2026-11-27). The stage keeps
+// turning while the frames are drawn one by one: a two-turn save took 5.33 s either way, the
+// page holding 60 fps (Chromium, 2026-11-29), and smooth in Safari by eye. It holds still only
+// for a save recorded as it plays, which a busy page would cost frames (onLive).
 import { mp4Blob, mp4Colour, type Mp4Colour, type Mp4Sample } from "~~/shared/mp4";
 import { rgbOf } from "~~/shared/contrast";
 import {
@@ -73,6 +75,9 @@ interface SpinVideoJob {
   /** whether the line is drawn in its heart rate (the model's heat), in heartStops' ramp for the ground */
   heat?: boolean;
   onProgress: (share: number) => void;
+  /** told when the save falls back to recording as it plays, the one way a busy page costs
+   *  frames in the file: the stage holds still from then on (RouteSpin) */
+  onLive?: () => void;
   /** aborted when the stage goes away mid-save: the work stops, and nothing is kept */
   signal?: AbortSignal;
 }
@@ -113,7 +118,11 @@ export async function saveSpinVideo(job: SpinVideoJob): Promise<Blob> {
   };
   try {
     const video =
-      (await attempt("frame by frame", () => encodeFrames(job, paint))) ?? (await attempt("as it plays", () => recordAsItPlays(job, paint)));
+      (await attempt("frame by frame", () => encodeFrames(job, paint))) ??
+      (await attempt("as it plays", () => {
+        job.onLive?.();
+        return recordAsItPlays(job, paint);
+      }));
     if (video) return video;
     throw new Error(failures.join("; "));
   } finally {
