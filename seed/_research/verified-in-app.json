@@ -417,6 +417,17 @@
       "weight_source": "manufacturer",
       "source_url": "https://www.munieq.com/product-page/tetra-drip-01s",
       "quote": "weight _ 23g"
+    },
+    {
+      "brand": "Patagonia",
+      "name": "Baggies Brimmer Hat",
+      "category_hint": "clothing",
+      "common_name": "Hat",
+      "weight_value": 102.06,
+      "weight_unit": "g",
+      "weight_source": "manufacturer",
+      "source_url": "https://www.backcountry.com/patagonia-baggies-brimmer-hat-patz99i",
+      "quote": "Claimed Weight 3.6oz"
     }
   ]
 }
