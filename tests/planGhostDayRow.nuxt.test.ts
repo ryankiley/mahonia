@@ -247,7 +247,8 @@ describe("a day's title", () => {
 
   it("is the heading, with the day's number and date on a line under it", () => {
     mountPlan();
-    expect(row(0).get("h2").find('input[aria-label="Title for day 1"]').exists()).toBe(true);
+    // the folder header's title cell, holding the field the way a folder's holds its name
+    expect(row(0).get(".folder__title").find('input[aria-label="Title for day 1"]').exists()).toBe(true);
     expect(title(0).element.placeholder).toBe("Add a title");
     // 2026-07-01 is a Wednesday
     expect(row(0).get(".plan__daydate").text()).toBe("Day 1 · Wednesday, July 1");
