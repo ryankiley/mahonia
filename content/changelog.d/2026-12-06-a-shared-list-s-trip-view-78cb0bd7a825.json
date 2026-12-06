@@ -18,7 +18,8 @@
     "Give the trailhead a time and the trail end shows when you'll reach it, from the day's walking time.",
     "A trip day's rows without a time show a guess at one, from the day's meals, the trailhead at eight and the walking time.",
     "A campsite or a mountain hut on a trip day reads as that night's camp or hut, with its own icon.",
-    "Point at a trip day's own profile and the map marks the spot, as the route's profile does."
+    "Point at a trip day's own profile and the map marks the spot, as the route's profile does.",
+    "Assistants connected to Mahonia can now build a trip day's rows: meals, transfers, the hike's two ends, times and notes."
   ],
   "changed": [
     "A day's note in the trip planner is a size larger, and waypoints sit at the same spacing as gear on a phone.",
@@ -56,6 +57,7 @@
     "The map's expand button stays inside the window when the map is expanded.",
     "Map popups open clear of the map's zoom and expand buttons.",
     "A trip day's stretch on the map, and a pin's distance, now match the trail's length rather than the map line's shorter one.",
-    "A new list's first trip day shows at the first click of Add a day."
+    "A new list's first trip day shows at the first click of Add a day.",
+    "A trip day's night now comes from where the day ends, not a hotel you check out of that morning."
   ]
 }

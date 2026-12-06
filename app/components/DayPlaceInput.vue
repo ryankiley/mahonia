@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { PLACE_QUERY_MIN, type PlaceHit } from "~~/shared/places";
-import type { PlaceKind } from "~~/shared/types";
+import { PLACE_QUERY_MIN, type PickedPlace, type PlaceHit } from "~~/shared/places";
 import type { LatLon } from "~~/shared/polyline";
 import { MAX_LABEL_LEN } from "~~/shared/ops";
 
@@ -33,7 +32,7 @@ const props = defineProps<{
   value?: string;
 }>();
 const emit = defineEmits<{
-  add: [place: { label: string; lat?: number; lon?: number; kind?: PlaceKind; category?: string }];
+  add: [place: PickedPlace];
   /** left: by Escape, by Enter with nothing to add, or by the focus going elsewhere */
   close: [];
 }>();

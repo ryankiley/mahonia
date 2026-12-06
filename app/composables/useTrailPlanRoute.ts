@@ -18,6 +18,14 @@ import type { ComputedRef, Ref } from "vue";
  * days a dragged boundary updates. Keeping it here makes that state independently
  * readable and keeps the panel responsible for laying the answer out.
  */
+/** a day's stretch of the route's profile, for the chart on its hike (DayProfile): the
+ *  heights, where along the route it starts, and its length, as the one cut the chart takes */
+export interface DayProfileStretch {
+  profile: number[];
+  fromM: number;
+  lengthsM: [number];
+}
+
 interface TrailPlanRouteController {
   updateDay: (id: string, patch: DayPatch) => void;
 }
@@ -146,7 +154,7 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller }: TrailP
   /** each day's stretch of the profile and how long it is, for the chart on its hike row;
    *  null on a day with no ground on it */
   const dayProfiles = computed(() =>
-    ranges.value.map((r) => {
+    ranges.value.map((r): DayProfileStretch | null => {
       const stretch = profileStretch(profile.value, routeM.value, r.fromM, r.toM);
       return stretch.length ? { profile: stretch, fromM: r.fromM, lengthsM: [Math.min(r.toM, routeM.value) - r.fromM] } : null;
     }),

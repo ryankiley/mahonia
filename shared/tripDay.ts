@@ -136,14 +136,16 @@ export function nightKindOf(d: Pick<TripDay, "night" | "entries"> | null | undef
 const sleepsAt = (e: DayEntry) => !isWalk(e) && placeKindOf(e) in SLEEP_KINDS;
 
 /**
- * Where a day's night is spent, when its rows say: the first place to stay among them.
+ * Where a day's night is spent, when its rows say: the LAST place to stay among them, the
+ * one the day ends at. The first was read before, so a morning's "Check out" at last
+ * night's hotel, or a refuge stopped at for lunch, named the night ahead of the bed.
  * A day that has one doesn't also list a night row, which said where you sleep a second
  * time under it (Ryan, 2026-12-06: "why do some of these days have two sleep info
  * areas?"); the trail's end it read, its height and its air, go under the hike instead.
  * The finish isn't a night, so the last walking day keeps its flag.
  */
 export function dayStay(d: Pick<TripDay, "entries"> | null | undefined): DayEntry | undefined {
-  return d?.entries?.find(sleepsAt);
+  return d?.entries?.findLast(sleepsAt);
 }
 
 // ---- WHERE A DAY WALKS ----

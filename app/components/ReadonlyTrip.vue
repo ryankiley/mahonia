@@ -85,7 +85,7 @@ const timelines = computed(() => days.value.map((d, i) => dayTimeline(d.entries,
 /** a day whose list is worth showing: pins, places beside the walk, or the walk's ends; a
  *  walk with neither says only what the day's figures above it already do */
 const listsDay = (i: number) =>
-  !!grouped.value.byDay[i]?.length || !!timelines.value[i]?.some((e) => !isWalk(e) || hasEnds(e)) || hikeFacts(i);
+  !!grouped.value.byDay[i]?.length || !!timelines.value[i]?.some((e) => !isWalk(e) || listsEnds(e)) || hikeFacts(i);
 /** a day whose hotel has a row of its own, so the night under the day's name would say
  *  where you sleep twice (the editor's nightFolded); never the finish */
 const nightFolded = (i: number) => i !== finishIndex.value && !!dayStay(days.value[i]);
@@ -96,7 +96,7 @@ const hikeFacts = (i: number) => !!(dayFactLines.value[i]?.length || dayCarries.
  *  into its hotel's row, where the trail end has no row of its own to carry it */
 const endsAtFact = (i: number) => {
   const walk = walkOf(days.value[i]);
-  return endsHere(i) && !(walk && hasEnd(walk));
+  return endsHere(i) && !(walk && listsTrailEnd(walk));
 };
 /** the trail's end's height, said where the night's row folded into the hotel's */
 const endsHere = (i: number) => !!(nightFolded(i) && campHeights.value[i]);
@@ -110,9 +110,9 @@ function subParts(e: DayEntry): { t: string; c: string }[] {
 }
 
 /** whether the hike's trail end has a row: a place or a note for it */
-const hasEnd = (e: DayEntry) => !!(e.to || e.endNote);
+const listsTrailEnd = (e: DayEntry) => !!(e.to || e.endNote);
 /** whether the hike has either end to list, so its row reads Trailhead */
-const hasEnds = (e: DayEntry) => !!e.from || hasEnd(e);
+const listsEnds = (e: DayEntry) => !!e.from || listsTrailEnd(e);
 /** the trail end's sub-line after where it is, part by part, as a row's (subParts): its
  *  height where the night's row folded into the hotel's, its note */
 function endParts(e: DayEntry, i: number): { t: string; c: string; sr?: string }[] {
@@ -258,12 +258,12 @@ const tripId = useId();
              left, at a gear row's glyph size, and its time leading its sub-line -->
         <ol v-if="listsDay(i)" class="trip__pins trip__pins--day">
           <template v-for="e in timelines[i]" :key="e.id">
-            <li class="trip__row" :class="{ trip__onhike: isWalk(e) && hasEnd(e) }">
+            <li class="trip__row" :class="{ trip__onhike: isWalk(e) && listsTrailEnd(e) }">
               <span class="trip__what">
                 <SvgIcon :icon="isWalk(e) ? HIKE_END_ICON.trailhead : PLACE_KIND_META[placeKindOf(e)].icon" class="trip__node" aria-hidden="true" />
                 <!-- its common name, as the editor's row reads it: the hike's Trailhead
                      where it has ends, its trail end a row of its own after its pins -->
-                <span>{{ isWalk(e) && hasEnds(e) ? TRAILHEAD : e.label }}</span>
+                <span>{{ isWalk(e) && listsEnds(e) ? TRAILHEAD : e.label }}</span>
               </span>
               <!-- the sub-line a shared gear row has (ReadonlyItemRow's .item__rosub): where
                    it is, first, upright in the gear type's voice and a way out to Google
@@ -294,22 +294,18 @@ const tripId = useId();
                 </span>
               </p>
               <!-- the day's own profile under its ground, as the editor's hike row has it -->
-              <TrailProfile
+              <DayProfile
                 v-if="isWalk(e) && dayProfiles[i]"
                 class="trip__dayprofile"
-                :profile="dayProfiles[i]!.profile"
-                :day-distances-m="dayProfiles[i]!.lengthsM"
-                :distance-unit="distanceUnit"
-                :total-distance-m="dayProfiles[i]!.lengthsM[0]!"
-                :from-m="dayProfiles[i]!.fromM"
+                :stretch="dayProfiles[i]!"
                 :color="dayColors[i]"
-                :facts="false"
+                :distance-unit="distanceUnit"
                 @trace="traceM = $event"
               />
             </li>
             <!-- the pins on this day's stretch, in the order you pass them: on the walk -->
             <template v-if="isWalk(e)">
-              <li v-for="w in grouped.byDay[i]" :key="w.id" class="trip__row" :class="{ trip__onhike: hasEnd(e) }">
+              <li v-for="w in grouped.byDay[i]" :key="w.id" class="trip__row" :class="{ trip__onhike: listsTrailEnd(e) }">
                 <span class="trip__what">
                   <SvgIcon
                     :icon="waypointKindMeta(w.kind).icon"
@@ -326,7 +322,7 @@ const tripId = useId();
               </li>
               <!-- the hike's trail end, its own row, and its height where the night's
                    row folded into the hotel's -->
-              <li v-if="hasEnd(e)" class="trip__row trip__trailend">
+              <li v-if="listsTrailEnd(e)" class="trip__row trip__trailend">
                 <span class="trip__what">
                   <SvgIcon :icon="HIKE_END_ICON.trailend" class="trip__node" aria-hidden="true" />
                   <span>{{ TRAIL_END }}</span>
@@ -555,7 +551,6 @@ const tripId = useId();
 }
 /* the day's own chart under the hike's ground, shorter than the route's, its sub-lines' inset */
 .trip__dayprofile {
-  --tprofile-h: calc(64 * var(--px));
   grid-column: 1 / -1;
   /* a margin, not padding: the readout over it is placed by the chart's own width */
   margin: 0 0 0 var(--name-x);

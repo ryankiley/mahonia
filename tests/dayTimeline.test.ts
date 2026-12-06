@@ -55,11 +55,18 @@ describe("a row given a time", () => {
 });
 
 describe("where a day's night is spent", () => {
-  it("is the first place to stay among its rows, the hike and other kinds passed over", () => {
+  it("is the last place to stay among its rows, the hike and other kinds passed over", () => {
     const rows = [row("w", "Hike", { kind: "walk" }), row("a", "Refuge du Lac Blanc", { kind: "food" }), row("b", "Hôtel de l'Arve")];
     expect(dayStay({ entries: rows })?.id).toBe("b");
     expect(dayStay({ entries: [row("a", "Bus")] })).toBeUndefined();
     expect(dayStay(null)).toBeUndefined();
+  });
+
+  // the morning's check-out and a refuge stopped at for lunch come before the bed
+  it("is where the day ends, not a stay passed on the way", () => {
+    const rows = [row("o", "Check out", { kind: "stay", place: "Hôtel du Glacier" }), row("w", "Hike", { kind: "walk" }), row("r", "Rifugio Bonatti"), row("c", "Check in", { kind: "stay" })];
+    expect(dayStay({ entries: rows })?.id).toBe("c");
+    expect(nightKindOf({ entries: rows })).toBe("hotel");
   });
 
   it("is a hotel when a stay says so and no kind was picked, else as picked", () => {

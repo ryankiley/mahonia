@@ -15,7 +15,7 @@ import { shiftIsoDate } from "~~/shared/calendar";
 import { dayDate, dayLabel, dayStay, dayTimeline, isWalk, nightKindOf, placeByTime, tripDayRanges } from "~~/shared/tripDay";
 import { formatClockSpan, parseClockSpan } from "~~/shared/clockTime";
 import { guessDayTimes, hourBand, newRowIndex } from "~~/shared/dayTimes";
-import { guessPlaceKind, locatedPlaces, mapsHref, placeKindOf, placeOf, TRAIL_END, trailEndIdOf, TRAILHEAD } from "~~/shared/places";
+import { guessPlaceKind, locatedPlaces, placeKindOf, placeOf, TRAIL_END, trailEndIdOf, TRAILHEAD, type PickedPlace } from "~~/shared/places";
 import { HIKE_END_ICON, placeWhat } from "~/utils/placeKinds";
 import { DAYLIGHT_MARGIN_H, formatDaylight, lightIsShort } from "~~/shared/daylight";
 import { bySortOrder, formatKcal, formatWeight } from "~~/shared/weights";
@@ -514,8 +514,6 @@ function setHikeEnd(i: number, id: string, end: "from" | "to", place: HikeEnd) {
   const next = end === "to" && at && days.value[i + 1] ? timelines.value[i + 1]?.find(isWalk) : undefined;
   if (next && !next.from) setHikeEnd(i + 1, next.id, "from", at!);
 }
-/** A place picked from the search or typed by name, as DayPlaceInput hands it on */
-type PickedPlace = { label: string; lat?: number; lon?: number; kind?: PlaceKind; category?: string };
 /**
  * A place typed or picked joins the day where its words put it (shared/dayTimes
  * newRowIndex): breakfast above the hike, the hotel after it, a bus with no word for when
@@ -1098,22 +1096,13 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                      (shared/tripDay tripDayRanges), so the map's colour, the profile, the
                      distance and the climb follow. -->
                 <span class="plan__subpart plan__at">
-                  <DayPlaceInput
+                  <RowPlaceField
                     :day="i + 1"
                     :near="placeBias[i] ?? null"
-                    :value="placeOf(e)?.label ?? ''"
-                    placeholder="Add location"
+                    :place="placeOf(e)"
                     :label="isWalk(e) ? `Where the hike on day ${i + 1} starts` : `Where ${e.label} is, on day ${i + 1}`"
                     @add="(p) => (isWalk(e) ? setHikeEnd(i, e.id, 'from', p) : placeEntry(i, e.id, p))"
                   />
-                  <a
-                    v-if="placeOf(e)?.lat != null"
-                    class="plan__placelink"
-                    :href="mapsHref({ label: placeOf(e)!.label, lat: placeOf(e)!.lat!, lon: placeOf(e)!.lon! })"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    :aria-label="`Open ${placeOf(e)!.label} in Google Maps`"
-                  ><SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
                 </span>
                 <span v-if="e.time || notingPlace === e.id || guessText(i, e.id)" class="plan__subpart">
                   <input
@@ -1224,16 +1213,12 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                      trail profile view of the day in the hike field"): the route's chart cut
                      to the day, in the day's colour, read from the trailhead, and scrubbing
                      it moves the map's cursor along the same ground -->
-                <TrailProfile
+                <DayProfile
                   v-if="dayProfiles[i]"
                   class="plan__dayprofile"
-                  :profile="dayProfiles[i]!.profile"
-                  :day-distances-m="dayProfiles[i]!.lengthsM"
-                  :distance-unit="distanceUnit"
-                  :total-distance-m="dayProfiles[i]!.lengthsM[0]!"
-                :from-m="dayProfiles[i]!.fromM"
+                  :stretch="dayProfiles[i]!"
                   :color="dayColors[i]"
-                  :facts="false"
+                  :distance-unit="distanceUnit"
                   @trace="traceM = $event"
                 />
               </div>
@@ -1267,22 +1252,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 <span class="wprow__del" aria-hidden="true" />
                 <div class="wprow__sub plan__placesub">
                   <span class="plan__subpart plan__at">
-                    <DayPlaceInput
-                      :day="i + 1"
-                      :near="placeBias[i] ?? null"
-                      :value="e.to?.label ?? ''"
-                      placeholder="Add location"
-                      :label="`Where the hike on day ${i + 1} ends`"
-                      @add="(p) => setHikeEnd(i, e.id, 'to', p)"
-                    />
-                    <a
-                      v-if="e.to?.lat != null && e.to.lon != null"
-                      class="plan__placelink"
-                      :href="mapsHref({ label: e.to.label, lat: e.to.lat, lon: e.to.lon })"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      :aria-label="`Open ${e.to.label} in Google Maps`"
-                    ><SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
+                    <RowPlaceField :day="i + 1" :near="placeBias[i] ?? null" :place="e.to" :label="`Where the hike on day ${i + 1} ends`" @add="(p) => setHikeEnd(i, e.id, 'to', p)" />
                   </span>
                   <!-- when it's reached, from the trailhead's time and the walking time, a
                        guess's quieter shade while the trailhead's is one too -->
@@ -1748,19 +1718,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__placesub:empty {
   display: none;
 }
-/* the way out to Google Maps after a row's place: its arrow, in the place's quiet voice */
-.plan__placelink {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-half);
-  max-width: 100%;
-  color: var(--foreground-secondary);
-}
-@media (hover: hover) and (pointer: fine) {
-  .plan__placelink:hover {
-    color: var(--foreground-primary);
-  }
-}
 .plan__placenote {
   flex: 1 1 auto;
 }
@@ -1818,7 +1775,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 }
 /* the day's own chart under its lines, shorter than the route's */
 .plan__dayprofile {
-  --tprofile-h: calc(64 * var(--px));
   margin: 0;
 }
 /* Every line the same height and the same distance from the next, the name's included:

@@ -30,6 +30,16 @@ export interface PlaceHit {
   category?: string;
 }
 
+/** A place picked from the search, or typed by name, as the day's place field hands it on:
+ *  where it is only when it was picked, and what kind of place the map says it is. */
+export interface PickedPlace {
+  label: string;
+  lat?: number;
+  lon?: number;
+  kind?: PlaceKind;
+  category?: string;
+}
+
 /** The fewest characters a place search is sent for. One more than the gear menu's:
  *  every search here is a call to somebody else's free service, and two letters of a
  *  place name match half a country. */
