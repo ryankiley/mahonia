@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconBug, IconCircleMinus, IconFileArrowLeftIn, IconKeyboard, IconSquareDottedBehindSquare, IconTrashCan, IconUserAdd } from "~/icons/central";
+import { IconBug, IconCircleMinus, IconFileArrowLeftIn, IconKeyboard, IconSafeSimple, IconSquareDottedBehindSquare, IconTrashCan, IconUserAdd } from "~/icons/central";
 import { SvgIcon } from "~/utils/icon";
 import { SITE_LINKS } from "~/utils/siteLinks";
 
@@ -36,10 +36,12 @@ const props = defineProps<{
   /** opened by a claimed code rather than an edit link: Forget is a device act, and
    *  a claimed open has no registry row to drop */
   openedByCode: boolean;
+  /** the list holds gear My Gear doesn't, and there's an account to put it in */
+  gearToAdd: boolean;
 }>();
 
 /** the rows' events — the table below names one per row, and the foot two more */
-type MenuEvent = "people" | "duplicate" | "import" | "shortcuts" | "feedback";
+type MenuEvent = "people" | "add-gear" | "duplicate" | "import" | "shortcuts" | "feedback";
 type FootEvent = "forget" | "delete";
 // call signatures rather than the object form, so that one overload takes a row's
 // event as the UNION the table stores — `emit(a.event)` needs that; the object form
@@ -78,10 +80,16 @@ const MENU_ACTIONS: MenuAction[] = [
   // glyph to sub-pixel while the text took the room. No ellipsis either — it opens
   // a dialog like "Import a list…", but it reads as the plain act it is.
   { label: "Add people", icon: IconUserAdd, event: "people" },
+  // The list's gear into My Gear, through a chooser. A list never adds to My Gear on
+  // its own, so this is the whole-list way in beside each row's own Save, and it wears
+  // that button's glyph: one action, one mark. It acts on the list you're looking at
+  // and goes nowhere, so it sits with People, above the run that makes another list.
+  // Absent while there's nothing to add (all of it is in My Gear, or no account).
+  { label: "Add to My Gear…", icon: IconSafeSimple, event: "add-gear", hidden: () => !props.gearToAdd },
   // …and everything below it makes ANOTHER list: a copy of this one, or one read out
   // of a file. Duplicate/Import are one run for that reason — People leads the menu
-  // instead because it is the only entry here that acts on the list you are looking
-  // at, and the only one that doesn't navigate away.
+  // instead because it acts on the list you are looking at, and doesn't navigate away
+  // (with Add to My Gear, the one other row that does neither).
   //
   // A blank "Create a list" used to open that run, and it was the same newList() the
   // switcher's footer row calls. Two doors to one act, a toolbar apart. The switcher

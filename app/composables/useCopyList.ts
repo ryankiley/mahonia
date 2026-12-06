@@ -3,12 +3,10 @@ import { editLinkPath } from "~~/shared/links";
 import { pickListMeta, type ListData, type ListMeta, type ListSnapshot } from "~~/shared/types";
 
 /**
- * Mint a list on the server and make it this browser's: the create call, then — in
- * THIS order — the vault capture and the registry row. A list that arrives whole (no
- * ops) has exactly one moment its gear can reach your vault, and it is this one; and
- * it IS yours now, unlike a list someone shared. The copy below and the import dialog
- * both end here (each used to spell the sequence itself, so the ordering lived in two
- * places); the caller navigates, since each has a word to say first.
+ * Mint a list on the server and make it this browser's: the create call, then the
+ * registry row. The copy below and the import dialog both end here; the caller
+ * navigates, since each has a word to say first. Its gear stays on the list: a list
+ * never adds to My Gear on its own (useVault's header).
  */
 export async function createAndRegisterList(
   body: Partial<ListMeta> & { data: ListData },
@@ -17,7 +15,6 @@ export async function createAndRegisterList(
     method: "POST",
     body,
   });
-  useVaultCapture().captureNewList(res.snapshot, res.editToken);
   const token = useMyLists().registerCreated(res);
   return { snapshot: res.snapshot, token };
 }

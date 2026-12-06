@@ -415,41 +415,6 @@ export function isKitWorthy(parent: Item, children: readonly Item[]): boolean {
   );
 }
 
-/**
- * A stable fingerprint of a capture set, so the client only re-sends when
- * something a vault row would actually store has changed. Without it, the editor's
- * every-keystroke snapshot would POST the whole list on each pause; with it, a
- * session that adds one item sends once.
- *
- * Every field the upsert stores is here — including the SPELLING of
- * brand/name/variant, not just their folded normKey, because the vault takes the
- * incoming spelling: fixing "zpacks duplex" to "Zpacks Duplex" is a change worth
- * sending even though it lands on the same row.
- */
-export function captureFingerprint(caps: VaultCapture[]): string {
-  return caps
-    .map((c) =>
-      [
-        c.normKey,
-        c.brand ?? "",
-        c.name,
-        c.variant ?? "",
-        c.weightMg,
-        c.classification ?? "",
-        c.kcal ?? "",
-        c.catalogItemId ?? "",
-        c.commonName ?? "",
-        c.productUrl ?? "",
-        c.priceCents ?? "",
-        c.currency ?? "",
-      ].join(
-        "",
-      ),
-    )
-    .sort()
-    .join("");
-}
-
 /** What a piece of My Gear brings to a list row: the fields a name-field pick
  *  (ItemRow's onNameCommit) and the gear pane's add (useGearList's addVaultItem, a kit's
  *  items included) both put on the row. */

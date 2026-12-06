@@ -107,8 +107,7 @@ const c = useGearList();
 // two jobs for the vault button: telling "your vault is unreachable" from "you
 // don't have one" when banking a row fails (the button is offered signed out too,
 // since signing in is a reasonable answer to pressing it), and gating vaultCovered
-// below — signed out, nothing reaches a vault automatically, so no row may claim
-// it's already there
+// below — signed out there is no vault, so no row may claim it's already there
 const { hasVault, vaultKnown } = useVaultAccess();
 // ...and the one fact neither of those carries: what My Gear actually holds of
 // THIS LIST's gear, and at what weight. It belongs to the open list, which asked
@@ -924,12 +923,10 @@ const personPicks = computed(() => [
 const setPerson = (personId: string | null) => c.updateItem(props.item.id, { personId });
 
 // ---- save to vault ----
-// Gear reaches the vault on its own as you build (useVault.sync), which is the right
-// default and the reason the vault fills itself. What it has never had is a way to
-// SAY so: no button, no confirmation, nothing on the row that admits the feature
-// exists. This is that affordance — the same capture, asked for out loud.
+// A list never puts gear in My Gear on its own (useVault's header): this press is how
+// a row gets there, and the ⋯ menu's "Add to My Gear…" is how a whole list's does.
 //
-// And the button exists only while pressing it could DO the thing it names —
+// The button exists only while pressing it could DO the thing it names —
 // two gates, one on each side of the row's life:
 //  • Not yet gear: a row with no name, or no weight and no catalog link, has
 //    nothing to save (isVaultWorthy — capture's own rule; groups and water are
@@ -938,26 +935,18 @@ const setPerson = (personId: string | null) => c.updateItem(props.item.id, { per
 //    and finishing the row is what makes it arrive (the reveal below).
 //  • Already banked: asking out loud to save what's saved is offering to do what's
 //    done — so the button leaves again. (It used to stay, dimmed and
-//    aria-disabled, reading "Already in My Gear".) Two ways a row is banked, and
-//    for three attempts this only knew the second: My Gear ALREADY HOLDS the gear
-//    (vaultKeys — however it got there), or the automatic path is about to put it
-//    there for this list (a vault to reach, this list's answer is yes, the chooser
-//    didn't decline it). Judging by the second alone made the button reappear on
-//    gear that had been banked for months, every time the list's own answer wasn't
-//    yes — the same list opened on a second device, a list answered "no", a row
-//    unticked in the chooser, anything typed in from /gear. Fail both and the
-//    worthy row keeps its button, because pressing it is then the only way this
-//    row gets banked.
+//    aria-disabled, reading "Already in My Gear".) Banked means My Gear HOLDS the
+//    gear (vaultGear — however it got there: this list, another list, a hand add
+//    on /gear, an import), at a weight this row wouldn't change.
 //
 // Neither gate can race live typing: they read the committed snapshot, and the
 // fields that feed worthiness settle before they commit — the name on
 // enter/blur/pick (ItemInput.commitFree), the weight on change — never per
 // keystroke. So the button arrives once, when the row's facts do, not letter by
-// letter. (On a covered list both gates flip in the same commit, worthy AND
-// covered, so completing a row there never flashes a button it's about to take.)
-// A GROUP is worthy as a KIT — the one way a container is gear, and the deliberate
-// one: pressed, the group and its children go to My Gear as a set (useVault's
-// captureGroup), which the automatic path never does for a heading.
+// letter.
+// A GROUP is worthy as a KIT — the one way a container is gear: pressed, the group
+// and its children go to My Gear as a set (useVault's captureGroup), which the
+// chooser never does for a heading.
 const vaultWorthy = computed(() =>
   isParent.value ? isKitWorthy(props.item, children.value) : isVaultWorthy(props.item, false),
 );
@@ -983,13 +972,9 @@ const vaultCovered = computed(() => {
   if (!vaultGearAsked.value.has(vaultKey.value)) return true;
   // A group is covered when My Gear holds it AS A KIT — not when it holds a piece
   // of the same name, which is exactly what pressing the group's save turns into
-  // the set. And never by the automatic path below: that path captures a group's
-  // children and never the group, so a kit is only ever made by this press.
+  // the set. A kit is only ever made by this press.
   if (isParent.value) return c.vaultKits.value.has(vaultKey.value);
-  // THE TRUTHFUL TEST, and the one this button spent three attempts without: My
-  // Gear either has this piece of gear or it doesn't. It holds however the row got
-  // there — a list on another device, an import, a hand-typed row on /gear — and
-  // it does not care what this list's capture answer happens to be.
+  // My Gear either has this piece of gear or it doesn't, however it got there.
   //
   // Held gear still isn't covered while the row carries a weight the vault would
   // take: a press sends the incoming weight as a deliberate replacement, so
@@ -999,24 +984,10 @@ const vaultCovered = computed(() => {
   // weight — you fixed it by hand on /gear and no capture may argue with it — and
   // a row with no weight sends nothing (the upsert ignores a zero), so both are
   // covered.
-  if (vaultGear.value.has(vaultKey.value)) {
-    const held = vaultGear.value.get(vaultKey.value);
-    const mine = Math.max(0, Math.round(props.item.unitWeightMg));
-    if (held === null || mine === 0 || held === mine) return true;
-    // Held at a DIFFERENT weight. The automatic path below only fills a missing
-    // vault weight (PR #392: a list is a record of a trip, My Gear is the current
-    // kit), so on a covered list it will leave this one exactly as it is — and
-    // reading the list's answer as coverage here hid the button on the one row
-    // where pressing it is the only act that can move the vault's figure. A held
-    // zero is the one figure the automatic path WOULD fill, so that case still
-    // falls through to the list's answer.
-    if (held !== undefined && held > 0) return false;
-  }
-  // Not banked yet, but about to be: the automatic path takes this list's gear on
-  // the next pause, so offering to do it by hand is offering to do what's already
-  // happening. Fail either gate and the worthy row keeps its button, because
-  // pressing it is then the only way the row gets banked.
-  return c.vaultAuto.value && vaultWorthy.value && !c.vaultDeclined.value.has(vaultKey.value);
+  if (!vaultGear.value.has(vaultKey.value)) return false;
+  const held = vaultGear.value.get(vaultKey.value);
+  const mine = Math.max(0, Math.round(props.item.unitWeightMg));
+  return held === null || mine === 0 || held === mine;
 });
 const vaultSave = ref<"idle" | "saving" | "saved">("idle");
 const vaultSaved = computed(() => vaultSave.value === "saved");
@@ -1065,7 +1036,7 @@ watch(
 async function onSaveToVault() {
   // a covered row renders no button, but coverage can flip mid-press (the chooser
   // and the vault answer live outside the row) — the covered guard makes that
-  // beat a no-op instead of a save the automatic path already made
+  // beat a no-op instead of a second save of the same gear
   if (vaultSave.value !== "idle" || vaultCovered.value) return;
   vaultSave.value = "saving";
   const asked = savedAs();
@@ -1134,7 +1105,7 @@ const overflowActions = computed(() => {
   // Reads its own state, like the inline button's tooltip does — "Saved" is the
   // whole feedback here, since a menu closes on choosing and there's no tick left
   // on screen to see. Same disclosure rule as the inline icon: no entry until the
-  // row is gear worth saving, none again once the automatic path has it (it used
+  // row is gear worth saving, none again once My Gear holds it (it used
   // to stay as a disabled "Already in My Gear" line) — a menu row that can only
   // say "nothing to do" is an action list advertising a non-action.
   if (vaultOffered.value)
@@ -1886,14 +1857,12 @@ function dismissFix() {
                  blank row discards itself before the click can act (e.g. the note
                  button would delete the row instead of opening the note field).
                  Preventing the default keeps focus where it was; click still fires. -->
-            <!-- Save to vault. Capture already happens on its own as you build, so this
-                 isn't a new capability — it's the missing affordance for one that had no
-                 visible existence.
+            <!-- Save to vault: the way a row's gear gets into My Gear (a list never
+                 adds it on its own).
                  Rendered only while pressing it would DO something: not before the row
                  is gear worth saving (vaultWorthy — a new item carries no icon; naming
-                 and weighing it is what makes this arrive), and not after the automatic
-                 path has it (vaultCovered — the button doesn't stand down, it steps
-                 out). Same disclosure rule as the nesting menu below, which also only
+                 and weighing it is what makes this arrive), and not once My Gear holds
+                 it (vaultCovered — the button doesn't stand down, it steps out). Same disclosure rule as the nesting menu below, which also only
                  exists while it has an action to offer. It sits FIRST in the cluster,
                  at the open left edge, with the optional nesting control: the cluster
                  is right-aligned, so a conditional icon in
@@ -2760,8 +2729,8 @@ function dismissFix() {
     opacity: 0;
   }
 }
-/* The save button's coming and going is STATE — the automatic capture releasing a
-   row, or taking it. Arrival gets a little sizzle: the trigger pops in, and a
+/* The save button's coming and going is STATE — the row becoming gear, or My Gear
+   taking it. Arrival gets a little sizzle: the trigger pops in, and a
    light front sweeps left-to-right through the glyph — a soft-edged mask wipe
    over the icon held at primary foreground, whose final frame is the no-mask state, so the
    sweep ends where rest begins. When the enter class lifts, the button's own

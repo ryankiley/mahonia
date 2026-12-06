@@ -62,9 +62,9 @@ const copyrightYear = new Date().getFullYear();
           </li>
           <li>
             <NuxtLink to="/gear">My Gear</NuxtLink> is the one part that asks for an
-            account: a passkey, or a link emailed to you. It fills itself as you build, so the
-            kit you already own is one pick away on the next list, from any device. Lists
-            themselves never need it.
+            account: a passkey, or a link emailed to you. Save the kit you own to it from any
+            list, and it’s one pick away on the next one, from any device. Lists themselves
+            never need it.
           </li>
         </ul>
         <p>

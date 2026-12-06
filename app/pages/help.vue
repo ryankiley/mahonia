@@ -219,8 +219,9 @@ useHead({
         </p>
         <ul>
           <li>
-            While you’re signed in, My Gear saves each named item that has a weight or a catalog link
-            as you build. On someone else’s list, it asks first.
+            A list doesn’t add anything to My Gear by itself. Save a piece with the button on its
+            row, or a whole list’s gear with “Add to My Gear…” in the list’s ⋯ menu, which lets
+            you uncheck what isn’t yours.
           </li>
           <li>
             A kit is a set you pack together, like a stove, pot, and lighter, and goes onto a list as

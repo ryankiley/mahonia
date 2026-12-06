@@ -34,9 +34,9 @@ import {
 // browser. Signing in on another device is what carrying it there means now.
 //
 // It is also the one place the gear itself can be MAINTAINED: added by hand, and
-// corrected in place. Everything else writes here automatically from a list, and an
-// automatic write must never talk over a deliberate one — so an edit PINS the field
-// it touched (see captureVaultItems).
+// corrected in place. A Save from a list writes here too, and a list's figure must
+// never talk over one you corrected here — so an edit PINS the field it touched (see
+// captureVaultItems).
 //
 // noindex: it's one person's possessions and there is nothing here for a crawler.
 //
@@ -110,9 +110,9 @@ const TABS = VAULT_TABS.map((key) => ({ key, label: VAULT_TAB_LABEL[key], icon: 
 // can't define a kit differently.
 const KIT_IS = "A kit is a set you pack together, like a stove, pot, and lighter.";
 const EMPTY_COPY: Record<VaultTab, string> = {
-  gear: "The gear you own, ready to pick on any list. Add a piece, or build a list and its gear is saved here.",
+  gear: "The gear you own, ready to pick on any list. Add a piece, or save it from a list.",
   kits: `${KIT_IS} It goes onto a list as one group.`,
-  food: "Meals and snacks, each with its calories. Add some, or build a list and its food is saved here.",
+  food: "Meals and snacks, each with its calories. Add some, or save it from a list.",
 };
 // a kit is made of gear, so with none the way in is a piece of gear, and the line says so
 const KIT_NEEDS_GEAR = `${KIT_IS} It’s made from your gear, so add some first.`;
@@ -336,9 +336,8 @@ function followElsewhere(to: VaultTab) {
 }
 
 // ---- adding gear by hand -------------------------------------------------
-// The half capture can't do. Gear arrives here on its own from every list you build,
-// which covers the common case beautifully and answers nothing at all for the pack
-// you bought yesterday and haven't packed yet.
+// The way in for gear no list holds: the pack you bought yesterday and haven't packed
+// yet. Gear on a list comes in by its row's Save, or the list's "Add to My Gear…".
 //
 // "Add gear" opens the edit dialog blank (VaultItemModal's `adding`), with a catalog
 // search over the form: one form for adding and correcting, so a piece goes in with
@@ -855,9 +854,8 @@ async function exportGear(kind: string) {
                to do about it. What it IS comes first because the word alone
                doesn't say it (Ryan: "folks may not know what a kit is"), and "No kits
                yet" told a reader only what they could already see.
-               Adding is the button; "build a list" stays in the sentence, since it
-               answers "how does gear get here eventually", not "how do I put in the pack
-               I bought yesterday".
+               Adding is the button; "save it from a list" stays in the sentence, since
+               a list is where most gear is typed first.
                Not when the gear couldn't be read: "nothing here" under "couldn't load
                your gear" told a signed-in visitor who'd lost signal that their gear was
                gone. The line above says what is true then. -->

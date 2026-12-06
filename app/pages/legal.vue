@@ -22,7 +22,7 @@ useHead({
     <main id="main-content" tabindex="-1" class="wrap page">
       <div class="prose">
         <h1 class="t-title">Legal</h1>
-        <p class="t-muted">Last updated November 27, 2026</p>
+        <p class="t-muted">Last updated December 6, 2026</p>
         <p>
           How Mahonia handles your data, and the terms for using it. Jump to
           <a href="#privacy">Privacy</a> or <a href="#terms">Terms</a>.
@@ -66,9 +66,8 @@ useHead({
           <strong>My Gear</strong>, your saved gear, is the one part that needs an account. It holds names,
           brands, and weights, plus any prices, product links, and calories. It belongs to you rather
           than to a browser, so signing in on another device brings it with you, and clearing this one
-          doesn’t lose it. While you’re signed in,
-          gear reaches it when you add something to a list yourself, or import or copy a list. A
-          list someone else made asks before any of its gear goes into yours.
+          doesn’t lose it. Gear goes into it only when you put it there: added in My Gear,
+          saved from a list, imported from a file, or by an assistant you’ve connected.
         </p>
         <p>
           My Gear is private unless you turn on its <strong>read-only link</strong>. Anyone with that

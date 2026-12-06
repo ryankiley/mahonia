@@ -5,15 +5,11 @@ import type { Unit } from "~~/shared/types";
 import type { VaultCapture } from "~~/shared/vault";
 import { formatWeightAuto, groupBy, itemDisplayName, unitSystem } from "~~/shared/weights";
 
-// "Which of these is yours?" — shown when you answer Add on a list you didn't
-// start. The only lists that ever ask are shared ones, and on a trip planned
-// together some of the gear belongs to the other person; taking the list
-// wholesale would put their stove in your vault, and refusing outright would
-// lose your own tent. So: the same rows capture would have taken, ticked by
-// default, and untick what isn't yours.
-//
-// What you untick is remembered for THIS list (useVault's exclusions), so later
-// edits don't quietly re-offer it.
+// "Which of these is yours?" — the editor ⋯ menu's "Add to My Gear…". A list's gear
+// is rarely all yours: a stove you're borrowing, a tent a friend is bringing. Taking the
+// list wholesale would put their gear in yours. So: the list's gear that My Gear doesn't
+// hold yet, ticked by default, and you untick what isn't yours. Nothing is remembered;
+// the next open offers what's still missing.
 // `unit` is the open list's own display unit — the weights here should read the
 // way they read on the page behind the dialog, not in whatever the vault page
 // happens to be set to.
@@ -22,8 +18,8 @@ const emit = defineEmits<{ confirm: [string[]]; cancel: [] }>();
 
 const system = computed(() => unitSystem(unit));
 
-// Ticked by default: you did just say yes. The chooser is here to let you take
-// something OUT, which is the rarer and more deliberate act.
+// Ticked by default: you did just ask to add the list's gear. The chooser is here to
+// let you take something OUT, which is the rarer and more deliberate act.
 const keep = ref(new Set<string>());
 watch(
   () => caps,
@@ -55,8 +51,7 @@ const groups = computed(() =>
     <template v-if="caps">
       <h2 class="t-label panel__title">Add to My Gear</h2>
       <p class="t-muted dlg__lede">
-        You didn’t start this list, so some of it may not be yours. Uncheck anything that
-        isn’t.
+        Uncheck anything that isn’t yours, like gear you’re borrowing.
       </p>
 
       <div class="vpick__bar">

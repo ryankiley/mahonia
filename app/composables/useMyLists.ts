@@ -169,24 +169,8 @@ export function useMyLists() {
   // for the 404 contract. Returns whether it's gone.
   async function deleteList(editToken: string): Promise<boolean> {
     if (!(await deleteListOnServer({ Authorization: `Bearer ${editToken}` }))) return false;
-    // The list is gone for good, so this device's "is this gear mine?" answer for it
-    // is gone with it. Here rather than in forget(), which also backs "Remove from
-    // device" for a list that's still online — see clearVaultDecisionFor.
-    clearVaultAnswer(editToken);
     forget(editToken);
     return true;
-  }
-
-  /**
-   * Drop this device's "is this gear mine?" answer for the list behind a link that is
-   * gone for good (see clearVaultDecisionFor for when): the answer filed under this
-   * link's row's share code, and one still under the link itself. Called before the row
-   * is forgotten. A link that died because the list was rotated elsewhere, while this
-   * device holds the new one too, has no row left by then (forgetSuperseded drops it on
-   * the 404), so the list's answer stays with the live row.
-   */
-  function clearVaultAnswer(editToken: string): void {
-    clearVaultDecisionFor(entries.value.find((x) => x.editToken === editToken)?.shareCode ?? "", editToken);
   }
 
   // The registry row a snapshot maps to — the ONE place the field list lives.
@@ -221,5 +205,5 @@ export function useMyLists() {
   const tokenFor = (shareCode: string): string | undefined =>
     entries.value.find((e) => e.shareCode === shareCode)?.editToken;
 
-  return { entries, upsert, touch, forget, forgetSuperseded, deleteList, clearVaultAnswer, registerCreated, entryFromSnapshot, tokenFor };
+  return { entries, upsert, touch, forget, forgetSuperseded, deleteList, registerCreated, entryFromSnapshot, tokenFor };
 }

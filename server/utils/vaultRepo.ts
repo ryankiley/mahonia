@@ -1136,12 +1136,10 @@ export async function addVaultItems(
  * NO conflict handling, and none is possible: an edit changes the stored SPELLING
  * and never re-derives norm_key, so it cannot collide with (vault_id, norm_key). The
  * key is the gear’s IDENTITY; the spelling is a separate axis the vault has always
- * treated as overwritable (see captureFingerprint in shared/vault.ts).
+ * treated as overwritable.
  *
- * Re-deriving would orphan the row from the list that feeds it — and because capture
- * runs automatically from every open editor, that list would recreate the row under
- * its old name within seconds, unprompted. Freezing the key fails only if you go and
- * edit the list too, which is a second deliberate act.
+ * Re-deriving would orphan the row from the lists that carry it: a later Save from one
+ * of them would make a second row under the old name.
  */
 async function editVaultItem(db: Db, vaultId: number, op: Extract<VaultItemOp, { t: "edit" }>): Promise<Row | null> {
   if (!isSerialId(op.id)) return null;

@@ -379,8 +379,9 @@ describe("a signed-in app at the gear tools", () => {
     expect((page.body.tokens as { kind: string }[]).map((t) => t.kind)).toEqual(["app", "app"]);
     const made = await gear(access, "create_list", { title: "Loop", items: [{ name: "Spork", weight_g: 10 }] });
     expect((made.body.result as { structuredContent: { saved_to_account: boolean } }).structuredContent.saved_to_account).toBe(true);
+    // filed, and its gear left on the list: a list never adds to My Gear on its own
     const list = await gear(access);
-    expect(((list.body.result as { structuredContent: { gear: { name: string }[] } }).structuredContent.gear).map((g) => g.name)).toEqual(["Spork", "Windburner"]);
+    expect(((list.body.result as { structuredContent: { gear: { name: string }[] } }).structuredContent.gear).map((g) => g.name)).toEqual(["Windburner"]);
   });
 
   it("rotates on refresh: the old pair dies, the new one works, and no other client can refresh it", async () => {

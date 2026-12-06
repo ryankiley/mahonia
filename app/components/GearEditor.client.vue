@@ -64,16 +64,12 @@ const pendingUndo = c.pendingUndo;
 // the first load. Nothing can be removed before a pointer or focus has been in the
 // editor, so that moment fetches its chunk, and the first remove finds it in hand.
 const warmUndo = () => void import("./UndoBar.vue");
-const vaultPrompt = c.vaultPrompt;
 const vaultPicker = c.vaultPicker;
 // The chooser is a Lazy component, but rendering it unconditionally (it opens itself
 // off `caps`) fetched its chunk and stylesheet on every editor mount all the same —
-// two requests for a dialog most lists never show. Mounted on the first answer that
+// two requests for a dialog most lists never show. Mounted the first time the ⋯ menu
 // opens it, and kept after, like the other lazy dialogs below.
 const vaultPickerEverOpened = useLatch(() => vaultPicker.value);
-// ...and the banner that leads to it, for the same reason: it asks only on an edit link
-// this device didn't make, once, signed in.
-const vaultPromptEverShown = useLatch(() => vaultPrompt.value);
 // whether the open list is a CLAIMED one (session + share code, no edit token on
 // this device) — the flag the chrome gates on
 const openedByCode = c.openedByCode;
@@ -769,6 +765,23 @@ async function cloneList() {
   flash(ok ? "List duplicated" : "Couldn’t duplicate. Try again.");
 }
 
+// "Add to My Gear…": the chooser's ticked rows go to My Gear, and the toast says how
+// many did. A list never adds to My Gear on its own (useVault's header), so this and a
+// row's own Save are the two ways in from a list.
+async function addListGear(keep: string[]) {
+  const res = await c.confirmVaultPicker(keep);
+  if (!res) return;
+  const added = res.landed.length;
+  if (!added && res.failed) return flash("Couldn’t reach My Gear. Check your connection and try again.");
+  const said = `Added ${added} to My Gear`;
+  if (!res.missed) return flash(said);
+  // what didn't land: a request that broke off, no room, or gear you'd removed there
+  // (capture never brings a removed piece back; adding it again on /gear does)
+  if (res.failed) return flash(`${said}. Couldn’t reach it for the rest, so try again.`);
+  if (res.full) return flash(`${said}. It’s full, so remove something there to make room.`);
+  flash(`${said}. ${res.missed} you’d removed there stayed out.`);
+}
+
 // THE TWO WAYS TO STOP HAVING THIS LIST.
 //
 // A separate page owned both, which made getting rid of a list a trip you took while staring
@@ -828,10 +841,6 @@ async function forgetThisList() {
   // writes this list's on-device copy, so forgetting first would leave that copy
   // behind under a token the registry no longer holds.
   c.dispose(ownedEpoch);
-  // A dead token's vault decision can never be asked again once the copy is gone —
-  // it goes the way deleteList and forgetMissingList send it. A live list's stays:
-  // its edit link may well bring the list back (see clearVaultDecisionFor).
-  if (dead) my.clearVaultAnswer(token);
   my.forget(token);
   newList({ replace: true });
 }
@@ -951,9 +960,6 @@ async function forgetMissingList() {
   // Same teardown-first order as the pair above. Nothing here can write it back
   // (no snapshot, so writeLocal no-ops) — kept for the pattern, not a live hazard.
   c.dispose(ownedEpoch);
-  // Unlike forgetThisList: this token is dead server-side, so the vault decision
-  // reached through it goes the way deleteList sends it.
-  my.clearVaultAnswer(entry.editToken);
   my.forget(entry.editToken);
   newList({ replace: true });
 }
@@ -1181,8 +1187,10 @@ function onCorrected(res: { status: string; itemName?: string }) {
               :first-run="isFirstRun"
               :saved="isSaved"
               :opened-by-code="openedByCode"
+              :gear-to-add="menuOpen && c.hasGearToAdd.value"
               @close="menuOpen = false"
               @people="peopleOpen = true"
+              @add-gear="c.openVaultPicker()"
               @duplicate="cloneList"
               @import="importOpen = true"
               @shortcuts="openShortcuts"
@@ -1262,37 +1270,14 @@ function onCorrected(res: { status: string; itemName?: string }) {
         :totals="view.totals ?? totals"
         :person-filter="pf.selected.value"
       />
-      <!-- Whose gear is this? An edit link you hold is either your own list on a
-           second device or one a friend shared, and nothing in the link says which
-           — so rather than guess, ask once and remember. Nothing has reached the
-           vault at this point; the answer is what decides, and dismissing IS
-           answering.
-           INLINE, after the weight chart: it's a question about THIS list, and a
-           panel floating over the page overstates a thing you can ignore. No lede
-           — the reason we're asking is our problem, not something to make you read. -->
-      <LazyPrompt
-        v-if="vaultPromptEverShown"
-        :key="listKey"
-        :show="!!vaultPrompt"
-        dismiss-label="Don’t add this list’s gear to My Gear"
-        @dismiss="c.answerVaultPrompt(false)"
-      >
-        <template #icon><SvgIcon :icon="IconSafeSimple" /></template>
-        Add this list’s gear to My Gear?
-        <template #action>
-          <button class="btn btn--quiet editor__vaultadd" @click="c.answerVaultPrompt(true)">Add</button>
-        </template>
-      </LazyPrompt>
-
-      <!-- ...and "Add" opens the chooser, because a list you didn't start is
-           usually part yours and part theirs. Lazy AND gated: it's reachable only
-           from the banner above, which most lists never show, so its chunk waits for
-           the first "Add" (see vaultPickerEverOpened). -->
+      <!-- The ⋯ menu's "Add to My Gear…": this list's gear that My Gear doesn't hold,
+           ticked, to take out what isn't yours. Lazy AND gated: its chunk waits for the
+           first open (see vaultPickerEverOpened). -->
       <LazyVaultPickerModal
         v-if="vaultPickerEverOpened"
         :caps="vaultPicker"
         :unit="snapshot.displayUnit"
-        @confirm="(keep) => c.confirmVaultPicker(keep)"
+        @confirm="addListGear"
         @cancel="c.cancelVaultPicker()"
       />
 
@@ -1711,13 +1696,6 @@ function onCorrected(res: { status: string; itemName?: string }) {
 }
 /* the first-run pointer moved out of the column and onto the list switcher it
    points at — it lives in ListMenu now, tethered to that control */
-/* the inline vault ask's affirmative — quiet like the rest of the banner, and
-   deepening to primary foreground on hover the way every under-link on the site does */
-.editor__vaultadd {
-  flex: none;
-  color: var(--foreground-primary);
-  font-weight: var(--font-weight-semibold);
-}
 /* packing progress — one quiet line between the totals and the checklist. The
    count is the info; "Clear checks" sits beside it in the site's under-link
    voice (--foreground-tertiary, darkens on hover, no chrome). */

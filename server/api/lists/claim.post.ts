@@ -1,6 +1,6 @@
 import { defineEventHandler } from "h3";
 import { requireAccount } from "../../utils/authSession";
-import { backfillVaultFromClaims, claimLists, listClaimedLists } from "../../utils/claimRepo";
+import { claimLists, listClaimedLists } from "../../utils/claimRepo";
 import { arrayOf, readJsonBodyCapped } from "../../utils/http";
 import { CLAIMED_LIST_CAP } from "../../../shared/types";
 
@@ -22,16 +22,6 @@ export default defineEventHandler(async (event) => {
   const editTokens = arrayOf(body?.editTokens, (t): t is string => typeof t === "string", CLAIMED_LIST_CAP);
 
   const claimed = await claimLists(db, user.id, editTokens);
-
-  // Rebuild the vault from every list this account holds, not just the ones that
-  // happen to get opened. Without this, signing in on a new device shows your
-  // lists but a vault that only knows the gear you've edited since — which isn't
-  // what "all my gear, anywhere I sign in" should mean. Idempotent and
-  // tombstone-safe (see backfillVaultFromClaims), and never allowed to fail the
-  // claim it rode in on.
-  await backfillVaultFromClaims(db, user.id).catch((e) => {
-    console.error("[vault backfill]", e);
-  });
-
+  // No gear moves here: a list never adds to My Gear on its own (app/composables/useVault.ts).
   return { claimed, lists: await listClaimedLists(db, user.id) };
 });
