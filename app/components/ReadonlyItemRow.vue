@@ -212,7 +212,7 @@ const rowPerson = computed(() =>
            the cell's own right edge — 20px right of where every number in the column
            stops, since a number ends where the 2ch unit slot begins. It is standing in
            for the number, so it belongs in the number's place. -->
-      <span class="t-num item__roweight" :class="{ 'item__roweight--derived': isParent }"><template v-if="isContextOnly" /><template v-else-if="rowWeightMg > 0">{{ formatWeight(rowWeightMg, rowUnit, { withUnit: false }) }}<span class="t-muted item__wunit">{{ rowUnit }}</span></template><template v-else>—<span class="item__wunit" /></template></span>
+      <span class="t-num item__roweight" :class="{ 'item__roweight--derived': isParent, 'item__roweight--alone': !qtyLabel }"><template v-if="isContextOnly" /><template v-else-if="rowWeightMg > 0">{{ formatWeight(rowWeightMg, rowUnit, { withUnit: false }) }}<span class="t-muted item__wunit">{{ rowUnit }}</span></template><template v-else>—<span class="item__wunit" /></template></span>
       <!-- CLASSIFICATION — a shirt for worn, a cookie for consumable (a droplet when
            the consumable is water), a backpack for a base row that has departed from a
            classed folder. See `showMark`: the mark is drawn only where the row differs
@@ -416,6 +416,12 @@ const rowPerson = computed(() =>
     grid-row: 3;
     justify-self: start;
     text-align: left;
+  }
+  /* with no amount to show (a lone ×1, a bare group) the amount's track is empty but the
+     column gap after it isn't, which set the weight a gap in from the name. Spanning the
+     amount's track too puts it flush under the name, as the line's design says. */
+  .item__roweight--alone {
+    grid-column: 1 / 3;
   }
   .item__roclass {
     grid-column: 3;
