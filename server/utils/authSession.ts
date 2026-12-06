@@ -11,7 +11,7 @@ import { randomBytes } from "node:crypto";
 import { and, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
 import { createError, deleteCookie, getCookie, setCookie } from "h3";
-import { authTokens, credentials, oauthCodes, sessions, users } from "../db/schema";
+import { authTokens, credentials, oauthCodes, sessions, users, vaults } from "../db/schema";
 import { notRetired, revokeAllAccessTokens } from "./accessTokens";
 import { useDb, type Db } from "./db";
 import { setNoIndex, setPrivate } from "./http";
@@ -81,6 +81,10 @@ interface ResolvedUser extends SessionUser {
   account: string;
   /** What that marker was before it was stored (formerAccountMarker). */
   accountWas: string;
+  /** The account's vault, or null before its first capture. Read in the same query as
+   *  the session, so a vault endpoint (vaultFor) costs one round trip to Neon, not two.
+   *  Server-side only, like the id: /api/auth/me names the fields it sends. */
+  vaultId: number | null;
 }
 
 /** A user just returned by redeeming a magic link, which is the one moment the
@@ -575,9 +579,12 @@ export async function resolveSession(event: H3Event): Promise<ResolvedUser | nul
       displayName: users.displayName,
       emailVerified: users.emailVerified,
       accountMarker: users.accountMarker,
+      vaultId: vaults.id,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
+    // at most one row: idx_vaults_user is unique
+    .leftJoin(vaults, eq(vaults.userId, users.id))
     // a session made while the address was unproven is over once it is proven, even
     // one written after the claim swept the table (claimUnverifiedAccount)
     .where(and(eq(sessions.tokenHash, hash), gt(sessions.expiresAt, now), notRetired(sessions.unproven)))
@@ -621,6 +628,7 @@ export async function resolveSession(event: H3Event): Promise<ResolvedUser | nul
     unproven: !row.emailVerified,
     account,
     accountWas: formerAccountMarker(row),
+    vaultId: row.vaultId ?? null,
   };
 }
 

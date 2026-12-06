@@ -4,10 +4,10 @@
 // does it.
 
 import { toIso } from "./time";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias, type PgColumn } from "drizzle-orm/pg-core";
 import { vaultItems, vaultKitParts } from "../db/schema";
-import { countRows, type Db } from "./db";
+import { atomically, countRows, type Db } from "./db";
 import { liveCatalogAttributes, liveCatalogRows } from "./catalog";
 import type { CatalogSearchResult } from "../../shared/catalogSearch";
 import {
@@ -878,19 +878,26 @@ async function markVaultItems(db: Db, vaultId: number, ids: readonly number[], r
 /**
  * Everything inside these vaults, leaving the vault rows themselves. There is no
  * DB-level FK here (same as lists → snapshots), so the cascade is manual: children
- * first, and a kit's links before the rows they join. A caller deletes the vault row
- * LAST, so a run that dies partway leaves nothing orphaned.
+ * first, and a kit's links before the rows they join. One transaction, so a failure
+ * leaves the vault as it was.
  */
 export async function deleteVaultContents(db: Db, vaultIds: number[]): Promise<void> {
-  await db
-    .delete(vaultKitParts)
-    .where(
-      inArray(
-        vaultKitParts.kitId,
-        db.select({ id: vaultItems.id }).from(vaultItems).where(inArray(vaultItems.vaultId, vaultIds)),
+  await atomically(db, (d) => vaultContentDeletes(d, vaultIds));
+}
+
+/** deleteVaultContents' two statements, unrun, for a caller that puts them in a
+ *  transaction of its own (deleteAccount). `vaultIds` may be a subquery; a caller
+ *  that deletes the vault rows too does so after these, which find the rows'
+ *  contents through it. */
+export function vaultContentDeletes(d: Db, vaultIds: number[] | SQLWrapper) {
+  return [
+    d
+      .delete(vaultKitParts)
+      .where(
+        inArray(vaultKitParts.kitId, d.select({ id: vaultItems.id }).from(vaultItems).where(inArray(vaultItems.vaultId, vaultIds))),
       ),
-    );
-  await db.delete(vaultItems).where(inArray(vaultItems.vaultId, vaultIds));
+    d.delete(vaultItems).where(inArray(vaultItems.vaultId, vaultIds)),
+  ] as const;
 }
 
 // ---------------------------------------------------------------------------
@@ -1192,18 +1199,21 @@ function partQty(raw: unknown): number | null {
 }
 
 /**
- * Write a kit's links, replacing whatever it held: ONE delete and one insert, in the
- * order given, so the kit reads back in the order it was made. The caller has
- * already checked the rules (captureKit); this is only the write. setKitParts does the
- * same delete and insert inline, so its delete can run beside the row's update.
+ * A kit's links, replacing whatever it held: ONE delete and one insert, in the order
+ * given, so the kit reads back in the order it was made. The statements, unrun: the
+ * caller puts them in one transaction (atomically) with the kit row's own write, since
+ * a failure between the delete and the insert would leave a kit with no parts. The
+ * caller has already checked the rules; this is only the write.
+ *
+ * `kitId` may be a subquery, for a kit row written in the same transaction (captureKit).
  */
-async function writeKitLinks(db: Db, kitId: number, parts: { partId: number; qty: number }[]): Promise<void> {
-  await db.delete(vaultKitParts).where(eq(vaultKitParts.kitId, kitId));
-  if (parts.length) {
-    await db
-      .insert(vaultKitParts)
-      .values(parts.map((p, i) => ({ kitId, partId: p.partId, qty: p.qty, sortOrder: i })));
-  }
+function kitLinkWrites(d: Db, kitId: number | SQL<number>, parts: { partId: number; qty: number }[]) {
+  return [
+    d.delete(vaultKitParts).where(eq(vaultKitParts.kitId, kitId)),
+    ...(parts.length
+      ? [d.insert(vaultKitParts).values(parts.map((p, i) => ({ kitId, partId: p.partId, qty: p.qty, sortOrder: i })))]
+      : []),
+  ];
 }
 
 /** Is this row already some kit's part? One level deep means it can't then hold
@@ -1223,7 +1233,7 @@ async function isSomeonesPart(db: Db, id: number): Promise<boolean> {
 /** A piece becoming a kit leaves the put-away kits that held it (isSomeonesPart has
  *  refused it for any other), so a kit brought back later can't come back holding a
  *  kit. */
-const leavePutAwayKits = (db: Db, id: number) => db.delete(vaultKitParts).where(eq(vaultKitParts.partId, id));
+const leavePutAwayKits = (d: Db, id: number | SQL<number>) => d.delete(vaultKitParts).where(eq(vaultKitParts.partId, id));
 
 /**
  * Make a row a kit of these pieces, or replace an existing kit's parts, and set its
@@ -1247,9 +1257,8 @@ const leavePutAwayKits = (db: Db, id: number) => db.delete(vaultKitParts).where(
  * nobody's to pin, since no capture may write one (the guard in captureVaultItems).
  *
  * Answers the kit's row as written, so the kit op can decorate it without reading it
- * back. Four round trips, not eight: the three checks are independent reads and go
- * together, and so do the row's update and the old links' delete; only the new links
- * wait for that.
+ * back. Two round trips: the three checks are independent reads and go together, and
+ * the writes are one transaction (atomically), so a kit is never left half-made.
  */
 export async function setKitParts(
   db: Db,
@@ -1284,18 +1293,15 @@ export async function setKitParts(
   if (found.length !== ids.length || found.some((r) => r.kind !== "piece")) return null;
   for (const r of found) qtyOf.set(r.id, Math.min(qtyOf.get(r.id)!, ownedOf(r.owned) ?? 1));
 
-  const [[row]] = await Promise.all([
-    db
+  const [[row]] = await atomically(db, (d) => [
+    d
       .update(vaultItems)
       .set({ kind: "kit", weightMg: clampUnitWeightMg(ownWeightMg), weightPinned: false, updatedAt: new Date() })
       .where(and(eq(vaultItems.id, kitId), eq(vaultItems.vaultId, vaultId)))
       .returning(),
-    db.delete(vaultKitParts).where(eq(vaultKitParts.kitId, kitId)),
-    leavePutAwayKits(db, kitId),
+    leavePutAwayKits(d, kitId),
+    ...kitLinkWrites(d, kitId, ids.map((partId) => ({ partId, qty: qtyOf.get(partId)! }))),
   ]);
-  await db
-    .insert(vaultKitParts)
-    .values(ids.map((partId, i) => ({ kitId, partId, qty: qtyOf.get(partId)!, sortOrder: i })));
   return row ?? null;
 }
 
@@ -1308,14 +1314,14 @@ export async function setKitParts(
 async function clearKit(db: Db, vaultId: number, kitId: number): Promise<Row | null> {
   const kit = await vaultItemById(db, vaultId, kitId);
   if (!kit || kit.kind !== "kit") return null;
-  // the row's update and the links' delete are independent: one round trip for both
-  const [[row]] = await Promise.all([
-    db
+  // the row's update and the links' delete: one round trip, one transaction
+  const [[row]] = await atomically(db, (d) => [
+    d
       .update(vaultItems)
       .set({ kind: "piece", weightMg: clampUnitWeightMg(kit.weightMg), updatedAt: new Date() })
       .where(and(eq(vaultItems.id, kitId), eq(vaultItems.vaultId, vaultId)))
       .returning(),
-    db.delete(vaultKitParts).where(eq(vaultKitParts.kitId, kitId)),
+    d.delete(vaultKitParts).where(eq(vaultKitParts.kitId, kitId)),
   ]);
   return row ?? null;
 }
@@ -1389,25 +1395,30 @@ function kitLinks<R extends { kind: string }>(
   return [...out.values()];
 }
 
+type KitLink = { row: Pick<KitPartRow, "id" | "owned">; qty: number };
+
 /**
- * Write a kit's resolved links (writeKitLinks). A kit never holds more of a piece
- * than you own, and here the list is the evidence: a group carrying two lighters says
- * you have two, so a piece owned fewer times is raised to the group's count (never
- * lowered) rather than the kit cut short of it. The row's count is kept up to date
- * as it is raised, for the next kit that reads it.
+ * A kit's resolved links, as statements (kitLinkWrites). A kit never holds more of a
+ * piece than you own, and here the list is the evidence: a group carrying two lighters
+ * says you have two, so a piece owned fewer times is raised to the group's count
+ * (never lowered) rather than the kit cut short of it. Unrun, for the caller's
+ * transaction; once it lands, raisedOwned brings the rows in hand up to date.
  */
-async function linkKitParts(
-  db: Db,
-  vaultId: number,
-  kitId: number,
-  links: { row: Pick<KitPartRow, "id" | "owned">; qty: number }[],
-): Promise<void> {
-  for (const { row, qty } of links) {
-    if (qty <= (ownedOf(row.owned) ?? 1)) continue;
-    await db.update(vaultItems).set({ owned: qty }).where(and(eq(vaultItems.id, row.id), eq(vaultItems.vaultId, vaultId)));
-    row.owned = qty;
-  }
-  await writeKitLinks(db, kitId, links.map(({ row, qty }) => ({ partId: row.id, qty })));
+function kitPartWrites(d: Db, vaultId: number, kitId: number | SQL<number>, links: KitLink[]) {
+  return [
+    ...links
+      .filter(({ row, qty }) => qty > (ownedOf(row.owned) ?? 1))
+      .map(({ row, qty }) =>
+        d.update(vaultItems).set({ owned: qty }).where(and(eq(vaultItems.id, row.id), eq(vaultItems.vaultId, vaultId))),
+      ),
+    ...kitLinkWrites(d, kitId, links.map(({ row, qty }) => ({ partId: row.id, qty }))),
+  ];
+}
+
+/** The rows' counts as kitPartWrites left them, for the next kit that reads them: two
+ *  kits holding one piece must not have the second lower what the first raised. */
+function raisedOwned(links: KitLink[]): void {
+  for (const l of links) if (l.qty > (ownedOf(l.row.owned) ?? 1)) l.row.owned = l.qty;
 }
 
 /** Why a group's save did or didn't make a kit. Each is a different thing for the
@@ -1431,7 +1442,9 @@ type CaptureKitOutcome = "saved" | "removed" | "nested" | "full" | "refused";
  * is already some kit's part can't become a kit (one level deep), a new kit needs
  * room under the ceiling, and a group none of whose parts can be a part is no kit.
  * Upserting the row first and finding that out second would leave it overwritten —
- * its weight, its pin, its spelling — by a save that didn't happen.
+ * its weight, its pin, its spelling — by a save that didn't happen. The kit's row and
+ * its links are then one transaction, so a failure can't leave the row a kit and the
+ * links unwritten.
  *
  * A tombstoned kit is written and stays put away, like any capture — the parts still
  * link, so putting it back on /gear brings back the set — and reports "removed"
@@ -1474,17 +1487,28 @@ export async function captureKit(
   if (!links.length) return { ...landed, kit: "refused" };
 
   const now = new Date();
-  const [row] = await db
-    .insert(vaultItems)
-    .values({ ...rowValues(clean, vaultId, now), kind: "kit" })
-    .onConflictDoUpdate({
-      target: [vaultItems.vaultId, vaultItems.normKey],
-      set: { ...captureSet(now, sql`excluded.weight_mg`), kind: sql`'kit'`, weightPinned: false },
-    })
-    .returning();
+  const [[row]] = await atomically(db, (d) => {
+    // The links can't be handed the id the upsert returns, since every statement is
+    // built before the first runs; they find the row by the identity it was upserted
+    // under, which the unique index makes one row.
+    const kitId = sql<number>`(${d
+      .select({ id: vaultItems.id })
+      .from(vaultItems)
+      .where(and(eq(vaultItems.vaultId, vaultId), eq(vaultItems.normKey, clean.normKey)))})`;
+    return [
+      d
+        .insert(vaultItems)
+        .values({ ...rowValues(clean, vaultId, now), kind: "kit" })
+        .onConflictDoUpdate({
+          target: [vaultItems.vaultId, vaultItems.normKey],
+          set: { ...captureSet(now, sql`excluded.weight_mg`), kind: sql`'kit'`, weightPinned: false },
+        })
+        .returning(),
+      ...(prior ? [leavePutAwayKits(d, kitId)] : []),
+      ...kitPartWrites(d, vaultId, kitId, links),
+    ];
+  });
   if (!row) return { ...landed, kit: "refused" };
-  if (prior) await leavePutAwayKits(db, row.id);
-  await linkKitParts(db, vaultId, row.id, links);
   if (row.removedAt) return { ...landed, kit: "removed" };
   return { ...landed, keys: [...landed.keys, gearKeyOf(row)], kit: "saved" };
 }
@@ -1597,7 +1621,9 @@ export async function importVaultItems(
   for (const { cap, kit } of landing) {
     const row = kit && added.get(cap.normKey);
     if (!row) continue;
-    await linkKitParts(db, vaultId, row.id, kitLinks(kit.parts, (k) => held.get(k) ?? (fromFile.has(k) ? added.get(k) : undefined)));
+    const links = kitLinks(kit.parts, (k) => held.get(k) ?? (fromFile.has(k) ? added.get(k) : undefined));
+    await atomically(db, (d) => kitPartWrites(d, vaultId, row.id, links));
+    raisedOwned(links);
   }
   return { added: done.length, skipped: all.length - done.length };
 }

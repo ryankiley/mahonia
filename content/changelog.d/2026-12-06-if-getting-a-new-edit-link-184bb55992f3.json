@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-06",
+  "fixed": [
+    "If getting a new edit link fails partway, your old link keeps working instead of locking you out of the list.",
+    "Closing an account or saving a kit in My Gear no longer stops halfway when something fails."
+  ]
+}

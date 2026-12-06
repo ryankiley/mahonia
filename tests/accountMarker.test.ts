@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import meGet from "../server/api/auth/me.get";
 import * as schema from "../server/db/schema";
 import { ACCOUNT_DDL } from "../server/utils/accountSchema";
+import { VAULT_DDL } from "../server/utils/vaultSchema";
 import { createAccount, ensureAccountMarker, findOrCreateUser } from "../server/utils/authSession";
 import { createTestDb, type TestDb } from "./helpers/db";
 import { dbState } from "./helpers/dbMock";
@@ -27,7 +28,7 @@ const MARKER = /^[0-9a-f]{16}$/;
 let db: TestDb;
 let userId: number;
 beforeEach(async () => {
-  db = await createTestDb(ACCOUNT_DDL);
+  db = await createTestDb(ACCOUNT_DDL, VAULT_DDL); // the session read joins the account's vault
   dbState.db = db;
   userId = (await findOrCreateUser(db, EMAIL)).id;
 });

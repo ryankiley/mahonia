@@ -4,6 +4,7 @@
 // build() in dev and by useDb() on Neon.
 
 import { sql, type SQL } from "drizzle-orm";
+import type { BatchItem, BatchResponse } from "drizzle-orm/batch";
 import type { PgDatabase, PgQueryResultHKT, PgTable } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import { CATALOG_DDL, CATALOG_NEON_DDL } from "./catalog";
@@ -42,6 +43,38 @@ export function isUniqueViolation(error: unknown): boolean {
 export async function countRows(db: Db, table: PgTable, where?: SQL): Promise<number> {
   const [row] = await db.select({ n: sql<number>`count(*)` }).from(table).where(where);
   return Number(row?.n ?? 0);
+}
+
+/**
+ * Run several writes as one transaction: all of them land, or none does.
+ *
+ * Neither driver offers the same thing. Neon's HTTP driver has no `transaction()` (it
+ * throws: there is no connection to hold open between statements), but its `batch()`
+ * sends every statement in ONE request, which Neon runs as one transaction. PGlite, in
+ * dev and every test, has `transaction()` and no `batch()`. So `build` is handed the
+ * handle to build the statements on, `db` itself on Neon and the transaction on
+ * PGlite, and they run in the order given.
+ *
+ * What a batch can't do is read: every statement is built before the first one
+ * runs, so none can see another's result. A later statement that depends on an
+ * earlier one says so in SQL, as a subquery, and since they run in order inside
+ * one transaction, the subquery sees the earlier writes. The results come back in
+ * the same order, typed per statement.
+ */
+export async function atomically<const T extends readonly BatchItem<"pg">[]>(
+  db: Db,
+  build: (d: Db) => T,
+): Promise<BatchResponse<T>> {
+  const batch = (db as { batch?: (queries: T) => Promise<BatchResponse<T>> }).batch;
+  if (typeof batch === "function") {
+    const queries = build(db);
+    return queries.length ? batch.call(db, queries) : ([] as unknown as BatchResponse<T>);
+  }
+  return db.transaction(async (tx) => {
+    const out: unknown[] = [];
+    for (const query of build(tx)) out.push(await query);
+    return out as BatchResponse<T>;
+  });
 }
 
 let _dbPromise: Promise<Db> | undefined;

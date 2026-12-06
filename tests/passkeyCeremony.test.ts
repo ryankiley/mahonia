@@ -19,6 +19,7 @@ import { verifyRegistrationResponse } from "@simplewebauthn/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../server/db/schema";
 import { ACCOUNT_DDL } from "../server/utils/accountSchema";
+import { VAULT_DDL } from "../server/utils/vaultSchema";
 import { SESSION_COOKIE, findOrCreateUser } from "../server/utils/authSession";
 import { MAX_PASSKEYS_PER_USER, savePasskey } from "../server/utils/credentialRepo";
 import { startChallenge, takeChallenge } from "../server/utils/passkeys";
@@ -68,7 +69,7 @@ const usersWith = (db: TestDb, email: string) =>
 
 let db: TestDb;
 beforeEach(async () => {
-  db = await createTestDb(ACCOUNT_DDL);
+  db = await createTestDb(ACCOUNT_DDL, VAULT_DDL); // the session read joins the account's vault
   dbState.db = db;
   kv.clear();
   verifyMock.mockReset();
