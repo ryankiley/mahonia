@@ -11,7 +11,7 @@
 import { extractAttributes } from "../../scripts/catalogAttributes";
 import { runCatalogChecks, type Finding } from "../../scripts/catalogChecks";
 import type { CatalogCsvRow } from "../../scripts/catalogCsv";
-import { asResearchRow } from "../../scripts/graduate";
+import { asResearchRow, cellYear } from "../../scripts/graduate";
 import { GRADUATED_FILE_NAME } from "../../scripts/research";
 import { runResearchChecks } from "../../scripts/researchChecks";
 
@@ -21,7 +21,10 @@ export type RuleRow = Parameters<typeof asResearchRow>[0];
 
 /** The row as the build would write it into the CSV: its axes read out of the variant. */
 function asCsvRow(r: RuleRow): CatalogCsvRow {
-  const attributes = extractAttributes(r.variant, r.commonName, r.categoryHint);
+  // the variant's axes, and the model year the row carries beside them: a year the variant
+  // states that contradicts it is the build's attr-mismatch
+  const year = cellYear(r.attributes);
+  const attributes = { ...extractAttributes(r.variant, r.commonName, r.categoryHint), ...(year != null ? { year } : {}) };
   return {
     brand: r.brand,
     name: r.name,

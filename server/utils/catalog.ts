@@ -119,6 +119,10 @@ export const CATALOG_DDL: string[] = [
     seed_weight_mg bigint,
     seed_source_url text
   )`,
+  // year_source_url + year_quote — an in-app row's model-year citation (schema.ts). Fold
+  // into the CREATE once this has deployed.
+  `ALTER TABLE catalog_items ADD COLUMN IF NOT EXISTS year_source_url text`,
+  `ALTER TABLE catalog_items ADD COLUMN IF NOT EXISTS year_quote text`,
   // identity for idempotent upsert — coalesce so NULL brand/variant compare equal
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_catalog_identity ON catalog_items ((coalesce(brand,'')), name, (coalesce(variant,'')))`,
   // autocomplete ranking: verified first, then most-used

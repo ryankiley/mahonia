@@ -46,6 +46,8 @@ import { enoughToSearch, SEARCH_QUERY_MAX } from "../../shared/searchText";
 import { dropHidden, sameText, tidyText } from "../../shared/tidyText";
 import { CLEARS_WITH_LINK, MAX_TRAIL_LABEL_LEN, MAX_TRAIL_URL_LEN, normalizeTrailUrl } from "../../shared/trailLink";
 import { dayLabel } from "../../shared/tripDay";
+import { parseAttributeCell } from "../../shared/catalogSpecs";
+import { variantYear } from "../../shared/modelYear";
 import { UNITS, type AccessScope, type Classification, type Folder, type Item, type ListData, type ListSnapshot, type ListState, CLASSIFICATIONS } from "../../shared/types";
 import { captureFromList, OWNED_MAX, VAULT_NAME_MAX, VAULT_SHORT_MAX, VAULT_URL_MAX, type VaultEntry, type VaultItemOp } from "../../shared/vault";
 import { VAULT_KIT_PARTS_MAX, VAULT_KIT_QTY_MAX } from "../../shared/vaultKit";
@@ -533,6 +535,9 @@ const MCP_TOOL_REGISTRY: RegisteredMcpTool[] = [
           description: "The catalog rows a refusal named as looking like the same product, once the person has confirmed it is none of them. Never rename a product to get past that refusal.",
         },
         gear_id: { type: "integer", minimum: 1, description: "A piece of the person's My Gear, from get_my_gear, to link to the verified row. It must be the same product and size. Its weight becomes the row's; a piece doesn't follow the row's later changes." },
+        year: { type: "integer", minimum: 1990, description: "The model year of the spec this weight describes, when the maker labels versions by year or this is one of two years of a product: the maker's label (\"2026 model\"), else the year that spec went on general release. Never guessed, never a season code. Backed by quote, by a year in source_url's own slug, or by year_source_url and year_quote. A newer model of a row at another weight is a revision, never an overwrite: stamp the row's variant with its own year, then add the new year as a new product." },
+        year_source_url: { type: "string", maxLength: VERIFY_URL_MAX, description: "With year_quote: the page that dates the model, when the weight's own page doesn't (a launch post, a dated review, an archive capture showing the new spec)." },
+        year_quote: { type: "string", maxLength: VERIFY_QUOTE_MAX, description: "With year_source_url: its line naming the year, word for word, or a dated source's date beside what it shows (\"archived 2023-04-12: Weight 595 g\")." },
         notes: { type: "string", maxLength: VERIFY_NOTES_MAX, description: "Anything worth keeping with the verification." },
       },
       required: ["weight_g"],
@@ -2169,9 +2174,10 @@ function adminId(event: H3Event): number | undefined {
 
 /** A catalog row in search_catalog's shape; bigint arrives as a string from one driver
  *  and a number from the other. */
-function catalogRowResult(raw: Parameters<typeof catalogResult>[0] & Parameters<typeof catalogResult>[1]) {
+function catalogRowResult(raw: Parameters<typeof catalogResult>[0] & Parameters<typeof catalogResult>[1] & { attributes?: string | null }) {
   const row = { ...raw, weightMg: Number(raw.weightMg) };
-  return catalogResult(row, row);
+  const cell = Number(parseAttributeCell(raw.attributes).get("year"));
+  return catalogResult(row, row, Number.isInteger(cell) && cell > 0 ? cell : variantYear(raw.variant));
 }
 
 /** verify_catalog_item */

@@ -46,6 +46,9 @@ import { isCatalogId, MAX_BRAND_LEN, MAX_GEAR_TYPE_LEN, MAX_ITEM_NAME_LEN, MAX_I
 import { foldApostrophes, tidyText } from "../../shared/tidyText";
 import { displayHost, MAX_URL_LEN, safeUrl } from "../../shared/trailLink";
 import { itemDisplayName } from "../../shared/weights";
+import { variantYear, withoutYear } from "../../shared/modelYear";
+import { validateAttributes } from "../../scripts/catalogAttributes";
+import { cellYear } from "../../scripts/graduate";
 import { catalogBrands, catalogGearTypes, isHttpUrl } from "./catalog";
 import { houseRuleProblems, type RuleRow } from "./catalogHouseRules";
 import { catalogMatches } from "./candidates";
@@ -167,6 +170,18 @@ export async function verifyCatalogItem(
   // measured row, and what the audit reads as an as-carried figure on a pouch meal
   const storedQuote = quote || (source === "measured" ? `Weighed on an admin's scale: ${grams} g` : null);
   const notes = text(args.notes, VERIFY_NOTES_MAX);
+  // the model year (shared/catalogAxes.ts says what one is) and where it was read, when the
+  // weight's own quote or link doesn't state it; held to the build's rules by the house
+  // style below, which reads the row as it would graduate
+  const askedYear = args.year;
+  if (askedYear !== undefined && (typeof askedYear !== "number" || validateAttributes({ year: askedYear }).length)) {
+    return `year is the model year, a whole number from 1990 to ${new Date().getUTCFullYear() + 1}.`;
+  }
+  const yearUrl = typeof args.year_source_url === "string" && args.year_source_url.trim() ? args.year_source_url.trim() : null;
+  const yearQuote = typeof args.year_quote === "string" ? tidyQuote(args.year_quote) : "";
+  if (yearUrl && (yearUrl.length > VERIFY_URL_MAX || !isHttpUrl(yearUrl))) return `year_source_url is the http or https address of the page that dates the model, at most ${VERIFY_URL_MAX} characters.`;
+  if (yearQuote.length > VERIFY_QUOTE_MAX) return `year_quote is at most ${VERIFY_QUOTE_MAX} characters; quote only the line that names the year.`;
+  if (!yearUrl !== !yearQuote) return "year_source_url and year_quote go together: the page that dates the model and its line naming the year.";
   // the gear type in its canonical case and alias ("tent" → "Tent"), which the audit holds
   // every row to, then spelled as the verified rows already spell it, a plural folded onto
   // the singular there or the other way round ("Hiking pant" → "Hiking pants"); the kind
@@ -222,7 +237,10 @@ export async function verifyCatalogItem(
       // ones the person checked and nothing else. Without it, the only way past was to
       // change the text until it stopped matching.
       const matches = await catalogMatches(db, brand, name, variant);
-      const near = matches.filter((m) => !distinct.includes(m.id));
+      // another model year of the same version is another product, not a likeness: the
+      // second half of a revision split ("Medium, 2025" stamped, "Medium, 2026" added)
+      const year = variantYear(variant);
+      const near = matches.filter((m) => !distinct.includes(m.id) && !(year != null && variantYear(m.variant) != null && variantYear(m.variant) !== year));
       if (near.length) {
         const ids = [...matches.filter((m) => distinct.includes(m.id)), ...near].map((m) => m.id).join(", ");
         const rows = near.map((m) => `${m.id}, ${itemDisplayName(m.brand, m.name, m.variant)}`);
@@ -274,6 +292,31 @@ export async function verifyCatalogItem(
     }
   }
 
+  // ---- the model year: the row's, and what the call asks ----
+  // A year the call's own variant states (a new product's, or a rename's) is the year it
+  // asks for, and a year sent beside it must agree; the variant a row already has is its
+  // year as it stands, read below
+  const statedYear = args.variant !== undefined ? variantYear(identity.variant) : null;
+  if (statedYear != null && askedYear !== undefined && askedYear !== statedYear) return `The variant says ${statedYear} and year says ${askedYear}; a row is one model year.`;
+  if (yearUrl && askedYear === undefined && statedYear == null) return "year_source_url and year_quote cite a model year; send it as year.";
+  const rowYear = current ? (cellYear(current.attributes) ?? variantYear(current.variant)) : null;
+  const year = (askedYear as number | undefined) ?? statedYear ?? rowYear;
+  const weightMoves = current != null && Number(current.weightMg) !== weightMg;
+  // A newer model at another weight is a revision: a row of its own beside the old one, so
+  // everyone who picked the old model keeps it. Overwriting the row would move them all onto
+  // the new one, the very thing a model year exists to prevent.
+  const newer = current != null && year != null && (rowYear == null || year > rowYear);
+  const version = withoutYear(identity.variant);
+  const stamp = (y: number | string) => (version ? `"${version}, ${y}"` : `"${y}"`);
+  if (current && research && year !== rowYear) {
+    return newer && weightMoves
+      ? `Row ${current.id} comes from Mahonia's research files, and a ${year} at ${grams} g beside its ${Number(current.weightMg) / 1000} g is a revision: a row of its own. In seed/_research, stamp the old row's variant with its year, re-cite it to an archived snapshot of its page, and add the ${year} as a new row (scripts/research.ts says how); the seed keeps everyone who picked the old model on it.`
+      : `Row ${current.id} comes from Mahonia's research files: its model year belongs in seed/_research, cited there.`;
+  }
+  if (current && !research && newer && weightMoves && rowYear != null) {
+    return `Row ${current.id} is the ${rowYear} model, and a ${year} at ${grams} g is a revision: a row of its own, so everyone who picked the ${rowYear} keeps it. ${statedYear == null ? `Stamp this row first (catalog_id ${current.id}, variant ${stamp(rowYear)}, its own weight), then add` : "Add"} the ${year} as a new product with variant ${stamp(year as number)}.`;
+  }
+
   // ---- what waits for the person: each concern the call raises, named in one refusal ----
   // the kind asked for, else the row's own; a research row keeps its own (a different
   // one was refused above)
@@ -289,6 +332,11 @@ export async function verifyCatalogItem(
   if (current && nowG > 0 && bigChange(nowG, grams)) {
     concerns.push(`Row ${current.id}, ${itemDisplayName(current.brand, current.name, current.variant)}, weighs ${nowG} g now, and ${grams} g is a change of more than 30%: check it is the right row, the right size, and the right number.`);
   }
+  // A year sent with a weight that moves a row of no known year: the row may be the older
+  // model, and the overwrite would carry everyone who picked it onto this one
+  if (current && !research && year != null && rowYear == null && weightMoves) {
+    concerns.push(`Row ${current.id} carries no model year, and its ${nowG} g becomes the ${year}'s ${grams} g. If its weight was an older model's, this moves everyone who picked it onto the ${year}: stamp the row with the older year (variant ${stamp("<year>")}) and add the ${year} as a new product instead. If the row was simply wrong, confirm.`);
+  }
   // A scale weight over a maker's published one replaces the maker's figure and its quote
   // for everyone who uses the catalog (the undo keeps both), a row brought back included.
   // Often the person meant their own piece, which takes its own weight without touching
@@ -301,6 +349,13 @@ export async function verifyCatalogItem(
 
   // the gear type the row will carry: a research row keeps its own as it stands
   const label = research ? current!.commonName : askedLabel;
+  // the model year as the row will carry it: a research row's stays the research's (one
+  // that differs was refused above); an in-app row's goes in its attributes cell, with its
+  // citation when the call sent one, which a changed year without one clears
+  const attributes = research ? (current?.attributes ?? null) : withYear(current?.attributes ?? null, year);
+  const yearChanged = !research && year !== rowYear;
+  const keptYearUrl = research ? (current?.yearSourceUrl ?? null) : yearUrl ?? (yearChanged ? null : (current?.yearSourceUrl ?? null));
+  const keptYearQuote = research ? (current?.yearQuote ?? null) : yearQuote || (yearChanged ? null : (current?.yearQuote ?? null));
   // a scale weight usually comes with no link: the row keeps the one it had
   const effectiveUrl = sourceUrl ?? current?.sourceUrl ?? null;
   // One weighing is one size: on gear sold by size, a scale weight with no size in the
@@ -323,7 +378,10 @@ export async function verifyCatalogItem(
     current.name === identity.name &&
     current.variant === identity.variant &&
     current.categoryHint === kind &&
-    current.commonName === label
+    current.commonName === label &&
+    (current.attributes ?? null) === attributes &&
+    (current.yearSourceUrl ?? null) === keptYearUrl &&
+    (current.yearQuote ?? null) === keptYearQuote
   ) {
     const [last] = await db
       .select({ id: catalogEdits.id })
@@ -335,7 +393,7 @@ export async function verifyCatalogItem(
   }
 
   // ---- the house style: what the build would refuse in this row ----
-  const ruleRow: RuleRow = { ...identity, commonName: label, categoryHint: kind, weightMg, weightSource: source as string, sourceUrl: effectiveUrl, sourceQuote: storedQuote };
+  const ruleRow: RuleRow = { ...identity, commonName: label, categoryHint: kind, weightMg, weightSource: source as string, sourceUrl: effectiveUrl, sourceQuote: storedQuote, attributes, yearSourceUrl: keptYearUrl, yearQuote: keptYearQuote };
   const problems = houseRuleProblems(ruleRow, compared, current?.status === "active" ? current : undefined);
   if (problems.length) {
     // category is named too: a row filed apart from its gear type's siblings is put right by it
@@ -360,7 +418,7 @@ export async function verifyCatalogItem(
   }
 
   // for a new product there is no row to keep a link from, so effectiveUrl is the one sent
-  const verified = { weightMg, weightSource: source as string, sourceUrl: effectiveUrl, sourceQuote: storedQuote, verified: true, verifiedBy: userId, updatedAt: new Date() };
+  const verified = { weightMg, weightSource: source as string, sourceUrl: effectiveUrl, sourceQuote: storedQuote, attributes, yearSourceUrl: keptYearUrl, yearQuote: keptYearQuote, verified: true, verifiedBy: userId, updatedAt: new Date() };
 
   // The edit history and the row are written in ONE statement (the edit as a data-modifying
   // CTE), so neither lands without the other: an "applied" edit for a change that never
@@ -411,6 +469,9 @@ export async function verifyCatalogItem(
     categoryHint: row.categoryHint,
     status: row.status,
     mergedIntoId: row.mergedIntoId,
+    attributes: row.attributes,
+    yearSourceUrl: row.yearSourceUrl,
+    yearQuote: row.yearQuote,
   };
   const reason = notes || (source === "measured" ? "Verified: weighed by an admin" : "Verified against the maker's published weight");
   const edit = db.$with("edit").as(
@@ -534,4 +595,16 @@ async function rejectProposal(db: Db, editId: number, rowId: number): Promise<{ 
  *  date, source and notes are kept, and what revert_catalog_edit reads and undoes. */
 function editRow(catalogItemId: number | SQL, oldWeightMg: number, newWeightMg: number, sourceUrl: string | null, reason: string, undo: CatalogEditUndo) {
   return { catalogItemId, oldWeightMg, newWeightMg, sourceUrl, reason, status: "applied", undo };
+}
+
+/** An in-app row's attributes cell with its model year set to `year` (or taken out, for
+ *  null): the year is the last key in the cell's order (ATTRIBUTE_KEYS), so it goes at the
+ *  end. Null for an empty cell. */
+function withYear(cell: string | null, year: number | null): string | null {
+  const rest = (cell ?? "")
+    .split(";")
+    .map((p) => p.trim())
+    .filter((p) => p && !p.startsWith("year="));
+  if (year != null) rest.push(`year=${year}`);
+  return rest.length ? rest.join("; ") : null;
 }
