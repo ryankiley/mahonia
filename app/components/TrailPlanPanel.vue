@@ -793,23 +793,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             <SvgIcon :icon="IconTrashCan" />
           </button>
         </header>
-        <!-- The forecast where the day ends rides on the date line, the date it is a
-             forecast for (Ryan, 2026-12-06: "move this inline next to the date info"); it
-             stood on a line of its own among the figures, a way to look something up
-             filed with the things already known. On somebody else's site, in a new tab:
-             weather.gov inside the US, yr.no elsewhere. WORDS, not a weather glyph: a sun
-             or a cloud would read as the day's weather. The arrow is the link's own mark;
-             it leaves the app. -->
-        <p class="plan__daydate">
-          Day {{ i + 1 }}<template v-if="dayDates[i]"> · {{ dayDates[i] }}</template
-          ><template v-if="dayForecasts[i]"> · <a
-            class="link plan__forecast"
-            :href="dayForecasts[i]!.href"
-            target="_blank"
-            rel="noopener noreferrer"
-            :aria-label="`Forecast where day ${i + 1} ends, on ${dayForecasts[i]!.site}`"
-          >See forecast<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a></template>
-        </p>
+        <p class="plan__daydate">Day {{ i + 1 }}<template v-if="dayDates[i]"> · {{ dayDates[i] }}</template></p>
 
         <!-- Everything under the heading folds with the chevron on the shared .reveal
              device (atoms/controls.scss), one wrapper for all of it, rather than four
@@ -838,7 +822,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              what the whole day burns, walking and resting. How far, how long, the climb and
              the ground are the hike's, and sit under its row in the list (Ryan, 2026-12-06:
              "relevant data there instead of the day top"). -->
-        <div v-if="walksNowhere(d, i) || daySunTimes[i] || estimates[i]" class="plan__data">
+        <div v-if="walksNowhere(d, i) || daySunTimes[i] || estimates[i] || dayForecasts[i]" class="plan__data">
           <!-- A DAY THAT WALKS NOWHERE SAYS SO, in words where its figures would be, the
                footsteps in the distance cell's place. Text, not a control that looks like
                one: it was a pill that filled when on, a toggle reading as a statement, and
@@ -901,6 +885,22 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 <span class="t-num">~{{ formatKcal(roundKcal(estimates[i]!.totalKcal)) }} <span class="t-muted">kcal</span></span>
               </button>
             </Tooltip>
+          </span>
+
+          <!-- The forecast where the day ends, back among the day's own figures now the
+               hike's have left them (Ryan, 2026-12-06: "move forcast back into the row
+               columns with kcal"). On somebody else's site, in a new tab: weather.gov
+               inside the US, yr.no elsewhere. WORDS, not a weather glyph: a sun or a cloud
+               would read as the day's weather. The arrow is the link's own mark; it leaves
+               the app. -->
+          <span v-if="dayForecasts[i]" class="plan__cell">
+            <a
+              class="link plan__forecast"
+              :href="dayForecasts[i]!.href"
+              target="_blank"
+              rel="noopener noreferrer"
+              :aria-label="`Forecast where day ${i + 1} ends, on ${dayForecasts[i]!.site}`"
+            >See forecast<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
           </span>
           </template>
         </div>
@@ -1335,17 +1335,11 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
      zoom rule, and the text beside them has to sit on the same line as those */
   font-size: var(--text-base);
 }
-/* A phone has room for two figures a line, so it gets two even columns: the light and the
-   burn, each starting at the same edge as the day above's. */
+/* The same wrapping line at every width: the light, the burn and the forecast, the
+   forecast on the burn's line wherever there is room for it (Ryan, 2026-12-06: "back into
+   the row columns with kcal"). A phone's two fixed columns put it on a line of its own,
+   and three were too narrow for the light's pair. */
 @media (max-width: $bp-stack) {
-  .plan__data {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: var(--space-3);
-    /* a cell that took a second line (below) leaves its neighbour on the first, not
-       floating between the two */
-    align-items: start;
-  }
   /* A CELL TOO FULL FOR ITS COLUMN BREAKS BETWEEN ITS PARTS, NEVER INSIDE ONE. A pair
      in one cell (the light's sunrise and sunset; the climb and descent were one, before
      each took a line) can run a few px past half the row at 375px: the flex line squeezed
@@ -1368,8 +1362,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__drop {
   white-space: nowrap;
 }
-/* the day's forecast link, in the date line's run of text: a word and its leaving arrow,
-   on the text's baseline, the arrow centred on the word and no taller than the line */
+/* the day's forecast link, a cell among the day's figures: a word and its leaving arrow,
+   the arrow centred on the word and no taller than the line */
 .plan__forecast {
   display: inline-flex;
   align-items: center;
