@@ -75,6 +75,9 @@ const KIND_WORDS: readonly [PlaceKind, string][] = [
   ["luggage", "luggage|baggage|bags|suitcases?"],
   ["lift", "cable car|gondola|chair ?lift|ski lift|funicular|aerial tram(?:way)?|t[ée]l[ée]ph[ée]rique|t[ée]l[ée]cabine|t[ée]l[ée]si[èe]ge"],
   ["train", "train|trains|railway"],
+  // a flight is the trip's way in and out: "Flight in" lands, any other flight leaves
+  ["arrival", "arrivals?|landing|flight in"],
+  ["departure", "departures?|take-?off|flights?|planes?"],
   ["transport", "bus|shuttle|taxi|pick-?up|transfer|ferry|tram|metro|station"],
   ["stay", "hotel|h[ôo]tel|hut|refuge|rifugio|cabane|lodge|chalet|hostel|g[îi]te|auberge|albergo|inn|b&b|guesthouse|campsite|camping"],
   ["food", "dinner|lunch|breakfast|restaurant|ristorante|caf[ée]|bar|pub|pizzeria|trattoria|bakery|boulangerie|brasserie"],

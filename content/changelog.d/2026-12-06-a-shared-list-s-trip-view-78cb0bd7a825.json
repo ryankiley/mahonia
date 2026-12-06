@@ -12,7 +12,8 @@
     "A trip day's Trailhead and Trail end rows each take a note, as any row on the day does.",
     "Give any row on a trip day a time, like 8:00 to 8:20 AM, and it moves to its place in the day.",
     "A trip day's rows run down a dotted line, each with its icon at the left, in the order the day happens.",
-    "A luggage transfer is a kind of row on a trip day, with a suitcase icon."
+    "A luggage transfer is a kind of row on a trip day, with a suitcase icon.",
+    "A flight is a kind of row on a trip day too: a departure shows a plane taking off, an arrival one landing."
   ],
   "changed": [
     "A day's note in the trip planner is a size larger, and waypoints sit at the same spacing as gear on a phone.",

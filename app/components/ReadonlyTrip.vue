@@ -80,9 +80,10 @@ const walksNowhere = (i: number) => {
 /** each day's rows in the order they happen, the walk among them, as the editor lists
  *  them (shared/tripDay dayTimeline) */
 const timelines = computed(() => days.value.map((d, i) => dayTimeline(d.entries, d.id, !!dayDistancesM.value[i])));
-/** a day whose list is worth showing: pins, or places beside the walk; a walk alone says
- *  only what the day's figures above it already do */
-const listsDay = (i: number) => !!grouped.value.byDay[i]?.length || !!timelines.value[i]?.some((e) => !isWalk(e)) || hikeFacts(i);
+/** a day whose list is worth showing: pins, places beside the walk, or the walk's ends; a
+ *  walk with neither says only what the day's figures above it already do */
+const listsDay = (i: number) =>
+  !!grouped.value.byDay[i]?.length || !!timelines.value[i]?.some((e) => !isWalk(e) || !!e.from || hasEnd(e)) || hikeFacts(i);
 /** a day whose hotel has a row of its own, so the night under the day's name would say
  *  where you sleep twice (the editor's nightFolded); never the finish */
 const nightFolded = (i: number) => i !== finishIndex.value && !!dayStay(days.value[i]);
@@ -106,11 +107,12 @@ const hasEnd = (e: DayEntry) => !!(e.to || e.endNote);
  *  folded into the hotel's, its note */
 type EndPart = { at?: NonNullable<DayEntry["to"]>; t?: string; c?: string };
 function endParts(e: DayEntry, i: number): EndPart[] {
-  return [
+  const parts: (EndPart | null)[] = [
     e.to ? { at: e.to } : null,
     endsHere(i) ? { t: campHeights.value[i]!, c: "trip__ffig" } : null,
     e.endNote ? { t: e.endNote, c: "trip__placenote" } : null,
-  ].filter((p): p is EndPart => !!p);
+  ];
+  return parts.filter((p): p is EndPart => !!p);
 }
 
 const asHeight = (m: number) => heightWithUnit(m, distanceUnit.value);

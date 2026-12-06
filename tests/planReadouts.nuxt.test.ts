@@ -65,8 +65,8 @@ describe("the plan's read-only heights", () => {
     const climb = day.get<HTMLInputElement>('input[aria-label^="Climb on day"]');
     expect(climb.element.value).toBe("1,600");
     // and what it shows reads back as what it says, 2,500 ft, not as 2.5
+    // setValue fires the field's change as well as its input
     await climb.setValue("2,500");
-    await climb.trigger("change");
     expect(updateDay).toHaveBeenLastCalledWith("d1", { ascentM: expect.closeTo(762, 0) });
   });
 });

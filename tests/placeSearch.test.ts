@@ -214,6 +214,12 @@ describe("a place's kind", () => {
     // the bag that goes on ahead, before the word for how it goes
     expect(guessPlaceKind("Luggage transfer")).toBe("luggage");
     expect(guessPlaceKind("Bags to Champex")).toBe("luggage");
+    // the flight in lands; any other flight takes off, and the shuttle to it is a shuttle
+    expect(guessPlaceKind("Flight in")).toBe("arrival");
+    expect(guessPlaceKind("Arrival")).toBe("arrival");
+    expect(guessPlaceKind("Flight home")).toBe("departure");
+    expect(guessPlaceKind("Departure")).toBe("departure");
+    expect(guessPlaceKind("Shuttle to the flight")).toBe("transport");
     // a whole word, in any script: "bar" isn't in Barberine, nor "inn" in Innsbruck
     expect(guessPlaceKind("Barberine")).toBeUndefined();
     expect(guessPlaceKind("Innsbruck")).toBeUndefined();

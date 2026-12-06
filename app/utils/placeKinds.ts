@@ -1,4 +1,4 @@
-import { IconBed, IconBus, IconForkKnife, IconShoppingBag1, IconStar, IconTrainFrontView } from "../icons/central";
+import { IconAirplaneDown, IconAirplaneUp, IconBed, IconBus, IconForkKnife, IconShoppingBag1, IconStar, IconTrainFrontView } from "../icons/central";
 import { CableCarGlyph, SuitcaseGlyph } from "../icons/mahonia";
 import type { IconNode } from "./icon";
 import { placeKindOf } from "~~/shared/places";
@@ -19,6 +19,10 @@ export const PLACE_KIND_META: Record<PlaceKind, { label: string; icon: IconNode 
   transport: { label: "Transport", icon: IconBus },
   train: { label: "Train", icon: IconTrainFrontView },
   lift: { label: "Cable car", icon: CableCarGlyph },
+  // a plane taking off and one landing, over the ground line (Ryan, 2026-12-06: "I like
+  // the arrival and departure airplane icons")
+  departure: { label: "Departure", icon: IconAirplaneUp },
+  arrival: { label: "Arrival", icon: IconAirplaneDown },
   luggage: { label: "Luggage", icon: SuitcaseGlyph },
   shop: { label: "Shop", icon: IconShoppingBag1 },
 };
@@ -37,6 +41,8 @@ const KIND_WHAT: Record<PlaceKind, string> = {
   transport: "Transport",
   train: "Train",
   lift: "Cable car",
+  departure: "Airport",
+  arrival: "Airport",
   luggage: "Luggage transfer",
   shop: "Shop",
 };

@@ -245,12 +245,13 @@ export interface HikeEnd {
 
 /**
  * The kinds of place a day lists, a few that cover most of a walking trip: where you
- * stay, where you eat, how you get about (a bus, a train, a taxi, a cable car), where your
- * bag goes on ahead (Ryan, 2026-12-06: "luggage transfer can be a row item too"), where you
- * shop. "place" is any other, and the one a person picks to say a guess was wrong. The
+ * stay, where you eat, how you get about (a bus, a train, a taxi, a cable car, the flight
+ * out and the flight home: Ryan, 2026-12-06, "I like the arrival and departure airplane
+ * icons"), where your bag goes on ahead (Ryan, 2026-12-06: "luggage transfer can be a row
+ * item too"), where you shop. "place" is any other, and the one a person picks to say a guess was wrong. The
  * glyph for each lives in app/utils/placeKinds.ts, beside the words.
  */
-export const PLACE_KINDS = ["place", "stay", "food", "transport", "train", "lift", "luggage", "shop"] as const;
+export const PLACE_KINDS = ["place", "stay", "food", "transport", "train", "lift", "departure", "arrival", "luggage", "shop"] as const;
 export type PlaceKind = (typeof PLACE_KINDS)[number];
 /**
  * A day's row is a place of one of those kinds, or THE WALK: the day's walking as a row of

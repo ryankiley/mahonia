@@ -389,15 +389,14 @@ describe("a day's places off the route", () => {
     expect(controller.updateDay).not.toHaveBeenCalled();
   });
 
+  // setValue fires the field's change as well as its input
   it("renames a place, and removes one cleared of its name or deleted", async () => {
     mountPlan();
     await setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "a", label: "Bus" }, { id: "b", label: "Bakery" }] }]);
     await placed(0)[0]!.setValue("Bus to Champex");
-    await placed(0)[0]!.trigger("change");
     expect(controller.updateDay).toHaveBeenLastCalledWith("d1", { entries: [{ id: "a", label: "Bus to Champex" }, { id: "b", label: "Bakery" }] });
     await flushPromises();
     await placed(0)[1]!.setValue(" ");
-    await placed(0)[1]!.trigger("change");
     expect(controller.updateDay).toHaveBeenLastCalledWith("d1", { entries: [{ id: "a", label: "Bus to Champex" }] });
     await flushPromises();
     await row(0).get('button[aria-label="Remove Bus to Champex from day 1"]').trigger("click");
