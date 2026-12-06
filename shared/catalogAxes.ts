@@ -66,16 +66,31 @@ export interface RowAttributes {
   fuel_g?: number;
   /** Stove / canister fuel type. */
   fuel?: string;
-  /** The model year of the version the row describes (2026-12-05): the maker's own label
-   *  ("2026 model", "MY26", a year in the product's URL on the maker's site), else the
-   *  year the maker released that version, else a dated launch review that names it.
-   *  Never a citation's date (an archive capture, a blog's /2024/10/ path, an image
-   *  path, a store's published_at), never a season or colourway code on its own (SS25
-   *  dates a colour, not a model). A maker who publishes none is recorded in
-   *  attributes_unpublished. The variant states the year only where the catalog holds
-   *  two years of one product, "Men's Medium, 2025" beside "Men's Medium, 2026" — a
-   *  revision, which is a changed spec, never a new listing of the same one. Food and
-   *  fuel carry none. */
+  /** The model year of the SPEC the row's weight describes (2026-12-05), not the year its
+   *  name first launched: a Nano Puff revised in 2025 is 2025, not 2008. Read in order:
+   *    1. The maker's own year label ("2026 model", "MY26", "2024 release", a year in the
+   *       product's URL on the maker's store). It wins even when it runs ahead of the
+   *       calendar. A store's year slug or a season code (SS25, AW25, a retailer's
+   *       "fw2025") may date the row, but never by itself makes a revision.
+   *    2. Else the year that spec went on general release in the maker's home market (not
+   *       a preview or a limited run), from dated evidence quoted with its date: a launch
+   *       post, a dated review, or the earliest archive capture that shows the new spec.
+   *       The maker over a reviewer; among reviewers, the earliest.
+   *  Never the date of the row's own weight citation (the capture or blog path it was read
+   *  from says when the page was saved, not when the spec shipped).
+   *
+   *  Most makers don't label versions by year: they number them (Speedgoat 6, Gen 2, II),
+   *  rename them (XLite → XLite NXT), or say nothing. So a row carries a year where it
+   *  earns one, not everywhere: on both rows of a revision, and where the maker labels its
+   *  versions by year (a Kindle "2024 release"). A version in the name is how the maker
+   *  tells versions apart, and the year stays out of that row's variant unless the same
+   *  named version was revised silently. A new name is a new product, a row of its own:
+   *  the old row stays, never rewritten with the new name and weight. A name a maker
+   *  reuses for a different spec (Ghost Whisperer/2 back to Ghost Whisperer) is the case
+   *  a year exists for. An option chosen at order (a shell fabric), a colour or a size is
+   *  a variant axis, never a revision, though one size may be revised and its siblings
+   *  not. Food and fuel carry none. The variant states the year only on a revision, "Men's
+   *  Medium, 2025" beside "Men's Medium, 2026" (scripts/research.ts says how to add one). */
   year?: number;
 }
 

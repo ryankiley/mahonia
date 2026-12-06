@@ -60,6 +60,8 @@ describe("runYearChecks", () => {
     expect(codes([base])).toEqual([]);
     expect(codes([{ ...base, attributes: { year: 2025 }, quote: "The 2025 model weighs 105 g" }])).toEqual([]);
     expect(codes([{ ...base, attributes: { year: 2025 }, year_source_url: "https://example.com/houdini-launch", year_quote: "the new 2025 Houdini" }])).toEqual([]);
+    // a silent revision, dated by the earliest capture that shows the new spec, quoted with its date
+    expect(codes([{ ...base, attributes: { year: 2023 }, year_source_url: "https://web.archive.org/web/20230412000000/https://durstongear.com/products/x-mid-pro-2", year_quote: "archived 2023-04-12: Weight 595 g" }])).toEqual([]);
   });
 
   it("refuses a year nothing backs, and a citation that doesn't name it", () => {

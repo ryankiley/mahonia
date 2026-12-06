@@ -80,15 +80,18 @@ export interface ResearchRow {
   //   • A config never hides in `name`: " - Regular", "(low)", "(2024)", "(SP129)" all go
   //     here. A size-named family is one name plus variants ("Food Bag" [L], not
   //     "Large Food Bag"), and a product-family name is singular ("Stuff Sack" [M]).
-  //   • A model year is the variant's last axis, and only where the catalog holds two years
-  //     of one product (2026-12-05): "Men's Medium, 2025" beside "Men's Medium, 2026". A
-  //     revision is a changed spec (weight, materials, construction), never a new season's
-  //     listing of the same one. To add one: stamp the older row's variant with its year,
-  //     re-cite it to an archived snapshot of its page (the maker's page now describes the
-  //     new model), and add the newer row with its own. The seed moves the old id onto the
-  //     stamped row (scripts/seedRenames.ts), so every list keeps the model it picked. Every
-  //     other row carries its year in `attributes` only (shared/catalogAxes.ts says what a
-  //     model year is), cited per `year_source_url` below.
+  //   • A model year is the variant's last axis, and only on a revision (2026-12-05): two
+  //     years of one product under one name, "Men's Medium, 2025" beside "Men's Medium,
+  //     2026". A revision is a changed spec (weight, materials, construction); a new
+  //     season's listing, colour or store slug of the same spec is not one. To add one:
+  //     stamp the older row's variant with its year, re-cite it to an archived snapshot of
+  //     its page (the maker's page now describes the new model), and add the newer row with
+  //     its own. The seed moves the old id onto the stamped row (scripts/seedRenames.ts), so
+  //     every list keeps the model it picked. A silent revision (a cottage maker's running
+  //     change) is dated by the earliest dated evidence of the new spec, quoted with its
+  //     date in year_quote. A RENAMED product (Copper Spur HV UL → Copper Spur UL) is a new
+  //     row beside the old, never the old row rewritten. What a model year is, and where a
+  //     row carries one outside a revision, is on `year` in shared/catalogAxes.ts.
   //   • The axes a variant STATES are read out of it at build time: "20F, 950FP, Regular"
   //     becomes temp_f 20, fill_power 950 and length "Regular" in the CSV's `attributes`
   //     column (scripts/catalogAttributes.ts, keyed on the gear type where a token is
@@ -117,9 +120,10 @@ export interface ResearchRow {
   // Where the row's `year` (shared/catalogAxes.ts says what a model year is) was read, when
   // neither the row's own `quote` (the year beside a word that makes it the model's:
   // "2026 model", "MY26", "new for 2026", "version", "edition") nor a year in its source
-  // URL's path on the maker's site states it. Its own pair, not attributes_source_url:
-  // 412 rows already cite another axis there. A capture date, a blog's /2024/10/ path, an
-  // image path or a store's listing date never cites a year.
+  // URL's own slug states it. The quote names the year: a launch post's words, or a dated
+  // source's date beside what it shows ("archived 2023-04-12: Weight 595 g", "Review,
+  // March 2024: the redesigned Mariposa"). Its own pair, not attributes_source_url: 412
+  // rows already cite another axis there.
   year_source_url?: string | null;
   year_quote?: string | null;
   // What changed, on the newer of two years of one variant that weigh the same: "new

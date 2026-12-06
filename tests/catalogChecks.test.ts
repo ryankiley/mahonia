@@ -30,14 +30,7 @@ const codes = (rows: CatalogCsvRow[], level: "error" | "warning") =>
 
 describe("catalog conventions are errors, not warnings", () => {
   it("a clean row raises nothing", () => {
-    expect(runCatalogChecks([row({ name: "Ridge 2", variant: "2P", attributes: { persons: 2, year: 2025 } })])).toEqual([]);
-  });
-
-  it("year-unread: every row but food carries its model year, or the record that none is published", () => {
-    const tent = row({ name: "Ridge 2", variant: "2P", attributes: { persons: 2 } });
-    expect(codes([tent], "warning")).toEqual(["year-unread"]);
-    expect(codes([{ ...tent, attributesUnpublished: ["year"] }], "warning")).toEqual([]);
-    expect(codes([row({ name: "Ridge 2", variant: "2024", attributes: { persons: 2, year: 2024 } })], "warning")).toEqual([]);
+    expect(runCatalogChecks([row({ name: "Ridge 2", variant: "2P", attributes: { persons: 2 } })])).toEqual([]);
   });
 
   it("attr-mismatch: an axis typed beside the variant agrees with it", () => {

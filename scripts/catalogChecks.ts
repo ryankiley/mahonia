@@ -612,14 +612,5 @@ export function runCatalogChecks(rows: CatalogCsvRow[]): Finding[] {
     if (missing.length) warn("attr-gap", rowKey(r), `${gearLabel(r)}: a ${(r.commonName ?? "").toLowerCase()} without ${missing.join(", ")} — read the maker's page`);
   }
 
-  // --- WARNING: a model year still unread ------------------------------------------
-  // Every row but food and fuel is to carry its model year (shared/catalogAxes.ts says
-  // what one is), or the record that the maker publishes none. The backfill's to-do list:
-  // it is done when this is empty.
-  for (const r of rows) {
-    if (r.categoryHint === "consumable" || r.attributes?.year !== undefined || r.attributesUnpublished.includes("year")) continue;
-    warn("year-unread", rowKey(r), `${gearLabel(r)}: no model year — read the maker's page, or record year in attributes_unpublished`);
-  }
-
   return out;
 }

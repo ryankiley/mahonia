@@ -107,12 +107,13 @@ a page other than the row's own cites it with `attributes_source_url` + `attribu
 bar); an axis the maker was found not to publish is recorded in `attributes_unpublished` so the
 audit's to-do list names only unread rows.
 
-Every non-consumable row carries its model year (`attributes.year`, cited by its quote, its URL's own
-slug, or `year_source_url` + `year_quote`), or `year` in `attributes_unpublished`; the audit's
-`year-unread` list is what's left. A year goes in the variant only on a revision, two years of one
-product with a changed spec ("Medium, 2025" beside "Medium, 2026"): stamp the older row's year, re-cite
-it to an archive, add the newer. The seed keeps the old id on the stamped row. The rules are on `year`
-in `shared/catalogAxes.ts` and the variant comment in `scripts/research.ts`.
+A row carries a model year (`attributes.year`, cited by its quote, its URL's own slug, or
+`year_source_url` + `year_quote`) where it earns one: on both rows of a revision, and where the maker
+labels its versions by year. Most makers number or rename versions instead, and a new name is a new row.
+A year goes in the variant only on a revision, two years of one product with a changed spec ("Medium,
+2025" beside "Medium, 2026"): stamp the older row's year, re-cite it to an archive, add the newer. The
+seed keeps the old id on the stamped row. The rules are on `year` in `shared/catalogAxes.ts` and the
+variant comment in `scripts/research.ts`.
 
 Every research file is in one layout (a row a key a line, keys in `ResearchRow` order, no
 blank optional keys); `npm test` fails a file that isn't, and `npm run catalog:format`
