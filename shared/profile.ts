@@ -117,7 +117,36 @@ export function smooth(values: readonly number[], window: number): number[] {
   });
 }
 
+/**
+ * A profile's height at a fractional sample index, on the straight line between the
+ * samples either side, as the chart draws it, clamped to the ends: the one reading of a
+ * height between samples, so the day's facts, its chart and the cursor agree.
+ */
+export function heightAt(profile: readonly number[], f: number): number {
+  const n = profile.length - 1;
+  if (n < 1) return profile[0] ?? 0;
+  const at = Math.max(0, Math.min(n, f));
+  const i = Math.min(n - 1, Math.floor(at));
+  return profile[i]! + (profile[i + 1]! - profile[i]!) * (at - i);
+}
 
+/** the height `alongM` into a profile sampled evenly over `routeM` */
+export const elevationAt = (profile: readonly number[], routeM: number, alongM: number) =>
+  heightAt(profile, (alongM / routeM) * (profile.length - 1));
+
+/**
+ * One stretch of a route's profile, for the chart on a day's hike row: the profile is
+ * sampled evenly over `totalM`, and the stretch from `fromM` to `toM` is sampled again at
+ * the same spacing (two samples at least), so its grade reads as the route's chart reads
+ * it there. Empty where the stretch owns no ground.
+ */
+export function profileStretch(profile: readonly number[], totalM: number, fromM: number, toM: number): number[] {
+  const n = profile.length - 1;
+  const end = Math.min(toM, totalM);
+  if (n < 1 || !(totalM > 0) || !(end > fromM)) return [];
+  const count = Math.max(2, Math.ceil(((end - fromM) / totalM) * n) + 1);
+  return Array.from({ length: count }, (_, k) => elevationAt(profile, totalM, fromM + ((end - fromM) * k) / (count - 1)));
+}
 
 /**
  * Ascent and descent over each stretch of a stored profile, given how the ground is

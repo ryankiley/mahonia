@@ -79,11 +79,27 @@ const KIND_WORDS: readonly [PlaceKind, string][] = [
   ["arrival", "arrivals?|landing|flight in"],
   ["departure", "departures?|take-?off|flights?|planes?"],
   ["transport", "bus|shuttle|taxi|pick-?up|transfer|ferry|tram|metro|station"],
-  ["stay", "hotel|h[ôo]tel|hut|refuge|rifugio|cabane|lodge|chalet|hostel|g[îi]te|auberge|albergo|inn|b&b|guesthouse|campsite|camping"],
+  // a camp, but not the "Base Camp Lodge" that is a hotel's name
+  ["camp", "campsite|camp ?ground|camping|(?<!base )camp|bivouac|bivvy|bivy"],
+  ["hut", "hut|refuge|rifugio|cabane|bothy|h[üu]tte|berghaus"],
+  ["stay", "hotel|h[ôo]tel|lodge|chalet|hostel|g[îi]te|auberge|albergo|inn|b&b|guesthouse"],
   ["food", "dinner|lunch|breakfast|restaurant|ristorante|caf[ée]|bar|pub|pizzeria|trattoria|bakery|boulangerie|brasserie"],
   ["shop", "shop|supermarket|grocery|groceries|store|market|resupply|pharmacy"],
 ];
-const KIND_RES = KIND_WORDS.map(([kind, words]) => [kind, new RegExp(`(?<!\\p{L})(?:${words})(?!\\p{L})`, "iu")] as const);
+/** a pattern for any of `words` as a whole word, in any script, any case */
+export const wholeWords = (words: string) => new RegExp(`(?<!\\p{L})(?:${words})(?!\\p{L})`, "iu");
+const KIND_RES = KIND_WORDS.map(([kind, words]) => [kind, wholeWords(words)] as const);
+
+/** The meals a row's name can say it is, the food kind's words that also say when. */
+export type Meal = "breakfast" | "brunch" | "lunch" | "dinner";
+const MEAL_RES: readonly [Meal, RegExp][] = [
+  ["breakfast", wholeWords("breakfast")],
+  ["brunch", wholeWords("brunch")],
+  ["lunch", wholeWords("lunch")],
+  ["dinner", wholeWords("dinner|supper")],
+];
+/** Which meal a row's name says it is, or undefined when it says none. */
+export const mealOf = (label: string): Meal | undefined => MEAL_RES.find(([, re]) => re.test(label))?.[0];
 
 /** The kind a place's name suggests, or undefined when it says none. */
 export function guessPlaceKind(label: string): PlaceKind | undefined {
@@ -105,6 +121,9 @@ export function placeKindOf(e: Pick<DayEntry, "label" | "kind">): PlaceKind {
  *  "Breakfast" is, with the place it's at after it (DayEntry.place) */
 export const TRAILHEAD = "Trailhead";
 export const TRAIL_END = "Trail end";
+/** The id the walk's trail end goes by where it stands as a row of its own: its pin on the
+ *  map, its note's field, its time. Stored on the walk's row, it has none of its own. */
+export const trailEndIdOf = (walkId: string) => `${walkId}.to`;
 
 /**
  * A row's place, by the map's name and where it is: a place row's `place`, the walk's
@@ -142,7 +161,7 @@ export function locatedPlaces(days: readonly ({ entries?: DayEntry[] } | null | 
       const at = (p: HikeEnd | undefined, id: string, what: string, kind: MapPlace["kind"]): MapPlace[] =>
         p?.lat != null && p.lon != null ? [{ id, label: p.label, what, lat: p.lat, lon: p.lon, day: i + 1, kind }] : [];
       return e.kind === DAY_WALK
-        ? [...at(e.from, `${e.id}.from`, TRAILHEAD, "trailhead"), ...at(e.to, `${e.id}.to`, TRAIL_END, "trailend")]
+        ? [...at(e.from, `${e.id}.from`, TRAILHEAD, "trailhead"), ...at(e.to, trailEndIdOf(e.id), TRAIL_END, "trailend")]
         : at(placeOf(e), e.id, e.label, placeKindOf(e));
     }),
   );

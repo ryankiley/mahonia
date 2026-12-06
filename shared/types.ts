@@ -246,10 +246,16 @@ export interface HikeEnd {
  * out and the flight home: Ryan, 2026-12-06, "I like the arrival and departure airplane
  * icons"), where your bag goes on ahead (Ryan, 2026-12-06: "luggage transfer can be a row
  * item too"), where you shop. "place" is any other, and the one a person picks to say a guess was wrong. The
- * glyph for each lives in app/utils/placeKinds.ts, beside the words.
+ * glyph for each lives in app/utils/placeKinds.ts, beside the words. Where you sleep is
+ * three kinds, as a night is (NIGHT_KINDS): a hotel's "stay", a "hut" and a "camp", so a
+ * campsite's row reads as the camp it is and not a hotel (Ryan, 2026-12-06: "how do we
+ * handle campsite as an option?"). SLEEP_KINDS says which.
  */
-export const PLACE_KINDS = ["place", "stay", "food", "transport", "train", "lift", "departure", "arrival", "luggage", "shop"] as const;
+export const PLACE_KINDS = ["place", "stay", "hut", "camp", "food", "transport", "train", "lift", "departure", "arrival", "luggage", "shop"] as const;
 export type PlaceKind = (typeof PLACE_KINDS)[number];
+/** the kinds of place a night is spent at, and the night each makes: a camp is the
+ *  night's default, never stored (TripDay.night) */
+export const SLEEP_KINDS = { stay: "hotel", hut: "hut", camp: undefined } as const satisfies Partial<Record<PlaceKind, Exclude<NightKind, "camp"> | undefined>>;
 /**
  * A day's row is a place of one of those kinds, or THE WALK: the day's walking as a row of
  * the list, so it stands among the rest in the order they happen, after breakfast at the

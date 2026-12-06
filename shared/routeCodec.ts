@@ -22,6 +22,8 @@
 /** ~1.1 m. The published default for this format, and finer than any hiking use needs. */
 const PRECISION = 1e5;
 
+import { isLatLon } from "./coord";
+
 /**
  * A point budget, not a length budget. 512 points across a 64 km route is one every 125 m,
  * which is sub-pixel when the whole route is on screen — and coarsens honestly as you zoom,
@@ -169,7 +171,6 @@ export function cumulativeM(points: readonly LatLon[]): number[] {
 }
 
 /** Coordinates outside the Earth are malformed input, not an unusual route. The route
- *  normaliser, the GPX reader and the FIT reader all refuse them by this one test. */
-export function validLatLon(lat: number, lon: number): boolean {
-  return Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
-}
+ *  normaliser, the GPX reader and the FIT reader all refuse them by the test a place's
+ *  coordinate is held to (shared/coord isLatLon). */
+export const validLatLon: (lat: number, lon: number) => boolean = isLatLon;

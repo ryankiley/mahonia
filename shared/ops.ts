@@ -975,7 +975,14 @@ function applyOp(state: ListState, op: Op): void {
       state.items = state.items.filter((i) => i.folderId !== op.id);
       break;
     case "addDay":
-      if (canAdd(state.days, op.day, MAX_DAYS)) (state.days ??= []).push(normalizeDay(op.day));
+      // assigned, then pushed through the state: `(state.days ??= []).push` pushes onto the
+      // bare array the assignment returns, which a reactive copy doesn't see, so a watcher
+      // that read the new empty array in between kept it empty (the editor's first day on a
+      // new list showed only at the second click)
+      if (canAdd(state.days, op.day, MAX_DAYS)) {
+        state.days ??= [];
+        state.days.push(normalizeDay(op.day));
+      }
       break;
     case "updateDay": {
       const d = state.days?.find((x) => x.id === op.id);
@@ -990,7 +997,11 @@ function applyOp(state: ListState, op: Op): void {
       break;
     case "addWaypoint": {
       const wp = normalizeWaypoint(op.waypoint);
-      if (canAdd(state.waypoints, wp, MAX_WAYPOINTS)) (state.waypoints ??= []).push(wp);
+      // assigned first, as addDay's days are
+      if (canAdd(state.waypoints, wp, MAX_WAYPOINTS)) {
+        state.waypoints ??= [];
+        state.waypoints.push(wp);
+      }
       break;
     }
     case "updateWaypoint": {
@@ -1018,7 +1029,10 @@ function applyOp(state: ListState, op: Op): void {
         // filter row tell the reader nothing either. Refused rather than
         // suffixed, because the person adding it is right there and can say who
         // they mean; the bulk paths, where nobody is, suffix instead.
-        if (!personNameTaken(state.people, person.name)) (state.people ??= []).push(person);
+        if (!personNameTaken(state.people, person.name)) {
+          state.people ??= [];
+          state.people.push(person);
+        }
       }
       break;
     case "updatePerson": {

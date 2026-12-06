@@ -68,4 +68,12 @@ describe("where a day's night is spent", () => {
     // a camp is stored as nothing
     expect(nightKindOf({ entries: [row("a", "Bus")] })).toBeUndefined();
   });
+
+  it("is the night a hut or a campsite makes, and either folds the night's row as a hotel does", () => {
+    expect(nightKindOf({ entries: [row("a", "Rifugio Bonatti")] })).toBe("hut");
+    expect(nightKindOf({ entries: [row("a", "Camping Les Arolles")] })).toBeUndefined();
+    expect(dayStay({ entries: [row("a", "Bus"), row("b", "Camping Les Arolles")] })?.id).toBe("b");
+    expect(nightKindOf({ entries: [row("a", "Check in", { kind: "camp" })] })).toBeUndefined();
+    expect(nightKindOf({ entries: [row("a", "Check in", { kind: "stay" })] })).toBe("hotel");
+  });
 });

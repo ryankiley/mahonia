@@ -11,7 +11,7 @@
 // Its own file rather than more of profile.ts on purpose: profile.ts rides the first load
 // (the reducer parses a stored profile), and this is read by the Trip tab alone.
 
-import { ASCENT_THRESHOLD_M, SMOOTH_WINDOW, climbScale, gradeSeries, smooth } from "./profile";
+import { ASCENT_THRESHOLD_M, SMOOTH_WINDOW, climbScale, elevationAt, gradeSeries, smooth } from "./profile";
 import type { DayRange } from "./tripPlan";
 
 /** A sustained climb: how far it runs and what it gains. */
@@ -44,15 +44,6 @@ interface DayFactsTerrain {
 
 /** a climb shorter than this is a bump, not a climb worth naming */
 const MIN_CLIMB_GAIN_M = 30;
-
-/** the elevation `alongM` into a profile that spans `routeM`, interpolated */
-function elevationAt(profile: readonly number[], routeM: number, alongM: number): number {
-  const n = profile.length;
-  const pos = (Math.max(0, Math.min(routeM, alongM)) / routeM) * (n - 1);
-  const i = Math.min(n - 2, Math.floor(pos));
-  const f = pos - i;
-  return profile[i]! + (profile[i + 1]! - profile[i]!) * f;
-}
 
 function terrainFor(
   profile: readonly number[],

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { dayDate, dayLabel, profileStretch, tripDayRanges } from "../shared/tripDay";
+import { dayDate, dayLabel, tripDayRanges } from "../shared/tripDay";
+import { profileStretch } from "../shared/profile";
 import { dayRanges } from "../shared/tripPlan";
 import { cumulativeM } from "../shared/polyline";
 import type { TripDay } from "../shared/types";

@@ -1,6 +1,7 @@
 import { IconAirplaneDown, IconAirplaneUp, IconBed, IconBus, IconFlag1, IconForkKnife, IconShoppingBag1, IconStar, IconTrainFrontView } from "../icons/central";
 import { CableCarGlyph, HikingBootGlyph, SuitcaseGlyph } from "../icons/mahonia";
 import type { IconNode } from "./icon";
+import { NIGHT_KIND_META } from "./nightKinds";
 import { placeKindOf } from "~~/shared/places";
 import { PLACE_KINDS, type DayEntry, type PlaceKind } from "~~/shared/types";
 
@@ -15,6 +16,9 @@ import { PLACE_KINDS, type DayEntry, type PlaceKind } from "~~/shared/types";
 export const PLACE_KIND_META: Record<PlaceKind, { label: string; icon: IconNode }> = {
   place: { label: "Place", icon: IconStar },
   stay: { label: "Stay", icon: IconBed },
+  // a hut's and a camp's glyphs are their nights', the house and the tent
+  hut: { label: "Hut", icon: NIGHT_KIND_META.hut.icon },
+  camp: { label: "Campsite", icon: NIGHT_KIND_META.camp.icon },
   food: { label: "Food", icon: IconForkKnife },
   transport: { label: "Transport", icon: IconBus },
   train: { label: "Train", icon: IconTrainFrontView },
@@ -42,6 +46,8 @@ export const HIKE_END_ICON = { trailhead: HikingBootGlyph, trailend: IconFlag1 }
 const KIND_WHAT: Record<PlaceKind, string> = {
   place: "Place of interest",
   stay: "Lodging",
+  hut: "Mountain hut",
+  camp: "Campsite",
   food: "Food and drink",
   transport: "Transport",
   train: "Train",

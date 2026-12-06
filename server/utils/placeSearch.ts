@@ -70,11 +70,15 @@ function kindOf(key: string, value: string): string {
 
 // Which of a day's kinds of place (shared/types PLACE_KINDS) an OpenStreetMap tag is, for
 // the ones that clearly are one; anything else is left for the name to say (placeKindOf).
-const STAY = new Set(["hotel", "hostel", "guest_house", "alpine_hut", "wilderness_hut", "chalet", "motel", "apartment", "camp_site", "caravan_site"]);
+const STAY = new Set(["hotel", "hostel", "guest_house", "chalet", "motel", "apartment"]);
+const HUT = new Set(["alpine_hut", "wilderness_hut"]);
+const CAMP = new Set(["camp_site", "caravan_site"]);
 const FOOD = new Set(["restaurant", "cafe", "bar", "pub", "fast_food", "biergarten", "food_court", "ice_cream"]);
 const TRANSPORT = new Set(["bus_station", "bus_stop", "taxi", "ferry_terminal", "station", "halt", "tram_stop", "stop_position", "platform"]);
 export function placeKindOfTag(key: string, value: string): PlaceKind | undefined {
   if (key === "tourism" && STAY.has(value)) return "stay";
+  if (key === "tourism" && HUT.has(value)) return "hut";
+  if (key === "tourism" && CAMP.has(value)) return "camp";
   if (key === "amenity" && FOOD.has(value)) return "food";
   if (key === "aerialway") return "lift";
   if (key === "railway" && (value === "station" || value === "halt")) return "train";

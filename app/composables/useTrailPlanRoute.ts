@@ -1,11 +1,11 @@
 import type { DayPatch } from "~~/shared/ops";
 import { dayColorSequence } from "~~/shared/categories";
 import { dayEnds as endsForDays, lastOwnedDayIndex, nextOwnedDay, shownHeightM } from "~~/shared/tripPlan";
-import { profileStretch, tripDayRanges, type TripDayRange } from "~~/shared/tripDay";
+import { sameRanges, tripDayRanges, type TripDayRange } from "~~/shared/tripDay";
 import { cumulativeM, decodePolyline, lineToTrail } from "~~/shared/polyline";
 import { dayFactsForRanges } from "~~/shared/dayFacts";
 import { dryCarries, longestCarryForDay } from "~~/shared/dryCarry";
-import { dayClimbsForRanges, parseProfile } from "~~/shared/profile";
+import { dayClimbsForRanges, parseProfile, profileStretch } from "~~/shared/profile";
 import { routeLengthM } from "~~/shared/trailDistance";
 import type { ListSnapshot, TripDay, Waypoint } from "~~/shared/types";
 import type { ComputedRef, Ref } from "vue";
@@ -41,8 +41,7 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller }: TrailP
   // day lines, the profile and every reading off them don't redraw for it.
   const ranges = computed<TripDayRange[]>((was) => {
     const next = tripDayRanges(days.value, routePoints.value, snapshot.value.trailDistanceM);
-    const same = was?.length === next.length && next.every((r, i) => r.fromM === was[i]!.fromM && r.toM === was[i]!.toM && r.placed === was[i]!.placed);
-    return same ? was! : next;
+    return was && sameRanges(was, next) ? was : next;
   });
   /**
    * A pin's distance along, in the days' metres. A pin is placed on the stored line and
@@ -96,6 +95,9 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller }: TrailP
   });
 
   const traceM = ref<number | null>(null);
+  /** the cursor read where it's drawn, by the map's own watcher: a page that passed the
+   *  value would re-render whole on every pointer move over a chart */
+  const traceAt = () => traceM.value;
 
   /**
    * A boundary trades ground between adjacent owned days. The final boundary instead
@@ -141,14 +143,6 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller }: TrailP
   const profile = computed(() => parseProfile(snapshot.value.trailProfile));
   /** the route's length, or the days' together when they walk further than it */
   const routeM = computed(() => routeLengthM(snapshot.value.trailDistanceM, dayDistancesM.value));
-  /**
-   * Each day's climb and descent, READ OFF the profile rather than typed: the route already
-   * knows them, so asking twice is asking for a disagreement. A typed value still wins
-   * (the day's ascentM is the override, as the trail's own distance is), and a derived one
-   * says nothing until the day has a distance to take its share of the route by: without
-   * that, a blank day read "0 ft", a measurement of flat ground where there is only an
-   * unanswered question (shownHeightM).
-   */
   /** each day's stretch of the profile and how long it is, for the chart on its hike row;
    *  null on a day with no ground on it */
   const dayProfiles = computed(() =>
@@ -157,6 +151,14 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller }: TrailP
       return stretch.length ? { profile: stretch, fromM: r.fromM, lengthsM: [Math.min(r.toM, routeM.value) - r.fromM] } : null;
     }),
   );
+  /**
+   * Each day's climb and descent, READ OFF the profile rather than typed: the route already
+   * knows them, so asking twice is asking for a disagreement. A typed value still wins
+   * (the day's ascentM is the override, as the trail's own distance is), and a derived one
+   * says nothing until the day has a distance to take its share of the route by: without
+   * that, a blank day read "0 ft", a measurement of flat ground where there is only an
+   * unanswered question (shownHeightM).
+   */
   const climbs = computed(() =>
     dayClimbsForRanges(profile.value, ranges.value, snapshot.value.trailDistanceM, snapshot.value.trailAscentM),
   );
@@ -194,7 +196,6 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller }: TrailP
     finishIndex,
     profile,
     routeM,
-    waterPins,
     dayColors,
     dayDistancesM,
     dayProfiles,
@@ -209,6 +210,7 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller }: TrailP
     routePoints,
     routeFinishM,
     traceM,
+    traceAt,
     waypoints,
   };
 }

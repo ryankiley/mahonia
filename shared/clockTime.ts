@@ -9,6 +9,11 @@ export const isClock = (s: unknown): s is string => typeof s === "string" && /^(
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
+/** A stored time as minutes after midnight: "08:30" is 510. */
+export const clockMinutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+/** Minutes after midnight as a row stores a time: 510 is "08:30". */
+export const minutesClock = (m: number) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+
 /** One typed time: "4:30 pm", "16:30", "8", "8h30", "noon". The meridiem is null when none
  *  was typed, so a range can lend its end's to its start. */
 function readOne(raw: string): { h: number; m: number; meridiem: "am" | "pm" | null } | null {

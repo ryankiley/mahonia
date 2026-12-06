@@ -89,6 +89,9 @@ describe("reading Photon's answer", () => {
   it("drops a second place that reads exactly like the first, and shows at most six", () => {
     const hotel = { name: "Refuge de Bellachat", osm_key: "tourism", osm_value: "alpine_hut", country: "France" };
     expect(readPhoton({ features: [feature(hotel), feature(hotel, [6.8, 45.9])] })).toHaveLength(1);
+    // a mountain hut is a hut, and a campsite a camp, not a hotel
+    expect(readPhoton({ features: [feature(hotel)] })[0]?.kind).toBe("hut");
+    expect(readPhoton({ features: [feature({ name: "Camping Les Arolles", osm_key: "tourism", osm_value: "camp_site" })] })[0]?.kind).toBe("camp");
     const many = Array.from({ length: 8 }, (_, k) => feature({ name: `Place ${k}` }));
     expect(readPhoton({ features: many })).toHaveLength(6);
   });
@@ -209,6 +212,14 @@ describe("a place's kind", () => {
     expect(guessPlaceKind("Bus or train back from Les Houches")).toBe("transport");
     expect(guessPlaceKind("Hôtel de l'Arve")).toBe("stay");
     expect(guessPlaceKind("Gîte Le Pontet")).toBe("stay");
+    // where you sleep is a hotel, a hut or a camp (Ryan, 2026-12-06: "how do we handle
+    // campsite as an option?"), and a lodge called Base Camp is a hotel
+    expect(guessPlaceKind("Rifugio Bonatti")).toBe("hut");
+    expect(guessPlaceKind("Refuge de la Croix du Bonhomme")).toBe("hut");
+    expect(guessPlaceKind("Camping Les Arolles")).toBe("camp");
+    expect(guessPlaceKind("Campsite")).toBe("camp");
+    expect(guessPlaceKind("Camp by the lake")).toBe("camp");
+    expect(guessPlaceKind("Base Camp Lodge Les Arcs")).toBe("stay");
     expect(guessPlaceKind("Dinner at Le Serpolet")).toBe("food");
     expect(guessPlaceKind("Resupply in Courmayeur")).toBe("shop");
     // the bag that goes on ahead, before the word for how it goes

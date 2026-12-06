@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconArrowUpRight, IconDrop, IconFlag1, IconFootsteps, IconRacingFlag, IconSun } from "~/icons/central";
+import { IconArrowUpRight, IconDrop, IconFootsteps, IconRacingFlag, IconSun } from "~/icons/central";
 import { StairsGlyph } from "~/icons/mahonia";
 import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { SvgIcon } from "~/utils/icon";
@@ -45,6 +45,7 @@ const {
   ranges,
   routeFinishM,
   routeM,
+  traceAt,
   traceM,
   waypoints,
 } = useTrailPlanRoute({ snapshot, stored: days, days });
@@ -148,7 +149,7 @@ const tripId = useId();
       :ranges="ranges"
       :trail-m="list.trailDistanceM"
       :waypoints="waypoints"
-      :trace-m="traceM"
+      :trace-at="traceAt"
       :finish-m="routeFinishM"
       :night-kinds="nightKinds"
       :places="mapPlaces"
@@ -288,7 +289,7 @@ const tripId = useId();
                   <span>Longest carry <span class="trip__ffig">{{ formatDistance(dayCarries[i]!.toM - dayCarries[i]!.fromM, distanceUnit) }}</span>, from {{ carryFromLabel(dayCarries[i]!, distanceUnit) }}</span>
                 </span>
                 <span v-if="endsAtFact(i)" class="trip__fact">
-                  <SvgIcon :icon="IconFlag1" size="sm" aria-hidden="true" />
+                  <SvgIcon :icon="HIKE_END_ICON.trailend" size="sm" aria-hidden="true" />
                   <span>Ends at <span class="trip__ffig">{{ campHeights[i] }}</span></span>
                 </span>
               </p>
@@ -300,9 +301,10 @@ const tripId = useId();
                 :day-distances-m="dayProfiles[i]!.lengthsM"
                 :distance-unit="distanceUnit"
                 :total-distance-m="dayProfiles[i]!.lengthsM[0]!"
+                :from-m="dayProfiles[i]!.fromM"
                 :color="dayColors[i]"
                 :facts="false"
-                @trace="(m) => (traceM = m == null ? null : dayProfiles[i]!.fromM + m)"
+                @trace="traceM = $event"
               />
             </li>
             <!-- the pins on this day's stretch, in the order you pass them: on the walk -->
@@ -631,6 +633,13 @@ const tripId = useId();
 
 /* A phone: the name takes its own line and the figures sit under it in their columns,
    and a place's coordinate drops under its name. */
+/* under a thumb the editor's rail is as wide as its touch-sized buttons; the names here
+   start where the editor's do */
+@media (pointer: coarse) {
+  .trip__pins--day {
+    --rail-w: calc((var(--touch-target) + var(--icon)) / 2);
+  }
+}
 @media (max-width: $bp-stack) {
   /* the editor's phone gap between a glyph and its name */
   .trip__pins--day {

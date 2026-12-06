@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { guessDayTimes, hourBand } from "../shared/dayTimes";
+import { guessDayTimes, hourBand, newRowIndex } from "../shared/dayTimes";
 import { DAY_WALK, type DayEntry } from "../shared/types";
 
 const row = (id: string, label: string, more: Partial<DayEntry> = {}): DayEntry => ({ id, label, ...more });
@@ -38,7 +38,9 @@ describe("a guessed time for each row of a day without one", () => {
 
   it("counts back from the first anchor, and starts a day with none at nine", () => {
     expect(times(guessDayTimes([row("t", "Train from Geneva"), walk()]))).toEqual({ t: "07:30", "d.walk": "08:00" });
-    expect(times(guessDayTimes([row("f", "Flight in"), row("h", "Hotel")]))).toEqual({ f: "09:00", h: "09:30" });
+    expect(times(guessDayTimes([row("f", "Flight in"), row("t", "Train to Chamonix")]))).toEqual({ f: "09:00", t: "09:30" });
+    // an arrival day hangs off its hotel's three o'clock
+    expect(times(guessDayTimes([row("f", "Flight in"), row("t", "Train"), row("h", "Hotel")]))).toEqual({ f: "14:00", t: "14:30", h: "15:00" });
   });
 
   it("guesses nothing past midnight", () => {
@@ -50,8 +52,43 @@ describe("a guessed time for each row of a day without one", () => {
     expect(times(guessDayTimes([row("x", "Lunchbox Café", { time: "10:00" }), row("y", "Supermarket")]))).toEqual({ y: "10:30" });
   });
 
+  it("counts nothing on from a hike whose walking time isn't known, but back from the next anchor", () => {
+    const rows = [walk(), row("x", "Cable car"), row("h", "Hotel"), row("y", "Bags back")];
+    // the cable car is half an hour before the hotel's three o'clock, not after eight
+    expect(times(guessDayTimes(rows))).toEqual({ "d.walk": "08:00", x: "14:30", h: "15:00", y: "15:30" });
+    expect(times(guessDayTimes([walk(), row("x", "Cable car")]))).toEqual({ "d.walk": "08:00" });
+  });
+
+  it("puts the bags out before setting off, and a bed from three", () => {
+    const rows = [row("l", "Luggage transfer"), walk(), row("c", "Camping Les Arolles")];
+    expect(times(guessDayTimes(rows, 4))).toEqual({ l: "07:30", "d.walk": "08:00", "d.walk.to": "12:00-12:30", c: "15:00" });
+  });
+
   it("bands a walking time by the half hour", () => {
     expect(hourBand(3.7)).toEqual([3.5, 4]);
     expect(hourBand(4)).toEqual([4, 4.5]);
+  });
+});
+
+// (Ryan, 2026-12-06: "stress test this UX to make sure it's easy to get a nice looking list")
+describe("where a new row goes on its day", () => {
+  const day = [row("b", "Breakfast"), walk(), row("h", "Hotel"), row("d", "Dinner")];
+  const at = (label: string, rows = day, hours?: number) => newRowIndex(rows, { label }, hours);
+
+  it("goes where its words put it: breakfast above the hike, the bags before setting off, a bed after", () => {
+    expect(at("Breakfast", [walk()])).toBe(0);
+    expect(at("Luggage transfer")).toBe(1);
+    expect(at("Gîte Le Pontet", [walk(), row("d", "Dinner")], 5)).toBe(1);
+    expect(at("Lunch", day, 3)).toBe(2);
+    expect(at("Dinner", [walk(), row("h", "Hotel")])).toBe(2);
+  });
+
+  it("goes by the times typed, an alpine start's breakfast after the hike", () => {
+    expect(at("Breakfast", [walk({ time: "05:30" }), row("h", "Hotel")])).toBe(1);
+  });
+
+  it("goes last when its words put it at no time", () => {
+    expect(at("Bus to Courmayeur")).toBe(day.length);
+    expect(at("Cable car")).toBe(day.length);
   });
 });

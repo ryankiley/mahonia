@@ -12,6 +12,8 @@ import TrailPlanPanel from "~/components/TrailPlanPanel.vue";
 import type { ListSnapshot, TripDay } from "~~/shared/types";
 import { cumulativeM, decodePolyline, encodePolyline } from "~~/shared/polyline";
 import { blankList } from "./helpers/list";
+import { applyOps } from "~~/shared/ops";
+import { ref } from "vue";
 
 // The controller's two verbs a day's field calls. As in the editor, an edit has applied
 // by the time its verb returns, and addDay hands back the id it minted, so a second verb
@@ -125,6 +127,24 @@ describe("a blank day's first figure", () => {
     warn.mockRestore();
     const live = wrapper.findAll(".plan__day").filter((r) => r.find(".folder__collapse").exists());
     expect(live.map((r) => r.element)).toContain(adopted);
+  });
+});
+
+// A NEW LIST'S FIRST DAY SHOWS AT THE FIRST CLICK. The editor applies the op to the list
+// it's showing, which had no days yet: the reducer pushed the day onto the bare array it
+// had just set, behind the panel's back, and the day showed only at the second click.
+describe("a new list's first day", () => {
+  it("shows at the first Add a day", async () => {
+    const list = ref(blankList());
+    delete list.value.days;
+    controller.addDay.mockImplementationOnce(() => {
+      applyOps(list.value, [{ t: "addDay", day: { id: "first", sortOrder: 0 } }]);
+      return "first";
+    });
+    wrapper = mount(TrailPlanPanel, { props: { snapshot: list.value, personFilter: null } });
+    expect(wrapper.findAll(".plan__day")).toHaveLength(0);
+    await wrapper.findAll("button").find((b) => b.text() === "Add a day")!.trigger("click");
+    expect(wrapper.findAll(".plan__day")).toHaveLength(1);
   });
 });
 
@@ -676,6 +696,43 @@ describe("a hike's trailhead and trail end", () => {
     // a typed time is the field's value, not a guess
     expect(time("Shuttle").value).toMatch(/4:00 PM|16:00/);
     expect(controller.updateDay).not.toHaveBeenCalled();
+  });
+
+  // (Ryan, 2026-12-06: "stress test this UX to make sure it's easy to get a nice looking
+  // list"): a day's rows came out in the order they were typed, breakfast after the hike
+  it("puts a row where its words put it, breakfast above the hike and the hotel after", async () => {
+    mountRoute();
+    await row(0).findAll("button").find((b) => b.text() === "Add a place")!.trigger("click");
+    const blank = () => row(0).get<HTMLInputElement>('input[placeholder="Add a place"]');
+    await blank().setValue("Hôtel du Glacier");
+    await blank().trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    await blank().setValue("Breakfast");
+    await blank().trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    // the walk nobody has put anywhere isn't stored for it
+    expect(controller.updateDay.mock.lastCall![1].entries!.map((e: { label: string }) => e.label)).toEqual(["Breakfast", "Hôtel du Glacier"]);
+    const names = row(0).findAll(".plan__entry .wprow__name").map((n) => (n.element as HTMLInputElement).value || n.text());
+    expect(names).toEqual(["Breakfast", "Trailhead", "Trail end", "Hôtel du Glacier"]);
+  });
+
+  it("starts the next day where this one ends, unless it starts somewhere already", async () => {
+    mountRoute();
+    await setDays([
+      { id: "d1", sortOrder: 0, distanceM: 8000 },
+      { id: "d2", sortOrder: 1, distanceM: 8000 },
+    ]);
+    await pick("ends", "cloud");
+    expect(controller.updateDay).toHaveBeenCalledWith("d2", {
+      entries: [expect.objectContaining({ kind: "walk", from: { label: "Cloud Cap", lat: 45.365, lon: -121.655 } })],
+    });
+    controller.updateDay.mockClear();
+    await setDays([
+      { id: "d1", sortOrder: 0, distanceM: 8000 },
+      { id: "d2", sortOrder: 1, distanceM: 8000, entries: [{ id: "w2", label: "Hike", kind: "walk", from: { label: "Timberline trailhead" } }] },
+    ]);
+    await pick("ends", "cloud");
+    expect(controller.updateDay).not.toHaveBeenCalledWith("d2", expect.anything());
   });
 
   it("clears an end whose field is emptied, and leaves one left as it was alone", async () => {

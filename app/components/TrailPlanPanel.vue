@@ -14,8 +14,8 @@ import { MAX_DAYS, MAX_LABEL_LEN, MAX_NOTE_LEN, type DayPatch } from "~~/shared/
 import { shiftIsoDate } from "~~/shared/calendar";
 import { dayDate, dayLabel, dayStay, dayTimeline, isWalk, nightKindOf, placeByTime, tripDayRanges } from "~~/shared/tripDay";
 import { formatClockSpan, parseClockSpan } from "~~/shared/clockTime";
-import { guessDayTimes, hourBand } from "~~/shared/dayTimes";
-import { guessPlaceKind, locatedPlaces, mapsHref, placeKindOf, placeOf, TRAIL_END, TRAILHEAD } from "~~/shared/places";
+import { guessDayTimes, hourBand, newRowIndex } from "~~/shared/dayTimes";
+import { guessPlaceKind, locatedPlaces, mapsHref, placeKindOf, placeOf, TRAIL_END, trailEndIdOf, TRAILHEAD } from "~~/shared/places";
 import { HIKE_END_ICON, placeWhat } from "~/utils/placeKinds";
 import { DAYLIGHT_MARGIN_H, formatDaylight, lightIsShort } from "~~/shared/daylight";
 import { bySortOrder, formatKcal, formatWeight } from "~~/shared/weights";
@@ -257,6 +257,7 @@ const {
   restFromM,
   routeFinishM,
   routePoints,
+  traceAt,
   traceM,
   waypoints,
 } = useTrailPlanRoute({
@@ -508,21 +509,36 @@ function setHikeEnd(i: number, id: string, end: "from" | "to", place: HikeEnd) {
     props.snapshot.trailDistanceM,
   )[i];
   patchDay(d, i, placed?.placed ? { entries, distanceM: Math.round(placed.toM - placed.fromM) } : { entries });
+  // the next day starts where this one ends, until it's told otherwise: the bus or the
+  // cable car between them is its trailhead to change
+  const next = end === "to" && at && days.value[i + 1] ? timelines.value[i + 1]?.find(isWalk) : undefined;
+  if (next && !next.from) setHikeEnd(i + 1, next.id, "from", at!);
 }
 /** A place picked from the search or typed by name, as DayPlaceInput hands it on */
 type PickedPlace = { label: string; lat?: number; lon?: number; kind?: PlaceKind; category?: string };
 /**
- * A place typed or picked joins the day, after its others. Typed, it's named as typed
- * ("Dinner"); picked, it's named by what the map says it is ("Hotel"), its common name,
- * with the map's name for it as where it is after that (DayEntry.place).
+ * A place typed or picked joins the day where its words put it (shared/dayTimes
+ * newRowIndex): breakfast above the hike, the hotel after it, a bus with no word for when
+ * after the rest. Typed, it's named as typed ("Dinner"); picked, it's named by what the map
+ * says it is ("Hotel"), its common name, with the map's name for it as where it is after
+ * that (DayEntry.place). It's placed among the rows as they read, the walk among them; a
+ * walk nobody has put anywhere stays unstored, and stands where the rows then put it
+ * (defaultWalkIndex), which reads the same words. A walk kept out of sight on a day that
+ * walks nowhere stays in the list.
  */
 function addEntry(i: number, p: PickedPlace) {
   const { label, lat, lon, kind, category } = p;
-  const row: Omit<DayEntry, "id"> =
-    lat != null && lon != null
-      ? { label: placeWhat({ label, kind, category }), place: label, lat, lon, ...(kind ? { kind } : {}) }
-      : { label };
-  setEntries(i, [...(days.value[i]?.entries ?? []), { id: newId(), ...row }]);
+  const entry: DayEntry = {
+    id: newId(),
+    ...(lat != null && lon != null ? { label: placeWhat({ label, kind, category }), place: label, lat, lon, ...(kind ? { kind } : {}) } : { label }),
+  };
+  const stored = days.value[i]?.entries ?? [];
+  const shown = timelines.value[i]!;
+  const walkStored = stored.some(isWalk);
+  const rows = walkStored && !shown.some(isWalk) ? stored : shown;
+  const at = newRowIndex(rows, entry, estimates.value[i]?.hours);
+  const next = [...rows.slice(0, at), entry, ...rows.slice(at)];
+  setEntries(i, walkStored ? next : next.filter((e) => !isWalk(e)));
 }
 /**
  * Each day whose night a place on it already names (shared/tripDay dayStay): it lists no
@@ -540,17 +556,24 @@ const timeText = (e: Pick<DayEntry, "time" | "until">) => (e.time ? formatClockS
  * "estimate trail end time per day by adding a trailhead time"): the walking time's band on
  * from the start, "12:30 to 1:00 PM", without breaks as the walking time is.
  */
-const dayGuesses = computed(() => timelines.value.map((rows, i) => guessDayTimes(rows, estimates.value[i]?.hours)));
+const dayGuesses = computed(() =>
+  timelines.value.map((rows, i) => {
+    const text = new Map<string, string>();
+    for (const [id, g] of guessDayTimes(rows, estimates.value[i]?.hours)) text.set(id, `~${formatClockSpan(g.time, g.until)}`);
+    return text;
+  }),
+);
+/** whether a day's distance is read off the chart under its hike row, whose scale ends at
+ *  it (Ryan, 2026-12-06: "remove this one since it's on the graph"): placed by its ends,
+ *  so it's a readout and not a field to type */
+const distanceOnChart = (i: number) => !!(ranges.value[i]?.placed && dayProfiles.value[i]);
 /** a row's guessed time as it reads, "~7:30 AM", or "" where it has one or there's none */
-function guessText(i: number, id: string): string {
-  const g = dayGuesses.value[i]?.get(id);
-  return g ? `~${formatClockSpan(g.time, g.until)}` : "";
-}
-/** when the hike reaches its trail end: plain from a typed trailhead time, a guess's `~`
- *  from a guessed one */
+const guessText = (i: number, id: string) => dayGuesses.value[i]?.get(id) ?? "";
+/** when the hike reaches its trail end: plain from a typed trailhead time, a guess from a
+ *  guessed one */
 function arrivalText(i: number, walk: DayEntry): string {
-  const g = dayGuesses.value[i]?.get(`${walk.id}.to`);
-  return g ? `${walk.time ? "" : "~"}${formatClockSpan(g.time, g.until)}` : "";
+  const text = guessText(i, trailEndIdOf(walk.id));
+  return walk.time ? text.slice(1) : text;
 }
 /**
  * A row's time, typed: a time or a span, and the row goes where it puts it among the
@@ -579,10 +602,14 @@ function timeEntry(i: number, id: string, e: Event) {
  */
 const placeBias = computed(() => {
   const ends = dayEndPoints.value;
+  // with no route, where the day's own places are: its trail end, its hotel, its trailhead
+  // (Ryan, 2026-12-06: "stress test this UX"; "Breakfast" found a creek in Australia)
+  const own = days.value.map((d) => locatedPlaces([d]).at(-1) ?? null);
+  const near = (k: number) => ends[k] ?? own[k] ?? null;
   return days.value.map((_, i) => {
-    for (let k = 0; k < ends.length; k++) {
-      const at = ends[i - k] ?? ends[i + k];
-      if (at) return at;
+    for (let k = 0; k < days.value.length; k++) {
+      const at = near(i - k) ?? near(i + k);
+      if (at) return { lat: at.lat, lon: at.lon };
     }
     return null;
   });
@@ -606,9 +633,10 @@ function nameEntry(i: number, id: string, e: Event) {
 /**
  * Where a row is, after its common name: typed or picked from the search (DayPlaceInput).
  * Typed over, it's renamed where it stands, so a typo mended keeps its spot on the map.
- * Picked, the row is put where that place is, and keeps what it IS on the day, as picked or as its name says: Breakfast at its hotel stays a meal on
- * the day, not a second night's stay, and a bus at its stop stays the bus. Emptied, the
- * row keeps its name and lets go of where it was.
+ * Picked, the row is put where that place is, and keeps what it IS on the day, as picked
+ * or as its name says: Breakfast at its hotel stays a meal on the day, not a second
+ * night's stay, and a bus at its stop stays the bus. Emptied, the row keeps its name and
+ * lets go of where it was.
  */
 function placeEntry(i: number, id: string, p: PickedPlace) {
   setEntries(i, rowsFor(i, id).map((x) => {
@@ -785,7 +813,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :ranges="ranges"
       :trail-m="snapshot.trailDistanceM"
       :waypoints="waypoints"
-      :trace-m="traceM"
+      :trace-at="traceAt"
       :finish-m="routeFinishM"
       :night-kinds="nightKinds"
       :places="mapPlaces"
@@ -1050,9 +1078,10 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                    2026-12-06: "be sure to match gear packing list design"): where it is,
                    upright in the gear type's quiet voice, its time, then its note in the
                    aside voice, each after the last where it fits and under it where it
-                   doesn't. Where it is: always, a place or the field to give it one. The time: there when it has one
-                   and offered while the row is being edited, as the note is, a span with
-                   its two ends ("8:00 to 8:20 AM"). The walk's figures follow, a block of
+                   doesn't. Where it is: always, a place or the field to give it one. The
+                   time: there when it has one, a span with its two ends ("8:00 to 8:20
+                   AM"), else a guess at one in its empty field (dayGuesses), and offered
+                   while the row is being edited. The walk's figures follow, a block of
                    their own (plan__hikefigs).
                    The note: there when it holds something and offered while the row is
                    being edited, with no control of its own to add one (ItemRow's
@@ -1133,7 +1162,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                   <!-- not where the day's chart is drawn under it, whose scale ends at the
                        same figure (Ryan, 2026-12-06: "remove this one since it's on the
                        graph"); typed, it stays, as the field it's set in -->
-                  <span v-if="!ranges[i]?.placed || !dayProfiles[i]" class="plan__hikepart">
+                  <span v-if="!distanceOnChart(i)" class="plan__hikepart">
                     <SvgIcon :icon="IconFootsteps" class="plan__gl" aria-hidden="true" />
                     <!-- placed by its ends, the day walks its stretch's length, not a figure
                          to type -->
@@ -1202,9 +1231,10 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                   :day-distances-m="dayProfiles[i]!.lengthsM"
                   :distance-unit="distanceUnit"
                   :total-distance-m="dayProfiles[i]!.lengthsM[0]!"
+                :from-m="dayProfiles[i]!.fromM"
                   :color="dayColors[i]"
                   :facts="false"
-                  @trace="(m) => (traceM = m == null ? null : dayProfiles[i]!.fromM + m)"
+                  @trace="traceM = $event"
                 />
               </div>
             </li>
@@ -1226,13 +1256,13 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                    there where the night's row folded into the hotel's and doesn't say it -->
               <li
                 class="wprow plan__entry plan__entry--trailend"
-                @focusin="onPlaceFocusIn(`${e.id}.to`, $event)"
-                @focusout="onPlaceFocusOut(`${e.id}.to`, $event)"
+                @focusin="onPlaceFocusIn(trailEndIdOf(e.id), $event)"
+                @focusout="onPlaceFocusOut(trailEndIdOf(e.id), $event)"
               >
                 <span class="wprow__fixedkind wprow__rail plan__campkind" role="img" aria-label="The trail end">
                   <SvgIcon :icon="HIKE_END_ICON.trailend" aria-hidden="true" />
                 </span>
-                <span class="field wprow__name plan__fixedname" @click="noteFixedRow(`${e.id}.to`, $event)">{{ TRAIL_END }}</span>
+                <span class="field wprow__name plan__fixedname" @click="noteFixedRow(trailEndIdOf(e.id), $event)">{{ TRAIL_END }}</span>
                 <span class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i]!.dist }}</span></span>
                 <span class="wprow__del" aria-hidden="true" />
                 <div class="wprow__sub plan__placesub">
@@ -1262,7 +1292,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                        take notes too"): there when it holds something, offered while the
                        row is being edited -->
                   <Transition name="reveal">
-                    <div v-if="e.endNote || notingPlace === `${e.id}.to`" class="reveal plan__subpart plan__placenote">
+                    <div v-if="e.endNote || notingPlace === trailEndIdOf(e.id)" class="reveal plan__subpart plan__placenote">
                       <textarea
                         v-fit
                         class="item__note"

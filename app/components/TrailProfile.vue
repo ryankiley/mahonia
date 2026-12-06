@@ -14,7 +14,7 @@ import { dayRanges, descentIsDistinct } from "~~/shared/tripPlan";
 // thresholds — so the number under the cursor and the colour under the cursor can never
 // disagree about what "steep" means. There used to be a STEEP_PCT in this file saying 10
 // as well; two constants holding one idea is how a chart starts contradicting its tooltip.
-import { type GradeBand, gradeBandFor, gradeRuns, gradeSeries, gradeSpread } from "~~/shared/profile";
+import { type GradeBand, gradeBandFor, gradeRuns, gradeSeries, gradeSpread, heightAt } from "~~/shared/profile";
 
 // The route's shape, cut into days.
 //
@@ -63,6 +63,9 @@ const props = withDefaults(defineProps<{
   /** a one-day chart's ridge colour, the day's own from the route's (a hike row's chart of
    *  its stretch); the route's chart takes each day's from the palette */
   color?: string;
+  /** where on the route a one-day chart starts, so its cursor says where on the route it
+   *  is: the trace is the route's distance, not the chart's */
+  fromM?: number;
 }>(), { facts: true });
 
 /**
@@ -225,12 +228,7 @@ type Pt = { x: number; y: number };
  */
 function stretch(xa: number, xb: number): Pt[] {
   const n = props.profile.length - 1;
-  const at = (xv: number): Pt => {
-    const f = (xv / VB_W) * n;
-    const i = Math.min(n - 1, Math.floor(f));
-    const ele = props.profile[i]! + (props.profile[i + 1]! - props.profile[i]!) * (f - i);
-    return { x: xv, y: y(ele) };
-  };
+  const at = (xv: number): Pt => ({ x: xv, y: y(heightAt(props.profile, (xv / VB_W) * n)) });
   const out = [at(xa)];
   for (let i = Math.floor((xa / VB_W) * n) + 1; i < (xb / VB_W) * n; i++) out.push(pts.value[i]!);
   out.push(at(xb));
@@ -481,9 +479,7 @@ const hover = computed(() => {
   const extreme = near(hiIdx.value) ? "highest" : near(loIdx.value) ? "lowest" : null;
   const at = extreme === "highest" ? hiIdx.value : extreme === "lowest" ? loIdx.value : raw;
   // the height on the ridge between the two samples either side, as the line is drawn
-  const i = Math.min(n - 1, Math.floor(at));
-  const a = props.profile[i]!;
-  const ele = a + ((props.profile[i + 1] ?? a) - a) * (at - i);
+  const ele = heightAt(props.profile, at);
   const grade = grades.value[Math.min(Math.round(at), grades.value.length - 1)] ?? 0;
   return {
     extreme,
@@ -499,7 +495,10 @@ const hover = computed(() => {
 // effects or it fires again for every reader that touches it. Watching the distance alone
 // also means the snap to a summit (see `hover`) reaches the map for free — the chart and
 // the ground agree about which point is being read, including when it magnetises.
-watch(() => hover.value?.distanceM ?? null, (alongM) => emit("trace", alongM));
+watch(
+  () => hover.value?.distanceM ?? null,
+  (alongM) => emit("trace", alongM == null ? null : (props.fromM ?? 0) + alongM),
+);
 
 const id = useId();
 </script>

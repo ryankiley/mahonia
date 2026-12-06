@@ -6,10 +6,12 @@
 // is everywhere.
 
 import { DAY_MS, utcMidnight } from "./calendar";
+import { clockMinutes } from "./clockTime";
+import { naturalTime } from "./dayTimes";
 import { placeKindOf } from "./places";
 import { cumulativeM, type LatLon, lineToTrail, snapAlong } from "./polyline";
 import { dayRanges, type DayRange } from "./tripPlan";
-import { DAY_WALK, type DayEntry, type TripDay } from "./types";
+import { DAY_WALK, SLEEP_KINDS, type DayEntry, type TripDay } from "./types";
 
 /**
  * "Monday, Day 2" once the trip has dates, "Day 2" before that.
@@ -73,11 +75,13 @@ export const walkIdOf = (dayId: string) => `${dayId}.walk`;
 
 /**
  * Where the walk stands on a day nobody has placed it on: before the first row of the
- * evening (a time from noon on, or, untimed, a bed or a meal: the day ends at the hotel and
- * its dinner), else last. The morning's rows (the taxi, the 6:30 bag pickup) stay above it.
+ * afternoon (a time from noon on, or, untimed, one its words put there: the hotel, lunch,
+ * dinner, a restaurant that doesn't say which meal), else last. The morning's rows (the
+ * taxi, the 6:30 bag pickup, breakfast) stay above it.
  */
 export function defaultWalkIndex(entries: readonly DayEntry[]): number {
-  const i = entries.findIndex((e) => (e.time ? e.time >= "12:00" : ["stay", "food"].includes(placeKindOf(e))));
+  const noon = 12 * 60;
+  const i = entries.findIndex((e) => (e.time ? clockMinutes(e.time) : (naturalTime(e) ?? (placeKindOf(e) === "food" ? noon : 0))) >= noon);
   return i < 0 ? entries.length : i;
 }
 
@@ -117,15 +121,19 @@ export function placeByTime(entries: readonly DayEntry[], id: string): DayEntry[
 }
 
 /**
- * What kind of night a day ends in: as picked, or, never picked, a hotel when the day has
- * a stay among its places, since a day that ends at the Hôtel de l'Arve doesn't end in a
- * tent (Ryan, 2026-12-06: "confused seeing hotel and campsites on this list"). Undefined
- * is a camp, as stored.
+ * What kind of night a day ends in: as picked, or, never picked, the one its place to sleep
+ * makes (SLEEP_KINDS), since a day that ends at the Hôtel de l'Arve doesn't end in a tent
+ * (Ryan, 2026-12-06: "confused seeing hotel and campsites on this list") and one that ends
+ * at a campsite doesn't end in a hotel. Undefined is a camp, as stored.
  */
 export function nightKindOf(d: Pick<TripDay, "night" | "entries"> | null | undefined): TripDay["night"] {
   if (d?.night) return d.night;
-  return dayStay(d) ? "hotel" : undefined;
+  const stay = dayStay(d);
+  return stay ? SLEEP_KINDS[placeKindOf(stay) as keyof typeof SLEEP_KINDS] : undefined;
 }
+
+/** whether a row is where the night is spent: a hotel, a hut, a campsite */
+const sleepsAt = (e: DayEntry) => !isWalk(e) && placeKindOf(e) in SLEEP_KINDS;
 
 /**
  * Where a day's night is spent, when its rows say: the first place to stay among them.
@@ -135,7 +143,7 @@ export function nightKindOf(d: Pick<TripDay, "night" | "entries"> | null | undef
  * The finish isn't a night, so the last walking day keeps its flag.
  */
 export function dayStay(d: Pick<TripDay, "entries"> | null | undefined): DayEntry | undefined {
-  return d?.entries?.find((e) => !isWalk(e) && placeKindOf(e) === "stay");
+  return d?.entries?.find(sleepsAt);
 }
 
 // ---- WHERE A DAY WALKS ----
@@ -159,6 +167,11 @@ const MIN_WALK_M = 200;
 
 /** A day's stretch of the route, `placed` where its walk's two ends put it there */
 export type TripDayRange = DayRange & { placed?: true };
+
+/** whether two days' stretches are the same ground, so a reader can keep the old array
+ *  and nothing drawn from it redraws */
+export const sameRanges = (a: readonly TripDayRange[], b: readonly TripDayRange[]) =>
+  a.length === b.length && a.every((r, i) => r.fromM === b[i]!.fromM && r.toM === b[i]!.toM && r.placed === b[i]!.placed);
 
 /**
  * Each day's stretch of the route, and whether its walk's ends placed it.
@@ -198,23 +211,4 @@ export function tripDayRanges(
     run += d?.distanceM ?? 0;
     return { fromM, toM: run };
   });
-}
-
-/**
- * One stretch of a route's profile, for the chart on a day's hike row: the profile is
- * sampled evenly over `totalM`, and the stretch from `fromM` to `toM` is sampled again at
- * the same spacing (two samples at least), so its grade reads as the route's chart reads
- * it there. Empty where the stretch owns no ground.
- */
-export function profileStretch(profile: readonly number[], totalM: number, fromM: number, toM: number): number[] {
-  const n = profile.length - 1;
-  const end = Math.min(toM, totalM);
-  if (n < 1 || !(totalM > 0) || !(end > fromM)) return [];
-  const at = (m: number) => {
-    const f = (Math.max(0, m) / totalM) * n;
-    const i = Math.min(n - 1, Math.floor(f));
-    return profile[i]! + (profile[i + 1]! - profile[i]!) * (f - i);
-  };
-  const count = Math.max(2, Math.ceil(((end - fromM) / totalM) * n) + 1);
-  return Array.from({ length: count }, (_, k) => at(fromM + ((end - fromM) * k) / (count - 1)));
 }

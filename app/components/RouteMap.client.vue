@@ -54,9 +54,11 @@ const props = defineProps<{
    *
    * A distance rather than a coordinate because that is all the chart has — it holds
    * elevations and has never seen a latitude. Walking the polyline to a point is this
-   * component's job, and it is the same walk a waypoint's own position takes.
+   * component's job, and it is the same walk a waypoint's own position takes. Read
+   * through a getter, by this component's own watcher, so the page holding it doesn't
+   * re-render with every pointer move over a chart.
    */
-  traceM?: number | null;
+  traceAt?: () => number | null;
   /**
    * Where the walk ENDS, when the itinerary reaches the end of the route and no end pin
    * is standing there — the same derived fact the last day's row carries (dayEnds in
@@ -511,7 +513,8 @@ function renderBounds() {
  */
 function renderTrace() {
   if (!map || !L) return;
-  const at = props.traceM == null ? null : pointAlong(points.value, onLine(props.traceM), cum.value);
+  const traceM = props.traceAt?.() ?? null;
+  const at = traceM == null ? null : pointAlong(points.value, onLine(traceM), cum.value);
   if (!at) {
     trace?.remove();
     trace = null;
@@ -1200,7 +1203,7 @@ onMounted(draw);
 // Recut the legs when the itinerary changes. Only the lines are rebuilt, never the map —
 // re-creating it would throw away the pan and zoom, which is the one piece of state here
 // that belongs to the person looking at it.
-watch(() => props.traceM, renderTrace);
+watch(() => props.traceAt?.(), renderTrace);
 watch(() => props.finishM, renderFinish);
 // The finish redraws with them: whether it draws at all is read off the pins (a loop has
 // a trailhead and no end), and redrawn after them it stays on top of any pin at its spot.
