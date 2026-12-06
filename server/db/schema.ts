@@ -152,9 +152,16 @@ export const catalogItems = pgTable(
     seedWeightMg: bigint("seed_weight_mg", { mode: "number" }),
     seedSourceUrl: text("seed_source_url"),
     // The row's typed axes, the CSV's `attributes` cell as written ("length=Regular;
-    // temp_f=20; fill_power=950"): what My Gear shows as a piece's specs. Seeded rows
-    // only; a community or in-app row has none.
+    // temp_f=20; fill_power=950"): what My Gear shows as a piece's specs. A seeded row's
+    // is the build's; an in-app row carries at most its model year ("year=2026"), set by
+    // verify_catalog_item. A community row has none.
     attributes: text("attributes"),
+    // Where an in-app row's model year was read, when its weight's own quote or link
+    // doesn't state it (verify_catalog_item's year_source_url / year_quote): what
+    // catalog:graduate writes back out as the research row's year citation. Null on a
+    // seeded row, whose citation lives in the research.
+    yearSourceUrl: text("year_source_url"),
+    yearQuote: text("year_quote"),
     usageCount: integer("usage_count").notNull().default(0), // ranks autocomplete
     status: text("status").notNull().default("active"), // active|merged|removed
     // Where a retired row's links now point: the row the research replaced it with
@@ -198,6 +205,9 @@ export type CatalogEditUndo = Partial<
     | "categoryHint"
     | "status"
     | "mergedIntoId"
+    | "attributes"
+    | "yearSourceUrl"
+    | "yearQuote"
   >
 >;
 

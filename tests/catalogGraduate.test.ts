@@ -43,6 +43,16 @@ describe("catalog:graduate", () => {
     expect(errors).toEqual([]);
   });
 
+  it("writes an in-app row's model year and its citation back out, as research the audit passes", () => {
+    const row = { brand: "Tarptent", name: "Notch Li", variant: "2025", categoryHint: "shelter", commonName: "Tent", weightMg: 950_000, weightSource: "manufacturer", sourceUrl: "https://tarptent.com/notch-li", sourceQuote: "Weight: 950 g" };
+    const out = asResearchRow({ ...row, attributes: "year=2025", yearSourceUrl: "https://example.com/launch", yearQuote: "the 2025 Notch Li" })!;
+    expect(out).toMatchObject({ attributes: { year: 2025 }, year_source_url: "https://example.com/launch", year_quote: "the 2025 Notch Li" });
+    expect(runResearchChecks([{ file: "verified-in-app.json", rows: [out] }]).filter((f) => f.level === "error")).toEqual([]);
+    // a seeded row's other axes stay the build's, and a year with no citation goes out bare
+    expect(asResearchRow({ ...row, variant: "Men's Medium", attributes: "fit=Men's; size=M" })).not.toHaveProperty("attributes");
+    expect(asResearchRow({ ...row, attributes: "year=2025" })).not.toHaveProperty("year_source_url");
+  });
+
   it("holds a row's quote to one reading in every file, ounces included", () => {
     // taken on its ounces (567 g = 1 lb 4 oz); the 500 g is another thing on the page
     const row = { brand: "Gossamer Gear", name: "The Two", variant: null, category_hint: "shelter", common_name: "Tent", weight_value: 567, weight_unit: "g" as const, weight_source: "manufacturer", source_url: "https://gossamergear.com/the-two", quote: "Packed weight 1 lb 4 oz; fits a 500 g canister" };

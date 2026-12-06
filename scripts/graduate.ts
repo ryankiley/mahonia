@@ -16,9 +16,14 @@ type Row = typeof catalogItems.$inferSelect;
 /** One in-app verified row as a research row, or null when it carries no citation URL
  *  (also how verify_catalog_item's house rules read the row it is about to write). */
 export function asResearchRow(
-  r: Pick<Row, "brand" | "name" | "variant" | "categoryHint" | "commonName" | "weightMg" | "weightSource" | "sourceUrl" | "sourceQuote">,
+  r: Pick<Row, "brand" | "name" | "variant" | "categoryHint" | "commonName" | "weightMg" | "weightSource" | "sourceUrl" | "sourceQuote"> &
+    Partial<Pick<Row, "attributes" | "yearSourceUrl" | "yearQuote">>,
 ): ResearchRow | null {
   if (!r.sourceUrl) return null;
+  // the model year an admin set in the app, and its citation, when it has one: the only
+  // attribute an in-app row carries (a seeded row's other axes are the build's, read out
+  // of its variant, and stay out of a row written back)
+  const year = cellYear(r.attributes);
   return {
     brand: r.brand,
     name: r.name,
@@ -30,7 +35,15 @@ export function asResearchRow(
     weight_source: r.weightSource,
     source_url: r.sourceUrl,
     ...(r.sourceQuote ? { quote: tidyQuote(r.sourceQuote) } : {}),
+    ...(year != null ? { attributes: { year } } : {}),
+    ...(year != null && r.yearSourceUrl && r.yearQuote ? { year_source_url: r.yearSourceUrl, year_quote: tidyQuote(r.yearQuote) } : {}),
   };
+}
+
+/** The model year an attributes cell carries ("…; year=2026"), or null. */
+export function cellYear(cell: string | null | undefined): number | null {
+  const m = /(?:^|;\s*)year=(\d{4})\s*(?:;|$)/.exec(cell ?? "");
+  return m ? Number(m[1]) : null;
 }
 
 /** The live rows an admin verified in the app: the ones graduate writes out. */
