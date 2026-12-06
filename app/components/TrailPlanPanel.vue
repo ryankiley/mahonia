@@ -1403,17 +1403,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
     color: var(--foreground-primary);
   }
 }
-/* THE HIKE'S SECOND LINE, the ground (the template says why): each fact behind its glyph,
-   in the caption's foreground, its figures a step forward (.plan__fig). Each fact keeps
-   its words together; the line wraps between facts. */
-.plan__facts .plan__fact {
-  align-items: baseline;
-}
-.plan__fact .plan__gl {
-  /* the glyph's box sits on the baseline row; nudge it to the text's optical centre */
-  position: relative;
-  top: 0.2em;
-}
 /* a fact's figures, a step forward of its words: the line is scanned by its numbers,
    and with one size on the panel the foreground is what can say which they are */
 .plan__fig {
@@ -1576,13 +1565,17 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   align-items: center;
   column-gap: var(--space-4);
 }
-.plan__facts {
-  margin-top: var(--space-1);
-}
+/* Every line the same height and the same distance from the next, the name's included:
+   no gap of their own, as a place's caption sits under its name (Ryan, 2026-12-06: "more
+   even between rows"). A fact's glyph rides its first line, centred on it, so a fact
+   that wraps keeps its glyph at the top and the line box stays the text's. */
 .plan__hikepart {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-1);
+}
+.plan__hikepart > .plan__gl {
+  margin-top: calc((1lh - var(--icon)) / 2);
 }
 .plan__hikeline .plan__hikepart {
   white-space: nowrap;
