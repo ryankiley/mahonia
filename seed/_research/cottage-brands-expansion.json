@@ -7416,7 +7416,7 @@
       "name": "Crestone Hood",
       "attributes_unpublished": ["size"],
       "category_hint": "clothing",
-      "common_name": "fleece",
+      "common_name": "hood",
       "weight_value": 2.6,
       "weight_unit": "oz",
       "weight_source": "manufacturer",
@@ -7426,7 +7426,7 @@
     {
       "brand": "Katabatic Gear",
       "name": "Flex 15",
-      "variant": "Long",
+      "variant": "900FP, Long",
       "attributes": {"temp_f": 15},
       "category_hint": "sleep",
       "common_name": "quilt",
@@ -7440,7 +7440,7 @@
     {
       "brand": "Katabatic Gear",
       "name": "Flex 15",
-      "variant": "Long Wide",
+      "variant": "900FP, Long Wide",
       "attributes": {"temp_f": 15},
       "category_hint": "sleep",
       "common_name": "quilt",
@@ -7454,7 +7454,7 @@
     {
       "brand": "Katabatic Gear",
       "name": "Flex 15",
-      "variant": "Regular",
+      "variant": "900FP, Regular",
       "attributes": {"temp_f": 15},
       "category_hint": "sleep",
       "common_name": "quilt",
@@ -7482,7 +7482,7 @@
     {
       "brand": "Katabatic Gear",
       "name": "Flex 15",
-      "variant": "Small",
+      "variant": "900FP, Small",
       "attributes": {"temp_f": 15},
       "category_hint": "sleep",
       "common_name": "quilt",
@@ -7496,7 +7496,7 @@
     {
       "brand": "Katabatic Gear",
       "name": "Flex 30",
-      "variant": "Long",
+      "variant": "900FP, Long",
       "attributes": {"temp_f": 30},
       "category_hint": "sleep",
       "common_name": "quilt",
@@ -7510,7 +7510,7 @@
     {
       "brand": "Katabatic Gear",
       "name": "Flex 30",
-      "variant": "Long Wide",
+      "variant": "900FP, Long Wide",
       "attributes": {"temp_f": 30},
       "category_hint": "sleep",
       "common_name": "quilt",
@@ -7524,7 +7524,7 @@
     {
       "brand": "Katabatic Gear",
       "name": "Flex 30",
-      "variant": "Regular",
+      "variant": "900FP, Regular",
       "attributes": {"temp_f": 30},
       "category_hint": "sleep",
       "common_name": "quilt",
@@ -7538,7 +7538,7 @@
     {
       "brand": "Katabatic Gear",
       "name": "Flex 30",
-      "variant": "Regular Wide",
+      "variant": "900FP, Regular Wide",
       "attributes": {"temp_f": 30},
       "category_hint": "sleep",
       "common_name": "quilt",
@@ -7552,7 +7552,7 @@
     {
       "brand": "Katabatic Gear",
       "name": "Flex 30",
-      "variant": "Small",
+      "variant": "900FP, Small",
       "attributes": {"temp_f": 30},
       "category_hint": "sleep",
       "common_name": "quilt",
@@ -7566,7 +7566,7 @@
     {
       "brand": "Katabatic Gear",
       "name": "Flex 40",
-      "variant": "Long",
+      "variant": "900FP, Long",
       "attributes": {"temp_f": 40},
       "category_hint": "sleep",
       "common_name": "quilt",
@@ -7580,7 +7580,7 @@
     {
       "brand": "Katabatic Gear",
       "name": "Flex 40",
-      "variant": "Long Wide",
+      "variant": "900FP, Long Wide",
       "attributes": {"temp_f": 40},
       "category_hint": "sleep",
       "common_name": "quilt",
@@ -7594,7 +7594,7 @@
     {
       "brand": "Katabatic Gear",
       "name": "Flex 40",
-      "variant": "Regular",
+      "variant": "900FP, Regular",
       "attributes": {"temp_f": 40},
       "category_hint": "sleep",
       "common_name": "quilt",
@@ -7608,7 +7608,7 @@
     {
       "brand": "Katabatic Gear",
       "name": "Flex 40",
-      "variant": "Regular Wide",
+      "variant": "900FP, Regular Wide",
       "attributes": {"temp_f": 40},
       "category_hint": "sleep",
       "common_name": "quilt",
@@ -7622,7 +7622,7 @@
     {
       "brand": "Katabatic Gear",
       "name": "Flex 40",
-      "variant": "Small",
+      "variant": "900FP, Small",
       "attributes": {"temp_f": 40},
       "category_hint": "sleep",
       "common_name": "quilt",
@@ -7636,7 +7636,7 @@
     {
       "brand": "Katabatic Gear",
       "name": "Flex 40",
-      "variant": "Small Wide",
+      "variant": "900FP, Small Wide",
       "attributes": {"temp_f": 40},
       "category_hint": "sleep",
       "common_name": "quilt",
@@ -7758,7 +7758,7 @@
       "attributes_source_url": "https://katabaticgear.com/products/windom-hood",
       "attributes_quote": "We use the highest quality 850+ fill power ExpeDRY™ hydrophobic down.",
       "category_hint": "clothing",
-      "common_name": "down jacket",
+      "common_name": "hood",
       "weight_value": 1.8,
       "weight_unit": "oz",
       "weight_source": "manufacturer",
@@ -7773,7 +7773,7 @@
       "attributes_source_url": "https://katabaticgear.com/products/windom-hood",
       "attributes_quote": "We use the highest quality 850+ fill power ExpeDRY™ hydrophobic down.",
       "category_hint": "clothing",
-      "common_name": "down jacket",
+      "common_name": "hood",
       "weight_value": 1.75,
       "weight_unit": "oz",
       "weight_source": "manufacturer",
