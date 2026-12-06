@@ -35,7 +35,9 @@ import { exportSections } from "../../shared/exporters/rows";
 import { colorKeyForName, usedColorKeys } from "../../shared/categories";
 import { uid } from "../../shared/id";
 import { editLinkPath, normalizeShareCode } from "../../shared/links";
-import { applyOps, isCatalogId, isSerialId, type ItemPatch, KCAL_MAX, MAX_BRAND_LEN, MAX_CATALOG_ID, MAX_FOLDER_NAME_LEN, MAX_FOLDERS, MAX_GEAR_TYPE_LEN, MAX_ITEM_NAME_LEN, MAX_ITEM_NOTE_LEN, MAX_ITEMS, MAX_PERSON_NAME_LEN, MAX_QTY, MAX_TITLE_LEN, MAX_VARIANT_LEN, normalizeCalendarDate, type Op, UNIT_WEIGHT_MAX_MG } from "../../shared/ops";
+import { applyOps, type DayPatch, isCatalogId, isSerialId, type ItemPatch, KCAL_MAX, MAX_BRAND_LEN, MAX_CATALOG_ID, MAX_DAY_ASCENT_M, MAX_DAY_DISTANCE_M, MAX_DAYS, MAX_FOLDER_NAME_LEN, MAX_FOLDERS, MAX_GEAR_TYPE_LEN, MAX_ITEM_NAME_LEN, MAX_ITEM_NOTE_LEN, MAX_ITEMS, MAX_LABEL_LEN, MAX_NOTE_LEN, MAX_PERSON_NAME_LEN, MAX_QTY, MAX_TITLE_LEN, MAX_VARIANT_LEN, normalizeCalendarDate, type Op, UNIT_WEIGHT_MAX_MG } from "../../shared/ops";
+import { shiftIsoDate } from "../../shared/calendar";
+import { tripDays } from "../../shared/foodPlan";
 import { PRICE_MAX_CENTS } from "../../shared/money";
 import { carrierName } from "../../shared/people";
 import { type CatalogPickOwn, keptGearType, pickFromCatalog, withCatalogPick } from "../../shared/catalogMatch";
@@ -341,7 +343,7 @@ const MCP_TOOL_REGISTRY: RegisteredMcpTool[] = [
   {
     name: "get_list",
     title: "Read a list",
-    description: `A shared list by its share code or link, as data or as Markdown; or, with no share_code, the lists filed under the connector's account. Data, the default: title, unit, dates, trail, totals in grams, and every folder with its rows (brand, name, variant, quantity, weight of one unit in grams, classification, note, calories, who carries it; a row with items is a group, and a nested row without carried_by is carried by its parent's carrier); every row and folder carries the id edit_list takes. Markdown (format: "markdown"): one table per folder and a totals block, the text the site's own Markdown export produces. An edit link's address carries the share code too. A list too large to return whole comes back cut and says so: as data, in a truncated field (notes go first, then rows off the end, nested rows one by one); as Markdown, rows off the end of the tables and a line saying how many. The totals still count every row. With no share_code, which asks for a sign-in: each filed list's title, share code and share link, display unit, total weight in grams, and when it last changed, most recently changed first. A list is filed when it was made while signed in to Mahonia, added to the account from its sharing panel, or made by create_list with read-and-change access; one its owner only ever opened by its link isn't, and still reads from that link. ${PROVENANCE}`,
+    description: `A shared list by its share code or link, as data or as Markdown; or, with no share_code, the lists filed under the connector's account. Data, the default: title, unit, dates, trail, the itinerary's days, totals in grams, and every folder with its rows (brand, name, variant, quantity, weight of one unit in grams, classification, note, calories, who carries it; a row with items is a group, and a nested row without carried_by is carried by its parent's carrier); every row and folder carries the id edit_list takes. Markdown (format: "markdown"): one table per folder and a totals block, the text the site's own Markdown export produces. An edit link's address carries the share code too. A list too large to return whole comes back cut and says so: as data, in a truncated field (notes go first, then rows off the end, nested rows one by one); as Markdown, rows off the end of the tables and a line saying how many. The totals still count every row. With no share_code, which asks for a sign-in: each filed list's title, share code and share link, display unit, total weight in grams, and when it last changed, most recently changed first. A list is filed when it was made while signed in to Mahonia, added to the account from its sharing panel, or made by create_list with read-and-change access; one its owner only ever opened by its link isn't, and still reads from that link. ${PROVENANCE}`,
     inputSchema: {
       type: "object",
       properties: {
@@ -420,7 +422,7 @@ const MCP_TOOL_REGISTRY: RegisteredMcpTool[] = [
     name: "edit_list",
     title: "Change a list",
     description:
-      "Changes a list that already exists, all of it in one call. list sets the list's own title, display unit, trip dates, and trail (only the fields given; an empty string clears a date or the trail). folders renames, reorders, reclassifies, or removes folders, named by id or current name; removing one removes its rows. add puts new rows on, into a folder by name (made when missing) or under a group by the parent row's id. update changes rows by the ids get_list gives: any field, null clearing one that can be cleared; a new folder, place, or group; a catalog_id to link or relink the row where it sits, null to unlink. remove takes rows off by id, a group's nested rows with it. The parts apply in that order as one change, and nothing is applied unless every part is valid: a row or folder named that isn't there fails the whole call. A name or weight changed on a catalog-linked row is kept as the owner's own. Takes the list's edit link, or its share code under a signed-in account that has filed it.",
+      "Changes a list that already exists, all of it in one call. list sets the list's own title, display unit, trip dates, and trail (only the fields given; an empty string clears a date or the trail). days edits the itinerary by day number (get_list's Day N), as the Trip tab does. folders renames, reorders, reclassifies, or removes folders, named by id or current name; removing one removes its rows. add puts new rows on, into a folder by name (made when missing) or under a group by the parent row's id. update changes rows by the ids get_list gives: any field, null clearing one that can be cleared; a new folder, place, or group; a catalog_id to link or relink the row where it sits, null to unlink. remove takes rows off by id, a group's nested rows with it. The parts apply in that order as one change, and nothing is applied unless every part is valid: a row or folder named that isn't there fails the whole call. A name or weight changed on a catalog-linked row is kept as the owner's own. Takes the list's edit link, or its share code under a signed-in account that has filed it.",
     inputSchema: {
       type: "object",
       properties: {
@@ -437,6 +439,24 @@ const MCP_TOOL_REGISTRY: RegisteredMcpTool[] = [
             trail_url: { type: "string", maxLength: MAX_TRAIL_URL_LEN, description: "An http(s) link, or an empty string to clear the trail and what came with it (label, climb, route). A distance stays; clear it with trail_distance_km: 0." },
             trail_label: { type: "string", maxLength: MAX_TRAIL_LABEL_LEN, description: "What to call the trail, when the link's own name won't do; it needs a trail link. An empty string clears it." },
             trail_distance_km: { type: "number", minimum: 0, maximum: MAX_DISTANCE_M / 1000, description: "Stored in metres and shown in the list's own distance unit." },
+          },
+        },
+        days: {
+          type: "array",
+          maxItems: MAX_DAYS,
+          description:
+            "The itinerary; only the fields given change. A day not held yet is made, with blank days before it. The dates fix how many days a trip has (move end_date in list for more); without dates it has as many as it holds. Numbers name days as they stood before this call.",
+          items: {
+            type: "object",
+            properties: {
+              day: { type: "integer", minimum: 1, maximum: MAX_DAYS, description: "1 for the first day." },
+              label: { type: ["string", "null"], maxLength: MAX_LABEL_LEN, description: "Where the day ends: a camp, hut, or town, or the finish. Shown on a GPX route once the day has a distance; an empty string or null clears it." },
+              note: { type: ["string", "null"], maxLength: MAX_NOTE_LEN, description: "Shown under the day, such as \"Rest day\"; an empty string or null clears it." },
+              distance_km: { type: ["number", "null"], minimum: 0, maximum: MAX_DAY_DISTANCE_M / 1000, description: "Kilometres walked; 0 or null clears it." },
+              ascent_m: { type: ["number", "null"], minimum: 0, maximum: MAX_DAY_ASCENT_M, description: "Metres climbed; left out, read off the route's profile when there is one. 0 or null clears it." },
+              remove: { type: "boolean", description: "True to remove it: later days move up, and a dated trip's end date comes in a day." },
+            },
+            required: ["day"],
           },
         },
         folders: {
@@ -461,7 +481,7 @@ const MCP_TOOL_REGISTRY: RegisteredMcpTool[] = [
         again: {
           type: "boolean",
           description:
-            "True to make the same change twice on purpose; otherwise an identical call adding rows within ten minutes is a retry (repeated).",
+            "True to make the same change twice on purpose; otherwise an identical call adding rows or removing days within ten minutes is a retry (repeated).",
         },
       },
     },
@@ -760,6 +780,23 @@ const trailOf = (snap: ListSnapshot) =>
       }
     : undefined;
 
+/** The itinerary as the tools answer it: every stored day in order, named as the Trip
+ *  tab names it. get_list and edit_list's answer both read it here. */
+function describeDays(snap: ListSnapshot): Record<string, unknown>[] {
+  const days = [...(snap.days ?? [])].sort(bySortOrder);
+  if (!days.length) return [];
+  // a day's climb is typed, or read off the route's profile the way the Trip tab and
+  // the share page read it (shared/profile dayClimbs); null only when neither can say
+  const climbs = dayClimbs(parseProfile(snap.trailProfile), days.map((d) => d.distanceM ?? 0), snap.trailDistanceM, snap.trailAscentM);
+  return days.map((d, i) => ({
+    day: dayLabel(i, snap.startDate),
+    ...(d.label ? { label: d.label } : {}),
+    ...(d.note ? { note: d.note } : {}),
+    distance_m: d.distanceM ?? null,
+    ascent_m: d.ascentM ?? (d.distanceM ? (climbs[i]?.ascentM ?? null) : null),
+  }));
+}
+
 /**
  * The list as data. A WHITELIST, field by field, rather than the snapshot spread: the
  * snapshot a share code resolves to already carries nothing owner-only (rowToSnapshot),
@@ -813,19 +850,8 @@ export function describeList(snap: ListSnapshot, origin: string): Record<string,
   if (dates) out.dates = dates;
   const trail = trailOf(snap);
   if (trail) out.trail = trail;
-  const days = [...(snap.days ?? [])].sort(bySortOrder);
-  if (days.length) {
-    // a day's climb is typed, or read off the route's profile the way the Trip tab and
-    // the share page read it (shared/profile dayClimbs); null only when neither can say
-    const climbs = dayClimbs(parseProfile(snap.trailProfile), days.map((d) => d.distanceM ?? 0), snap.trailDistanceM, snap.trailAscentM);
-    out.days = days.map((d, i) => ({
-      day: dayLabel(i, snap.startDate),
-      ...(d.label ? { label: d.label } : {}),
-      ...(d.note ? { note: d.note } : {}),
-      distance_m: d.distanceM ?? null,
-      ascent_m: d.ascentM ?? (d.distanceM ? (climbs[i]?.ascentM ?? null) : null),
-    }));
-  }
+  const days = describeDays(snap);
+  if (days.length) out.days = days;
   if (snap.people?.length) out.people = [...snap.people].sort(bySortOrder).map((p) => p.name);
   if (snap.authorName) out.author = snap.authorName;
   // the rows last: a reader meets the trip's facts before tens of kilobytes of them,
@@ -1558,8 +1584,9 @@ function tripMeta(args: Record<string, unknown>, { creating = false, linked = fa
 // out or lost its answer, and nothing in the protocol marks the retry; so an edit_list
 // with rows to add that is identical to one this list took in the last ten minutes
 // (the arguments, stably serialised, hashed with the edit hash) answers with that
-// call's result and `repeated: true`, and does nothing. A call with no rows to add is
-// not held to the window: its parts are a set of fields, moves and removals that a
+// call's result and `repeated: true`, and does nothing. So is one that removes days,
+// which go by number: a second run would take out the day that moved up. Any other call
+// is not held to the window: its parts are a set of fields, moves and removals that a
 // second run repeats harmlessly or refuses by name. The window
 // is in the shared KV store the rate limiter uses, so it holds across serverless
 // instances; without a shared store it degrades to per instance, as the budgets do.
@@ -1861,6 +1888,92 @@ function planMeta(raw: unknown, { work, plan }: Work): string | null {
   return null;
 }
 
+const DAY_FIELDS = ["day", "label", "note", "distance_km", "ascent_m", "remove"];
+
+/**
+ * The `days` part: the itinerary, edited as the Trip tab edits it.
+ *
+ * A day is named by its NUMBER, which is how the Trip tab and get_list name it ("Sunday,
+ * Day 1"), and every number names a day as the list stood before this call, so removing
+ * day 2 doesn't turn the next entry's "day 6" into the old day 7. A day the list doesn't
+ * store yet is one the Trip tab shows as a blank row: it is made, with any blank days
+ * before it, as the panel's ensureDay makes them, so a day's place stays its number. The
+ * dates decide how many days a trip has, as they do on the Trip tab; a list without dates
+ * has as many as it holds, and naming a later one grows it. Removing is the panel's
+ * removeDay: the days after it move up, and a dated trip's end date comes in a day, or
+ * both dates clear when there is nothing left to shorten.
+ *
+ * A field it doesn't take is refused by name rather than dropped: `distance_mi: 10` beside
+ * a label would otherwise land the label and lose the distance without a word.
+ */
+function planDays(entries: unknown[], { work, plan }: Work): string | null {
+  const dated = tripDays(work.startDate, work.endDate);
+  const count = dated == null ? null : Math.min(MAX_DAYS, dated);
+  const stored = [...(work.days ?? [])].sort(bySortOrder);
+  // a null patch removes the day
+  const changes: { index: number; patch: DayPatch | null }[] = [];
+  for (const raw of entries) {
+    const e = argsOf(raw);
+    const stray = Object.keys(e).filter((k) => !DAY_FIELDS.includes(k));
+    if (stray.length) return `A day takes ${DAY_FIELDS.join(", ")}; ${stray.map((k) => `"${k}"`).join(", ")} isn't one of them. Distances are in kilometres, climbs in metres.`;
+    const n = e.day;
+    if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > MAX_DAYS) return `Each day names its number, a whole number from 1 to ${MAX_DAYS}: 1 for the trip's first day.`;
+    if (changes.some((c) => c.index === n - 1)) return `Day ${n} is named twice; give each day's changes in one entry.`;
+    if (e.remove !== undefined && typeof e.remove !== "boolean") return "remove must be true or false.";
+    if (count != null && n > count) return `The trip's dates (${work.startDate} to ${work.endDate}) make it ${count} days, so there is no day ${n}. To add days, move end_date in list in the same call.`;
+    if (e.remove === true) {
+      if (count == null && n > stored.length) return `The list has ${stored.length} days, so there is no day ${n} to remove.`;
+      changes.push({ index: n - 1, patch: null });
+      continue;
+    }
+    const patch: DayPatch = {};
+    for (const key of ["label", "note"] as const) {
+      const v = e[key];
+      if (v === undefined) continue;
+      if (v !== null && typeof v !== "string") return `A day's ${key} must be text, or an empty string or null to clear it.`;
+      patch[key] = v ?? "";
+    }
+    // "" is the reducer's clear for a figure (DayPatch), and a zero clears, as an empty
+    // field does on the Trip tab
+    const figures = [
+      ["distance_km", "distanceM", 1000, MAX_DAY_DISTANCE_M, "kilometres"],
+      ["ascent_m", "ascentM", 1, MAX_DAY_ASCENT_M, "metres"],
+    ] as const;
+    for (const [key, field, toM, maxM, unit] of figures) {
+      const v = e[key];
+      if (v === undefined) continue;
+      if (v !== null && (typeof v !== "number" || !(v >= 0) || v * toM > maxM)) return `A day's ${key} must be a number of ${unit}, 0 to ${(maxM / toM).toLocaleString("en-US")}, or 0 or null to clear it.`;
+      patch[field] = v ? Math.round(v * toM) : "";
+    }
+    if (!Object.keys(patch).length) return `Nothing to change on day ${n}: give it a label, note, distance_km, or ascent_m, or remove: true.`;
+    changes.push({ index: n - 1, patch });
+  }
+
+  const ids = stored.map((d) => d.id);
+  const furthest = Math.max(-1, ...changes.filter((c) => c.patch).map((c) => c.index));
+  let order = stored.reduce((max, d) => Math.max(max, d.sortOrder), -1);
+  while (ids.length <= furthest) {
+    const id = uid();
+    plan({ t: "addDay", day: { id, sortOrder: ++order } });
+    ids.push(id);
+  }
+  for (const c of changes) if (c.patch) plan({ t: "updateDay", id: ids[c.index]!, patch: c.patch });
+  // a blank row the dates show has nothing stored to take out; the end date still moves
+  const removed = changes.filter((c) => !c.patch);
+  for (const c of removed) if (ids[c.index]) plan({ t: "removeDay", id: ids[c.index]! });
+  // gapless, so a day's place in the order stays its number (the editor's renumber)
+  [...(work.days ?? [])].sort(bySortOrder).forEach((d, i) => {
+    if (d.sortOrder !== i) plan({ t: "updateDay", id: d.id, patch: { sortOrder: i } });
+  });
+  if (removed.length && work.startDate && work.endDate) {
+    // the END comes in, never the start, as on the Trip tab: the first day is the one
+    // thing about the dates a person is sure of
+    const end = shiftIsoDate(work.endDate, -removed.length);
+    plan({ t: "setMeta", patch: end < work.startDate ? { startDate: "", endDate: "" } : { endDate: end } });
+  }
+  return null;
+}
+
 /** the `folders` part: renames, reorders, reclassifications and removals of folders that exist */
 function planFolders(entries: unknown[], { work, ops, plan }: Work): { changed: number } | string {
   if (entries.length > EDIT_MAX) return `At most ${EDIT_MAX} folders in one call.`;
@@ -2009,20 +2122,29 @@ function arrayParts<K extends string>(args: Record<string, unknown>, keys: reado
   return out;
 }
 
+/** Whether the list still stands as a remembered call left it, so that call's answer is
+ *  the answer to its retry: the same totals and, when it answered with the itinerary, as
+ *  many days. */
+const leftAsAnswered = (now: ListSnapshot, hit: Record<string, unknown>) =>
+  JSON.stringify(describeTotals(now)) === JSON.stringify(hit.totals) && (!Array.isArray(hit.days) || hit.days.length === (now.days ?? []).length);
+
 async function editList(event: H3Event, args: Record<string, unknown>): Promise<ToolResult> {
-  const parts = arrayParts(args, ["folders", "add", "update", "remove"]);
+  const parts = arrayParts(args, ["days", "folders", "add", "update", "remove"]);
   if (typeof parts === "string") return fail(parts);
-  const { folders, add, update, remove } = parts;
-  if (args.list == null && !folders.length && !add.length && !update.length && !remove.length) {
-    return fail("Nothing to change: give list, folders, add, update, or remove.");
+  const { days, folders, add, update, remove } = parts;
+  if (args.list == null && !days.length && !folders.length && !add.length && !update.length && !remove.length) {
+    return fail("Nothing to change: give list, days, folders, add, update, or remove.");
   }
+  if (days.length > MAX_DAYS) return fail(`At most ${MAX_DAYS} days in one call.`);
   if (args.again != null && typeof args.again !== "boolean") return fail("again must be true or false.");
   const opened = await writeHashFrom(event, args);
   if (typeof opened === "string") return fail(opened);
   const { hash } = opened;
-  // the replay window, for a call that adds rows (the comment above says why only then),
-  // claimed before the change is applied
-  const key = add.length && args.again !== true ? replayKey(hash, args) : null;
+  // the replay window, for a call that adds rows or removes days (the comment above says
+  // why only a call that adds; a day is removed by its number, so a second run removes
+  // the next one), claimed before the change is applied
+  const removesDays = days.some((d) => argsOf(d).remove === true);
+  const key = (add.length || removesDays) && args.again !== true ? replayKey(hash, args) : null;
   if (key) {
     const seen = await claimReplay(key);
     if (seen === "busy") {
@@ -2031,7 +2153,7 @@ async function editList(event: H3Event, args: Record<string, unknown>): Promise<
     // a repeat only while the list still stands as that call left it: the same rows added
     // again after they were taken off, here or on the page, is a change of its own
     const now = seen === "claimed" ? null : await getByEditHash(hash);
-    if (seen !== "claimed" && now && JSON.stringify(describeTotals(now)) === JSON.stringify(seen.hit.totals)) {
+    if (seen !== "claimed" && now && leftAsAnswered(now, seen.hit)) {
       const structured = { ...seen.hit, repeated: true };
       return ok(structured, `${JSON.stringify(structured)}\nThis repeats a call made in the last ten minutes, so nothing was done again. Pass again: true to make the same change a second time.`);
     }
@@ -2056,7 +2178,7 @@ async function applyEdit(
   event: H3Event,
   hash: string,
   args: Record<string, unknown>,
-  { folders, add, update, remove }: Record<"folders" | "add" | "update" | "remove", unknown[]>,
+  { days, folders, add, update, remove }: Record<"days" | "folders" | "add" | "update" | "remove", unknown[]>,
 ): Promise<Record<string, unknown> | string> {
   const w = await openForEdit(hash);
   if (typeof w === "string") return w;
@@ -2064,9 +2186,17 @@ async function applyEdit(
     return "That edit link's code and the token after its # belong to different lists. Copy the edit link again, whole.";
   }
   const rowsBefore = w.work.items.length;
+  if (days.some((d) => argsOf(d).remove === true) && argsOf(args.list).end_date !== undefined) {
+    return "Removing a day brings the trip's end date in by itself; send end_date or remove days, not both in one call.";
+  }
 
   if (args.list != null) {
     const problem = planMeta(args.list, w);
+    if (problem) return problem;
+  }
+  // after the list's own fields, so a new end date makes room for the days it adds
+  if (days.length) {
+    const problem = planDays(days, w);
     if (problem) return problem;
   }
   let foldersChanged = 0;
@@ -2113,6 +2243,9 @@ async function applyEdit(
     folders_changed: foldersChanged,
     folders_made: book.made.map((f) => f.name),
     folders: [...w.work.folders].sort(bySortOrder).map((f) => f.name),
+    // the itinerary as it now stands, when the call changed it: what it says is the
+    // check that it landed where it was meant to
+    ...(days.length ? { days: describeDays(after) } : {}),
     repeated: false,
   };
 }

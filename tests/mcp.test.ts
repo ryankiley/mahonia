@@ -198,9 +198,10 @@ describe("the endpoint's transport", () => {
   it("declares create_list's rows once, under items", () => {
     const create = MCP_TOOLS.find((t) => t.name === "create_list")!.inputSchema as { properties: { folders: { items: { properties: Record<string, unknown> } } } };
     expect(Object.keys(create.properties.folders.items.properties)).toEqual(["name", "classification"]);
-    // the whole listing of the six tools, as a client is handed it: 33,018 characters
-    // with the second copy, held under this from here on
-    expect(JSON.stringify(MCP_TOOLS).length).toBeLessThan(32_000);
+    // the whole listing of the six tools, as a client is handed it: 31,957 characters
+    // without the second copy, 33,323 once edit_list took the itinerary's days; the
+    // copy (about 1,100) would still put it past this
+    expect(JSON.stringify(MCP_TOOLS).length).toBeLessThan(34_000);
   });
 
   // The registry listing (server.json) is what directories read before they connect.

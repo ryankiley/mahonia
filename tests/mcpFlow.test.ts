@@ -615,3 +615,132 @@ describe("answers that say what happened, and shapes that shouldn't be refused",
     expect((await call("get_list", { share_code: `${String(a.share_link)}/` })).isError).toBe(false);
   });
 });
+
+// The itinerary through the connector, kept the way the Trip tab keeps it: a day is named
+// by its number in the trip, a day not stored yet is made with any blank days before it,
+// the trip's dates decide how many days there are, and removing one moves the end date in.
+describe("the itinerary, day by day", () => {
+  type Day = { day: string; label?: string; note?: string; distance_m: number | null; ascent_m: number | null };
+  let link = "";
+  const read = async (from = link) => (await call("get_list", { share_code: from })).data;
+  const days = async (from = link) => ((await read(from)).days ?? []) as Day[];
+
+  beforeAll(async () => {
+    link = (await call("create_list", { title: "TMB", start_date: "2027-07-04", end_date: "2027-07-08" })).data.edit_link as string;
+  });
+
+  it("sets days by number, making the blank days before one it hasn't stored yet", async () => {
+    const r = await call("edit_list", {
+      edit_link: link,
+      days: [
+        { day: 1, label: "Les Contamines", note: "Bus to Les Houches first", distance_km: 16.4, ascent_m: 1050 },
+        { day: 3, label: "Les Chapieux", distance_km: 18 },
+      ],
+    });
+    expect(r.isError, r.text).toBe(false);
+    expect(await days()).toEqual([
+      { day: "Sunday, Day 1", label: "Les Contamines", note: "Bus to Les Houches first", distance_m: 16_400, ascent_m: 1050 },
+      { day: "Monday, Day 2", distance_m: null, ascent_m: null },
+      { day: "Tuesday, Day 3", label: "Les Chapieux", distance_m: 18_000, ascent_m: null },
+    ]);
+    // the answer carries the itinerary as it now stands, read as get_list reads it
+    expect(r.data.days).toEqual(await days());
+  });
+
+  it("changes only the fields given, an empty string, null or 0 clearing one", async () => {
+    const r = await call("edit_list", { edit_link: link, days: [{ day: 1, note: "", ascent_m: 0 }, { day: 3, label: null, distance_km: 21.5 }] });
+    expect(r.isError, r.text).toBe(false);
+    expect(await days()).toEqual([
+      { day: "Sunday, Day 1", label: "Les Contamines", distance_m: 16_400, ascent_m: null },
+      { day: "Monday, Day 2", distance_m: null, ascent_m: null },
+      { day: "Tuesday, Day 3", distance_m: 21_500, ascent_m: null },
+    ]);
+  });
+
+  it("holds as many days as the trip's dates span, and takes a later end date sent in the same call", async () => {
+    const past = await call("edit_list", { edit_link: link, days: [{ day: 6, label: "Courmayeur" }] });
+    expect(past.isError).toBe(true);
+    expect(past.text).toContain("5 days");
+    expect(await days()).toHaveLength(3);
+    const moved = await call("edit_list", { edit_link: link, list: { end_date: "2027-07-09" }, days: [{ day: 6, label: "Courmayeur" }] });
+    expect(moved.isError, moved.text).toBe(false);
+    expect((await days()).map((d) => [d.day, d.label ?? null])).toEqual([
+      ["Sunday, Day 1", "Les Contamines"],
+      ["Monday, Day 2", null],
+      ["Tuesday, Day 3", null],
+      ["Wednesday, Day 4", null],
+      ["Thursday, Day 5", null],
+      ["Friday, Day 6", "Courmayeur"],
+    ]);
+  });
+
+  it("removes a day as the Trip tab does: the days after it move up and the end date comes a day in", async () => {
+    // every number names a day as the list stood before the call: day 6 is the one that
+    // was day 6, though day 2 goes first
+    const r = await call("edit_list", { edit_link: link, days: [{ day: 2, remove: true }, { day: 6, note: "Rest day" }] });
+    expect(r.isError, r.text).toBe(false);
+    const after = await days();
+    expect(after.map((d) => [d.day, d.label ?? null])).toEqual([
+      ["Sunday, Day 1", "Les Contamines"],
+      ["Monday, Day 2", null],
+      ["Tuesday, Day 3", null],
+      ["Wednesday, Day 4", null],
+      ["Thursday, Day 5", "Courmayeur"],
+    ]);
+    expect(after[1]).toMatchObject({ distance_m: 21_500 });
+    expect(after[4]).toMatchObject({ note: "Rest day" });
+    expect((await read()).dates).toEqual({ start: "2027-07-04", end: "2027-07-08" });
+  });
+
+  it("answers a retried removal from the first call, rather than removing another day", async () => {
+    const args = { edit_link: link, days: [{ day: 4, remove: true }] };
+    expect((await call("edit_list", args)).isError).toBe(false);
+    const retry = await call("edit_list", args);
+    expect(retry.data).toMatchObject({ repeated: true });
+    expect(await days()).toHaveLength(4);
+    expect((await read()).dates).toEqual({ start: "2027-07-04", end: "2027-07-07" });
+  });
+
+  it("changes nothing when any day it names can't take the change", async () => {
+    const before = await days();
+    for (const sent of [
+      [{ day: 0, label: "x" }],
+      [{ day: 1.5, label: "x" }],
+      [{ label: "x" }],
+      [{ day: 1 }],
+      [{ day: 1, distance_km: 150 }],
+      [{ day: 1, ascent_m: -5 }],
+      [{ day: 1, label: 7 }],
+      [{ day: 2, label: "x" }, { day: 2, note: "y" }],
+      [{ day: 1, label: "Fine" }, { day: 9, label: "past the dates" }],
+      [{ day: 1, label: "Fine", remove: "yes" }],
+    ]) {
+      expect((await call("edit_list", { edit_link: link, days: sent })).isError, JSON.stringify(sent)).toBe(true);
+    }
+    // a field it doesn't take is named, not dropped: the distance would have been lost
+    const miles = await call("edit_list", { edit_link: link, days: [{ day: 1, label: "Fine", distance_mi: 10 }] });
+    expect(miles.isError).toBe(true);
+    expect(miles.text).toContain("distance_mi");
+    // removing a day moves the end date itself, so one sent beside it is a conflict
+    const both = await call("edit_list", { edit_link: link, list: { end_date: "2027-07-10" }, days: [{ day: 1, remove: true }] });
+    expect(both.isError).toBe(true);
+    expect(both.text).toContain("end_date");
+    expect(await days()).toEqual(before);
+    expect((await read()).dates).toEqual({ start: "2027-07-04", end: "2027-07-07" });
+  });
+
+  it("on a list without dates, holds the days it is given, and only those", async () => {
+    const loop = (await call("create_list", { title: "Loop" })).data.edit_link as string;
+    const r = await call("edit_list", { edit_link: loop, days: [{ day: 2, distance_km: 12 }] });
+    expect(r.isError, r.text).toBe(false);
+    expect(r.data.days).toEqual([
+      { day: "Day 1", distance_m: null, ascent_m: null },
+      { day: "Day 2", distance_m: 12_000, ascent_m: null },
+    ]);
+    const gone = await call("edit_list", { edit_link: loop, days: [{ day: 1, remove: true }] });
+    expect(gone.data.days).toEqual([{ day: "Day 1", distance_m: 12_000, ascent_m: null }]);
+    expect((await call("edit_list", { edit_link: loop, days: [{ day: 3, remove: true }] })).isError).toBe(true);
+    expect((await call("edit_list", { edit_link: loop, days: [{ day: 61, label: "x" }] })).isError).toBe(true);
+    expect((await read(loop)).dates).toBeUndefined();
+  });
+});
