@@ -717,9 +717,12 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              give like location name", then "Make the title the big text ... put day #
              and date on a small shared line below". (`label` is the night's name, on the
              night row; the title is its own field.) -->
-        <header class="plan__dayhead">
-          <h2 class="plan__name">
-            <span class="visually-hidden">Day {{ i + 1 }}: </span>
+        <!-- A FOLDER'S HEADER, piece for piece (atoms/folder.scss, as My Gear's
+             VaultSection wears it): the name field, the chevron hugging it, and the
+             remove opposite. Its own copy had its own gap and its own chevron offset, and
+             the chevron sat 10px off a title where a folder's sits 3px off its name. -->
+        <header class="folder__head plan__dayhead">
+          <div class="folder__title">
             <input
               class="field folder__name"
               :value="d?.title ?? ''"
@@ -730,27 +733,22 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
               @change="commitDayTitle(d?.id ?? ensureDay(i), $event)"
             />
-          </h2>
-          <!-- the folder header's chevron (NestChevron), on the folder atom's own box —
-               this had a private restatement of its rotate recipe, minus the atom's
-               44px touch target -->
-          <!-- Only on a day that EXISTS. A fold is remembered against the day's id, and a
-               ghost (a day the dates imply that nothing has been typed into) has none: its
-               chevron took the press and did nothing. It arrives with the day's first
-               figure or note. The header needs no stand-in for it: the name leads and
-               the delete goes to the far edge on its own margin. -->
-          <NestChevron
-            v-if="d"
-            folder
-            noun="day"
-            class="plan__collapse--tight"
-            :collapsed="!!collapsed[d.id]"
-            :label="dayOrdinal(i)"
-            @toggle="toggleDay(d.id)"
-          />
+            <!-- Only on a day that EXISTS. A fold is remembered against the day's id, and
+                 a ghost (a day the dates imply that nothing has been typed into) has none:
+                 its chevron took the press and did nothing. It arrives with the day's
+                 first figure, note or title. -->
+            <NestChevron
+              v-if="d"
+              folder
+              noun="day"
+              :collapsed="!!collapsed[d.id]"
+              :label="dayOrdinal(i)"
+              @toggle="toggleDay(d.id)"
+            />
+          </div>
           <button
             type="button"
-            class="btn btn--icon btn--ghost foreground-quiet plan__del"
+            class="btn btn--icon btn--ghost foreground-quiet"
             :title="`Remove day ${i + 1}`"
             :aria-label="`Remove day ${i + 1}`"
             @click="removeDay(i)"
@@ -1218,25 +1216,16 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .dayin-leave-to:not(:first-child) {
   margin-top: calc(-1 * var(--folder-gap, var(--space-6)));
 }
-/* A day is a folder-shaped thing: a heading at title size, its own actions, then its
-   contents underneath. Same rhythm, so the two read as siblings — the one difference is
-   that this heading is written by the calendar rather than typed. */
+/* A day is a folder-shaped thing, and its header IS the folder's (the atom's grid, title
+   and chevron). Only the columns are this panel's, as they are My Gear's (VaultSection):
+   the atom's desktop header is the gear editor's five-column item grid, and a day has
+   no item columns to line up with, only its title and its remove. */
 .plan__dayhead {
-  display: flex;
-  align-items: baseline;
-  /* .folder__head's gap, not a near-miss of it: the two headers sit in the same column
-     one mode apart, and an 8px gap here read as a different rhythm rather than a
-     different view. Nothing under it: the number-and-date line belongs to the title. */
+  --head-cols: 1fr auto;
   gap: var(--space-4);
 }
-/* Sized to its text so the chevron stays hugged against it rather than being pushed to
-   the column's far edge — the same reason the folder title does it. The heading IS the
-   title field, so its box is the field's. */
-.plan__name {
-  flex: 0 1 auto;
-  min-width: 0;
-  display: flex;
-  color: var(--foreground-primary);
+.plan__dayhead .folder__title {
+  grid-column: 1;
 }
 /* the day's number and date, one quiet line under the title: the calendar's half of
    the heading, so it sits tight under the other half (into the title box's own
@@ -1249,39 +1238,20 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    (Ryan, 2026-12-06: "title and subhead, then note, then data perhaps, then list
    items"). */
 .plan__daydate {
-  margin: calc(-1 * var(--space-1)) 0 0;
+  /* back up through the head's 4px and the title field's own 4px of padding */
+  margin: calc(-1 * var(--space-2)) 0 0;
   color: var(--foreground-tertiary);
 }
-/* A day's heading, and the heading over the ground no day claims, at one size.
+/* The heading over the ground no day claims, at a day title's size and box.
    A folder's name is an <input>, which builds a 41px box out of a 33px line and 4px
-   of padding. These are headings and would otherwise sit at 26px, putting every day
-   header 15px shorter than every folder header in the same column. Matching the box
-   is what makes the two modes feel like one page. */
-.plan__name,
+   of padding. This is a heading and would otherwise sit at 26px, 15px shorter than
+   every day and folder header in the same column. */
 .plan__restname {
   padding-block: var(--space-1);
   line-height: var(--leading-normal);
   font-size: var(--text-title);
   font-weight: var(--font-weight-semibold);
   letter-spacing: var(--tracking-tight);
-}
-/* …except that a day's heading now holds its title field, which is a folder's name
-   field to the letter (.field.folder__name: the box, the type, the placeholder, the
-   hug), so the field builds that box and the heading adds none of its own */
-.plan__name {
-  padding-block: 0;
-}
-/* the chevron rides with the NAME, as a folder's does — it belongs to the thing it
-   folds, not to the row's trailing actions */
-.plan__collapse--tight {
-  margin-left: calc(var(--space-2) * -1 + 2px);
-}
-/* …and only the delete goes to the far edge. Its foregrounds are .foreground-quiet's
-   (controls.scss): a resting colour stated here tied the ghost button's hover on
-   specificity and won on order, so the glyph never answered the pointer. */
-.plan__del {
-  flex: none;
-  margin-left: auto;
 }
 /* The day's note: the item note's caption voice, at day scale — the lightest foreground,
    italic, no box and no handle, one line until the text wraps. That is the shared caption

@@ -97,6 +97,14 @@
 .item__nestcollapse {
   margin-left: -1px;
 }
+/* …and the folder's own, after a name that is a FIELD (the editor's folders, a trip's
+   days, a kit's name): the field's slack plus the glyph's ~5px inset in its 20px box is
+   what the 1px trims, so it hugs the name. Safe only because .folder__name hugs its
+   text (field-sizing: content). Was FolderSection's alone, and a day's header kept its
+   own offset beside it. */
+.field.folder__name + .folder__collapse {
+  margin-left: -1px;
+}
 /* touch: the chevron is the primary per-folder control (and the ONLY interactive
    control on a share view), so it gets the same ~44px tap target as the icon
    buttons (controls.scss). The box grows rightward + vertically ONLY — the left

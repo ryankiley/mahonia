@@ -185,13 +185,6 @@ function onName(e: Event) {
 .folder__head--packed {
   --head-cols: var(--item-cols-pack);
 }
-/* The editor's only extra on the shared collapse button: the ChevronDown glyph sits
-   ~5px inside its own box (the `v` occupies the middle of a 20px viewbox), so a
-   small negative margin trims that dead space and it optically hugs the name. Safe
-   only because .folder__name hugs its text (field-sizing:content). */
-.folder__collapse {
-  margin-left: -1px;
-}
 
 /* the collapse machinery (.folder__body 1fr↔0fr, .folder__bodyinner clip + fade,
    the .folder__chev rotate) is the shared folder atom — atoms/folder.scss */
