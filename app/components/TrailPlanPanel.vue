@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { IconArrowUpRight, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
-import { campReading, carryFromLabel, factLinesFor, runAside } from "~/utils/dayFactLines";
+import { IconArrowUpRight, IconDrop, IconFire2, IconFlag1, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
+import { campReading, carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
+import { clockIcon } from "~/utils/clockIcon";
+import { StairsGlyph } from "~/icons/mahonia";
 import { SvgIcon } from "~/utils/icon";
 import type { Directive } from "vue";
 import type { DayEntry, ListSnapshot, NightKind, PlaceKind, TripDay } from "~~/shared/types";
@@ -264,18 +266,7 @@ const {
 // ---- what the day is like, read off the profile (useTrailPlanRoute's facts) ----
 /** each day's lines (app/utils/dayFactLines), worked out once: the row reads them, it
  *  doesn't rebuild them */
-const dayFactLines = computed(() => facts.value.map((f) => (f ? factLinesFor(f, { unit: distanceUnit.value, runs: false }) : [])));
-/** each day's longest climb and descent, said beside the day's own climb and drop */
-const dayRuns = computed(() =>
-  facts.value.map((f, i) =>
-    f && dayDistancesM.value[i]
-      ? {
-          climb: f.climb ? runAside(f.climb, climbFor(i), distanceUnit.value) : null,
-          descent: f.descent ? runAside(f.descent, descentFor(i), distanceUnit.value) : null,
-        }
-      : null,
-  ),
-);
+const dayFactLines = computed(() => facts.value.map((f) => (f ? factLinesFor(f, distanceUnit.value) : [])));
 /** each night's height and air against the start, for its own row, on a day that walks */
 const campReadings = computed(() =>
   facts.value.map((f, i) => (f && dayDistancesM.value[i] ? campReading(f, distanceUnit.value) : null)),
@@ -1018,74 +1009,80 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               </div>
               <!-- THE HIKE'S FIGURES, under its name and not at the top of the day (Ryan,
                    2026-12-06: "still looking for that hike row edit with relevant data
-                   there instead of the day top"): how far, typed, and how long, then the
-                   climb and the descent, a line apiece with the longest stretch of each,
-                   then what the ground is like, the longest carry, and where the trail
-                   ends on a day whose hotel has its own row (nightFolded). Climb comes off
-                   the GPX when there is one; typing over it makes it yours. The descent
-                   isn't typeable: nothing writes one by hand. A No-walking day opened to
-                   type a distance keeps the row while focus moves through its fields
-                   (closeWalking). The figure that is worked out is its own explanation's
-                   trigger, a button a keyboard can reach (Tooltip opens on focus). Words,
-                   not glyphs, as a gear row's sub-line has: the rail's footsteps are the
-                   row's one icon (Ryan, 2026-12-06: "dont like the small icons in the
-                   rows"). -->
+                   there instead of the day top"), as TWO QUIET LINES, the shape a gear
+                   row's caption has (Ryan, 2026-12-06: "two quiet lines"; the six-line
+                   block before it "doesn't seem great"). The first is the hike's figures:
+                   how far, typed; how long, worked out; the climb, typed or off the GPX;
+                   the descent, read. The second, quieter, is the ground: the high point,
+                   the steepest stretch, the longest carry, and where the trail ends on a
+                   day whose hotel has its own row (nightFolded). Each figure behind its
+                   glyph, the ones the day's figures had (Ryan, 2026-12-06: "I also miss
+                   the icons we had"). The typed figures are fields drawn as text, as a
+                   row's time is. A No-walking day opened to type a distance keeps the row
+                   while focus moves through its fields (closeWalking). The worked-out
+                   time is its own explanation's trigger, a button a keyboard can reach. -->
               <div v-if="isWalk(e)" class="wprow__sub plan__hikefigs" @focusout="closeWalking(i, $event)">
-                <div class="plan__data">
-                  <span class="plan__cell">
+                <p class="plan__hikeline">
+                  <span class="plan__hikepart">
+                    <SvgIcon :icon="IconFootsteps" class="plan__gl" aria-hidden="true" />
                     <input
-                      class="field field--num plan__num"
+                      class="plan__time"
                       inputmode="decimal"
                       :value="distanceValue(d?.distanceM)"
+                      :size="Math.max(1, distanceValue(d?.distanceM).length)"
                       :aria-label="`Distance on day ${i + 1}, in ${distanceUnit}`"
                       placeholder="—"
                       @change="commitDayDistance(d, i, $event)"
                     />
-                    <span class="t-muted">{{ distanceUnit }}</span>
+                    <span>{{ distanceUnit }}</span>
                   </span>
                   <!-- no `~` on this one: the RANGE is the hedge -->
-                  <span class="plan__cell">
+                  <span class="plan__hikepart">
                     <Tooltip v-if="estimates[i]" text="Walking time only, no breaks. Pace follows the gradient and the weight of your pack." preferred-placement="top">
                       <button type="button" class="plan__est" :aria-label="`Walking time ${formatHours(estimates[i]!.hours)}`">
-                        <span class="t-num">{{ formatHours(estimates[i]!.hours) }}</span>
+                        <SvgIcon :icon="clockIcon(estimates[i]!.hours)" class="plan__gl" aria-hidden="true" />
+                        <span class="plan__fig">{{ formatHours(estimates[i]!.hours) }}</span>
                       </button>
                     </Tooltip>
-                    <span v-else class="t-num">— <span class="t-muted">hr</span></span>
+                    <template v-else>
+                      <SvgIcon :icon="clockIcon(undefined)" class="plan__gl" aria-hidden="true" />
+                      <span>— hr</span>
+                    </template>
                   </span>
-                  <span class="plan__cell plan__run">
-                    <span class="plan__word" aria-hidden="true">Climb</span>
+                  <span class="plan__hikepart">
+                    <SvgIcon :icon="StairsGlyph" class="plan__gl" aria-hidden="true" />
                     <input
-                      class="field field--num plan__num"
+                      class="plan__time"
                       inputmode="decimal"
                       :value="ascentValue(climbFor(i))"
+                      :size="Math.max(1, ascentValue(climbFor(i)).length)"
                       :aria-label="`Climb on day ${i + 1}, in ${ascentUnit}`"
                       placeholder="—"
                       @change="commitDayMetres(d?.id ?? ensureDay(i), 'ascentM', $event)"
                     />
-                    <span><span class="t-muted">{{ ascentUnit }}</span><span v-if="dayRuns[i]?.climb" class="plan__longest"><template v-for="(part, pi) in dayRuns[i]!.climb" :key="pi"><span v-if="part.fig" class="plan__fig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span></span>
+                    <span>{{ ascentUnit }}</span>
                   </span>
-                  <span v-if="descentFor(i) != null" class="plan__cell plan__run">
-                    <span class="plan__word">Descent </span>
-                    <span><span class="t-num">{{ ascentReadout(descentFor(i)) }}</span> <span class="t-muted">{{ ascentUnit }}</span><span v-if="dayRuns[i]?.descent" class="plan__longest"><template v-for="(part, pi) in dayRuns[i]!.descent" :key="pi"><span v-if="part.fig" class="plan__fig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span></span>
+                  <span v-if="descentFor(i) != null" class="plan__hikepart plan__descent">
+                    <SvgIcon :icon="StairsGlyph" class="plan__gl plan__gl--down" aria-hidden="true" />
+                    <span><span class="visually-hidden">Descent </span><span class="plan__fig">{{ ascentReadout(descentFor(i)) }}</span> {{ ascentUnit }}</span>
                   </span>
-                </div>
-                <div v-if="dayDistancesM[i] && (dayFactLines[i]?.length || dayCarries[i] || (nightFolded[i] && campReadings[i]))" class="plan__facts">
-                  <p v-for="line in dayFactLines[i]" :key="line.key" class="plan__fact">
+                </p>
+                <p v-if="dayDistancesM[i] && (dayFactLines[i]?.length || dayCarries[i] || (nightFolded[i] && campReadings[i]))" class="plan__facts">
+                  <span v-for="line in dayFactLines[i]" :key="line.key" class="plan__hikepart plan__fact">
+                    <SvgIcon :icon="line.icon" class="plan__gl" :class="{ 'plan__gl--down': line.down }" aria-hidden="true" />
                     <span><template v-for="(part, pi) in line.parts" :key="pi"><span v-if="part.fig" class="plan__fig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span>
-                  </p>
-                  <p v-if="dayCarries[i]" class="plan__fact">
-                    <span>
-                      Longest carry
-                      <span class="plan__fig">{{ formatDistance(dayCarries[i]!.carry.toM - dayCarries[i]!.carry.fromM, distanceUnit) }}</span><template v-if="dayCarries[i]!.hours != null">, <span class="plan__fig">{{ formatHours(dayCarries[i]!.hours!) }}</span></template>,
-                      from {{ carryFromLabel(dayCarries[i]!.carry, distanceUnit) }}.
-                    </span>
-                  </p>
+                  </span>
+                  <span v-if="dayCarries[i]" class="plan__hikepart plan__fact">
+                    <SvgIcon :icon="IconDrop" class="plan__gl" aria-hidden="true" />
+                    <span>Longest carry <span class="plan__fig">{{ formatDistance(dayCarries[i]!.carry.toM - dayCarries[i]!.carry.fromM, distanceUnit) }}</span><template v-if="dayCarries[i]!.hours != null">, <span class="plan__fig">{{ formatHours(dayCarries[i]!.hours!) }}</span></template>, from {{ carryFromLabel(dayCarries[i]!.carry, distanceUnit) }}</span>
+                  </span>
                   <!-- the night row's reading, the trail's end, where that row folded into
                        the hotel's -->
-                  <p v-if="nightFolded[i] && campReadings[i]" class="plan__fact">
+                  <span v-if="nightFolded[i] && campReadings[i]" class="plan__hikepart plan__fact">
+                    <SvgIcon :icon="IconFlag1" class="plan__gl" aria-hidden="true" />
                     <span>Ends at <template v-for="(part, pi) in campReadings[i]" :key="pi"><span v-if="part.fig" class="plan__fig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span>
-                  </p>
-                </div>
+                  </span>
+                </p>
               </div>
             </li>
             <!-- the pins along the day's stretch of the route, in the order you pass them:
@@ -1337,9 +1334,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
      zoom rule, and the text beside them has to sit on the same line as those */
   font-size: var(--text-base);
 }
-/* A phone has room for two figures a line, so it gets two even columns: distance and
-   time, light and burn, then the forecast, each pair starting at the same two edges; the
-   climb and descent lines under them take both. */
+/* A phone has room for two figures a line, so it gets two even columns: the light and the
+   burn, each starting at the same edge as the day above's. */
 @media (max-width: $bp-stack) {
   .plan__data {
     display: grid;
@@ -1364,24 +1360,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   /* on its own line the second of a pair starts at the first's edge, glyph under glyph */
   .plan__cell > .plan__drop {
     margin-left: 0;
-  }
-}
-/* the climb and the descent, each a line of the row's whole width (the template says why):
-   a flex line of its own on a wide screen, both columns on a phone. Its words are the one
-   part that may wrap, on a phone too narrow for them. */
-.plan__run {
-  flex-basis: 100%;
-}
-.plan__run > span:last-child {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-.plan__longest {
-  color: var(--foreground-tertiary);
-}
-@media (max-width: $bp-stack) {
-  .plan__run {
-    grid-column: 1 / -1;
   }
 }
 /* a unit never breaks from its figure, or in two, at any width */
@@ -1430,44 +1408,16 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
     color: var(--foreground-primary);
   }
 }
-/* a derived sentence under the day's figures (the camp, the ground, the carry), in the
-   estimate's foreground, with a glyph for its subject so a stack of them scans by shape */
-.plan__fact {
-  margin-top: var(--space-1);
-  display: flex;
+/* THE HIKE'S SECOND LINE, the ground (the template says why): each fact behind its glyph,
+   in the caption's foreground, its figures a step forward (.plan__fig). Each fact keeps
+   its words together; the line wraps between facts. */
+.plan__facts .plan__fact {
   align-items: baseline;
-  gap: var(--space-1);
-  color: var(--foreground-tertiary);
 }
 .plan__fact .plan__gl {
   /* the glyph's box sits on the baseline row; nudge it to the text's optical centre */
   position: relative;
   top: 0.2em;
-}
-/* TWO GROUPS, not one block: the day's figures, then what the ground is like. The first
-   line of facts stands a step off the figures, where it sat a hair under them and the
-   seven lines read as one. */
-.plan__data + .plan__fact,
-.plan__facts {
-  margin-top: var(--space-3);
-}
-/* The facts run as the figures above them run: glyph-and-phrase pairs along a line that
-   wraps, the figures' own gap between them. Stacked, four short lines stood twice as
-   tall on a wide screen as the two sentences they replaced, with most of the row empty
-   beside them. A phone gets the stack (below): no two of them fit a line there, and a
-   column that is always a column reads steadier than one that pairs up now and then. */
-.plan__facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-5);
-}
-.plan__facts .plan__fact {
-  margin-top: 0;
-}
-@media (max-width: $bp-stack) {
-  .plan__facts {
-    flex-direction: column;
-  }
 }
 /* a fact's figures, a step forward of its words: the line is scanned by its numbers,
    and with one size on the panel the foreground is what can say which they are */
@@ -1530,29 +1480,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 /* mirrored, not a second icon — see the template */
 .plan__gl--down {
   transform: scaleX(-1);
-}
-/* .field + .field--num carry the shape (uncontained, no fill, caret-as-focus, the
-   tabular numerals and the iOS 16px rule) — an item row's weight box and this are the
-   same object, so they are the same atom. Only the width is local: a day's figures are
-   short, and .field is width:100%. */
-/* Sized to CONTENT, and left-aligned. `.field--num` right-aligns inside a fixed box,
-   which is right in the item grid where weights form a column — here the figures sit in
-   a flex row behind their own glyph, so a fixed box just parked a gap between the icon
-   and its number, or between the number and its unit. */
-/* ONE INK FOR EVERY FIGURE ON THE ROW, typed or worked out: the facts lines' figure ink
-   (.plan__fig), with the glyphs and units a step quieter. The typed figures stood at full
-   ink and the estimates a step back, to keep the eye on what's yours, and it read as
-   arbitrary: two dark numbers among four grey ones with nothing on the page to say why
-   (Ryan, 2026-12-06: "I don't know why one of these is darker"). The `~` and the
-   tooltips carry the estimate's claim; a field says it's a field on hover and focus. */
-.plan__num {
-  color: var(--foreground-secondary);
-  padding-inline: 0;
-  width: auto;
-  field-sizing: content;
-  min-width: 2ch;
-  max-width: 7ch;
-  text-align: left;
 }
 /* Literally the "Add folder" treatment — same type, same foregrounds, same distance from the
    run of things above it. .editor__addfolder reaches --space-7 from a --space-4 parent
@@ -1644,28 +1571,31 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__placenote {
   flex: 1 1 auto;
 }
-/* THE HIKE'S FIGURES under its row: the day's figures and facts as they stood at the top
-   of the day, a step under the row's name and in its secondary voice */
-.plan__hikefigs .plan__data {
-  margin-top: 0;
+/* THE HIKE'S TWO LINES under its row, the figures and then the ground: glyph-and-figure
+   pairs along a line that wraps between pairs, never inside one, a step apart. */
+.plan__hikeline,
+.plan__facts {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-4);
 }
-/* with no glyph to start a column at, the distance and the time read as a pair at any
-   width, not spread over the phone's two columns */
-@media (max-width: $bp-stack) {
-  .plan__hikefigs .plan__data {
-    display: flex;
-    column-gap: var(--space-4);
-  }
-}
-.plan__hikefigs .plan__facts {
+.plan__facts {
   margin-top: var(--space-1);
 }
-/* the word a figure in the hike's block goes by where a glyph stood: "Climb", "Descent" */
-.plan__word {
-  color: var(--foreground-tertiary);
+.plan__hikepart {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
 }
-/* A ROW'S TIME, the sub-line's first part: a figure, upright in the figures' voice, in a
-   field as wide as what it holds (`size` says so where field-sizing can't) */
+.plan__hikeline .plan__hikepart {
+  white-space: nowrap;
+}
+/* A FIGURE TYPED INTO A ROW'S CAPTION, a row's time or the hike's distance and climb: a
+   figure, upright in the figures' voice, in a field as wide as what it holds (`size` says
+   so where field-sizing can't), drawn as the text around it is so the caption keeps one
+   line height */
 .plan__time {
   min-width: 2ch;
   padding: 0;

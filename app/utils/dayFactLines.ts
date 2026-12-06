@@ -1,6 +1,6 @@
 import { MountainGlyph, StairsGlyph } from "../icons/mahonia";
 import type { IconNode } from "./icon";
-import { coolerByC, type Climb, type DayFacts } from "~~/shared/dayFacts";
+import { coolerByC, type DayFacts } from "~~/shared/dayFacts";
 import type { DryCarry } from "~~/shared/dryCarry";
 import { formatDistance, heightWithUnit, type DisplayDistanceUnit } from "~~/shared/trailDistance";
 
@@ -58,47 +58,23 @@ export function campReading(f: DayFacts, unit: DisplayDistanceUnit): FactLine["p
   return parts;
 }
 
-/** A day's longest climb or descent, after the word that names it: "2,590 ft over 3.9 mi". */
-export function runParts(run: Climb, unit: DisplayDistanceUnit): FactLine["parts"] {
-  return [fig(heightWithUnit(run.gainM, unit)), { t: " over " }, fig(formatDistance(run.lengthM, unit))];
-}
-
 /**
- * The longest climb or descent said after the day's own total: ", longest 2,590 ft over
- * 3.9 mi". When it IS the total, as written, the day is one long climb (or descent), and
- * "2,230 ft, longest 2,230 ft" says it twice: then only how far it runs, " over 4.7 mi".
+ * The ground under a day's hike, for the quiet second line of its row: the high point and
+ * the steepest stretch. The longest climb and descent and where the steepest is went with
+ * the row's redesign (Ryan, 2026-12-06: "two quiet lines"): the row has the day's own
+ * climb and descent a line up, and the profile's pointer says where.
  */
-export function runAside(run: Climb, totalM: number | undefined, unit: DisplayDistanceUnit): FactLine["parts"] {
-  const [gain, ...rest] = runParts(run, unit);
-  if (totalM != null && heightWithUnit(totalM, unit) === gain!.t) return rest;
-  return [{ t: ", longest " }, gain!, ...rest];
-}
-
-/**
- * `runs: false` leaves out the longest climb and descent, for a view that says each
- * beside its own total (the editor's day: "⟋ 3,930 ft, longest 2,590 ft over 3.9 mi").
- */
-export function factLinesFor(f: DayFacts, opts: { unit: DisplayDistanceUnit; runs?: boolean }): FactLine[] {
-  const { unit, runs = true } = opts;
-  const height = (m: number) => heightWithUnit(m, unit);
+export function factLinesFor(f: DayFacts, unit: DisplayDistanceUnit): FactLine[] {
   const lines: FactLine[] = [];
   if (f.highM - f.campM >= 10)
-    lines.push({ key: "high", icon: MountainGlyph, parts: [{ t: "High point " }, fig(height(f.highM))] });
-  if (runs && f.climb) lines.push({ key: "climb", icon: StairsGlyph, parts: [{ t: "Longest climb " }, ...runParts(f.climb, unit)] });
-  if (runs && f.descent)
-    lines.push({ key: "descent", icon: StairsGlyph, down: true, parts: [{ t: "Longest descent " }, ...runParts(f.descent, unit)] });
+    lines.push({ key: "high", icon: MountainGlyph, parts: [{ t: "High point " }, fig(heightWithUnit(f.highM, unit))] });
   if (f.steepest) {
     const g = f.steepest.gradePct;
     lines.push({
       key: "steepest",
       icon: StairsGlyph,
       down: g < 0,
-      parts: [
-        { t: "Steepest " },
-        fig(`${Math.abs(g)}%`),
-        { t: ` ${g < 0 ? "down" : "up"} at ` },
-        fig(formatDistance(f.steepest.atM, unit)),
-      ],
+      parts: [{ t: "Steepest " }, fig(`${Math.abs(g)}%`), { t: ` ${g < 0 ? "down" : "up"}` }],
     });
   }
   return lines;

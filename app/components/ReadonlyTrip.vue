@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconArrowUpRight, IconFootsteps, IconRacingFlag, IconSun } from "~/icons/central";
+import { IconArrowUpRight, IconDrop, IconFlag1, IconFootsteps, IconRacingFlag, IconSun } from "~/icons/central";
 import { StairsGlyph } from "~/icons/mahonia";
 import { campReading, carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { SvgIcon } from "~/utils/icon";
@@ -61,7 +61,7 @@ const mapPlaces = computed(() => locatedPlaces(days.value));
 const dayDates = computed(() => days.value.map((_, i) => dayDate(i, props.list.startDate)));
 
 const dayFactLines = computed(() =>
-  facts.value.map((f, i) => (f && dayDistancesM.value[i] ? factLinesFor(f, { unit: distanceUnit.value }) : [])),
+  facts.value.map((f, i) => (f && dayDistancesM.value[i] ? factLinesFor(f, distanceUnit.value) : [])),
 );
 /** each night's height and air against the start, for the night's own row, as the editor's */
 const campReadings = computed(() =>
@@ -254,26 +254,26 @@ const tripId = useId();
               <span v-if="subParts(e).length" class="trip__sub">
                 <template v-for="(part, k) in subParts(e)" :key="k">{{ k ? " · " : "" }}<span :class="part.c">{{ part.t }}</span></template>
               </span>
-              <!-- THE HIKE'S FACTS, under its row, as the editor has them (Ryan, 2026-12-06:
-                   "relevant data there instead of the day top"): what the ground is like,
-                   the longest carry, and where the trail ends on a day whose hotel has its
-                   own row; words, no glyphs, as the editor's (Ryan, 2026-12-06: "dont like
-                   the small icons in the rows") -->
-              <div v-if="isWalk(e) && hikeFacts(i)" class="trip__facts trip__hikefacts">
-                <p v-for="line in dayFactLines[i]" :key="line.key" class="trip__fact">
+              <!-- THE HIKE'S GROUND, under its row, as the editor's second line has it
+                   (Ryan, 2026-12-06: "two quiet lines"): the high point, the steepest
+                   stretch, the longest carry, and where the trail ends on a day whose
+                   hotel has its own row, each behind its glyph (Ryan, 2026-12-06: "I also
+                   miss the icons we had"). The editor's first line, the hike's figures, is
+                   the day's columns beside its name here. -->
+              <p v-if="isWalk(e) && hikeFacts(i)" class="trip__hikefacts">
+                <span v-for="line in dayFactLines[i]" :key="line.key" class="trip__fact">
+                  <SvgIcon :icon="line.icon" size="sm" :class="{ trip__down: line.down }" aria-hidden="true" />
                   <span><template v-for="(part, pi) in line.parts" :key="pi"><span v-if="part.fig" class="trip__ffig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span>
-                </p>
-                <p v-if="dayCarries[i]" class="trip__fact">
-                  <span>
-                    Longest carry
-                    <span class="trip__ffig">{{ formatDistance(dayCarries[i]!.toM - dayCarries[i]!.fromM, distanceUnit) }}</span>,
-                    from {{ carryFromLabel(dayCarries[i]!, distanceUnit) }}
-                  </span>
-                </p>
-                <p v-if="nightFolded(i) && campReadings[i]" class="trip__fact">
+                </span>
+                <span v-if="dayCarries[i]" class="trip__fact">
+                  <SvgIcon :icon="IconDrop" size="sm" aria-hidden="true" />
+                  <span>Longest carry <span class="trip__ffig">{{ formatDistance(dayCarries[i]!.toM - dayCarries[i]!.fromM, distanceUnit) }}</span>, from {{ carryFromLabel(dayCarries[i]!, distanceUnit) }}</span>
+                </span>
+                <span v-if="nightFolded(i) && campReadings[i]" class="trip__fact">
+                  <SvgIcon :icon="IconFlag1" size="sm" aria-hidden="true" />
                   <span>Ends at <template v-for="(part, pi) in campReadings[i]" :key="pi"><span v-if="part.fig" class="trip__ffig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span>
-                </p>
-              </div>
+                </span>
+              </p>
             </li>
             <!-- the pins on this day's stretch, in the order you pass them: on the walk -->
             <template v-if="isWalk(e)">
@@ -504,6 +504,14 @@ const tripId = useId();
 .trip__pins--day .trip__sub,
 .trip__hikefacts {
   padding-left: calc(var(--icon) + var(--space-2));
+}
+/* the hike's ground, ONE line that wraps between its facts at any width, never inside one */
+.trip__hikefacts {
+  grid-column: 1 / -1;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-4);
 }
 /* on the first line's middle, however many lines the name takes */
 .trip__pins--day .trip__what > .trip__node {

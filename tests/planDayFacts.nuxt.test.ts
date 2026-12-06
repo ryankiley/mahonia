@@ -39,23 +39,23 @@ const plan = (): ListSnapshot =>
 const mountPlan = () => mount(TrailPlanPanel, { props: { snapshot: plan(), personFilter: null } });
 
 describe("a day's facts", () => {
-  it("are one fact a line, with each figure marked", () => {
+  it("read the ground on one line, each fact behind its glyph and each figure marked", () => {
     const w = mountPlan();
-    const lines = w.findAll(".plan__day .plan__facts .plan__fact");
-    expect(lines.map((l) => l.text())).toEqual(["High point 2,500 m", "Steepest 31% up at 600 m"]);
+    const lines = w.findAll(".plan__day .plan__hikefigs .plan__facts .plan__fact");
+    expect(lines.map((l) => l.text())).toEqual(["High point 2,500 m", "Steepest 31% up"]);
+    expect(lines.every((l) => l.find("svg").exists())).toBe(true);
     // the figures, and only the figures, stand forward of the words
-    expect(lines.map((l) => l.findAll(".plan__fig").map((f) => f.text()))).toEqual([["2,500 m"], ["31%", "600 m"]]);
+    expect(lines.map((l) => l.findAll(".plan__fig").map((f) => f.text()))).toEqual([["2,500 m"], ["31%"]]);
   });
 
-  it("say the longest climb and descent beside the day's own, a line each", () => {
-    const [up, down] = mountPlan().findAll(".plan__day .plan__run");
-    expect(up!.get<HTMLInputElement>("input").element.value).toBe("1,500");
-    // each goes by its word, where a glyph stood, under the hike's row
-    expect(up!.get(".plan__word").text()).toBe("Climb");
-    // the day is one climb and one descent, so each says only how far it runs, not
-    // "1,500 m, longest 1,500 m"
-    expect(up!.get(".plan__longest").text()).toBe("over 4.8 km");
-    expect(down!.text()).toMatch(/^Descent 1,9\d\d m over 7\.\d km$/);
+  it("put the hike's figures on the line above, with no longest climb or descent", () => {
+    const hike = mountPlan().get(".plan__day .plan__hikefigs");
+    const line = hike.get(".plan__hikeline");
+    expect(line.get<HTMLInputElement>('input[aria-label^="Climb on day"]').element.value).toBe("1,500");
+    expect(line.get(".plan__descent").text()).toMatch(/^Descent 1,9\d\d m$/);
+    // each figure behind its glyph, the clock's hands set to the walking time
+    expect(line.findAll(".plan__hikepart").every((p) => p.find("svg").exists())).toBe(true);
+    expect(hike.text()).not.toMatch(/longest/i);
   });
 
   it("put the night's height and air on the night's own row", () => {
