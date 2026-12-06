@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { IconArrowUpRight, IconExpand45, IconFlag1, IconFootsteps, IconMinimize45 } from "~/icons/central";
-import { PLACE_KIND_META } from "~/utils/placeKinds";
+import { IconArrowUpRight, IconExpand45, IconMinimize45 } from "~/icons/central";
+import { HIKE_END_ICON, PLACE_KIND_META } from "~/utils/placeKinds";
 import { mapsHref, type MapPlace } from "~~/shared/places";
 import { isLoneRouteEnd, isRouteEnd, MAX_LABEL_LEN } from "~~/shared/ops";
 import { formatLatLon, nearestAlongM, pointAlong, sliceAlong } from "~~/shared/polyline";
@@ -9,7 +9,7 @@ import { formatDistance, type DisplayDistanceUnit } from "~~/shared/trailDistanc
 import { waypointKindMeta } from "~/utils/waypointKinds";
 import { nightKindMeta } from "~/utils/nightKinds";
 import type { NightKind } from "~~/shared/types";
-import type { DayRange } from "~~/shared/tripPlan";
+import type { TripDayRange } from "~~/shared/tripDay";
 import { useRouteMapGeometry } from "~/composables/useRouteMapGeometry";
 import { motionIsInstant } from "~/plugins/inputModality.client";
 
@@ -36,7 +36,7 @@ const props = defineProps<{
   /** each day's distance in metres, in order; the same cuts the elevation profile makes */
   dayDistancesM: number[];
   /** each day's stretch, where its walk's ends place it (shared/tripDay tripDayRanges) */
-  ranges?: (DayRange & { placed?: true })[];
+  ranges?: TripDayRange[];
   /**
    * The trail's own length. A day's metres, the chart's trace and the finish are the
    * trail's, measured on the full track; the line drawn here is simplified and measures
@@ -669,12 +669,9 @@ function renderPlaces() {
     return marker;
   });
 }
-/** a place's glyph, or a walk end's: the hike's footsteps where it starts, a flag where it
- *  ends, as the hike's row and its "Ends at" have them */
+/** a place's glyph, or a walk end's, as their rows have them */
 function placeGlyph(kind: MapPlace["kind"]): IconNode {
-  if (kind === "trailhead") return IconFootsteps;
-  if (kind === "trailend") return IconFlag1;
-  return PLACE_KIND_META[kind].icon;
+  return kind === "trailhead" || kind === "trailend" ? HIKE_END_ICON[kind] : PLACE_KIND_META[kind].icon;
 }
 function placePopup(p: MapPlace): HTMLElement {
   const root = document.createElement("div");

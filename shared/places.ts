@@ -1,5 +1,5 @@
 import type { LatLon } from "./polyline";
-import { DAY_WALK, type DayEntry, type PlaceKind } from "./types";
+import { DAY_WALK, type DayEntry, type HikeEnd, type PlaceKind } from "./types";
 
 // the coordinate checks live apart, in ./coord, so the ops that every editor loads can
 // use them without bringing the place search and its kind words into the first load
@@ -109,11 +109,15 @@ export const TRAIL_END = "Trail end";
 /**
  * A row's place, by the map's name and where it is: a place row's `place`, the walk's
  * trailhead. What the row is called, its common name, comes first and this after it
- * (Ryan, 2026-12-06: "common name of row, then a maps named location too").
+ * (Ryan, 2026-12-06: "common name of row, then a maps named location too"). A row from
+ * before rows had a `place`, picked from the search, held the place's name as its label
+ * and its position beside it: that is where it is.
  */
-export function placeOf(e: DayEntry): { label: string; lat?: number; lon?: number } | undefined {
+export function placeOf(e: DayEntry): HikeEnd | undefined {
   if (e.kind === DAY_WALK) return e.from;
-  return e.place ? { label: e.place, ...(e.lat != null && e.lon != null ? { lat: e.lat, lon: e.lon } : {}) } : undefined;
+  const located = e.lat != null && e.lon != null;
+  const label = e.place ?? (located ? e.label : undefined);
+  return label ? { label, ...(located ? { lat: e.lat, lon: e.lon } : {}) } : undefined;
 }
 
 /** A place with a position, as the route map draws it: which day it's on, by number,
@@ -135,17 +139,11 @@ export interface MapPlace extends LatLon {
 export function locatedPlaces(days: readonly ({ entries?: DayEntry[] } | null | undefined)[]): MapPlace[] {
   return days.flatMap((d, i) =>
     (d?.entries ?? []).flatMap((e): MapPlace[] => {
-      if (e.kind === DAY_WALK) {
-        const ends: MapPlace[] = [];
-        if (e.from?.lat != null && e.from.lon != null)
-          ends.push({ id: `${e.id}.from`, label: e.from.label, what: TRAILHEAD, lat: e.from.lat, lon: e.from.lon, day: i + 1, kind: "trailhead" });
-        if (e.to?.lat != null && e.to.lon != null)
-          ends.push({ id: `${e.id}.to`, label: e.to.label, what: TRAIL_END, lat: e.to.lat, lon: e.to.lon, day: i + 1, kind: "trailend" });
-        return ends;
-      }
-      return e.lat != null && e.lon != null
-        ? [{ id: e.id, label: e.place ?? e.label, what: e.label, lat: e.lat, lon: e.lon, day: i + 1, kind: placeKindOf(e) }]
-        : [];
+      const at = (p: HikeEnd | undefined, id: string, what: string, kind: MapPlace["kind"]): MapPlace[] =>
+        p?.lat != null && p.lon != null ? [{ id, label: p.label, what, lat: p.lat, lon: p.lon, day: i + 1, kind }] : [];
+      return e.kind === DAY_WALK
+        ? [...at(e.from, `${e.id}.from`, TRAILHEAD, "trailhead"), ...at(e.to, `${e.id}.to`, TRAIL_END, "trailend")]
+        : at(placeOf(e), e.id, e.label, placeKindOf(e));
     }),
   );
 }

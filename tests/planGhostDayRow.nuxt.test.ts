@@ -414,7 +414,7 @@ describe("a day's places off the route", () => {
         id: "d1",
         sortOrder: 0,
         distanceM: 8000,
-        entries: [{ id: "a", label: "Breakfast", note: "Included." }, { id: "b", label: "Bus to Chamonix", place: "Chamonix", lat: 1, lon: 2, category: "Bus stop" }],
+        entries: [{ id: "a", label: "Breakfast", note: "Included." }, { id: "b", label: "Bus to Chamonix", place: "Chamonix", lat: 1, lon: 2 }],
       },
     ]);
     expect(where(0).map((f) => f.attributes("aria-label"))).toEqual(["Where Breakfast is, on day 1", "Where Bus to Chamonix is, on day 1"]);
@@ -426,8 +426,8 @@ describe("a day's places off the route", () => {
     // breakfast at the hotel is still breakfast, not a second night at it
     expect(controller.updateDay).toHaveBeenLastCalledWith("d1", {
       entries: [
-        { id: "a", label: "Breakfast", place: "Hotel Bouton d'Or", note: "Included.", lat: 45.79222, lon: 6.96443, kind: "food", category: "Hotel" },
-        { id: "b", label: "Bus to Chamonix", place: "Chamonix", lat: 1, lon: 2, category: "Bus stop" },
+        { id: "a", label: "Breakfast", place: "Hotel Bouton d'Or", note: "Included.", lat: 45.79222, lon: 6.96443, kind: "food" },
+        { id: "b", label: "Bus to Chamonix", place: "Chamonix", lat: 1, lon: 2 },
       ],
     });
     await flushPromises();
@@ -437,7 +437,7 @@ describe("a day's places off the route", () => {
     await where(0)[1]!.setValue("Chamonix Sud");
     await where(0)[1]!.trigger("blur");
     expect(controller.updateDay).toHaveBeenLastCalledWith("d1", {
-      entries: [expect.objectContaining({ id: "a" }), { id: "b", label: "Bus to Chamonix", place: "Chamonix Sud", lat: 1, lon: 2, category: "Bus stop" }],
+      entries: [expect.objectContaining({ id: "a" }), { id: "b", label: "Bus to Chamonix", place: "Chamonix Sud", lat: 1, lon: 2 }],
     });
     await flushPromises();
     // and emptied, the row keeps its name and lets go of where it was
@@ -465,7 +465,7 @@ describe("a day's places off the route", () => {
     await blank(0).trigger("keydown", { key: "ArrowDown" });
     await blank(0).trigger("keydown", { key: "Enter" });
     expect(controller.updateDay).toHaveBeenLastCalledWith("d1", {
-      entries: [{ id: expect.any(String), label: "Hotel", place: "Hotel Bouton d'Or", lat: 45.79222, lon: 6.96443, kind: "stay", category: "Hotel" }],
+      entries: [{ id: expect.any(String), label: "Hotel", place: "Hotel Bouton d'Or", lat: 45.79222, lon: 6.96443, kind: "stay" }],
     });
     // and the field is open, empty and quiet for the next one
     await flushPromises();
@@ -511,7 +511,7 @@ describe("a day's places off the route", () => {
         sortOrder: 0,
         distanceM: 8000,
         entries: [
-          { id: "a", label: "Bus", place: "Chamonix", lat: 45.92375, lon: 6.86933, category: "Town" },
+          { id: "a", label: "Bus", place: "Chamonix", lat: 45.92375, lon: 6.86933 },
           { id: "b", label: "Bakery" },
           { id: "c", label: "Hotel", place: "Hôtel de l'Arve", lat: 45.92, lon: 6.87 },
           // typed by name: no way out, the map doesn't know where
@@ -533,20 +533,18 @@ describe("a day's places off the route", () => {
     ]);
   });
 
-  it("gives a place the kind picked on its row, letting go of the map's word for another", async () => {
+  it("gives a place the kind picked on its row", async () => {
     mountPlan();
-    const arnouva = { id: "a", label: "Arnouva", lat: 45.87371, lon: 7.05273, kind: "transport" as const, category: "Bus stop" };
+    const arnouva = { id: "a", label: "Arnouva", lat: 45.87371, lon: 7.05273, kind: "transport" as const };
     await setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [arnouva] }]);
     const pick = async (kind: string) => {
       await row(0).get('button[aria-label="Transport: Arnouva, change kind"]').trigger("click");
       await row(0).findAll('[role="menuitem"]').find((b) => b.text() === kind)!.trigger("click");
     };
-    // the kind it already is keeps the word
     await pick("Transport");
     expect(controller.updateDay).toHaveBeenLastCalledWith("d1", { entries: [arnouva] });
     await pick("Food");
-    const { category: _gone, ...rest } = arnouva;
-    expect(controller.updateDay).toHaveBeenLastCalledWith("d1", { entries: [{ ...rest, kind: "food" }] });
+    expect(controller.updateDay).toHaveBeenLastCalledWith("d1", { entries: [{ ...arnouva, kind: "food" }] });
   });
 });
 

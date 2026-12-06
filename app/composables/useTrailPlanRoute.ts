@@ -1,7 +1,7 @@
 import type { DayPatch } from "~~/shared/ops";
 import { dayColorSequence } from "~~/shared/categories";
 import { dayEnds as endsForDays, lastOwnedDayIndex, nextOwnedDay, shownHeightM } from "~~/shared/tripPlan";
-import { profileStretch, tripDayRanges } from "~~/shared/tripDay";
+import { profileStretch, tripDayRanges, type TripDayRange } from "~~/shared/tripDay";
 import { cumulativeM, decodePolyline, lineToTrail } from "~~/shared/polyline";
 import { dayFactsForRanges } from "~~/shared/dayFacts";
 import { dryCarries, longestCarryForDay } from "~~/shared/dryCarry";
@@ -36,7 +36,14 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller }: TrailP
   // day owns no ground. The neutral tail is deliberately left unassigned until someone
   // gives it a distance, rather than inventing an even allocation.
   const routePoints = computed(() => decodePolyline(snapshot.value.routeGeometry ?? ""));
-  const ranges = computed(() => tripDayRanges(days.value, routePoints.value, snapshot.value.trailDistanceM));
+  // A row's name, note or time changes its day's entries, which this reads for the walk's
+  // ends, and moves no day's ground: the same stretches keep the same array, so the map's
+  // day lines, the profile and every reading off them don't redraw for it.
+  const ranges = computed<TripDayRange[]>((was) => {
+    const next = tripDayRanges(days.value, routePoints.value, snapshot.value.trailDistanceM);
+    const same = was?.length === next.length && next.every((r, i) => r.fromM === was[i]!.fromM && r.toM === was[i]!.toM && r.placed === was[i]!.placed);
+    return same ? was! : next;
+  });
   /**
    * A pin's distance along, in the days' metres. A pin is placed on the stored line and
    * keeps the line's metres; the days, the profile and the trail's length are the

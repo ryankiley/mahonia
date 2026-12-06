@@ -756,7 +756,7 @@ export function normalizeDay(raw: TripDay): TripDay {
 
 /** A day's entries as stored: each a string id and a named label (a blank one is
  *  dropped, as a blank name is nothing to list), with a place, a note, a known kind and a
- *  category if it has them, no repeated id, capped, and absent rather than an empty list. */
+ *  time if it has them, no repeated id, capped, and absent rather than an empty list. */
 function cleanEntries(raw: unknown): DayEntry[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const seen = new Set<string>();
@@ -767,26 +767,23 @@ function cleanEntries(raw: unknown): DayEntry[] | undefined {
     const label = cleanLabel((e as DayEntry | null)?.label);
     if (!id || !label || seen.has(id)) continue;
     seen.add(id);
-    // a place keeps a position only as a whole one: a lone latitude says nothing
-    const { place: rawPlace, lat, lon, note: rawNote, kind, category: rawCategory, time, until } = (e ?? {}) as DayEntry;
+    const { place: rawPlace, lat, lon, note: rawNote, kind, time, until, from: rawFrom, to: rawTo, endNote: rawEndNote } = (e ?? {}) as DayEntry;
     // one walk a day: it is the day's walking, not a kind of place there can be several of
     const walk = kind === DAY_WALK;
     if (walk && out.some((x) => x.kind === DAY_WALK)) continue;
     const note = cleanNote(rawNote);
-    const category = cleanLabel(rawCategory);
     const place = cleanLabel(rawPlace);
     const at = isClock(time) ? time : undefined;
-    const from = walk ? cleanHikeEnd((e as DayEntry).from) : undefined;
-    const to = walk ? cleanHikeEnd((e as DayEntry).to) : undefined;
-    const endNote = walk ? cleanNote((e as DayEntry).endNote) : undefined;
+    const from = walk ? cleanHikeEnd(rawFrom) : undefined;
+    const to = walk ? cleanHikeEnd(rawTo) : undefined;
+    const endNote = walk ? cleanNote(rawEndNote) : undefined;
     out.push({
       id,
       label,
       ...(!walk && place ? { place } : {}),
-      ...(!walk && isLatLon(lat, lon) ? { lat: storedCoord(lat!), lon: storedCoord(lon!) } : {}),
+      ...(!walk ? storedLatLon(lat, lon) : {}),
       ...(note ? { note } : {}),
       ...(walk || (PLACE_KINDS as readonly unknown[]).includes(kind) ? { kind } : {}),
-      ...(!walk && category ? { category } : {}),
       ...(at ? { time: at } : {}),
       // a span's end only after its start
       ...(at && isClock(until) && until > at ? { until } : {}),
@@ -803,7 +800,12 @@ function cleanHikeEnd(raw: unknown): HikeEnd | undefined {
   const { label: rawLabel, lat, lon } = (raw ?? {}) as HikeEnd;
   const label = cleanLabel(rawLabel);
   if (!label) return undefined;
-  return { label, ...(isLatLon(lat, lon) ? { lat: storedCoord(lat!), lon: storedCoord(lon!) } : {}) };
+  return { label, ...storedLatLon(lat, lon) };
+}
+
+/** A position as stored, only as a whole one: a lone latitude says nothing. */
+function storedLatLon(lat: unknown, lon: unknown): { lat: number; lon: number } | Record<string, never> {
+  return isLatLon(lat, lon) ? { lat: storedCoord(lat as number), lon: storedCoord(lon as number) } : {};
 }
 
 /** A day's night as stored: a hut or a hotel, and absent for a camp or anything else. */

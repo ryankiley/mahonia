@@ -1,5 +1,5 @@
-import { IconAirplaneDown, IconAirplaneUp, IconBed, IconBus, IconForkKnife, IconShoppingBag1, IconStar, IconTrainFrontView } from "../icons/central";
-import { CableCarGlyph, SuitcaseGlyph } from "../icons/mahonia";
+import { IconAirplaneDown, IconAirplaneUp, IconBed, IconBus, IconFlag1, IconForkKnife, IconShoppingBag1, IconStar, IconTrainFrontView } from "../icons/central";
+import { CableCarGlyph, HikingBootGlyph, SuitcaseGlyph } from "../icons/mahonia";
 import type { IconNode } from "./icon";
 import { placeKindOf } from "~~/shared/places";
 import { PLACE_KINDS, type DayEntry, type PlaceKind } from "~~/shared/types";
@@ -30,10 +30,15 @@ export const PLACE_KIND_META: Record<PlaceKind, { label: string; icon: IconNode 
 /** the menu on a place's row: every kind, the plain place first */
 export const PLACE_KIND_OPTIONS = PLACE_KINDS.map((k) => ({ key: k, ...PLACE_KIND_META[k] }));
 
-// What a located place IS, in words, read where its coordinate was, as a gear row reads
-// its gear type (Ryan, 2026-12-06: "instead of lat/long perhaps this is 'type of thing'
-// like we do on gear list like 'Hotel' 'place of interest'"). The map's word for it when
-// the search found one; else its kind's.
+/** The hike's two ends, wherever they're drawn (its rows, the share page's, the map's
+ *  pins): the boot where it starts (Ryan, 2026-12-06: "use the boot for the main hike
+ *  icon"), a flag where it ends. */
+export const HIKE_END_ICON = { trailhead: HikingBootGlyph, trailend: IconFlag1 } as const;
+
+// What a place picked from the search IS, in words, the name its new row takes, as a gear
+// row reads its gear type (Ryan, 2026-12-06: "instead of lat/long perhaps this is 'type of
+// thing' like we do on gear list like 'Hotel' 'place of interest'"). The search's word
+// for it when it found one (its `category`); else its kind's.
 const KIND_WHAT: Record<PlaceKind, string> = {
   place: "Place of interest",
   stay: "Lodging",
@@ -46,4 +51,4 @@ const KIND_WHAT: Record<PlaceKind, string> = {
   luggage: "Luggage transfer",
   shop: "Shop",
 };
-export const placeWhat = (e: Pick<DayEntry, "label" | "kind" | "category">) => e.category || KIND_WHAT[placeKindOf(e)];
+export const placeWhat = (e: Pick<DayEntry, "label" | "kind"> & { category?: string }) => e.category || KIND_WHAT[placeKindOf(e)];

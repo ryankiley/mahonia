@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { IconArrowUpRight, IconDrop, IconFlag1, IconFootsteps, IconRacingFlag, IconSun } from "~/icons/central";
-import { HikingBootGlyph, StairsGlyph } from "~/icons/mahonia";
+import { StairsGlyph } from "~/icons/mahonia";
 import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { SvgIcon } from "~/utils/icon";
 import { nightKindMeta } from "~/utils/nightKinds";
@@ -8,7 +8,7 @@ import { waypointKindMeta } from "~/utils/waypointKinds";
 import { dayDate, dayStay, dayTimeline, isWalk, nightKindOf, walkOf } from "~~/shared/tripDay";
 import { formatClockSpan } from "~~/shared/clockTime";
 import { locatedPlaces, placeKindOf, placeOf, TRAIL_END, TRAILHEAD } from "~~/shared/places";
-import { PLACE_KIND_META } from "~/utils/placeKinds";
+import { HIKE_END_ICON, PLACE_KIND_META } from "~/utils/placeKinds";
 import { formatDistance, formatDistancePadded, heightWithUnit, resolveDistanceUnit } from "~~/shared/trailDistance";
 import type { DayEntry, ListSnapshot } from "~~/shared/types";
 import { bySortOrder } from "~~/shared/weights";
@@ -84,13 +84,19 @@ const timelines = computed(() => days.value.map((d, i) => dayTimeline(d.entries,
 /** a day whose list is worth showing: pins, places beside the walk, or the walk's ends; a
  *  walk with neither says only what the day's figures above it already do */
 const listsDay = (i: number) =>
-  !!grouped.value.byDay[i]?.length || !!timelines.value[i]?.some((e) => !isWalk(e) || !!e.from || hasEnd(e)) || hikeFacts(i);
+  !!grouped.value.byDay[i]?.length || !!timelines.value[i]?.some((e) => !isWalk(e) || hasEnds(e)) || hikeFacts(i);
 /** a day whose hotel has a row of its own, so the night under the day's name would say
  *  where you sleep twice (the editor's nightFolded); never the finish */
 const nightFolded = (i: number) => i !== finishIndex.value && !!dayStay(days.value[i]);
 /** whether the hike's row has facts to carry: what the ground is like, the longest carry,
  *  where the trail ends on a day whose night folded into its hotel's row */
-const hikeFacts = (i: number) => !!(dayFactLines.value[i]?.length || dayCarries.value[i] || (endsHere(i) && !walkOf(days.value[i])?.to));
+const hikeFacts = (i: number) => !!(dayFactLines.value[i]?.length || dayCarries.value[i] || endsAtFact(i));
+/** where the trail ends, as a height among the hike's facts: on a day whose night folded
+ *  into its hotel's row, where the trail end has no row of its own to carry it */
+const endsAtFact = (i: number) => {
+  const walk = walkOf(days.value[i]);
+  return endsHere(i) && !(walk && hasEnd(walk));
+};
 /** the trail's end's height, said where the night's row folded into the hotel's */
 const endsHere = (i: number) => !!(nightFolded(i) && campHeights.value[i]);
 /** a timeline row's sub-line after where it is (placeOf), part by part: its time, its
@@ -104,16 +110,15 @@ function subParts(e: DayEntry): { t: string; c: string }[] {
 
 /** whether the hike's trail end has a row: a place or a note for it */
 const hasEnd = (e: DayEntry) => !!(e.to || e.endNote);
-/** the trail end's sub-line, part by part: where it is, its height where the night's row
- *  folded into the hotel's, its note */
-type EndPart = { at?: NonNullable<DayEntry["to"]>; t?: string; c?: string };
-function endParts(e: DayEntry, i: number): EndPart[] {
-  const parts: (EndPart | null)[] = [
-    e.to ? { at: e.to } : null,
-    endsHere(i) ? { t: campHeights.value[i]!, c: "trip__ffig" } : null,
+/** whether the hike has either end to list, so its row reads Trailhead */
+const hasEnds = (e: DayEntry) => !!e.from || hasEnd(e);
+/** the trail end's sub-line after where it is, part by part, as a row's (subParts): its
+ *  height where the night's row folded into the hotel's, its note */
+function endParts(e: DayEntry, i: number): { t: string; c: string; sr?: string }[] {
+  return [
+    endsHere(i) ? { t: campHeights.value[i]!, c: "trip__ffig", sr: "Height " } : null,
     e.endNote ? { t: e.endNote, c: "trip__placenote" } : null,
-  ];
-  return parts.filter((p): p is EndPart => !!p);
+  ].filter((p): p is { t: string; c: string; sr?: string } => !!p);
 }
 
 const asHeight = (m: number) => heightWithUnit(m, distanceUnit.value);
@@ -254,10 +259,10 @@ const tripId = useId();
           <template v-for="e in timelines[i]" :key="e.id">
             <li class="trip__row" :class="{ trip__onhike: isWalk(e) && hasEnd(e) }">
               <span class="trip__what">
-                <SvgIcon :icon="isWalk(e) ? HikingBootGlyph : PLACE_KIND_META[placeKindOf(e)].icon" class="trip__node" aria-hidden="true" />
+                <SvgIcon :icon="isWalk(e) ? HIKE_END_ICON.trailhead : PLACE_KIND_META[placeKindOf(e)].icon" class="trip__node" aria-hidden="true" />
                 <!-- its common name, as the editor's row reads it: the hike's Trailhead
                      where it has ends, its trail end a row of its own after its pins -->
-                <span>{{ isWalk(e) && (e.from || hasEnd(e)) ? TRAILHEAD : e.label }}</span>
+                <span>{{ isWalk(e) && hasEnds(e) ? TRAILHEAD : e.label }}</span>
               </span>
               <!-- the sub-line a shared gear row has (ReadonlyItemRow's .item__rosub): where
                    it is, first, upright in the gear type's voice and a way out to Google
@@ -282,7 +287,7 @@ const tripId = useId();
                   <SvgIcon :icon="IconDrop" size="sm" aria-hidden="true" />
                   <span>Longest carry <span class="trip__ffig">{{ formatDistance(dayCarries[i]!.toM - dayCarries[i]!.fromM, distanceUnit) }}</span>, from {{ carryFromLabel(dayCarries[i]!, distanceUnit) }}</span>
                 </span>
-                <span v-if="endsHere(i) && !hasEnd(e)" class="trip__fact">
+                <span v-if="endsAtFact(i)" class="trip__fact">
                   <SvgIcon :icon="IconFlag1" size="sm" aria-hidden="true" />
                   <span>Ends at <span class="trip__ffig">{{ campHeights[i] }}</span></span>
                 </span>
@@ -321,11 +326,11 @@ const tripId = useId();
                    row folded into the hotel's -->
               <li v-if="hasEnd(e)" class="trip__row trip__trailend">
                 <span class="trip__what">
-                  <SvgIcon :icon="IconFlag1" class="trip__node" aria-hidden="true" />
+                  <SvgIcon :icon="HIKE_END_ICON.trailend" class="trip__node" aria-hidden="true" />
                   <span>{{ TRAIL_END }}</span>
                 </span>
                 <span class="trip__sub">
-                  <template v-for="(part, k) in endParts(e, i)" :key="k">{{ k ? " · " : "" }}<TripPlaceAt v-if="part.at" :place="part.at" /><span v-else :class="part.c"><span v-if="part.c === 'trip__ffig'" class="visually-hidden">Height </span>{{ part.t }}</span></template>
+                  <TripPlaceAt v-if="e.to" :place="e.to" /><template v-for="(part, k) in endParts(e, i)" :key="k">{{ k || e.to ? " · " : "" }}<span :class="part.c"><span v-if="part.sr" class="visually-hidden">{{ part.sr }}</span>{{ part.t }}</span></template>
                 </span>
               </li>
             </template>
@@ -584,28 +589,14 @@ const tripId = useId();
   pointer-events: none;
 }
 /* the hike, from its trailhead's row through its pins to its trail end's: one walk, one
-   light wavy line, as the editor draws it (TrailPlanPanel's plan__onhike) */
+   light wavy line, the editor's (tokens.scss --wave-mask) */
 .trip__pins--day > .trip__onhike::before {
-  --wave-w: 8px;
   left: calc(var(--icon) / 2 - var(--wave-w) / 2);
   width: var(--wave-w);
   border-left: 0;
   background: var(--border-strong);
-  /* ROUND AT BOTH ENDS (Ryan, 2026-12-06: "I still want rounded end caps"). The wave's
-     period is fitted to the line (round), so the line holds whole periods and both its
-     ends fall on a crest, where the stroke runs straight down and a flat end is square
-     to it; a dot the stroke's width on each end rounds it. Each period's tile draws past
-     its own edges, so tiles meet mid-stroke, at a crest too. The padding is the dots'
-     room: the wave runs in the content box, the dots in the whole. A thinner stroke than
-     the dots' 2px, since an unbroken line reads heavier than a dotted one of the same
-     width (Ryan, 2026-12-06: "optically the squiggle line looks thicker vs dotted"). */
-  --wave-r: 0.625px;
-  --wave-crest: calc(50% + 1.5px);
   padding-block: var(--wave-r);
-  mask:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12' preserveAspectRatio='none'%3E%3Cpath d='M2.5 -6C2.5 -3.8 5.5 -2.2 5.5 0S2.5 3.8 2.5 6S5.5 9.8 5.5 12S2.5 15.8 2.5 18' fill='none' stroke='%23000' stroke-width='1.25'/%3E%3C/svg%3E") left top / 100% 12px no-repeat round content-box,
-    radial-gradient(circle at var(--wave-crest) var(--wave-r), #000 calc(var(--wave-r) - 0.25px), transparent calc(var(--wave-r) + 0.25px)) border-box,
-    radial-gradient(circle at var(--wave-crest) calc(100% - var(--wave-r)), #000 calc(var(--wave-r) - 0.25px), transparent calc(var(--wave-r) + 0.25px)) border-box;
+  mask: var(--wave-mask);
 }
 /* THE HAIRLINES START AT THE NAME, as the editor's do, and none over the trail end: the
    hike's two ends are one walk */

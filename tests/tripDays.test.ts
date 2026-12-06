@@ -181,17 +181,19 @@ describe("normalizeDay", () => {
     ]);
   });
 
-  it("keeps a place's note, a kind it knows, and the map's word for what it is", () => {
+  // an older list's rows carry the search's word for what a place is (`category`), which
+  // nothing reads now that a picked place is named by it: a write lets it go
+  it("keeps a place's note and a kind it knows, and lets go of the search's old word for it", () => {
     const got = normalizeDay(
       day({
         entries: [
-          { id: "a", label: "Arnouva", note: "  Every  hour ", kind: "transport", category: " Bus  stop " },
-          { id: "b", label: "Somewhere", kind: "castle" as never, category: "   ", note: "" },
+          { id: "a", label: "Arnouva", note: "  Every  hour ", kind: "transport", ...({ category: " Bus  stop " } as object) },
+          { id: "b", label: "Somewhere", kind: "castle" as never, note: "" },
         ],
       }),
     ).entries;
     expect(got).toEqual([
-      { id: "a", label: "Arnouva", note: "Every hour", kind: "transport", category: "Bus stop" },
+      { id: "a", label: "Arnouva", note: "Every hour", kind: "transport" },
       { id: "b", label: "Somewhere" },
     ]);
   });
@@ -215,11 +217,11 @@ describe("normalizeDay", () => {
     ]);
   });
 
-  it("keeps one hike a day, with nothing a place has: no position, no map word", () => {
+  it("keeps one hike a day, with nothing a place has: no position", () => {
     const got = normalizeDay(
       day({
         entries: [
-          { id: "w", label: "Ladder route", kind: "walk", lat: 45.98, lon: 6.89, category: "Path", time: "08:30" },
+          { id: "w", label: "Ladder route", kind: "walk", lat: 45.98, lon: 6.89, time: "08:30" },
           { id: "x", label: "Hike", kind: "walk" },
           { id: "l", label: "Luggage transfer", kind: "luggage" },
         ],

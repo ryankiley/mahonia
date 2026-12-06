@@ -217,14 +217,11 @@ export interface DayEntry {
   time?: string;
   /** a span's end, "08:20", after `time`: the taxi "between 8:00 and 8:20" */
   until?: string;
-  /** what it is, in a word or two, as the place search found it ("Hotel", "Bus stop"): the
-   *  place's gear type, read under its name */
-  category?: string;
   /**
    * The walk's two ends, on the walk only: where it starts, the trailhead, and where it
    * ends, the trail end (Ryan, 2026-12-06: "we need a geolocation for start point and end
    * point"). With both picked from the place search on a list with a route, the day's
-   * stretch of it runs between them (shared/tripPlan tripDayRanges), so a day a bus or a
+   * stretch of it runs between them (shared/tripDay tripDayRanges), so a day a bus or a
    * cable car starts partway along takes the ground it walks and not the ground before.
    */
   from?: HikeEnd;

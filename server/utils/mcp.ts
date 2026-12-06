@@ -816,12 +816,13 @@ function describeDays(snap: ListSnapshot): Record<string, unknown>[] {
     // it after a colon. The walk says where it starts and ends where those were picked
     ...(d.entries?.some((e) => !isWalk(e) || e.from || e.to)
       ? {
-          places: dayTimeline(d.entries, d.id, !!d.distanceM).map((e) => {
+          places: dayTimeline(d.entries, d.id, !!distances[i]).map((e) => {
             const named = isWalk(e) && e.label !== WALK_LABEL ? `${e.label} (the day's hike)` : e.label;
-            const end = (word: string, p: DayEntry["from"]) =>
-              p ? ` ${word} ${p.label}${p.lat != null && p.lon != null ? ` (${formatLatLon({ lat: p.lat, lon: p.lon })})` : ""}` : "";
+            const coords = (p: { lat?: number; lon?: number }) =>
+              p.lat != null && p.lon != null ? ` (${formatLatLon({ lat: p.lat, lon: p.lon })})` : "";
+            const end = (word: string, p: DayEntry["from"]) => (p ? ` ${word} ${p.label}${coords(p)}` : "");
             const name = isWalk(e) ? `${named}${end("from", e.from)}${end("to", e.to)}` : `${named}${e.place ? ` at ${e.place}` : ""}`;
-            const at = e.lat != null && e.lon != null ? `${name} (${formatLatLon({ lat: e.lat, lon: e.lon })})` : name;
+            const at = `${name}${coords(e)}`;
             const when = e.time ? `${e.time}${e.until ? ` to ${e.until}` : ""} ` : "";
             return `${when}${at}${e.note ? `: ${e.note}` : ""}${e.endNote ? `; at the trail end: ${e.endNote}` : ""}`;
           }),

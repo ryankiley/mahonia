@@ -20,7 +20,7 @@ import { MAX_LABEL_LEN } from "~~/shared/ops";
 // With a `value`, the field HOLDS one place rather than adding to the day: one end of the
 // day's hike. It shows that place's name, a pick replaces it and stays in the field, the
 // name left as it was is no change, and a field emptied clears it.
-const props = withDefaults(defineProps<{
+const props = defineProps<{
   /** the day's number, for the field's spoken name */
   day: number;
   /** where the search leans: the day's end, or the nearest day's that has one */
@@ -31,13 +31,11 @@ const props = withDefaults(defineProps<{
   label?: string;
   /** the place the field holds, by name, where it holds one (see above) */
   value?: string;
-  /** takes the focus when it opens; the second of a pair of fields doesn't */
-  autofocus?: boolean;
-}>(), { autofocus: true });
+}>();
 const emit = defineEmits<{
   add: [place: { label: string; lat?: number; lon?: number; kind?: PlaceKind; category?: string }];
-  /** how it was left: Escape, Enter with nothing to add, or the focus going elsewhere */
-  close: [how: "escape" | "enter" | "blur"];
+  /** left: by Escape, by Enter with nothing to add, or by the focus going elsewhere */
+  close: [];
 }>();
 
 const text = ref(props.value ?? "");
@@ -98,9 +96,9 @@ function onKey(e: KeyboardEvent) {
     if (e.isComposing) return;
     e.preventDefault();
     const lit = open.value ? results.value[active.value] : undefined;
-    // nothing to add, or the place it holds left as it was: done with the field
-    if (!text.value.trim() || (props.value != null && !lit && text.value.trim() === settled.value.trim()))
-      return emit("close", "enter");
+    // nothing to add: done with the field (the place a field holds, left as it was, is
+    // no change to take)
+    if (!text.value.trim()) return emit("close");
     take(lit);
   } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     const n = results.value.length;
@@ -113,15 +111,16 @@ function onKey(e: KeyboardEvent) {
     // nothing
     text.value = settled.value;
     clear();
-    emit("close", "escape");
+    emit("close");
   }
 }
 function onBlur() {
   focused.value = false;
   take();
-  emit("close", "blur");
+  emit("close");
 }
-onMounted(() => props.autofocus && field.value?.querySelector("input")?.focus());
+// a field opened to add a place takes the focus; one holding a place sits among the rows
+onMounted(() => props.value == null && field.value?.querySelector("input")?.focus());
 </script>
 
 <template>

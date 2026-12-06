@@ -1,6 +1,7 @@
 import { dayColorSequence } from "~~/shared/categories";
 import { cumulativeM, decodePolyline, lineToTrail, sliceAlong, type LatLon } from "~~/shared/polyline";
-import { dayRanges, nextOwnedDay, type DayRange } from "~~/shared/tripPlan";
+import { dayRanges, nextOwnedDay } from "~~/shared/tripPlan";
+import type { TripDayRange } from "~~/shared/tripDay";
 import type { Ref } from "vue";
 
 interface RouteMapGeometryInput {
@@ -8,7 +9,7 @@ interface RouteMapGeometryInput {
   dayDistancesM: Readonly<Ref<number[]>>;
   /** each day's stretch, where the days don't run end to end (shared/tripDay
    *  tripDayRanges); a placed day's boundaries are its walk's ends and don't drag */
-  ranges?: Readonly<Ref<(DayRange & { placed?: true })[] | undefined>>;
+  ranges?: Readonly<Ref<TripDayRange[] | undefined>>;
   /** the trail's own length, which the days are measured in; the line is simplified and
    *  measures short of it (shared/polyline lineToTrail) */
   trailM?: Readonly<Ref<number | undefined>>;
@@ -30,7 +31,7 @@ export function useRouteMapGeometry({ geometry, dayDistancesM, ranges: placedRan
   const onLine = (trailAt: number) => trailAt / scale.value;
   const onTrail = (lineAt: number) => lineAt * scale.value;
   const colors = computed(() => dayColorSequence(dayDistancesM.value.length));
-  const ranges = computed<(DayRange & { placed?: true })[]>(() => placedRanges?.value ?? dayRanges(dayDistancesM.value));
+  const ranges = computed<TripDayRange[]>(() => placedRanges?.value ?? dayRanges(dayDistancesM.value));
   const routeLengthM = computed(() => cum.value.at(-1) ?? 0);
 
   const dayLegs = computed(() => {

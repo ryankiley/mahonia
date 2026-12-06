@@ -138,7 +138,7 @@ describe("a shared day's night", () => {
     list.days![1] = {
       ...list.days![1]!,
       entries: [
-        { id: "e1", label: "Hotel", place: "Hotel Bouton d'Or", lat: 45.79222, lon: 6.96443, kind: "stay", category: "Hotel" },
+        { id: "e1", label: "Hotel", place: "Hotel Bouton d'Or", lat: 45.79222, lon: 6.96443, kind: "stay" },
         { id: "e2", label: "Dinner", place: "Le Serpolet", time: "19:00" },
         { id: "e3", label: "Bakery" },
       ],

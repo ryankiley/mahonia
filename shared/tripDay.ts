@@ -157,6 +157,9 @@ const END_OFF_ROUTE_M = 2000;
 /** a day shorter than this between its ends is two picks of one place, not a walk */
 const MIN_WALK_M = 200;
 
+/** A day's stretch of the route, `placed` where its walk's two ends put it there */
+export type TripDayRange = DayRange & { placed?: true };
+
 /**
  * Each day's stretch of the route, and whether its walk's ends placed it.
  *
@@ -175,7 +178,7 @@ export function tripDayRanges(
   days: readonly (Pick<TripDay, "distanceM" | "entries"> | null | undefined)[],
   points: readonly LatLon[],
   trailM?: number,
-): (DayRange & { placed?: true })[] {
+): TripDayRange[] {
   if (points.length < 2) return dayRanges(days.map((d) => d?.distanceM ?? 0));
   const cum = cumulativeM(points);
   // the ends are found on the line and the days are in the trail's metres (lineToTrail)

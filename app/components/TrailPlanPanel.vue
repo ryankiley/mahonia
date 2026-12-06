@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { IconArrowUpRight, IconDrop, IconFire2, IconFlag1, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
+import { IconArrowUpRight, IconDrop, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
 import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { clockIcon } from "~/utils/clockIcon";
-import { HikingBootGlyph, StairsGlyph } from "~/icons/mahonia";
+import { StairsGlyph } from "~/icons/mahonia";
 import { SvgIcon } from "~/utils/icon";
 import type { Directive } from "vue";
 import type { DayEntry, HikeEnd, ListSnapshot, NightKind, PlaceKind, TripDay } from "~~/shared/types";
@@ -15,7 +15,7 @@ import { shiftIsoDate } from "~~/shared/calendar";
 import { dayDate, dayLabel, dayStay, dayTimeline, isWalk, nightKindOf, placeByTime, tripDayRanges } from "~~/shared/tripDay";
 import { formatClockSpan, parseClockSpan } from "~~/shared/clockTime";
 import { guessPlaceKind, locatedPlaces, mapsHref, placeKindOf, placeOf, TRAIL_END, TRAILHEAD } from "~~/shared/places";
-import { placeWhat } from "~/utils/placeKinds";
+import { HIKE_END_ICON, placeWhat } from "~/utils/placeKinds";
 import { DAYLIGHT_MARGIN_H, formatDaylight, lightIsShort } from "~~/shared/daylight";
 import { bySortOrder, formatKcal, formatWeight } from "~~/shared/weights";
 import {
@@ -492,7 +492,7 @@ function rowsFor(i: number, id: string): DayEntry[] {
  * exported) then says what the day walks, and a typed distance from before stands down
  * rather than disagreeing.
  */
-function setHikeEnd(i: number, id: string, end: "from" | "to", place: { label: string; lat?: number; lon?: number }) {
+function setHikeEnd(i: number, id: string, end: "from" | "to", place: HikeEnd) {
   const at: HikeEnd | undefined = place.label
     ? { label: place.label, ...(place.lat != null && place.lon != null ? { lat: place.lat, lon: place.lon } : {}) }
     : undefined;
@@ -522,7 +522,7 @@ function addEntry(i: number, p: PickedPlace) {
   const { label, lat, lon, kind, category } = p;
   const row: Omit<DayEntry, "id"> =
     lat != null && lon != null
-      ? { label: placeWhat({ label, kind, category }), place: label, lat, lon, ...(kind ? { kind } : {}), ...(category ? { category } : {}) }
+      ? { label: placeWhat({ label, kind, category }), place: label, lat, lon, ...(kind ? { kind } : {}) }
       : { label };
   setEntries(i, [...(days.value[i]?.entries ?? []), { id: newId(), ...row }]);
 }
@@ -609,15 +609,14 @@ function nameEntry(i: number, id: string, e: Event) {
 /**
  * Where a row is, after its common name: typed or picked from the search (DayPlaceInput).
  * Typed over, it's renamed where it stands, so a typo mended keeps its spot on the map.
- * Picked, the row is put where that place is, with the map's word for it, and keeps what
- * it IS on the day, as picked or as its name says: Breakfast at its hotel stays a meal on
+ * Picked, the row is put where that place is, and keeps what it IS on the day, as picked or as its name says: Breakfast at its hotel stays a meal on
  * the day, not a second night's stay, and a bus at its stop stays the bus. Emptied, the
  * row keeps its name and lets go of where it was.
  */
 function placeEntry(i: number, id: string, p: PickedPlace) {
   setEntries(i, rowsFor(i, id).map((x) => {
     if (x.id !== id) return x;
-    const { place: _place, lat: _lat, lon: _lon, category: _category, ...rest } = x;
+    const { place: _place, lat: _lat, lon: _lon, ...rest } = x;
     if (!p.label) return rest;
     if (p.lat == null || p.lon == null) return { ...x, place: p.label };
     const kind = x.kind ?? guessPlaceKind(x.label) ?? p.kind;
@@ -627,7 +626,6 @@ function placeEntry(i: number, id: string, p: PickedPlace) {
       lat: p.lat,
       lon: p.lon,
       ...(kind ? { kind } : {}),
-      ...(p.category ? { category: p.category } : {}),
     };
   }));
 }
@@ -635,14 +633,9 @@ function removeEntry(i: number, id: string) {
   setEntries(i, rowsFor(i, id).filter((x) => x.id !== id));
 }
 /** A place's kind, as picked: stored even when it's what the name already said, so a
- *  rename can't change it. A different kind lets go of the map's word for what it was
- *  ("Bus stop" on a place now marked a stay), so its row says the new kind's word. */
+ *  rename can't change it. */
 function kindEntry(i: number, id: string, kind: PlaceKind) {
-  setEntries(i, rowsFor(i, id).map((x) => {
-    if (x.id !== id) return x;
-    const { category: _was, ...rest } = x;
-    return kind === placeKindOf(x) ? { ...x, kind } : { ...rest, kind };
-  }));
+  setEntries(i, rowsFor(i, id).map((x) => (x.id === id ? { ...x, kind } : x)));
 }
 /** A place's note, "" to clear it; on the walk, the trailhead's, or the trail end's
  *  (`endNote`, its row of its own) */
@@ -1030,7 +1023,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               <!-- the hike's own mark is a boot (Ryan, 2026-12-06: "use the boot for the
                    main hike icon"); the footsteps stay on its distance -->
               <span v-if="isWalk(e)" class="wprow__fixedkind wprow__rail plan__campkind" role="img" aria-label="The hike, from its trailhead">
-                <SvgIcon :icon="HikingBootGlyph" aria-hidden="true" />
+                <SvgIcon :icon="HIKE_END_ICON.trailhead" aria-hidden="true" />
               </span>
               <PlaceKindPicker v-else class="wprow__rail plan__campkind" :kind="placeKindOf(e)" :label="e.label" @pick="(k) => kindEntry(i, e.id, k)" />
               <!-- EVERY ROW READS ITS COMMON NAME, THEN WHERE IT IS (Ryan, 2026-12-06:
@@ -1090,7 +1083,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                     :day="i + 1"
                     :near="placeBias[i] ?? null"
                     :value="placeOf(e)?.label ?? ''"
-                    :autofocus="false"
                     placeholder="Add location"
                     :label="isWalk(e) ? `Where the hike on day ${i + 1} starts` : `Where ${e.label} is, on day ${i + 1}`"
                     @add="(p) => (isWalk(e) ? setHikeEnd(i, e.id, 'from', p) : placeEntry(i, e.id, p))"
@@ -1245,7 +1237,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 @focusout="onPlaceFocusOut(`${e.id}.to`, $event)"
               >
                 <span class="wprow__fixedkind wprow__rail plan__campkind" role="img" aria-label="The trail end">
-                  <SvgIcon :icon="IconFlag1" aria-hidden="true" />
+                  <SvgIcon :icon="HIKE_END_ICON.trailend" aria-hidden="true" />
                 </span>
                 <span class="field wprow__name plan__fixedname" @click="noteFixedRow(`${e.id}.to`, $event)">{{ TRAIL_END }}</span>
                 <span class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i]!.dist }}</span></span>
@@ -1256,7 +1248,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                       :day="i + 1"
                       :near="placeBias[i] ?? null"
                       :value="e.to?.label ?? ''"
-                      :autofocus="false"
                       placeholder="Add location"
                       :label="`Where the hike on day ${i + 1} ends`"
                       @add="(p) => setHikeEnd(i, e.id, 'to', p)"
@@ -1272,7 +1263,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                   </span>
                   <!-- when it's reached, from the trailhead's time and the walking time -->
                   <span v-if="arrivalText(i, e)" class="plan__subpart"><span class="visually-hidden">Reached about </span>{{ arrivalText(i, e) }}</span>
-                  <span v-if="dayDistancesM[i] && nightFolded[i] && campHeights[i]" class="plan__subpart"><span class="visually-hidden">Height </span><span class="plan__fig">{{ campHeights[i] }}</span></span>
+                  <span v-if="nightFolded[i] && campHeights[i]" class="plan__subpart"><span class="visually-hidden">Height </span><span class="plan__fig">{{ campHeights[i] }}</span></span>
                   <!-- its note, as any row's (Ryan, 2026-12-06: "trailhead and trail end can
                        take notes too"): there when it holds something, offered while the
                        row is being edited -->
@@ -2045,31 +2036,16 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 }
 /* THE HIKE, from its trailhead's row through the pins it passes to its trail end's: one
    walk, so one unbroken line (Ryan, 2026-12-06: "trail head and trail end as two rows",
-   after "one interconnected items"), in the dotted line's light ink and wandering a little
-   as a path does (Ryan, 2026-12-06: "lighter", "a little squiggly vs straight"): a wave,
-   its shape a mask over that ink, repeated down the row */
+   after "one interconnected items"), the wave the share view draws too (tokens.scss
+   --wave-mask) */
 .plan__wplist--day > li.plan__entry--walk::before,
 .plan__wplist--day > li.plan__onhike::before {
-  --wave-w: 8px;
   left: calc(var(--rail-x) - var(--wave-w) / 2);
   width: var(--wave-w);
   border-left: 0;
   background: var(--border-strong);
-  /* ROUND AT BOTH ENDS (Ryan, 2026-12-06: "I still want rounded end caps"). The wave's
-     period is fitted to the line (round), so the line holds whole periods and both its
-     ends fall on a crest, where the stroke runs straight down and a flat end is square
-     to it; a dot the stroke's width on each end rounds it. Each period's tile draws past
-     its own edges, so tiles meet mid-stroke, at a crest too. The padding is the dots'
-     room: the wave runs in the content box, the dots in the whole. A thinner stroke than
-     the dots' 2px, since an unbroken line reads heavier than a dotted one of the same
-     width (Ryan, 2026-12-06: "optically the squiggle line looks thicker vs dotted"). */
-  --wave-r: 0.625px;
-  --wave-crest: calc(50% + 1.5px);
   padding-block: var(--wave-r);
-  mask:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12' preserveAspectRatio='none'%3E%3Cpath d='M2.5 -6C2.5 -3.8 5.5 -2.2 5.5 0S2.5 3.8 2.5 6S5.5 9.8 5.5 12S2.5 15.8 2.5 18' fill='none' stroke='%23000' stroke-width='1.25'/%3E%3C/svg%3E") left top / 100% 12px no-repeat round content-box,
-    radial-gradient(circle at var(--wave-crest) var(--wave-r), #000 calc(var(--wave-r) - 0.25px), transparent calc(var(--wave-r) + 0.25px)) border-box,
-    radial-gradient(circle at var(--wave-crest) calc(100% - var(--wave-r)), #000 calc(var(--wave-r) - 0.25px), transparent calc(var(--wave-r) + 0.25px)) border-box;
+  mask: var(--wave-mask);
 }
 /* THE HAIRLINES START AT THE NAME, as a folder's do at its items: the glyphs and the line
    down the left are the day's margin, and a rule crossing the line cut it into pieces. */

@@ -12,6 +12,8 @@
 // import back the other way silently drags the whole parser onto the first load again,
 // which is exactly the state this split exists to leave.
 
+import { dayRanges } from "./tripPlan";
+
 export { parseProfile, profileToString } from "./profileCodec";
 
 /**
@@ -149,13 +151,7 @@ function segmentClimbsInEasedProfile(
   shares: readonly number[],
   routeM?: number,
 ): { ascentM: number; descentM: number }[] {
-  let run = 0;
-  const ranges = shares.map((d) => {
-    const fromM = run;
-    run += d;
-    return { fromM, toM: run };
-  });
-  return rangeClimbsInEasedProfile(eased, ranges, routeM);
+  return rangeClimbsInEasedProfile(eased, dayRanges(shares), routeM);
 }
 
 /**
@@ -234,13 +230,7 @@ export function dayClimbs(
   routeM: number | undefined,
   routeAscentM: number | undefined,
 ): { ascentM: number; descentM: number }[] {
-  let run = 0;
-  const ranges = dayDistancesM.map((d) => {
-    const fromM = run;
-    run += d;
-    return { fromM, toM: run };
-  });
-  return dayClimbsForRanges(profile, ranges, routeM, routeAscentM);
+  return dayClimbsForRanges(profile, dayRanges(dayDistancesM), routeM, routeAscentM);
 }
 
 /** dayClimbs, for days cut as stretches of the route (shared/tripDay tripDayRanges) rather
