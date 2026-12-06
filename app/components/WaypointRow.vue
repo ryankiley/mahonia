@@ -18,8 +18,9 @@ import { WAYPOINT_KIND_OPTIONS, waypointKindMeta } from "~/utils/waypointKinds";
 const props = defineProps<{
   waypoint: Waypoint;
   distanceUnit: DisplayDistanceUnit;
-  /** where it actually is, worked out from the route by the panel — never stored */
-  coord?: string;
+  /** on a day's timeline: its kind's glyph, in its hue, on the dotted line among the day's
+   *  other rows' glyphs (TrailPlanPanel's .plan__wplist--day) */
+  rail?: boolean;
 }>();
 
 const c = useGearList();
@@ -52,6 +53,10 @@ const spokenAt = computed(() => formatDistance(props.waypoint.alongM, props.dist
 
 <template>
   <li class="wprow">
+    <!-- on a day's timeline, its kind's glyph on the line, in its hue -->
+    <span v-if="rail" class="wprow__fixedkind wprow__rail" :style="{ color: meta.color }" aria-hidden="true">
+      <SvgIcon :icon="meta.icon" />
+    </span>
     <!-- Unnamed is the normal case, not an omission: three water sources dropped in three
          taps are already useful, and the placeholder says what the pin is so an empty
          field never reads as a blank row. -->
@@ -84,7 +89,7 @@ const spokenAt = computed(() => formatDistance(props.waypoint.alongM, props.dist
          toggle's width so the flag lands on the pixel the first toggle's glyph does, the
          same trick the camp row plays. -->
     <span
-      v-if="routeEnd"
+      v-if="routeEnd && !rail"
       class="wprow__fixedkind"
       role="img"
       :aria-label="meta.label"
@@ -92,7 +97,7 @@ const spokenAt = computed(() => formatDistance(props.waypoint.alongM, props.dist
     >
       <SvgIcon :icon="meta.icon" aria-hidden="true" />
     </span>
-    <div v-else class="wprow__kind" role="group" :aria-label="`Kind of the ${spoken} at ${spokenAt}`">
+    <div v-else-if="!routeEnd" class="wprow__kind" role="group" :aria-label="`Kind of the ${spoken} at ${spokenAt}`">
       <Tooltip v-for="k in WAYPOINT_KIND_OPTIONS" :key="k.key" :text="k.label" preferred-placement="top">
         <button
           type="button"
@@ -110,12 +115,8 @@ const spokenAt = computed(() => formatDistance(props.waypoint.alongM, props.dist
     <!-- Distance from the START OF THE ROUTE, not from the start of the day. It is the
          pin's actual stored position, it is what the map's own readouts use, and it stays
          the same number when the day boundaries move around it. -->
-    <!-- Coordinate and distance are TWO CELLS, not one packed together. In one cell their
-         widths add up differently on every row, so neither lines up with the row above —
-         and a column that doesn't line up is just text at the end of a line. The coordinate
-         leads, a step quieter: it answers "where exactly", asked once when you are copying
-         it somewhere else, where the distance is what you scan the list by. -->
-    <span class="wprow__coord">{{ coord }}</span>
+    <!-- No coordinate (Ryan, 2026-12-06: "thought we got rid of lat/long"): the map says
+         where, and the distance is what you scan the list by. -->
     <span class="wprow__dist">{{ at }}</span>
     <!-- the cell stays either way, empty for the route's ends, so every column above and
          below still lines up through this row -->
@@ -135,21 +136,21 @@ const spokenAt = computed(() => formatDistance(props.waypoint.alongM, props.dist
 <style lang="scss">
 /* NOT scoped — on purpose, and it is the only such block in the planning view.
    The camp row at the foot of each day (TrailPlanPanel) is on the SAME grid as a pin: it
-   wears these classes for its name, kind, coordinate, distance and empty delete cell, so
+   wears these classes for its name, kind, distance and empty delete cell, so
    the two can't line up differently. A scoped rule can't reach another component's
    element, and a second copy of this recipe in the panel was exactly what let the camp
    drift three columns wide against the pins' four. The class names are the guard
    against collisions (nothing else is a .wprow); the CSS pass should lift this into an
    atom file beside folder.scss, which is what it already is in all but location. */
 /* THE DAY'S COLUMNS, shared with the camp row beside it — the list sets --wprow-cols so
-   every row in a day is cut the same way and kind, name, coordinate, distance and the
+   every row in a day is cut the same way and kind, name, distance and the
    delete button each line up down the list. A row with its own template only lines up
    with itself, which is how the camp ended up three columns wide against the pins' four. */
 .wprow {
   display: grid;
   grid-template-columns: var(--wprow-cols);
   /* the list decides the arrangement — one line wide, two lines narrow */
-  grid-template-areas: var(--wprow-areas, "name kind coord dist del");
+  grid-template-areas: var(--wprow-areas, "name kind dist del");
   align-items: center;
   /* Both gaps come from the list too, for the same reason the columns do. The row gap only
      comes into play once the list stacks the name onto its own line on a narrow screen;
@@ -185,6 +186,12 @@ const spokenAt = computed(() => formatDistance(props.waypoint.alongM, props.dist
   justify-content: center;
   width: var(--wprow-btn, var(--icon-btn));
 }
+/* A DAY'S TIMELINE puts each row's glyph on a dotted line down its left side
+   (TrailPlanPanel's .plan__wplist--day): the place's kind, the night's, the walk's
+   footsteps, a pin's kind in its hue. After .wprow__fixedkind, whose area it takes over. */
+.wprow__rail {
+  grid-area: rail;
+}
 /* A LINE UNDER THE ROW, across it, where a gear row's note sits: a place's note, the
    night's height and air. Its own grid row, after whatever the list's areas lay out,
    so it lands under the row on one line or two, flush with the name's text. */
@@ -202,32 +209,20 @@ const spokenAt = computed(() => formatDistance(props.waypoint.alongM, props.dist
     margin-top: calc(var(--caption-tuck) - var(--space-1));
   }
 }
-/* The list decides where these land — one line on a wide screen, two on a narrow one —
-   so the pins and the night beneath them always wrap the same way. */
+/* The list decides where these land, so the pins and the night beneath them always line up
+   the same way. */
 .wprow__name {
   grid-area: name;
 }
-/* ONE SIZE AND ONE FOREGROUND across the row's readings. They were set apart twice over — the
-   coordinate a step smaller, then the distance a step darker — and neither difference was
-   carrying a claim. These two cells are the same kind of thing said two ways: where the pin
-   is. Ranking one above the other only breaks the baseline the column is read down. */
-.wprow__coord,
+/* the row's reading, how far along the route: a figure in a column, read down the day */
 .wprow__dist {
+  grid-area: dist;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   text-align: right;
   color: var(--foreground-tertiary);
 }
-.wprow__coord {
-  grid-area: coord;
-  /* stretched on one line, where text-align does the aligning; shrunk to its text and
-     pushed left once the row wraps, so the two readings sit at opposite ends of it */
-  justify-self: var(--wprow-coord-justify, stretch);
-}
-.wprow__dist {
-  grid-area: dist;
-}
-/* TWO LINES ON A PHONE, at the gear row's line height (ItemRow's stacked block): the name
+/* ON A PHONE, at the gear row's line height (ItemRow's stacked block): the name
    field a text-tight box rather than a 36px one, the readings the same box, and the icon
    buttons pulled back onto the text line (--icon-pull, the touch-target pull under a
    thumb), so a button grows its hit area and not the line. The 36px field over a 24px
@@ -240,7 +235,6 @@ const spokenAt = computed(() => formatDistance(props.waypoint.alongM, props.dist
     padding-block: var(--space-half);
     line-height: var(--leading-snug);
   }
-  .wprow__coord,
   .wprow__dist {
     padding-block: var(--space-half);
     line-height: var(--leading-snug);

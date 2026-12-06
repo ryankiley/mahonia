@@ -1,5 +1,5 @@
 import { IconBed, IconBus, IconForkKnife, IconShoppingBag1, IconStar, IconTrainFrontView } from "../icons/central";
-import { CableCarGlyph } from "../icons/mahonia";
+import { CableCarGlyph, SuitcaseGlyph } from "../icons/mahonia";
 import type { IconNode } from "./icon";
 import { placeKindOf } from "~~/shared/places";
 import { PLACE_KINDS, type DayEntry, type PlaceKind } from "~~/shared/types";
@@ -9,8 +9,8 @@ import { PLACE_KINDS, type DayEntry, type PlaceKind } from "~~/shared/types";
  * the place's row, the share page and the map's pin all name it and have to agree. Beside
  * nightKinds.ts, for the same reason. From Central (Ryan, 2026-12-06: "see what you can
  * do with central's set only"), all but the cable car, which Central doesn't draw and a
- * mountain trip rides several of (Ryan, 2026-12-06: "make me a cable car icon"): it is
- * Mahonia's own, on Central's grid. A place of no kind keeps the map's star.
+ * mountain trip rides several of (Ryan, 2026-12-06: "make me a cable car icon"), and the
+ * suitcase, which the vendored set doesn't hold: both are Mahonia's own, on Central's grid. A place of no kind keeps the map's star.
  */
 export const PLACE_KIND_META: Record<PlaceKind, { label: string; icon: IconNode }> = {
   place: { label: "Place", icon: IconStar },
@@ -19,6 +19,7 @@ export const PLACE_KIND_META: Record<PlaceKind, { label: string; icon: IconNode 
   transport: { label: "Transport", icon: IconBus },
   train: { label: "Train", icon: IconTrainFrontView },
   lift: { label: "Cable car", icon: CableCarGlyph },
+  luggage: { label: "Luggage", icon: SuitcaseGlyph },
   shop: { label: "Shop", icon: IconShoppingBag1 },
 };
 
@@ -36,6 +37,7 @@ const KIND_WHAT: Record<PlaceKind, string> = {
   transport: "Transport",
   train: "Train",
   lift: "Cable car",
+  luggage: "Luggage transfer",
   shop: "Shop",
 };
 export const placeWhat = (e: Pick<DayEntry, "label" | "kind" | "category">) => e.category || KIND_WHAT[placeKindOf(e)];

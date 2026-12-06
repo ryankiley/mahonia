@@ -11,7 +11,7 @@ import { enableAutoUnmount, mount } from "@vue/test-utils";
 import TrailPlanPanel from "~/components/TrailPlanPanel.vue";
 import Tooltip from "~/components/Tooltip.vue";
 import { useBodyWeight } from "~/composables/useBodyWeight";
-import type { ListSnapshot } from "~~/shared/types";
+import type { DayEntry, ListSnapshot } from "~~/shared/types";
 import { blankList } from "./helpers/list";
 
 // the panel only calls the controller from its handlers; none run here
@@ -50,16 +50,43 @@ describe("a day's facts", () => {
   it("say the longest climb and descent beside the day's own, a line each", () => {
     const [up, down] = mountPlan().findAll(".plan__day .plan__run");
     expect(up!.get<HTMLInputElement>("input").element.value).toBe("1,500");
+    // each goes by its word, where a glyph stood, under the hike's row
+    expect(up!.get(".plan__word").text()).toBe("Climb");
     // the day is one climb and one descent, so each says only how far it runs, not
     // "1,500 m, longest 1,500 m"
-    expect(up!.text()).toBe("m over 4.8 km");
-    expect(down!.text()).toMatch(/^1,9\d\d m over 7\.\d km$/);
+    expect(up!.get(".plan__longest").text()).toBe("over 4.8 km");
+    expect(down!.text()).toMatch(/^Descent 1,9\d\d m over 7\.\d km$/);
   });
 
   it("put the night's height and air on the night's own row", () => {
     const sub = mountPlan().get(".plan__day .wprow:last-child .wprow__sub");
     expect(sub.text()).toBe("600 m, ~3 °C warmer than the start");
     expect(sub.findAll(".plan__fig").map((f) => f.text())).toEqual(["600 m", "~3 °C"]);
+  });
+
+  // a day whose hotel has a row of its own said where you sleep twice: the night row goes,
+  // and what it read about the trail's end goes under the hike, in its words
+  it("fold the night's reading into the hike's row on a day whose hotel has one", () => {
+    const two = (entries?: DayEntry[]): ListSnapshot => ({
+      ...plan(),
+      trailDistanceM: 24_000,
+      days: [
+        { id: "d1", sortOrder: 0, distanceM: 12_000, ...(entries ? { entries } : {}) },
+        { id: "d2", sortOrder: 1, distanceM: 12_000 },
+      ],
+    });
+    const night = mount(TrailPlanPanel, { props: { snapshot: two(), personFilter: null } });
+    const nightRow = night.get('input[aria-label="Name for the night at the end of day 1"]').element.closest("li")!;
+    const read = nightRow.querySelector(".wprow__sub")!.textContent!.trim();
+    expect(read).toMatch(/^[\d,]+ m, ~/);
+
+    const w = mount(TrailPlanPanel, { props: { snapshot: two([{ id: "h", label: "Hôtel de l’Arve" }]), personFilter: null } });
+    const day = w.findAll(".plan__day")[0]!;
+    expect(day.find('input[aria-label^="Name for the night"]').exists()).toBe(false);
+    const facts = day.findAll(".plan__hikefigs .plan__fact").map((f) => f.text());
+    expect(facts).toContain(`Ends at ${read}`);
+    // the finish isn't a night, so the last day keeps its row
+    expect(w.findAll(".plan__day")[1]!.find('input[aria-label^="Name for the finish"]').exists()).toBe(true);
   });
 
   it("say nothing for a day with no distance", () => {
@@ -73,18 +100,20 @@ describe("a day's estimates", () => {
   it("explain themselves from the figure, with no (?) beside it", () => {
     const w = mountPlan();
     const day = w.get(".plan__day");
-    // each estimate is a button that says what it is, so a keyboard can reach its words
+    // each estimate is a button that says what it is, so a keyboard can reach its words:
+    // the day's burn at its top, the hike's time under the hike's row
     expect(day.findAll("button.plan__est").map((b) => b.attributes("aria-label"))).toEqual([
-      "Walking time 5–5.5 hr",
       "About 3,100 kcal burned",
+      "Walking time 5–5.5 hr",
     ]);
+    expect(day.get(".plan__hikefigs button.plan__est").attributes("aria-label")).toBe("Walking time 5–5.5 hr");
     // the burn wears its unit as the distance and the climb do
-    expect(day.findAll("button.plan__est")[1]!.text()).toBe("~3,100 kcal");
+    expect(day.findAll("button.plan__est")[0]!.text()).toBe("~3,100 kcal");
     // and the tooltip is hung on that button, not on a mark after it
     const tips = w.findAllComponents(Tooltip).filter((t) => t.find(".plan__est").exists());
     expect(tips.map((t) => String(t.props("text")).split(".")[0])).toEqual([
-      "Walking time only, no breaks",
       "Walking and resting, at 70 kg (assumed)",
+      "Walking time only, no breaks",
     ]);
     expect(day.find('[aria-label^="How the"]').exists()).toBe(false);
   });

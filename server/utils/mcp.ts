@@ -48,7 +48,7 @@ import { MAX_DISTANCE_M } from "../../shared/trailDistance";
 import { enoughToSearch, SEARCH_QUERY_MAX } from "../../shared/searchText";
 import { dropHidden, sameText, tidyText } from "../../shared/tidyText";
 import { CLEARS_WITH_LINK, MAX_TRAIL_LABEL_LEN, MAX_TRAIL_URL_LEN, normalizeTrailUrl } from "../../shared/trailLink";
-import { dayLabel } from "../../shared/tripDay";
+import { dayLabel, dayTimeline, isWalk, nightKindOf, WALK_LABEL } from "../../shared/tripDay";
 import { parseAttributeCell } from "../../shared/catalogSpecs";
 import { variantYear } from "../../shared/modelYear";
 import { UNITS, type AccessScope, type Classification, type Folder, type Item, type ListData, type ListSnapshot, type ListState, type NightKind, CLASSIFICATIONS, NIGHT_KINDS } from "../../shared/types";
@@ -798,18 +798,23 @@ function describeDays(snap: ListSnapshot): Record<string, unknown>[] {
     day: dayLabel(i, snap.startDate),
     ...(d.title ? { title: d.title } : {}),
     ...(d.label ? { label: d.label } : {}),
-    // absent is a camp, as it is in the store
-    ...(d.night ? { night: d.night } : {}),
+    // absent is a camp, as it is in the store; a day with a stay among its places ends
+    // in a hotel unless a kind was picked (shared/tripDay nightKindOf)
+    ...(nightKindOf(d) ? { night: nightKindOf(d) } : {}),
     ...(d.rest ? { rest: true } : {}),
     ...(d.note ? { note: d.note } : {}),
     // the day's places off the route, by name (TripDay.entries): read here, typed in the
-    // app; one picked from the app's place search carries where it is, as a pin does, and
-    // one with a note says it after a colon
-    ...(d.entries?.length
+    // app; in the order the day has them, the day's walk among them (shared/tripDay), each
+    // led by its time on the place's own 24-hour clock when it has one. One picked from
+    // the app's place search carries where it is, as a pin does, and one with a note says
+    // it after a colon
+    ...(d.entries?.some((e) => !isWalk(e))
       ? {
-          places: d.entries.map((e) => {
-            const at = e.lat != null && e.lon != null ? `${e.label} (${formatLatLon({ lat: e.lat, lon: e.lon })})` : e.label;
-            return e.note ? `${at}: ${e.note}` : at;
+          places: dayTimeline(d.entries, d.id, !!d.distanceM).map((e) => {
+            const name = isWalk(e) && e.label !== WALK_LABEL ? `${e.label} (the day's hike)` : e.label;
+            const at = e.lat != null && e.lon != null ? `${name} (${formatLatLon({ lat: e.lat, lon: e.lon })})` : name;
+            const when = e.time ? `${e.time}${e.until ? ` to ${e.until}` : ""} ` : "";
+            return `${when}${at}${e.note ? `: ${e.note}` : ""}`;
           }),
         }
       : {}),

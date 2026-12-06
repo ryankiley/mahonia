@@ -5,7 +5,11 @@
     "Give a trip day a title of its own; the day's number and date sit on a quiet line under it.",
     "Add places to a trip day, like a bus or a dinner booking: search as you type, see a found place on the map, and open it in Google Maps.",
     "Give a place on a trip day a note for its time or booking, as a gear row has one.",
-    "A trip day's places wear an icon for their kind, like a bed, a bus or a cable car, on the row and the map, picked or read from the name."
+    "A trip day's places wear an icon for their kind, like a bed, a bus or a cable car, on the row and the map, picked or read from the name.",
+    "A trip day lists its hike as a row among its places, with how far, how long, the climb and the ground under it.",
+    "Give any row on a trip day a time, like 8:00 to 8:20 AM, and it moves to its place in the day.",
+    "A trip day's rows run down a dotted line, each with its icon at the left, in the order the day happens.",
+    "A luggage transfer is a kind of row on a trip day, with a suitcase icon."
   ],
   "changed": [
     "A day's note in the trip planner is a size larger, and waypoints sit at the same spacing as gear on a phone.",
@@ -14,7 +18,7 @@
     "A trip day's heading, note, figures and list now sit in clearer groups.",
     "Drop a waypoint by tapping the route on the map, then name it right there.",
     "The elevation profile shades easy ground too, so the only breaks in it are between days.",
-    "On a phone, a trip day's rows show the distance beside the name and the coordinate under it, as gear rows do.",
+    "On a phone, a trip day's rows show the distance beside the name, as gear rows do.",
     "A trip day past the route's end with nothing in it now reads No walking.",
     "A trip day's calorie estimate now shows its kcal unit.",
     "The route map no longer has a help button under it.",
@@ -28,7 +32,9 @@
     "A trip day's See forecast link now sits on its date line, after the date it forecasts.",
     "A place on a trip day says what it is under its name, like Hotel or Bus stop, with its note after it, as a gear row does.",
     "Set your weight for a trip's calories from the ⋯ menu while planning, in place of the field under the days.",
-    "A trip's last day, after the finish, no longer asks where you sleep."
+    "A trip's last day, after the finish, no longer asks where you sleep.",
+    "A trip day's rows no longer show coordinates; the map shows where each place is.",
+    "A day with a hotel among its places shows a bed for its night, and no second row saying where you sleep."
   ],
   "fixed": [
     "The map's expand button stays inside the window when the map is expanded.",

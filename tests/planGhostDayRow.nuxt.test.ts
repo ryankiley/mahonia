@@ -144,7 +144,8 @@ describe("clearing a day's figure", () => {
 // anyone has a GPX. Without a route the night's row stands on every day, a blank one too,
 // and the name made there is the day's own label, the one the route's camp row shows.
 describe("a day's end without a route", () => {
-  const name = (i: number) => row(i).find<HTMLInputElement>('input[aria-label^="Name for the"]');
+  const END = 'input[aria-label^="Name for the night"], input[aria-label^="Name for the finish"]';
+  const name = (i: number) => row(i).find<HTMLInputElement>(END);
 
   it("names the night on every day, the last one ending rather than sleeping", () => {
     mountPlan();
@@ -212,7 +213,7 @@ describe("a day's end without a route", () => {
       attachTo: document.body,
     });
     // one name on the day with ground, the route's camp row
-    expect(row(0).findAll<HTMLInputElement>('input[aria-label^="Name for the"]').map((f) => f.element.value)).toEqual(["Hut"]);
+    expect(row(0).findAll<HTMLInputElement>(END).map((f) => f.element.value)).toEqual(["Hut"]);
     // and an arrival or a rest day, which walks none of the route, still sleeps somewhere
     expect(name(1).attributes("placeholder")).toBe("Where you sleep");
   });
@@ -291,7 +292,7 @@ describe("a day with no walking", () => {
     expect(controller.addDay).not.toHaveBeenCalled();
     expect(controller.updateDay).not.toHaveBeenCalled();
     // left with nothing typed, it reads as it did
-    await row(1).get(".plan__data").trigger("focusout", { relatedTarget: null });
+    await row(1).get(".plan__hikefigs").trigger("focusout", { relatedTarget: null });
     expect(noWalk(1).exists()).toBe(true);
   });
 
@@ -302,7 +303,7 @@ describe("a day with no walking", () => {
     distance(1).element.value = "5";
     await distance(1).trigger("change");
     expect(controller.updateDay).toHaveBeenLastCalledWith("d2", { distanceM: expect.any(Number), rest: false });
-    await row(1).get(".plan__data").trigger("focusout", { relatedTarget: null });
+    await row(1).get(".plan__hikefigs").trigger("focusout", { relatedTarget: null });
     expect(noWalk(1).exists()).toBe(false);
     expect(hasDistance(1)).toBe(true);
   });

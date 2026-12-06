@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { IconArrowUpRight, IconDrop, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
-import { StairsGlyph } from "~/icons/mahonia";
+import { IconArrowUpRight, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
 import { campReading, carryFromLabel, factLinesFor, runAside } from "~/utils/dayFactLines";
-import { SvgIcon, type IconChild, type IconNode } from "~/utils/icon";
+import { SvgIcon } from "~/utils/icon";
 import type { Directive } from "vue";
 import type { DayEntry, ListSnapshot, NightKind, PlaceKind, TripDay } from "~~/shared/types";
 import { uid as newId } from "~~/shared/id";
@@ -11,7 +10,8 @@ import { estimateDay } from "~~/shared/tripPlan";
 import { carryHours } from "~~/shared/dryCarry";
 import { MAX_DAYS, MAX_LABEL_LEN, MAX_NOTE_LEN, type DayPatch } from "~~/shared/ops";
 import { shiftIsoDate } from "~~/shared/calendar";
-import { dayDate, dayLabel } from "~~/shared/tripDay";
+import { dayDate, dayLabel, dayStay, dayTimeline, isWalk, nightKindOf, placeByTime, WALK_LABEL } from "~~/shared/tripDay";
+import { formatClockSpan, parseClockSpan } from "~~/shared/clockTime";
 import { locatedPlaces, mapsHref, placeKindOf } from "~~/shared/places";
 import { placeWhat } from "~/utils/placeKinds";
 import { DAYLIGHT_MARGIN_H, formatDaylight, lightIsShort } from "~~/shared/daylight";
@@ -291,7 +291,7 @@ const dayCarries = computed(() =>
 
 // Where a point on the route is, the forecast where each day ends, and each day's
 // daylight: the share page's Trip view reads the same (app/composables/useRouteReadings).
-const { coordOf, dayEndPoints, dayForecasts, dayDaylight, daySunTimes } = useRouteReadings({
+const { dayEndPoints, dayForecasts, dayDaylight, daySunTimes } = useRouteReadings({
   geometry: () => props.snapshot.routeGeometry,
   ranges: () => ranges.value,
   startDate: () => props.snapshot.startDate,
@@ -315,64 +315,6 @@ function lightTip(i: number): string {
 const dayOrdinal = (i: number) => dayLabel(i, props.snapshot.startDate);
 /** each day's date, "Monday, July 6", or null on a list with no dates */
 const dayDates = computed(() => days.value.map((_, i) => dayDate(i, props.snapshot.startDate)));
-
-/** Hand lengths in the icon set's 24-unit box, inside Central's dial (radius 9); the
- *  minute hand reads longer, as on a face. */
-const MINUTE_HAND = 4.5;
-const HOUR_HAND = 3.1;
-
-/** A point on the dial, clockwise from twelve, as an SVG coordinate pair. */
-function polar(angle: number, length: number): string {
-  return `${(12 + length * Math.sin(angle)).toFixed(2)} ${(12 - length * Math.cos(angle)).toFixed(2)}`;
-}
-
-/**
- * A clock face whose hands read the estimate beside it.
- *
- * The icon set's clock shows one time (`M12 8V12L14.5 14.5`, ten past twelve), so it can't
- * be picked to match a duration. The icon prop takes a plain array though, so the hands
- * are computed here, on Central's own dial in the same 24-unit box the set draws in. Like
- * the set's glyphs, the parts carry no stroke width and take the <svg>'s.
- *
- * Rounded to the nearest hour, and 12 rather than 0 for anything under half an hour,
- * because a face with both hands straight up reads as no time at all.
- */
-function clockIcon(hours: number | undefined): IconNode {
-  // NO HANDS when there is no estimate, and this is the whole reason the parameter is
-  // optional. A day with no distance has no estimate — `estimates[i]` is null, which the
-  // figure beside this already knew, because it prints "—". This did not: it read
-  // `.hours` off the null and threw during render, taking the panel with it. A blank
-  // itinerary is the DEFAULT state of a trip whose dates are set and whose distances
-  // aren't, so that was every new plan.
-  //
-  // An empty dial rather than no icon: the cell still shows "—", and dropping the glyph
-  // would pull the column out of line with every other row. A face with no hands states
-  // no time, which is exactly the claim.
-  const dial: IconChild = ["circle", { cx: "12", cy: "12", r: "9", stroke: "currentColor" }];
-  if (hours == null) return [dial];
-  // Nearest HALF hour, so a 4 h 39 day reads half past four rather than rounding to five
-  // and losing the difference between it and a 4 h 05 one. Never fewer than one half —
-  // both hands straight up reads as no time at all rather than as a short day.
-  const halves = Math.max(1, Math.round(hours * 2));
-  const onHalf = halves % 2 === 1;
-  const h = (halves / 2) % 12 || 12; // 12 rather than 0 at the wrap
-  const rad = (deg: number) => deg * (Math.PI / 180);
-  // The hour hand CREEPS with the minutes — at half past it sits between the two hours,
-  // which is what a real face does and what makes the half-hour variants read as halves
-  // rather than as a minute hand that came loose.
-  const hour = polar(rad((h % 12) * 30), HOUR_HAND);
-  const minute = polar(onHalf ? rad(180) : 0, MINUTE_HAND);
-  return [
-    dial,
-    ["path", {
-      d: `M${minute}L12 12L${hour}`,
-      stroke: "currentColor",
-      "stroke-linecap": "round",
-      "stroke-linejoin": "round",
-    }],
-  ];
-}
-
 
 // Days collapse the way folders do, and remember it the same way — per id, in
 // localStorage, never in the list. A plan you come back to should open the way you left
@@ -480,7 +422,7 @@ function commitDayDistance(d: TripDay | null, i: number, e: Event) {
   commitDayMetres(d?.id ?? ensureDay(i), "distanceM", e);
 }
 /** each day's night, by index, for the map's pins */
-const nightKinds = computed(() => days.value.map((d) => d?.night));
+const nightKinds = computed(() => days.value.map(nightKindOf));
 /** each day's places that know where they are, for the map's stars */
 const mapPlaces = computed(() => locatedPlaces(days.value));
 // What kind of night a day ends in: a hut or a hotel, or a camp.
@@ -488,15 +430,15 @@ function pickNight(d: TripDay | null, i: number, night: NightKind) {
   patchDay(d, i, { night }, night === "camp");
 }
 
-/** A place on the route's two readings, as a row shows them. */
-const readingAt = (m: number) => ({ coord: coordOf(m), dist: formatDistancePadded(m, distanceUnit.value) });
+/** A place on the route's reading, as a row shows it: how far along. */
+const readingAt = (m: number) => ({ dist: formatDistancePadded(m, distanceUnit.value) });
 /**
  * Each day's last row, where it ends: the night, or on the last day the finish, with its
  * place on the route. Null on a routed day whose finish an end pin already marks in its
  * own row.
  *
  * A day with no ground on a routed list has no place on the route to read off, so its
- * coordinate and distance cells would be empty. Those are content-sized columns
+ * distance cell would be empty. That is a content-sized column
  * (--wprow-cols), and empty they collapsed: the night's glyph sat a coordinate's width
  * right of every other day's. So the nearest routed day's readings stand in, drawn
  * invisibly (`ghost`), holding the columns at that day's width without claiming the night
@@ -517,7 +459,7 @@ const dayEndRows = computed(() =>
     }
     let near: (typeof ends)[number] | undefined;
     if (props.snapshot.routeGeometry) for (let k = 1; k < ends.length && !near; k++) near = ends[i + k] ?? ends[i - k];
-    return { finish: i === finishIndex.value, ...(near ? readingAt(near.alongM) : { coord: "", dist: "" }), ghost: true };
+    return { finish: i === finishIndex.value, ...(near ? readingAt(near.alongM) : { dist: "" }), ghost: true };
   }),
 );
 
@@ -528,9 +470,55 @@ const addingTo = ref<number | null>(null);
 function setEntries(i: number, entries: DayEntry[]) {
   patchDay(days.value[i] ?? null, i, { entries });
 }
+/** Each day's rows in the order they happen, the walk among them (shared/tripDay's
+ *  dayTimeline): the list the day shows. The walk is there on any day that isn't a
+ *  No-walking one, a day still to be typed in too, since its row is where the distance
+ *  is typed. The walk nobody has touched takes its id from the day's row key, not the
+ *  day's id, so a blank day made real by its first distance keeps the row, and the field,
+ *  that distance was typed into (dayKey says why). */
+const timelines = computed(() => days.value.map((d, i) => dayTimeline(d?.entries, dayKey(d ?? null, i), !walksNowhere(d ?? null, i))));
+/**
+ * The rows an edit to row `id` of day `i` starts from: what's stored, a walk hidden on a
+ * day that walks nowhere included, so the edit keeps it. The walk nobody has touched isn't
+ * stored, and stands where the day's rows put it (defaultWalkIndex), so it moves as places
+ * are added round it; an edit to THE WALK itself stores it, where it stood, and there it
+ * stays.
+ */
+function rowsFor(i: number, id: string): DayEntry[] {
+  const stored = days.value[i]?.entries ?? [];
+  return stored.some((x) => x.id === id) ? stored : timelines.value[i]!;
+}
 /** A place typed or picked joins the day, after its others. */
 function addEntry(i: number, place: Omit<DayEntry, "id">) {
   setEntries(i, [...(days.value[i]?.entries ?? []), { id: newId(), ...place }]);
+}
+/**
+ * Each day whose night a place on it already names (shared/tripDay dayStay): it lists no
+ * night row, since the hotel's row says where you sleep. Never the finish, which isn't a
+ * night.
+ */
+const nightFolded = computed(() => days.value.map((d, i) => !!dayEndRows.value[i] && !dayEndRows.value[i]!.finish && !!dayStay(d)));
+/** A row's time as it reads, on the reader's clock: "4:30 PM", "8:00 to 8:20 AM". */
+const timeText = (e: Pick<DayEntry, "time" | "until">) => (e.time ? formatClockSpan(e.time, e.until) : "");
+/**
+ * A row's time, typed: a time or a span, and the row goes where it puts it among the
+ * day's other timed rows (placeByTime). Cleared, the row keeps its place. What isn't a
+ * time goes back to what was there rather than storing a guess.
+ */
+function timeEntry(i: number, id: string, e: Event) {
+  const field = e.target as HTMLInputElement;
+  const rows = rowsFor(i, id);
+  const row = rows.find((x) => x.id === id);
+  if (!row) return;
+  const read = parseClockSpan(field.value);
+  if (read === null) {
+    field.value = timeText(row);
+    return;
+  }
+  const { time: _time, until: _until, ...rest } = row;
+  const next: DayEntry = read ? { ...rest, ...read } : rest;
+  field.value = timeText(next);
+  setEntries(i, placeByTime(rows.map((x) => (x.id === id ? next : x)), id));
 }
 /**
  * Where each day's place search leans: where the day ends, or on a day with no ground,
@@ -551,27 +539,30 @@ const placeBias = computed(() => {
 const endReadings = computed(() =>
   days.value.map((_, i) => {
     const row = dayEndRows.value[i];
-    if (row?.dist) return { coord: row.coord, dist: row.dist };
+    if (row?.dist) return { dist: row.dist };
     const r = ranges.value[i];
-    return props.snapshot.routeGeometry && r ? readingAt(r.toM) : { coord: "", dist: "" };
+    return props.snapshot.routeGeometry && r ? readingAt(r.toM) : { dist: "" };
   }),
 );
 /** a place picked from the search, which knows where it is */
 const located = (e: DayEntry) => e.lat != null && e.lon != null;
 /** A place cleared of its name is gone, as a blank one is never kept. */
 function renameEntry(i: number, id: string, e: Event) {
-  const label = (e.target as HTMLInputElement).value.trim();
-  const entries = days.value[i]?.entries ?? [];
+  const field = e.target as HTMLInputElement;
+  const entries = rowsFor(i, id);
+  // the walk can't go: cleared, it's the walk again
+  const label = field.value.trim() || (entries.some((x) => x.id === id && isWalk(x)) ? WALK_LABEL : "");
+  field.value = label;
   setEntries(i, label ? entries.map((x) => (x.id === id ? { ...x, label } : x)) : entries.filter((x) => x.id !== id));
 }
 function removeEntry(i: number, id: string) {
-  setEntries(i, (days.value[i]?.entries ?? []).filter((x) => x.id !== id));
+  setEntries(i, rowsFor(i, id).filter((x) => x.id !== id));
 }
 /** A place's kind, as picked: stored even when it's what the name already said, so a
  *  rename can't change it. A different kind lets go of the map's word for what it was
  *  ("Bus stop" on a place now marked a stay), so its row says the new kind's word. */
 function kindEntry(i: number, id: string, kind: PlaceKind) {
-  setEntries(i, (days.value[i]?.entries ?? []).map((x) => {
+  setEntries(i, rowsFor(i, id).map((x) => {
     if (x.id !== id) return x;
     const { category: _was, ...rest } = x;
     return kind === placeKindOf(x) ? { ...x, kind } : { ...rest, kind };
@@ -580,7 +571,7 @@ function kindEntry(i: number, id: string, kind: PlaceKind) {
 /** A place's note, "" to clear it. */
 function noteEntry(i: number, id: string, e: Event) {
   const note = (e.target as HTMLTextAreaElement).value.trim() || undefined;
-  setEntries(i, (days.value[i]?.entries ?? []).map((x) => (x.id === id ? { ...x, note } : x)));
+  setEntries(i, rowsFor(i, id).map((x) => (x.id === id ? { ...x, note } : x)));
 }
 /** The place whose row is being edited, which offers its note: set by focus landing in
  *  one of its fields, held while focus moves within the row, and let go when it leaves,
@@ -851,47 +842,28 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
           @keydown.enter.prevent="($event.target as HTMLTextAreaElement).blur()"
           @change="commitDayNote(d, i, $event)"
         />
-        <!-- The data reads as one line of glyph-and-figure pairs, the way an item row
-             does: what you TYPE first, then what follows from it. -->
-        <div class="plan__data" @focusout="closeWalking(i, $event)">
-          <!-- A day that walks nowhere (arriving, leaving, resting) says so, and its walking
-               figures step aside rather than sit there as dashes waiting to be filled. -->
-          <template v-if="!walksNowhere(d, i)">
-          <span class="plan__cell">
+        <!-- THE DAY'S OWN FIGURES, what isn't the hike's: the light there is to walk in, and
+             what the whole day burns, walking and resting. How far, how long, the climb and
+             the ground are the hike's, and sit under its row in the list (Ryan, 2026-12-06:
+             "relevant data there instead of the day top"). -->
+        <div v-if="walksNowhere(d, i) || daySunTimes[i] || estimates[i]" class="plan__data">
+          <!-- A DAY THAT WALKS NOWHERE SAYS SO, in words where its figures would be, the
+               footsteps in the distance cell's place. Text, not a control that looks like
+               one: it was a pill that filled when on, a toggle reading as a statement, and
+               which it was couldn't be told (Ryan, 2026-12-06: "this ux confuses me").
+               Pressed, it opens the figures, to type the day's distance into; a 0 there
+               is how a walking day becomes one that doesn't (commitDayDistance). -->
+          <button
+            v-if="walksNowhere(d, i)"
+            type="button"
+            class="plan__nowalk"
+            :aria-label="`No walking on day ${i + 1}. Add a distance`"
+            @click="openWalking(i)"
+          >
             <SvgIcon :icon="IconFootsteps" class="plan__gl" aria-hidden="true" />
-            <input
-              class="field field--num plan__num"
-              inputmode="decimal"
-              :value="distanceValue(d?.distanceM)"
-              :aria-label="`Distance on day ${i + 1}, in ${distanceUnit}`"
-              placeholder="—"
-              @change="commitDayDistance(d, i, $event)"
-            />
-            <span class="t-muted">{{ distanceUnit }}</span>
-          </span>
-
-          <!-- Read-only, and worked out rather than measured, so each says how: THE FIGURE
-               IS ITS OWN EXPLANATION'S TRIGGER. Each had a (?) after it, three small
-               circles in two lines of figures, and the marks outnumbered the things they
-               marked up. Tooltip opens on hover and on keyboard focus and never on touch
-               (its header says why), so on a phone those circles did nothing at all. The
-               figure is a button for the same reason the (?) was: it has to take focus
-               for a keyboard to reach the words. -->
-          <span class="plan__cell">
-            <!-- no `~` on this one: the RANGE is the hedge, and "~4–4.5" says it twice.
-                 The calories beside it keep theirs, being a single figure. -->
-            <Tooltip v-if="estimates[i]" text="Walking time only, no breaks. Pace follows the gradient and the weight of your pack." preferred-placement="top">
-              <button type="button" class="plan__est" :aria-label="`Walking time ${formatHours(estimates[i]!.hours)}`">
-                <SvgIcon :icon="clockIcon(estimates[i]!.hours)" class="plan__gl" aria-hidden="true" />
-                <span class="t-num">{{ formatHours(estimates[i]!.hours) }}</span>
-              </button>
-            </Tooltip>
-            <template v-else>
-              <SvgIcon :icon="clockIcon(undefined)" class="plan__gl" aria-hidden="true" />
-              <span class="t-num">—</span>
-            </template>
-          </span>
-
+            <span>No walking</span>
+          </button>
+          <template v-else>
           <!-- The light there is to walk in: sunrise and sunset at the middle of the day's
                stretch, on its date and on the clocks kept there, in the reader's own 12- or
                24-hour clock. Arithmetic rather than an estimate, so it carries
@@ -930,136 +902,60 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             </Tooltip>
           </span>
 
-          <span class="plan__cell">
-            <Tooltip v-if="estimates[i]" :text="burnTip" preferred-placement="top">
+          <span v-if="estimates[i]" class="plan__cell">
+            <Tooltip :text="burnTip" preferred-placement="top">
               <button type="button" class="plan__est" :aria-label="`About ${formatKcal(roundKcal(estimates[i]!.totalKcal))} kcal burned`">
                 <SvgIcon :icon="IconFire2" class="plan__gl" aria-hidden="true" />
                 <span class="t-num">~{{ formatKcal(roundKcal(estimates[i]!.totalKcal)) }} <span class="t-muted">kcal</span></span>
               </button>
             </Tooltip>
-            <template v-else>
-              <SvgIcon :icon="IconFire2" class="plan__gl" aria-hidden="true" />
-              <span class="t-num">—</span>
-            </template>
-          </span>
-
-          <!-- CLIMB AND DESCENT, A LINE APIECE, EACH WITH ITS LONGEST STRETCH: the total and
-               the haul in it are one fact about the ground, and they sat apart, the totals
-               in the figures and "Longest climb" three lines down in the facts (Ryan,
-               2026-12-06: "should we pair up the ascent and descent with the longest climb
-               and longest descent info? can be two lines"). The row's whole width, after
-               the figures and leading into the facts that are about the same ground.
-
-               Climb comes off the GPX when there is one. Typing over it makes it yours,
-               and the value stops being derived. The descent isn't typeable: nothing in the
-               app writes a day's descent by hand, and a figure that is only ever derived
-               should look like what it is. The same staircase, mirrored: it climbs
-               left-to-right, so its reflection descends. Each line sits in .plan__data so
-               a No-walking day opened to type a distance keeps it while focus moves from
-               the distance to the climb (closeWalking). -->
-          <span class="plan__cell plan__run">
-            <SvgIcon :icon="StairsGlyph" class="plan__gl" aria-hidden="true" />
-            <input
-              class="field field--num plan__num"
-              inputmode="decimal"
-              :value="ascentValue(climbFor(i))"
-              :aria-label="`Climb on day ${i + 1}, in ${ascentUnit}`"
-              placeholder="—"
-              @change="commitDayMetres(d?.id ?? ensureDay(i), 'ascentM', $event)"
-            />
-            <span><span class="t-muted">{{ ascentUnit }}</span><span v-if="dayRuns[i]?.climb" class="plan__longest"><template v-for="(part, pi) in dayRuns[i]!.climb" :key="pi"><span v-if="part.fig" class="plan__fig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span></span>
-          </span>
-          <span v-if="descentFor(i) != null" class="plan__cell plan__run">
-            <SvgIcon :icon="StairsGlyph" class="plan__gl plan__gl--down" aria-hidden="true" />
-            <span><span class="t-num">{{ ascentReadout(descentFor(i)) }}</span> <span class="t-muted">{{ ascentUnit }}</span><span v-if="dayRuns[i]?.descent" class="plan__longest"><template v-for="(part, pi) in dayRuns[i]!.descent" :key="pi"><span v-if="part.fig" class="plan__fig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span></span>
           </span>
           </template>
-
-          <!-- A DAY THAT WALKS NOWHERE SAYS SO, in words where its figures would be, the
-               footsteps in the distance cell's place. Text, not a control that looks like
-               one: it was a pill that filled when on, a toggle reading as a statement, and
-               which it was couldn't be told (Ryan, 2026-12-06: "this ux confuses me").
-               Pressed, it opens the figures, to type the day's distance into; a 0 there
-               is how a walking day becomes one that doesn't (commitDayDistance). -->
-          <button
-            v-else
-            type="button"
-            class="plan__nowalk"
-            :aria-label="`No walking on day ${i + 1}. Add a distance`"
-            @click="openWalking(i)"
-          >
-            <SvgIcon :icon="IconFootsteps" class="plan__gl" aria-hidden="true" />
-            <span>No walking</span>
-          </button>
         </div>
-
-        <!-- What the day is like, read off the profile, a fact a line (dayFactLines.ts says
-             why they stopped being sentences): where you end up and how it compares, the
-             high point, the climb you'll remember, the steepest bit. Any of them goes
-             quiet when there is nothing to say (flat ground, a day with no distance). -->
-        <div v-if="dayDistancesM[i] && dayFactLines[i]?.length" class="plan__facts">
-          <p v-for="line in dayFactLines[i]" :key="line.key" class="plan__fact">
-            <SvgIcon :icon="line.icon" class="plan__gl" :class="{ 'plan__gl--down': line.down }" aria-hidden="true" />
-            <span><template v-for="(part, pi) in line.parts" :key="pi"><span v-if="part.fig" class="plan__fig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span>
-          </p>
-        </div>
-
-        <!-- The longest carry this day walks any part of: a sentence, not a cell, because
-             it names a place. Measured in full even when it straddles the night; the
-             hours follow each day's own pace, and are left out when part of the carry
-             falls on ground with no estimate. -->
-        <p v-if="dayDistancesM[i] && dayCarries[i]" class="plan__fact">
-          <SvgIcon :icon="IconDrop" class="plan__gl" aria-hidden="true" />
-          <span>
-            Longest carry
-            <span class="plan__fig">{{ formatDistance(dayCarries[i]!.carry.toM - dayCarries[i]!.carry.fromM, distanceUnit) }}</span><template v-if="dayCarries[i]!.hours != null">, <span class="plan__fig">{{ formatHours(dayCarries[i]!.hours!) }}</span></template>,
-            from {{ carryFromLabel(dayCarries[i]!.carry, distanceUnit) }}.
-          </span>
-        </p>
 
         <!-- THE DAY'S LIST, and ONE list, because the hairlines between its rows are what
              make it read as the day's contents rather than as stacked blocks, and a rule
-             only runs between siblings. In the order you meet them: the pins along the day's
-             stretch of the route, then the places typed in that aren't on it, then the
-             night it ends in.
+             only runs between siblings. In the order you meet them: the morning's places,
+             the walk and the pins along it, the evening's, then the night it ends in.
 
              Pins are dropped by tapping the route on the map (RouteMap); this list names
              them. What isn't on the route (the dinner booking, the bus, the bakery in town)
              is typed under "Add a place", the gear list's own add row: the link becomes the
              field you type into, and what's typed joins this list. -->
-        <div class="plan__wps">
-          <ol class="plan__wplist folder__items">
-            <template v-if="snapshot.routeGeometry && dayDistancesM[i]">
-              <WaypointRow
-                v-for="w in grouped.byDay[i]"
-                :key="w.id"
-                :waypoint="w"
-                :distance-unit="distanceUnit"
-                :coord="coordOf(w.alongM)"
-              />
-            </template>
+        <div class="plan__wps plan__wps--day">
+          <ol class="plan__wplist plan__wplist--day folder__items">
+            <!-- THE DAY IN THE ORDER IT HAPPENS (Ryan, 2026-12-06: "hike is after
+                 breakfast or hotel", and Macs Adventure's dotted line down the day): its
+                 places, and its walk as a row among them, with the pins it passes right
+                 under it, each row's glyph on a dotted line down the left. A time is a
+                 detail of its row, under its name (Ryan, 2026-12-06: "time should be a
+                 detail of the row"), and a row given one goes where it says among the other
+                 timed rows (placeByTime); untimed rows keep their place. -->
+            <template v-for="e in timelines[i]" :key="e.id">
             <li
-              v-for="e in d?.entries"
-              :key="e.id"
               class="wprow plan__entry"
+              :class="{ 'plan__entry--walk': isWalk(e) }"
               @focusin="onPlaceFocusIn(e.id, $event)"
               @focusout="onPlaceFocusOut(e.id, $event)"
             >
+              <span v-if="isWalk(e)" class="wprow__fixedkind wprow__rail plan__campkind" role="img" aria-label="The hike">
+                <SvgIcon :icon="IconFootsteps" aria-hidden="true" />
+              </span>
+              <PlaceKindPicker v-else class="wprow__rail plan__campkind" :kind="placeKindOf(e)" :label="e.label" @pick="(k) => kindEntry(i, e.id, k)" />
               <input
                 class="field wprow__name"
                 :value="e.label"
                 :maxlength="MAX_LABEL_LEN"
-                :aria-label="`Name for a place on day ${i + 1}`"
+                :aria-label="isWalk(e) ? `Name for the hike on day ${i + 1}` : `Name for a place on day ${i + 1}`"
                 @change="renameEntry(i, e.id, $event)"
               />
-              <PlaceKindPicker class="plan__campkind" :kind="placeKindOf(e)" :label="e.label" @pick="(k) => kindEntry(i, e.id, k)" />
-              <!-- No reading of its own on the route: the day's end's coordinate and
-                   distance, unseen, hold those columns, so the kind glyph stands over the
-                   pins' (the ghost readings' reason, on dayEndRows). The coordinate's goes
-                   on a phone, where a pin's readings take a line this row hasn't got. -->
-              <span class="wprow__coord plan__placeghost" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i]!.coord }}</span></span>
+              <!-- No reading of its own on the route: the day's end's distance, unseen,
+                   holds that column (the ghost readings' reason, on dayEndRows). -->
               <span class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i]!.dist }}</span></span>
+              <!-- the walk is the day's, so it can't go: an empty cell holds the column -->
+              <span v-if="isWalk(e)" class="wprow__del" aria-hidden="true" />
               <button
+                v-else
                 type="button"
                 class="btn btn--icon btn--ghost wprow__del"
                 :aria-label="`Remove ${e.label} from day ${i + 1}`"
@@ -1068,30 +964,42 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 <SvgIcon :icon="IconTrashCan" />
               </button>
               <!-- THE PLACE'S SUB-LINE, a gear row's (ItemRow's .item__subfields; Ryan,
-                   2026-12-06: "be sure to match gear packing list design"): what it is, in
-                   the gear type's upright voice, then its note in the aside voice, after it
-                   where it fits and under it where it doesn't.
+                   2026-12-06: "be sure to match gear packing list design"): its time, what
+                   it is in the gear type's upright voice, then its note in the aside voice,
+                   each after the last where it fits and under it where it doesn't.
+                   The time: there when it has one and offered while the row is being
+                   edited, as the note is, a span with its two ends ("8:00 to 8:20 AM").
                    What it is: the map's word ("Hotel", "Bus stop") for a place picked from
                    the search, which knows where it is, so the word is also the way out to
                    Google Maps, its arrow leading as every link out's does. A word, not the
                    coordinate it replaced (Ryan, 2026-12-06: "instead of lat/long perhaps
-                   this is 'type of thing'"): the map already shows where.
+                   this is 'type of thing'"): the map already shows where. The walk's
+                   figures follow, a block of their own (plan__hikefigs).
                    The note: there when it holds something and offered while the row is
                    being edited, with no control of its own to add one (ItemRow's
-                   noteShown), for what a name shouldn't carry: the time, the booking, "no
-                   signal there" (Ryan, 2026-12-06: "probably good for details like
-                   time"). -->
+                   noteShown), for what a name shouldn't carry: the booking, "no signal
+                   there" (Ryan, 2026-12-06: "probably good for details like time"). -->
               <div class="wprow__sub plan__placesub">
+                <span v-if="e.time || notingPlace === e.id" class="plan__subpart">
+                  <input
+                    class="plan__time"
+                    :value="timeText(e)"
+                    :size="Math.max(8, timeText(e).length)"
+                    placeholder="Add time"
+                    :aria-label="`Time for ${e.label} on day ${i + 1}`"
+                    @change="timeEntry(i, e.id, $event)"
+                  />
+                </span>
                 <a
                   v-if="located(e)"
-                  class="plan__placelink"
+                  class="plan__subpart plan__placelink"
                   :href="mapsHref({ label: e.label, lat: e.lat!, lon: e.lon! })"
                   target="_blank"
                   rel="noopener noreferrer"
                   :aria-label="`Open ${e.label} in Google Maps`"
                 ><SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" />{{ placeWhat(e) }}</a>
                 <Transition name="reveal">
-                  <div v-if="e.note || notingPlace === e.id" class="reveal plan__placenote">
+                  <div v-if="e.note || notingPlace === e.id" class="reveal plan__subpart plan__placenote">
                     <textarea
                       v-fit
                       class="item__note"
@@ -1108,7 +1016,90 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                   </div>
                 </Transition>
               </div>
+              <!-- THE HIKE'S FIGURES, under its name and not at the top of the day (Ryan,
+                   2026-12-06: "still looking for that hike row edit with relevant data
+                   there instead of the day top"): how far, typed, and how long, then the
+                   climb and the descent, a line apiece with the longest stretch of each,
+                   then what the ground is like, the longest carry, and where the trail
+                   ends on a day whose hotel has its own row (nightFolded). Climb comes off
+                   the GPX when there is one; typing over it makes it yours. The descent
+                   isn't typeable: nothing writes one by hand. A No-walking day opened to
+                   type a distance keeps the row while focus moves through its fields
+                   (closeWalking). The figure that is worked out is its own explanation's
+                   trigger, a button a keyboard can reach (Tooltip opens on focus). Words,
+                   not glyphs, as a gear row's sub-line has: the rail's footsteps are the
+                   row's one icon (Ryan, 2026-12-06: "dont like the small icons in the
+                   rows"). -->
+              <div v-if="isWalk(e)" class="wprow__sub plan__hikefigs" @focusout="closeWalking(i, $event)">
+                <div class="plan__data">
+                  <span class="plan__cell">
+                    <input
+                      class="field field--num plan__num"
+                      inputmode="decimal"
+                      :value="distanceValue(d?.distanceM)"
+                      :aria-label="`Distance on day ${i + 1}, in ${distanceUnit}`"
+                      placeholder="—"
+                      @change="commitDayDistance(d, i, $event)"
+                    />
+                    <span class="t-muted">{{ distanceUnit }}</span>
+                  </span>
+                  <!-- no `~` on this one: the RANGE is the hedge -->
+                  <span class="plan__cell">
+                    <Tooltip v-if="estimates[i]" text="Walking time only, no breaks. Pace follows the gradient and the weight of your pack." preferred-placement="top">
+                      <button type="button" class="plan__est" :aria-label="`Walking time ${formatHours(estimates[i]!.hours)}`">
+                        <span class="t-num">{{ formatHours(estimates[i]!.hours) }}</span>
+                      </button>
+                    </Tooltip>
+                    <span v-else class="t-num">— <span class="t-muted">hr</span></span>
+                  </span>
+                  <span class="plan__cell plan__run">
+                    <span class="plan__word" aria-hidden="true">Climb</span>
+                    <input
+                      class="field field--num plan__num"
+                      inputmode="decimal"
+                      :value="ascentValue(climbFor(i))"
+                      :aria-label="`Climb on day ${i + 1}, in ${ascentUnit}`"
+                      placeholder="—"
+                      @change="commitDayMetres(d?.id ?? ensureDay(i), 'ascentM', $event)"
+                    />
+                    <span><span class="t-muted">{{ ascentUnit }}</span><span v-if="dayRuns[i]?.climb" class="plan__longest"><template v-for="(part, pi) in dayRuns[i]!.climb" :key="pi"><span v-if="part.fig" class="plan__fig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span></span>
+                  </span>
+                  <span v-if="descentFor(i) != null" class="plan__cell plan__run">
+                    <span class="plan__word">Descent </span>
+                    <span><span class="t-num">{{ ascentReadout(descentFor(i)) }}</span> <span class="t-muted">{{ ascentUnit }}</span><span v-if="dayRuns[i]?.descent" class="plan__longest"><template v-for="(part, pi) in dayRuns[i]!.descent" :key="pi"><span v-if="part.fig" class="plan__fig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span></span>
+                  </span>
+                </div>
+                <div v-if="dayDistancesM[i] && (dayFactLines[i]?.length || dayCarries[i] || (nightFolded[i] && campReadings[i]))" class="plan__facts">
+                  <p v-for="line in dayFactLines[i]" :key="line.key" class="plan__fact">
+                    <span><template v-for="(part, pi) in line.parts" :key="pi"><span v-if="part.fig" class="plan__fig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span>
+                  </p>
+                  <p v-if="dayCarries[i]" class="plan__fact">
+                    <span>
+                      Longest carry
+                      <span class="plan__fig">{{ formatDistance(dayCarries[i]!.carry.toM - dayCarries[i]!.carry.fromM, distanceUnit) }}</span><template v-if="dayCarries[i]!.hours != null">, <span class="plan__fig">{{ formatHours(dayCarries[i]!.hours!) }}</span></template>,
+                      from {{ carryFromLabel(dayCarries[i]!.carry, distanceUnit) }}.
+                    </span>
+                  </p>
+                  <!-- the night row's reading, the trail's end, where that row folded into
+                       the hotel's -->
+                  <p v-if="nightFolded[i] && campReadings[i]" class="plan__fact">
+                    <span>Ends at <template v-for="(part, pi) in campReadings[i]" :key="pi"><span v-if="part.fig" class="plan__fig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span>
+                  </p>
+                </div>
+              </div>
             </li>
+            <!-- the pins along the day's stretch of the route, in the order you pass them:
+                 they're on the walk, so they follow it -->
+            <template v-if="isWalk(e) && snapshot.routeGeometry">
+              <WaypointRow
+                v-for="w in grouped.byDay[i]"
+                :key="w.id"
+                :waypoint="w"
+                :distance-unit="distanceUnit"
+                rail
+              />
+            </template>
+            </template>
             <!-- ONE row for either kind of day's end, LAST because that is the order you meet
                  it in: you pass the spring and the col, and then you arrive. A night (its
                  kind a tent, a hut or a bed, and pickable), or on the last day THE FINISH
@@ -1119,8 +1110,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                  (WaypointRow.vue's unscoped .wprow recipe), so the two can't line up
                  differently. On a day with no ground on the route, the night still has a
                  name (the hut is often the first thing known about a trip), and its
-                 position cells hold a neighbour's readings, unseen (dayEndRows). -->
-            <li v-if="dayEndRows[i]" class="wprow">
+                 position cells hold a neighbour's readings, unseen (dayEndRows). Not on a
+                 day whose hotel has a row of its own (nightFolded). -->
+            <li v-if="dayEndRows[i] && !nightFolded[i]" class="wprow">
               <input
                 class="field wprow__name"
                 :value="d?.label ?? ''"
@@ -1129,11 +1121,10 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 :aria-label="`Name for the ${dayEndRows[i]!.finish ? 'finish' : 'night'} at the end of day ${i + 1}`"
                 @change="commitNightName(d, i, $event)"
               />
-              <span v-if="dayEndRows[i]!.finish" class="wprow__fixedkind plan__campkind" role="img" aria-label="The finish">
+              <span v-if="dayEndRows[i]!.finish" class="wprow__fixedkind wprow__rail plan__campkind" role="img" aria-label="The finish">
                 <SvgIcon :icon="IconRacingFlag" aria-hidden="true" />
               </span>
-              <NightKindPicker v-else class="plan__campkind" :kind="d?.night" :day="i + 1" @pick="(k) => pickNight(d, i, k)" />
-              <span class="wprow__coord"><span :class="{ plan__ghost: dayEndRows[i]!.ghost }" :aria-hidden="dayEndRows[i]!.ghost || undefined">{{ dayEndRows[i]!.coord }}</span></span>
+              <NightKindPicker v-else class="wprow__rail plan__campkind" :kind="nightKindOf(d)" :day="i + 1" @pick="(k) => pickNight(d, i, k)" />
               <span class="wprow__dist"><span :class="{ plan__ghost: dayEndRows[i]!.ghost }" :aria-hidden="dayEndRows[i]!.ghost || undefined">{{ dayEndRows[i]!.dist }}</span></span>
               <!-- the delete column, left empty, so every other column still lines up -->
               <span class="wprow__del" aria-hidden="true" />
@@ -1171,7 +1162,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             :key="w.id"
             :waypoint="w"
             :distance-unit="distanceUnit"
-            :coord="coordOf(w.alongM)"
           />
         </ol>
       </div>
@@ -1612,15 +1602,10 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__wplist:empty + .plan__wpadd {
   border-top: 0;
 }
-/* A place off the route has nothing to read off it. On a phone a pin's readings take a
-   second line, which this row hasn't got: no gap for it, and no unseen coordinate to
-   stand one open. */
+/* On a phone a place's sub-line sits right under its name, as a gear row's does. */
 @media (max-width: $bp-stack) {
   .plan__entry {
     row-gap: 0;
-  }
-  .plan__placeghost {
-    display: none;
   }
 }
 /* THE SUB-LINE, ItemRow's .item__subfields: what it is, then the note after it where it
@@ -1651,9 +1636,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   max-width: 100%;
   color: var(--foreground-secondary);
 }
-.plan__placelink:has(+ .plan__placenote) {
-  margin-right: var(--sub-sep);
-}
 @media (hover: hover) and (pointer: fine) {
   .plan__placelink:hover {
     color: var(--foreground-primary);
@@ -1662,14 +1644,61 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__placenote {
   flex: 1 1 auto;
 }
-.plan__placelink + .plan__placenote {
+/* THE HIKE'S FIGURES under its row: the day's figures and facts as they stood at the top
+   of the day, a step under the row's name and in its secondary voice */
+.plan__hikefigs .plan__data {
+  margin-top: 0;
+}
+/* with no glyph to start a column at, the distance and the time read as a pair at any
+   width, not spread over the phone's two columns */
+@media (max-width: $bp-stack) {
+  .plan__hikefigs .plan__data {
+    display: flex;
+    column-gap: var(--space-4);
+  }
+}
+.plan__hikefigs .plan__facts {
+  margin-top: var(--space-1);
+}
+/* the word a figure in the hike's block goes by where a glyph stood: "Climb", "Descent" */
+.plan__word {
+  color: var(--foreground-tertiary);
+}
+/* A ROW'S TIME, the sub-line's first part: a figure, upright in the figures' voice, in a
+   field as wide as what it holds (`size` says so where field-sizing can't) */
+.plan__time {
+  min-width: 2ch;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--text-input);
+  color: var(--foreground-secondary);
+  font-variant-numeric: tabular-nums;
+}
+@supports (field-sizing: content) {
+  .plan__time {
+    field-sizing: content;
+  }
+}
+.plan__time::placeholder {
+  color: var(--foreground-tertiary);
+}
+.plan__time:focus {
+  outline: none;
+}
+/* the dot between two parts, on whichever follows */
+.plan__subpart:has(+ .plan__subpart) {
+  margin-right: var(--sub-sep);
+}
+.plan__subpart + .plan__subpart {
   position: relative;
   flex: 0 1 auto;
   max-width: calc(100% + var(--sub-sep));
   margin-left: calc(-1 * var(--sub-sep));
   padding-left: var(--sub-sep);
 }
-.plan__placelink + .plan__placenote::before {
+.plan__subpart + .plan__subpart::before {
   content: "·";
   position: absolute;
   left: 0;
@@ -1679,7 +1708,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   color: var(--foreground-tertiary);
 }
 @supports (field-sizing: content) {
-  .plan__placelink + .plan__placenote > textarea.item__note {
+  .plan__subpart + .plan__placenote > textarea.item__note {
     width: auto;
     min-width: 2ch;
     max-width: 100%;
@@ -1722,19 +1751,15 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
     minmax(0, 1fr)
     var(--wprow-kind)
     auto
-    auto
     var(--wprow-btn);
   /* Named even here, where the order is just the source order, because a cell asks for its
      area BY NAME in both files — and an area name with nothing to resolve against doesn't
      quietly fall back to auto placement, it invents an implicit track per cell. Naming the
      one-line arrangement too is what keeps the narrow one (below) a change of ARRANGEMENT
      rather than a change of mechanism. */
-  --wprow-areas: "name kind coord dist del";
+  --wprow-areas: "name kind dist del";
   /* WIDER THAN THE ROW'S OTHER SPACING, and it comes out of slack the name column has in
-     abundance — at this width the name is a 1fr track with hundreds of pixels spare while
-     the coordinate, the distance and the delete button are pressed into a block at the
-     right edge. Eight pixels between two numbers reads as one number that happens to have
-     a space in it. */
+     abundance — at this width the name is a 1fr track with hundreds of pixels spare. */
   --wprow-gap: var(--space-5);
   align-self: stretch;
   display: flex;
@@ -1748,17 +1773,11 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
     --wprow-btn: var(--touch-target);
   }
 }
-/* TWO LINES. In one line the name is the column that pays for every other one: at 375px
-   it had collapsed to TEN PIXELS, a field you cannot see, let alone type in, while the
-   coordinate beside it kept its full 171. Four cells plus their gaps need about 373px of
-   the 356 a phone has.
-   AS A GEAR ROW IS CUT (Ryan, 2026-12-06: "can we put any of the row information in
-   columns, like we do for gear list items"): the distance is a column on the name's line,
-   right-aligned, so the distances stand in a column down the day as weights do down a
-   folder, and the coordinate goes under the name, where a gear row says what kind of thing
-   it is. It was the two readings pushed to opposite ends of a second line, which read as
-   neither a column nor part of the row. The coordinate is the long one, so it's the one
-   that moves: the name keeps ~120px at 375. */
+/* AS A GEAR ROW IS CUT (Ryan, 2026-12-06: "can we put any of the row information in
+   columns, like we do for gear list items"): on a phone the distance is a column on the
+   name's line, right-aligned, beside it, so the distances stand in a column down the day
+   as weights do down a folder. NO COORDINATE on any row (Ryan, 2026-12-06: "thought we got
+   rid of lat/long"): the map says where, and a row's reading is how far along. */
 @media (max-width: $bp-stack) {
   .plan__wplist {
     --wprow-cols:
@@ -1766,11 +1785,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       auto
       var(--wprow-kind)
       var(--wprow-btn);
-    --wprow-areas:
-      "name dist kind del"
-      "coord coord . .";
-    /* under the name, at its left edge */
-    --wprow-coord-justify: start;
+    --wprow-areas: "name dist kind del";
     /* back to the tighter gap: the slack that paid for --space-5 above is what the name is
        using now, and at this width the row has none to spare */
     --wprow-gap: var(--space-2);
@@ -1792,9 +1807,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   --wprow-cols:
     minmax(0, 1fr)
     var(--wprow-kind)
-    auto
     auto;
-  --wprow-areas: "name kind coord dist";
+  --wprow-areas: "name kind dist";
 }
 .plan__wplist:not(:has(button.wprow__del)) :deep(.wprow__del) {
   display: none;
@@ -1805,10 +1819,135 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       minmax(0, 1fr)
       auto
       var(--wprow-kind);
-    --wprow-areas:
-      "name dist kind"
-      "coord coord .";
+    --wprow-areas: "name dist kind";
   }
+}
+/* A DAY AS A TIMELINE (Ryan, 2026-12-06: "the dotted line connecting showing timeline",
+   and "I prefer the icons on the left"): each row's glyph, a place's kind, the walk's
+   footsteps, a pin's dot, the night's bed, leads the row and stands on a dotted line that
+   runs from the first row to the last. The kind's picker moved here off the right of the
+   row, so on a day with no pins the kind column holds nothing and closes (no-kind, below).
+   A row's time is under its name, in its sub-line. */
+.plan__wplist.plan__wplist--day {
+  /* THE GLYPHS SIT ON THE PAGE'S MARGIN (Ryan, 2026-12-06: "push the timeline icons to the
+     left page margin"), flush with the day's heading over them, their buttons' boxes
+     hanging out past it by the inset, as a flush button's do (.btn--flush-end): the track
+     is the box less that inset */
+  --rail-w: calc((var(--wprow-btn) + var(--icon)) / 2);
+  /* where the line runs, and where a row's name (and the hairline over it) starts */
+  --rail-x: calc(var(--icon) / 2);
+  --name-x: calc(var(--rail-w) + var(--wprow-gap));
+  /* a row's glyph's middle, down from its top: the middle of its first line */
+  --rail-mid: calc(var(--space-2) + var(--field-h) / 2);
+  --wprow-cols:
+    var(--rail-w)
+    minmax(0, 1fr)
+    var(--wprow-kind)
+    auto
+    var(--wprow-btn);
+  --wprow-areas: "rail name kind dist del";
+  /* tighter than the readings' gap: the glyph and the name are one phrase */
+  --wprow-gap: var(--space-3);
+}
+.plan__wplist.plan__wplist--day:not(:has(.wprow__kind)) {
+  --wprow-kind: 0px;
+}
+.plan__wplist.plan__wplist--day:not(:has(button.wprow__del)) {
+  --wprow-cols:
+    var(--rail-w)
+    minmax(0, 1fr)
+    var(--wprow-kind)
+    auto;
+  --wprow-areas: "rail name kind dist";
+}
+.plan__wplist--day :deep(.wprow__rail) {
+  margin-left: calc((var(--icon) - var(--wprow-btn)) / 2);
+}
+/* THE LINE, a segment a row: from under its glyph to over the next row's, clear of both by
+   the same margin, so it joins the glyphs without running through them and needs nothing
+   painted behind them to hide it. The last row's glyph ends it. */
+.plan__wplist--day > li {
+  position: relative;
+}
+.plan__wplist--day > li:not(:last-child)::before {
+  --rail-clear: calc(var(--icon) / 2 + var(--space-1));
+  content: "";
+  position: absolute;
+  left: calc(var(--rail-x) - 1px);
+  top: calc(var(--rail-mid) + var(--rail-clear));
+  bottom: calc(var(--rail-clear) - var(--rail-mid));
+  border-left: 2px dotted var(--border-strong);
+  pointer-events: none;
+}
+/* THE HAIRLINES START AT THE NAME, as a folder's do at its items: the glyphs and the line
+   down the left are the day's margin, and a rule crossing the line cut it into pieces. */
+.plan__wplist--day > * + * {
+  border-top: 0;
+}
+.plan__wplist--day > li + li::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: var(--name-x);
+  right: 0;
+  border-top: 1px solid var(--border-primary);
+}
+/* "Add a place" stands under the names, its rule with theirs */
+.plan__wps--day > .plan__wpadd {
+  margin-left: calc((var(--icon-btn) + var(--icon)) / 2 + var(--space-3));
+}
+@media (pointer: coarse) {
+  .plan__wps--day > .plan__wpadd {
+    margin-left: calc((var(--touch-target) + var(--icon)) / 2 + var(--space-3));
+  }
+}
+@media (max-width: $bp-stack) {
+  .plan__wplist.plan__wplist--day {
+    --rail-mid: calc(var(--space-2) + var(--space-half) + var(--leading-snug) * 0.5rem);
+    --wprow-cols:
+      var(--rail-w)
+      minmax(0, 1fr)
+      auto
+      var(--wprow-kind)
+      var(--wprow-btn);
+    --wprow-areas: "rail name dist kind del";
+    --wprow-gap: var(--space-2);
+  }
+  .plan__wplist.plan__wplist--day:not(:has(.wprow__kind)) {
+    --wprow-cols:
+      var(--rail-w)
+      minmax(0, 1fr)
+      auto
+      var(--wprow-btn);
+    --wprow-areas: "rail name dist del";
+  }
+  .plan__wplist.plan__wplist--day:not(:has(button.wprow__del)) {
+    --wprow-cols:
+      var(--rail-w)
+      minmax(0, 1fr)
+      auto
+      var(--wprow-kind);
+    --wprow-areas: "rail name dist kind";
+  }
+  .plan__wplist.plan__wplist--day:not(:has(.wprow__kind)):not(:has(button.wprow__del)) {
+    --wprow-cols:
+      var(--rail-w)
+      minmax(0, 1fr)
+      auto;
+    --wprow-areas: "rail name dist";
+  }
+  .plan__wps--day > .plan__wpadd {
+    margin-left: calc((var(--icon-btn) + var(--icon)) / 2 + var(--space-2));
+  }
+}
+@media (max-width: $bp-stack) and (pointer: coarse) {
+  .plan__wps--day > .plan__wpadd {
+    margin-left: calc((var(--touch-target) + var(--icon)) / 2 + var(--space-2));
+  }
+}
+/* a row's sub-line starts at its name, past the time and the line */
+.plan__wplist--day .wprow__sub {
+  grid-column: name-start / -1;
 }
 /* The unclaimed stretch is a day-shaped thing without being a day, so it takes the day's
    spacing and its heading size but never its figures — there is nothing to estimate about

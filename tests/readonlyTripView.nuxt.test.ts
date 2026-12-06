@@ -126,7 +126,8 @@ describe("a shared day's night", () => {
     const list = trip();
     list.days![1] = { ...list.days![1]!, entries: [{ id: "e1", label: "Bus from Les Houches" }, { id: "e2", label: "Bakery" }] };
     const days = await openTrip(mountView(list));
-    expect(days[1]!.findAll(".trip__pins .trip__what").map((p) => p.text())).toEqual(["Bus from Les Houches", "Bakery"]);
+    // the hike among them, before the bakery, as the day's evening starts there
+    expect(days[1]!.findAll(".trip__pins .trip__what").map((p) => p.text())).toEqual(["Bus from Les Houches", "Hike", "Bakery"]);
     expect(days[0]!.find(".trip__pins").exists()).toBe(false);
   });
 
@@ -137,7 +138,8 @@ describe("a shared day's night", () => {
       entries: [{ id: "e1", label: "Hotel Bouton d'Or", lat: 45.79222, lon: 6.96443, kind: "stay", category: "Hotel" }, { id: "e2", label: "Bakery" }],
     };
     const days = await openTrip(mountView(list));
-    const [hotel, bakery] = days[1]!.findAll(".trip__pins .trip__row");
+    const [hike, hotel, bakery] = days[1]!.findAll(".trip__pins .trip__row");
+    expect(hike!.text()).toBe("Hike");
     expect(hotel!.get("a").attributes("href")).toBe("https://www.google.com/maps/search/Hotel+Bouton+d'Or/@45.79222,6.96443,17z");
     expect(hotel!.get(".trip__sub .trip__what-is").text()).toBe("Hotel");
     expect(bakery!.find("a").exists()).toBe(false);

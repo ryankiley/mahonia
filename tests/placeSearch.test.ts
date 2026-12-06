@@ -195,6 +195,9 @@ describe("a place's kind", () => {
     expect(guessPlaceKind("Gîte Le Pontet")).toBe("stay");
     expect(guessPlaceKind("Dinner at Le Serpolet")).toBe("food");
     expect(guessPlaceKind("Resupply in Courmayeur")).toBe("shop");
+    // the bag that goes on ahead, before the word for how it goes
+    expect(guessPlaceKind("Luggage transfer")).toBe("luggage");
+    expect(guessPlaceKind("Bags to Champex")).toBe("luggage");
     // a whole word, in any script: "bar" isn't in Barberine, nor "inn" in Innsbruck
     expect(guessPlaceKind("Barberine")).toBeUndefined();
     expect(guessPlaceKind("Innsbruck")).toBeUndefined();

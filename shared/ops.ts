@@ -11,9 +11,10 @@ import { tidyProse, tidyText } from "./tidyText";
 import { boundedRound, normalizeDistanceUnit, normalizeTrailAscentM, normalizeTrailDistanceM } from "./trailDistance";
 import { MAX_URL_LEN, normalizeTrailLabel, normalizeTrailUrl, safeUrl } from "./trailLink";
 import type { Classification, DayEntry, Folder, Item, ListMeta, ListMetaKey, ListSnapshot, ListState, NightKind, Person, TripDay, Unit, Waypoint } from "./types";
-import { CLASSIFICATIONS, PLACE_KINDS, UNITS, WAYPOINT_KINDS } from "./types";
+import { CLASSIFICATIONS, DAY_WALK, PLACE_KINDS, UNITS, WAYPOINT_KINDS } from "./types";
 import { MAX_PERSON_NAME_LEN, personNameTaken, UNASSIGNED } from "./people";
 import { isLatLon, storedCoord } from "./coord";
+import { isClock } from "./clockTime";
 import { isWaterName } from "./water";
 import { cumulativeM, decodePolyline, isLoop, normalizeRouteGeometry } from "./polyline";
 
@@ -767,16 +768,23 @@ function cleanEntries(raw: unknown): DayEntry[] | undefined {
     if (!id || !label || seen.has(id)) continue;
     seen.add(id);
     // a place keeps a position only as a whole one: a lone latitude says nothing
-    const { lat, lon, note: rawNote, kind, category: rawCategory } = (e ?? {}) as DayEntry;
+    const { lat, lon, note: rawNote, kind, category: rawCategory, time, until } = (e ?? {}) as DayEntry;
+    // one walk a day: it is the day's walking, not a kind of place there can be several of
+    const walk = kind === DAY_WALK;
+    if (walk && out.some((x) => x.kind === DAY_WALK)) continue;
     const note = cleanNote(rawNote);
     const category = cleanLabel(rawCategory);
+    const at = isClock(time) ? time : undefined;
     out.push({
       id,
       label,
-      ...(isLatLon(lat, lon) ? { lat: storedCoord(lat!), lon: storedCoord(lon!) } : {}),
+      ...(!walk && isLatLon(lat, lon) ? { lat: storedCoord(lat!), lon: storedCoord(lon!) } : {}),
       ...(note ? { note } : {}),
-      ...((PLACE_KINDS as readonly unknown[]).includes(kind) ? { kind } : {}),
-      ...(category ? { category } : {}),
+      ...(walk || (PLACE_KINDS as readonly unknown[]).includes(kind) ? { kind } : {}),
+      ...(!walk && category ? { category } : {}),
+      ...(at ? { time: at } : {}),
+      // a span's end only after its start
+      ...(at && isClock(until) && until > at ? { until } : {}),
     });
   }
   return out.length ? out : undefined;

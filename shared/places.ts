@@ -1,5 +1,5 @@
 import type { LatLon } from "./polyline";
-import type { DayEntry, PlaceKind } from "./types";
+import { DAY_WALK, type DayEntry, type PlaceKind } from "./types";
 
 // the coordinate checks live apart, in ./coord, so the ops that every editor loads can
 // use them without bringing the place search and its kind words into the first load
@@ -72,6 +72,7 @@ export function mapsHref(p: LatLon & { label: string }): string {
 // kinds' words start at the same letter, the list's order settles it. A word is a whole
 // word in any script (a letter on neither side), so "bar" isn't read in "Barberine".
 const KIND_WORDS: readonly [PlaceKind, string][] = [
+  ["luggage", "luggage|baggage|bags|suitcases?"],
   ["lift", "cable car|gondola|chair ?lift|ski lift|funicular|aerial tram(?:way)?|t[ée]l[ée]ph[ée]rique|t[ée]l[ée]cabine|t[ée]l[ée]si[èe]ge"],
   ["train", "train|trains|railway"],
   ["transport", "bus|shuttle|taxi|pick-?up|transfer|ferry|tram|metro|station"],
@@ -94,7 +95,7 @@ export function guessPlaceKind(label: string): PlaceKind | undefined {
 
 /** What kind a place is: as picked, else as its name says, else just a place. */
 export function placeKindOf(e: Pick<DayEntry, "label" | "kind">): PlaceKind {
-  return e.kind ?? guessPlaceKind(e.label) ?? "place";
+  return (e.kind !== DAY_WALK && e.kind) || guessPlaceKind(e.label) || "place";
 }
 
 /** A place with a position, as the route map draws it: which day it's on, by number,

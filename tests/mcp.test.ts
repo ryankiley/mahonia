@@ -954,7 +954,8 @@ describe("describeList", () => {
   it("reads a day's places off the route by name", () => {
     const s = snap({ days: [{ id: "d1", sortOrder: 0, distanceM: 20_000, entries: [{ id: "e1", label: "Bus from Les Houches" }, { id: "e2", label: "Bakery" }] }, { id: "d2", sortOrder: 1 }] });
     const days = describeList(s, "https://mahonia.app").days as Record<string, unknown>[];
-    expect(days[0]).toMatchObject({ places: ["Bus from Les Houches", "Bakery"] });
+    // the day walks, so its hike is read among them, where the day has it
+    expect(days[0]).toMatchObject({ places: ["Bus from Les Houches", "Hike", "Bakery"] });
     expect(days[1]).not.toHaveProperty("places");
   });
 

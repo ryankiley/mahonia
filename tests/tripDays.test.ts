@@ -196,6 +196,41 @@ describe("normalizeDay", () => {
     ]);
   });
 
+  it("keeps a row's time on the 24-hour clock, and an end only after its start", () => {
+    const got = normalizeDay(
+      day({
+        entries: [
+          { id: "a", label: "Taxi", time: "08:00", until: "08:20" },
+          { id: "b", label: "Hotel", time: "15:00", until: "14:00" },
+          { id: "c", label: "Shuttle", time: "4:30 pm" as never },
+          { id: "d", label: "Bus", until: "09:00" },
+        ],
+      }),
+    ).entries;
+    expect(got).toEqual([
+      { id: "a", label: "Taxi", time: "08:00", until: "08:20" },
+      { id: "b", label: "Hotel", time: "15:00" },
+      { id: "c", label: "Shuttle" },
+      { id: "d", label: "Bus" },
+    ]);
+  });
+
+  it("keeps one hike a day, with nothing a place has: no position, no map word", () => {
+    const got = normalizeDay(
+      day({
+        entries: [
+          { id: "w", label: "Ladder route", kind: "walk", lat: 45.98, lon: 6.89, category: "Path", time: "08:30" },
+          { id: "x", label: "Hike", kind: "walk" },
+          { id: "l", label: "Luggage transfer", kind: "luggage" },
+        ],
+      }),
+    ).entries;
+    expect(got).toEqual([
+      { id: "w", label: "Ladder route", kind: "walk", time: "08:30" },
+      { id: "l", label: "Luggage transfer", kind: "luggage" },
+    ]);
+  });
+
   it("a rest day is expressible, where a zero distance is not", () => {
     const d = normalizeDay(day({ rest: true, distanceM: 0 }));
     expect(d.rest).toBe(true);

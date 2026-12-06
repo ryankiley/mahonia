@@ -57,7 +57,7 @@ describe("the plan's read-only heights", () => {
     // the figure, then its unit in a span of its own, as every figure on the row has
     const drop = day.findAll(".plan__run")[1]!;
     expect(drop.get(".t-num").text()).toBe("1,310");
-    expect(drop.text()).toMatch(/^1,310 ft/);
+    expect(drop.text()).toMatch(/^Descent 1,310 ft/);
     const climb = day.get<HTMLInputElement>('input[aria-label^="Climb on day"]');
     expect(climb.element.value).toBe("1,600");
     // and what it shows reads back as what it says, not as 1.6

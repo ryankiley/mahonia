@@ -203,8 +203,14 @@ export interface DayEntry {
   lon?: number;
   /** what the name shouldn't carry: the time, the booking ("7 PM, pay on arrival") */
   note?: string;
-  /** what kind of place it is, as picked; absent, it's read off the name (placeKindOf) */
-  kind?: PlaceKind;
+  /** what kind of place it is, as picked; absent, it's read off the name (placeKindOf).
+   *  "walk" is the day's walk, a row of its own among the others (DAY_WALK) */
+  kind?: DayEntryKind;
+  /** when, on the wall clock of where it happens, "16:30" (shared/clockTime): the shuttle
+   *  at 4:30 PM. A row with one sits among the day's timed rows in time order */
+  time?: string;
+  /** a span's end, "08:20", after `time`: the taxi "between 8:00 and 8:20" */
+  until?: string;
   /** what it is, in a word or two, as the place search found it ("Hotel", "Bus stop"): the
    *  place's gear type, read under its name */
   category?: string;
@@ -212,12 +218,22 @@ export interface DayEntry {
 
 /**
  * The kinds of place a day lists, a few that cover most of a walking trip: where you
- * stay, where you eat, how you get about (a bus, a train, a taxi, a cable car), where you
+ * stay, where you eat, how you get about (a bus, a train, a taxi, a cable car), where your
+ * bag goes on ahead (Ryan, 2026-12-06: "luggage transfer can be a row item too"), where you
  * shop. "place" is any other, and the one a person picks to say a guess was wrong. The
  * glyph for each lives in app/utils/placeKinds.ts, beside the words.
  */
-export const PLACE_KINDS = ["place", "stay", "food", "transport", "train", "lift", "shop"] as const;
+export const PLACE_KINDS = ["place", "stay", "food", "transport", "train", "lift", "luggage", "shop"] as const;
 export type PlaceKind = (typeof PLACE_KINDS)[number];
+/**
+ * A day's row is a place of one of those kinds, or THE WALK: the day's walking as a row of
+ * the list, so it stands among the rest in the order they happen, after breakfast at the
+ * hotel and before the 4:30 shuttle (Ryan, 2026-12-06: "put some of the hike info per day
+ * as a list item? eg hike is after breakfast or hotel"). One a day; it reads its distance
+ * and time off the day's figures, so it stores only its name, time and note.
+ */
+export const DAY_WALK = "walk";
+export type DayEntryKind = PlaceKind | typeof DAY_WALK;
 
 /**
  * The kinds of night a day can end in. Camp is the default and is never stored; the

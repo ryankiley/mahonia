@@ -45,3 +45,4 @@ export { FrameSquareGlyph, FrameVerticalGlyph, FrameWideGlyph } from "./FrameGly
 export { SaveGlyph } from "./SaveGlyph";
 export { VideoGlyph } from "./VideoGlyph";
 export { CableCarGlyph } from "./CableCarGlyph";
+export { SuitcaseGlyph } from "./SuitcaseGlyph";
