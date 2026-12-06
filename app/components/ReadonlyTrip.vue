@@ -9,7 +9,7 @@ import { formatDaylight } from "~~/shared/daylight";
 import { dayFactsForRanges } from "~~/shared/dayFacts";
 import { dryCarries, longestCarryForDay } from "~~/shared/dryCarry";
 import { dayClimbs, parseProfile } from "~~/shared/profile";
-import { dayLabel } from "~~/shared/tripDay";
+import { dayDate } from "~~/shared/tripDay";
 import { lastOwnedDayIndex, shownHeightM } from "~~/shared/tripPlan";
 import {
   formatDistance,
@@ -138,7 +138,12 @@ const tripId = useId();
          figure wherever the last one ended, and the footsteps stepped left and right. -->
     <ol v-if="days.length" class="trip__days">
       <li v-for="(d, i) in days" :key="d.id" class="trip__day">
-        <span class="trip__name">{{ dayLabel(i, list.startDate) }}</span>
+        <!-- the editor's heading, as it reads there: the number and the owner's title,
+             then the weekday and date under them -->
+        <span class="trip__name">
+          <span>Day {{ i + 1 }}<template v-if="d.title"><span class="trip__dot" aria-hidden="true"> · </span><span class="visually-hidden">: </span>{{ d.title }}</template></span>
+          <span v-if="dayDate(i, list.startDate)" class="trip__date">{{ dayDate(i, list.startDate) }}</span>
+        </span>
         <!-- a day off reads as one, in the words its owner ticked, in place of figures it
              doesn't have -->
         <span v-if="d.rest" class="trip__fig trip__nowalk">
@@ -312,8 +317,15 @@ const tripId = useId();
 .trip__name {
   grid-column: 1;
   margin: 0;
+  display: flex;
+  flex-direction: column;
   font-size: inherit;
   font-weight: var(--font-weight-semibold);
+}
+.trip__dot,
+.trip__date {
+  color: var(--foreground-tertiary);
+  font-weight: var(--font-weight-regular);
 }
 /* each figure starts its column with its glyph, so the glyphs line up down the list */
 .trip__fig {

@@ -239,3 +239,29 @@ describe("a day with no walking", () => {
     expect(row(1).find('input[aria-label^="Distance on day"]').exists()).toBe(true);
   });
 });
+
+// "Day #" is the calendar's; the title after it is the owner's (Ryan, 2026-12-06)
+describe("a day's title", () => {
+  const title = (i: number) => row(i).get<HTMLInputElement>('input[aria-label^="Title for day"]');
+
+  it("reads after the day's number, with its weekday and date under it", () => {
+    mountPlan();
+    expect(row(0).get(".plan__name").text()).toBe("Day 1");
+    expect(title(0).element.placeholder).toBe("Add a title");
+    // 2026-07-01 is a Wednesday
+    expect(row(0).get(".plan__daydate").text()).toBe("Wednesday, July 1");
+  });
+
+  it("makes the blank day it's typed on, and an empty one clears it", async () => {
+    mountPlan();
+    title(1).element.value = "  Over the Col de Voza ";
+    await title(1).trigger("change");
+    expect(controller.addDay).toHaveBeenCalledTimes(1);
+    expect(controller.updateDay).toHaveBeenCalledWith("new1", { title: "Over the Col de Voza" });
+    await flushPromises();
+    expect(title(1).element.value).toBe("Over the Col de Voza");
+    title(1).element.value = "";
+    await title(1).trigger("change");
+    expect(controller.updateDay).toHaveBeenLastCalledWith("new1", { title: "" });
+  });
+});

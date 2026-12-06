@@ -223,7 +223,7 @@ export const MAX_ITEM_NAME_LEN = 200;
 export const MAX_ITEM_NOTE_LEN = 2000;
 export const MAX_GEAR_TYPE_LEN = 120; // commonName
 export const MAX_BRAND_LEN = 120;
-/** a day's or a waypoint's label */
+/** a day's title, its night's name, or a waypoint's label */
 export const MAX_LABEL_LEN = 120;
 /** a day's or a waypoint's note: "Resupply at Reds, shuttle at 8" */
 export const MAX_NOTE_LEN = 500;
@@ -655,6 +655,7 @@ export type DayPatch = Omit<Partial<TripDay>, "distanceM" | "ascentM" | "descent
 function cleanDayPatch(patch: DayPatch): Partial<TripDay> {
   const out: Partial<TripDay> = {};
   if (typeof patch.label === "string") out.label = cleanLabel(patch.label);
+  if (typeof patch.title === "string") out.title = cleanLabel(patch.title);
   // a string survives JSON whole, so "" is its own clear and needs no sentinel
   if (typeof patch.note === "string") out.note = cleanNote(patch.note);
   // `in` rather than a truthiness test: these are all clearable, and an explicit
@@ -735,6 +736,7 @@ export function normalizeDay(raw: TripDay): TripDay {
     id: String(raw.id).slice(0, MAX_ID_LEN),
     sortOrder: Number(raw.sortOrder) || 0,
     label: cleanLabel(raw.label),
+    title: cleanLabel(raw.title),
     note: cleanNote(raw.note),
     distanceM: boundedRound(raw.distanceM, 1, MAX_DAY_DISTANCE_M),
     ascentM: boundedRound(raw.ascentM, 1, MAX_DAY_ASCENT_M),

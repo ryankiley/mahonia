@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayLabel } from "../shared/tripDay";
+import { dayDate, dayLabel } from "../shared/tripDay";
 import { normalizeCalendarDate } from "../shared/ops";
 import { inZones } from "./helpers/tz";
 
@@ -46,5 +46,19 @@ describe("what a day of a trip is called", () => {
     // here so that guard can't be relaxed without this failing.
     expect(normalizeCalendarDate("2026-02-31")).toBeUndefined();
     expect(normalizeCalendarDate("2026-08-10")).toBe("2026-08-10");
+  });
+});
+
+// The heading is the day's number and its title, so the date reads under it
+describe("a day's date, under its heading", () => {
+  it("is the weekday and the date, in any timezone", () => {
+    // 2026-08-10 is a Monday
+    expect(dayDate(0, "2026-08-10")).toBe("Monday, August 10");
+    inZones(() => expect(dayDate(6, "2026-08-10")).toBe("Sunday, August 16"));
+  });
+
+  it("is nothing on a list without dates, rather than a guess", () => {
+    expect(dayDate(0, undefined)).toBeNull();
+    expect(dayDate(0, "not-a-date")).toBeNull();
   });
 });

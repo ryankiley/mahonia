@@ -136,8 +136,20 @@ export interface Item {
 export interface TripDay {
   id: string; // client-generated, like Folder and Item
   sortOrder: number;
-  /** the owner's own name for it — "Over Muir Pass", "Resupply at Reds" */
+  /**
+   * Where the day ends: the camp, hut or town the night row names ("Les Contamines").
+   * It was once the day's own name, until the heading went back to the calendar's; the
+   * night row took the field over, so a list written before that reads its old day names
+   * as places, which they mostly were.
+   */
   label?: string;
+  /**
+   * The owner's title for the day, read after its number: "Day 2 · Over the Col de
+   * Voza". The number and the date stay the calendar's, so a title never has to say them
+   * and goes on being right when the dates move (Ryan, 2026-12-06: "I always want it to
+   * be 'Day #' but I also want a title I can give").
+   */
+  title?: string;
   /**
    * The owner's words about the day — "Resupply at Reds, shuttle at 8". Public like the
    * rest of the day, so the shared itinerary shows it under the day it belongs to.

@@ -143,6 +143,14 @@ describe("normalizeDay", () => {
     expect(normalizeDay(day({ night: "bivvy" as never })).night).toBeUndefined();
   });
 
+  it("keeps a day's title apart from its night's name, tidied and capped like a label", () => {
+    const d = normalizeDay(day({ title: "  Over the  Col de Voza ", label: "Les Contamines" }));
+    expect(d.title).toBe("Over the Col de Voza");
+    expect(d.label).toBe("Les Contamines");
+    expect(normalizeDay(day({ title: "x".repeat(500) })).title).toHaveLength(120);
+    expect(normalizeDay(day({ title: "" })).title).toBeUndefined();
+  });
+
   it("a rest day is expressible, where a zero distance is not", () => {
     const d = normalizeDay(day({ rest: true, distanceM: 0 }));
     expect(d.rest).toBe(true);
@@ -151,6 +159,15 @@ describe("normalizeDay", () => {
 });
 
 describe("day patches clear as well as set", () => {
+  it("sets a title, and an empty one clears it", () => {
+    const s = state({ days: [day({ id: "a", label: "Les Contamines" })] });
+    applyOps(s, [{ t: "updateDay", id: "a", patch: { title: "Over the Col de Voza" } }]);
+    expect(s.days![0]).toMatchObject({ title: "Over the Col de Voza", label: "Les Contamines" });
+    applyOps(s, [{ t: "updateDay", id: "a", patch: { title: "" } }]);
+    expect(s.days![0]!.title).toBeUndefined();
+    expect(s.days![0]!.label).toBe("Les Contamines");
+  });
+
   it("an explicit undefined erases a value", () => {
     const s = state({ days: [day({ id: "a", distanceM: 14_000, ascentM: 800 })] });
     applyOps(s, [{ t: "updateDay", id: "a", patch: { ascentM: undefined } }]);

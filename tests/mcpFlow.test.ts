@@ -620,7 +620,7 @@ describe("answers that say what happened, and shapes that shouldn't be refused",
 // by its number in the trip, a day not stored yet is made with any blank days before it,
 // the trip's dates decide how many days there are, and removing one moves the end date in.
 describe("the itinerary, day by day", () => {
-  type Day = { day: string; label?: string; night?: string; rest?: true; note?: string; distance_m: number | null; ascent_m: number | null };
+  type Day = { day: string; title?: string; label?: string; night?: string; rest?: true; note?: string; distance_m: number | null; ascent_m: number | null };
   let link = "";
   const read = async (from = link) => (await call("get_list", { share_code: from })).data;
   const days = async (from = link) => ((await read(from)).days ?? []) as Day[];
@@ -672,6 +672,15 @@ describe("the itinerary, day by day", () => {
     for (const sent of [[{ day: 1, night: "tent" }], [{ day: 1, rest: "yes" }]]) {
       expect((await call("edit_list", { edit_link: link, days: sent })).isError, JSON.stringify(sent)).toBe(true);
     }
+  });
+
+  it("titles a day apart from where it ends, and an empty title clears it", async () => {
+    const r = await call("edit_list", { edit_link: link, days: [{ day: 1, title: "Over the Col de Voza" }] });
+    expect(r.isError, r.text).toBe(false);
+    expect((await days())[0]).toMatchObject({ title: "Over the Col de Voza", label: "Les Contamines" });
+    expect((await call("edit_list", { edit_link: link, days: [{ day: 1, title: "" }] })).isError).toBe(false);
+    expect((await days())[0]).not.toHaveProperty("title");
+    expect((await call("edit_list", { edit_link: link, days: [{ day: 1, title: "x".repeat(121) }] })).isError).toBe(true);
   });
 
   it("holds as many days as the trip's dates span, and takes a later end date sent in the same call", async () => {

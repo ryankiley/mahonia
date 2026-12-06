@@ -12,7 +12,7 @@ import { carryHours, dryCarries, longestCarryForDay } from "~~/shared/dryCarry";
 import { dayClimbs, parseProfile } from "~~/shared/profile";
 import { MAX_DAYS, MAX_LABEL_LEN, MAX_NOTE_LEN } from "~~/shared/ops";
 import { shiftIsoDate } from "~~/shared/calendar";
-import { dayLabel } from "~~/shared/tripDay";
+import { dayDate, dayLabel } from "~~/shared/tripDay";
 import { DAYLIGHT_MARGIN_H, formatDaylight, lightIsShort } from "~~/shared/daylight";
 import { bySortOrder, formatKcal, formatWeight } from "~~/shared/weights";
 import type { BodyWeightUnit } from "~~/shared/trailDistance";
@@ -496,6 +496,11 @@ const ghostEnds = computed(() =>
   }),
 );
 
+// The day's title, the same way: "" clears it, and a ghost day becomes real on its first
+// word, as on its first note.
+function commitDayTitle(id: string, e: Event) {
+  c.updateDay(id, { title: (e.target as HTMLInputElement).value.trim() });
+}
 // The day's note commits on change like the figures do. "" is the clear: a string
 // survives the JSON trip whole, so it needs no sentinel (see DayPatch).
 function commitDayNote(id: string, e: Event) {
@@ -703,16 +708,29 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       <li v-for="(d, i) in days" :key="dayKey(d, i)" class="plan__day">
         <div class="plan__dayinner">
         <!-- The heading takes the FOLDER treatment — a day groups a stretch of the walk
-             the way a folder groups gear, so it reads at the same level. Unlike a folder
-             it is NOT renameable: a day is already named by the trip, and the calendar
-             names it better than a typed string would. "Monday, Day 2" is what a person
-             says out loud, and it stays correct when the dates move.
-
-             `label` survives on TripDay, and updateDay still accepts it, so the field
-             round-trips through export and import untouched. What's gone is the
-             affordance, not the data: naming can come back without a migration. -->
+             the way a folder groups gear, so it reads at the same level. Its NUMBER is
+             the calendar's and can't be typed over, because it stays right when the
+             dates move; after it comes the owner's own TITLE for the day, typed in place
+             the way a folder's name is ("Day 2 · Over the Col de Voza"). The weekday and
+             date the number used to lead with ("Monday, Day 2") read on a quiet line
+             under it. Ryan, 2026-12-06: "I always want it to be 'Day #' but I also want
+             a title I can give like location name". (`label` is the night's name, on
+             the night row; the title is its own field.) -->
         <header class="plan__dayhead">
-          <h2 class="t-clip plan__name">{{ dayOrdinal(i) }}</h2>
+          <div class="plan__titlewrap">
+            <h2 class="plan__name">Day {{ i + 1 }}</h2>
+            <span class="plan__titledot" aria-hidden="true">·</span>
+            <input
+              class="field plan__daytitle"
+              :value="d?.title ?? ''"
+              placeholder="Add a title"
+              :maxlength="MAX_LABEL_LEN"
+              :aria-label="`Title for day ${i + 1}`"
+              spellcheck="true"
+              @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
+              @change="commitDayTitle(d?.id ?? ensureDay(i), $event)"
+            />
+          </div>
           <!-- the folder header's chevron (NestChevron), on the folder atom's own box —
                this had a private restatement of its rotate recipe, minus the atom's
                44px touch target -->
@@ -740,6 +758,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             <SvgIcon :icon="IconTrashCan" />
           </button>
         </header>
+        <p v-if="dayDate(i, snapshot.startDate)" class="plan__daydate">{{ dayDate(i, snapshot.startDate) }}</p>
 
         <!-- Everything under the heading folds with the chevron on the shared .reveal
              device (atoms/controls.scss), one wrapper for all of it, rather than four
@@ -1211,11 +1230,52 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   gap: var(--space-4);
   margin-bottom: var(--space-1);
 }
-/* Sized to its text so the chevron stays hugged against it rather than being pushed to
-   the column's far edge — the same reason the folder title does it. */
-.plan__name {
+/* The number, its dot and the title, sized to their text so the chevron stays hugged
+   against them rather than being pushed to the column's far edge, the same reason the
+   folder title does it. The three sit a word-space apart: one heading, typed in part. */
+.plan__titlewrap {
   flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.plan__name {
+  flex: none;
   color: var(--foreground-primary);
+}
+.plan__titledot {
+  flex: none;
+  color: var(--foreground-tertiary);
+  font-size: var(--text-title);
+}
+/* The title field wears the heading's type, so a typed title reads as part of the
+   heading and not as a form beside it, and sizes to what it holds (the placeholder until
+   there is a title). Above 16px, so focusing it on a phone never zooms the page. A long
+   title runs on under the chevron's room and ellipsises at rest. */
+.plan__daytitle {
+  flex: 0 1 auto;
+  min-width: 0;
+  width: auto;
+  field-sizing: content;
+  max-width: 100%;
+  min-height: 0;
+  padding-block: var(--space-1);
+  line-height: var(--leading-normal);
+  font-size: var(--text-title);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-tight);
+  color: var(--foreground-primary);
+  text-overflow: ellipsis;
+}
+.plan__daytitle::placeholder {
+  color: var(--foreground-tertiary);
+  font-weight: var(--font-weight-regular);
+}
+/* the weekday and date, under the heading: what the number used to lead with */
+.plan__daydate {
+  margin: 0 0 var(--space-1);
+  color: var(--foreground-tertiary);
 }
 /* A day's heading, and the heading over the ground no day claims, at one size.
    A folder's name is an <input>, which builds a 41px box out of a 33px line and 4px

@@ -1,7 +1,8 @@
 {
   "date": "2026-12-06",
   "added": [
-    "A shared list's Trip view now shows the route map, its waypoints, and each day's facts, as the editor does."
+    "A shared list's Trip view now shows the route map, its waypoints, and each day's facts, as the editor does.",
+    "Give a trip day a title after its number, like \"Day 2 · Over the Col de Voza\"; its weekday and date sit under it."
   ],
   "changed": [
     "A day's note in the trip planner is a size larger, and waypoints sit at the same spacing as gear on a phone.",

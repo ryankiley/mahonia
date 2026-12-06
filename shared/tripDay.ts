@@ -29,3 +29,21 @@ export function dayLabel(index: number, startDate: string | undefined): string {
   });
   return `${weekday}, ${n}`;
 }
+
+/**
+ * A day's date, "Monday, July 6", or null on a list with no dates. The heading is the
+ * day's number and the owner's title for it ("Day 2 · Over the Col de Voza"), so the
+ * weekday the label above leads with moves under it, with the date it was standing in
+ * for. Read in UTC, as dayLabel reads it.
+ */
+export function dayDate(index: number, startDate: string | undefined): string | null {
+  if (!startDate) return null;
+  const ms = utcMidnight(startDate);
+  if (Number.isNaN(ms)) return null;
+  return new Date(ms + index * DAY_MS).toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
