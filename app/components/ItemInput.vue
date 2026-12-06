@@ -8,7 +8,7 @@ import { foldKeepingPlus, highlightParts } from "~~/shared/searchText";
 import { MAX_ITEM_NAME_LEN } from "~~/shared/ops";
 import { tidyText } from "~~/shared/tidyText";
 import { catalogNameKeys } from "~~/shared/catalogMatch";
-import { compareVersions, groupProducts, leftoverWords, beginsVersion, narrowVersions, nearestVersion, type CatalogProduct } from "~~/shared/catalogProducts";
+import { compareVersions, groupProducts, leftoverWords, beginsVersion, narrowVersions, nearestVersion, newestYearOf, type CatalogProduct } from "~~/shared/catalogProducts";
 import { pasteRows, splitWeightTail } from "~~/shared/pasteList";
 import { formatVolume, isWaterName, waterMenu, waterMgFromMl, waterPhrase } from "~~/shared/water";
 import type { CatalogResult, NameCommit } from "~/composables/useCatalogSearch";
@@ -270,7 +270,8 @@ function pointAtVersion() {
   let at = versionRows.value.length
     ? nearestVersion(versionRows.value)
     : Math.max(0, options.value.findIndex((o) => !("other" in o)));
-  if (!sizingText.value) at = Math.max(0, versionRows.value.indexOf(p.rows[0]!));
+  // nothing typed: the most-picked version, at its newest model year
+  if (!sizingText.value) at = Math.max(0, versionRows.value.indexOf(newestYearOf(versionRows.value, p.rows[0]!)));
   active.value = options.value.length ? at : -1;
   scrollActiveIntoView();
 }

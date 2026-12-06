@@ -16,6 +16,7 @@
 // would rename someone's gear on every read, which is worse than an old name standing.
 
 import { sizeLettersToWords } from "./catalogQuality";
+import { variantYear } from "./modelYear";
 import { foldForSearch } from "./searchText";
 import { itemDisplayName } from "./weights";
 
@@ -110,7 +111,7 @@ export interface Successor<C extends LinkCandidate> {
  * The live row an old link now means, or null when that isn't certain.
  *
  * 1. One live row spells the same thing: that row. Two: neither.
- * 2. Otherwise the product's live rows (brand and name agree). If there is exactly one,
+ * 2. Otherwise the product's live rows (brand and name agree, and no other model year). If there is exactly one,
  *    it is the answer when the variants can't disagree (one side has none) or the
  *    weights match. A different size at a different weight is a size the catalog
  *    dropped, and is left alone. With several live rows, the weight must pick out one.
@@ -126,7 +127,12 @@ export function matchSuccessor<C extends LinkCandidate>(
   if (spelled.length) return spelled.length === 1 ? { row: spelled[0]!, by: "spelling" } : null;
 
   const product = productWords(ref);
-  const family = candidates.filter((c) => sameWords(productWords(c), product));
+  // A model year is a different product, not a different spelling (2026-12-05): a link
+  // to the 2025, or to the row before any year was stamped on it, never moves to a
+  // row that names another year. The seed stamps the old row's year in place
+  // (scripts/seedRenames.ts), so a row retired here really was dropped.
+  const year = variantYear(ref.variant);
+  const family = candidates.filter((c) => sameWords(productWords(c), product) && (variantYear(c.variant) ?? year) === year);
   const weight = typeof ref.weightMg === "number" && ref.weightMg > 0 ? ref.weightMg : null;
   const weighsTheSame = (c: C) => weight != null && Math.abs(c.weightMg - weight) <= SAME_WEIGHT_MG;
 

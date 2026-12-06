@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { csvToCatalogRows } from "../scripts/catalogCsv";
 import { CATALOG_CSV } from "../scripts/paths";
-import { beginsVersion, compareVersions, groupProducts, leftoverWords, narrowVersions, nearestVersion, productKey } from "../shared/catalogProducts";
+import { beginsVersion, compareVersions, groupProducts, leftoverWords, narrowVersions, nearestVersion, newestYearOf, productKey } from "../shared/catalogProducts";
 import { buildCatalogNameIndex, lookupImported } from "../shared/catalogMatch";
 import type { CatalogSearchResult } from "../shared/catalogSearch";
 import { foldKeepingPlus } from "../shared/searchText";
@@ -71,6 +71,23 @@ describe("compareVersions", () => {
       .sort(compareVersions)
       .map((r) => r.variant);
     expect(sorted).toEqual([null, "10F, Regular", "10F, Regular Wide", "20F, Regular", "100F"]);
+  });
+
+  it("keeps a size's model years together, newest first", () => {
+    const sorted = [row(1, "Jacket", "Medium, 2025"), row(2, "Jacket", "Large, 2025"), row(3, "Jacket", "Medium, 2026"), row(4, "Jacket", "Large, 2026")]
+      .sort(compareVersions)
+      .map((r) => r.variant);
+    expect(sorted).toEqual(["Large, 2026", "Large, 2025", "Medium, 2026", "Medium, 2025"]);
+  });
+});
+
+describe("newestYearOf", () => {
+  it("lights the newest year of the most-picked version, and leaves a yearless version alone", () => {
+    const old = row(1, "Jacket", "Medium, 2025");
+    const rows = [old, row(2, "Jacket", "Large, 2027"), row(3, "Jacket", "Medium, 2026")];
+    expect(newestYearOf(rows, old).id).toBe(3);
+    const plain = row(4, "Pack", "Medium");
+    expect(newestYearOf([plain, row(5, "Pack", "Large")], plain)).toBe(plain);
   });
 });
 

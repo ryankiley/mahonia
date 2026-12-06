@@ -17,6 +17,10 @@ describe("extractAttributes reads what a variant states outright", () => {
   const cases: Array<[string, string, string, RowAttributes]> = [
     // [variant, gear type, category, expected]
     ["20F, 950FP, Regular", "Quilt", "sleep", { temp_f: 20, fill_power: 950, length: "Regular" }],
+    // a model year, where the catalog holds two years of one product
+    ["Men's Medium, 2025", "Rain jacket", "clothing", { fit: "Men's", size: "M", year: 2025 }],
+    ["2024", "E-reader", "electronics", { year: 2024 }],
+    ["2040", "E-reader", "electronics", {}],
     ["10F, Regular, Regular", "Quilt", "sleep", { temp_f: 10, length: "Regular", width: "Regular" }],
     ["10F, Short, Wide", "Quilt", "sleep", { temp_f: 10, length: "Short", width: "Wide" }],
     ["Long Wide", "Sleeping pad", "sleep", { length: "Long", width: "Wide" }],
@@ -143,6 +147,10 @@ describe("validateAttributes holds every value to one canonical form", () => {
   it("accepts the forms the extractor emits", () => {
     expect(validateAttributes({ fit: "Men's", size: "US 9", torso: "S/M", length: "6ft 6in", width: "Wide", temp_f: -10, fill_power: 850, r_value: 4.5, persons: 1.5, volume_l: 0.525, capacity_mah: 10000, fuel_g: 110, fuel: "isobutane", insulation_gsm: 60, lumens: 400 })).toEqual([]);
     expect(validateAttributes({ temp_f: 0 })).toEqual([]);
+    expect(validateAttributes({ year: 2025 })).toEqual([]);
+    expect(validateAttributes({ year: 1989 })).toHaveLength(1);
+    expect(validateAttributes({ year: new Date().getUTCFullYear() + 2 })).toHaveLength(1);
+    expect(validateAttributes({ year: "2025" })).toHaveLength(1);
     expect(validateAttributes(null)).toEqual([]);
     expect(validateAttributes(undefined)).toEqual([]);
   });

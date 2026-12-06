@@ -26,7 +26,7 @@ const repo = vi.hoisted(() => ({
   applyOpsByEditHash: vi.fn(),
 }));
 vi.mock("../server/utils/listRepo", () => repo);
-const catalog = vi.hoisted(() => ({ searchCatalog: vi.fn(), productVariants: vi.fn(), catalogRowsById: vi.fn(async () => new Map()) }));
+const catalog = vi.hoisted(() => ({ searchCatalog: vi.fn(), productVariants: vi.fn(), modelYears: vi.fn(async () => new Map<number, number>()), catalogRowsById: vi.fn(async () => new Map()) }));
 vi.mock("../server/utils/catalog", () => catalog);
 vi.mock("../server/utils/db", () => ({ useDb: async () => ({}) }));
 const limiter = await vi.hoisted(async () => {
@@ -490,11 +490,14 @@ describe("reading", () => {
 
   it("search_catalog with a product_id, or a brand and name, answers one product's variants with their sources", async () => {
     catalog.productVariants.mockResolvedValue({ brand: "Enlightened Equipment", name: "Revelation", commonName: "Quilt", categoryHint: "sleep", variants: [{ id: 3, variant: "20F Long", weightMg: 590_000, weightSource: "manufacturer", sourceUrl: "https://ee.example/rev", verified: true, kcal: null }] });
+    // the row's model year, where the catalog knows it, read for the rows answered
+    catalog.modelYears.mockResolvedValueOnce(new Map([[3, 2025]]));
     const { structured } = toolText(await call("search_catalog", { product_id: 3 }));
+    expect(catalog.modelYears).toHaveBeenLastCalledWith(expect.anything(), [3]);
     expect(catalog.productVariants).toHaveBeenCalledWith(expect.anything(), { id: 3, brand: undefined, name: undefined });
     expect(structured).toEqual({
       product: { brand: "Enlightened Equipment", name: "Revelation", gear_type: "Quilt", category: "sleep" },
-      results: [{ id: 3, brand: "Enlightened Equipment", name: "Revelation", variant: "20F Long", display_name: "Enlightened Equipment Revelation 20F Long", weight_g: 590, gear_type: "Quilt", category: "sleep", verified: true, weight_source: "manufacturer", source_url: "https://ee.example/rev" }],
+      results: [{ id: 3, brand: "Enlightened Equipment", name: "Revelation", variant: "20F Long", year: 2025, display_name: "Enlightened Equipment Revelation 20F Long", weight_g: 590, gear_type: "Quilt", category: "sleep", verified: true, weight_source: "manufacturer", source_url: "https://ee.example/rev" }],
     });
     await call("search_catalog", { brand: "Zpacks", name: "Duplex" });
     expect(catalog.productVariants).toHaveBeenLastCalledWith(expect.anything(), { id: undefined, brand: "Zpacks", name: "Duplex" });

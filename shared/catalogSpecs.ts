@@ -28,9 +28,12 @@ const SPEC_KEYS = [
   "fuel",
 ] as const;
 type SpecKey = (typeof SPEC_KEYS)[number];
-// Every axis but the five that pick a size is a spec, so one added to shared/catalogAxes.ts
-// and not here fails the typecheck instead of never showing on My Gear.
-true satisfies [Exclude<AttributeKey, "fit" | "size" | "torso" | "length" | "width" | SpecKey>] extends [never] ? true : never;
+// Every axis but the five that pick a size, and the model year, is a spec, so one added to
+// shared/catalogAxes.ts and not here fails the typecheck instead of never showing on My
+// Gear. The year is left off on purpose: a row's year is the spec on today's page, and a
+// piece bought years before would read "2026 model". Where a year tells two models apart
+// the variant already says it.
+true satisfies [Exclude<AttributeKey, "fit" | "size" | "torso" | "length" | "width" | "year" | SpecKey>] extends [never] ? true : never;
 
 /** "length=Regular; temp_f=20" as a map. Lenient: the cell is written by the build, which
  *  holds it to one form, so a part that doesn't parse is skipped rather than an error. */
