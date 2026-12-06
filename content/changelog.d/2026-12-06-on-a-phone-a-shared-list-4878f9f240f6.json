@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-06",
+  "fixed": [
+    "On a phone, a shared list's single items now show their weight right under the name instead of slightly indented."
+  ]
+}
