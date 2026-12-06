@@ -147,6 +147,29 @@ describe("a day's end without a route", () => {
     expect(name(2).element.value).toBe("Champex");
   });
 
+  it("makes no day for a name that is only spaces", async () => {
+    mountPlan();
+    name(2).element.value = "   ";
+    await name(2).trigger("change");
+    expect(controller.addDay).not.toHaveBeenCalled();
+    expect(controller.updateDay).not.toHaveBeenCalled();
+  });
+
+  it("finishes on the day the facts call the finish, on a list with a profile and no route", () => {
+    stored = [
+      { id: "d1", sortOrder: 0, distanceM: 8000 },
+      { id: "d2", sortOrder: 1, distanceM: 8000 },
+    ];
+    wrapper = mount(TrailPlanPanel, {
+      props: {
+        snapshot: blankList({ startDate: "2026-07-01", endDate: "2026-07-03", days: stored, trailDistanceM: 16_000, trailProfile: Array.from({ length: 240 }, (_, i) => 1000 + i * 3).join(",") }),
+        personFilter: null,
+      },
+      attachTo: document.body,
+    });
+    expect([0, 1, 2].map((i) => name(i).attributes("placeholder"))).toEqual(["Where you sleep", "Where you end up", "Where you sleep"]);
+  });
+
   it("leaves the night to the route's own row once there is a route", () => {
     stored = [{ id: "d1", sortOrder: 0, distanceM: 8000, label: "Hut" }];
     wrapper = mount(TrailPlanPanel, {

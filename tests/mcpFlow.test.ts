@@ -763,6 +763,17 @@ describe("the itinerary, day by day", () => {
     expect(await days(loop)).toHaveLength(1);
   });
 
+  it("runs an identical days call again once the day it set has been changed since", async () => {
+    const trip = (await call("create_list", { title: "Renamed since", start_date: "2027-07-04", end_date: "2027-07-05" })).data.edit_link as string;
+    const args = { edit_link: trip, days: [{ day: 1, label: "Hut" }] };
+    await call("edit_list", args);
+    // the owner renames it, as on the Trip tab: the same count of days and the same totals
+    await call("edit_list", { edit_link: trip, days: [{ day: 1, label: "Refuge" }] });
+    const again = await call("edit_list", args);
+    expect(again.data).toMatchObject({ repeated: false });
+    expect((await days(trip))[0]).toMatchObject({ label: "Hut" });
+  });
+
   it("reads only the days the dates span, as the Trip tab shows them", async () => {
     const trip = (await call("create_list", { title: "Shortened", start_date: "2027-07-04", end_date: "2027-07-06" })).data.edit_link as string;
     await call("edit_list", { edit_link: trip, days: [{ day: 3, label: "Hut" }] });

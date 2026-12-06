@@ -481,7 +481,7 @@ const MCP_TOOL_REGISTRY: RegisteredMcpTool[] = [
         again: {
           type: "boolean",
           description:
-            "True to make the same change twice on purpose; otherwise an identical call adding rows or removing days within ten minutes is a retry (repeated).",
+            "True to make the same change twice on purpose; otherwise an identical call adding rows or changing days within ten minutes is a retry (repeated).",
         },
       },
     },
@@ -2136,10 +2136,11 @@ function arrayParts<K extends string>(args: Record<string, unknown>, keys: reado
 }
 
 /** Whether the list still stands as a remembered call left it, so that call's answer is
- *  the answer to its retry: the same totals and, when it answered with the itinerary, as
- *  many days. */
+ *  the answer to its retry: the same totals and, when it answered with the itinerary, the
+ *  same itinerary, read the same way. A day renamed on the page since is a list the call
+ *  didn't leave, and answering from it would echo days the list no longer has. */
 const leftAsAnswered = (now: ListSnapshot, hit: Record<string, unknown>) =>
-  JSON.stringify(describeTotals(now)) === JSON.stringify(hit.totals) && (!Array.isArray(hit.days) || hit.days.length === (now.days ?? []).length);
+  JSON.stringify(describeTotals(now)) === JSON.stringify(hit.totals) && (hit.days === undefined || JSON.stringify(describeDays(now)) === JSON.stringify(hit.days));
 
 async function editList(event: H3Event, args: Record<string, unknown>): Promise<ToolResult> {
   const parts = arrayParts(args, ["days", "folders", "add", "update", "remove"]);

@@ -3,7 +3,7 @@ import { IconArrowUpRight, IconChevronDownMedium, IconDrop, IconFire2, IconFoots
 import { MountainGlyph, StairsGlyph, TentGlyph } from "~/icons/mahonia";
 import { SvgIcon, type IconChild, type IconNode } from "~/utils/icon";
 import type { Directive } from "vue";
-import type { ListSnapshot } from "~~/shared/types";
+import type { ListSnapshot, TripDay } from "~~/shared/types";
 import type { PersonSelection } from "~~/shared/people";
 import { estimateDay, heightIsDerived, shownHeightM } from "~~/shared/tripPlan";
 import { coolerByC, dayFactsForRanges, type DayFacts } from "~~/shared/dayFacts";
@@ -584,6 +584,19 @@ function commitDayMetres(id: string, field: "distanceM" | "ascentM", e: Event) {
   );
 }
 
+// A day's night, named on a list without a route. A blank day becomes real on its first
+// word, as on the note, but not on a name that is only spaces: that would store empty
+// days for nothing.
+function commitNightName(d: TripDay | null, i: number, e: Event) {
+  const label = (e.target as HTMLInputElement).value.trim();
+  if (!d && !label) return;
+  c.updateDay(d?.id ?? ensureDay(i), { label });
+}
+/** The routeless night row's finish: on a list with a profile, the day its facts line
+ *  calls the finish (by distance, so none while route lies past the last day); without
+ *  one there is no such line to disagree with, and the last day ends the trip. */
+const routelessFinish = computed(() => (profile.value.length ? finishDayIndex.value : days.value.length - 1));
+
 // The day's note commits on change like the figures do. "" is the clear: a string
 // survives the JSON trip whole, so it needs no sentinel (see DayPatch).
 function commitDayNote(id: string, e: Event) {
@@ -1073,25 +1086,27 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              but a day still ends somewhere: the hut or town is often the first thing known
              about a trip, long before a GPX. So the night's row stands alone, on every day
              (a blank one too, made on its first word, as the note is), with the route's
-             columns left empty. The last day ends rather than sleeps. Once a route is read,
-             the row above takes over and the name carries across, being the same `label`. -->
+             columns left empty. The last day ends rather than sleeps, unless the list has a
+             profile, whose facts line already names the finish by distance; the row agrees
+             with it. Once a route is read, the row above shows the same `label` on each day
+             that has a distance. -->
         <div v-else-if="!snapshot.routeGeometry" class="plan__wps">
           <ol class="plan__wplist">
             <li class="wprow">
               <input
                 class="field wprow__name"
                 :value="d?.label ?? ''"
-                :placeholder="i < days.length - 1 ? 'Where you sleep' : 'Where you end up'"
+                :placeholder="i === routelessFinish ? 'Where you end up' : 'Where you sleep'"
                 :maxlength="MAX_LABEL_LEN"
-                :aria-label="`Name for the ${i < days.length - 1 ? 'camp' : 'finish'} at the end of day ${i + 1}`"
-                @change="(e) => c.updateDay(d?.id ?? ensureDay(i), { label: (e.target as HTMLInputElement).value.trim() })"
+                :aria-label="`Name for the ${i === routelessFinish ? 'finish' : 'camp'} at the end of day ${i + 1}`"
+                @change="commitNightName(d, i, $event)"
               />
               <span
                 class="wprow__fixedkind plan__campkind"
                 role="img"
-                :aria-label="i < days.length - 1 ? `Camp at the end of day ${i + 1}` : 'The end of the trip'"
+                :aria-label="i === routelessFinish ? 'The end of the trip' : `Camp at the end of day ${i + 1}`"
               >
-                <SvgIcon :icon="i < days.length - 1 ? TentGlyph : IconRacingFlag" aria-hidden="true" />
+                <SvgIcon :icon="i === routelessFinish ? IconRacingFlag : TentGlyph" aria-hidden="true" />
               </span>
               <span class="wprow__coord" />
               <span class="wprow__dist" />
