@@ -1,0 +1,65 @@
+import type { LatLon } from "./polyline";
+
+// A PLACE on a trip day: a hotel, a bus stop, a restaurant, found by name while it's typed
+// into a day's "Add a place" (Ryan, 2026-12-06: "similar to how typing into a gear list
+// tries to figure out your gear item with each character").
+//
+// Found with Photon (photon.komoot.io), komoot's search over OpenStreetMap, through our
+// own server (server/api/places.get.ts). Not Google's: Google's terms forbid showing its
+// place results on a map that isn't Google's, and the trip's map is OpenStreetMap's. A
+// place it finds still LINKS to Google Maps, because a link out is only a URL, and Maps
+// is where Ryan wants a hotel to open.
+
+/** One answer to a place search: what to call it, which one it is, and where. */
+export interface PlaceHit {
+  name: string;
+  /** what tells two of the same name apart: its kind and its town, region and country
+   *  ("Hotel · Courmayeur, Aosta Valley, Italy"); "" when there's nothing to add */
+  detail: string;
+  lat: number;
+  lon: number;
+}
+
+/** The fewest characters a place search is sent for. One more than the gear menu's:
+ *  every search here is a call to somebody else's free service, and two letters of a
+ *  place name match half a country. */
+export const PLACE_QUERY_MIN = 3;
+/** The most a place search reads of what's typed. */
+export const PLACE_QUERY_MAX = 100;
+
+/** A coordinate rounded to 5 places, about a metre: what a place keeps. */
+export function storedCoord(n: number): number {
+  return Math.round(n * 1e5) / 1e5;
+}
+
+/**
+ * Where a search leans, rounded to 2 places (about a kilometre). Enough to put the inn
+ * in this valley above the one in the next country, and coarse enough that the search
+ * service learns roughly where a trip goes rather than where its owner is standing. The
+ * rounding also lets the same words near the same day share one cached answer.
+ */
+export function biasPoint(p: LatLon): LatLon {
+  return { lat: Math.round(p.lat * 100) / 100, lon: Math.round(p.lon * 100) / 100 };
+}
+
+/** Whether a number is a usable latitude and longitude pair. */
+export function isLatLon(lat: unknown, lon: unknown): boolean {
+  return (
+    typeof lat === "number" &&
+    typeof lon === "number" &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lon) &&
+    Math.abs(lat) <= 90 &&
+    Math.abs(lon) <= 180
+  );
+}
+
+/**
+ * A located place's link out: Google Maps, with its pin at the place's coordinate. The
+ * coordinate rather than the name, since a name search can land on another place of
+ * the same name; Google's documented Maps URL, so it needs no key and opens the app on
+ * a phone.
+ */
+export function mapsHref(p: LatLon): string {
+  return `https://www.google.com/maps/search/?api=1&query=${p.lat.toFixed(5)},${p.lon.toFixed(5)}`;
+}

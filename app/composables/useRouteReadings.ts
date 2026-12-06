@@ -32,17 +32,15 @@ export function useRouteReadings(input: {
     return at ? formatLatLon(at) : "";
   };
 
+  /** where each day ends on the earth, or null for a day that owns no ground */
+  const dayEndPoints = computed(() => input.ranges().map((r) => (r.toM > r.fromM ? pointAt(r.toM) : null)));
+
   /**
    * A forecast for where each day ends — the camp, or the finish on the last day: a LINK,
    * never a fetch (shared/forecast.ts), so nothing is asked of any weather service until
    * somebody opens it. A day that owns no ground has no end to forecast.
    */
-  const dayForecasts = computed(() =>
-    input.ranges().map((r) => {
-      const at = r.toM > r.fromM ? pointAt(r.toM) : null;
-      return at ? forecastLink(at) : null;
-    }),
-  );
+  const dayForecasts = computed(() => dayEndPoints.value.map((at) => (at ? forecastLink(at) : null)));
 
   /**
    * How much daylight each day has: sunrise to sunset at the middle of the day's stretch,
@@ -63,5 +61,5 @@ export function useRouteReadings(input: {
     });
   });
 
-  return { coordOf, dayForecasts, dayDaylight };
+  return { coordOf, dayEndPoints, dayForecasts, dayDaylight };
 }

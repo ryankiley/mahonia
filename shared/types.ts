@@ -182,11 +182,13 @@ export interface TripDay {
   night?: Exclude<NightKind, "camp">;
   /**
    * Things on the day that aren't on the route: the dinner booking, the shuttle, the
-   * bakery in town. A name each, in the order they were added, and no position, so they
-   * never reach the map, the profile or anything that reads the route (Ryan, 2026-12-06:
-   * "list items should allow me to just enter the name of something. It might not be on
-   * map"). Kept on the day rather than as waypoints, whose position IS their identity:
-   * a pin with no distance along the route is not a pin.
+   * bakery in town. A name each, in the order they were added, and no position ALONG the
+   * route, so they never reach the profile or anything that reads distances (Ryan,
+   * 2026-12-06: "list items should allow me to just enter the name of something. It might
+   * not be on map"). Kept on the day rather than as waypoints, whose position IS their
+   * identity: a pin with no distance along the route is not a pin. One picked from the
+   * place search (shared/places.ts) keeps where it is on the earth, `lat`/`lon`, so it
+   * can open in Maps.
    */
   entries?: DayEntry[];
 }
@@ -195,6 +197,10 @@ export interface TripDay {
 export interface DayEntry {
   id: string; // client-generated, like the day's
   label: string;
+  /** where it is, when it was picked from the place search: both or neither, to 5
+   *  places (storedCoord) */
+  lat?: number;
+  lon?: number;
 }
 
 /**

@@ -7,6 +7,8 @@ import { nightKindMeta } from "~/utils/nightKinds";
 import { waypointKindMeta } from "~/utils/waypointKinds";
 import { formatDaylight } from "~~/shared/daylight";
 import { dayDate } from "~~/shared/tripDay";
+import { mapsHref } from "~~/shared/places";
+import { formatLatLon } from "~~/shared/polyline";
 import { formatDistance, formatDistancePadded, heightWithUnit, resolveDistanceUnit } from "~~/shared/trailDistance";
 import type { ListSnapshot } from "~~/shared/types";
 import { bySortOrder } from "~~/shared/weights";
@@ -215,7 +217,27 @@ const tripId = useId();
             </span>
           </li>
           <li v-for="e in d.entries" :key="e.id" class="trip__row">
-            <span class="trip__what"><span class="trip__noglyph" aria-hidden="true" /><span>{{ e.label }}</span></span>
+            <span class="trip__what">
+              <span class="trip__noglyph" aria-hidden="true" />
+              <!-- a place picked from the search opens in Google Maps, where a reader
+                   looks a hotel up, with the arrow every link out of the page wears
+                   (Forecast's); one typed by name alone is just its name -->
+              <a
+                v-if="e.lat != null && e.lon != null"
+                class="link trip__forecast"
+                :href="mapsHref({ lat: e.lat, lon: e.lon })"
+                target="_blank"
+                rel="noopener noreferrer"
+                :aria-label="`${e.label}, in Google Maps`"
+              >{{ e.label }}<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
+              <span v-else>{{ e.label }}</span>
+            </span>
+            <!-- where it is, over the pins' coordinates: it has no distance along the
+                 route, so the day's end's stands in unseen and holds that column -->
+            <span v-if="e.lat != null && e.lon != null" class="trip__at">
+              <span>{{ formatLatLon({ lat: e.lat, lon: e.lon }) }}</span>
+              <span v-if="list.routeGeometry && ranges[i]" class="trip__atdist trip__ghost" aria-hidden="true">{{ distanceAt(ranges[i]!.toM) }}</span>
+            </span>
           </li>
         </ol>
       </li>
@@ -363,6 +385,11 @@ const tripId = useId();
 .trip__unnamed {
   color: var(--foreground-tertiary);
 }
+/* a reading that only holds its column open; on a phone the readings start their own
+   line at its left, so there is nothing to hold */
+.trip__ghost {
+  visibility: hidden;
+}
 .trip__at {
   grid-column: 2 / -1;
   justify-self: end;
@@ -440,6 +467,9 @@ const tripId = useId();
   .trip__at {
     grid-column: 1 / -1;
     justify-self: start;
+  }
+  .trip__ghost {
+    display: none;
   }
   .trip__facts {
     flex-direction: column;

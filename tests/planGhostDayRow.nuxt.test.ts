@@ -5,7 +5,8 @@
 // replaced by a copy, and a Tab out of it left focus on <body>. The row is the same
 // row before and after, and so is every field in it.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mockNuxtImport } from "@nuxt/test-utils/runtime";
+import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
+import { getQuery } from "h3";
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import TrailPlanPanel from "~/components/TrailPlanPanel.vue";
 import type { ListSnapshot, TripDay } from "~~/shared/types";
@@ -35,9 +36,22 @@ const controller = {
 };
 mockNuxtImport("useGearList", () => () => controller);
 
+// The place search's answers, by what was asked: every place whose name holds the words.
+const PLACES = [
+  { name: "Hotel Bouton d'Or", detail: "Hotel · Courmayeur, Italy", lat: 45.79222, lon: 6.96443 },
+  { name: "Chamonix", detail: "Town · France", lat: 45.92375, lon: 6.86933 },
+];
+const asked: string[] = [];
+registerEndpoint("/api/places", (event) => {
+  const q = String(getQuery(event).q ?? "");
+  asked.push(q);
+  return { places: PLACES.filter((p) => p.name.toLowerCase().includes(q.toLowerCase().replace(/^bus to /, ""))) };
+});
+
 enableAutoUnmount(afterEach);
 afterEach(() => {
   made = 0;
+  asked.length = 0;
   vi.clearAllMocks();
 });
 
@@ -280,7 +294,7 @@ describe("a day's places off the route", () => {
     mountPlan();
     expect(blank(1).exists()).toBe(false);
     await add(1).trigger("click");
-    blank(1).element.value = "  Bus from Les Houches ";
+    await blank(1).setValue("  Bus from Les Houches ");
     await blank(1).trigger("keydown", { key: "Enter" });
     expect(controller.addDay).toHaveBeenCalledTimes(1);
     expect(controller.updateDay).toHaveBeenCalledWith("new1", { entries: [{ id: expect.any(String), label: "Bus from Les Houches" }] });
@@ -288,7 +302,7 @@ describe("a day's places off the route", () => {
     expect(placed(1).map((f) => f.element.value)).toEqual(["Bus from Les Houches"]);
     // open and empty, for the next one
     expect(blank(1).element.value).toBe("");
-    blank(1).element.value = "Bakery";
+    await blank(1).setValue("Bakery");
     await blank(1).trigger("keydown", { key: "Enter" });
     await flushPromises();
     expect(placed(1).map((f) => f.element.value)).toEqual(["Bus from Les Houches", "Bakery"]);
@@ -302,7 +316,7 @@ describe("a day's places off the route", () => {
   it("drops what was typed on Escape", async () => {
     mountPlan();
     await add(0).trigger("click");
-    blank(0).element.value = "Not this";
+    await blank(0).setValue("Not this");
     await blank(0).trigger("keydown", { key: "Escape" });
     expect(blank(0).exists()).toBe(false);
     expect(controller.updateDay).not.toHaveBeenCalled();
@@ -321,5 +335,69 @@ describe("a day's places off the route", () => {
     await flushPromises();
     await row(0).get('button[aria-label="Remove Bus to Champex from day 1"]').trigger("click");
     expect(controller.updateDay).toHaveBeenLastCalledWith("d1", { entries: [] });
+  });
+
+  // THE SEARCH, as the gear list's add row searches the catalog: suggestions while you
+  // type, nothing lit until you pick, and a pick keeps where the place is
+  const options = (i: number) => row(i).findAll('[role="option"]');
+
+  it("suggests places as you type, and one picked keeps where it is", async () => {
+    mountPlan();
+    await add(0).trigger("click");
+    await blank(0).trigger("focus");
+    await blank(0).setValue("bouton");
+    await vi.waitFor(() => expect(options(0)).toHaveLength(1));
+    expect(asked).toEqual(["bouton"]);
+    expect(options(0)[0]!.text()).toContain("Hotel · Courmayeur, Italy");
+    // nothing is lit until an arrow lights it
+    expect(blank(0).attributes("aria-activedescendant")).toBeUndefined();
+    await blank(0).trigger("keydown", { key: "ArrowDown" });
+    await blank(0).trigger("keydown", { key: "Enter" });
+    expect(controller.updateDay).toHaveBeenLastCalledWith("d1", {
+      entries: [{ id: expect.any(String), label: "Hotel Bouton d'Or", lat: 45.79222, lon: 6.96443 }],
+    });
+    // and the field is open, empty and quiet for the next one
+    await flushPromises();
+    expect(blank(0).element.value).toBe("");
+    expect(options(0)).toHaveLength(0);
+  });
+
+  it("keeps the words typed, as typed, when nothing is picked", async () => {
+    mountPlan();
+    await add(0).trigger("click");
+    await blank(0).trigger("focus");
+    await blank(0).setValue("Bus to Chamonix");
+    await vi.waitFor(() => expect(options(0)).toHaveLength(1));
+    await blank(0).trigger("keydown", { key: "Enter" });
+    expect(controller.updateDay).toHaveBeenLastCalledWith("d1", { entries: [{ id: expect.any(String), label: "Bus to Chamonix" }] });
+  });
+
+  it("doesn't light a suggestion for having its whole name typed: a place's name isn't its own", async () => {
+    mountPlan();
+    await add(0).trigger("click");
+    await blank(0).trigger("focus");
+    await blank(0).setValue("Chamonix");
+    await vi.waitFor(() => expect(options(0)).toHaveLength(1));
+    expect(blank(0).attributes("aria-activedescendant")).toBeUndefined();
+    await blank(0).trigger("keydown", { key: "Enter" });
+    expect(controller.updateDay).toHaveBeenLastCalledWith("d1", { entries: [{ id: expect.any(String), label: "Chamonix" }] });
+  });
+
+  it("asks nothing for fewer than three letters", async () => {
+    mountPlan();
+    await add(0).trigger("click");
+    await blank(0).trigger("focus");
+    await blank(0).setValue("ch");
+    await new Promise((r) => setTimeout(r, 300));
+    expect(asked).toEqual([]);
+  });
+
+  it("opens a located place in Google Maps from its coordinate", async () => {
+    mountPlan();
+    await setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "a", label: "Chamonix", lat: 45.92375, lon: 6.86933 }, { id: "b", label: "Bakery" }] }]);
+    const links = row(0).findAll<HTMLAnchorElement>('a[aria-label$="in Google Maps"]');
+    expect(links.map((a) => [a.attributes("aria-label"), a.attributes("href"), a.text()])).toEqual([
+      ["Open Chamonix in Google Maps", "https://www.google.com/maps/search/?api=1&query=45.92375,6.86933", "45.92375, 6.86933"],
+    ]);
   });
 });

@@ -13,6 +13,7 @@ import { MAX_URL_LEN, normalizeTrailLabel, normalizeTrailUrl, safeUrl } from "./
 import type { Classification, DayEntry, Folder, Item, ListMeta, ListMetaKey, ListSnapshot, ListState, NightKind, Person, TripDay, Unit, Waypoint } from "./types";
 import { CLASSIFICATIONS, UNITS, WAYPOINT_KINDS } from "./types";
 import { MAX_PERSON_NAME_LEN, personNameTaken, UNASSIGNED } from "./people";
+import { isLatLon, storedCoord } from "./places";
 import { isWaterName } from "./water";
 import { cumulativeM, decodePolyline, isLoop, normalizeRouteGeometry } from "./polyline";
 
@@ -765,7 +766,9 @@ function cleanEntries(raw: unknown): DayEntry[] | undefined {
     const label = cleanLabel((e as DayEntry | null)?.label);
     if (!id || !label || seen.has(id)) continue;
     seen.add(id);
-    out.push({ id, label });
+    // a place keeps a position only as a whole one: a lone latitude says nothing
+    const { lat, lon } = (e ?? {}) as DayEntry;
+    out.push(isLatLon(lat, lon) ? { id, label, lat: storedCoord(lat!), lon: storedCoord(lon!) } : { id, label });
   }
   return out.length ? out : undefined;
 }

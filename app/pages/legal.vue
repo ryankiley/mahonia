@@ -133,6 +133,15 @@ useHead({
           from LighterPack, and a connecting assistant’s public description of itself. None of these
           requests carries anything about you.
         </p>
+        <p>
+          When you type into a trip day’s “Add a place”, Mahonia’s server sends what you’ve typed
+          to <strong>Photon</strong>, komoot’s search of OpenStreetMap, to suggest places by that
+          name. On a list with a route it also sends roughly where that day ends, rounded to about a
+          kilometre, so the inn in this valley comes before one in the next country. Nothing about
+          you or your list goes with it, and the request comes from Mahonia’s server, not your
+          browser. A place you pick keeps its position on the list, and anyone you share the list
+          with can open it in Google Maps.
+        </p>
 
         <h3>Keeping and deleting your data</h3>
         <p>Removing things is mostly in your hands:</p>

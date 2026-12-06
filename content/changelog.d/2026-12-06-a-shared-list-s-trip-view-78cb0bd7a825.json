@@ -3,7 +3,7 @@
   "added": [
     "A shared list's Trip view now shows the route map, its waypoints, and each day's facts, as the editor does.",
     "Give a trip day a title of its own; the day's number and date sit on a quiet line under it.",
-    "Add a place to a trip day by name, for things that aren't on the route, like a bus or a dinner booking."
+    "Add places to a trip day, like a bus or a dinner booking: type a name, or search as you type and open the pick in Google Maps."
   ],
   "changed": [
     "A day's note in the trip planner is a size larger, and waypoints sit at the same spacing as gear on a phone.",

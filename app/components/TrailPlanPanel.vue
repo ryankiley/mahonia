@@ -12,6 +12,8 @@ import { carryHours } from "~~/shared/dryCarry";
 import { MAX_DAYS, MAX_LABEL_LEN, MAX_NOTE_LEN, type DayPatch } from "~~/shared/ops";
 import { shiftIsoDate } from "~~/shared/calendar";
 import { dayDate, dayLabel } from "~~/shared/tripDay";
+import { mapsHref } from "~~/shared/places";
+import { formatLatLon } from "~~/shared/polyline";
 import { DAYLIGHT_MARGIN_H, formatDaylight, lightIsShort } from "~~/shared/daylight";
 import { bySortOrder, formatKcal, formatWeight } from "~~/shared/weights";
 import type { BodyWeightUnit } from "~~/shared/trailDistance";
@@ -286,7 +288,7 @@ const dayCarries = computed(() =>
 
 // Where a point on the route is, the forecast where each day ends, and each day's
 // daylight: the share page's Trip view reads the same (app/composables/useRouteReadings).
-const { coordOf, dayForecasts, dayDaylight } = useRouteReadings({
+const { coordOf, dayEndPoints, dayForecasts, dayDaylight } = useRouteReadings({
   geometry: () => props.snapshot.routeGeometry,
   ranges: () => ranges.value,
   startDate: () => props.snapshot.startDate,
@@ -462,26 +464,39 @@ const dayEndRows = computed(() =>
 
 // ---- a day's places off the route (TripDay.entries) ----
 // The whole list goes back on every change, as DayPatch takes it.
-/** The day whose "Add a place" has become a blank row to type into, if any. */
+/** The day whose "Add a place" has become a field to type into (DayPlaceInput), if any. */
 const addingTo = ref<number | null>(null);
-const vFocus: Directive<HTMLInputElement> = { mounted: (el) => el.focus() };
 function setEntries(i: number, entries: DayEntry[]) {
   patchDay(days.value[i] ?? null, i, { entries });
 }
-/** What was typed joins the day. Enter keeps the blank row open for the next one, as Enter
- *  does in a folder; leaving the row, or Enter on nothing, closes it. */
-function addEntry(i: number, e: Event, leaving = false) {
-  const input = e.target as HTMLInputElement;
-  const label = input.value.trim();
-  input.value = "";
-  if (label) setEntries(i, [...(days.value[i]?.entries ?? []), { id: newId(), label }]);
-  if (leaving || !label) addingTo.value = null;
+/** A place typed or picked joins the day, after its others. */
+function addEntry(i: number, place: Omit<DayEntry, "id">) {
+  setEntries(i, [...(days.value[i]?.entries ?? []), { id: newId(), ...place }]);
 }
-/** Escape drops what was typed: emptied first, so the blur on the way out adds nothing. */
-function cancelEntry(e: Event) {
-  (e.target as HTMLInputElement).value = "";
-  addingTo.value = null;
-}
+/**
+ * Where each day's place search leans: where the day ends, or on a day with no ground,
+ * where the nearest day that has some ends (the inn for a rest day is in the town the
+ * walk stopped in). Null on a list with no route, which searches everywhere.
+ */
+const placeBias = computed(() => {
+  const ends = dayEndPoints.value;
+  return days.value.map((_, i) => {
+    for (let k = 0; k < ends.length; k++) {
+      const at = ends[i - k] ?? ends[i + k];
+      if (at) return at;
+    }
+    return null;
+  });
+});
+/** each day's end's distance reading, for a row with none of its own to hold the column */
+const endDist = computed(() =>
+  days.value.map((_, i) => {
+    const r = ranges.value[i];
+    return dayEndRows.value[i]?.dist || (props.snapshot.routeGeometry && r ? readingAt(r.toM).dist : "");
+  }),
+);
+/** a located place's coordinate, as a pin's reads */
+const placeCoord = (e: DayEntry) => (e.lat != null && e.lon != null ? formatLatLon({ lat: e.lat, lon: e.lon }) : "");
 /** A place cleared of its name is gone, as a blank one is never kept. */
 function renameEntry(i: number, id: string, e: Event) {
   const label = (e.target as HTMLInputElement).value.trim();
@@ -921,6 +936,22 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 :aria-label="`Name for a place on day ${i + 1}`"
                 @change="renameEntry(i, e.id, $event)"
               />
+              <!-- a place picked from the search knows where it is: its coordinate, in a
+                   pin's column, opens it in Google Maps. The arrow every link out wears
+                   (Forecast's) goes BEFORE it, into the name's slack, so the figures end
+                   where the pins' do. -->
+              <a
+                v-if="placeCoord(e)"
+                class="wprow__coord plan__placelink"
+                :href="mapsHref({ lat: e.lat!, lon: e.lon! })"
+                target="_blank"
+                rel="noopener noreferrer"
+                :aria-label="`Open ${e.label} in Google Maps`"
+              ><SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" />{{ placeCoord(e) }}</a>
+              <!-- and no distance along the route, since it isn't on it: the day's end's,
+                   unseen, holds the column at that row's width, so the coordinate stands
+                   over the pins' (the ghost readings' reason, on dayEndRows) -->
+              <span v-if="placeCoord(e)" class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endDist[i] }}</span></span>
               <button
                 type="button"
                 class="btn btn--icon btn--ghost wprow__del"
@@ -930,18 +961,10 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 <SvgIcon :icon="IconTrashCan" />
               </button>
             </li>
-            <!-- the add link, become a row: typed into here, it joins the list above it -->
+            <!-- the add link, become a row: typed into here, with places suggested as you
+                 type, it joins the list above it -->
             <li v-if="addingTo === i" class="wprow plan__entry">
-              <input
-                v-focus
-                class="field wprow__name"
-                placeholder="Add a place"
-                :maxlength="MAX_LABEL_LEN"
-                :aria-label="`A place on day ${i + 1}`"
-                @keydown.enter.prevent="addEntry(i, $event)"
-                @keydown.escape="cancelEntry"
-                @blur="addEntry(i, $event, true)"
-              />
+              <DayPlaceInput :day="i + 1" :near="placeBias[i] ?? null" @add="(p) => addEntry(i, p)" @close="addingTo = null" />
             </li>
             <!-- ONE row for either kind of day's end, LAST because that is the order you meet
                  it in: you pass the spring and the col, and then you arrive. A night (its
@@ -1482,11 +1505,26 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__wplist:empty + .plan__wpadd {
   border-top: 0;
 }
-/* A place off the route has a name and a delete, nothing to read off the route. On a
-   phone the row's readings take a second line, which this row hasn't got: no gap for it. */
+/* A place off the route has a name and a delete, and nothing to read off the route. On a
+   phone the row's readings take a second line, which this row hasn't got: no gap for it.
+   One picked from the place search has a coordinate, which takes that line as a pin's
+   does. */
 @media (max-width: $bp-stack) {
-  .plan__entry {
+  .plan__entry:not(:has(.wprow__coord)) {
     row-gap: 0;
+  }
+}
+/* that coordinate is a link out, to Google Maps: a pin's reading in a pin's ink, its arrow
+   leading */
+.plan__placelink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-half);
+}
+@media (hover: hover) and (pointer: fine) {
+  .plan__placelink:hover {
+    color: var(--foreground-primary);
   }
 }
 /* The night, on the SAME grid as a waypoint row — it wears .wprow and its cells

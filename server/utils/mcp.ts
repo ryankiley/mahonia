@@ -42,6 +42,7 @@ import { PRICE_MAX_CENTS } from "../../shared/money";
 import { carrierName } from "../../shared/people";
 import { type CatalogPickOwn, keptGearType, pickFromCatalog, withCatalogPick } from "../../shared/catalogMatch";
 import { CATALOG_CATEGORIES, normKey } from "../../shared/catalogQuality";
+import { formatLatLon } from "../../shared/polyline";
 import { dayClimbs, parseProfile } from "../../shared/profile";
 import { MAX_DISTANCE_M } from "../../shared/trailDistance";
 import { enoughToSearch, SEARCH_QUERY_MAX } from "../../shared/searchText";
@@ -801,8 +802,11 @@ function describeDays(snap: ListSnapshot): Record<string, unknown>[] {
     ...(d.night ? { night: d.night } : {}),
     ...(d.rest ? { rest: true } : {}),
     ...(d.note ? { note: d.note } : {}),
-    // the day's places off the route, by name (TripDay.entries): read here, typed in the app
-    ...(d.entries?.length ? { places: d.entries.map((e) => e.label) } : {}),
+    // the day's places off the route, by name (TripDay.entries): read here, typed in the
+    // app; one picked from the app's place search carries where it is, as a pin does
+    ...(d.entries?.length
+      ? { places: d.entries.map((e) => (e.lat != null && e.lon != null ? `${e.label} (${formatLatLon({ lat: e.lat, lon: e.lon })})` : e.label)) }
+      : {}),
     distance_m: d.distanceM ?? null,
     ascent_m: d.ascentM ?? (d.distanceM ? (climbs[i]?.ascentM ?? null) : null),
   }));

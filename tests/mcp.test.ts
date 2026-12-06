@@ -958,6 +958,12 @@ describe("describeList", () => {
     expect(days[1]).not.toHaveProperty("places");
   });
 
+  it("says where a place picked from the app's search is", () => {
+    const s = snap({ days: [{ id: "d1", sortOrder: 0, entries: [{ id: "e1", label: "Hotel Bouton d'Or", lat: 45.79222, lon: 6.96443 }] }] });
+    const days = describeList(s, "https://mahonia.app").days as Record<string, unknown>[];
+    expect(days[0]).toMatchObject({ places: ["Hotel Bouton d'Or (45.79222, 6.96443)"] });
+  });
+
   // a row's weight is optional, so a stored 0 is "not weighed yet", and the totals
   // count it as nothing; the answer says which rows, and how many, so a model doesn't
   // report a pack weight as complete. A group's own 0 is its container's, not a gap.

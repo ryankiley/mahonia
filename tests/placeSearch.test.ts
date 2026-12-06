@@ -1,0 +1,136 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import handler from "../server/api/places.get";
+import { photonUrl, readPhoton, searchPlaces } from "../server/utils/placeSearch";
+import { biasPoint, mapsHref } from "../shared/places";
+import { jsonResponse, makeEvent, stubFetch } from "./helpers/http";
+
+// A trip day's "Add a place" search: Photon's GeoJSON read into the menu's rows, and the
+// route that asks for it. The network is stubbed; what's under test is what we ask
+// Photon, what we make of its answer, and what the route caches.
+
+vi.mock("../server/utils/rateLimit", () => ({ rateLimit: async () => {} }));
+
+const feature = (properties: Record<string, unknown>, coordinates: unknown = [6.9644, 45.7922]) => ({
+  type: "Feature",
+  geometry: { type: "Point", coordinates },
+  properties,
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("reading Photon's answer", () => {
+  it("names a place, says what and where it is, and keeps its point to the metre", () => {
+    const got = readPhoton({
+      features: [
+        feature(
+          { name: "Hotel Bouton d'Or", osm_key: "tourism", osm_value: "hotel", city: "Courmayeur", state: "Aosta Valley", country: "Italy" },
+          [6.96443218, 45.79221987],
+        ),
+      ],
+    });
+    expect(got).toEqual([
+      { name: "Hotel Bouton d'Or", detail: "Hotel · Courmayeur, Aosta Valley, Italy", lat: 45.79222, lon: 6.96443 },
+    ]);
+  });
+
+  it("says a kind only where the tag names one, and doesn't repeat the name as its town", () => {
+    const got = readPhoton({
+      features: [
+        feature({ name: "Courmayeur", osm_key: "place", osm_value: "town", city: "Courmayeur", country: "Italy" }),
+        feature({ name: "Maison Vieille", osm_key: "building", osm_value: "yes", state: "Aosta Valley", country: "Italy" }),
+        feature({ name: "Les Houches", osm_key: "public_transport", osm_value: "bus_stop", country: "France" }),
+      ],
+    });
+    expect(got.map((p) => p.detail)).toEqual(["Town · Italy", "Aosta Valley, Italy", "Bus stop · France"]);
+  });
+
+  it("names a nameless address by its street, and drops what has no name or no point", () => {
+    const got = readPhoton({
+      features: [
+        feature({ street: "Rue du Lac", housenumber: "12", city: "Chamonix" }),
+        feature({ osm_key: "tourism", osm_value: "hotel" }),
+        feature({ name: "Nowhere" }, ["6.9", 45.8]),
+        { properties: { name: "No geometry" } },
+      ],
+    });
+    expect(got.map((p) => p.name)).toEqual(["Rue du Lac 12"]);
+  });
+
+  it("drops a second place that reads exactly like the first, and shows at most six", () => {
+    const hotel = { name: "Refuge de Bellachat", osm_key: "tourism", osm_value: "alpine_hut", country: "France" };
+    expect(readPhoton({ features: [feature(hotel), feature(hotel, [6.8, 45.9])] })).toHaveLength(1);
+    const many = Array.from({ length: 8 }, (_, k) => feature({ name: `Place ${k}` }));
+    expect(readPhoton({ features: many })).toHaveLength(6);
+  });
+
+  it("reads anything that isn't a feature collection as no places", () => {
+    expect(readPhoton(null)).toEqual([]);
+    expect(readPhoton({ features: "none" })).toEqual([]);
+  });
+});
+
+describe("asking Photon", () => {
+  it("sends the words, and leans toward a point when there is one", () => {
+    const u = new URL(photonUrl("bouton d'or", { lat: 45.79, lon: 6.96 }));
+    expect(u.origin + u.pathname).toBe("https://photon.komoot.io/api/");
+    expect(u.searchParams.get("q")).toBe("bouton d'or");
+    expect([u.searchParams.get("lat"), u.searchParams.get("lon")]).toEqual(["45.79", "6.96"]);
+    // hard: a hotel down the road over a famous place of the same name elsewhere
+    expect(u.searchParams.get("location_bias_scale")).toBe("0.1");
+    const anywhere = new URL(photonUrl("chamonix")).searchParams;
+    expect(anywhere.has("lat") || anywhere.has("location_bias_scale")).toBe(false);
+  });
+
+  it("throws on a failed answer rather than reading it as no places", async () => {
+    stubFetch(() => ({ ok: false, status: 503 }));
+    await expect(searchPlaces("chamonix")).rejects.toThrow();
+    stubFetch(() => null);
+    await expect(searchPlaces("chamonix")).rejects.toThrow();
+  });
+});
+
+describe("the place search route", () => {
+  const get = (qs: string) => {
+    const event = makeEvent(`/api/places?${qs}`);
+    return { event, answer: handler(event) };
+  };
+
+  it("asks nothing for fewer than three letters", async () => {
+    const fetched = stubFetch(() => jsonResponse({ features: [] }));
+    expect(await get("q=ch").answer).toEqual({ places: [] });
+    expect(fetched).toEqual([]);
+  });
+
+  it("leans toward the day, rounded to a kilometre, and caches the answer at the edge", async () => {
+    const fetched = stubFetch(() => jsonResponse({ features: [feature({ name: "Chamonix", osm_key: "place", osm_value: "town" })] }));
+    const { event, answer } = get("q=chamonix&lat=45.923456&lon=6.869111");
+    expect((await answer).places.map((p) => p.name)).toEqual(["Chamonix"]);
+    const asked = new URL(fetched[0]!);
+    expect([asked.searchParams.get("lat"), asked.searchParams.get("lon")]).toEqual(["45.92", "6.87"]);
+    expect(String(event.node.res.getHeader("cache-control"))).toContain("s-maxage=86400");
+  });
+
+  it("takes a blank or nonsense point as no lean, not a lean toward 0° 0°", async () => {
+    const fetched = stubFetch(() => jsonResponse({ features: [] }));
+    await get("q=chamonix&lat=&lon=").answer;
+    await get("q=chamonix&lat=91&lon=6").answer;
+    expect(fetched.map((u) => new URL(u).searchParams.has("lat"))).toEqual([false, false]);
+  });
+
+  it("answers a failure with 502 and caches nothing", async () => {
+    stubFetch(() => null);
+    const { event, answer } = get("q=chamonix");
+    await expect(answer).rejects.toMatchObject({ statusCode: 502 });
+    expect(event.node.res.getHeader("cache-control")).toBeUndefined();
+  });
+});
+
+describe("a located place's links", () => {
+  it("opens in Google Maps at its coordinate", () => {
+    expect(mapsHref({ lat: 45.79222, lon: 6.96443 })).toBe("https://www.google.com/maps/search/?api=1&query=45.79222,6.96443");
+  });
+
+  it("leans a search toward a point no finer than a kilometre", () => {
+    expect(biasPoint({ lat: 45.923456, lon: -6.869111 })).toEqual({ lat: 45.92, lon: -6.87 });
+  });
+});

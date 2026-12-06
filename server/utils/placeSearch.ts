@@ -1,0 +1,115 @@
+// Place search for a trip day's "Add a place", asked of Photon (photon.komoot.io): see
+// shared/places.ts for why it's this service and not Google's.
+//
+// Photon's public server is free, keyless and fair-use ("please be fair - extensive usage
+// will be throttled"), so this is built to ask it as little as it can: the client waits
+// for three characters and a pause in the typing, the route is rate-limited per address,
+// and an answer is cached at the edge for a day, keyed on the words and a bias point
+// rounded to a kilometre. Asked from OUR server, never the browser, so the site's
+// `connect-src 'self'` holds and Photon never sees who is typing.
+
+import { storedCoord, type PlaceHit } from "../../shared/places";
+import type { LatLon } from "../../shared/polyline";
+import { readResponseCapped } from "./http";
+
+const PHOTON = "https://photon.komoot.io/api/";
+const USER_AGENT = "Mahonia place-search/1.0 (+https://mahonia.app)";
+const TIMEOUT_MS = 4_000;
+/** answers asked for: a menu's worth, with room for the ones dropped as duplicates */
+const ASK = 8;
+/** answers shown */
+export const PLACE_LIMIT = 6;
+// Six features of GeoJSON run to a few KB; a server answering with more than this is
+// answering something else.
+const MAX_BYTES = 256 * 1024;
+
+/** Photon's search URL for `q`, leaning toward `near` when there is one. */
+export function photonUrl(q: string, near?: LatLon | null): string {
+  const u = new URL(PHOTON);
+  u.searchParams.set("q", q);
+  u.searchParams.set("limit", String(ASK));
+  if (near) {
+    u.searchParams.set("lat", String(near.lat));
+    u.searchParams.set("lon", String(near.lon));
+    // Leaning HARD. At Photon's own 0.4, a place's prominence still outweighs its
+    // distance, and "bouton" near Courmayeur answered a village in Iowa first; at 0.1
+    // "hotel" answers Courmayeur's hotels and "refuge" the huts around Chamonix, which
+    // is what a day's place is (tried 2026-12-06 against 0.4, and 0.1 to 0.2 at zoom 10
+    // to 16; a tighter zoom only let prominent places elsewhere back in).
+    u.searchParams.set("location_bias_scale", "0.1");
+  }
+  return u.toString();
+}
+
+// OpenStreetMap's tag keys whose value names what a place IS ("hotel", "bus_stop",
+// "alpine_hut"), so it can go in the line under the name. A building's or a road's value
+// says nothing a person would read ("yes", "residential").
+const KIND_KEYS = new Set([
+  "aeroway",
+  "amenity",
+  "historic",
+  "leisure",
+  "mountain_pass",
+  "natural",
+  "place",
+  "public_transport",
+  "railway",
+  "shop",
+  "tourism",
+]);
+
+const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+
+function kindOf(key: string, value: string): string {
+  if (!KIND_KEYS.has(key) || !value || value === "yes") return "";
+  const words = value.replace(/_/g, " ");
+  return words[0]!.toUpperCase() + words.slice(1);
+}
+
+/**
+ * Photon's GeoJSON → the menu's rows. A feature with no name or no usable point is
+ * dropped, and so is one that reads exactly like an earlier one (the same hotel mapped
+ * as a node and as its building).
+ */
+export function readPhoton(body: unknown): PlaceHit[] {
+  const features = (body as { features?: unknown } | null)?.features;
+  if (!Array.isArray(features)) return [];
+  const out: PlaceHit[] = [];
+  const seen = new Set<string>();
+  for (const f of features) {
+    if (out.length >= PLACE_LIMIT) break;
+    const p = (f as { properties?: Record<string, unknown> } | null)?.properties ?? {};
+    const at = (f as { geometry?: { coordinates?: unknown } } | null)?.geometry?.coordinates;
+    if (!Array.isArray(at)) continue;
+    const [lon, lat] = at;
+    if (typeof lat !== "number" || typeof lon !== "number" || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    const street = [text(p.street), text(p.housenumber)].filter(Boolean).join(" ");
+    const name = text(p.name) || street;
+    if (!name) continue;
+    // where it is, broadest last, without repeating the name ("Courmayeur" the town
+    // doesn't sit over "Courmayeur") or itself ("Chamonix, Chamonix")
+    const where: string[] = [];
+    for (const part of [text(p.city) || text(p.district) || text(p.locality), text(p.state), text(p.country)])
+      if (part && part !== name && !where.includes(part)) where.push(part);
+    const kind = kindOf(text(p.osm_key), text(p.osm_value));
+    const detail = [kind, where.join(", ")].filter(Boolean).join(" · ");
+    const key = `${name}|${detail}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ name, detail, lat: storedCoord(lat), lon: storedCoord(lon) });
+  }
+  return out;
+}
+
+/** Ask Photon. Throws when it can't be reached or answers with something unreadable,
+ *  so the route can say so rather than cache an empty menu. */
+export async function searchPlaces(q: string, near?: LatLon | null): Promise<PlaceHit[]> {
+  const res = await fetch(photonUrl(q, near), {
+    headers: { "user-agent": USER_AGENT, accept: "application/json" },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`photon answered ${res.status}`);
+  const read = await readResponseCapped(res, MAX_BYTES, "reject");
+  if (!read.ok || !read.body) throw new Error("photon's answer was unreadable");
+  return readPhoton(JSON.parse(read.body.toString("utf8")));
+}

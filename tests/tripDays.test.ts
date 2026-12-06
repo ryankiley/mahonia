@@ -162,6 +162,25 @@ describe("normalizeDay", () => {
     expect(normalizeDay(day({ entries: "dinner" as never })).entries).toBeUndefined();
   });
 
+  it("keeps a place's position from the search only whole and to the metre", () => {
+    const got = normalizeDay(
+      day({
+        entries: [
+          { id: "a", label: "Hôtel du Buet", lat: 46.0279871, lon: 6.9204563 },
+          { id: "b", label: "Half a place", lat: 46.02 },
+          { id: "c", label: "Off the earth", lat: 123, lon: 6.9 },
+          { id: "d", label: "Not numbers", lat: "46" as never, lon: "6" as never },
+        ],
+      }),
+    ).entries;
+    expect(got).toEqual([
+      { id: "a", label: "Hôtel du Buet", lat: 46.02799, lon: 6.92046 },
+      { id: "b", label: "Half a place" },
+      { id: "c", label: "Off the earth" },
+      { id: "d", label: "Not numbers" },
+    ]);
+  });
+
   it("a rest day is expressible, where a zero distance is not", () => {
     const d = normalizeDay(day({ rest: true, distanceM: 0 }));
     expect(d.rest).toBe(true);
