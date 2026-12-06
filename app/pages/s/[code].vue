@@ -18,7 +18,17 @@ const missing = computed(() => (shared.value && !shared.value.snapshot ? shared.
 
 // edge-cache the HTML for a short window — collapses the burst when
 // a share link makes the rounds; a read-only view tolerates 30 s of staleness.
-useResponseHeader("Cache-Control").value = READ_EDGE_CACHE_CONTROL;
+// Only an answer is cached: a read that FAILED (a 5xx, or this visitor's own 429) is a
+// 503 nobody else is served, where it used to be a 200 the edge handed every visitor of
+// the link for 30 s and more while it revalidated (and a link preview, to whoever pasted
+// it). A list that is gone says so in its status, as /g's does.
+if (import.meta.server && missing.value === "failed") {
+  useResponseHeader("Cache-Control").value = "no-store";
+  setResponseStatus(useRequestEvent()!, 503);
+} else {
+  useResponseHeader("Cache-Control").value = READ_EDGE_CACHE_CONTROL;
+  if (import.meta.server && missing.value === "gone") setResponseStatus(useRequestEvent()!, 404);
+}
 
 const { unit, fullTotals, personFilter, viewProps } = useReadonlyList(snapshot);
 

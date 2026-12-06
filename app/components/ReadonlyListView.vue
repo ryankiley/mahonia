@@ -258,7 +258,7 @@ const asHeight = (m: number) => heightWithUnit(m, distanceUnit.value);
          list's headline fact, then the walk it was packed for, then the gear itself. -->
     <section v-if="hasTrip && view === 'trip'" class="view__trip" :aria-labelledby="tripId">
       <h2 :id="tripId" class="view__triph">The trip</h2>
-      <TrailProfile
+      <LazyTrailProfile
         v-if="profile.length && days.length"
         :profile="profile"
         :day-distances-m="dayDistancesM"

@@ -138,7 +138,7 @@ export function useMenuPlacement(
     if (listRef.value?.isConnected) place();
     else unwatch();
   }
-  if (getCurrentScope()) onScopeDispose(unwatch);
+  onScopeDispose(unwatch, true);
 
   function place(): void {
     const list = listRef.value;

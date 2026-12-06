@@ -30,5 +30,7 @@
     "incremental": true,
     "tsBuildInfoFile": "./node_modules/.cache/typecheck/tooling.tsbuildinfo"
   },
-  "include": [".nuxt/nuxt.d.ts", "scripts/**/*", "tests/**/*"]
+  // app/types: the template check's attribute declarations, for the components the
+  // tests mount (nuxt.config's strictTemplates applies here too)
+  "include": [".nuxt/nuxt.d.ts", "app/types/**/*", "scripts/**/*", "tests/**/*"]
 }

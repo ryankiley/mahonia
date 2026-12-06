@@ -485,10 +485,11 @@ const saveLabel = computed(() => {
         @click="save"
       >
         <span class="spin-save__stack">
+          <!-- no keys: Vue keys each v-if branch itself, so the Transition sees a swap -->
           <Transition name="spin-save-glyph">
-            <SvgIcon v-if="saveStep.glyph === 'save'" key="save" :icon="SaveGlyph" />
-            <SvgIcon v-else-if="saveStep.glyph === 'video'" key="video" :icon="VideoGlyph" />
-            <svg v-else key="ring" class="spin-save__ring" viewBox="0 0 24 24" aria-hidden="true">
+            <SvgIcon v-if="saveStep.glyph === 'save'" :icon="SaveGlyph" />
+            <SvgIcon v-else-if="saveStep.glyph === 'video'" :icon="VideoGlyph" />
+            <svg v-else class="spin-save__ring" viewBox="0 0 24 24" aria-hidden="true">
               <circle class="spin-save__ring-track" cx="12" cy="12" r="9" />
               <circle
                 class="spin-save__ring-fill"

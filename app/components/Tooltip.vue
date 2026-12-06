@@ -219,10 +219,11 @@ function hide() {
 // hundred-row list. Registering per-instance meant paying that whole set on every
 // scroll frame to do nothing.
 watch(isVisible, (visible) => {
-  if (visible) window.addEventListener("scroll", hide, { passive: true, capture: true });
-  else window.removeEventListener("scroll", hide, { capture: true });
+  if (!visible) return;
+  window.addEventListener("scroll", hide, { passive: true, capture: true });
+  // removed when it hides, and when the watcher stops with the component
+  onWatcherCleanup(() => window.removeEventListener("scroll", hide, { capture: true }));
 });
-onScopeDispose(() => window.removeEventListener("scroll", hide, { capture: true }));
 </script>
 
 <template>

@@ -37,6 +37,9 @@ export function useDebouncedSearch<T>(
     results.value = [];
     lastQ = "";
   }
+  // an owner that unmounts mid-type (a blank row dropping itself, a list switch, a
+  // closed dialog) takes its pending keystroke and request with it
+  onScopeDispose(clear, true);
 
   function search(raw: string) {
     const q = raw.trim();
