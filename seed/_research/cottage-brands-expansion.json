@@ -4863,34 +4863,34 @@
       "common_name": "hipbelt pocket",
       "weight_value": 20,
       "weight_unit": "g",
-      "weight_secondary": "0.7oz",
+      "weight_secondary": "0.7 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/alchemy-hipbelt-pocket-by-gossamer-gear",
-      "quote": "Weight: 0.7oz | 20g"
+      "source_url": "https://www.gossamergear.com/products/alchemy-hip-belt-pocket",
+      "quote": "Weight | Total | .7 oz / 20 g"
     },
     {
       "brand": "Gossamer Gear",
       "name": "Alchemy Shoulder Strap Pocket",
       "category_hint": "other",
       "common_name": "shoulder pocket",
-      "weight_value": 25.5,
+      "weight_value": 26,
       "weight_unit": "g",
-      "weight_secondary": "0.9oz",
+      "weight_secondary": "0.9 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/alchemy-shoulder-strap-pocket-by-gossamer-gear",
-      "quote": "Weight: 0.9oz | 25.5g"
+      "source_url": "https://www.gossamergear.com/products/alchemy-shoulder-strap-pocket",
+      "quote": "Weight | Total | .9 oz / 26 g"
     },
     {
       "brand": "Gossamer Gear",
       "name": "Bottle Rocket",
       "category_hint": "other",
       "common_name": "bottle holder",
-      "weight_value": 48,
+      "weight_value": 47,
       "weight_unit": "g",
-      "weight_secondary": "1.7oz",
+      "weight_secondary": "1.7 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/bottle-rocket-by-gossamer-gear",
-      "quote": "Weight: 1.7oz | 48g"
+      "source_url": "https://www.gossamergear.com/products/bottle-rocket",
+      "quote": "Average Weight | Weight | 1.7 oz / 47 g"
     },
     {
       "brand": "Gossamer Gear",
@@ -4900,10 +4900,10 @@
       "common_name": "backpack",
       "weight_value": 505,
       "weight_unit": "g",
-      "weight_secondary": "17.8oz",
+      "weight_secondary": "17.8 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/cima-15-by-gossamer-gear",
-      "quote": "Weight: 17.8oz | 505g"
+      "source_url": "https://www.gossamergear.com/products/cima-15-daypack",
+      "quote": "Weight | Total | 17.8 oz / 505 g"
     },
     {
       "brand": "Gossamer Gear",
@@ -4912,10 +4912,10 @@
       "common_name": "pack liner",
       "weight_value": 40,
       "weight_unit": "g",
-      "weight_secondary": "1.4oz",
+      "weight_secondary": "1.4 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/clear-waterproof-pack-liners-by-gossamer-gear",
-      "quote": "Weight: 1.4oz | 40g (each)"
+      "source_url": "https://www.gossamergear.com/products/clear-waterproof-pack-liners",
+      "quote": "Average Weight | 1.4 oz / 40 g each"
     },
     {
       "brand": "Gossamer Gear",
@@ -4938,10 +4938,10 @@
       "common_name": "stuff sack",
       "weight_value": 15,
       "weight_unit": "g",
-      "weight_secondary": "0.5oz",
+      "weight_secondary": "0.5 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/ditty-storage-sacks-by-gossamer-gear",
-      "quote": "Large: 0.5oz | 15g"
+      "source_url": "https://www.gossamergear.com/products/storage-sacks",
+      "quote": "Weight | Ditty Large | 15 g / 0.5 oz"
     },
     {
       "brand": "Gossamer Gear",
@@ -4952,10 +4952,10 @@
       "common_name": "stuff sack",
       "weight_value": 12,
       "weight_unit": "g",
-      "weight_secondary": "0.4oz",
+      "weight_secondary": "0.4 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/ditty-storage-sacks-by-gossamer-gear",
-      "quote": "Small: 0.4oz | 12g"
+      "source_url": "https://www.gossamergear.com/products/storage-sacks",
+      "quote": "Ditty Small | 12 g / 0.4 oz"
     },
     {
       "brand": "Gossamer Gear",
@@ -4965,10 +4965,10 @@
       "common_name": "daypack",
       "weight_value": 178,
       "weight_unit": "g",
-      "weight_secondary": "6.2oz",
+      "weight_secondary": "6.2 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/elixir-20-daypack-by-gossamer-gear",
-      "quote": "Weight: 6.2oz | 178g (total)"
+      "source_url": "https://www.gossamergear.com/products/elixir-20l-daypack",
+      "quote": "Weight | Total | 6.2 oz / 178 g"
     },
     {
       "brand": "Gossamer Gear",
@@ -4977,10 +4977,10 @@
       "common_name": "hip belt",
       "weight_value": 94,
       "weight_unit": "g",
-      "weight_secondary": "3.3oz",
+      "weight_secondary": "3.3 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/fastbelt-by-gossamer-gear",
-      "quote": "Weight: 3.3oz | 94g"
+      "source_url": "https://www.gossamergear.com/products/fast-belt",
+      "quote": "Weight | Average | 3.3 oz / 94 g"
     },
     {
       "brand": "Gossamer Gear",
@@ -4989,10 +4989,10 @@
       "common_name": "snack pouch",
       "weight_value": 37,
       "weight_unit": "g",
-      "weight_secondary": "1.3oz",
+      "weight_secondary": "1.3 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/feedbag-by-gossamer-gear",
-      "quote": "Weight: 1.3oz | 37g"
+      "source_url": "https://web.archive.org/web/20260307144918/https://www.gossamergear.com/products/feedbag",
+      "quote": "Average Weight | Weight | 1.3 oz / 37 g"
     },
     {
       "brand": "Gossamer Gear",
@@ -5014,12 +5014,12 @@
       "attributes": {"volume_l": 42},
       "category_hint": "pack",
       "common_name": "backpack",
-      "weight_value": 635,
+      "weight_value": 731,
       "weight_unit": "g",
-      "weight_secondary": "22.4 oz",
+      "weight_secondary": "25.8 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/g4-20-ultralight-42-by-gossamer-gear",
-      "quote": "Large: 22.4oz | 635g (pack)"
+      "source_url": "https://www.gossamergear.com/products/g4-20-42-ultralight-backpack",
+      "quote": "Large (Average) | Pack Body | 22.2 oz / 629 g | Sitlight Pad | 3.6 oz / 102 g | Total | 25.8 oz / 731 g"
     },
     {
       "brand": "Gossamer Gear",
@@ -5028,11 +5028,12 @@
       "attributes": {"volume_l": 42},
       "category_hint": "pack",
       "common_name": "backpack",
-      "weight_value": 21.7,
-      "weight_unit": "oz",
+      "weight_value": 703,
+      "weight_unit": "g",
+      "weight_secondary": "24.8 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/g4-20-ultralight-42-by-gossamer-gear",
-      "quote": "Medium: 21.7oz"
+      "source_url": "https://www.gossamergear.com/products/g4-20-42-ultralight-backpack",
+      "quote": "Medium (Average) | Pack Body | 21.5 oz / 610 g | Sitlight Pad | 3.3 oz / 94 g | Total | 24.8 oz / 703 g"
     },
     {
       "brand": "Gossamer Gear",
@@ -5041,12 +5042,12 @@
       "attributes": {"volume_l": 42},
       "category_hint": "pack",
       "common_name": "backpack",
-      "weight_value": 578,
+      "weight_value": 627,
       "weight_unit": "g",
-      "weight_secondary": "20.4 oz",
+      "weight_secondary": "22.1 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/g4-20-ultralight-42-by-gossamer-gear",
-      "quote": "Small: 20.4oz | 578g (pack)"
+      "source_url": "https://www.gossamergear.com/products/g4-20-42-ultralight-backpack",
+      "quote": "Small (Average) | Pack Body | 19.8 oz / 561 g | Sitlight Pad | 2.3 oz / 65 g | Total | 22.1 oz / 627 g"
     },
     {
       "brand": "Gossamer Gear",
@@ -5056,22 +5057,22 @@
       "common_name": "backpack",
       "weight_value": 459,
       "weight_unit": "g",
-      "weight_secondary": "16.2oz",
+      "weight_secondary": "16.2 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/grit-28-by-gossamer-gear",
-      "quote": "Weight: 16.2oz | 459g (total)"
+      "source_url": "https://www.gossamergear.com/products/grit-28l-fastpack",
+      "quote": "Pack body | 14 oz / 397 g | Sitlight pad | 2.3 oz / 64 g | Total | 16.2 oz / 459 g"
     },
     {
       "brand": "Gossamer Gear",
       "name": "Handsfree Umbrella Clamp",
       "category_hint": "other",
       "common_name": "umbrella mount",
-      "weight_value": 4,
+      "weight_value": 15.2,
       "weight_unit": "g",
-      "weight_secondary": "0.15 oz",
+      "weight_secondary": "0.54 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/handsfree-umbrella-clamp-by-gossamer-gear",
-      "quote": "Weight: 0.15oz | 4g"
+      "source_url": "https://www.gossamergear.com/products/handsfree-umbrella-clamp",
+      "quote": "Weight: 0.54 oz / 15.2 g"
     },
     {
       "brand": "Gossamer Gear",
@@ -5080,10 +5081,10 @@
       "common_name": "sit pad",
       "weight_value": 49,
       "weight_unit": "g",
-      "weight_secondary": "1.7oz",
+      "weight_secondary": "1.7 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/little-sit-pads-by-gossamer-gear",
-      "quote": "Weight: 1.7oz | 49g"
+      "source_url": "https://www.gossamergear.com/products/little-sit-pads",
+      "quote": "Average Weight | Total | 1.7 oz / 49 g"
     },
     {
       "brand": "Gossamer Gear",
@@ -5095,8 +5096,8 @@
       "weight_unit": "g",
       "weight_secondary": "19.5 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/loris-25-daypack-by-gossamer-gear",
-      "quote": "Weight: 19.5oz | 553g (total)"
+      "source_url": "https://www.gossamergear.com/products/loris",
+      "quote": "Pack Body | 17.1 oz / 485 g | SitLight Pad | 2.4 oz / 68 g | Total | 19.5 oz / 553 g"
     },
     {
       "brand": "Gossamer Gear",
@@ -5110,8 +5111,8 @@
       "weight_unit": "g",
       "weight_secondary": "11.6 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/minimalist-19-daypack-by-gossamer-gear",
-      "quote": "Weight: 11.6oz | 329g (total)"
+      "source_url": "https://www.gossamergear.com/products/minimalist-19-daypack",
+      "quote": "Pack Body | 10.6 oz / 301 g | Removable sit pad | 1 oz / 28 g | Total | 11.6 oz / 329 g"
     },
     {
       "brand": "Gossamer Gear",
@@ -5119,12 +5120,12 @@
       "attributes": {"volume_l": 40},
       "category_hint": "pack",
       "common_name": "backpack",
-      "weight_value": 530,
+      "weight_value": 527,
       "weight_unit": "g",
-      "weight_secondary": "18.7oz",
+      "weight_secondary": "18.6 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/mirage-40-by-gossamer-gear",
-      "quote": "Weight: 18.7oz | 530g (total)"
+      "source_url": "https://www.gossamergear.com/products/mirage-40l-backpack",
+      "quote": "Pack body | 17.9 oz / 507 g (excludes roll top straps and Lightrek Bungee) | Total | 18.6 oz / 527 g"
     },
     {
       "brand": "Gossamer Gear",
@@ -5134,22 +5135,22 @@
       "common_name": "stuff sack",
       "weight_value": 14,
       "weight_unit": "g",
-      "weight_secondary": "0.5 ounces",
+      "weight_secondary": "0.5 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/oasis-ditty-by-gossamer-gear",
-      "quote": "At 0.5 ounces (14g), it's a nearly weightless ditty bag."
+      "source_url": "https://www.gossamergear.com/products/alchemy-oasis-ditty",
+      "quote": "Weight | Total | 14 g / 0.5 oz"
     },
     {
       "brand": "Gossamer Gear",
       "name": "Pack Bungee Attachment",
       "category_hint": "other",
       "common_name": "bungee cord",
-      "weight_value": 4,
+      "weight_value": 4.25,
       "weight_unit": "g",
-      "weight_secondary": "0.15oz",
+      "weight_secondary": "0.15 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/lightrek-pack-bungee-attachment-by-gossamer-gear",
-      "quote": "Weight: 0.15oz | 4g"
+      "source_url": "https://www.gossamergear.com/products/lightrek-pack-bungee-attachment",
+      "quote": "Weight | Average | 0.15 oz / 4.25 g"
     },
     {
       "brand": "Gossamer Gear",
@@ -5158,10 +5159,10 @@
       "common_name": "pack cover",
       "weight_value": 82.2,
       "weight_unit": "g",
-      "weight_secondary": "2.9oz",
+      "weight_secondary": "2.9 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/pack-jacket-by-gossamer-gear",
-      "quote": "Weight: 2.9oz | 82.2g"
+      "source_url": "https://www.gossamergear.com/products/pack-jacket",
+      "quote": "Weight: 2.9 oz / 82.2 g"
     },
     {
       "brand": "Gossamer Gear",
@@ -5169,12 +5170,12 @@
       "attributes_unpublished": ["volume_l"],
       "category_hint": "pack",
       "common_name": "fanny pack",
-      "weight_value": 252,
+      "weight_value": 252.3,
       "weight_unit": "g",
-      "weight_secondary": "8.9oz",
+      "weight_secondary": "8.9 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/piku-fanny-pack-by-gossamer-gear",
-      "quote": "Weight: 8.9oz | 252g (total)"
+      "source_url": "https://www.gossamergear.com/products/piku-sling",
+      "quote": "Total | 8.9 oz / 252.3 g"
     },
     {
       "brand": "Gossamer Gear",
@@ -5183,10 +5184,10 @@
       "common_name": "groundsheet",
       "weight_value": 168,
       "weight_unit": "g",
-      "weight_secondary": "5.9oz",
+      "weight_secondary": "5.9 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/polycro-tent-footprint-by-gossamer-gear",
-      "quote": "Weight: 5.9oz | 168g"
+      "source_url": "https://www.gossamergear.com/products/polycryo-tent-footprint-ground-cloths",
+      "quote": "Ground Cloth | Weight | 5.9 oz / 168 g each"
     },
     {
       "brand": "Gossamer Gear",
@@ -5194,12 +5195,12 @@
       "variant": "Large",
       "category_hint": "other",
       "common_name": "pouch",
-      "weight_value": 26,
+      "weight_value": 25.5,
       "weight_unit": "g",
       "weight_secondary": "0.9 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/potpocket-by-gossamer-gear",
-      "quote": "Large: 0.9oz | 26g"
+      "source_url": "https://www.gossamergear.com/products/potpocket",
+      "quote": "Large | 25.5 g / 0.9 oz"
     },
     {
       "brand": "Gossamer Gear",
@@ -5207,12 +5208,12 @@
       "variant": "Medium",
       "category_hint": "other",
       "common_name": "pouch",
-      "weight_value": 20,
+      "weight_value": 19.8,
       "weight_unit": "g",
       "weight_secondary": "0.7 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/potpocket-by-gossamer-gear",
-      "quote": "Medium: 0.7oz | 20g"
+      "source_url": "https://www.gossamergear.com/products/potpocket",
+      "quote": "Weight | Medium | 19.8 g / 0.7 oz"
     },
     {
       "brand": "Gossamer Gear",
@@ -5224,10 +5225,10 @@
       "common_name": "fanny pack",
       "weight_value": 108,
       "weight_unit": "g",
-      "weight_secondary": "3.8oz",
+      "weight_secondary": "3.8 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/sidequest-by-gossamer-gear",
-      "quote": "Weight: 3.8oz | 108g"
+      "source_url": "https://www.gossamergear.com/products/sidequest",
+      "quote": "Weight | Total | 3.8 oz / 108 g"
     },
     {
       "brand": "Gossamer Gear",
@@ -5237,10 +5238,10 @@
       "common_name": "backpack",
       "weight_value": 578,
       "weight_unit": "g",
-      "weight_secondary": "20.4oz",
+      "weight_secondary": "20.4 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/skala-38-by-gossamer-gear",
-      "quote": "Weight: 20.4oz | 578g (total)"
+      "source_url": "https://www.gossamergear.com/products/skala-38-ultralight-backpack",
+      "quote": "Pack body | 14.5 oz / 411 g | Fast belt | 3.6 oz / 102 g | Sitlight pad | 2.3 oz / 64 g | Total | 20.4 oz / 578 g"
     },
     {
       "brand": "Gossamer Gear",
@@ -5249,10 +5250,10 @@
       "common_name": "snack bag",
       "weight_value": 37,
       "weight_unit": "g",
-      "weight_secondary": "1.3oz",
+      "weight_secondary": "1.3 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/snack-sack-by-gossamer-gear",
-      "quote": "Weight: 1.3oz | 37g"
+      "source_url": "https://www.gossamergear.com/products/snack-sack",
+      "quote": "Weight | Total | 37 g / 1.3 oz"
     },
     {
       "brand": "Gossamer Gear",
@@ -5273,10 +5274,10 @@
       "common_name": "stake bag",
       "weight_value": 8,
       "weight_unit": "g",
-      "weight_secondary": "0.3oz",
+      "weight_secondary": "0.3 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/stake-bag-by-gossamer-gear",
-      "quote": "Weight: 0.3oz | 8g"
+      "source_url": "https://www.gossamergear.com/products/stake-bag",
+      "quote": "Weight: 8 g / 0.3 oz"
     },
     {
       "brand": "Gossamer Gear",
@@ -5285,34 +5286,34 @@
       "common_name": "pouch",
       "weight_value": 16,
       "weight_unit": "g",
-      "weight_secondary": "0.56oz",
+      "weight_secondary": "0.56 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/the-crotch-pot-by-gossamer-gear",
-      "quote": "Weight: 0.56oz | 16g total"
+      "source_url": "https://www.gossamergear.com/products/the-crotch-pot",
+      "quote": "Weight: .56 oz / 16 g"
     },
     {
       "brand": "Gossamer Gear",
       "name": "Top Shelf",
       "category_hint": "other",
       "common_name": "pack pocket",
-      "weight_value": 8.5,
+      "weight_value": 9,
       "weight_unit": "g",
-      "weight_secondary": "0.3oz",
+      "weight_secondary": "0.31 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/the-top-shelf-by-gossamer-gear",
-      "quote": "Weight: 0.3oz | 8.5g"
+      "source_url": "https://www.gossamergear.com/products/the-top-shelf",
+      "quote": "Weight: .31 oz / 9 g"
     },
     {
       "brand": "Gossamer Gear",
       "name": "Twinn Tarp",
       "category_hint": "shelter",
       "common_name": "tarp",
-      "weight_value": 332,
+      "weight_value": 337.7,
       "weight_unit": "g",
-      "weight_secondary": "11.7oz",
+      "weight_secondary": "11.91 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/twinn-tarp-by-gossamer-gear",
-      "quote": "Tarp (includes cord): 11.7oz | 332g"
+      "source_url": "https://www.gossamergear.com/products/twinn-tarp",
+      "quote": "Weights | Total | 11.91 oz / 337.7 g"
     },
     {
       "brand": "Gossamer Gear",
@@ -5322,10 +5323,10 @@
       "common_name": "daypack",
       "weight_value": 411,
       "weight_unit": "g",
-      "weight_secondary": "14.5oz",
+      "weight_secondary": "14.5 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/vetta-20l-daypack-by-gossamer-gear",
-      "quote": "Weight: 14.5oz | 411g (total)"
+      "source_url": "https://www.gossamergear.com/products/vetta-20-daypack",
+      "quote": "Weight | Total | 14.5 oz / 411 g"
     },
     {
       "brand": "Gossamer Gear",
@@ -5334,10 +5335,10 @@
       "common_name": "tent poles",
       "weight_value": 142,
       "weight_unit": "g",
-      "weight_secondary": "5oz",
+      "weight_secondary": "5 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/whisper-pole-set-by-gossamer-gear",
-      "quote": "Weight: 5oz | 142g"
+      "source_url": "https://www.gossamergear.com/products/whisper-pole-set",
+      "quote": "Weight | Weight | 5 oz / 142 g total"
     },
     {
       "brand": "Graham Medical",
@@ -6397,10 +6398,10 @@
       "common_name": "quilt",
       "weight_value": 462,
       "weight_unit": "g",
-      "weight_secondary": "16.3 oz",
+      "weight_secondary": "16.3oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/40-degree-quilt-by-hyperlite-mountain-gear",
-      "quote": "Long: 16.3oz | 462g"
+      "source_url": "https://hyperlitemountaingear.com/products/40-degree-ultralight-quilt",
+      "quote": "Long | Weight: 16.3oz | 462g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6411,10 +6412,10 @@
       "common_name": "quilt",
       "weight_value": 408,
       "weight_unit": "g",
-      "weight_secondary": "14.4 oz",
+      "weight_secondary": "14.4oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/40-degree-quilt-by-hyperlite-mountain-gear",
-      "quote": "Regular: 14.4oz | 408g"
+      "source_url": "https://hyperlitemountaingear.com/products/40-degree-ultralight-quilt",
+      "quote": "Regular | Weight: 14.4oz | 408g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6425,10 +6426,10 @@
       "common_name": "quilt",
       "weight_value": 349,
       "weight_unit": "g",
-      "weight_secondary": "12.3 oz",
+      "weight_secondary": "12.3oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/40-degree-quilt-by-hyperlite-mountain-gear",
-      "quote": "Short: 12.3oz | 349g"
+      "source_url": "https://hyperlitemountaingear.com/products/40-degree-ultralight-quilt",
+      "quote": "Short | Weight: 12.3oz | 349g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6441,8 +6442,8 @@
       "weight_unit": "g",
       "weight_secondary": "17.8oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/aero-28-by-hyperlite-mountain-gear",
-      "quote": "Weight: 17.8oz | 506g (medium)"
+      "source_url": "https://hyperlitemountaingear.com/products/aero-28",
+      "quote": "Weight: 17.8oz | 506g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6451,10 +6452,10 @@
       "common_name": "bottle holder",
       "weight_value": 34,
       "weight_unit": "g",
-      "weight_secondary": "1.2oz",
+      "weight_secondary": "1.2 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/bottle-pocket-by-hyperlite-mountain-gear",
-      "quote": "Weight: 1.2oz | 34g"
+      "source_url": "https://hyperlitemountaingear.com/products/bottle-pocket",
+      "quote": "Weight: 1.2 oz. | 34g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6462,12 +6463,12 @@
       "variant": "Large",
       "category_hint": "other",
       "common_name": "camera case",
-      "weight_value": 104.3,
+      "weight_value": 105,
       "weight_unit": "g",
-      "weight_secondary": "3.68oz",
+      "weight_secondary": "3.7oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/camera-pod-by-hyperlite-mountain-gear",
-      "quote": "Large: 3.68oz | 104.3g"
+      "source_url": "https://hyperlitemountaingear.com/products/camera-pod",
+      "quote": "Large | Weight: 3.7oz | 105g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6475,12 +6476,12 @@
       "variant": "Regular",
       "category_hint": "other",
       "common_name": "camera case",
-      "weight_value": 78.7,
+      "weight_value": 79,
       "weight_unit": "g",
-      "weight_secondary": "2.78oz",
+      "weight_secondary": "2.8oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/camera-pod-by-hyperlite-mountain-gear",
-      "quote": "Regular: 2.78oz | 78.7g"
+      "source_url": "https://hyperlitemountaingear.com/products/camera-pod",
+      "quote": "Regular | Weight: 2.8oz | 79g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6493,8 +6494,8 @@
       "weight_unit": "g",
       "weight_secondary": "16.2oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/contour-35-by-hyperlite-mountain-gear",
-      "quote": "Weight: 16.2oz | 459g (medium)"
+      "source_url": "https://hyperlitemountaingear.com/products/contour-35",
+      "quote": "Weight: 16.2oz | 459g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6504,10 +6505,10 @@
       "common_name": "tent",
       "weight_value": 964,
       "weight_unit": "g",
-      "weight_secondary": "34oz",
+      "weight_secondary": "34.0oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/crosspeak-2-by-hyperlite-mountain-gear",
-      "quote": "Weight: 34oz | 964g"
+      "source_url": "https://hyperlitemountaingear.com/products/crosspeak-2",
+      "quote": "Weight: 34.0oz | 964g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6517,10 +6518,10 @@
       "common_name": "stuff sack",
       "weight_value": 17,
       "weight_unit": "g",
-      "weight_secondary": "0.6oz",
+      "weight_secondary": "0.60 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/drawstring-stuff-sacks-by-hyperlite-mountain-gear",
-      "quote": "Jumbo: 0.6oz | 17g"
+      "source_url": "https://hyperlitemountaingear.com/products/drawstring-stuff-sacks",
+      "quote": "13L | Dyneema® Composite Fabric 0.75: 0.60 oz. | 17g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6530,10 +6531,10 @@
       "common_name": "stuff sack",
       "weight_value": 11,
       "weight_unit": "g",
-      "weight_secondary": "0.39oz",
+      "weight_secondary": "0.39 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/drawstring-stuff-sacks-by-hyperlite-mountain-gear",
-      "quote": "Large: 0.39oz | 11g"
+      "source_url": "https://hyperlitemountaingear.com/products/drawstring-stuff-sacks",
+      "quote": "4L | Dyneema® Composite Fabric 0.75: 0.39 oz. | 11g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6543,10 +6544,10 @@
       "common_name": "stuff sack",
       "weight_value": 9,
       "weight_unit": "g",
-      "weight_secondary": "0.32oz",
+      "weight_secondary": "0.32 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/drawstring-stuff-sacks-by-hyperlite-mountain-gear",
-      "quote": "Medium: 0.32oz | 9g"
+      "source_url": "https://hyperlitemountaingear.com/products/drawstring-stuff-sacks",
+      "quote": "3L | Dyneema® Composite Fabric 0.75: 0.32 oz. | 9g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6556,10 +6557,10 @@
       "common_name": "stuff sack",
       "weight_value": 4,
       "weight_unit": "g",
-      "weight_secondary": "0.14oz",
+      "weight_secondary": "0.14 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/drawstring-stuff-sacks-by-hyperlite-mountain-gear",
-      "quote": "Nano: 0.14oz | 4g"
+      "source_url": "https://hyperlitemountaingear.com/products/drawstring-stuff-sacks",
+      "quote": ".3L | Dyneema® Composite Fabric 0.75: 0.14 oz. | 4g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6569,10 +6570,10 @@
       "common_name": "stuff sack",
       "weight_value": 8,
       "weight_unit": "g",
-      "weight_secondary": "0.28oz",
+      "weight_secondary": "0.28 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/drawstring-stuff-sacks-by-hyperlite-mountain-gear",
-      "quote": "Small: 0.28oz | 8"
+      "source_url": "https://hyperlitemountaingear.com/products/drawstring-stuff-sacks",
+      "quote": "2L | Dyneema® Composite Fabric 0.75: 0.28 oz. | 8g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6582,10 +6583,10 @@
       "common_name": "stuff sack",
       "weight_value": 14,
       "weight_unit": "g",
-      "weight_secondary": "0.49oz",
+      "weight_secondary": "0.49 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/drawstring-stuff-sacks-by-hyperlite-mountain-gear",
-      "quote": "X-Large: 0.49oz | 14g"
+      "source_url": "https://hyperlitemountaingear.com/products/drawstring-stuff-sacks",
+      "quote": "9L | Dyneema® Composite Fabric 0.75: 0.49 oz. | 14g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6595,10 +6596,10 @@
       "common_name": "tarp",
       "weight_value": 255,
       "weight_unit": "g",
-      "weight_secondary": "9 oz",
+      "weight_secondary": "9.0oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/flat-tarp-by-hyperlite-mountain-gear",
-      "quote": "Weight: 9oz | 255g"
+      "source_url": "https://hyperlitemountaingear.com/products/dyneema-ultralight-tarp",
+      "quote": "8'6\" x 8'6\" | Weight: 9.0oz | 255g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6608,10 +6609,10 @@
       "common_name": "tarp",
       "weight_value": 309,
       "weight_unit": "g",
-      "weight_secondary": "10.9 oz",
+      "weight_secondary": "10.9oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/flat-tarp-by-hyperlite-mountain-gear",
-      "quote": "Weight: 10.9oz | 309g"
+      "source_url": "https://hyperlitemountaingear.com/products/dyneema-ultralight-tarp",
+      "quote": "8' x 10' | Weight: 10.9oz | 309g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6620,12 +6621,12 @@
       "attributes": {"volume_l": 40},
       "category_hint": "pack",
       "common_name": "backpack",
-      "weight_value": 879,
+      "weight_value": 859,
       "weight_unit": "g",
-      "weight_secondary": "31oz",
+      "weight_secondary": "30.3oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/original-junction-40-by-hyperlite-mountain-gear",
-      "quote": "White: 31oz | 879g (medium)"
+      "source_url": "https://web.archive.org/web/20240804204332/https://www.hyperlitemountaingear.com/products/junction-40",
+      "quote": "WEIGHT: 30.3oz | 859g (Med/White)"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6634,12 +6635,12 @@
       "attributes": {"volume_l": 40},
       "category_hint": "pack",
       "common_name": "backpack",
-      "weight_value": 873,
+      "weight_value": 872,
       "weight_unit": "g",
-      "weight_secondary": "30.8oz",
+      "weight_secondary": "30.8 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/original-southwest-40-by-hyperlite-mountain-gear",
-      "quote": "White in size medium: 30.8oz | 873g"
+      "source_url": "https://web.archive.org/web/20230924041036/https://www.hyperlitemountaingear.com/products/southwest-40",
+      "quote": "White: 1.9 lbs | 30.8 oz | 872 g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6648,12 +6649,12 @@
       "attributes": {"volume_l": 40},
       "category_hint": "pack",
       "common_name": "backpack",
-      "weight_value": 845,
+      "weight_value": 848,
       "weight_unit": "g",
-      "weight_secondary": "29.8oz",
+      "weight_secondary": "29.9oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/2025-windrider-40-by-hyperlite-mountain-gear",
-      "quote": "White Medium: 29.8oz | 845g"
+      "source_url": "https://web.archive.org/web/20240521192039/https://www.hyperlitemountaingear.com/products/windrider-40",
+      "quote": "WEIGHT: 29.9oz | 848g (Med/White)"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6662,9 +6663,9 @@
       "common_name": "freezer bag",
       "weight_value": 43,
       "weight_unit": "g",
-      "weight_secondary": "1.5 oz",
+      "weight_secondary": "1.5oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/repack-freezer-bag-by-hyperlite-mountain-gear",
+      "source_url": "https://hyperlitemountaingear.com/products/repack",
       "quote": "Weight: 1.5oz | 43g"
     },
     {
@@ -6677,8 +6678,8 @@
       "weight_unit": "g",
       "weight_secondary": "1.59oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/roll-top-stuff-sacks-by-hyperlite-mountain-gear",
-      "quote": "Large: 1.59oz | 45g"
+      "source_url": "https://hyperlitemountaingear.com/products/roll-top-stuff-sacks",
+      "quote": "25L | Weight: 1.59oz. | 45g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6688,10 +6689,10 @@
       "common_name": "stuff sack",
       "weight_value": 34,
       "weight_unit": "g",
-      "weight_secondary": "1.2oz",
+      "weight_secondary": "1.2 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/roll-top-stuff-sacks-by-hyperlite-mountain-gear",
-      "quote": "Medium: 1.2oz | 34g"
+      "source_url": "https://hyperlitemountaingear.com/products/roll-top-stuff-sacks",
+      "quote": "10L | Weight: 1.2 oz. | 34g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6703,8 +6704,8 @@
       "weight_unit": "g",
       "weight_secondary": "0.8oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/roll-top-stuff-sacks-by-hyperlite-mountain-gear",
-      "quote": "Small: 0.8oz | 23g"
+      "source_url": "https://hyperlitemountaingear.com/products/roll-top-stuff-sacks",
+      "quote": "3L | Weight: 0.8oz. | 23g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6714,10 +6715,10 @@
       "common_name": "stuff sack",
       "weight_value": 57,
       "weight_unit": "g",
-      "weight_secondary": "2.0oz",
+      "weight_secondary": "2.0 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/roll-top-stuff-sacks-by-hyperlite-mountain-gear",
-      "quote": "X-Large: 2.0oz | 57g"
+      "source_url": "https://hyperlitemountaingear.com/products/roll-top-stuff-sacks",
+      "quote": "43L | Weight: 2.0 oz. | 57 g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6726,10 +6727,10 @@
       "common_name": "shoulder pocket",
       "weight_value": 40,
       "weight_unit": "g",
-      "weight_secondary": "1.4oz",
+      "weight_secondary": "1.4 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/shoulder-pocket-by-hyperlite-mountain-gear",
-      "quote": "Weight: 1.4oz | 40g"
+      "source_url": "https://hyperlitemountaingear.com/products/shoulder-pocket",
+      "quote": "Weight: 1.4 oz. | 40g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6737,12 +6738,12 @@
       "variant": "10L",
       "category_hint": "other",
       "common_name": "pouch",
-      "weight_value": 43,
+      "weight_value": 41,
       "weight_unit": "g",
       "weight_secondary": "1.5 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/side-entry-pods-by-hyperlite-mountain-gear",
-      "quote": "Weight: 1.5oz | 43g"
+      "source_url": "https://hyperlitemountaingear.com/products/side-entry-pod",
+      "quote": "10L (40L/55L Packs) | Weight: 0.1 lbs | 1.5 oz | 41g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6750,12 +6751,12 @@
       "variant": "12L",
       "category_hint": "other",
       "common_name": "pouch",
-      "weight_value": 43,
+      "weight_value": 41,
       "weight_unit": "g",
       "weight_secondary": "1.5 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/side-entry-pods-by-hyperlite-mountain-gear",
-      "quote": "Weight: 1.5oz | 43g"
+      "source_url": "https://hyperlitemountaingear.com/products/side-entry-pod",
+      "quote": "12L (70L Packs) | Weight: 0.1 lbs | 1.5 oz | 41g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6767,8 +6768,8 @@
       "weight_unit": "g",
       "weight_secondary": "1.56 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/side-entry-pods-by-hyperlite-mountain-gear",
-      "quote": "Weight: 1.56oz | 44g"
+      "source_url": "https://hyperlitemountaingear.com/products/side-entry-pod",
+      "quote": "15L (70L Packs) | Weight: 0.1 lbs | 1.56 oz | 44g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6776,12 +6777,12 @@
       "variant": "8L",
       "category_hint": "other",
       "common_name": "pouch",
-      "weight_value": 40,
+      "weight_value": 39,
       "weight_unit": "g",
       "weight_secondary": "1.4 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/side-entry-pods-by-hyperlite-mountain-gear",
-      "quote": "Weight: 1.4oz | 40g"
+      "source_url": "https://hyperlitemountaingear.com/products/side-entry-pod",
+      "quote": "8L (40L/55L Packs) | Weight: 0.1 lbs | 1.4 oz | 39g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6790,10 +6791,10 @@
       "common_name": "wallet",
       "weight_value": 20,
       "weight_unit": "g",
-      "weight_secondary": "0.71 oz",
+      "weight_secondary": "0.7oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/the-minimalist-wallet-by-hyperlite-mountain-gear",
-      "quote": "Weight: 0.71oz | 20g"
+      "source_url": "https://hyperlitemountaingear.com/products/minimalist-wallet",
+      "quote": "Weight: 0.7oz | 20g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6801,11 +6802,12 @@
       "variant": "UltaMid 2",
       "category_hint": "shelter",
       "common_name": "inner tent",
-      "weight_value": 22,
-      "weight_unit": "oz",
+      "weight_value": 624,
+      "weight_unit": "g",
+      "weight_secondary": "22.0oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/ultamid-insert-with-cuben-floor-by-hyperlite-mountain-gear",
-      "quote": "Weight: 22oz | 624cm"
+      "source_url": "https://hyperlitemountaingear.com/products/ultamid-2-insert-with-dcf11-floor",
+      "quote": "Weight: 22.0oz | 624g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6815,9 +6817,9 @@
       "common_name": "inner tent",
       "weight_value": 799,
       "weight_unit": "g",
-      "weight_secondary": "28.2 oz",
+      "weight_secondary": "28.2oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/ultamid-insert-with-cuben-floor-by-hyperlite-mountain-gear",
+      "source_url": "https://hyperlitemountaingear.com/products/ultamid-4-insert-with-dcf11-floor",
       "quote": "Weight: 28.2oz | 799g"
     },
     {
@@ -6826,12 +6828,12 @@
       "variant": "UltaMid 2, no floor",
       "category_hint": "shelter",
       "common_name": "inner tent",
-      "weight_value": 383,
+      "weight_value": 386,
       "weight_unit": "g",
       "weight_secondary": "13.6oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/ultamid-insert-with-mesh-skirt-by-hyperlite-mountain-gear",
-      "quote": "Weight: 13.6oz | 383g"
+      "source_url": "https://hyperlitemountaingear.com/products/ultamid-2-mesh-insert-no-floor",
+      "quote": "Weight: 13.6oz | 386g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6843,7 +6845,7 @@
       "weight_unit": "g",
       "weight_secondary": "16.4oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/ultamid-insert-with-mesh-skirt-by-hyperlite-mountain-gear",
+      "source_url": "https://hyperlitemountaingear.com/products/ultamid-4-mesh-insert-no-floor",
       "quote": "Weight: 16.4oz | 465g"
     },
     {
@@ -6856,8 +6858,8 @@
       "weight_unit": "g",
       "weight_secondary": "22 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/unbound-2p-by-hyperlite-mountain-gear",
-      "quote": "Weight: 22oz | 624g"
+      "source_url": "https://hyperlitemountaingear.com/products/unbound-2-tent",
+      "quote": "Weight: 22 oz | 624g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6870,8 +6872,8 @@
       "weight_unit": "g",
       "weight_secondary": "30.2oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/unbound-55l-by-hyperlite-mountain-gear",
-      "quote": "White Medium: 30.2oz | 856g"
+      "source_url": "https://web.archive.org/web/20240804203514/https://www.hyperlitemountaingear.com/products/unbound-55",
+      "quote": "WEIGHT: 30.2oz | 856g (Med/White)"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6885,7 +6887,7 @@
       "weight_unit": "g",
       "weight_secondary": "2.7oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/vice-versa-fanny-pack-by-hyperlite-mountain-gear",
+      "source_url": "https://hyperlitemountaingear.com/products/vice-versa",
       "quote": "Weight: 2.7oz | 77g"
     },
     {
@@ -6896,10 +6898,10 @@
       "common_name": "pouch",
       "weight_value": 17,
       "weight_unit": "g",
-      "weight_secondary": "0.6oz",
+      "weight_secondary": "0.6 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/zippys-by-hyperlite-mountain-gear",
-      "quote": "Weight: 0.6oz | 17g"
+      "source_url": "https://hyperlitemountaingear.com/products/zippy",
+      "quote": "1 Liter | Weight: 0.6 oz | 17 g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6909,10 +6911,10 @@
       "common_name": "pouch",
       "weight_value": 19,
       "weight_unit": "g",
-      "weight_secondary": "0.67oz",
+      "weight_secondary": "0.67 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/zippys-by-hyperlite-mountain-gear",
-      "quote": "Weight: 0.67oz | 19g"
+      "source_url": "https://hyperlitemountaingear.com/products/zippy",
+      "quote": "2 Liter | Weight: 0.67 oz | 19 g"
     },
     {
       "brand": "Hyperlite Mountain Gear",
@@ -6922,10 +6924,10 @@
       "common_name": "pouch",
       "weight_value": 21,
       "weight_unit": "g",
-      "weight_secondary": "0.76oz",
+      "weight_secondary": "0.76 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/zippys-by-hyperlite-mountain-gear",
-      "quote": "Weight: 0.76oz | 21g"
+      "source_url": "https://hyperlitemountaingear.com/products/zippy",
+      "quote": "3 Liter | Weight: 0.76 oz | 21 g"
     },
     {
       "brand": "Igneous",
@@ -7355,12 +7357,11 @@
       "variant": "5'6\"",
       "category_hint": "shelter",
       "common_name": "bivy",
-      "weight_value": 198,
-      "weight_unit": "g",
-      "weight_secondary": "7oz",
+      "weight_value": 7.5,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/bristlecone-bivy-by-katabatic-gear",
-      "quote": "5'6\": 7oz | 198g"
+      "source_url": "https://katabaticgear.com/products/bristlecone-bivy",
+      "quote": "5'6\" | Weight: 7.5 oz"
     },
     {
       "brand": "Katabatic Gear",
@@ -7368,12 +7369,11 @@
       "variant": "6'",
       "category_hint": "shelter",
       "common_name": "bivy",
-      "weight_value": 207,
-      "weight_unit": "g",
-      "weight_secondary": "7.3oz",
+      "weight_value": 7.8,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/bristlecone-bivy-by-katabatic-gear",
-      "quote": "6': 7.3oz | 207g"
+      "source_url": "https://katabaticgear.com/products/bristlecone-bivy",
+      "quote": "6' | Weight: 7.8 oz"
     },
     {
       "brand": "Katabatic Gear",
@@ -7381,12 +7381,11 @@
       "variant": "6'6\"",
       "category_hint": "shelter",
       "common_name": "bivy",
-      "weight_value": 218,
-      "weight_unit": "g",
-      "weight_secondary": "7.7oz",
+      "weight_value": 8.2,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/bristlecone-bivy-by-katabatic-gear",
-      "quote": "6'6\": 7.7oz | 218g"
+      "source_url": "https://katabaticgear.com/products/bristlecone-bivy",
+      "quote": "6'6\" | Weight: 8.2 oz"
     },
     {
       "brand": "Katabatic Gear",
@@ -7394,12 +7393,11 @@
       "variant": "6'6\" Wide",
       "category_hint": "shelter",
       "common_name": "bivy",
-      "weight_value": 232,
-      "weight_unit": "g",
-      "weight_secondary": "8.2oz",
+      "weight_value": 8.7,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/bristlecone-bivy-by-katabatic-gear",
-      "quote": "6'6\" Wide: 8.2oz | 232g"
+      "source_url": "https://katabaticgear.com/products/bristlecone-bivy",
+      "quote": "Wide 6'6\" | Weight: 8.7 oz"
     },
     {
       "brand": "Katabatic Gear",
@@ -7407,12 +7405,11 @@
       "variant": "6' Wide",
       "category_hint": "shelter",
       "common_name": "bivy",
-      "weight_value": 221,
-      "weight_unit": "g",
-      "weight_secondary": "7.8oz",
+      "weight_value": 8.3,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/bristlecone-bivy-by-katabatic-gear",
-      "quote": "6' Wide: 7.8oz | 221g"
+      "source_url": "https://katabaticgear.com/products/bristlecone-bivy",
+      "quote": "Wide 6' | Weight: 8.3 oz"
     },
     {
       "brand": "Katabatic Gear",
@@ -7420,12 +7417,11 @@
       "attributes_unpublished": ["size"],
       "category_hint": "clothing",
       "common_name": "fleece",
-      "weight_value": 74,
-      "weight_unit": "g",
-      "weight_secondary": "2.6oz",
+      "weight_value": 2.6,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/crestone-hood-by-katabatic-gear",
-      "quote": "Weight: 2.6oz | 74g"
+      "source_url": "https://katabaticgear.com/products/crestone-hood",
+      "quote": "Weight: 2.6 ounces"
     },
     {
       "brand": "Katabatic Gear",
@@ -7657,12 +7653,11 @@
       "variant": "Men's Medium",
       "category_hint": "clothing",
       "common_name": "wind jacket",
-      "weight_value": 51,
-      "weight_unit": "g",
-      "weight_secondary": "1.8oz",
+      "weight_value": 1.8,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/mens-crest-windshell-by-katabatic-gear-copy",
-      "quote": "Weight: 1.8oz | 51g (medium)"
+      "source_url": "https://katabaticgear.com/products/mens-crest-windshell",
+      "quote": "Medium | Total: 1.8 oz"
     },
     {
       "brand": "Katabatic Gear",
@@ -7689,12 +7684,11 @@
       "attributes_quote": "RDS Certified 850+ fill power ExpeDRY down",
       "category_hint": "clothing",
       "common_name": "down jacket",
-      "weight_value": 360,
-      "weight_unit": "g",
-      "weight_secondary": "12.7oz",
+      "weight_value": 12.7,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/mens-tincup-down-jacket-by-katabatic-gear",
-      "quote": "Weight: 12.7oz | 360g (medium)"
+      "source_url": "https://katabaticgear.com/products/tincup-down-jacket-mens",
+      "quote": "Medium | Total Weight: 12.7 oz"
     },
     {
       "brand": "Katabatic Gear",
@@ -7702,12 +7696,11 @@
       "variant": "5'6\"",
       "category_hint": "shelter",
       "common_name": "bivy",
-      "weight_value": 198,
-      "weight_unit": "g",
-      "weight_secondary": "7oz",
+      "weight_value": 7.5,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/pinon-bivy-by-katabatic-gear",
-      "quote": "7oz | 198g"
+      "source_url": "https://katabaticgear.com/products/pinon-bivy",
+      "quote": "5'6\" | Weight: 7.5 oz"
     },
     {
       "brand": "Katabatic Gear",
@@ -7715,12 +7708,11 @@
       "variant": "6'",
       "category_hint": "shelter",
       "common_name": "bivy",
-      "weight_value": 207,
-      "weight_unit": "g",
-      "weight_secondary": "7.3oz",
+      "weight_value": 7.8,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/pinon-bivy-by-katabatic-gear",
-      "quote": "7.3oz | 207g"
+      "source_url": "https://katabaticgear.com/products/pinon-bivy",
+      "quote": "6' | Weight: 7.8 oz"
     },
     {
       "brand": "Katabatic Gear",
@@ -7728,12 +7720,11 @@
       "variant": "6'6\"",
       "category_hint": "shelter",
       "common_name": "bivy",
-      "weight_value": 218,
-      "weight_unit": "g",
-      "weight_secondary": "7.7oz",
+      "weight_value": 8.2,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/pinon-bivy-by-katabatic-gear",
-      "quote": "7.7oz | 218g"
+      "source_url": "https://katabaticgear.com/products/pinon-bivy",
+      "quote": "6'6\" | Weight: 8.2 oz"
     },
     {
       "brand": "Katabatic Gear",
@@ -7741,12 +7732,11 @@
       "variant": "6'6\" Wide",
       "category_hint": "shelter",
       "common_name": "bivy",
-      "weight_value": 232,
-      "weight_unit": "g",
-      "weight_secondary": "8.2oz",
+      "weight_value": 8.7,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/pinon-bivy-by-katabatic-gear",
-      "quote": "8.2oz | 232g"
+      "source_url": "https://katabaticgear.com/products/pinon-bivy",
+      "quote": "Wide 6'6\" | Weight: 8.7 oz"
     },
     {
       "brand": "Katabatic Gear",
@@ -7754,12 +7744,11 @@
       "variant": "6' Wide",
       "category_hint": "shelter",
       "common_name": "bivy",
-      "weight_value": 221,
-      "weight_unit": "g",
-      "weight_secondary": "7.8oz",
+      "weight_value": 8.3,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/pinon-bivy-by-katabatic-gear",
-      "quote": "7.8oz | 221g"
+      "source_url": "https://katabaticgear.com/products/pinon-bivy",
+      "quote": "Wide 6' | Weight: 8.3 oz"
     },
     {
       "brand": "Katabatic Gear",
@@ -7770,12 +7759,11 @@
       "attributes_quote": "We use the highest quality 850+ fill power ExpeDRY™ hydrophobic down.",
       "category_hint": "clothing",
       "common_name": "down jacket",
-      "weight_value": 51,
-      "weight_unit": "g",
-      "weight_secondary": "1.8 oz",
+      "weight_value": 1.8,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/windom-hood-by-katabatic-gear",
-      "quote": "Large: 1.8 oz | 51g, 0.9oz fill weight"
+      "source_url": "https://katabaticgear.com/products/windom-hood",
+      "quote": "Total Weight Size Regular: 1.75 ounces Size Large: 1.8 ounces"
     },
     {
       "brand": "Katabatic Gear",
@@ -7786,12 +7774,11 @@
       "attributes_quote": "We use the highest quality 850+ fill power ExpeDRY™ hydrophobic down.",
       "category_hint": "clothing",
       "common_name": "down jacket",
-      "weight_value": 50,
-      "weight_unit": "g",
-      "weight_secondary": "1.75 oz",
+      "weight_value": 1.75,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/windom-hood-by-katabatic-gear",
-      "quote": "Regular: 1.75 oz | 50g, 0.85oz fill weight"
+      "source_url": "https://katabaticgear.com/products/windom-hood",
+      "quote": "Total Weight Size Regular: 1.75 ounces Size Large: 1.8 ounces"
     },
     {
       "brand": "Katabatic Gear",
@@ -7866,12 +7853,11 @@
       "attributes_quote": "RDS Certified 850+ fill power ExpeDRY down",
       "category_hint": "clothing",
       "common_name": "down jacket",
-      "weight_value": 354,
-      "weight_unit": "g",
-      "weight_secondary": "12.5oz",
+      "weight_value": 12.5,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/womens-tincup-down-jacket-by-katabatic-gear",
-      "quote": "12.5oz | 354g"
+      "source_url": "https://katabaticgear.com/products/tincup-down-jacket-womens",
+      "quote": "Large | Total Weight: 12.5 oz"
     },
     {
       "brand": "Katabatic Gear",
@@ -7882,12 +7868,11 @@
       "attributes_quote": "RDS Certified 850+ fill power ExpeDRY down",
       "category_hint": "clothing",
       "common_name": "down jacket",
-      "weight_value": 332,
-      "weight_unit": "g",
-      "weight_secondary": "11.7oz",
+      "weight_value": 11.7,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/womens-tincup-down-jacket-by-katabatic-gear",
-      "quote": "11.7oz | 332g"
+      "source_url": "https://katabaticgear.com/products/tincup-down-jacket-womens",
+      "quote": "Medium | Total Weight: 11.7 oz"
     },
     {
       "brand": "Katabatic Gear",
@@ -7898,12 +7883,11 @@
       "attributes_quote": "RDS Certified 850+ fill power ExpeDRY down",
       "category_hint": "clothing",
       "common_name": "down jacket",
-      "weight_value": 312,
-      "weight_unit": "g",
-      "weight_secondary": "11oz",
+      "weight_value": 11,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/womens-tincup-down-jacket-by-katabatic-gear",
-      "quote": "11oz | 312g"
+      "source_url": "https://katabaticgear.com/products/tincup-down-jacket-womens",
+      "quote": "Small | Total Weight: 11.0 oz"
     },
     {
       "brand": "Katabatic Gear",
@@ -7914,12 +7898,11 @@
       "attributes_quote": "RDS Certified 850+ fill power ExpeDRY down",
       "category_hint": "clothing",
       "common_name": "down jacket",
-      "weight_value": 386,
-      "weight_unit": "g",
-      "weight_secondary": "13.6oz",
+      "weight_value": 13.6,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/womens-tincup-down-jacket-by-katabatic-gear",
-      "quote": "13.6oz | 386g"
+      "source_url": "https://katabaticgear.com/products/tincup-down-jacket-womens",
+      "quote": "X-Large | Total Weight: 13.6 oz"
     },
     {
       "brand": "Katadyn",
@@ -8068,12 +8051,11 @@
       "attributes": {"persons": 2},
       "category_hint": "shelter",
       "common_name": "tent",
-      "weight_value": 1091,
-      "weight_unit": "g",
-      "weight_secondary": "38.5oz",
+      "weight_value": 2.25,
+      "weight_unit": "lb",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/duo-sil-nylon-tent-by-lightheart-gear",
-      "quote": "Tent: 38.5oz | 1091g"
+      "source_url": "https://lightheartgear.com/products/lightheart-duo-tent",
+      "quote": "Weight 2.25 lb. (before seam sealing)"
     },
     {
       "brand": "LightHeart Gear",
@@ -8081,12 +8063,11 @@
       "attributes": {"persons": 1},
       "category_hint": "shelter",
       "common_name": "tent",
-      "weight_value": 895,
-      "weight_unit": "g",
-      "weight_secondary": "31.5oz",
+      "weight_value": 29,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/firefly-sil-nylon-tent-by-lightheart-gear",
-      "quote": "Tent: 31.5oz | 895g"
+      "source_url": "https://lightheartgear.com/products/copy-of-lightheart-firefly",
+      "quote": "Weight: 29 oz before seam sealing."
     },
     {
       "brand": "LightHeart Gear",
@@ -8094,12 +8075,11 @@
       "variant": "Large",
       "category_hint": "other",
       "common_name": "pack cover",
-      "weight_value": 161.6,
-      "weight_unit": "g",
-      "weight_secondary": "5.7 oz",
+      "weight_value": 5.7,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/hoodie-pack-cover-by-lightheart-gear",
-      "quote": "Large: 5.7 oz | 161.6g"
+      "source_url": "https://lightheartgear.com/products/hoodie-pack-cover",
+      "quote": "Large - 5.7 oz"
     },
     {
       "brand": "LightHeart Gear",
@@ -8107,12 +8087,11 @@
       "variant": "Medium",
       "category_hint": "other",
       "common_name": "pack cover",
-      "weight_value": 150,
-      "weight_unit": "g",
-      "weight_secondary": "5.3 oz",
+      "weight_value": 5.3,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/hoodie-pack-cover-by-lightheart-gear",
-      "quote": "Medium: 5.3 oz | 150g"
+      "source_url": "https://lightheartgear.com/products/hoodie-pack-cover",
+      "quote": "Medium - 5.3 oz"
     },
     {
       "brand": "LightHeart Gear",
@@ -8120,12 +8099,12 @@
       "variant": "Large",
       "category_hint": "clothing",
       "common_name": "rain jacket",
-      "weight_value": 221,
-      "weight_unit": "g",
-      "weight_secondary": "7.8oz",
+      "weight_value": 7.3,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/rain-jacket-by-lightheart-gear",
-      "quote": "7.8oz | 221g"
+      "source_url": "https://lightheartgear.com/products/rain-jackets-new",
+      "quote": "Size | XS | Small | Medium | Large | X-Large | 2-XL | 3-XL | Weight (oz) | 6.6 | 6.9 | 7.1 | 7.3 | 7.7 | 7.9 | 8.1",
+      "quote_unchecked": "table lists the unit before the figures"
     },
     {
       "brand": "LightHeart Gear",
@@ -8133,12 +8112,12 @@
       "variant": "Medium",
       "category_hint": "clothing",
       "common_name": "rain jacket",
-      "weight_value": 210,
-      "weight_unit": "g",
-      "weight_secondary": "7.4oz",
+      "weight_value": 7.1,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/rain-jacket-by-lightheart-gear",
-      "quote": "7.4oz | 210g"
+      "source_url": "https://lightheartgear.com/products/rain-jackets-new",
+      "quote": "Size | XS | Small | Medium | Large | X-Large | 2-XL | 3-XL | Weight (oz) | 6.6 | 6.9 | 7.1 | 7.3 | 7.7 | 7.9 | 8.1",
+      "quote_unchecked": "table lists the unit before the figures"
     },
     {
       "brand": "LightHeart Gear",
@@ -8146,12 +8125,12 @@
       "variant": "Small",
       "category_hint": "clothing",
       "common_name": "rain jacket",
-      "weight_value": 201,
-      "weight_unit": "g",
-      "weight_secondary": "7.1oz",
+      "weight_value": 6.9,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/rain-jacket-by-lightheart-gear",
-      "quote": "7.1oz | 201g"
+      "source_url": "https://lightheartgear.com/products/rain-jackets-new",
+      "quote": "Size | XS | Small | Medium | Large | X-Large | 2-XL | 3-XL | Weight (oz) | 6.6 | 6.9 | 7.1 | 7.3 | 7.7 | 7.9 | 8.1",
+      "quote_unchecked": "table lists the unit before the figures"
     },
     {
       "brand": "LightHeart Gear",
@@ -8159,12 +8138,12 @@
       "variant": "X-Large",
       "category_hint": "clothing",
       "common_name": "rain jacket",
-      "weight_value": 232,
-      "weight_unit": "g",
-      "weight_secondary": "8.2oz",
+      "weight_value": 7.7,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/rain-jacket-by-lightheart-gear",
-      "quote": "8.2oz | 232g"
+      "source_url": "https://lightheartgear.com/products/rain-jackets-new",
+      "quote": "Size | XS | Small | Medium | Large | X-Large | 2-XL | 3-XL | Weight (oz) | 6.6 | 6.9 | 7.1 | 7.3 | 7.7 | 7.9 | 8.1",
+      "quote_unchecked": "table lists the unit before the figures"
     },
     {
       "brand": "LightHeart Gear",
@@ -8172,12 +8151,12 @@
       "variant": "X-Small",
       "category_hint": "clothing",
       "common_name": "rain jacket",
-      "weight_value": 179,
-      "weight_unit": "g",
-      "weight_secondary": "6.3oz",
+      "weight_value": 6.6,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/rain-jacket-by-lightheart-gear",
-      "quote": "6.3oz | 179g"
+      "source_url": "https://lightheartgear.com/products/rain-jackets-new",
+      "quote": "Size | XS | Small | Medium | Large | X-Large | 2-XL | 3-XL | Weight (oz) | 6.6 | 6.9 | 7.1 | 7.3 | 7.7 | 7.9 | 8.1",
+      "quote_unchecked": "table lists the unit before the figures"
     },
     {
       "brand": "LightHeart Gear",
@@ -8250,12 +8229,12 @@
       "variant": "Large",
       "category_hint": "clothing",
       "common_name": "rain skirt",
-      "weight_value": 79,
-      "weight_unit": "g",
-      "weight_secondary": "2.8oz",
+      "weight_value": 2.8,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/rain-wrap-ultralight-rain-skirt-by-lightheart-gear",
-      "quote": "2.8oz | 79g"
+      "source_url": "https://lightheartgear.com/products/rain-wrap-1",
+      "quote": "Size | Weight (oz.) | Waist (inches) | Length ... Large | 2.8 | 37-44 | 27.75",
+      "quote_unchecked": "table lists the unit before the figures"
     },
     {
       "brand": "LightHeart Gear",
@@ -8263,12 +8242,12 @@
       "variant": "Medium",
       "category_hint": "clothing",
       "common_name": "rain skirt",
-      "weight_value": 71,
-      "weight_unit": "g",
-      "weight_secondary": "2.5oz",
+      "weight_value": 2.5,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/rain-wrap-ultralight-rain-skirt-by-lightheart-gear",
-      "quote": "2.5oz | 71g"
+      "source_url": "https://lightheartgear.com/products/rain-wrap-1",
+      "quote": "Size | Weight (oz.) | Waist (inches) | Length ... Medium | 2.5 | 32 - 36 | 25.25",
+      "quote_unchecked": "table lists the unit before the figures"
     },
     {
       "brand": "LightHeart Gear",
@@ -8276,12 +8255,12 @@
       "variant": "X-Large",
       "category_hint": "clothing",
       "common_name": "rain skirt",
-      "weight_value": 91,
-      "weight_unit": "g",
-      "weight_secondary": "3.2oz",
+      "weight_value": 3.2,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/rain-wrap-ultralight-rain-skirt-by-lightheart-gear",
-      "quote": "3.2oz | 91g"
+      "source_url": "https://lightheartgear.com/products/rain-wrap-1",
+      "quote": "Size | Weight (oz.) | Waist (inches) | Length ... X-Large | 3.2 | 42 - 49 | 27.75",
+      "quote_unchecked": "table lists the unit before the figures"
     },
     {
       "brand": "LightHeart Gear",
@@ -8289,12 +8268,12 @@
       "variant": "X-Small",
       "category_hint": "clothing",
       "common_name": "rain skirt",
-      "weight_value": 62,
-      "weight_unit": "g",
-      "weight_secondary": "2.2oz",
+      "weight_value": 2.2,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/rain-wrap-ultralight-rain-skirt-by-lightheart-gear",
-      "quote": "2.2oz | 62g"
+      "source_url": "https://lightheartgear.com/products/rain-wrap-1",
+      "quote": "Size | Weight (oz.) | Waist (inches) | Length ... X- Small | 2.2 | 26 - 30 | 25",
+      "quote_unchecked": "table lists the unit before the figures"
     },
     {
       "brand": "LightHeart Gear",
@@ -8302,12 +8281,12 @@
       "variant": "XX-Large",
       "category_hint": "clothing",
       "common_name": "rain skirt",
-      "weight_value": 108,
-      "weight_unit": "g",
-      "weight_secondary": "3.8oz",
+      "weight_value": 3.8,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/rain-wrap-ultralight-rain-skirt-by-lightheart-gear",
-      "quote": "3.8oz | 108g"
+      "source_url": "https://lightheartgear.com/products/rain-wrap-1",
+      "quote": "Size | Weight (oz.) | Waist (inches) | Length ... 2X-Large | 3.8 | 47-54 | 28.25",
+      "quote_unchecked": "table lists the unit before the figures"
     },
     {
       "brand": "LightHeart Gear",
@@ -8315,12 +8294,11 @@
       "attributes": {"persons": 1},
       "category_hint": "shelter",
       "common_name": "tent",
-      "weight_value": 964,
-      "weight_unit": "g",
-      "weight_secondary": "34oz",
+      "weight_value": 2,
+      "weight_unit": "lb",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/solong-6-1p-tent-by-lightheart-gear",
-      "quote": "Tent: 34oz | 964g"
+      "source_url": "https://lightheartgear.com/products/lightheart-solong-6",
+      "quote": "Weight 2 lbs., (before seam sealing)"
     },
     {
       "brand": "LightHeart Gear",
@@ -8328,12 +8306,12 @@
       "variant": "10L",
       "category_hint": "other",
       "common_name": "stuff sack",
-      "weight_value": 14.2,
-      "weight_unit": "g",
-      "weight_secondary": "0.5oz",
+      "weight_value": 0.5,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/stuff-sacks-by-lightheart-gear",
-      "quote": "10L: 0.5oz | 14.2g"
+      "source_url": "https://lightheartgear.com/products/stuff-sacks",
+      "quote": "Volume | Diameter (inches) | Height (inches) | weight (0z) ... 10 lt. | 8 | 16 | ~0.5",
+      "quote_unchecked": "table lists the unit before the figures"
     },
     {
       "brand": "LightHeart Gear",
@@ -8341,12 +8319,12 @@
       "variant": "1L",
       "category_hint": "other",
       "common_name": "stuff sack",
-      "weight_value": 7,
-      "weight_unit": "g",
-      "weight_secondary": "0.25oz",
+      "weight_value": 0.25,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/stuff-sacks-by-lightheart-gear",
-      "quote": "1L: 0.25oz | 7g"
+      "source_url": "https://lightheartgear.com/products/stuff-sacks",
+      "quote": "Volume | Diameter (inches) | Height (inches) | weight (0z) ... 1 lt. | 5 | 7 | ~0.25",
+      "quote_unchecked": "table lists the unit before the figures"
     },
     {
       "brand": "LightHeart Gear",
@@ -8354,12 +8332,12 @@
       "variant": "2.5L",
       "category_hint": "other",
       "common_name": "stuff sack",
-      "weight_value": 8.5,
-      "weight_unit": "g",
-      "weight_secondary": "0.3oz",
+      "weight_value": 0.3,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/stuff-sacks-by-lightheart-gear",
-      "quote": "2.5L: 0.3oz | 8.5g"
+      "source_url": "https://lightheartgear.com/products/stuff-sacks",
+      "quote": "Volume | Diameter (inches) | Height (inches) | weight (0z) ... 2.5 lt. | 6 | 10 | ~0.3",
+      "quote_unchecked": "table lists the unit before the figures"
     },
     {
       "brand": "LightHeart Gear",
@@ -8367,12 +8345,12 @@
       "variant": "6.5L",
       "category_hint": "other",
       "common_name": "stuff sack",
-      "weight_value": 11.3,
-      "weight_unit": "g",
-      "weight_secondary": "0.4oz",
+      "weight_value": 0.4,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/stuff-sacks-by-lightheart-gear",
-      "quote": "6.5L: 0.4oz | 11.3g"
+      "source_url": "https://lightheartgear.com/products/stuff-sacks",
+      "quote": "Volume | Diameter (inches) | Height (inches) | weight (0z) ... 6.5 lt. | 7 | 13 | ~0.4",
+      "quote_unchecked": "table lists the unit before the figures"
     },
     {
       "brand": "Lightload",
@@ -12466,10 +12444,10 @@
       "common_name": "pot cozy",
       "weight_value": 27,
       "weight_unit": "g",
-      "weight_secondary": "0.9oz",
+      "weight_secondary": "0.9 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/pot-pocket-by-toaks",
-      "quote": "Large: 0.9oz | 27g"
+      "source_url": "https://www.toaksoutdoor.com/products/coz-m",
+      "quote": "Large (COZ-L): 120mm x 90mm, 0.9 oz (27g)"
     },
     {
       "brand": "Toaks",
@@ -12479,10 +12457,10 @@
       "common_name": "pot cozy",
       "weight_value": 20,
       "weight_unit": "g",
-      "weight_secondary": "0.7oz",
+      "weight_secondary": "0.7 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/pot-pocket-by-toaks",
-      "quote": "Medium: 0.7oz | 20g"
+      "source_url": "https://www.toaksoutdoor.com/products/coz-m",
+      "quote": "Medium (COZ-M): 100mm x 80mm, 0.7 oz (20g)"
     },
     {
       "brand": "Toaks",
@@ -12493,8 +12471,8 @@
       "weight_unit": "g",
       "weight_secondary": "0.8 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/stove-frame-by-toaks",
-      "quote": "Weight: 0.8oz | 23g"
+      "source_url": "https://www.toaksoutdoor.com/products/frm-01",
+      "quote": "SKU: FRM-01 Material: Stainless steel Weight: 0.8 oz (23g)"
     },
     {
       "brand": "Toaks",
@@ -12502,12 +12480,12 @@
       "attributes": {"volume_l": 1.3},
       "category_hint": "cook",
       "common_name": "pot",
-      "weight_value": 130,
+      "weight_value": 136,
       "weight_unit": "g",
-      "weight_secondary": "4.6 oz",
+      "weight_secondary": "4.8 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/titanium-1300ml-pot-by-toaks",
-      "quote": "Pot with Lid: 4.6oz | 130g"
+      "source_url": "https://www.toaksoutdoor.com/products/pot-1300",
+      "quote": "SKU: POT-1300 Material: Titanium (no coating) Weight: Pot only: 3.7 oz (105 g); Pot with lid: 4.8 oz (136 g)"
     },
     {
       "brand": "Toaks",
@@ -12515,12 +12493,12 @@
       "attributes": {"volume_l": 1.35},
       "category_hint": "cook",
       "common_name": "pot",
-      "weight_value": 147,
+      "weight_value": 148,
       "weight_unit": "g",
-      "weight_secondary": "5.2oz",
+      "weight_secondary": "5.2 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/titanium-1350ml-pot-by-toaks",
-      "quote": "Pot with Lid: 5.2oz | 147g"
+      "source_url": "https://www.toaksoutdoor.com/products/pot-1350",
+      "quote": "SKU: POT-1350 Material: Titanium (no coating) Weight: Pot only: 4.0 oz (115 g); Pot with lid: 5.2 oz (148 g)"
     },
     {
       "brand": "Toaks",
@@ -12528,12 +12506,12 @@
       "attributes": {"volume_l": 1.6},
       "category_hint": "cook",
       "common_name": "pot",
-      "weight_value": 196,
+      "weight_value": 194,
       "weight_unit": "g",
       "weight_secondary": "6.9 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/titanium-1600ml-pot-by-toaks",
-      "quote": "Pot with Lid: 6.9oz | 196g"
+      "source_url": "https://www.toaksoutdoor.com/products/pot-1600",
+      "quote": "SKU: POT-1600 Material: Titanium (no coating) Weight: Pot only: 5.6 oz (158 g); Pot with lid: 6.9 oz (194 g)"
     },
     {
       "brand": "Toaks",
@@ -12541,12 +12519,12 @@
       "attributes": {"volume_l": 0.375},
       "category_hint": "cook",
       "common_name": "cup",
-      "weight_value": 62,
+      "weight_value": 48,
       "weight_unit": "g",
-      "weight_secondary": "2.2 oz",
+      "weight_secondary": "1.7 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/titanium-375ml-cup-by-toaks",
-      "quote": "Weight: 2.2oz | 62g"
+      "source_url": "https://www.toaksoutdoor.com/products/cup-375",
+      "quote": "SKU: CUP-375 Material: Titanium (no coating) Weight: 1.7 oz (48g)"
     },
     {
       "brand": "Toaks",
@@ -12555,12 +12533,12 @@
       "attributes": {"volume_l": 0.7},
       "category_hint": "cook",
       "common_name": "pot",
-      "weight_value": 91,
+      "weight_value": 90,
       "weight_unit": "g",
       "weight_secondary": "3.2 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/titanium-700ml-pot-by-toaks",
-      "quote": "Pot with Lid: 3.2oz | 91g"
+      "source_url": "https://www.toaksoutdoor.com/products/pot-700-d115-l",
+      "quote": "SKU: POT-700-D115-L Material: Titanium (no coating) Weight: Pot only: 2.3 oz (65 g), Pot with lid: 3.2 oz (90 g)"
     },
     {
       "brand": "Toaks",
@@ -12568,12 +12546,12 @@
       "attributes": {"volume_l": 0.9},
       "category_hint": "cook",
       "common_name": "pot",
-      "weight_value": 105,
+      "weight_value": 104,
       "weight_unit": "g",
-      "weight_secondary": "3.7oz",
+      "weight_secondary": "3.7 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/titanium-900ml-d130mm-pot-by-toaks",
-      "quote": "Pot with Lid: 3.7oz | 105g"
+      "source_url": "https://www.toaksoutdoor.com/products/pot-900-d130",
+      "quote": "SKU: POT-900-D130 Material: Titanium (no coating) Weight: Pot only: 2.7 oz (77g) Pot with Lid: 3.7 oz (104g)"
     },
     {
       "brand": "Toaks",
@@ -12588,8 +12566,8 @@
       "weight_unit": "g",
       "weight_secondary": "5.4 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/titanium-backpacking-wood-burning-stove-small-by-toaks",
-      "quote": "Weight: 5.4oz | 151g"
+      "source_url": "https://www.toaksoutdoor.com/products/stv-12",
+      "quote": "SKU: STV-12 Material: Titanium (no coating) Weight: 5.4 oz (151g)"
     },
     {
       "brand": "Toaks",
@@ -12604,8 +12582,8 @@
       "weight_unit": "g",
       "weight_secondary": "7.9 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/titanium-backpacking-wood-burning-stove-by-toaks",
-      "quote": "Weight: 7.9oz | 225g"
+      "source_url": "https://www.toaksoutdoor.com/products/stv-11",
+      "quote": "SKU: STV-11 UPC: 6956009300556 Material: Titanium (no coating) Weight: 7.9 oz (225g)"
     },
     {
       "brand": "Toaks",
@@ -12616,8 +12594,8 @@
       "weight_unit": "g",
       "weight_secondary": "0.5 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/titanium-folding-fork-by-toaks",
-      "quote": "Weight: 0.5oz | 14g"
+      "source_url": "https://www.toaksoutdoor.com/products/slv-09",
+      "quote": "SKU: SLV-09 Material: Titanium (no coating) Weight: 0.5 oz (14g)"
     },
     {
       "brand": "Toaks",
@@ -12628,8 +12606,8 @@
       "weight_unit": "g",
       "weight_secondary": "0.5 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/titanium-folding-knife-by-toaks",
-      "quote": "Weight: 0.5oz | 14g"
+      "source_url": "https://www.toaksoutdoor.com/products/slv-08",
+      "quote": "SKU: SLV-08 Material: Titanium (no coating) Weight: 0.5 oz (14g)"
     },
     {
       "brand": "Toaks",
@@ -12640,8 +12618,8 @@
       "weight_unit": "g",
       "weight_secondary": "0.6 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/titanium-folding-spoon-by-toaks",
-      "quote": "Weight: 0.6oz | 18g"
+      "source_url": "https://www.toaksoutdoor.com/products/slv-07",
+      "quote": "SKU: SLV-07 Material: Titanium (no coating) Weight: 0.6oz (18g)"
     },
     {
       "brand": "Toaks",
@@ -12652,8 +12630,8 @@
       "weight_unit": "g",
       "weight_secondary": "0.6 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/titanium-folding-spork-by-toaks",
-      "quote": "Weight: 0.6oz | 18g"
+      "source_url": "https://www.toaksoutdoor.com/products/slv-06",
+      "quote": "SKU: SLV-06 Material: Titanium (no coating) Weight: 0.6oz (18g)"
     },
     {
       "brand": "Toaks",
@@ -12665,8 +12643,8 @@
       "weight_unit": "g",
       "weight_secondary": "1.6 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/titanium-frying-pan-by-toaks",
-      "quote": "D115mm Pan:1.6oz | 45g"
+      "source_url": "https://www.toaksoutdoor.com/products/pan-115",
+      "quote": "SKU: PAN-115 Material: Titanium (no coating) Weight: 1.6 oz (45 g)"
     },
     {
       "brand": "Toaks",
@@ -12674,12 +12652,11 @@
       "variant": "D130mm",
       "category_hint": "cook",
       "common_name": "frying pan",
-      "weight_value": 60,
-      "weight_unit": "g",
-      "weight_secondary": "2.1 oz",
+      "weight_value": 2.1,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/titanium-frying-pan-by-toaks",
-      "quote": "D130mm Pan: 2.1oz | 60g"
+      "source_url": "https://www.toaksoutdoor.com/products/pan-130",
+      "quote": "SKU: PAN-130 Material: Titanium (no coating) Weight: 2.1oz"
     },
     {
       "brand": "Toaks",
@@ -12691,8 +12668,8 @@
       "weight_unit": "g",
       "weight_secondary": "2.5 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/titanium-frying-pan-by-toaks",
-      "quote": "D145mm Pan: 2.5oz | 71g"
+      "source_url": "https://www.toaksoutdoor.com/products/pan-145",
+      "quote": "SKU: PAN-145 Material: Titanium (no coating) Weight: 2.5 oz (71 g)"
     },
     {
       "brand": "Toaks",
@@ -12701,22 +12678,22 @@
       "common_name": "spork",
       "weight_value": 19,
       "weight_unit": "g",
-      "weight_secondary": "0.65oz",
+      "weight_secondary": "0.65 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/titanium-long-handle-spork-with-polished-bowl-by-toaks",
-      "quote": "Weight: 0.65oz | 19g"
+      "source_url": "https://www.toaksoutdoor.com/products/slv-14",
+      "quote": "SKU: SLV-14 Material: Titanium (no coating) Weight: 0.65 oz (19 g)"
     },
     {
       "brand": "Toaks",
       "name": "Titanium Plate",
       "category_hint": "cook",
       "common_name": "plate",
-      "weight_value": 65,
+      "weight_value": 61,
       "weight_unit": "g",
       "weight_secondary": "2.1 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/titanium-plate-by-toaks",
-      "quote": "Weight: 2.1oz | 65g"
+      "source_url": "https://www.toaksoutdoor.com/products/plt-190",
+      "quote": "SKU: PLT-190 Material: Titanium (no coating) Weight: 2.1oz (61g)"
     },
     {
       "brand": "Toaks",
@@ -12730,8 +12707,8 @@
       "weight_unit": "g",
       "weight_secondary": "0.7 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/titanium-siphon-alcohol-stove-by-toaks",
-      "quote": "Weight: 0.7oz | 20g"
+      "source_url": "https://www.toaksoutdoor.com/products/stv-01",
+      "quote": "SKU: STV-01 Material: Titanium (Grade 1 or 2, no coating) Weight: 0.7 oz (20g)"
     },
     {
       "brand": "Toaks",
@@ -12742,8 +12719,8 @@
       "weight_unit": "g",
       "weight_secondary": "0.5 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/titanium-windscreen-by-toaks",
-      "quote": "Weight: 0.5oz | 14g"
+      "source_url": "https://www.toaksoutdoor.com/products/wsc",
+      "quote": "SKU: WSC-01 Material: Titanium Weight: 0.5 oz (14g)"
     },
     {
       "brand": "Toaks",
@@ -12754,8 +12731,8 @@
       "weight_unit": "g",
       "weight_secondary": "1.2 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/titongs-set-by-toaks",
-      "quote": "Weight: 1.2oz | 34g"
+      "source_url": "https://www.toaksoutdoor.com/products/slv-15",
+      "quote": "SKU: SLV-15 Material: Spoon and Fork: Grade 1 Titanium (no coating) Connector: Nylon Weight: 1.2 oz (34g)"
     },
     {
       "brand": "Topo Athletic",
