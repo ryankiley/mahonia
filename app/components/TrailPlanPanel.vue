@@ -810,7 +810,23 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             <SvgIcon :icon="IconTrashCan" />
           </button>
         </header>
-        <p class="plan__daydate">Day {{ i + 1 }}<template v-if="dayDates[i]"> · {{ dayDates[i] }}</template></p>
+        <!-- The forecast where the day ends rides on the date line, the date it is a
+             forecast for (Ryan, 2026-12-06: "move this inline next to the date info"); it
+             stood on a line of its own among the figures, a way to look something up
+             filed with the things already known. On somebody else's site, in a new tab:
+             weather.gov inside the US, yr.no elsewhere. WORDS, not a weather glyph: a sun
+             or a cloud would read as the day's weather. The arrow is the link's own mark;
+             it leaves the app. -->
+        <p class="plan__daydate">
+          Day {{ i + 1 }}<template v-if="dayDates[i]"> · {{ dayDates[i] }}</template
+          ><template v-if="dayForecasts[i]"> · <a
+            class="link plan__forecast"
+            :href="dayForecasts[i]!.href"
+            target="_blank"
+            rel="noopener noreferrer"
+            :aria-label="`Forecast where day ${i + 1} ends, on ${dayForecasts[i]!.site}`"
+          >See forecast<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a></template>
+        </p>
 
         <!-- Everything under the heading folds with the chevron on the shared .reveal
              device (atoms/controls.scss), one wrapper for all of it, rather than four
@@ -926,21 +942,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               <span class="t-num">—</span>
             </template>
           </span>
-
-          <!-- The forecast where the day ends, on somebody else's site, in a new tab:
-               weather.gov inside the US, yr.no elsewhere. WORDS, not a weather glyph: a sun
-               or a cloud here would read as the day's weather, when this is only the way
-               to look it up. The arrow is the link's own mark — it leaves the app. A verb,
-               "See forecast", so it reads as a way to look rather than a figure missing
-               its value (Ryan, 2026-12-06). -->
-          <a
-            v-if="dayForecasts[i]"
-            class="link plan__forecast"
-            :href="dayForecasts[i]!.href"
-            target="_blank"
-            rel="noopener noreferrer"
-            :aria-label="`Forecast where day ${i + 1} ends, on ${dayForecasts[i]!.site}`"
-          >See forecast<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
 
           <!-- CLIMB AND DESCENT, A LINE APIECE, EACH WITH ITS LONGEST STRETCH: the total and
                the haul in it are one fact about the ground, and they sat apart, the totals
@@ -1398,15 +1399,12 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__drop {
   white-space: nowrap;
 }
-/* the day's forecast link: a word and its leaving arrow, at the row's size, sized to
-   itself rather than to a figure column (nothing lines up under it but itself) */
+/* the day's forecast link, in the date line's run of text: a word and its leaving arrow,
+   on the text's baseline, the arrow centred on the word and no taller than the line */
 .plan__forecast {
   display: inline-flex;
   align-items: center;
-  justify-self: start;
   gap: var(--space-half);
-  min-height: var(--field-h);
-  font-size: var(--text-base);
 }
 /* The fold (.reveal) clips a day's body so it can slide, and it only needs to while it
    slides. At rest the body is its full height, so nothing it holds is cut, except what is

@@ -125,15 +125,21 @@ const tripId = useId();
         <!-- the editor's heading, as it reads there: the owner's title, then the number
              and date on a quiet line under it. A day with no title is named by its
              number, so the line under it is the date alone. -->
+        <!-- The forecast where the day ends rides on that line, after the date it is a
+             forecast for, as it does in the editor. -->
         <span class="trip__name">
-          <template v-if="d.title">
-            <span><span class="visually-hidden">Day {{ i + 1 }}: </span>{{ d.title }}</span>
-            <span class="trip__date">Day {{ i + 1 }}<template v-if="dayDates[i]"> · {{ dayDates[i] }}</template></span>
-          </template>
-          <template v-else>
-            <span>Day {{ i + 1 }}</span>
-            <span v-if="dayDates[i]" class="trip__date">{{ dayDates[i] }}</span>
-          </template>
+          <span v-if="d.title"><span class="visually-hidden">Day {{ i + 1 }}: </span>{{ d.title }}</span>
+          <span v-else>Day {{ i + 1 }}</span>
+          <span v-if="d.title || dayDates[i] || dayForecasts[i]" class="trip__date">
+            {{ [d.title ? `Day ${i + 1}` : "", dayDates[i] ?? ""].filter(Boolean).join(" · ")
+            }}<template v-if="dayForecasts[i]">{{ d.title || dayDates[i] ? " · " : "" }}<a
+              class="link trip__forecast"
+              :href="dayForecasts[i]!.href"
+              target="_blank"
+              rel="noopener noreferrer"
+              :aria-label="`Forecast where day ${i + 1} ends, on ${dayForecasts[i]!.site}`"
+            >See forecast<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a></template>
+          </span>
         </span>
         <!-- a day off reads as one, in the words its owner ticked, in place of figures it
              doesn't have; so does a day past the route's end with nothing in it -->
@@ -183,7 +189,7 @@ const tripId = useId();
         <p v-if="d.note" class="trip__note">{{ d.note }}</p>
 
         <!-- what the ground is like, a fact a line, as the editor's day says it -->
-        <div v-if="dayFactLines[i]?.length || dayCarries[i] || daySunTimes[i] || dayForecasts[i]" class="trip__facts">
+        <div v-if="dayFactLines[i]?.length || dayCarries[i] || daySunTimes[i]" class="trip__facts">
           <p v-for="line in dayFactLines[i]" :key="line.key" class="trip__fact">
             <SvgIcon :icon="line.icon" size="sm" :class="{ trip__down: line.down }" aria-hidden="true" />
             <span><template v-for="(part, pi) in line.parts" :key="pi"><span v-if="part.fig" class="trip__ffig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span>
@@ -204,14 +210,6 @@ const tripId = useId();
             </span>
             <span v-else>{{ daySunTimes[i]!.text }}</span>
           </p>
-          <a
-            v-if="dayForecasts[i]"
-            class="link trip__forecast"
-            :href="dayForecasts[i]!.href"
-            target="_blank"
-            rel="noopener noreferrer"
-            :aria-label="`Forecast where day ${i + 1} ends, on ${dayForecasts[i]!.site}`"
-          >See forecast<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
         </div>
 
         <!-- the pins on this day's stretch, in the order you pass them, then the places on
