@@ -5,6 +5,8 @@ import { formatLatLon, nearestAlongM, pointAlong, sliceAlong } from "~~/shared/p
 import { SvgIcon, type IconNode } from "~/utils/icon";
 import { formatDistance, type DisplayDistanceUnit } from "~~/shared/trailDistance";
 import { waypointKindMeta } from "~/utils/waypointKinds";
+import { nightKindMeta } from "~/utils/nightKinds";
+import type { NightKind } from "~~/shared/types";
 import { useRouteMapGeometry } from "~/composables/useRouteMapGeometry";
 import { motionIsInstant } from "~/plugins/inputModality.client";
 
@@ -64,6 +66,9 @@ const props = defineProps<{
    * already there is the one mark that place needs (see renderFinish).
    */
   finishM?: number | null;
+  /** what kind of night each day ends in, by day index, so a day's pin wears its tent,
+   *  hut or bed as the day's own row does; absent is a camp */
+  nightKinds?: (NightKind | undefined)[];
 }>();
 
 const emit = defineEmits<{
@@ -275,11 +280,11 @@ function iconSvg(icon: IconNode): string {
  * above it out of the way of the line it is pointing at. See PIN_TIP_PX for why the tip
  * is not simply the bottom of the icon box.
  */
-function pinIcon(kind: string, variant = "") {
+function pinIcon(kind: string, variant = "", icon?: IconNode) {
   const meta = waypointKindMeta(kind);
   return L!.divIcon({
     className: `routemap__pin${variant}`,
-    html: `<i style="--pin:${meta.color}">${iconSvg(meta.icon)}</i>`,
+    html: `<i style="--pin:${meta.color}">${iconSvg(icon ?? meta.icon)}</i>`,
     iconSize: [PIN_PX, PIN_PX],
     iconAnchor: [PIN_PX / 2, PIN_TIP_PX],
   });
@@ -454,7 +459,8 @@ function renderBounds() {
       // a camp, and a reader shouldn't have to know which of these the itinerary drew
       // and which somebody placed. It takes the inverted pin's recipe wholesale (see
       // the CSS) — the itinerary talking, in foreground rather than a category's hue.
-      icon: pinIcon("camp", " routemap__pin--dark"),
+      // in the night's own glyph: a tent, a hut or a bed
+      icon: pinIcon("camp", " routemap__pin--dark", nightKindMeta(props.nightKinds?.[b.index]).icon),
     }).addTo(map);
     // No tooltip, for the same reason the waypoints lost theirs: it named what the tent
     // already says and covered the ground around the thing being pointed at. Which day it
@@ -1108,6 +1114,7 @@ watch(pinKey, () => { renderPins(); renderFinish(); });
 // a computed that returns a fresh array whenever its inputs change — nothing to watch
 // deeply, the identity is the signal
 watch(boundaries, renderBounds);
+watch(() => props.nightKinds?.join("|"), renderBounds);
 
 watch(dayLegs, renderLegs);
 

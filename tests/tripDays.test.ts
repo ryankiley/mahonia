@@ -136,6 +136,13 @@ describe("normalizeDay", () => {
     expect(normalizeDay(day({ rest: false as unknown as true })).rest).toBeUndefined();
   });
 
+  it("keeps a hut or a hotel night, and stores a camp as nothing, since absent is a camp", () => {
+    expect(normalizeDay(day({ night: "hut" })).night).toBe("hut");
+    expect(normalizeDay(day({ night: "hotel" })).night).toBe("hotel");
+    expect(normalizeDay(day({ night: "camp" as never })).night).toBeUndefined();
+    expect(normalizeDay(day({ night: "bivvy" as never })).night).toBeUndefined();
+  });
+
   it("a rest day is expressible, where a zero distance is not", () => {
     const d = normalizeDay(day({ rest: true, distanceM: 0 }));
     expect(d.rest).toBe(true);
@@ -153,20 +160,29 @@ describe("day patches clear as well as set", () => {
 
   it("turning a rest day back into a walking day clears the flag", () => {
     const s = state({ days: [day({ id: "a", rest: true })] });
-    applyOps(s, [{ t: "updateDay", id: "a", patch: { rest: false as unknown as true } }]);
+    applyOps(s, [{ t: "updateDay", id: "a", patch: { rest: false } }]);
     expect(s.days![0]!.rest).toBeUndefined();
+  });
+
+  it("a night's kind is set by name and cleared by picking camp again", () => {
+    const s = state({ days: [day({ id: "a", label: "Rifugio Bonatti" })] });
+    applyOps(s, [{ t: "updateDay", id: "a", patch: { night: "hut" } }]);
+    expect(s.days![0]!.night).toBe("hut");
+    applyOps(s, [{ t: "updateDay", id: "a", patch: { night: "camp" } }]);
+    expect(s.days![0]!.night).toBeUndefined();
+    expect(s.days![0]!.label).toBe("Rifugio Bonatti");
   });
 });
 
 describe("round trips", () => {
   const withDays = state({
-    days: [day({ id: "a", sortOrder: 0, label: "In", distanceM: 14_200, ascentM: 840 }), day({ id: "b", sortOrder: 1, rest: true })],
+    days: [day({ id: "a", sortOrder: 0, label: "In", night: "hut", distanceM: 14_200, ascentM: 840 }), day({ id: "b", sortOrder: 1, rest: true })],
   });
 
   it("survives a recovery snapshot", () => {
     const back = fullSnapToState(stateToFullSnap(withDays));
     expect(back.days).toHaveLength(2);
-    expect(back.days![0]).toMatchObject({ label: "In", distanceM: 14_200 });
+    expect(back.days![0]).toMatchObject({ label: "In", night: "hut", distanceM: 14_200 });
     expect(back.days![1]!.rest).toBe(true);
   });
 
@@ -188,7 +204,8 @@ describe("round trips", () => {
   it("survives a JSON backup", () => {
     const parsed = jsonToListImport(listToJson({ ...withDays, description: undefined }))!;
     expect(parsed.data.days).toHaveLength(2);
-    expect(parsed.data.days![0]).toMatchObject({ label: "In", distanceM: 14_200, sortOrder: 0 });
+    expect(parsed.data.days![0]).toMatchObject({ label: "In", night: "hut", distanceM: 14_200, sortOrder: 0 });
+    expect(parsed.data.days![1]!.rest).toBe(true);
     // ids are re-minted, like folders and items
     expect(parsed.data.days![0]!.id).not.toBe("a");
   });
@@ -203,6 +220,7 @@ describe("round trips", () => {
     expect(copy.days).toHaveLength(2);
     expect(copy.days[0]!.id).not.toBe("a");
     expect(copy.days[0]!.label).toBe("In");
+    expect(copy.days[0]!.night).toBe("hut");
   });
 });
 

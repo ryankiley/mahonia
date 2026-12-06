@@ -176,6 +176,10 @@ useHead({
             map.
           </li>
           <li>
+            Name where each day ends, and pick camp, hut, or hotel from its icon. Tick “No walking”
+            for a day you arrive or rest.
+          </li>
+          <li>
             Each day shows its distance, climb and descent, walking time, daylight, calories, and a
             link to the forecast. Marking water on the route adds the day’s longest dry carry.
           </li>
@@ -205,7 +209,7 @@ useHead({
 
         <h3>What a read-only link shows</h3>
         <p>
-          A read-only link shows each day’s name, distance, climb, and note, and the elevation profile. It
+          A read-only link shows each day’s distance, climb, note, and where you sleep, and the elevation profile. It
           leaves out the map, the route line, and your waypoints, because a recorded track can start
           where you live.
         </p>

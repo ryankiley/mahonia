@@ -10,7 +10,7 @@ import { parseProfile } from "./profile";
 import { tidyProse, tidyText } from "./tidyText";
 import { boundedRound, normalizeDistanceUnit, normalizeTrailAscentM, normalizeTrailDistanceM } from "./trailDistance";
 import { MAX_URL_LEN, normalizeTrailLabel, normalizeTrailUrl, safeUrl } from "./trailLink";
-import type { Classification, Folder, Item, ListMeta, ListMetaKey, ListSnapshot, ListState, Person, TripDay, Unit, Waypoint } from "./types";
+import type { Classification, Folder, Item, ListMeta, ListMetaKey, ListSnapshot, ListState, NightKind, Person, TripDay, Unit, Waypoint } from "./types";
 import { CLASSIFICATIONS, UNITS, WAYPOINT_KINDS } from "./types";
 import { MAX_PERSON_NAME_LEN, personNameTaken, UNASSIGNED } from "./people";
 import { isWaterName } from "./water";
@@ -642,10 +642,14 @@ function healPersonId(state: ListState, it: Item): void {
  * Same sentinel setMeta already uses for trailDistanceM and trailAscentM, for the same
  * reason — and boundedRound already maps "" to undefined, so nothing downstream changes.
  */
-export type DayPatch = Omit<Partial<TripDay>, "distanceM" | "ascentM" | "descentM"> & {
+export type DayPatch = Omit<Partial<TripDay>, "distanceM" | "ascentM" | "descentM" | "rest" | "night"> & {
   distanceM?: number | "";
   ascentM?: number | "";
   descentM?: number | "";
+  /** false clears, for the same reason: `undefined` wouldn't survive the JSON */
+  rest?: boolean;
+  /** "camp" clears: a camp is what an absent night already means */
+  night?: NightKind;
 };
 
 function cleanDayPatch(patch: DayPatch): Partial<TripDay> {
@@ -661,6 +665,8 @@ function cleanDayPatch(patch: DayPatch): Partial<TripDay> {
   // only `true` survives; false/absent clears the flag rather than storing a redundant
   // "this is not a rest day", exactly as a folder's "manual" sort clears rather than persists
   if ("rest" in patch) out.rest = patch.rest === true ? true : undefined;
+  // a camp, or anything unrecognised, clears it: absent IS a camp
+  if ("night" in patch) out.night = storedNight(patch.night);
   if (typeof patch.sortOrder === "number" && isFinite(patch.sortOrder)) out.sortOrder = patch.sortOrder;
   return out;
 }
@@ -734,7 +740,13 @@ export function normalizeDay(raw: TripDay): TripDay {
     ascentM: boundedRound(raw.ascentM, 1, MAX_DAY_ASCENT_M),
     descentM: boundedRound(raw.descentM, 1, MAX_DAY_ASCENT_M),
     rest: raw.rest === true ? true : undefined,
+    night: storedNight(raw.night),
   };
+}
+
+/** A day's night as stored: a hut or a hotel, and absent for a camp or anything else. */
+function storedNight(raw: unknown): TripDay["night"] {
+  return raw === "hut" || raw === "hotel" ? raw : undefined;
 }
 
 /** Metres along the route. Clamped rather than dropped: unlike a day's distance, a

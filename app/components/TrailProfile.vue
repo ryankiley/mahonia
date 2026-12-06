@@ -72,8 +72,9 @@ const props = withDefaults(defineProps<{
  */
 const emit = defineEmits<{ trace: [alongM: number | null] }>();
 
-// A unitless drawing space. X is 0–1000, Y is 0–200, and CSS decides the physical size —
-// so there is no measurement, no ResizeObserver and no re-path on resize.
+// A unitless drawing space. X is 0–1000, Y is 0–200, and CSS decides the physical size.
+// One thing is measured, the drawing's width, and only for the gap between days, which is
+// in real pixels (see DAY_GAP_PX); everything else scales with the box.
 const VB_W = 1000;
 const VB_H = 200;
 // The cursor dot's radius, in viewBox units. Named because it appears twice — the X radius
@@ -112,25 +113,28 @@ const x = (i: number) => (i / (props.profile.length - 1)) * VB_W;
 const y = (ele: number) => VB_H - ((ele - lo.value) / span.value) * VB_H * 0.8 - VB_H * 0.14;
 
 /**
- * The day each sample belongs to, by cumulative distance — so a long day owns more of the
- * picture than a short one, which is the whole point of cutting it this way.
+ * Each day's stretch of the drawing, in viewBox x, by cumulative distance — so a long day
+ * owns more of the picture than a short one, which is the whole point of cutting it this
+ * way. The ground no day has reached yet is the last stretch, as day -1.
  */
-const dayOfSample = computed(() => {
+const daySpans = computed(() => {
   // The ROUTE's length is the denominator, not the sum of the days — so a day covering 4
   // miles of a 20-mile route owns a fifth of the picture, and the sixteen miles nobody has
   // claimed yet stay visibly unclaimed. Sizing to the sum instead would stretch that one
   // day across the whole chart and quietly assert a plan that doesn't exist.
   const total = routeLengthM(props.totalDistanceM, props.dayDistancesM);
-  if (!(total > 0)) return props.profile.map(() => -1);
-  // each day's far edge as a fraction of the route — the same end-to-end cut the map's
-  // legs and the panel's pins use (shared/tripPlan.dayRanges)
-  const bounds = dayRanges(props.dayDistancesM).map((r) => r.toM / total);
-  return props.profile.map((_, i) => {
-    const f = i / (props.profile.length - 1);
-    // -1 = past the last assigned day: ground the itinerary hasn't reached
-    const at = bounds.findIndex((b, k) => props.dayDistancesM[k]! > 0 && f <= b + 1e-9);
-    return at;
+  if (!(total > 0)) return [];
+  const toX = (m: number) => (Math.min(m, total) / total) * VB_W;
+  // the same end-to-end cut the map's legs and the panel's pins use (shared/tripPlan)
+  const ranges = dayRanges(props.dayDistancesM);
+  const spans: { index: number; xa: number; xb: number }[] = [];
+  ranges.forEach((r, k) => {
+    // a blank day owns no ground, so it has no stretch to draw
+    if (props.dayDistancesM[k]! > 0) spans.push({ index: k, xa: toX(r.fromM), xb: toX(r.toM) });
   });
+  const claimed = ranges.at(-1)?.toM ?? 0;
+  if (claimed < total) spans.push({ index: -1, xa: toX(claimed), xb: VB_W });
+  return spans;
 });
 
 /** One colour per day, from the palette built so consecutive picks sit far apart. Shared
@@ -150,27 +154,87 @@ const dayColors = computed(() => dayColorSequence(props.dayDistancesM.length));
 const RIDGE_GAP = 7;
 
 /**
- * Every sample's drawn position, ONCE. x is already the string it lands in the path as; y
- * stays a number because the fill offsets it before printing. The two path builders below
- * read from here rather than re-projecting per run — the ridges and the fills each walk
- * the whole profile, so this used to be four projections per sample per render.
+ * THE GAP BETWEEN TWO DAYS, in real pixels: the same hairline of background at any width.
+ *
+ * It used to be one omitted sample, which is a fraction of the ROUTE rather than of the
+ * screen: 1000/239 viewBox units, so over four pixels across a desktop panel, wider than
+ * the ridge it cut, and under one and a half on a phone, where the ridges' round caps
+ * closed it altogether. A gap that says "a night falls here" has no reason to grow with
+ * the window, so it is measured in the one unit that doesn't.
  */
-const pts = computed(() =>
-  props.profile.map((ele, i) => ({ x: x(i).toFixed(1), y: y(ele) })),
+const DAY_GAP_PX = 2;
+/** Half the ridge's stroke (.tprofile__ridge): its round caps reach this far past the end
+ *  of a run, so a ridge stops this much shorter for its visible gap to match the fill's. */
+const RIDGE_CAP_PX = 1;
+/**
+ * The drawing's width on screen, the one measurement this component keeps, because the
+ * day gap is in pixels and everything else is in viewBox units. Until it is measured (and
+ * on the server) a typical panel's, so the first paint is already close.
+ */
+const widthPx = ref(640);
+const svgRef = useTemplateRef<SVGSVGElement>("svgRef");
+let sizer: ResizeObserver | undefined;
+watch(
+  svgRef,
+  (el) => {
+    sizer?.disconnect();
+    if (!el || typeof ResizeObserver === "undefined") return;
+    sizer = new ResizeObserver(([entry]) => {
+      const w = entry?.contentRect.width ?? 0;
+      if (w > 0) widthPx.value = w;
+    });
+    sizer.observe(el);
+  },
+  { immediate: true },
 );
+onBeforeUnmount(() => sizer?.disconnect());
 
-/** The polyline through a run of samples. */
-function ridgePath(idx: readonly number[]): string {
-  const p = pts.value;
-  return `M${idx.map((i) => `${p[i]!.x},${p[i]!.y.toFixed(1)}`).join("L")}`;
+/** The stretch `i` of daySpans, pulled in from each neighbour by `px`; the drawing's own
+ *  two ends stay where they are, since nothing lies past them to be kept apart from. */
+function inset(i: number, px: number): { xa: number; xb: number } {
+  const s = daySpans.value[i]!;
+  const d = (px * VB_W) / widthPx.value;
+  return { xa: i > 0 ? s.xa + d : s.xa, xb: i < daySpans.value.length - 1 ? s.xb - d : s.xb };
 }
 
-/** The same run closed down to the baseline. */
-function fillPath(idx: readonly number[]): string {
-  const p = pts.value;
+/**
+ * Every sample's drawn position, ONCE. The path builders below read from here rather than
+ * re-projecting per run — the ridges and the fills each walk the whole profile, so this
+ * used to be four projections per sample per render.
+ */
+const pts = computed(() => props.profile.map((ele, i) => ({ x: x(i), y: y(ele) })));
+
+type Pt = { x: number; y: number };
+/**
+ * The profile between two x positions: the samples strictly inside, and the curve cut
+ * exactly at each end, so a day's marks stop where its gap starts rather than at whichever
+ * sample happens to fall nearest.
+ */
+function stretch(xa: number, xb: number): Pt[] {
+  const n = props.profile.length - 1;
+  const at = (xv: number): Pt => {
+    const f = (xv / VB_W) * n;
+    const i = Math.min(n - 1, Math.floor(f));
+    const ele = props.profile[i]! + (props.profile[i + 1]! - props.profile[i]!) * (f - i);
+    return { x: xv, y: y(ele) };
+  };
+  const out = [at(xa)];
+  for (let i = Math.floor((xa / VB_W) * n) + 1; i < (xb / VB_W) * n; i++) out.push(pts.value[i]!);
+  out.push(at(xb));
+  return out;
+}
+
+const num = (v: number) => v.toFixed(1);
+/** The polyline through a stretch. */
+function ridgePath(p: readonly Pt[]): string {
+  return `M${p.map((q) => `${num(q.x)},${num(q.y)}`).join("L")}`;
+}
+
+/** The same stretch closed down to the baseline. */
+function fillPath(p: readonly Pt[]): string {
   // the fill starts BELOW the ridge, clamped so a low point can't push it past the floor
-  const under = idx.map((i) => `${p[i]!.x},${Math.min(VB_H, p[i]!.y + RIDGE_GAP).toFixed(1)}`);
-  return `M${p[idx[0]!]!.x},${VB_H}L${under.join("L")}L${p[idx[idx.length - 1]!]!.x},${VB_H}Z`;
+  const under = p.map((q) => `${num(q.x)},${num(Math.min(VB_H, q.y + RIDGE_GAP))}`);
+  return `M${num(p[0]!.x)},${VB_H}L${under.join("L")}L${num(p[p.length - 1]!.x)},${VB_H}Z`;
 }
 
 /**
@@ -184,28 +248,20 @@ function fillPath(idx: readonly number[]): string {
  */
 const dayRuns = computed(() => {
   if (props.profile.length < 2 || !props.dayDistancesM.length) return [];
-  const owner = dayOfSample.value;
-  const out: { ridge: string; color: string; index: number }[] = [];
-  // one pass per day, then a final pass for the unassigned tail (-1)
-  for (const d of [...props.dayDistancesM.map((_, i) => i), -1]) {
-    const idx: number[] = [];
-    for (let i = 0; i < props.profile.length; i++) if (owner[i] === d) idx.push(i);
-    // NO LOOK-BACK. It used to reach back one sample so adjacent days met rather than
-    // leaving a hairline of background — but the days are cut apart on purpose now, and a run
-    // that starts one sample early is a run that extends PAST its own boundary. That
-    // overlap is what left a sliver of the neighbouring colour showing through the gap,
-    // and widening the cut to hide it only made the gap coarse. Each day draws its own
-    // samples and stops.
-    if (idx.length < 2) continue;
-    out.push({
-      ridge: ridgePath(idx),
+  return daySpans.value.flatMap((s, i) => {
+    // Each day draws its own stretch and stops short of its neighbour: no run reaches back
+    // into the day before to meet it, which once left a sliver of the neighbouring colour
+    // showing through the gap.
+    const { xa, xb } = inset(i, DAY_GAP_PX / 2 + RIDGE_CAP_PX);
+    if (!(xb > xa)) return [];
+    return [{
+      ridge: ridgePath(stretch(xa, xb)),
       // unassigned ground is grey — a quiet surface, not a category colour, because it
       // is precisely the part of the route that has no day to belong to yet
-      color: d === -1 ? "var(--foreground-tertiary)" : (dayColors.value[d] ?? "var(--category-other)"),
-      index: d,
-    });
-  }
-  return out;
+      color: s.index === -1 ? "var(--foreground-tertiary)" : (dayColors.value[s.index] ?? "var(--category-other)"),
+      index: s.index,
+    }];
+  });
 });
 
 /**
@@ -220,30 +276,25 @@ const dayRuns = computed(() => {
  * afterwards — and the fill fades toward the baseline, so a solid rule stood in it heavier
  * than the hole it was standing in for.
  *
- * Now a fill stops where its day stops, the way the ridge above it already did, and what
- * separates two days is one sample of untouched background on both marks at once.
+ * Now a fill stops where its day's gap starts, the way the ridge above it does, and what
+ * separates two days is DAY_GAP_PX of untouched background on both marks at once.
  *
  * Grade runs still SHARE a sample where two bands meet (see gradeRuns), so a change of
  * difficulty inside a day stays joined. Only the day boundary opens.
  */
 const gradeFills = computed(() => {
   if (props.profile.length < 2 || !(props.totalDistanceM > 0)) return [];
-  const owner = dayOfSample.value;
+  const n = props.profile.length - 1;
+  const spans = daySpans.value.map((_, i) => inset(i, DAY_GAP_PX / 2));
   const out: { fill: string; band: GradeBand; key: number }[] = [];
   for (const r of gradeRuns(props.profile, props.totalDistanceM)) {
-    let idx: number[] = [];
-    // two samples minimum: one sample is a path with no width to it
-    const flush = () => {
-      if (idx.length > 1) out.push({ fill: fillPath(idx), band: r.band, key: out.length });
-      idx = [];
-    };
-    for (let k = r.from; k <= r.to; k++) {
-      // the first sample of a new day opens a new piece — the sample before it belongs to
-      // the day that just ended, and joining the two would draw across the break
-      if (idx.length && owner[k] !== owner[k - 1]) flush();
-      idx.push(k);
+    const ra = (r.from / n) * VB_W;
+    const rb = (r.to / n) * VB_W;
+    for (const s of spans) {
+      const xa = Math.max(ra, s.xa);
+      const xb = Math.min(rb, s.xb);
+      if (xb > xa) out.push({ fill: fillPath(stretch(xa, xb)), band: r.band, key: out.length });
     }
-    flush();
   }
   return out;
 });
@@ -326,8 +377,8 @@ const readGrade = (pct: number) => {
  */
 const hoverIdx = ref<number | null>(null);
 // width/height of the rendered box, so the dot can be counter-scaled back to a circle.
-// Measured on hover (and on resize) rather than continuously — it only matters while a
-// dot is on screen, and there is no ResizeObserver anywhere else in this component.
+// Measured on hover rather than kept current — it only matters while a dot is on screen,
+// and the width the day gap keeps (widthPx) knows nothing of the height.
 const aspect = ref(1);
 const wrapRef = useTemplateRef<HTMLElement>("wrapRef");
 
@@ -445,6 +496,7 @@ const id = useId();
     @pointercancel="onRelease"
   >
     <svg
+      ref="svgRef"
       class="tprofile"
       :viewBox="`0 0 ${VB_W} ${VB_H}`"
       preserveAspectRatio="none"

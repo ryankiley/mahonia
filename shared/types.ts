@@ -162,7 +162,20 @@ export interface TripDay {
    * in". A rest day IS a claim, so it gets its own flag.
    */
   rest?: true;
+  /**
+   * What kind of night the day ends in, when it isn't a camp: a hut or refuge, or a
+   * hotel, B&B or guesthouse. Absent is a camp, which is what every list written before
+   * this meant, so only the other two are stored (as `rest` stores only `true`).
+   */
+  night?: Exclude<NightKind, "camp">;
 }
+
+/**
+ * The kinds of night a day can end in. Camp is the default and is never stored; the
+ * glyph for each (tent, hut, bed) lives in app/utils/nightKinds.ts, beside the words.
+ */
+export const NIGHT_KINDS = ["camp", "hut", "hotel"] as const;
+export type NightKind = (typeof NIGHT_KINDS)[number];
 
 /** The kinds of thing worth marking on a route. */
 export const WAYPOINT_KINDS = ["water", "camp", "landmark", "trailhead", "end"] as const;

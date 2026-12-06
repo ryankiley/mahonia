@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { IconArrowUpRight, IconChevronDownMedium, IconDrop, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconTrashCan } from "~/icons/central";
-import { MountainGlyph, StairsGlyph, TentGlyph } from "~/icons/mahonia";
+import { IconArrowUpRight, IconChevronDownMedium, IconDrop, IconFire2, IconFootsteps, IconFormSquare, IconRacingFlag, IconSquareCheck, IconSun, IconTrashCan } from "~/icons/central";
+import { MountainGlyph, StairsGlyph } from "~/icons/mahonia";
+import { nightKindMeta } from "~/utils/nightKinds";
 import { SvgIcon, type IconChild, type IconNode } from "~/utils/icon";
 import type { Directive } from "vue";
-import type { ListSnapshot, TripDay } from "~~/shared/types";
+import type { ListSnapshot, NightKind, TripDay } from "~~/shared/types";
 import type { PersonSelection } from "~~/shared/people";
 import { estimateDay, heightIsDerived, shownHeightM } from "~~/shared/tripPlan";
 import { coolerByC, dayFactsForRanges, type DayFacts } from "~~/shared/dayFacts";
@@ -313,10 +314,12 @@ const fig = (t: string) => ({ t, fig: true });
 function factLines(i: number, f: DayFacts): FactLine[] {
   const finish = i === finishDayIndex.value;
   const lines: FactLine[] = [];
+  // the night in its own kind's glyph and word, as its row names it: "Hut 7,050 ft"
+  const night = nightKindMeta(days.value[i]?.night);
   const camp: FactLine = {
     key: "camp",
-    icon: finish ? IconRacingFlag : TentGlyph,
-    parts: [{ t: finish ? "Finish " : "Camp " }, fig(heightWord(f.campM))],
+    icon: finish ? IconRacingFlag : night.icon,
+    parts: [{ t: finish ? "Finish " : `${night.label} ` }, fig(heightWord(f.campM))],
   };
   const cooler = Math.abs(Math.round(f.aboveTrailheadM)) >= 10 ? coolerBy(f.aboveTrailheadM) : null;
   // "than the start", because the figure is a difference and not a temperature: the
@@ -592,6 +595,20 @@ function commitNightName(d: TripDay | null, i: number, e: Event) {
   if (!d && !label) return;
   c.updateDay(d?.id ?? ensureDay(i), { label });
 }
+// A day that walks nowhere: an arrival, a departure, a day off. A blank day becomes real
+// when it's ticked.
+function setRest(d: TripDay | null, i: number, rest: boolean) {
+  if (!d && !rest) return;
+  c.updateDay(d?.id ?? ensureDay(i), { rest });
+}
+/** each day's night, by index, for the map's pins */
+const nightKinds = computed(() => days.value.map((d) => d?.night));
+// What kind of night a day ends in. A blank day becomes real when it's given a hut or a
+// hotel, but not when it's given a camp, which is what it already was.
+function pickNight(d: TripDay | null, i: number, night: NightKind) {
+  if (!d && night === "camp") return;
+  c.updateDay(d?.id ?? ensureDay(i), { night });
+}
 /** The routeless night row's finish: on a list with a profile, the day its facts line
  *  calls the finish (by distance, so none while route lies past the last day); without
  *  one there is no such line to disagree with, and the last day ends the trip. */
@@ -714,6 +731,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :waypoints="waypoints"
       :trace-m="traceM"
       :finish-m="routeFinishM"
+      :night-kinds="nightKinds"
       :armed-range="armedRange"
       @place="onPlace"
       :distance-unit="distanceUnit"
@@ -864,6 +882,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
         <!-- The data reads as one line of glyph-and-figure pairs, the way an item row
              does: what you TYPE first, then what follows from it. -->
         <div class="plan__data">
+          <!-- A day that walks nowhere (arriving, leaving, resting) says so, and its walking
+               figures step aside rather than sit there as dashes waiting to be filled. -->
+          <template v-if="!d?.rest">
           <span class="plan__cell">
             <SvgIcon :icon="IconFootsteps" class="plan__gl" aria-hidden="true" />
             <input
@@ -976,7 +997,24 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             rel="noopener noreferrer"
             :aria-label="`Forecast where day ${i + 1} ends, on ${dayForecasts[i]!.site}`"
           >Forecast<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
+          </template>
 
+          <!-- Offered only while the day has no distance: a day with ground under it is a
+               walking day, and a rest day that took a distance would be two answers at
+               once. The packing list's own check, so a tick reads as a tick everywhere. -->
+          <label v-if="d?.rest || !d?.distanceM" class="plan__nowalk">
+            <span class="check">
+              <input
+                type="checkbox"
+                class="check__box"
+                :checked="!!d?.rest"
+                @change="setRest(d, i, ($event.target as HTMLInputElement).checked)"
+              />
+              <SvgIcon :icon="IconFormSquare" class="check__icon check__icon--empty" aria-hidden="true" />
+              <SvgIcon :icon="IconSquareCheck" class="check__icon check__icon--check" aria-hidden="true" />
+            </span>
+            <span>No walking</span>
+          </label>
         </div>
 
         <!-- What the day is like, read off the profile, a fact a line (factLines says
@@ -1050,20 +1088,22 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 :value="d?.label ?? ''"
                 :placeholder="dayEnds[i]!.kind === 'camp' ? 'Where you sleep' : 'Where you end up'"
                 :maxlength="MAX_LABEL_LEN"
-                :aria-label="`Name for the ${dayEnds[i]!.kind === 'camp' ? 'camp' : 'finish'} at the end of day ${i + 1}`"
+                :aria-label="`Name for the ${dayEnds[i]!.kind === 'camp' ? 'night' : 'finish'} at the end of day ${i + 1}`"
                 @change="(e) => d && c.updateDay(d.id, { label: (e.target as HTMLInputElement).value.trim() })"
               />
-              <!-- The glyph alone, in the same cell the pins' toggles occupy and boxed to
-                   the same width, so it sits exactly where a toggle's glyph sits. The word
-                   went: the row is a camp (or the finish) because the itinerary made it
-                   one, not because anybody chose it, so naming the kind here was labelling
-                   a control that isn't one. Its label says so for a screen reader. -->
-              <span
-                class="wprow__fixedkind plan__campkind"
-                role="img"
-                :aria-label="dayEnds[i]!.kind === 'camp' ? `Camp at the end of day ${i + 1}` : 'The end of the route'"
-              >
-                <SvgIcon :icon="dayEnds[i]!.kind === 'camp' ? TentGlyph : IconRacingFlag" aria-hidden="true" />
+              <!-- The glyph, in the same cell the pins' toggles occupy and boxed to the same
+                   width, so it sits exactly where a toggle's glyph sits. A night's is the
+                   control for what kind of night it is (a tent, a hut, a bed); the finish's
+                   flag is fixed, because nobody sleeps at the end of the route. -->
+              <NightKindPicker
+                v-if="dayEnds[i]!.kind === 'camp'"
+                class="plan__campkind"
+                :kind="d?.night"
+                :day="i + 1"
+                @pick="(k) => pickNight(d, i, k)"
+              />
+              <span v-else class="wprow__fixedkind plan__campkind" role="img" aria-label="The end of the route">
+                <SvgIcon :icon="IconRacingFlag" aria-hidden="true" />
               </span>
               <span class="wprow__coord">{{ coordOf(dayEnds[i]!.alongM) }}</span>
               <span class="wprow__dist">{{ formatDistancePadded(dayEnds[i]!.alongM, distanceUnit) }}</span>
@@ -1082,15 +1122,17 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             </button>
           </div>
         </div>
-        <!-- Without a route there is no ground to pin and no point to place the night at,
-             but a day still ends somewhere: the hut or town is often the first thing known
-             about a trip, long before a GPX. So the night's row stands alone, on every day
-             (a blank one too, made on its first word, as the note is), with the route's
-             columns left empty. The last day ends rather than sleeps, unless the list has a
-             profile, whose facts line already names the finish by distance; the row agrees
-             with it. Once a route is read, the row above shows the same `label` on each day
-             that has a distance. -->
-        <div v-else-if="!snapshot.routeGeometry" class="plan__wps">
+        <!-- A day with no ground on the route still ends somewhere: the hut or town is often
+             the first thing known about a trip, long before a GPX, and an arrival day or a
+             rest day walks no distance at all yet sleeps in a named place. So the night's
+             row stands alone, on every such day (a blank one too, made on its first word, as
+             the note is), with the route's columns left empty: on a list without a route,
+             and on a routed list's days that have no distance. The last day ends rather than
+             sleeps, unless the list has a profile, whose facts line already names the finish
+             by distance; the row agrees with it (and on a routed list that finish is always
+             a day with a distance, so these rows are all nights). Once a day has ground on a
+             route, the row above shows the same `label`. -->
+        <div v-else class="plan__wps">
           <ol class="plan__wplist">
             <li class="wprow">
               <input
@@ -1098,16 +1140,13 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 :value="d?.label ?? ''"
                 :placeholder="i === routelessFinish ? 'Where you end up' : 'Where you sleep'"
                 :maxlength="MAX_LABEL_LEN"
-                :aria-label="`Name for the ${i === routelessFinish ? 'finish' : 'camp'} at the end of day ${i + 1}`"
+                :aria-label="`Name for the ${i === routelessFinish ? 'finish' : 'night'} at the end of day ${i + 1}`"
                 @change="commitNightName(d, i, $event)"
               />
-              <span
-                class="wprow__fixedkind plan__campkind"
-                role="img"
-                :aria-label="i === routelessFinish ? 'The end of the trip' : `Camp at the end of day ${i + 1}`"
-              >
-                <SvgIcon :icon="i === routelessFinish ? IconRacingFlag : TentGlyph" aria-hidden="true" />
+              <span v-if="i === routelessFinish" class="wprow__fixedkind plan__campkind" role="img" aria-label="The end of the trip">
+                <SvgIcon :icon="IconRacingFlag" aria-hidden="true" />
               </span>
+              <NightKindPicker v-else class="plan__campkind" :kind="d?.night" :day="i + 1" @pick="(k) => pickNight(d, i, k)" />
               <span class="wprow__coord" />
               <span class="wprow__dist" />
               <span class="wprow__del" aria-hidden="true" />
@@ -1398,6 +1437,27 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   gap: var(--space-half);
   min-height: var(--field-h);
   font-size: var(--text-base);
+}
+/* "No walking": the packing row's check and a word, at the row's size, in the quiet ink of
+   the estimates until it's ticked, when it's the day's one fact and takes the figures' */
+/* The fold (.reveal) clips a day's body so it can slide, and it only needs to while it
+   slides. At rest the body is its full height, so nothing it holds is cut, except what is
+   MEANT to hang outside it: the night's kind menu, which opened behind its own clip. */
+.reveal:not(.reveal-enter-active, .reveal-leave-active) > .plan__body {
+  overflow: visible;
+}
+.plan__nowalk {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--space-1);
+  min-height: var(--field-h);
+  font-size: var(--text-base);
+  color: var(--foreground-tertiary);
+  cursor: pointer;
+}
+.plan__nowalk:has(.check__box:checked) {
+  color: var(--foreground-secondary);
 }
 /* estimates sit a step back from the figures you entered — the `~` carries the claim,
    this only keeps the eye on what's yours */

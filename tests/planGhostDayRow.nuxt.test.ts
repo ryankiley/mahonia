@@ -170,7 +170,7 @@ describe("a day's end without a route", () => {
     expect([0, 1, 2].map((i) => name(i).attributes("placeholder"))).toEqual(["Where you sleep", "Where you end up", "Where you sleep"]);
   });
 
-  it("leaves the night to the route's own row once there is a route", () => {
+  it("names a routed day's night on the route's own row, and a day with no ground on a row of its own", () => {
     stored = [{ id: "d1", sortOrder: 0, distanceM: 8000, label: "Hut" }];
     wrapper = mount(TrailPlanPanel, {
       props: {
@@ -179,8 +179,64 @@ describe("a day's end without a route", () => {
       },
       attachTo: document.body,
     });
-    // one name on the day with ground, the route's camp row; none on the blank days
+    // one name on the day with ground, the route's camp row
     expect(row(0).findAll<HTMLInputElement>('input[aria-label^="Name for the"]').map((f) => f.element.value)).toEqual(["Hut"]);
-    expect(name(1).exists()).toBe(false);
+    // and an arrival or a rest day, which walks none of the route, still sleeps somewhere
+    expect(name(1).attributes("placeholder")).toBe("Where you sleep");
+  });
+});
+
+// Not every night is a tent. The night's glyph is the control for its kind, and the
+// kind rides the day as the label does: picking it on a blank day makes the day.
+describe("a night's kind", () => {
+  const trigger = (i: number) => row(i).get('button[aria-label$="change kind"]');
+
+  it("starts as a camp and takes a hut from the glyph's menu", async () => {
+    mountPlan();
+    expect(trigger(0).attributes("aria-label")).toBe("Camp at the end of day 1, change kind");
+    await trigger(0).trigger("click");
+    await wrapper.findAll('[role="menuitem"]').find((b) => b.text() === "Hut")!.trigger("click");
+    expect(controller.updateDay).toHaveBeenCalledWith("d1", { night: "hut" });
+    await flushPromises();
+    expect(trigger(0).attributes("aria-label")).toBe("Hut at the end of day 1, change kind");
+  });
+
+  it("makes a blank day real when it's given a kind, and not when it's left a camp", async () => {
+    mountPlan();
+    await trigger(1).trigger("click");
+    await wrapper.findAll('[role="menuitem"]').find((b) => b.text() === "Camp")!.trigger("click");
+    expect(controller.addDay).not.toHaveBeenCalled();
+    await trigger(1).trigger("click");
+    await wrapper.findAll('[role="menuitem"]').find((b) => b.text() === "Hotel")!.trigger("click");
+    expect(controller.addDay).toHaveBeenCalledTimes(1);
+    expect(controller.updateDay).toHaveBeenCalledWith("new1", { night: "hotel" });
+  });
+});
+
+// An arrival day or a rest day walks nothing, and says so rather than reading as a day
+// whose figures are missing.
+describe("a day with no walking", () => {
+  const noWalk = (i: number) => row(i).find<HTMLInputElement>(".plan__nowalk input");
+
+  it("is offered only while a day has no distance", () => {
+    mountPlan();
+    expect(noWalk(0).exists()).toBe(false);
+    expect(noWalk(1).exists()).toBe(true);
+  });
+
+  it("makes the blank day it's ticked on, and stands its figures down", async () => {
+    mountPlan();
+    noWalk(1).element.checked = true;
+    await noWalk(1).trigger("change");
+    expect(controller.addDay).toHaveBeenCalledTimes(1);
+    expect(controller.updateDay).toHaveBeenCalledWith("new1", { rest: true });
+    await flushPromises();
+    expect(row(1).find('input[aria-label^="Distance on day"]').exists()).toBe(false);
+    expect(noWalk(1).element.checked).toBe(true);
+    noWalk(1).element.checked = false;
+    await noWalk(1).trigger("change");
+    expect(controller.updateDay).toHaveBeenLastCalledWith("new1", { rest: false });
+    await flushPromises();
+    expect(row(1).find('input[aria-label^="Distance on day"]').exists()).toBe(true);
   });
 });

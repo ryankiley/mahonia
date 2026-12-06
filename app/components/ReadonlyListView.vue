@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { IconBackpack, IconCloudOff, IconFootsteps, IconMap, IconMapPin, IconGlobe2, IconSquareChecklist } from "~/icons/central";
+import { IconBackpack, IconCloudOff, IconFootsteps, IconMap, IconMapPin, IconGlobe2, IconRacingFlag, IconSquareChecklist } from "~/icons/central";
 import { datesIcon } from "~/utils/datesIcon";
 import { StairsGlyph } from "~/icons/mahonia";
 import { SvgIcon } from "~/utils/icon";
+import { nightKindMeta } from "~/utils/nightKinds";
 import { parseTrailLink } from "~~/shared/trailLink";
 import { dayClimbs, parseProfile } from "~~/shared/profile";
 import { dayLabel } from "~~/shared/tripDay";
-import { shownHeightM } from "~~/shared/tripPlan";
+import { lastOwnedDayIndex, shownHeightM } from "~~/shared/tripPlan";
 import { formatDistance, heightWithUnit, resolveDistanceUnit, routeLengthM } from "~~/shared/trailDistance";
 import type { PersonSelection } from "~~/shared/people";
 import type { Item, ListSnapshot, Person, Totals, Unit } from "~~/shared/types";
@@ -142,6 +143,19 @@ const climbs = computed(() =>
 const climbFor = (i: number) =>
   shownHeightM(days.value[i]?.ascentM, days.value[i]?.distanceM, climbs.value[i]?.ascentM);
 const routeM = computed(() => routeLengthM(props.list?.trailDistanceM, dayDistancesM.value));
+// The day the walk ends on, by the editor's rule (useTrailPlanRoute's finishDayIndex,
+// TrailPlanPanel's routelessFinish): on a route, the last day that owns ground once the
+// days cover all of it, and none while some is still unassigned; with no route, the
+// last day. That day's name is where you end up, so it wears the flag, not a tent.
+const finishIndex = computed(() => {
+  if (!profile.value.length) return days.value.length - 1;
+  const covered = dayDistancesM.value.reduce((s, m) => s + m, 0);
+  return (props.list?.trailDistanceM ?? 0) > covered + 1 ? -1 : lastOwnedDayIndex(dayDistancesM.value);
+});
+const nightOf = (i: number) =>
+  i === finishIndex.value
+    ? { label: "Finish", icon: IconRacingFlag }
+    : nightKindMeta(days.value[i]?.night);
 // Nothing to show is nothing to draw — a list with no days and no route keeps the shape
 // it had before any of this existed.
 const hasTrip = computed(() => days.value.length > 0 || profile.value.length > 0);
@@ -270,7 +284,10 @@ const asHeight = (m: number) => heightWithUnit(m, distanceUnit.value);
       <ol v-if="days.length" class="view__days">
         <li v-for="(d, i) in days" :key="d.id" class="view__day">
           <span class="view__dayname">{{ dayLabel(i, list.startDate) }}</span>
-          <span v-if="d.distanceM" class="view__dayfig">
+          <!-- a day off reads as one, in the words its owner ticked, in place of figures
+               it doesn't have -->
+          <span v-if="d.rest" class="view__dayfig">No walking</span>
+          <span v-else-if="d.distanceM" class="view__dayfig">
             <SvgIcon :icon="IconFootsteps" size="sm" aria-hidden="true" />
             {{ formatDistance(d.distanceM, distanceUnit) }}
           </span>
@@ -278,9 +295,16 @@ const asHeight = (m: number) => heightWithUnit(m, distanceUnit.value);
                climb to report, and hiding it made a flat or downhill day look like a day
                whose data was missing. The editor shows the 0; so does this. -->
           <!-- the stairs, as on the editor's day row: one glyph for a day's climb on both -->
-          <span v-if="climbFor(i) != null" class="view__dayfig">
+          <span v-if="!d.rest && climbFor(i) != null" class="view__dayfig">
             <SvgIcon :icon="StairsGlyph" size="sm" aria-hidden="true" />
             {{ asHeight(climbFor(i)!) }}
+          </span>
+          <!-- where the day ends, on its own line under the name: the owner's name for
+               it in its kind's glyph, the tent, hut or bed their night row shows, or the
+               flag on the day the walk finishes. The kind is spoken, since the glyph isn't. -->
+          <span v-if="d.label" class="view__daynight">
+            <SvgIcon :icon="nightOf(i).icon" size="sm" aria-hidden="true" />
+            <span><span class="visually-hidden">{{ nightOf(i).label }}: </span>{{ d.label }}</span>
           </span>
           <!-- the owner's note on the day, on its own line under the figures, in the
                same voice an item's note takes on this page -->
@@ -503,6 +527,20 @@ img.view__trailicon {
 .view__dayfig > svg {
   flex: none;
   align-self: center;
+}
+/* a whole line of the wrapping row, under the name and figures and above the note;
+   the glyph centred on the words' line as .view__dayfig's is */
+.view__daynight {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  color: var(--foreground-secondary);
+}
+.view__daynight > svg {
+  flex: none;
+  align-self: center;
+  color: var(--foreground-tertiary);
 }
 /* a whole line of the wrapping row, so it always lands under the name and figures */
 .view__daynote {

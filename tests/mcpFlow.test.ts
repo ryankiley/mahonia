@@ -620,7 +620,7 @@ describe("answers that say what happened, and shapes that shouldn't be refused",
 // by its number in the trip, a day not stored yet is made with any blank days before it,
 // the trip's dates decide how many days there are, and removing one moves the end date in.
 describe("the itinerary, day by day", () => {
-  type Day = { day: string; label?: string; note?: string; distance_m: number | null; ascent_m: number | null };
+  type Day = { day: string; label?: string; night?: string; rest?: true; note?: string; distance_m: number | null; ascent_m: number | null };
   let link = "";
   const read = async (from = link) => (await call("get_list", { share_code: from })).data;
   const days = async (from = link) => ((await read(from)).days ?? []) as Day[];
@@ -655,6 +655,23 @@ describe("the itinerary, day by day", () => {
       { day: "Monday, Day 2", distance_m: null, ascent_m: null },
       { day: "Tuesday, Day 3", distance_m: 21_500, ascent_m: null },
     ]);
+  });
+
+  it("names a night's kind and a day with no walking, a camp and false clearing them as the Trip tab does", async () => {
+    const r = await call("edit_list", { edit_link: link, days: [{ day: 1, night: "hut" }, { day: 2, rest: true }] });
+    expect(r.isError, r.text).toBe(false);
+    const set = await days();
+    expect(set[0]).toMatchObject({ label: "Les Contamines", night: "hut" });
+    expect(set[1]).toMatchObject({ rest: true });
+    // a camp is what an absent kind means, so it reads back as no kind at all
+    const cleared = await call("edit_list", { edit_link: link, days: [{ day: 1, night: null }, { day: 2, rest: false }] });
+    expect(cleared.isError, cleared.text).toBe(false);
+    const after = await days();
+    expect(after[0]).not.toHaveProperty("night");
+    expect(after[1]).not.toHaveProperty("rest");
+    for (const sent of [[{ day: 1, night: "tent" }], [{ day: 1, rest: "yes" }]]) {
+      expect((await call("edit_list", { edit_link: link, days: sent })).isError, JSON.stringify(sent)).toBe(true);
+    }
   });
 
   it("holds as many days as the trip's dates span, and takes a later end date sent in the same call", async () => {

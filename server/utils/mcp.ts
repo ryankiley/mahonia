@@ -50,7 +50,7 @@ import { CLEARS_WITH_LINK, MAX_TRAIL_LABEL_LEN, MAX_TRAIL_URL_LEN, normalizeTrai
 import { dayLabel } from "../../shared/tripDay";
 import { parseAttributeCell } from "../../shared/catalogSpecs";
 import { variantYear } from "../../shared/modelYear";
-import { UNITS, type AccessScope, type Classification, type Folder, type Item, type ListData, type ListSnapshot, type ListState, CLASSIFICATIONS } from "../../shared/types";
+import { UNITS, type AccessScope, type Classification, type Folder, type Item, type ListData, type ListSnapshot, type ListState, type NightKind, CLASSIFICATIONS, NIGHT_KINDS } from "../../shared/types";
 import { OWNED_MAX, VAULT_NAME_MAX, VAULT_SHORT_MAX, VAULT_URL_MAX, type VaultEntry, type VaultItemOp } from "../../shared/vault";
 import { VAULT_KIT_PARTS_MAX, VAULT_KIT_QTY_MAX } from "../../shared/vaultKit";
 import { vaultFamilyOf } from "../../shared/vaultView";
@@ -449,8 +449,10 @@ const MCP_TOOL_REGISTRY: RegisteredMcpTool[] = [
             type: "object",
             properties: {
               day: { type: "integer", minimum: 1, maximum: MAX_DAYS, description: "1 for the first day." },
-              label: { type: ["string", "null"], maxLength: MAX_LABEL_LEN, description: "Where the day ends: a camp, hut, or town, or the finish. On a list with a GPX route it shows once the day has a distance; an empty string or null clears it." },
-              note: { type: ["string", "null"], maxLength: MAX_NOTE_LEN, description: "Shown under the day, such as \"Rest day\"; an empty string or null clears it." },
+              label: { type: ["string", "null"], maxLength: MAX_LABEL_LEN, description: "Where the day ends: a camp, hut, or town, or the finish. An empty string or null clears it." },
+              night: { type: ["string", "null"], enum: [...NIGHT_KINDS, null], description: "What the night is spent in: camp (the default), hut, or hotel. null sets it back to camp." },
+              rest: { type: ["boolean", "null"], description: "True for a day with no walking, such as arriving or a rest day; false or null clears it." },
+              note: { type: ["string", "null"], maxLength: MAX_NOTE_LEN, description: "Shown under the day; an empty string or null clears it." },
               distance_km: { type: ["number", "null"], minimum: 0, maximum: MAX_DAY_DISTANCE_M / 1000, description: "Kilometres walked; 0 or null clears it." },
               ascent_m: { type: ["number", "null"], minimum: 0, maximum: MAX_DAY_ASCENT_M, description: "Metres climbed; left out, read off the route's profile when there is one. 0 or null clears it." },
               remove: { type: "boolean", description: "True to remove it: later days move up, and a dated trip's end date comes in a day." },
@@ -793,6 +795,9 @@ function describeDays(snap: ListSnapshot): Record<string, unknown>[] {
   return days.map((d, i) => ({
     day: dayLabel(i, snap.startDate),
     ...(d.label ? { label: d.label } : {}),
+    // absent is a camp, as it is in the store
+    ...(d.night ? { night: d.night } : {}),
+    ...(d.rest ? { rest: true } : {}),
     ...(d.note ? { note: d.note } : {}),
     distance_m: d.distanceM ?? null,
     ascent_m: d.ascentM ?? (d.distanceM ? (climbs[i]?.ascentM ?? null) : null),
@@ -1888,7 +1893,7 @@ function planMeta(raw: unknown, { work, plan }: Work): string | null {
   return null;
 }
 
-const DAY_FIELDS = ["day", "label", "note", "distance_km", "ascent_m", "remove"];
+const DAY_FIELDS = ["day", "label", "night", "rest", "note", "distance_km", "ascent_m", "remove"];
 
 /**
  * The `days` part: the itinerary, edited as the Trip tab edits it.
@@ -1940,6 +1945,16 @@ function planDays(entries: unknown[], { work, ops, plan }: Work): string | null 
       if (v && v.length > max) return `A day's ${key} holds at most ${max} characters; day ${n}'s is ${v.length}.`;
       patch[key] = v ?? "";
     }
+    // a camp and false are the reducer's clears for these two (DayPatch): null and
+    // undefined don't survive the trip as values
+    if (e.night !== undefined) {
+      if (e.night !== null && !NIGHT_KINDS.includes(e.night as NightKind)) return `A day's night is ${NIGHT_KINDS.join(", ")}, or null for a camp.`;
+      patch.night = (e.night ?? "camp") as NightKind;
+    }
+    if (e.rest !== undefined) {
+      if (e.rest !== null && typeof e.rest !== "boolean") return "A day's rest must be true or false, or null to clear it.";
+      patch.rest = e.rest === true;
+    }
     // "" is the reducer's clear for a figure (DayPatch), and a zero clears, as an empty
     // field does on the Trip tab
     const figures = [
@@ -1952,7 +1967,7 @@ function planDays(entries: unknown[], { work, ops, plan }: Work): string | null 
       if (v !== null && (typeof v !== "number" || !(v >= 0) || v * toM > maxM)) return `A day's ${key} must be a number of ${unit}, 0 to ${(maxM / toM).toLocaleString("en-US")}, or 0 or null to clear it.`;
       patch[field] = v ? Math.round(v * toM) : "";
     }
-    if (!Object.keys(patch).length) return `Nothing to change on day ${n}: give it a label, note, distance_km, or ascent_m, or remove: true.`;
+    if (!Object.keys(patch).length) return `Nothing to change on day ${n}: give it a label, night, rest, note, distance_km, or ascent_m, or remove: true.`;
     changes.push({ index: n - 1, patch });
   }
 
