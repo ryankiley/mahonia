@@ -237,7 +237,7 @@ const tripId = useId();
             <span class="trip__ffig">{{ campHeights[i] }}</span>
           </span>
         </span>
-        <p v-if="d.note" class="trip__note">{{ d.note }}</p>
+        <p v-if="d.note" class="trip__note"><PhoneText :text="d.note" /></p>
 
         <!-- the day's own light; the ground is the hike's, under its row (the editor's
              plan__hikefigs) -->
@@ -271,7 +271,7 @@ const tripId = useId();
                    page wears (Forecast's); then its time; then the note in the aside
                    voice. -->
               <span v-if="placeOf(e) || subParts(e).length" class="trip__sub">
-                <TripPlaceAt v-if="placeOf(e)" :place="placeOf(e)!" /><template v-for="(part, k) in subParts(e)" :key="k">{{ k || placeOf(e) ? " · " : "" }}<span :class="part.c">{{ part.t }}</span></template>
+                <TripPlaceAt v-if="placeOf(e)" :place="placeOf(e)!" /><template v-for="(part, k) in subParts(e)" :key="k">{{ k || placeOf(e) ? " · " : "" }}<span :class="part.c"><PhoneText :text="part.t" /></span></template>
               </span>
               <!-- THE HIKE'S GROUND, under its row, as the editor's second line has it
                    (Ryan, 2026-12-06: "two quiet lines"): the high point, the steepest
@@ -328,7 +328,7 @@ const tripId = useId();
                   <span>{{ TRAIL_END }}</span>
                 </span>
                 <span class="trip__sub">
-                  <TripPlaceAt v-if="e.to" :place="e.to" /><template v-for="(part, k) in endParts(e, i)" :key="k">{{ k || e.to ? " · " : "" }}<span :class="part.c"><span v-if="part.sr" class="visually-hidden">{{ part.sr }}</span>{{ part.t }}</span></template>
+                  <TripPlaceAt v-if="e.to" :place="e.to" /><template v-for="(part, k) in endParts(e, i)" :key="k">{{ k || e.to ? " · " : "" }}<span :class="part.c"><span v-if="part.sr" class="visually-hidden">{{ part.sr }}</span><PhoneText :text="part.t" /></span></template>
                 </span>
               </li>
             </template>
