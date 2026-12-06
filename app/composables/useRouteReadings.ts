@@ -1,7 +1,7 @@
 import { shiftIsoDate } from "~~/shared/calendar";
 import { polarDay, sunClock, sunDay, type SunDay } from "~~/shared/daylight";
 import { forecastLink } from "~~/shared/forecast";
-import { cumulativeM, decodePolyline, formatLatLon, pointAlong, type LatLon } from "~~/shared/polyline";
+import { cumulativeM, decodePolyline, formatLatLon, lineToTrail, pointAlong, type LatLon } from "~~/shared/polyline";
 
 /**
  * What the route's line answers about a trip: where a point along it actually is, the
@@ -18,6 +18,8 @@ export function useRouteReadings(input: {
   /** each day's stretch, from dayRanges */
   ranges: () => readonly { fromM: number; toM: number }[];
   startDate: () => string | undefined;
+  /** the trail's own length, the days' metres; the line measures short of it */
+  trailM?: () => number | undefined;
 }) {
   const points = computed(() => {
     const g = input.geometry();
@@ -27,13 +29,16 @@ export function useRouteReadings(input: {
   // see the note on the walkers in shared/polyline.ts
   const cum = computed(() => cumulativeM(points.value));
   const pointAt = (alongM: number) => (points.value.length ? pointAlong(points.value, alongM, cum.value) : null);
+  /** where a distance in the days' metres is, put on the line first (lineToTrail) */
+  const scale = computed(() => lineToTrail(cum.value.at(-1) ?? 0, input.trailM?.()));
+  const dayPointAt = (trailAt: number) => pointAt(trailAt / scale.value);
   const coordOf = (alongM: number) => {
     const at = pointAt(alongM);
     return at ? formatLatLon(at) : "";
   };
 
   /** where each day ends on the earth, or null for a day that owns no ground */
-  const dayEndPoints = computed(() => input.ranges().map((r) => (r.toM > r.fromM ? pointAt(r.toM) : null)));
+  const dayEndPoints = computed(() => input.ranges().map((r) => (r.toM > r.fromM ? dayPointAt(r.toM) : null)));
 
   /**
    * A forecast for where each day ends — the camp, or the finish on the last day: a LINK,
@@ -55,7 +60,7 @@ export function useRouteReadings(input: {
     if (!start || !points.value.length) return ranges.map(() => null);
     return ranges.map((r, i) => {
       if (!(r.toM > r.fromM)) return null;
-      const at = pointAt((r.fromM + r.toM) / 2);
+      const at = dayPointAt((r.fromM + r.toM) / 2);
       const sun = at ? sunDay(at, shiftIsoDate(start, i)) : null;
       return at && sun ? { sun, at } : null;
     });

@@ -104,15 +104,25 @@ export interface MapPlace extends LatLon {
   id: string;
   label: string;
   day: number;
-  kind: PlaceKind;
+  /** a place's kind, or which end of the day's walk it is */
+  kind: PlaceKind | "trailhead" | "trailend";
 }
 
-/** Every day's places that know where they are, in day order: the map's stars. A place
- *  typed by name alone has nowhere to stand on it. */
+/** Every day's places that know where they are, in day order: the map's stars, and the
+ *  ends of each day's walk where they were picked. A place typed by name alone has nowhere
+ *  to stand on it. */
 export function locatedPlaces(days: readonly ({ entries?: DayEntry[] } | null | undefined)[]): MapPlace[] {
   return days.flatMap((d, i) =>
-    (d?.entries ?? []).flatMap((e) =>
-      e.lat != null && e.lon != null ? [{ id: e.id, label: e.label, lat: e.lat, lon: e.lon, day: i + 1, kind: placeKindOf(e) }] : [],
-    ),
+    (d?.entries ?? []).flatMap((e): MapPlace[] => {
+      if (e.kind === DAY_WALK) {
+        const ends: MapPlace[] = [];
+        if (e.from?.lat != null && e.from.lon != null)
+          ends.push({ id: `${e.id}.from`, label: e.from.label, lat: e.from.lat, lon: e.from.lon, day: i + 1, kind: "trailhead" });
+        if (e.to?.lat != null && e.to.lon != null)
+          ends.push({ id: `${e.id}.to`, label: e.to.label, lat: e.to.lat, lon: e.to.lon, day: i + 1, kind: "trailend" });
+        return ends;
+      }
+      return e.lat != null && e.lon != null ? [{ id: e.id, label: e.label, lat: e.lat, lon: e.lon, day: i + 1, kind: placeKindOf(e) }] : [];
+    }),
   );
 }

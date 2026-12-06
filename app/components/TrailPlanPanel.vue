@@ -2,19 +2,19 @@
 import { IconArrowUpRight, IconDrop, IconFire2, IconFlag1, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
 import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { clockIcon } from "~/utils/clockIcon";
-import { StairsGlyph } from "~/icons/mahonia";
+import { HikingBootGlyph, StairsGlyph } from "~/icons/mahonia";
 import { SvgIcon } from "~/utils/icon";
 import type { Directive } from "vue";
-import type { DayEntry, ListSnapshot, NightKind, PlaceKind, TripDay } from "~~/shared/types";
+import type { DayEntry, HikeEnd, ListSnapshot, NightKind, PlaceKind, TripDay } from "~~/shared/types";
 import { uid as newId } from "~~/shared/id";
 import type { PersonSelection } from "~~/shared/people";
 import { estimateDay } from "~~/shared/tripPlan";
 import { carryHours } from "~~/shared/dryCarry";
 import { MAX_DAYS, MAX_LABEL_LEN, MAX_NOTE_LEN, type DayPatch } from "~~/shared/ops";
 import { shiftIsoDate } from "~~/shared/calendar";
-import { dayDate, dayLabel, dayStay, dayTimeline, isWalk, nightKindOf, placeByTime, WALK_LABEL } from "~~/shared/tripDay";
+import { dayDate, dayLabel, dayStay, dayTimeline, isWalk, nightKindOf, placeByTime, tripDayRanges } from "~~/shared/tripDay";
 import { formatClockSpan, parseClockSpan } from "~~/shared/clockTime";
-import { locatedPlaces, mapsHref, placeKindOf } from "~~/shared/places";
+import { guessPlaceKind, locatedPlaces, mapsHref, placeKindOf } from "~~/shared/places";
 import { placeWhat } from "~/utils/placeKinds";
 import { DAYLIGHT_MARGIN_H, formatDaylight, lightIsShort } from "~~/shared/daylight";
 import { bySortOrder, formatKcal, formatWeight } from "~~/shared/weights";
@@ -188,10 +188,10 @@ const carriedTip = computed(() => {
 // mark isn't decoration: it survives copy-paste and the text exporters, where a colour or
 // a tooltip would not, and a number that loses its mark gets quoted back as a fact.
 const estimates = computed(() =>
-  days.value.map((d, i) =>
-    d?.distanceM
+  days.value.map((_, i) =>
+    dayDistancesM.value[i]
       ? estimateDay({
-          distanceM: d.distanceM,
+          distanceM: dayDistancesM.value[i]!,
           ascentM: climbFor(i) ?? 0,
           descentM: descentFor(i),
           bodyKg: bodyG.value / 1000,
@@ -250,11 +250,13 @@ const {
   finishIndex,
   grouped,
   onBoundary,
+  onTrail,
   profile,
   waterPins,
   ranges,
   restFromM,
   routeFinishM,
+  routePoints,
   traceM,
   waypoints,
 } = useTrailPlanRoute({
@@ -287,6 +289,7 @@ const { dayEndPoints, dayForecasts, dayDaylight, daySunTimes } = useRouteReading
   geometry: () => props.snapshot.routeGeometry,
   ranges: () => ranges.value,
   startDate: () => props.snapshot.startDate,
+  trailM: () => props.snapshot.trailDistanceM,
 });
 
 // ---- the light ----
@@ -480,6 +483,32 @@ function rowsFor(i: number, id: string): DayEntry[] {
   const stored = days.value[i]?.entries ?? [];
   return stored.some((x) => x.id === id) ? stored : timelines.value[i]!;
 }
+/**
+ * One end of a day's walk, picked or typed (DayPlaceInput), or cleared with its field
+ * emptied. With both ends placing the day on the route, its distance is stored too, the
+ * stretch's length: what reads a day's distance without the route (the connector, a list
+ * exported) then says what the day walks, and a typed distance from before stands down
+ * rather than disagreeing.
+ */
+function setHikeEnd(i: number, id: string, end: "from" | "to", place: { label: string; lat?: number; lon?: number }) {
+  const at: HikeEnd | undefined = place.label
+    ? { label: place.label, ...(place.lat != null && place.lon != null ? { lat: place.lat, lon: place.lon } : {}) }
+    : undefined;
+  const entries = rowsFor(i, id).map((x) => {
+    if (x.id !== id) return x;
+    const next = { ...x };
+    if (at) next[end] = at;
+    else delete next[end];
+    return next;
+  });
+  const d = days.value[i] ?? null;
+  const placed = tripDayRanges(
+    days.value.map((x, k) => (k === i ? { ...x, entries } : x)),
+    routePoints.value,
+    props.snapshot.trailDistanceM,
+  )[i];
+  patchDay(d, i, placed?.placed ? { entries, distanceM: Math.round(placed.toM - placed.fromM) } : { entries });
+}
 /** A place typed or picked joins the day, after its others. */
 function addEntry(i: number, place: Omit<DayEntry, "id">) {
   setEntries(i, [...(days.value[i]?.entries ?? []), { id: newId(), ...place }]);
@@ -539,13 +568,31 @@ const endReadings = computed(() =>
 /** a place picked from the search, which knows where it is */
 const located = (e: DayEntry) => e.lat != null && e.lon != null;
 /** A place cleared of its name is gone, as a blank one is never kept. */
-function renameEntry(i: number, id: string, e: Event) {
-  const field = e.target as HTMLInputElement;
-  const entries = rowsFor(i, id);
-  // the walk can't go: cleared, it's the walk again
-  const label = field.value.trim() || (entries.some((x) => x.id === id && isWalk(x)) ? WALK_LABEL : "");
-  field.value = label;
-  setEntries(i, label ? entries.map((x) => (x.id === id ? { ...x, label } : x)) : entries.filter((x) => x.id !== id));
+/**
+ * A place's name, typed or picked from the search (DayPlaceInput). Typed, it's a rename:
+ * the place stays where it was, so a typo mended keeps its spot on the map. Picked, the
+ * row is put where that place is, with the map's word for it, and keeps what it IS on the
+ * day, as picked or as its old name said: Breakfast picked as its hotel stays a meal on
+ * the day, not a second night's stay, and a bus picked as its stop stays the bus. Emptied,
+ * the row goes.
+ */
+function placeEntry(i: number, id: string, place: { label: string; lat?: number; lon?: number; kind?: PlaceKind; category?: string }) {
+  const rows = rowsFor(i, id);
+  if (!place.label) return setEntries(i, rows.filter((x) => x.id !== id));
+  setEntries(i, rows.map((x) => {
+    if (x.id !== id) return x;
+    if (place.lat == null || place.lon == null) return { ...x, label: place.label };
+    const { lat: _lat, lon: _lon, category: _category, kind: _kind, ...rest } = x;
+    const kind = x.kind ?? guessPlaceKind(x.label) ?? place.kind;
+    return {
+      ...rest,
+      label: place.label,
+      lat: place.lat,
+      lon: place.lon,
+      ...(kind ? { kind } : {}),
+      ...(place.category ? { category: place.category } : {}),
+    };
+  }));
 }
 function removeEntry(i: number, id: string) {
   setEntries(i, rowsFor(i, id).filter((x) => x.id !== id));
@@ -679,6 +726,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       v-if="profile.length && days.length"
       :profile="profile"
       :day-distances-m="dayDistancesM"
+      :ranges="ranges"
       :distance-unit="distanceUnit"
       :total-distance-m="headlineM"
       :ascent-m="snapshot.trailAscentM"
@@ -697,6 +745,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       v-if="snapshot.routeGeometry"
       :geometry="snapshot.routeGeometry"
       :day-distances-m="dayDistancesM"
+      :ranges="ranges"
+      :trail-m="snapshot.trailDistanceM"
       :waypoints="waypoints"
       :trace-m="traceM"
       :finish-m="routeFinishM"
@@ -930,16 +980,45 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               @focusin="onPlaceFocusIn(e.id, $event)"
               @focusout="onPlaceFocusOut(e.id, $event)"
             >
-              <span v-if="isWalk(e)" class="wprow__fixedkind wprow__rail plan__campkind" role="img" aria-label="The hike">
-                <SvgIcon :icon="IconFootsteps" aria-hidden="true" />
+              <!-- the hike's own mark is a boot (Ryan, 2026-12-06: "use the boot for the
+                   main hike icon"); the footsteps stay on its distance -->
+              <span v-if="isWalk(e)" class="wprow__fixedkind wprow__rail plan__campkind" role="img" aria-label="The hike, from its trailhead">
+                <SvgIcon :icon="HikingBootGlyph" aria-hidden="true" />
               </span>
               <PlaceKindPicker v-else class="wprow__rail plan__campkind" :kind="placeKindOf(e)" :label="e.label" @pick="(k) => kindEntry(i, e.id, k)" />
-              <input
-                class="field wprow__name"
+              <!-- THE HIKE RUNS FROM ITS TRAILHEAD, ITS ROW'S NAME, TO ITS TRAIL END, A ROW
+                   OF ITS OWN after the pins it passes (Ryan, 2026-12-06: "we need a
+                   geolocation for start point and end point", and "trail head and trail end
+                   as two rows"), the rail between the two drawn solid: one walk. Each is
+                   picked from the place search the day's places use, and with both on a
+                   routed list the day's stretch runs between them (shared/tripDay
+                   tripDayRanges): the map's colour, the profile, the distance, the climb
+                   and where it ends all follow. -->
+              <DayPlaceInput
+                v-if="isWalk(e)"
+                class="wprow__name plan__placename"
+                :day="i + 1"
+                :near="placeBias[i] ?? null"
+                :value="e.from?.label ?? ''"
+                :autofocus="false"
+                placeholder="Trailhead"
+                :label="`Where the hike on day ${i + 1} starts`"
+                @add="(p) => setHikeEnd(i, e.id, 'from', p)"
+              />
+              <!-- every place's name is the place search, as the add row is (Ryan,
+                   2026-12-06: "really all rows should allow location entry.
+                   transportation too"): typed over, it's renamed; picked, it's put where
+                   that place is (placeEntry) -->
+              <DayPlaceInput
+                v-else
+                class="wprow__name plan__placename"
+                :day="i + 1"
+                :near="placeBias[i] ?? null"
                 :value="e.label"
-                :maxlength="MAX_LABEL_LEN"
-                :aria-label="isWalk(e) ? `Name for the hike on day ${i + 1}` : `Name for a place on day ${i + 1}`"
-                @change="renameEntry(i, e.id, $event)"
+                :autofocus="false"
+                placeholder="Place name"
+                :label="`Name for a place on day ${i + 1}`"
+                @add="(p) => placeEntry(i, e.id, p)"
               />
               <!-- No reading of its own on the route: the day's end's distance, unseen,
                    holds that column (the ghost readings' reason, on dayEndRows). -->
@@ -1026,7 +1105,11 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 <p class="plan__hikeline">
                   <span class="plan__hikepart">
                     <SvgIcon :icon="IconFootsteps" class="plan__gl" aria-hidden="true" />
+                    <!-- placed by its ends, the day walks its stretch's length, not a figure
+                         to type -->
+                    <span v-if="ranges[i]?.placed"><span class="visually-hidden">Distance </span><span class="plan__fig">{{ distanceValue(dayDistancesM[i]) }}</span></span>
                     <input
+                      v-else
                       class="plan__time"
                       inputmode="decimal"
                       :value="distanceValue(d?.distanceM)"
@@ -1068,7 +1151,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                     <span><span class="visually-hidden">Descent </span><span class="plan__fig">{{ ascentReadout(descentFor(i)) }}</span> {{ ascentUnit }}</span>
                   </span>
                 </p>
-                <p v-if="dayDistancesM[i] && (dayFactLines[i]?.length || dayCarries[i] || (nightFolded[i] && campHeights[i]))" class="plan__facts">
+                <p v-if="dayDistancesM[i] && (dayFactLines[i]?.length || dayCarries[i])" class="plan__facts">
                   <span v-for="line in dayFactLines[i]" :key="line.key" class="plan__hikepart plan__fact">
                     <SvgIcon :icon="line.icon" class="plan__gl" :class="{ 'plan__gl--down': line.down }" aria-hidden="true" />
                     <span><template v-for="(part, pi) in line.parts" :key="pi"><span v-if="part.fig" class="plan__fig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span>
@@ -1077,25 +1160,45 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                     <SvgIcon :icon="IconDrop" class="plan__gl" aria-hidden="true" />
                     <span>Longest carry <span class="plan__fig">{{ formatDistance(dayCarries[i]!.carry.toM - dayCarries[i]!.carry.fromM, distanceUnit) }}</span><template v-if="dayCarries[i]!.hours != null">, <span class="plan__fig">{{ formatHours(dayCarries[i]!.hours!) }}</span></template>, from {{ carryFromLabel(dayCarries[i]!.carry, distanceUnit) }}</span>
                   </span>
-                  <!-- the night row's reading, the trail's end, where that row folded into
-                       the hotel's -->
-                  <span v-if="nightFolded[i] && campHeights[i]" class="plan__hikepart plan__fact">
-                    <SvgIcon :icon="IconFlag1" class="plan__gl" aria-hidden="true" />
-                    <span>Ends at <span class="plan__fig">{{ campHeights[i] }}</span></span>
-                  </span>
                 </p>
               </div>
             </li>
             <!-- the pins along the day's stretch of the route, in the order you pass them:
                  they're on the walk, so they follow it -->
-            <template v-if="isWalk(e) && snapshot.routeGeometry">
-              <WaypointRow
-                v-for="w in grouped.byDay[i]"
-                :key="w.id"
-                :waypoint="w"
-                :distance-unit="distanceUnit"
-                rail
-              />
+            <template v-if="isWalk(e)">
+              <template v-if="snapshot.routeGeometry">
+                <WaypointRow
+                  v-for="w in grouped.byDay[i]"
+                  :key="w.id"
+                  class="plan__onhike"
+                  :waypoint="w"
+                  :at-m="onTrail(w.alongM)"
+                  :distance-unit="distanceUnit"
+                  rail
+                />
+              </template>
+              <!-- the hike's other end, its own row: where the trail ends, and its height
+                   there where the night's row folded into the hotel's and doesn't say it -->
+              <li class="wprow plan__entry plan__entry--trailend">
+                <span class="wprow__fixedkind wprow__rail plan__campkind" role="img" aria-label="The trail end">
+                  <SvgIcon :icon="IconFlag1" aria-hidden="true" />
+                </span>
+                <DayPlaceInput
+                  class="wprow__name plan__placename"
+                  :day="i + 1"
+                  :near="placeBias[i] ?? null"
+                  :value="e.to?.label ?? ''"
+                  :autofocus="false"
+                  placeholder="Trail end"
+                  :label="`Where the hike on day ${i + 1} ends`"
+                  @add="(p) => setHikeEnd(i, e.id, 'to', p)"
+                />
+                <span class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i]!.dist }}</span></span>
+                <span class="wprow__del" aria-hidden="true" />
+                <div v-if="dayDistancesM[i] && nightFolded[i] && campHeights[i]" class="wprow__sub plan__placesub">
+                  <span class="plan__subpart"><span class="visually-hidden">Height </span><span class="plan__fig">{{ campHeights[i] }}</span></span>
+                </div>
+              </li>
             </template>
             </template>
             <!-- ONE row for either kind of day's end, LAST because that is the order you meet
@@ -1159,6 +1262,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             v-for="w in grouped.rest"
             :key="w.id"
             :waypoint="w"
+            :at-m="onTrail(w.alongM)"
             :distance-unit="distanceUnit"
           />
         </ol>
@@ -1555,6 +1659,15 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__placenote {
   flex: 1 1 auto;
 }
+/* a place's name is the place search (DayPlaceInput): the field inside brings the name
+   cell's box, so the cell itself adds none, on a phone's compact line too */
+.wprow .plan__placename {
+  min-height: 0;
+  padding: 0;
+}
+.plan__placename :deep(.placein__menu) {
+  width: min(24rem, 85vw);
+}
 /* THE HIKE'S TWO LINES under its row, the figures and then the ground: glyph-and-figure
    pairs along a line that wraps between pairs, never inside one, a step apart. */
 .plan__hikeline,
@@ -1796,6 +1909,20 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   bottom: calc(var(--rail-clear) - var(--rail-mid));
   border-left: 2px dotted var(--border-strong);
   pointer-events: none;
+}
+/* THE HIKE, from its trailhead's row through the pins it passes to its trail end's: one
+   walk, so one unbroken line (Ryan, 2026-12-06: "trail head and trail end as two rows",
+   after "one interconnected items"), in the dotted line's light ink and wandering a little
+   as a path does (Ryan, 2026-12-06: "lighter", "a little squiggly vs straight"): a wave,
+   its shape a mask over that ink, repeated down the row */
+.plan__wplist--day > li.plan__entry--walk::before,
+.plan__wplist--day > li.plan__onhike::before {
+  --wave-w: 6px;
+  left: calc(var(--rail-x) - var(--wave-w) / 2);
+  width: var(--wave-w);
+  border-left: 0;
+  background: var(--border-strong);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='12'%3E%3Cpath d='M3 0C5.5 2 5.5 4 3 6S0.5 10 3 12' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E") repeat-y center top / var(--wave-w) 12px;
 }
 /* THE HAIRLINES START AT THE NAME, as a folder's do at its items: the glyphs and the line
    down the left are the day's margin, and a rule crossing the line cut it into pieces. */

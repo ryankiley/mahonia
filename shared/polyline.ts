@@ -335,6 +335,63 @@ export function nearestAlongM(points: readonly LatLon[], at: LatLon, cum?: Cum):
   return Math.round(best);
 }
 
+/** How much nearer a later pass of the route has to be to win over an earlier one. */
+const SAME_PASS_M = 150;
+
+/**
+ * Trail metres per metre of the stored line. A day's distance, the elevation profile and
+ * the trail's length are the trail's own metres, measured on the full track; the stored
+ * line is that track SIMPLIFIED to fit its budget, so it measures short of them (151.7 km
+ * of line for a 165.9 km Tour du Mont Blanc), and a pin's distance along is the line's,
+ * since it was placed on it. Whatever crosses between the two scales by this; 1 without
+ * a trail length to say otherwise.
+ */
+export function lineToTrail(lineM: number, trailM: number | undefined): number {
+  return lineM > 0 && trailM != null && trailM > 0 ? trailM / lineM : 1;
+}
+
+/**
+ * Where a place meets the route, at or after `afterM`: the distance along it, and how far
+ * off the line the place is. For a day's walk, whose ends are places picked by name
+ * rather than taps on the line (TripDay entries' from and to).
+ *
+ * A route can pass a place twice: a loop starts and finishes in the same village, and an
+ * out-and-back passes everything twice. nearestAlongM takes whichever pass happens to be
+ * a metre nearer; this takes the FIRST pass that comes within SAME_PASS_M of the nearest,
+ * so a loop's first morning starts at its start, and `afterM` (where the walk starts, for
+ * where it ends) is what sends the last afternoon to its finish. Within that pass, the
+ * nearest point.
+ */
+export function snapAlong(
+  points: readonly LatLon[],
+  at: LatLon,
+  cum?: Cum,
+  afterM = 0,
+): { alongM: number; offM: number } | null {
+  if (points.length < 2) return null;
+  cum ??= cumulativeM(points);
+  const seg: { alongM: number; distM: number }[] = [];
+  let nearest = Infinity;
+  for (let i = 0; i < points.length - 1; i++) {
+    if (cum[i + 1]! <= afterM) {
+      seg.push({ alongM: -1, distM: Infinity });
+      continue;
+    }
+    const { distM, t } = perpM(at, points[i]!, points[i + 1]!);
+    seg.push({ alongM: Math.max(afterM, cum[i]! + (cum[i + 1]! - cum[i]!) * t), distM });
+    nearest = Math.min(nearest, distM);
+  }
+  if (!Number.isFinite(nearest)) return null;
+  // the first run of segments that come within reach of the nearest, and its nearest
+  let best: { alongM: number; distM: number } | null = null;
+  for (const s of seg) {
+    if (s.distM <= nearest + SAME_PASS_M) {
+      if (!best || s.distM < best.distM) best = s;
+    } else if (best) break;
+  }
+  return { alongM: Math.round(best!.alongM), offM: Math.round(best!.distM) };
+}
+
 /** Coordinates outside the Earth are malformed input, not an unusual route. The route
  *  normaliser, the GPX reader and the FIT reader all refuse them by this one test. */
 export function validLatLon(lat: number, lon: number): boolean {

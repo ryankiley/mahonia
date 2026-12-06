@@ -16,18 +16,33 @@ import { MAX_LABEL_LEN } from "~~/shared/ops";
 // product typed in full: a product's name is nearly its own, and a place's isn't
 // ("Bouton" near Courmayeur was a village in Iowa). Enter keeps the field open for the
 // next one; leaving it keeps what was typed, by name; Escape drops it.
-const props = defineProps<{
+//
+// With a `value`, the field HOLDS one place rather than adding to the day: one end of the
+// day's hike. It shows that place's name, a pick replaces it and stays in the field, the
+// name left as it was is no change, and a field emptied clears it.
+const props = withDefaults(defineProps<{
   /** the day's number, for the field's spoken name */
   day: number;
   /** where the search leans: the day's end, or the nearest day's that has one */
   near: LatLon | null;
-}>();
+  /** what the empty field says, and its spoken name, where it picks one place rather
+   *  than adding to the day: one end of the day's hike */
+  placeholder?: string;
+  label?: string;
+  /** the place the field holds, by name, where it holds one (see above) */
+  value?: string;
+  /** takes the focus when it opens; the second of a pair of fields doesn't */
+  autofocus?: boolean;
+}>(), { autofocus: true });
 const emit = defineEmits<{
   add: [place: { label: string; lat?: number; lon?: number; kind?: PlaceKind; category?: string }];
-  close: [];
+  /** how it was left: Escape, Enter with nothing to add, or the focus going elsewhere */
+  close: [how: "escape" | "enter" | "blur"];
 }>();
 
-const text = ref("");
+const text = ref(props.value ?? "");
+/** the name the field holds as it stands: typing it again asks nothing, adds nothing */
+const settled = ref(props.value ?? "");
 const { results, search, clear } = useDebouncedSearch<PlaceHit>(async (q, signal) => {
   const near = props.near;
   const { places } = await $fetch<{ places: PlaceHit[] }>("/api/places", {
@@ -36,10 +51,20 @@ const { results, search, clear } = useDebouncedSearch<PlaceHit>(async (q, signal
   });
   return places;
 });
-watch(text, (t) => (t.trim().length >= PLACE_QUERY_MIN ? search(t) : clear()));
+watch(text, (t) => (t.trim().length >= PLACE_QUERY_MIN && t !== settled.value ? search(t) : clear()));
 
 const id = useId();
 const focused = ref(false);
+// the place it holds renamed or moved elsewhere (another tab, an undo) while it isn't
+// being typed into: it shows the new name
+watch(
+  () => props.value,
+  (v) => {
+    if (v == null || focused.value) return;
+    settled.value = v;
+    text.value = v;
+  },
+);
 const active = ref(-1);
 watch(results, () => (active.value = -1));
 const open = computed(() => focused.value && results.value.length > 0 && text.value.trim().length >= PLACE_QUERY_MIN);
@@ -48,6 +73,12 @@ const { above, room } = useSuggestPlacement(() => field.value, () => open.value)
 
 function take(hit?: PlaceHit) {
   const label = hit?.name ?? text.value.trim();
+  if (props.value != null) {
+    // holding one place: its own name again is no change, and an emptied field clears it
+    if (!hit && label === settled.value.trim()) return;
+    settled.value = label;
+    if (!label) return emit("add", { label: "" });
+  }
   if (!label) return;
   // a pick keeps what its map tags say it is (a hotel, a bus stop), in a word and as one of
   // our kinds; a typed name is read for a kind when it's shown (placeKindOf), so it
@@ -58,7 +89,7 @@ function take(hit?: PlaceHit) {
       ? { label, lat: hit.lat, lon: hit.lon, ...(hit.kind ? { kind: hit.kind } : {}), ...(hit.category ? { category: hit.category } : {}) }
       : { label },
   );
-  text.value = "";
+  text.value = props.value != null ? label : "";
   clear();
 }
 function onKey(e: KeyboardEvent) {
@@ -66,8 +97,11 @@ function onKey(e: KeyboardEvent) {
     // an input method confirming a composition, not a pick
     if (e.isComposing) return;
     e.preventDefault();
-    if (!text.value.trim()) return emit("close");
-    take(open.value ? results.value[active.value] : undefined);
+    const lit = open.value ? results.value[active.value] : undefined;
+    // nothing to add, or the place it holds left as it was: done with the field
+    if (!text.value.trim() || (props.value != null && !lit && text.value.trim() === settled.value.trim()))
+      return emit("close", "enter");
+    take(lit);
   } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     const n = results.value.length;
     if (!open.value || !n) return;
@@ -75,18 +109,19 @@ function onKey(e: KeyboardEvent) {
     active.value = e.key === "ArrowDown" ? (active.value + 1) % n : (active.value - 1 + n) % n;
     nextTick(() => document.getElementById(`${id}-${active.value}`)?.scrollIntoView({ block: "nearest" }));
   } else if (e.key === "Escape") {
-    // emptied first, so the blur on the way out adds nothing
-    text.value = "";
+    // emptied first (or put back to the place it holds), so the blur on the way out adds
+    // nothing
+    text.value = settled.value;
     clear();
-    emit("close");
+    emit("close", "escape");
   }
 }
 function onBlur() {
   focused.value = false;
   take();
-  emit("close");
+  emit("close", "blur");
 }
-onMounted(() => field.value?.querySelector("input")?.focus());
+onMounted(() => props.autofocus && field.value?.querySelector("input")?.focus());
 </script>
 
 <template>
@@ -94,9 +129,9 @@ onMounted(() => field.value?.querySelector("input")?.focus());
     <input
       v-model="text"
       class="field"
-      placeholder="Add a place"
+      :placeholder="placeholder ?? 'Add a place'"
       :maxlength="MAX_LABEL_LEN"
-      :aria-label="`A place on day ${day}`"
+      :aria-label="label ?? `A place on day ${day}`"
       role="combobox"
       aria-autocomplete="list"
       :aria-expanded="open"

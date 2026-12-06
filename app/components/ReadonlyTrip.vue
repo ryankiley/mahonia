@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { IconArrowUpRight, IconDrop, IconFlag1, IconFootsteps, IconRacingFlag, IconSun } from "~/icons/central";
-import { StairsGlyph } from "~/icons/mahonia";
+import { HikingBootGlyph, StairsGlyph } from "~/icons/mahonia";
 import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { SvgIcon } from "~/utils/icon";
 import { nightKindMeta } from "~/utils/nightKinds";
 import { waypointKindMeta } from "~/utils/waypointKinds";
-import { dayDate, dayStay, dayTimeline, isWalk, nightKindOf } from "~~/shared/tripDay";
+import { dayDate, dayStay, dayTimeline, isWalk, nightKindOf, walkOf } from "~~/shared/tripDay";
 import { formatClockSpan } from "~~/shared/clockTime";
 import { locatedPlaces, mapsHref, placeKindOf } from "~~/shared/places";
 import { PLACE_KIND_META, placeWhat } from "~/utils/placeKinds";
@@ -39,6 +39,7 @@ const {
   facts,
   finishIndex,
   grouped,
+  onTrail,
   profile,
   ranges,
   routeFinishM,
@@ -50,6 +51,7 @@ const { dayForecasts, daySunTimes } = useRouteReadings({
   geometry: () => props.list.routeGeometry,
   ranges: () => ranges.value,
   startDate: () => props.list.startDate,
+  trailM: () => props.list.trailDistanceM,
 });
 
 const nightOf = (i: number) =>
@@ -86,7 +88,9 @@ const listsDay = (i: number) => !!grouped.value.byDay[i]?.length || !!timelines.
 const nightFolded = (i: number) => i !== finishIndex.value && !!dayStay(days.value[i]);
 /** whether the hike's row has facts to carry: what the ground is like, the longest carry,
  *  where the trail ends on a day whose night folded into its hotel's row */
-const hikeFacts = (i: number) => !!(dayFactLines.value[i]?.length || dayCarries.value[i] || (nightFolded(i) && campHeights.value[i]));
+const hikeFacts = (i: number) => !!(dayFactLines.value[i]?.length || dayCarries.value[i] || (endsHere(i) && !walkOf(days.value[i])?.to));
+/** the trail's end's height, said where the night's row folded into the hotel's */
+const endsHere = (i: number) => !!(nightFolded(i) && campHeights.value[i]);
 /** a timeline row's sub-line, part by part: its time, what it is (a found place's word),
  *  its note. The walk's figures are a block under it (hikeFacts). */
 function subParts(e: DayEntry): { t: string; c: string }[] {
@@ -110,6 +114,7 @@ const tripId = useId();
       v-if="profile.length && days.length"
       :profile="profile"
       :day-distances-m="dayDistancesM"
+      :ranges="ranges"
       :distance-unit="distanceUnit"
       :total-distance-m="routeM"
       :ascent-m="list.trailAscentM"
@@ -121,6 +126,8 @@ const tripId = useId();
       readonly
       :geometry="list.routeGeometry"
       :day-distances-m="dayDistancesM"
+      :ranges="ranges"
+      :trail-m="list.trailDistanceM"
       :waypoints="waypoints"
       :trace-m="traceM"
       :finish-m="routeFinishM"
@@ -173,9 +180,9 @@ const tripId = useId();
         </span>
         <template v-else>
           <span class="trip__fig trip__fig--dist">
-            <template v-if="d.distanceM">
+            <template v-if="dayDistancesM[i]">
               <SvgIcon :icon="IconFootsteps" size="sm" aria-hidden="true" />
-              <span><span class="visually-hidden">Distance </span>{{ formatDistance(d.distanceM, distanceUnit) }}</span>
+              <span><span class="visually-hidden">Distance </span>{{ formatDistance(dayDistancesM[i]!, distanceUnit) }}</span>
             </template>
           </span>
           <!-- `!= null`: a day that genuinely climbs nothing still has a climb to report -->
@@ -231,14 +238,28 @@ const tripId = useId();
              left, at a gear row's glyph size, and its time leading its sub-line -->
         <ol v-if="listsDay(i)" class="trip__pins trip__pins--day">
           <template v-for="e in timelines[i]" :key="e.id">
-            <li class="trip__row">
+            <li class="trip__row" :class="{ trip__onhike: isWalk(e) && e.to }">
               <span class="trip__what">
-                <SvgIcon :icon="isWalk(e) ? IconFootsteps : PLACE_KIND_META[placeKindOf(e)].icon" class="trip__node" aria-hidden="true" />
+                <SvgIcon :icon="isWalk(e) ? HikingBootGlyph : PLACE_KIND_META[placeKindOf(e)].icon" class="trip__node" aria-hidden="true" />
+                <!-- the hike, named by its trailhead where one was picked, as the editor's
+                     row is, and its trail end a row of its own after the pins it passes;
+                     each a way out to Google Maps where it knows where it is -->
+                <template v-if="isWalk(e) && e.from">
+                  <a
+                    v-if="e.from.lat != null && e.from.lon != null"
+                    class="link trip__forecast"
+                    :href="mapsHref({ label: e.from.label, lat: e.from.lat, lon: e.from.lon })"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    :aria-label="`The hike, from ${e.from.label}, in Google Maps`"
+                  >{{ e.from.label }}<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
+                  <span v-else><span class="visually-hidden">The hike, from </span>{{ e.from.label }}</span>
+                </template>
                 <!-- a place picked from the search opens in Google Maps, where a reader
                      looks a hotel up, with the arrow every link out of the page wears
                      (Forecast's); one typed by name alone is just its name -->
                 <a
-                  v-if="e.lat != null && e.lon != null"
+                  v-else-if="!isWalk(e) && e.lat != null && e.lon != null"
                   class="link trip__forecast"
                   :href="mapsHref({ label: e.label, lat: e.lat, lon: e.lon })"
                   target="_blank"
@@ -269,7 +290,7 @@ const tripId = useId();
                   <SvgIcon :icon="IconDrop" size="sm" aria-hidden="true" />
                   <span>Longest carry <span class="trip__ffig">{{ formatDistance(dayCarries[i]!.toM - dayCarries[i]!.fromM, distanceUnit) }}</span>, from {{ carryFromLabel(dayCarries[i]!, distanceUnit) }}</span>
                 </span>
-                <span v-if="nightFolded(i) && campHeights[i]" class="trip__fact">
+                <span v-if="endsHere(i) && !e.to" class="trip__fact">
                   <SvgIcon :icon="IconFlag1" size="sm" aria-hidden="true" />
                   <span>Ends at <span class="trip__ffig">{{ campHeights[i] }}</span></span>
                 </span>
@@ -277,7 +298,7 @@ const tripId = useId();
             </li>
             <!-- the pins on this day's stretch, in the order you pass them: on the walk -->
             <template v-if="isWalk(e)">
-              <li v-for="w in grouped.byDay[i]" :key="w.id" class="trip__row">
+              <li v-for="w in grouped.byDay[i]" :key="w.id" class="trip__row" :class="{ trip__onhike: e.to }">
                 <span class="trip__what">
                   <SvgIcon
                     :icon="waypointKindMeta(w.kind).icon"
@@ -289,8 +310,25 @@ const tripId = useId();
                   <span v-else class="trip__unnamed">{{ waypointKindMeta(w.kind).label }}</span>
                 </span>
                 <span class="trip__at">
-                  <span class="trip__atdist">{{ distanceAt(w.alongM) }}</span>
+                  <span class="trip__atdist">{{ distanceAt(onTrail(w.alongM)) }}</span>
                 </span>
+              </li>
+              <!-- the hike's trail end, its own row, and its height where the night's
+                   row folded into the hotel's -->
+              <li v-if="e.to" class="trip__row">
+                <span class="trip__what">
+                  <SvgIcon :icon="IconFlag1" class="trip__node" aria-hidden="true" />
+                  <a
+                    v-if="e.to.lat != null && e.to.lon != null"
+                    class="link trip__forecast"
+                    :href="mapsHref({ label: e.to.label, lat: e.to.lat, lon: e.to.lon })"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    :aria-label="`The trail end, ${e.to.label}, in Google Maps`"
+                  >{{ e.to.label }}<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
+                  <span v-else><span class="visually-hidden">The trail end, </span>{{ e.to.label }}</span>
+                </span>
+                <span v-if="endsHere(i)" class="trip__sub"><span class="visually-hidden">Height </span><span class="trip__ffig">{{ campHeights[i] }}</span></span>
               </li>
             </template>
           </template>
@@ -309,7 +347,7 @@ const tripId = useId();
             <span v-else class="trip__unnamed">{{ waypointKindMeta(w.kind).label }}</span>
           </span>
           <span class="trip__at">
-            <span class="trip__atdist">{{ distanceAt(w.alongM) }}</span>
+            <span class="trip__atdist">{{ distanceAt(onTrail(w.alongM)) }}</span>
           </span>
         </li>
       </ol>
@@ -530,6 +568,16 @@ const tripId = useId();
   bottom: calc(var(--rail-clear) - 0.5lh - var(--space-1));
   border-left: 2px dotted var(--border-strong);
   pointer-events: none;
+}
+/* the hike, from its trailhead's row through its pins to its trail end's: one walk, one
+   light wavy line, as the editor draws it (TrailPlanPanel's plan__onhike) */
+.trip__pins--day > .trip__onhike::before {
+  --wave-w: 6px;
+  left: calc(var(--icon) / 2 - var(--wave-w) / 2);
+  width: var(--wave-w);
+  border-left: 0;
+  background: var(--border-strong);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='12'%3E%3Cpath d='M3 0C5.5 2 5.5 4 3 6S0.5 10 3 12' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E") repeat-y center top / var(--wave-w) 12px;
 }
 /* a row's time, its sub-line's first part: a figure, upright */
 .trip__when {

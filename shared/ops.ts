@@ -10,7 +10,7 @@ import { parseProfile } from "./profile";
 import { tidyProse, tidyText } from "./tidyText";
 import { boundedRound, normalizeDistanceUnit, normalizeTrailAscentM, normalizeTrailDistanceM } from "./trailDistance";
 import { MAX_URL_LEN, normalizeTrailLabel, normalizeTrailUrl, safeUrl } from "./trailLink";
-import type { Classification, DayEntry, Folder, Item, ListMeta, ListMetaKey, ListSnapshot, ListState, NightKind, Person, TripDay, Unit, Waypoint } from "./types";
+import type { Classification, DayEntry, Folder, HikeEnd, Item, ListMeta, ListMetaKey, ListSnapshot, ListState, NightKind, Person, TripDay, Unit, Waypoint } from "./types";
 import { CLASSIFICATIONS, DAY_WALK, PLACE_KINDS, UNITS, WAYPOINT_KINDS } from "./types";
 import { MAX_PERSON_NAME_LEN, personNameTaken, UNASSIGNED } from "./people";
 import { isLatLon, storedCoord } from "./coord";
@@ -775,6 +775,8 @@ function cleanEntries(raw: unknown): DayEntry[] | undefined {
     const note = cleanNote(rawNote);
     const category = cleanLabel(rawCategory);
     const at = isClock(time) ? time : undefined;
+    const from = walk ? cleanHikeEnd((e as DayEntry).from) : undefined;
+    const to = walk ? cleanHikeEnd((e as DayEntry).to) : undefined;
     out.push({
       id,
       label,
@@ -785,9 +787,19 @@ function cleanEntries(raw: unknown): DayEntry[] | undefined {
       ...(at ? { time: at } : {}),
       // a span's end only after its start
       ...(at && isClock(until) && until > at ? { until } : {}),
+      ...(from ? { from } : {}),
+      ...(to ? { to } : {}),
     });
   }
   return out.length ? out : undefined;
+}
+
+/** One end of a walk as stored: a named place, with where it is only as a whole one. */
+function cleanHikeEnd(raw: unknown): HikeEnd | undefined {
+  const { label: rawLabel, lat, lon } = (raw ?? {}) as HikeEnd;
+  const label = cleanLabel(rawLabel);
+  if (!label) return undefined;
+  return { label, ...(isLatLon(lat, lon) ? { lat: storedCoord(lat!), lon: storedCoord(lon!) } : {}) };
 }
 
 /** A day's night as stored: a hut or a hotel, and absent for a camp or anything else. */

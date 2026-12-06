@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { dayDate, dayLabel } from "../shared/tripDay";
+import { dayDate, dayLabel, tripDayRanges } from "../shared/tripDay";
+import { dayRanges } from "../shared/tripPlan";
+import { cumulativeM } from "../shared/polyline";
+import type { TripDay } from "../shared/types";
 import { normalizeCalendarDate } from "../shared/ops";
 import { inZones } from "./helpers/tz";
 
@@ -60,5 +63,55 @@ describe("a day's date, under its heading", () => {
   it("is nothing on a list without dates, rather than a guess", () => {
     expect(dayDate(0, undefined)).toBeNull();
     expect(dayDate(0, "not-a-date")).toBeNull();
+  });
+});
+
+// A day whose hike has both its ends picked walks the stretch between them; every other
+// day walks on from where the one before it stopped, for its typed distance, as every day
+// did before ends could be picked.
+describe("each day's stretch of the route", () => {
+  // due east along the equator, 40 steps of ~111 m: about 4.45 km
+  const route = Array.from({ length: 41 }, (_, i) => ({ lat: 0, lon: i * 0.001 }));
+  const total = cumulativeM(route).at(-1)!;
+  const at = (lon: number, label = "Somewhere") => ({ label, lat: 0.0003, lon });
+  const hike = (from: ReturnType<typeof at>, to: ReturnType<typeof at>): Pick<TripDay, "entries"> => ({
+    entries: [{ id: "w", label: "Hike", kind: "walk", from, to }],
+  });
+
+  it("is cut by the typed distances where no day has its ends picked", () => {
+    const days = [{ distanceM: 1000 }, { distanceM: 2000 }, {}];
+    expect(tripDayRanges(days, route)).toEqual(dayRanges([1000, 2000, 0]));
+    // and without a line to place anything on
+    expect(tripDayRanges([hike(at(0), at(0.02))], [])).toEqual(dayRanges([0]));
+  });
+
+  it("runs a day between its ends, and the next day on from where it stopped", () => {
+    // a bus skips the first kilometre: day 1 starts at it, wherever its typed distance said
+    const got = tripDayRanges([{ distanceM: 500, ...hike(at(0.009), at(0.027)) }, { distanceM: 1000 }], route);
+    expect(got[0]!.placed).toBe(true);
+    expect(got[0]!.fromM).toBeGreaterThan(990);
+    expect(got[0]!.toM - got[0]!.fromM).toBeGreaterThan(1990);
+    expect(got[0]!.toM - got[0]!.fromM).toBeLessThan(2010);
+    expect(got[1]).toEqual({ fromM: got[0]!.toM, toM: got[0]!.toM + 1000 });
+  });
+
+  it("keeps a day on its typed distance when an end is too far off the route, or walks backwards", () => {
+    const far = { label: "Elsewhere", lat: 0.05, lon: 0.02 };
+    expect(tripDayRanges([{ distanceM: 700, ...hike(at(0), far) }], route)).toEqual([{ fromM: 0, toM: 700 }]);
+    expect(tripDayRanges([{ distanceM: 700, ...hike(at(0.035), at(0.005)) }], route)).toEqual([{ fromM: 0, toM: 700 }]);
+  });
+
+  it("keeps a typed end with no position out of it", () => {
+    const named = { entries: [{ id: "w", label: "Hike", kind: "walk" as const, from: { label: "Les Houches" }, to: at(0.02) }] };
+    expect(tripDayRanges([{ distanceM: 700, ...named }], route)).toEqual([{ fromM: 0, toM: 700 }]);
+  });
+
+  it("finishes a loop at its finish, not back at its start", () => {
+    const loop = [...route, ...route.slice(0, -1).reverse()];
+    const home = at(0, "Les Houches");
+    const turn = at(0.04, "The far end");
+    const got = tripDayRanges([hike(home, turn), hike(turn, home)], loop);
+    expect(got[0]!.fromM).toBeLessThan(40);
+    expect(got[1]!.toM).toBeGreaterThan(2 * total - 40);
   });
 });

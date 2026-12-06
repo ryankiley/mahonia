@@ -231,6 +231,29 @@ describe("normalizeDay", () => {
     ]);
   });
 
+  it("keeps a hike's two ends, tidied, with a position only whole, and no ends on a place", () => {
+    const got = normalizeDay(
+      day({
+        entries: [
+          {
+            id: "w",
+            label: "Hike",
+            kind: "walk",
+            from: { label: "  Les  Houches ", lat: 45.8909871, lon: 6.7987654 },
+            to: { label: "Les Contamines", lat: 45.82 },
+          },
+          { id: "b", label: "Bus", kind: "transport", from: { label: "Somewhere" } } as never,
+          { id: "x", label: "Dinner", to: { label: "   " } } as never,
+        ],
+      }),
+    ).entries;
+    expect(got).toEqual([
+      { id: "w", label: "Hike", kind: "walk", from: { label: "Les Houches", lat: 45.89099, lon: 6.79877 }, to: { label: "Les Contamines" } },
+      { id: "b", label: "Bus", kind: "transport" },
+      { id: "x", label: "Dinner" },
+    ]);
+  });
+
   it("a rest day is expressible, where a zero distance is not", () => {
     const d = normalizeDay(day({ rest: true, distanceM: 0 }));
     expect(d.rest).toBe(true);

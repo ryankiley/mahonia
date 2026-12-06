@@ -7,6 +7,8 @@
     "Give a place on a trip day a note for its time or booking, as a gear row has one.",
     "A trip day's places wear an icon for their kind, like a bed, a bus or a cable car, on the row and the map, picked or read from the name.",
     "A trip day lists its hike as a row among its places, with its figures on one line under it and the ground on a second, each behind an icon.",
+    "Pick a trip day's trailhead and trail end together from the place search: the hike is named by them and walks the route between them.",
+    "Any place on a trip day, a meal or a bus too, can be renamed from the place search, which puts it on the map and keeps its icon.",
     "Give any row on a trip day a time, like 8:00 to 8:20 AM, and it moves to its place in the day.",
     "A trip day's rows run down a dotted line, each with its icon at the left, in the order the day happens.",
     "A luggage transfer is a kind of row on a trip day, with a suitcase icon."
@@ -37,6 +39,7 @@
   ],
   "fixed": [
     "The map's expand button stays inside the window when the map is expanded.",
-    "Map popups open clear of the map's zoom and expand buttons."
+    "Map popups open clear of the map's zoom and expand buttons.",
+    "A trip day's stretch on the map, and a pin's distance, now match the trail's length rather than the map line's shorter one."
   ]
 }

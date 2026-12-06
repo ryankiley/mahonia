@@ -169,38 +169,56 @@ function segmentClimbsInEasedProfile(
   shares: readonly number[],
   routeM?: number,
 ): { ascentM: number; descentM: number }[] {
-  const stated = shares.reduce((s, d) => s + d, 0);
-  const total = routeM != null && routeM > stated ? routeM : stated;
-  if (eased.length < 2 || !shares.length || !(total > 0)) {
-    return shares.map(() => ({ ascentM: 0, descentM: 0 }));
-  }
-  // the sample index each stretch ends at
   let run = 0;
-  const ends = shares.map((d) => {
+  const ranges = shares.map((d) => {
+    const fromM = run;
     run += d;
-    return Math.round((run / total) * (eased.length - 1));
+    return { fromM, toM: run };
   });
-
-  const out = shares.map(() => ({ ascentM: 0, descentM: 0 }));
-  let seg = 0;
-  let reference = eased[0]!;
-  // Stop at the last day's end, not the profile's. Running on would sweep every unclaimed
-  // metre past it into whichever stretch happened to be last.
-  const lastEnd = ends[ends.length - 1] ?? eased.length - 1;
-  for (let i = 1; i <= lastEnd; i++) {
-    while (seg < ends.length - 1 && i > ends[seg]!) seg++;
-    const delta = eased[i]! - reference;
-    if (delta >= ASCENT_THRESHOLD_M) {
-      out[seg]!.ascentM += delta;
-      reference = eased[i]!;
-    } else if (delta <= -ASCENT_THRESHOLD_M) {
-      out[seg]!.descentM += -delta;
-      reference = eased[i]!;
-    }
-  }
-  return out.map((s) => ({ ascentM: Math.round(s.ascentM), descentM: Math.round(s.descentM) }));
+  return rangeClimbsInEasedProfile(eased, ranges, routeM);
 }
 
+/**
+ * The pass itself, over each day's STRETCH rather than its share: a day whose walk's ends
+ * place it (shared/tripDay tripDayRanges) starts partway along, where the bus left it,
+ * and the ground before is nobody's. End to end, it is the pass it always was: one sweep,
+ * each sample credited to the stretch it falls in, the reference carried across each
+ * boundary so a climb that straddles one isn't lost at it. Where a stretch starts away
+ * from where the last ended, the reference starts again with it.
+ */
+function rangeClimbsInEasedProfile(
+  eased: readonly number[],
+  ranges: readonly { fromM: number; toM: number }[],
+  routeM?: number,
+): { ascentM: number; descentM: number }[] {
+  const stated = ranges.reduce((m, r) => Math.max(m, r.toM), 0);
+  const total = routeM != null && routeM > stated ? routeM : stated;
+  const out = ranges.map(() => ({ ascentM: 0, descentM: 0 }));
+  if (eased.length < 2 || !ranges.length || !(total > 0)) return out;
+  // the sample index a distance along the route falls at
+  const at = (m: number) => Math.round((m / total) * (eased.length - 1));
+  let reference = eased[0]!;
+  let lastEnd = 0;
+  ranges.forEach((r, k) => {
+    const from = at(r.fromM);
+    const to = at(r.toM);
+    // a blank day owns no ground
+    if (!(to > from)) return;
+    if (from !== lastEnd) reference = eased[from]!;
+    for (let i = from + 1; i <= to; i++) {
+      const delta = eased[i]! - reference;
+      if (delta >= ASCENT_THRESHOLD_M) {
+        out[k]!.ascentM += delta;
+        reference = eased[i]!;
+      } else if (delta <= -ASCENT_THRESHOLD_M) {
+        out[k]!.descentM += -delta;
+        reference = eased[i]!;
+      }
+    }
+    lastEnd = to;
+  });
+  return out.map((s) => ({ ascentM: Math.round(s.ascentM), descentM: Math.round(s.descentM) }));
+}
 
 /**
  * Ascent and descent over a whole series of elevations: the smoothing and the threshold
@@ -236,11 +254,29 @@ export function dayClimbs(
   routeM: number | undefined,
   routeAscentM: number | undefined,
 ): { ascentM: number; descentM: number }[] {
+  let run = 0;
+  const ranges = dayDistancesM.map((d) => {
+    const fromM = run;
+    run += d;
+    return { fromM, toM: run };
+  });
+  return dayClimbsForRanges(profile, ranges, routeM, routeAscentM);
+}
+
+/** dayClimbs, for days cut as stretches of the route (shared/tripDay tripDayRanges) rather
+ *  than end to end from their distances: the editor's, the share page's and the
+ *  connector's, so a day placed by its walk's ends climbs what it walks. */
+export function dayClimbsForRanges(
+  profile: readonly number[],
+  ranges: readonly { fromM: number; toM: number }[],
+  routeM: number | undefined,
+  routeAscentM: number | undefined,
+): { ascentM: number; descentM: number }[] {
   if (!profile.length) return [];
   // Both calls use the same filtered ground. Keeping the prepared series local avoids
   // smoothing an unchanged route twice whenever an itinerary cell changes.
   const eased = smooth(profile, SMOOTH_WINDOW);
-  const parts = segmentClimbsInEasedProfile(eased, dayDistancesM, routeM || undefined);
+  const parts = rangeClimbsInEasedProfile(eased, ranges, routeM || undefined);
   const scale = climbScale(eased, routeAscentM);
   return parts.map((x) => ({
     ascentM: Math.round(x.ascentM * scale),

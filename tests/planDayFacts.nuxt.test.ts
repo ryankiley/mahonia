@@ -67,8 +67,8 @@ describe("a day's facts", () => {
   });
 
   // a day whose hotel has a row of its own said where you sleep twice: the night row goes,
-  // and what it read about the trail's end goes under the hike, in its words
-  it("fold the night's reading into the hike's row on a day whose hotel has one", () => {
+  // and what it read about the trail's end goes under the trail end's own row
+  it("fold the night's reading into the trail end's row on a day whose hotel has one", () => {
     const two = (entries?: DayEntry[]): ListSnapshot => ({
       ...plan(),
       trailDistanceM: 24_000,
@@ -85,8 +85,7 @@ describe("a day's facts", () => {
     const w = mount(TrailPlanPanel, { props: { snapshot: two([{ id: "h", label: "Hôtel de l’Arve" }]), personFilter: null } });
     const day = w.findAll(".plan__day")[0]!;
     expect(day.find('input[aria-label^="Name for the night"]').exists()).toBe(false);
-    const facts = day.findAll(".plan__hikefigs .plan__fact").map((f) => f.text());
-    expect(facts).toContain(`Ends at ${read}`);
+    expect(day.get(".plan__entry--trailend .wprow__sub .plan__fig").text()).toBe(read);
     // the finish isn't a night, so the last day keeps its row
     expect(w.findAll(".plan__day")[1]!.find('input[aria-label^="Name for the finish"]').exists()).toBe(true);
   });

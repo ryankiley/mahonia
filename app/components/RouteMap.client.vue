@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconArrowUpRight, IconExpand45, IconMinimize45 } from "~/icons/central";
+import { IconArrowUpRight, IconExpand45, IconFlag1, IconFootsteps, IconMinimize45 } from "~/icons/central";
 import { PLACE_KIND_META } from "~/utils/placeKinds";
 import { mapsHref, type MapPlace } from "~~/shared/places";
 import { isLoneRouteEnd, isRouteEnd, MAX_LABEL_LEN } from "~~/shared/ops";
@@ -9,6 +9,7 @@ import { formatDistance, type DisplayDistanceUnit } from "~~/shared/trailDistanc
 import { waypointKindMeta } from "~/utils/waypointKinds";
 import { nightKindMeta } from "~/utils/nightKinds";
 import type { NightKind } from "~~/shared/types";
+import type { DayRange } from "~~/shared/tripPlan";
 import { useRouteMapGeometry } from "~/composables/useRouteMapGeometry";
 import { motionIsInstant } from "~/plugins/inputModality.client";
 
@@ -34,6 +35,15 @@ const props = defineProps<{
   geometry: string;
   /** each day's distance in metres, in order; the same cuts the elevation profile makes */
   dayDistancesM: number[];
+  /** each day's stretch, where its walk's ends place it (shared/tripDay tripDayRanges) */
+  ranges?: (DayRange & { placed?: true })[];
+  /**
+   * The trail's own length. A day's metres, the chart's trace and the finish are the
+   * trail's, measured on the full track; the line drawn here is simplified and measures
+   * short of it, so they are put on the line by the two lengths' ratio. A pin's distance
+   * is already the line's: it was placed on it.
+   */
+  trailM?: number;
   /** the pins on this route */
   waypoints?: { id: string; kind: string; alongM: number; label?: string }[];
   /** how a pin's distance reads in its popup — the reader's own choice, not the file's */
@@ -121,9 +131,11 @@ let ro: ResizeObserver | null = null;
 // on a detached host with its observer and listeners nobody unmounts.
 let disposed = false;
 
-const { boundaries, cum, dayLegs, points, routeLengthM } = useRouteMapGeometry({
+const { boundaries, cum, dayLegs, onLine, onTrail, points, routeLengthM } = useRouteMapGeometry({
   geometry: toRef(props, "geometry"),
   dayDistancesM: toRef(props, "dayDistancesM"),
+  ranges: toRef(props, "ranges"),
+  trailM: toRef(props, "trailM"),
 });
 
 /**
@@ -475,7 +487,7 @@ function renderBounds() {
           alongM: b.alongM,
           minM: b.minM,
           maxM: b.maxM,
-          commit: (alongM) => emit("boundary", { index: b.index, alongM: Math.round(alongM) }),
+          commit: (alongM) => emit("boundary", { index: b.index, alongM: Math.round(onTrail(alongM)) }),
         }),
       );
     el?.addEventListener("click", suppressPlaceOnce);
@@ -499,7 +511,7 @@ function renderBounds() {
  */
 function renderTrace() {
   if (!map || !L) return;
-  const at = props.traceM == null ? null : pointAlong(points.value, props.traceM, cum.value);
+  const at = props.traceM == null ? null : pointAlong(points.value, onLine(props.traceM), cum.value);
   if (!at) {
     trace?.remove();
     trace = null;
@@ -529,7 +541,7 @@ function renderFinish() {
   if (!map || !L) return;
   finish?.remove();
   finish = null;
-  const at = props.finishM == null ? null : pointAlong(points.value, props.finishM, cum.value);
+  const at = props.finishM == null ? null : pointAlong(points.value, onLine(props.finishM), cum.value);
   if (!at) return;
   // ON A LOOP THERE IS ONE MARK, not two on one spot. The finish of a loop IS its
   // trailhead — the same coordinate — and that pin is already standing there wearing the
@@ -649,7 +661,7 @@ function renderPlaces() {
   placeMarks = (props.places ?? []).map((p) => {
     const marker = L!.marker([p.lat, p.lon], {
       keyboard: false,
-      icon: dropIcon("var(--map-foreground-primary)", PLACE_KIND_META[p.kind].icon, " routemap__pin--place"),
+      icon: dropIcon("var(--map-foreground-primary)", placeGlyph(p.kind), " routemap__pin--place"),
     }).addTo(map!);
     // a press on it is about it, as a pin's is, and drops nothing on the route under it
     marker.getElement()?.addEventListener("click", suppressPlaceOnce);
@@ -657,12 +669,20 @@ function renderPlaces() {
     return marker;
   });
 }
+/** a place's glyph, or a walk end's: the hike's footsteps where it starts, a flag where it
+ *  ends, as the hike's row and its "Ends at" have them */
+function placeGlyph(kind: MapPlace["kind"]): IconNode {
+  if (kind === "trailhead") return IconFootsteps;
+  if (kind === "trailend") return IconFlag1;
+  return PLACE_KIND_META[kind].icon;
+}
 function placePopup(p: MapPlace): HTMLElement {
   const root = document.createElement("div");
   root.className = "routemap__wp";
   const head = document.createElement("p");
   head.className = "well-label routemap__wphead";
-  head.textContent = `Day ${p.day} · ${formatLatLon(p)}`;
+  const end = p.kind === "trailhead" ? "Trailhead · " : p.kind === "trailend" ? "Trail end · " : "";
+  head.textContent = `${end}Day ${p.day} · ${formatLatLon(p)}`;
   const name = document.createElement("p");
   name.className = "routemap__wpread";
   name.textContent = p.label;
@@ -991,7 +1011,7 @@ function pinPopup(w: { id: string; kind: string; alongM: number; label?: string 
   const at = pointAlong(points.value, w.alongM, cum.value);
   head.textContent = [
     meta.label,
-    props.distanceUnit ? formatDistance(w.alongM, props.distanceUnit) : "",
+    props.distanceUnit ? formatDistance(onTrail(w.alongM), props.distanceUnit) : "",
     // the coordinate belongs here more than anywhere: this popup is what you have open
     // when you are copying a spring's position into something else
     at ? formatLatLon(at) : "",

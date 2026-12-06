@@ -21,6 +21,9 @@ const props = defineProps<{
   /** on a day's timeline: its kind's glyph, in its hue, on the dotted line among the day's
    *  other rows' glyphs (TrailPlanPanel's .plan__wplist--day) */
   rail?: boolean;
+  /** where it reads as being, in the days' metres: the pin's own distance is the
+   *  simplified line's, which measures short of the trail (shared/polyline lineToTrail) */
+  atM?: number;
 }>();
 
 const c = useGearList();
@@ -46,9 +49,9 @@ const removable = computed(() => !isLoneRouteEnd(props.waypoint, c.snapshot.valu
 /** For the screen-reader names, where the label reads mid-sentence. */
 const spoken = computed(() => meta.value.label.toLowerCase());
 /** Padded, because these form a column down the day — see formatDistancePadded. */
-const at = computed(() => formatDistancePadded(props.waypoint.alongM, props.distanceUnit));
+const at = computed(() => formatDistancePadded(props.atM ?? props.waypoint.alongM, props.distanceUnit));
 /** The unpadded reading, for the spoken names where a column means nothing. */
-const spokenAt = computed(() => formatDistance(props.waypoint.alongM, props.distanceUnit));
+const spokenAt = computed(() => formatDistance(props.atM ?? props.waypoint.alongM, props.distanceUnit));
 </script>
 
 <template>

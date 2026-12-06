@@ -181,6 +181,22 @@ describe("locatedPlaces", () => {
       { id: "c", label: "Hotel", lat: 45.79, lon: 6.96, day: 3, kind: "stay" },
     ]);
   });
+
+  it("marks a hike's picked ends, as the trailhead and the trail end, and not the hike", () => {
+    const days = [
+      {
+        entries: [
+          { id: "w", label: "Hike", kind: "walk" as const, from: { label: "Les Houches", lat: 45.89, lon: 6.8 }, to: { label: "Les Contamines" } },
+        ],
+      },
+      { entries: [{ id: "v", label: "Hike", kind: "walk" as const, from: { label: "A", lat: 45.8, lon: 6.7 }, to: { label: "B", lat: 45.7, lon: 6.9 } }] },
+    ];
+    expect(locatedPlaces(days)).toEqual([
+      { id: "w.from", label: "Les Houches", lat: 45.89, lon: 6.8, day: 1, kind: "trailhead" },
+      { id: "v.from", label: "A", lat: 45.8, lon: 6.7, day: 2, kind: "trailhead" },
+      { id: "v.to", label: "B", lat: 45.7, lon: 6.9, day: 2, kind: "trailend" },
+    ]);
+  });
 });
 
 describe("a place's kind", () => {

@@ -39,6 +39,9 @@ const props = withDefaults(defineProps<{
   profile: number[];
   /** each day's distance in metres, in order — the cuts along the x axis */
   dayDistancesM: number[];
+  /** each day's stretch, where the days don't run end to end: a day placed by its walk's
+   *  ends starts where its bus left it (shared/tripDay tripDayRanges) */
+  ranges?: { fromM: number; toM: number }[];
   distanceUnit: DisplayDistanceUnit;
   totalDistanceM: number;
   /** the route's climb and drop, at FULL track resolution — see ListMeta.trailAscentM */
@@ -125,14 +128,19 @@ const daySpans = computed(() => {
   const total = routeLengthM(props.totalDistanceM, props.dayDistancesM);
   if (!(total > 0)) return [];
   const toX = (m: number) => (Math.min(m, total) / total) * VB_W;
-  // the same end-to-end cut the map's legs and the panel's pins use (shared/tripPlan)
-  const ranges = dayRanges(props.dayDistancesM);
+  // the same cut the map's legs and the panel's pins use (shared/tripDay tripDayRanges)
+  const ranges = props.ranges ?? dayRanges(props.dayDistancesM);
   const spans: { index: number; xa: number; xb: number }[] = [];
+  let claimed = 0;
   ranges.forEach((r, k) => {
     // a blank day owns no ground, so it has no stretch to draw
-    if (props.dayDistancesM[k]! > 0) spans.push({ index: k, xa: toX(r.fromM), xb: toX(r.toM) });
+    if (!(r.toM > r.fromM)) return;
+    // ground between two days that nobody walks (the bus between them) is unclaimed, grey
+    // as the tail is
+    if (r.fromM > claimed + 1) spans.push({ index: -1, xa: toX(claimed), xb: toX(r.fromM) });
+    spans.push({ index: k, xa: toX(r.fromM), xb: toX(r.toM) });
+    claimed = Math.max(claimed, r.toM);
   });
-  const claimed = ranges.at(-1)?.toM ?? 0;
   if (claimed < total) spans.push({ index: -1, xa: toX(claimed), xb: VB_W });
   return spans;
 });

@@ -1,9 +1,11 @@
 import type { DayPatch } from "~~/shared/ops";
 import { dayColorSequence } from "~~/shared/categories";
-import { dayEnds as endsForDays, dayRanges, lastOwnedDayIndex, nextOwnedDay, shownHeightM } from "~~/shared/tripPlan";
+import { dayEnds as endsForDays, lastOwnedDayIndex, nextOwnedDay, shownHeightM } from "~~/shared/tripPlan";
+import { tripDayRanges } from "~~/shared/tripDay";
+import { cumulativeM, decodePolyline, lineToTrail } from "~~/shared/polyline";
 import { dayFactsForRanges } from "~~/shared/dayFacts";
 import { dryCarries, longestCarryForDay } from "~~/shared/dryCarry";
-import { dayClimbs, parseProfile } from "~~/shared/profile";
+import { dayClimbsForRanges, parseProfile } from "~~/shared/profile";
 import { routeLengthM } from "~~/shared/trailDistance";
 import type { ListSnapshot, TripDay, Waypoint } from "~~/shared/types";
 import type { ComputedRef, Ref } from "vue";
@@ -29,11 +31,27 @@ interface TrailPlanRouteInput {
 }
 
 export function useTrailPlanRoute({ snapshot, stored, days, controller }: TrailPlanRouteInput) {
-  // A blank day owns no ground. The neutral tail is deliberately left unassigned
-  // until someone gives it a distance, rather than inventing an even allocation.
-  const dayDistancesM = computed(() => days.value.map((day) => day?.distanceM ?? 0));
+  // Each day's stretch: between its walk's two ends where both were picked, and otherwise
+  // on from the day before for its typed distance (shared/tripDay tripDayRanges). A blank
+  // day owns no ground. The neutral tail is deliberately left unassigned until someone
+  // gives it a distance, rather than inventing an even allocation.
+  const routePoints = computed(() => decodePolyline(snapshot.value.routeGeometry ?? ""));
+  const ranges = computed(() => tripDayRanges(days.value, routePoints.value, snapshot.value.trailDistanceM));
+  /**
+   * A pin's distance along, in the days' metres. A pin is placed on the stored line and
+   * keeps the line's metres; the days, the profile and the trail's length are the
+   * trail's, which the simplified line measures short of (shared/polyline lineToTrail).
+   * Every comparison of a pin with a day goes through this.
+   */
+  const scale = computed(() =>
+    lineToTrail(routePoints.value.length > 1 ? cumulativeM(routePoints.value).at(-1)! : 0, snapshot.value.trailDistanceM),
+  );
+  const onTrail = (alongM: number) => alongM * scale.value;
+  /** how far each day walks: its stretch's length where its ends placed it, else typed */
+  const dayDistancesM = computed(() =>
+    ranges.value.map((r, i) => (r.placed ? r.toM - r.fromM : (days.value[i]?.distanceM ?? 0))),
+  );
   const dayColors = computed(() => dayColorSequence(days.value.length));
-  const ranges = computed(() => dayRanges(dayDistancesM.value));
 
   const restFromM = computed(() => ranges.value.at(-1)?.toM ?? 0);
   const hasRest = computed(() => (snapshot.value.trailDistanceM ?? 0) > restFromM.value + 1);
@@ -48,21 +66,24 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller }: TrailP
   const grouped = computed(() => {
     const byDay: Waypoint[][] = ranges.value.map(() => []);
     const rest: Waypoint[] = [];
-    const dayFor = (alongM: number) => {
+    const dayFor = (lineM: number) => {
+      const alongM = onTrail(lineM);
       // Half-open ranges put a boundary pin at the beginning of its following day.
       const i = ranges.value.findIndex(
         (range) => range.toM > range.fromM && alongM >= range.fromM && alongM < range.toM,
       );
       if (i >= 0) return i;
       // The final endpoint has no following day, so it belongs to the final owned one.
-      if (restFromM.value > 0 && alongM === restFromM.value)
+      if (restFromM.value > 0 && Math.abs(alongM - restFromM.value) < 1)
         return lastOwnedDayIndex(dayDistancesM.value);
       return -1;
     };
     for (const waypoint of waypoints.value) {
       const i = dayFor(waypoint.alongM);
       if (i >= 0) byDay[i]!.push(waypoint);
-      else rest.push(waypoint);
+      // past the last day's end; a pin on ground a bus skipped between two placed days
+      // belongs to no day and to no tail either, and stays on the map
+      else if (onTrail(waypoint.alongM) >= restFromM.value) rest.push(waypoint);
     }
     return { byDay, rest };
   });
@@ -89,7 +110,7 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller }: TrailP
   }
 
   const endPinsAtM = computed(() =>
-    waypoints.value.filter((waypoint) => waypoint.kind === "end").map((waypoint) => waypoint.alongM),
+    waypoints.value.filter((waypoint) => waypoint.kind === "end").map((waypoint) => onTrail(waypoint.alongM)),
   );
   const dayEnds = computed(() =>
     endsForDays({
@@ -122,14 +143,14 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller }: TrailP
    * unanswered question (shownHeightM).
    */
   const climbs = computed(() =>
-    dayClimbs(profile.value, dayDistancesM.value, snapshot.value.trailDistanceM, snapshot.value.trailAscentM),
+    dayClimbsForRanges(profile.value, ranges.value, snapshot.value.trailDistanceM, snapshot.value.trailAscentM),
   );
   const climbFor = (i: number) =>
-    shownHeightM(days.value[i]?.ascentM, days.value[i]?.distanceM, climbs.value[i]?.ascentM);
+    shownHeightM(days.value[i]?.ascentM, dayDistancesM.value[i] || undefined, climbs.value[i]?.ascentM);
   // Nothing in the app writes TripDay.descentM, so without the derived figure every day fell
   // back to "descends what it climbs", which is wrong on a route that ends lower than it starts.
   const descentFor = (i: number) =>
-    shownHeightM(days.value[i]?.descentM, days.value[i]?.distanceM, climbs.value[i]?.descentM);
+    shownHeightM(days.value[i]?.descentM, dayDistancesM.value[i] || undefined, climbs.value[i]?.descentM);
   /** the camp's altitude, the high point, the longest climb and the steepest stretch
    *  (shared/dayFacts), null on a day with no ground */
   const facts = computed(() =>
@@ -145,7 +166,9 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller }: TrailP
   // the pins already on the route; the route's ends count as water, since you leave the
   // trailhead with it. The editor adds the hours, which are its pace model's.
   const waterPins = computed(() => waypoints.value.filter((waypoint) => waypoint.kind === "water"));
-  const carries = computed(() => dryCarries(waterPins.value, routeM.value));
+  const carries = computed(() =>
+    dryCarries(waterPins.value.map((w) => ({ ...w, alongM: onTrail(w.alongM) })), routeM.value),
+  );
   const dayCarries = computed(() => ranges.value.map((range) => longestCarryForDay(carries.value, range)));
 
   return {
@@ -164,8 +187,10 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller }: TrailP
     grouped,
     hasRest,
     onBoundary,
+    onTrail,
     ranges,
     restFromM,
+    routePoints,
     routeFinishM,
     traceM,
     waypoints,

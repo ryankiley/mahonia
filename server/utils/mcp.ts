@@ -42,16 +42,16 @@ import { PRICE_MAX_CENTS } from "../../shared/money";
 import { carrierName } from "../../shared/people";
 import { type CatalogPickOwn, keptGearType, pickFromCatalog, withCatalogPick } from "../../shared/catalogMatch";
 import { CATALOG_CATEGORIES, normKey } from "../../shared/catalogQuality";
-import { formatLatLon } from "../../shared/polyline";
-import { dayClimbs, parseProfile } from "../../shared/profile";
+import { decodePolyline, formatLatLon } from "../../shared/polyline";
+import { dayClimbsForRanges, parseProfile } from "../../shared/profile";
 import { MAX_DISTANCE_M } from "../../shared/trailDistance";
 import { enoughToSearch, SEARCH_QUERY_MAX } from "../../shared/searchText";
 import { dropHidden, sameText, tidyText } from "../../shared/tidyText";
 import { CLEARS_WITH_LINK, MAX_TRAIL_LABEL_LEN, MAX_TRAIL_URL_LEN, normalizeTrailUrl } from "../../shared/trailLink";
-import { dayLabel, dayTimeline, isWalk, nightKindOf, WALK_LABEL } from "../../shared/tripDay";
+import { dayLabel, dayTimeline, isWalk, nightKindOf, tripDayRanges, WALK_LABEL } from "../../shared/tripDay";
 import { parseAttributeCell } from "../../shared/catalogSpecs";
 import { variantYear } from "../../shared/modelYear";
-import { UNITS, type AccessScope, type Classification, type Folder, type Item, type ListData, type ListSnapshot, type ListState, type NightKind, CLASSIFICATIONS, NIGHT_KINDS } from "../../shared/types";
+import { UNITS, type AccessScope, type Classification, type DayEntry, type Folder, type Item, type ListData, type ListSnapshot, type ListState, type NightKind, CLASSIFICATIONS, NIGHT_KINDS } from "../../shared/types";
 import { OWNED_MAX, VAULT_NAME_MAX, VAULT_SHORT_MAX, VAULT_URL_MAX, type VaultEntry, type VaultItemOp } from "../../shared/vault";
 import { VAULT_KIT_PARTS_MAX, VAULT_KIT_QTY_MAX } from "../../shared/vaultKit";
 import { vaultFamilyOf } from "../../shared/vaultView";
@@ -791,9 +791,14 @@ function describeDays(snap: ListSnapshot): Record<string, unknown>[] {
   const dated = tripDays(snap.startDate, snap.endDate);
   const days = [...(snap.days ?? [])].sort(bySortOrder).slice(0, dated == null ? MAX_DAYS : Math.min(MAX_DAYS, dated));
   if (!days.length) return [];
-  // a day's climb is typed, or read off the route's profile the way the Trip tab and
-  // the share page read it (shared/profile dayClimbs); null only when neither can say
-  const climbs = dayClimbs(parseProfile(snap.trailProfile), days.map((d) => d.distanceM ?? 0), snap.trailDistanceM, snap.trailAscentM);
+  // each day's stretch of the route, as the Trip tab and the share page lay it: between
+  // its hike's two ends where both were picked, else on from the day before by its
+  // distance (shared/tripDay tripDayRanges)
+  const ranges = tripDayRanges(days, decodePolyline(snap.routeGeometry ?? ""), snap.trailDistanceM);
+  const distances = ranges.map((r, i) => (r.placed ? Math.round(r.toM - r.fromM) : (days[i]!.distanceM ?? null)));
+  // a day's climb is typed, or read off the route's profile over that stretch
+  // (shared/profile dayClimbsForRanges); null only when neither can say
+  const climbs = dayClimbsForRanges(parseProfile(snap.trailProfile), ranges, snap.trailDistanceM, snap.trailAscentM);
   return days.map((d, i) => ({
     day: dayLabel(i, snap.startDate),
     ...(d.title ? { title: d.title } : {}),
@@ -807,19 +812,22 @@ function describeDays(snap: ListSnapshot): Record<string, unknown>[] {
     // app; in the order the day has them, the day's walk among them (shared/tripDay), each
     // led by its time on the place's own 24-hour clock when it has one. One picked from
     // the app's place search carries where it is, as a pin does, and one with a note says
-    // it after a colon
-    ...(d.entries?.some((e) => !isWalk(e))
+    // it after a colon. The walk says where it starts and ends where those were picked
+    ...(d.entries?.some((e) => !isWalk(e) || e.from || e.to)
       ? {
           places: dayTimeline(d.entries, d.id, !!d.distanceM).map((e) => {
-            const name = isWalk(e) && e.label !== WALK_LABEL ? `${e.label} (the day's hike)` : e.label;
+            const named = isWalk(e) && e.label !== WALK_LABEL ? `${e.label} (the day's hike)` : e.label;
+            const end = (word: string, p: DayEntry["from"]) =>
+              p ? ` ${word} ${p.label}${p.lat != null && p.lon != null ? ` (${formatLatLon({ lat: p.lat, lon: p.lon })})` : ""}` : "";
+            const name = isWalk(e) ? `${named}${end("from", e.from)}${end("to", e.to)}` : named;
             const at = e.lat != null && e.lon != null ? `${name} (${formatLatLon({ lat: e.lat, lon: e.lon })})` : name;
             const when = e.time ? `${e.time}${e.until ? ` to ${e.until}` : ""} ` : "";
             return `${when}${at}${e.note ? `: ${e.note}` : ""}`;
           }),
         }
       : {}),
-    distance_m: d.distanceM ?? null,
-    ascent_m: d.ascentM ?? (d.distanceM ? (climbs[i]?.ascentM ?? null) : null),
+    distance_m: distances[i],
+    ascent_m: d.ascentM ?? (distances[i] ? (climbs[i]?.ascentM ?? null) : null),
   }));
 }
 

@@ -7,6 +7,8 @@
 
 import { DAY_MS, utcMidnight } from "./calendar";
 import { placeKindOf } from "./places";
+import { cumulativeM, type LatLon, lineToTrail, snapAlong } from "./polyline";
+import { dayRanges, type DayRange } from "./tripPlan";
 import { DAY_WALK, type DayEntry, type TripDay } from "./types";
 
 /**
@@ -134,4 +136,63 @@ export function nightKindOf(d: Pick<TripDay, "night" | "entries"> | null | undef
  */
 export function dayStay(d: Pick<TripDay, "entries"> | null | undefined): DayEntry | undefined {
   return d?.entries?.find((e) => !isWalk(e) && placeKindOf(e) === "stay");
+}
+
+// ---- WHERE A DAY WALKS ----
+
+/** the day's walk, when it is stored: the one row a day's ends are kept on */
+export const walkOf = (d: Pick<TripDay, "entries"> | null | undefined): DayEntry | undefined => d?.entries?.find(isWalk);
+
+/** A walk's two ends, where both were picked from the place search; null otherwise. */
+export function hikeEnds(d: Pick<TripDay, "entries"> | null | undefined): { from: LatLon; to: LatLon } | null {
+  const w = walkOf(d);
+  const { from, to } = w ?? {};
+  if (from?.lat == null || from.lon == null || to?.lat == null || to.lon == null) return null;
+  return { from: { lat: from.lat, lon: from.lon }, to: { lat: to.lat, lon: to.lon } };
+}
+
+/** How far off the route a walk's end may be and still say where on it the day is: a
+ *  village's centre, or the bus stop the trail leaves from, is rarely on the line. */
+const END_OFF_ROUTE_M = 2000;
+/** a day shorter than this between its ends is two picks of one place, not a walk */
+const MIN_WALK_M = 200;
+
+/**
+ * Each day's stretch of the route, and whether its walk's ends placed it.
+ *
+ * A day whose walk has both ends picked runs between them, each where it meets the route
+ * (snapAlong): the trailhead the morning's bus left at, the trail end the cable car goes
+ * down from. Its distance is that stretch's. Any other day runs on from where the day
+ * before it ended, for its typed distance, as every day did before (dayRanges), so a
+ * trip with no ends picked is cut exactly as it was.
+ *
+ * A start is looked for no earlier than the last placed day's start, and an end after
+ * its own start: a loop finishes where it began, and the last afternoon is the finish,
+ * not the first morning. An end too far off the route to place, or a pair that would
+ * walk backwards, leaves the day on its typed distance.
+ */
+export function tripDayRanges(
+  days: readonly (Pick<TripDay, "distanceM" | "entries"> | null | undefined)[],
+  points: readonly LatLon[],
+  trailM?: number,
+): (DayRange & { placed?: true })[] {
+  if (points.length < 2) return dayRanges(days.map((d) => d?.distanceM ?? 0));
+  const cum = cumulativeM(points);
+  // the ends are found on the line and the days are in the trail's metres (lineToTrail)
+  const scale = lineToTrail(cum.at(-1)!, trailM);
+  let run = 0;
+  let floor = 0;
+  return days.map((d) => {
+    const ends = hikeEnds(d);
+    const a = ends ? snapAlong(points, ends.from, cum, floor) : null;
+    const b = a && a.offM <= END_OFF_ROUTE_M ? snapAlong(points, ends!.to, cum, a.alongM) : null;
+    if (a && b && b.offM <= END_OFF_ROUTE_M && b.alongM - a.alongM >= MIN_WALK_M) {
+      run = b.alongM * scale;
+      floor = a.alongM;
+      return { fromM: a.alongM * scale, toM: b.alongM * scale, placed: true };
+    }
+    const fromM = run;
+    run += d?.distanceM ?? 0;
+    return { fromM, toM: run };
+  });
 }
