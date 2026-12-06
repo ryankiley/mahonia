@@ -51,11 +51,16 @@ describe("the plan's read-only heights", () => {
     expect(labels.filter((l) => /climb/i.test(l))).toEqual(["Route climb"]);
   });
 
-  it("groups a day's drop, and leaves the editable climb beside it ungrouped", () => {
+  it("groups a day's climb as it groups the drop beside it", async () => {
     const w = mountPlan();
     const day = w.findAll(".plan__day")[0]!;
     expect(day.get(".plan__drop .t-num").text()).toBe("1,310 ft");
-    expect(day.get<HTMLInputElement>('input[aria-label^="Climb on day"]').element.value).toBe("1600");
+    const climb = day.get<HTMLInputElement>('input[aria-label^="Climb on day"]');
+    expect(climb.element.value).toBe("1,600");
+    // and what it shows reads back as what it says, not as 1.6
+    await climb.setValue("2,500");
+    await climb.trigger("change");
+    expect(climb.element.value).toBe("2,500");
   });
 });
 

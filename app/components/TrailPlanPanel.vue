@@ -24,7 +24,6 @@ import {
   formatBodyWeight,
   formatDistance,
   formatDistancePadded,
-  heightFieldValue,
   heightStepFor,
   heightValue,
   parseDistanceM,
@@ -589,16 +588,17 @@ function commitDayNote(d: TripDay | null, i: number, e: Event) {
 // edit) and a folded day only mounts its note when it opens.
 const vFit: Directive<HTMLTextAreaElement> = { mounted: (el) => fitTextarea(el), updated: (el) => fitTextarea(el) };
 
-// The two field formatters are shared/trailDistance.ts's: feet to the nearest 10 and
-// ungrouped so the value parses back (heightFieldValue), and a distance padded to at
-// least one decimal so the column holds its width (distanceFieldValue's `pad`). The
-// reasoning for both lives beside them there.
-const ascentValue = (m: number | undefined) => heightFieldValue(m, distanceUnit.value);
-// The same figure where it is read, not typed: grouped ("2,000"), like every other number
-// on the panel. The field keeps the bare form so what it shows parses back. Same
-// conversion and the same stated step as the field's (heightValue at heightStepFor).
+// A height, typed or read, grouped ("3,930") like every other number on the panel, feet
+// to the nearest 10 (heightValue at heightStepFor). The climb's field showed it bare so
+// it would parse back, beside a grouped drop, and the pair read as two kinds of number
+// (Ryan, 2026-12-06: "why do some get comma but not the other"). The parser reads a
+// comma before three digits as a thousands mark (shared/typedNumber), so "3,930" goes
+// back in as it came out, as a gear row's grouped weight does.
 const ascentReadout = (m: number | undefined) =>
   m == null ? "" : heightValue(m, distanceUnit.value, heightStepFor(distanceUnit.value));
+const ascentValue = ascentReadout;
+// A distance padded to at least one decimal so the column holds its width
+// (distanceFieldValue's `pad`, which says why).
 const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceUnit.value, { pad: true });
 </script>
 
