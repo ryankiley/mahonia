@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconArrowUpRight, IconExpand45, IconMinimize45, IconQuestionmarkCircle, IconStar } from "~/icons/central";
+import { IconArrowUpRight, IconExpand45, IconMinimize45, IconStar } from "~/icons/central";
 import { mapsHref, type MapPlace } from "~~/shared/places";
 import { isLoneRouteEnd, isRouteEnd, MAX_LABEL_LEN } from "~~/shared/ops";
 import { formatLatLon, nearestAlongM, pointAlong, sliceAlong } from "~~/shared/polyline";
@@ -206,27 +206,6 @@ function resize() {
  * 320px map is only a few centimetres of switchbacks.
  */
 const PIN_PX = 30;
-/**
- * What the (?) under the map says.
- *
- * The press-and-hold is named only once there is a pin to try it on — until then it
- * describes something that isn't on screen. The ⌘ line stays either way: it used to be
- * hidden on a coarse pointer, because a caption naming a key you don't have is noise, but
- * inside a tooltip nobody opens by accident it costs nothing — and a touch laptop has both
- * a finger and a ⌘, which the media query was quietly wrong about.
- */
-const gestures = computed(() =>
-  [
-    props.readonly ? "" : "Tap the route to drop a pin.",
-    "Hold ⌘ or Ctrl while scrolling to zoom.",
-    // the touch half of panByDrag: on the page, one finger scrolls the page
-    coarsePointer() ? "Move the map with two fingers, or expand it to use one." : "",
-    props.waypoints?.length && !props.readonly ? "Press and hold a pin to move it along the route." : "",
-  ]
-    .filter(Boolean)
-    .join(" "),
-);
-
 /** The traced dot. Smaller than a pin: it is a reading, not a thing somebody placed. */
 const TRACE_PX = 12;
 /**
@@ -1311,23 +1290,11 @@ onBeforeUnmount(() => {
         />
       </button>
     </div>
-    <figcaption class="routemap__note">
-      <!-- The FAILURE stays in the open. It is not an instruction you go looking for, it
-           is the reason the picture under it looks wrong, and it has to arrive unasked. -->
-      <span v-if="failed">Map tiles couldn’t load. The route is still drawn.</span>
-      <!-- The GESTURES fold into a (?), the same affordance the estimates use. Two
-           sentences of instruction sat under the map permanently, and a caption you have
-           read once is a caption you stop seeing while it goes on taking a line of the
-           page. Behind a mark you can ask, they are there the day you need them.
-           A real button, so touch and the keyboard reach it too — which matters more here
-           than it does for the estimates, because one of the gestures it explains is the
-           press-and-hold, and touch is exactly where that one is worth knowing. -->
-      <Tooltip v-else :text="gestures" preferred-placement="top">
-        <button type="button" class="btn btn--icon btn--ghost foreground-quiet" aria-label="How to use this map">
-          <SvgIcon :icon="IconQuestionmarkCircle" size="sm" />
-        </button>
-      </Tooltip>
-    </figcaption>
+    <!-- The FAILURE, and only that: it is the reason the picture above looks wrong, and it
+         has to arrive unasked. The gestures sat here behind a (?) and went (Ryan,
+         2026-12-06: "remove this"); tapping the route and holding a pin are found by
+         doing them. -->
+    <figcaption v-if="failed" class="routemap__note">Map tiles couldn’t load. The route is still drawn.</figcaption>
   </figure>
 </template>
 
@@ -1561,9 +1528,6 @@ onBeforeUnmount(() => {
   font-size: var(--text-chrome);
   color: var(--foreground-tertiary);
 }
-/* The (?) sits where the sentence did, and quietly — it is an offer, not a notice. Its
-   foregrounds are .foreground-quiet's (controls.scss), so it lifts under keyboard focus
-   as well as under the pointer. */
 
 // A TEARDROP, solid, with a shadow — and none of that is decoration.
 //

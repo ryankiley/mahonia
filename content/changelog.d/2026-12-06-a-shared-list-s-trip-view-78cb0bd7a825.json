@@ -14,7 +14,8 @@
     "The elevation profile shades easy ground too, so the only breaks in it are between days.",
     "On a phone, a trip day's rows show the distance beside the name and the coordinate under it, as gear rows do.",
     "A trip day past the route's end with nothing in it now reads No walking.",
-    "A trip day's calorie estimate now shows its kcal unit."
+    "A trip day's calorie estimate now shows its kcal unit.",
+    "The route map no longer has a help button under it."
   ],
   "fixed": [
     "The map's expand button stays inside the window when the map is expanded.",
