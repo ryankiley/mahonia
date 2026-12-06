@@ -1917,12 +1917,26 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    its shape a mask over that ink, repeated down the row */
 .plan__wplist--day > li.plan__entry--walk::before,
 .plan__wplist--day > li.plan__onhike::before {
-  --wave-w: 6px;
+  --wave-w: 8px;
   left: calc(var(--rail-x) - var(--wave-w) / 2);
   width: var(--wave-w);
   border-left: 0;
   background: var(--border-strong);
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='12'%3E%3Cpath d='M3 0C5.5 2 5.5 4 3 6S0.5 10 3 12' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E") repeat-y center top / var(--wave-w) 12px;
+  /* ROUND AT BOTH ENDS (Ryan, 2026-12-06: "I still want rounded end caps"). The wave's
+     period is fitted to the line (round), so the line holds whole periods and both its
+     ends fall on a crest, where the stroke runs straight down and a flat end is square
+     to it; a dot the stroke's width on each end rounds it. Each period's tile draws past
+     its own edges, so tiles meet mid-stroke, at a crest too. The padding is the dots'
+     room: the wave runs in the content box, the dots in the whole. A thinner stroke than
+     the dots' 2px, since an unbroken line reads heavier than a dotted one of the same
+     width (Ryan, 2026-12-06: "optically the squiggle line looks thicker vs dotted"). */
+  --wave-r: 0.625px;
+  --wave-crest: calc(50% + 1.5px);
+  padding-block: var(--wave-r);
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12' preserveAspectRatio='none'%3E%3Cpath d='M2.5 -6C2.5 -3.8 5.5 -2.2 5.5 0S2.5 3.8 2.5 6S5.5 9.8 5.5 12S2.5 15.8 2.5 18' fill='none' stroke='%23000' stroke-width='1.25'/%3E%3C/svg%3E") left top / 100% 12px no-repeat round content-box,
+    radial-gradient(circle at var(--wave-crest) var(--wave-r), #000 calc(var(--wave-r) - 0.25px), transparent calc(var(--wave-r) + 0.25px)) border-box,
+    radial-gradient(circle at var(--wave-crest) calc(100% - var(--wave-r)), #000 calc(var(--wave-r) - 0.25px), transparent calc(var(--wave-r) + 0.25px)) border-box;
 }
 /* THE HAIRLINES START AT THE NAME, as a folder's do at its items: the glyphs and the line
    down the left are the day's margin, and a rule crossing the line cut it into pieces. */
