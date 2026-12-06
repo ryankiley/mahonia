@@ -35,7 +35,7 @@ import { exportSections } from "../../shared/exporters/rows";
 import { colorKeyForName, usedColorKeys } from "../../shared/categories";
 import { uid } from "../../shared/id";
 import { editLinkPath, normalizeShareCode } from "../../shared/links";
-import { applyOps, type DayPatch, isCatalogId, isSerialId, type ItemPatch, KCAL_MAX, MAX_BRAND_LEN, MAX_CATALOG_ID, MAX_DAY_ASCENT_M, MAX_DAY_DISTANCE_M, MAX_DAYS, MAX_FOLDER_NAME_LEN, MAX_FOLDERS, MAX_GEAR_TYPE_LEN, MAX_ITEM_NAME_LEN, MAX_ITEM_NOTE_LEN, MAX_ITEMS, MAX_LABEL_LEN, MAX_NOTE_LEN, MAX_PERSON_NAME_LEN, MAX_QTY, MAX_TITLE_LEN, MAX_VARIANT_LEN, normalizeCalendarDate, type Op, UNIT_WEIGHT_MAX_MG } from "../../shared/ops";
+import { applyOps, type DayPatch, isCatalogId, isSerialId, type ItemPatch, KCAL_MAX, MAX_BRAND_LEN, MAX_CATALOG_ID, MAX_DAY_ASCENT_M, MAX_DAY_DISTANCE_M, MAX_DAYS, MAX_FOLDER_NAME_LEN, MAX_FOLDERS, MAX_GEAR_TYPE_LEN, MAX_ITEM_NAME_LEN, MAX_ITEM_NOTE_LEN, MAX_ITEMS, MAX_LABEL_LEN, MAX_NOTE_LEN, MAX_PERSON_NAME_LEN, MAX_QTY, MAX_TITLE_LEN, MAX_VARIANT_LEN, normalizeCalendarDate, type Op, seedRouteEnds, UNIT_WEIGHT_MAX_MG } from "../../shared/ops";
 import { shiftIsoDate } from "../../shared/calendar";
 import { tripDays } from "../../shared/foodPlan";
 import { PRICE_MAX_CENTS } from "../../shared/money";
@@ -67,6 +67,7 @@ import { useDb, type Db } from "./db";
 import { applyOpsByEditHash, createList, getByEditHash, getByShareCode, getTextByShareCode } from "./listRepo";
 import { trustedOrigin } from "./origin";
 import { type KvAtomic, rateLimit, rateLimitSubject, useKv } from "./rateLimit";
+import { routeFromLink, type RouteMeta } from "./routeLink";
 import { sha256Hex } from "./tokens";
 import { mintVault, vaultIdOfUser } from "./vaultAuth";
 import {
@@ -189,6 +190,12 @@ const BY_ACCOUNT_ARG = {
 };
 
 const UNIT_SCHEMA = { type: "string", enum: UNITS, description: "The unit the list displays in. Weights are in grams regardless." };
+/** a list's route from a link to its map file (routeLink.ts), on both writes */
+const GPX_URL_ARG = {
+  type: "string",
+  maxLength: MAX_TRAIL_URL_LEN,
+  description: "A public link to the route's map file itself (GPX, KML, KMZ, TCX, FIT or GeoJSON): it gives the list its map, profile, distance and climb.",
+};
 
 /** how many folder changes, updates or removals one edit call may name; add is held to MAX_ITEMS */
 const EDIT_MAX = 200;
@@ -392,6 +399,7 @@ const MCP_TOOL_REGISTRY: RegisteredMcpTool[] = [
         trail_url: { type: "string", maxLength: MAX_TRAIL_URL_LEN, description: "An http(s) link to the route or trail page." },
         trail_label: { type: "string", maxLength: MAX_TRAIL_LABEL_LEN, description: "What to call the trail, when the link's own name won't do." },
         trail_distance_km: { type: "number", minimum: 0, maximum: MAX_DISTANCE_M / 1000, description: "The trail's length in kilometres; the list shows distances in km." },
+        gpx_url: GPX_URL_ARG,
         folders: {
           type: "array",
           maxItems: MAX_FOLDERS,
@@ -438,6 +446,7 @@ const MCP_TOOL_REGISTRY: RegisteredMcpTool[] = [
             trail_url: { type: "string", maxLength: MAX_TRAIL_URL_LEN, description: "An http(s) link, or an empty string to clear the trail and what came with it (label, climb, route). A distance stays; clear it with trail_distance_km: 0." },
             trail_label: { type: "string", maxLength: MAX_TRAIL_LABEL_LEN, description: "What to call the trail, when the link's own name won't do; it needs a trail link. An empty string clears it." },
             trail_distance_km: { type: "number", minimum: 0, maximum: MAX_DISTANCE_M / 1000, description: "Stored in metres and shown in the list's own distance unit." },
+            gpx_url: GPX_URL_ARG,
           },
         },
         days: {
@@ -767,7 +776,9 @@ function describeTotals(snap: ListSnapshot, unweighed = unweighedIds(snap.items)
 /** The trip's dates as the tools answer them, when the list has either. */
 const datesOf = (snap: ListSnapshot) => (snap.startDate || snap.endDate ? { start: snap.startDate ?? null, end: snap.endDate ?? null } : undefined);
 
-/** The list's trail as the tools answer it, when it has a link or a distance. */
+/** The list's trail as the tools answer it, when it has a link or a distance; `route`
+ *  when its distance and climb came off a map file (an import, or gpx_url). The line
+ *  itself is the owner's, and no answer carries it. */
 const trailOf = (snap: ListSnapshot) =>
   snap.trailUrl || snap.trailDistanceM
     ? {
@@ -776,6 +787,7 @@ const trailOf = (snap: ListSnapshot) =>
         distance_m: snap.trailDistanceM ?? null,
         ascent_m: snap.trailAscentM ?? null,
         descent_m: snap.trailDescentM ?? null,
+        ...(snap.trailProfile || snap.routeGeometry ? { route: true } : {}),
       }
     : undefined;
 
@@ -1431,11 +1443,17 @@ async function create(event: H3Event, args: Record<string, unknown>): Promise<To
   }
   let remembered: Record<string, unknown> | null = null;
   try {
+    // inside the window: the file can take seconds to come, and a retry landing
+    // meanwhile is the one the window is for
+    const route = args.gpx_url != null ? await routeFromLink(args.gpx_url) : null;
+    if (typeof route === "string") return fail(route);
     const unlinked = await linkCatalog(plan.items, plan.folders.folders);
     if (unlinked) return fail(unlinked);
-    const data: ListData = { folders: plan.folders.folders, items: plan.items };
+    // the route's ends come with it, as setMeta seeds them when the import sets a line;
+    // a list made here never passes through that op
+    const data: ListData = { folders: plan.folders.folders, items: plan.items, ...(route ? { waypoints: seedRouteEnds(route.routeGeometry) } : {}) };
     // the byline the browser's create gives a list made while signed in
-    const { editToken, snapshot } = await createList({ ...meta, data, ...(writer ? { authorUserId: writer.userId } : {}) });
+    const { editToken, snapshot } = await createList({ ...withRoute(meta, route), data, ...(writer ? { authorUserId: writer.userId } : {}) });
     const origin = trustedOrigin(event);
     const filed = await fileUnderAccount(event, editToken);
     // remembered only once it is filed, and by share code alone, never the edit link
@@ -1517,6 +1535,14 @@ async function fileUnderAccount(event: H3Event, editToken: string): Promise<bool
     console.error("[mcp file list]", e);
     return `The list was made, but filing it under your account didn't go through just now. ${byHand}`;
   }
+}
+
+/** The list's own fields with a map file's route laid over them. A distance given in
+ *  the same call stands over the file's, as the Trip tab keeps a typed one when asked;
+ *  the rest is the file's, so a route sent beside an emptied trail_url is kept. */
+function withRoute<M extends Record<string, unknown>>(meta: M, route: RouteMeta | null): M | (M & RouteMeta) {
+  if (!route) return meta;
+  return { ...meta, ...route, ...(meta.trailDistanceM !== undefined ? { trailDistanceM: meta.trailDistanceM as number } : {}) };
 }
 
 /** The meta fields the two trip tools share, validated, or the sentence that failed.
@@ -1884,13 +1910,15 @@ function rowPatch(r: Record<string, unknown>, it: Item, people: ListState["peopl
   return patch;
 }
 
-/** the `list` part: the list's own fields, as one setMeta */
-function planMeta(raw: unknown, { work, plan }: Work): string | null {
+/** the `list` part: the list's own fields, as one setMeta, with the route its gpx_url
+ *  fetched (routeFromLink, read before the list was opened) */
+function planMeta(raw: unknown, { work, plan }: Work, route: RouteMeta | null): string | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return "list must be an object of the list's own fields.";
-  const meta = tripMeta(raw as Record<string, unknown>, { linked: !!work.trailUrl });
-  if (typeof meta === "string") return meta;
+  const typed = tripMeta(raw as Record<string, unknown>, { linked: !!work.trailUrl });
+  if (typeof typed === "string") return typed;
+  const meta = withRoute(typed, route);
   // list: {} beside other parts sets nothing; fields none of which it knows are a mistake
-  if (!Object.keys(meta).length) return Object.keys(raw).length ? "list has nothing to set: give a title, unit, start_date, end_date, trail_url, trail_label, or trail_distance_km." : null;
+  if (!Object.keys(meta).length) return Object.keys(raw).length ? "list has nothing to set: give a title, unit, start_date, end_date, trail_url, trail_label, trail_distance_km, or gpx_url." : null;
   // a list keeps a name, as a row does: a blank one was stored blank, and read as an
   // empty row in "Your lists" (create_list makes it "Untitled list" instead)
   // (judged as the reducer stores it, cut and tidied: a zero-width space is blank too)
@@ -2205,6 +2233,11 @@ async function applyEdit(
   args: Record<string, unknown>,
   { days, folders, add, update, remove }: Record<"days" | "folders" | "add" | "update" | "remove", unknown[]>,
 ): Promise<Record<string, unknown> | string> {
+  // the map file first, which can take seconds, so the list is read as it stands once it
+  // has come; a link that brings no route refuses the call before anything is planned
+  const gpx = argsOf(args.list).gpx_url;
+  const route = gpx != null ? await routeFromLink(gpx) : null;
+  if (typeof route === "string") return route;
   const w = await openForEdit(hash);
   if (typeof w === "string") return w;
   if (typeof args.edit_link === "string" && /\/e\//i.test(args.edit_link) && shareCodeFrom(args.edit_link) !== w.shareCode) {
@@ -2216,7 +2249,7 @@ async function applyEdit(
   }
 
   if (args.list != null) {
-    const problem = planMeta(args.list, w);
+    const problem = planMeta(args.list, w, route);
     if (problem) return problem;
   }
   // after the list's own fields, so a new end date makes room for the days it adds
