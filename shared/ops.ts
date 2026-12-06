@@ -6,7 +6,7 @@
 
 import { isRecord } from "./record";
 import { isCalendarDate } from "./calendar";
-import { parseProfile } from "./profile";
+import { parseProfile } from "./profileCodec";
 import { tidyProse, tidyText } from "./tidyText";
 import { boundedRound, normalizeDistanceUnit, normalizeTrailAscentM, normalizeTrailDistanceM } from "./trailDistance";
 import { MAX_URL_LEN, normalizeTrailLabel, normalizeTrailUrl, safeUrl } from "./trailLink";
@@ -16,7 +16,7 @@ import { MAX_PERSON_NAME_LEN, personNameTaken, UNASSIGNED } from "./people";
 import { isLatLon, storedCoord } from "./coord";
 import { isClock } from "./clockTime";
 import { isWaterName } from "./water";
-import { cumulativeM, decodePolyline, isLoop, normalizeRouteGeometry } from "./polyline";
+import { cumulativeM, decodePolyline, isLoop, normalizeRouteGeometry } from "./routeCodec";
 
 // updateItem's patch: Partial<Item> plus `catalogItemId: null` as an explicit
 // "unlink" — a free rename turns a linked item into a custom one, and the old

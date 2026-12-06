@@ -4,12 +4,15 @@
 // Reading a map file — XML dialects, a zip decoder, GeoJSON — is several hundred lines
 // that only run when somebody picks a file, yet it sat on the first load of every packing
 // list because the reducer imports parseProfile from the same module. So the two halves
-// are now two files: this one is arithmetic on a stored profile, needed by the reducer and
-// by every component that draws one; gpx.ts is the file reading, loaded on demand.
+// are now two files: this one is arithmetic on a stored profile, for every component that
+// draws one; gpx.ts is the file reading, loaded on demand. The reducer reads only the
+// stored form, which is profileCodec.ts for the same reason, one level down.
 //
 // The dependency runs one way ONLY — gpx.ts imports from here, never the reverse. A single
 // import back the other way silently drags the whole parser onto the first load again,
 // which is exactly the state this split exists to leave.
+
+export { parseProfile, profileToString } from "./profileCodec";
 
 /**
  * How many samples the stored profile keeps.
@@ -112,29 +115,6 @@ export function smooth(values: readonly number[], window: number): number[] {
   });
 }
 
-/** The stored form: comma-joined integer metres, bounded. */
-export function profileToString(profile: readonly number[]): string | undefined {
-  if (!profile.length) return undefined;
-  return profile.map((n) => Math.round(n)).join(",");
-}
-
-// 240 samples of up to 4 digits plus separators, with room to spare. Still nothing
-// against a list's JSONB, and still a hard bound on what a hand-edited value can be.
-const MAX_PROFILE_LEN = 2048;
-
-/** A stored profile back into numbers, refusing anything that isn't one. */
-export function parseProfile(raw: unknown): number[] {
-  if (typeof raw !== "string" || !raw || raw.length > MAX_PROFILE_LEN) return [];
-  const out: number[] = [];
-  for (const part of raw.split(",")) {
-    const n = Number(part);
-    // A profile is elevations in metres. Below the Dead Sea or above the troposphere it
-    // isn't one, and rendering junk as terrain is worse than rendering nothing.
-    if (!Number.isFinite(n) || n < -500 || n > 9000) return [];
-    out.push(Math.round(n));
-  }
-  return out.length >= 2 ? out : [];
-}
 
 
 /**
