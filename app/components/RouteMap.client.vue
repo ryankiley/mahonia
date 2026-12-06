@@ -293,6 +293,10 @@ function dropIcon(color: string, icon: IconNode, variant = "") {
     html: `<i style="--pin:${color}">${iconSvg(icon)}</i>`,
     iconSize: [PIN_PX, PIN_PX],
     iconAnchor: [PIN_PX / 2, PIN_TIP_PX],
+    // a popup opens from the top of the drop, not its tip, or its card sat over the very
+    // pin it was about (Ryan, 2026-12-06: "can you not cover the map icon when popover
+    // arrives")
+    popupAnchor: [0, -PIN_TIP_PX],
   });
 }
 
