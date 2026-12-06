@@ -198,9 +198,10 @@ describe("the endpoint's transport", () => {
   it("declares create_list's rows once, under items", () => {
     const create = MCP_TOOLS.find((t) => t.name === "create_list")!.inputSchema as { properties: { folders: { items: { properties: Record<string, unknown> } } } };
     expect(Object.keys(create.properties.folders.items.properties)).toEqual(["name", "classification"]);
-    // the whole listing of the six tools, as a client is handed it: 33,018 characters
-    // with the second copy, held under this from here on
-    expect(JSON.stringify(MCP_TOOLS).length).toBeLessThan(32_000);
+    // the whole listing of the six tools, as a client is handed it: 31,957 characters
+    // without the second copy, 33,323 once edit_list took the itinerary's days; the
+    // copy (about 1,100) would still put it past this
+    expect(JSON.stringify(MCP_TOOLS).length).toBeLessThan(34_000);
   });
 
   // The registry listing (server.json) is what directories read before they connect.
@@ -824,6 +825,14 @@ describe("writing", () => {
     expect(repo.applyOpsByEditHash).toHaveBeenCalledTimes(1);
   });
 
+  it("writes nothing when the days it is sent are already as sent", async () => {
+    repo.getByEditHash.mockResolvedValue(snap());
+    const r = toolText(await call("edit_list", { edit_link: TOKEN, days: [{ day: 1, distance_km: 20, ascent_m: 900 }] }));
+    expect(r.isError, r.text).toBe(false);
+    expect(repo.applyOpsByEditHash).not.toHaveBeenCalled();
+    expect(r.structured).toMatchObject({ days: [{ day: "Saturday, Day 1", distance_m: 20_000, ascent_m: 900 }] });
+  });
+
   it("clearing the trail clears what described its route and keeps the trip's distance, as the editor does", async () => {
     repo.getByEditHash.mockResolvedValue(snap());
     repo.applyOpsByEditHash.mockResolvedValue(snap({ trailUrl: undefined, trailAscentM: undefined }));
@@ -1002,6 +1011,7 @@ describe("describeList", () => {
   });
   it("reads a day's climb off the profile when none was typed, and names a nested row's carrier only when it differs", () => {
     const s = snap({
+      endDate: "2026-06-22",
       trailProfile: Array.from({ length: 240 }, (_, i) => 1000 + i * 5).join(","),
       trailDistanceM: 40_000,
       trailAscentM: 1195,
@@ -1164,6 +1174,9 @@ describe("fitList", () => {
     const d = describeList(
       big(1, {
         description: "d".repeat(4_000),
+        // undated, so all sixty are read: the dates decide how many days a trip has
+        startDate: undefined,
+        endDate: undefined,
         days: Array.from({ length: 60 }, (_, i) => ({ id: `d${i}`, sortOrder: i, label: "\\u0001".repeat(120), distanceM: 1_000 })),
         trailUrl: "https://example.com/route",
         trailDistanceM: 60_000,

@@ -9,6 +9,7 @@ import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import TrailPlanPanel from "~/components/TrailPlanPanel.vue";
 import type { ListSnapshot, TripDay } from "~~/shared/types";
+import { encodePolyline } from "~~/shared/polyline";
 import { blankList } from "./helpers/list";
 
 // The controller's two verbs a day's field calls. As in the editor, an edit has applied
@@ -122,5 +123,64 @@ describe("clearing a day's figure", () => {
     field(0).element.value = "  ";
     await field(0).trigger("change");
     expect(controller.updateDay).toHaveBeenCalledWith("d1", { [key]: "" });
+  });
+});
+
+// Where a day ends is often known long before a route is: the huts are booked before
+// anyone has a GPX. Without a route the night's row stands on every day, a blank one too,
+// and the name made there is the day's own label, the one the route's camp row shows.
+describe("a day's end without a route", () => {
+  const name = (i: number) => row(i).find<HTMLInputElement>('input[aria-label^="Name for the"]');
+
+  it("names the night on every day, the last one ending rather than sleeping", () => {
+    mountPlan();
+    expect([0, 1, 2].map((i) => name(i).attributes("placeholder"))).toEqual(["Where you sleep", "Where you sleep", "Where you end up"]);
+  });
+
+  it("makes a blank day real on its first word, with the blank days before it", async () => {
+    mountPlan();
+    name(2).element.value = "  Champex ";
+    await name(2).trigger("change");
+    await flushPromises();
+    expect(controller.addDay).toHaveBeenCalledTimes(2);
+    expect(controller.updateDay).toHaveBeenCalledWith("new2", { label: "Champex" });
+    expect(name(2).element.value).toBe("Champex");
+  });
+
+  it("makes no day for a name that is only spaces", async () => {
+    mountPlan();
+    name(2).element.value = "   ";
+    await name(2).trigger("change");
+    expect(controller.addDay).not.toHaveBeenCalled();
+    expect(controller.updateDay).not.toHaveBeenCalled();
+  });
+
+  it("finishes on the day the facts call the finish, on a list with a profile and no route", () => {
+    stored = [
+      { id: "d1", sortOrder: 0, distanceM: 8000 },
+      { id: "d2", sortOrder: 1, distanceM: 8000 },
+    ];
+    wrapper = mount(TrailPlanPanel, {
+      props: {
+        snapshot: blankList({ startDate: "2026-07-01", endDate: "2026-07-03", days: stored, trailDistanceM: 16_000, trailProfile: Array.from({ length: 240 }, (_, i) => 1000 + i * 3).join(",") }),
+        personFilter: null,
+      },
+      attachTo: document.body,
+    });
+    expect([0, 1, 2].map((i) => name(i).attributes("placeholder"))).toEqual(["Where you sleep", "Where you end up", "Where you sleep"]);
+  });
+
+  it("leaves the night to the route's own row once there is a route", () => {
+    stored = [{ id: "d1", sortOrder: 0, distanceM: 8000, label: "Hut" }];
+    wrapper = mount(TrailPlanPanel, {
+      props: {
+        snapshot: blankList({ startDate: "2026-07-01", endDate: "2026-07-03", days: stored, trailDistanceM: 20_000, routeGeometry: encodePolyline([{ lat: 45.33, lon: -121.71 }, { lat: 45.4, lon: -121.6 }]) }),
+        personFilter: null,
+      },
+      attachTo: document.body,
+    });
+    // one name on the day with ground, the route's camp row; none on the blank days
+    expect(row(0).findAll<HTMLInputElement>('input[aria-label^="Name for the"]').map((f) => f.element.value)).toEqual(["Hut"]);
+    expect(name(1).exists()).toBe(false);
   });
 });
