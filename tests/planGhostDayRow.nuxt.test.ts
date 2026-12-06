@@ -38,8 +38,8 @@ mockNuxtImport("useGearList", () => () => controller);
 
 // The place search's answers, by what was asked: every place whose name holds the words.
 const PLACES = [
-  { name: "Hotel Bouton d'Or", detail: "Hotel · Courmayeur, Italy", lat: 45.79222, lon: 6.96443 },
-  { name: "Chamonix", detail: "Town · France", lat: 45.92375, lon: 6.86933 },
+  { name: "Hotel Bouton d'Or", detail: "Hotel · Courmayeur, Italy", lat: 45.79222, lon: 6.96443, kind: "stay", category: "Hotel" },
+  { name: "Chamonix", detail: "Town · France", lat: 45.92375, lon: 6.86933, category: "Town" },
 ];
 const asked: string[] = [];
 registerEndpoint("/api/places", (event) => {
@@ -386,7 +386,7 @@ describe("a day's places off the route", () => {
   // type, nothing lit until you pick, and a pick keeps where the place is
   const options = (i: number) => row(i).findAll('[role="option"]');
 
-  it("suggests places as you type, and one picked keeps where it is", async () => {
+  it("suggests places as you type, and one picked keeps where and what it is", async () => {
     mountPlan();
     await add(0).trigger("click");
     await blank(0).trigger("focus");
@@ -399,7 +399,7 @@ describe("a day's places off the route", () => {
     await blank(0).trigger("keydown", { key: "ArrowDown" });
     await blank(0).trigger("keydown", { key: "Enter" });
     expect(controller.updateDay).toHaveBeenLastCalledWith("d1", {
-      entries: [{ id: expect.any(String), label: "Hotel Bouton d'Or", lat: 45.79222, lon: 6.96443 }],
+      entries: [{ id: expect.any(String), label: "Hotel Bouton d'Or", lat: 45.79222, lon: 6.96443, kind: "stay", category: "Hotel" }],
     });
     // and the field is open, empty and quiet for the next one
     await flushPromises();
@@ -437,12 +437,43 @@ describe("a day's places off the route", () => {
     expect(asked).toEqual([]);
   });
 
-  it("opens a located place in Google Maps by its name, at its coordinate", async () => {
+  it("opens a located place in Google Maps by its name, saying what it is", async () => {
     mountPlan();
-    await setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "a", label: "Chamonix", lat: 45.92375, lon: 6.86933 }, { id: "b", label: "Bakery" }] }]);
+    await setDays([
+      {
+        id: "d1",
+        sortOrder: 0,
+        distanceM: 8000,
+        entries: [
+          { id: "a", label: "Chamonix", lat: 45.92375, lon: 6.86933, category: "Town" },
+          { id: "b", label: "Bakery" },
+          // found before the search said what places are: its kind's word, from its name
+          { id: "c", label: "Hôtel de l'Arve", lat: 45.92, lon: 6.87 },
+          { id: "d", label: "Lac Blanc", lat: 45.98, lon: 6.89 },
+        ],
+      },
+    ]);
     const links = row(0).findAll<HTMLAnchorElement>('a[aria-label$="in Google Maps"]');
     expect(links.map((a) => [a.attributes("aria-label"), a.attributes("href"), a.text()])).toEqual([
-      ["Open Chamonix in Google Maps", "https://www.google.com/maps/search/Chamonix/@45.92375,6.86933,17z", "45.92375, 6.86933"],
+      ["Open Chamonix in Google Maps", "https://www.google.com/maps/search/Chamonix/@45.92375,6.86933,17z", "Town"],
+      ["Open Hôtel de l'Arve in Google Maps", "https://www.google.com/maps/search/H%C3%B4tel+de+l'Arve/@45.92000,6.87000,17z", "Lodging"],
+      ["Open Lac Blanc in Google Maps", "https://www.google.com/maps/search/Lac+Blanc/@45.98000,6.89000,17z", "Place of interest"],
     ]);
+  });
+
+  it("gives a place the kind picked on its row, letting go of the map's word for another", async () => {
+    mountPlan();
+    const arnouva = { id: "a", label: "Arnouva", lat: 45.87371, lon: 7.05273, kind: "transport" as const, category: "Bus stop" };
+    await setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [arnouva] }]);
+    const pick = async (kind: string) => {
+      await row(0).get('button[aria-label="Transport: Arnouva, change kind"]').trigger("click");
+      await row(0).findAll('[role="menuitem"]').find((b) => b.text() === kind)!.trigger("click");
+    };
+    // the kind it already is keeps the word
+    await pick("Transport");
+    expect(controller.updateDay).toHaveBeenLastCalledWith("d1", { entries: [arnouva] });
+    await pick("Food");
+    const { category: _gone, ...rest } = arnouva;
+    expect(controller.updateDay).toHaveBeenLastCalledWith("d1", { entries: [{ ...rest, kind: "food" }] });
   });
 });

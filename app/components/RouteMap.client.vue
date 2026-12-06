@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { IconArrowUpRight, IconExpand45, IconMinimize45, IconStar } from "~/icons/central";
+import { IconArrowUpRight, IconExpand45, IconMinimize45 } from "~/icons/central";
+import { PLACE_KIND_META } from "~/utils/placeKinds";
 import { mapsHref, type MapPlace } from "~~/shared/places";
 import { isLoneRouteEnd, isRouteEnd, MAX_LABEL_LEN } from "~~/shared/ops";
 import { formatLatLon, nearestAlongM, pointAlong, sliceAlong } from "~~/shared/polyline";
@@ -648,7 +649,7 @@ function renderPlaces() {
   placeMarks = (props.places ?? []).map((p) => {
     const marker = L!.marker([p.lat, p.lon], {
       keyboard: false,
-      icon: dropIcon("var(--map-foreground-primary)", IconStar, " routemap__pin--place"),
+      icon: dropIcon("var(--map-foreground-primary)", PLACE_KIND_META[p.kind].icon, " routemap__pin--place"),
     }).addTo(map!);
     // a press on it is about it, as a pin's is, and drops nothing on the route under it
     marker.getElement()?.addEventListener("click", suppressPlaceOnce);
@@ -1197,10 +1198,11 @@ watch(() => props.finishM, renderFinish);
 const pinKey = computed(() => (props.waypoints ?? []).map((w) => `${w.id}:${w.kind}:${w.alongM}`).join("|"));
 watch(pinKey, () => { renderPins(); renderFinish(); });
 
-// A place added, moved by a new pick, renamed or removed. Its name is in the key, unlike a
-// pin's, because the popup's name is read when the marker is made. A new place in view is
-// framed in, while the view is still ours.
-const placeKey = computed(() => (props.places ?? []).map((p) => `${p.id}:${p.day}:${p.lat},${p.lon}:${p.label}`).join("|"));
+// A place added, moved by a new pick, renamed, given a kind or removed. Its name is in the
+// key, unlike a pin's, because the popup's name is read when the marker is made, and so is
+// its kind, which is its glyph. A new place in view is framed in, while the view is still
+// ours.
+const placeKey = computed(() => (props.places ?? []).map((p) => `${p.id}:${p.day}:${p.lat},${p.lon}:${p.kind}:${p.label}`).join("|"));
 watch(placeKey, () => {
   renderPlaces();
   if (!touched) frame();

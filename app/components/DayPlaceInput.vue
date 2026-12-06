@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { PLACE_QUERY_MIN, type PlaceHit } from "~~/shared/places";
+import type { PlaceKind } from "~~/shared/types";
 import type { LatLon } from "~~/shared/polyline";
 import { MAX_LABEL_LEN } from "~~/shared/ops";
 
@@ -22,7 +23,7 @@ const props = defineProps<{
   near: LatLon | null;
 }>();
 const emit = defineEmits<{
-  add: [place: { label: string; lat?: number; lon?: number }];
+  add: [place: { label: string; lat?: number; lon?: number; kind?: PlaceKind; category?: string }];
   close: [];
 }>();
 
@@ -48,7 +49,15 @@ const { above, room } = useSuggestPlacement(() => field.value, () => open.value)
 function take(hit?: PlaceHit) {
   const label = hit?.name ?? text.value.trim();
   if (!label) return;
-  emit("add", hit ? { label, lat: hit.lat, lon: hit.lon } : { label });
+  // a pick keeps what its map tags say it is (a hotel, a bus stop), in a word and as one of
+  // our kinds; a typed name is read for a kind when it's shown (placeKindOf), so it
+  // carries none of its own
+  emit(
+    "add",
+    hit
+      ? { label, lat: hit.lat, lon: hit.lon, ...(hit.kind ? { kind: hit.kind } : {}), ...(hit.category ? { category: hit.category } : {}) }
+      : { label },
+  );
   text.value = "";
   clear();
 }

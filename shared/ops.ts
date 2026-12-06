@@ -11,7 +11,7 @@ import { tidyProse, tidyText } from "./tidyText";
 import { boundedRound, normalizeDistanceUnit, normalizeTrailAscentM, normalizeTrailDistanceM } from "./trailDistance";
 import { MAX_URL_LEN, normalizeTrailLabel, normalizeTrailUrl, safeUrl } from "./trailLink";
 import type { Classification, DayEntry, Folder, Item, ListMeta, ListMetaKey, ListSnapshot, ListState, NightKind, Person, TripDay, Unit, Waypoint } from "./types";
-import { CLASSIFICATIONS, UNITS, WAYPOINT_KINDS } from "./types";
+import { CLASSIFICATIONS, PLACE_KINDS, UNITS, WAYPOINT_KINDS } from "./types";
 import { MAX_PERSON_NAME_LEN, personNameTaken, UNASSIGNED } from "./people";
 import { isLatLon, storedCoord } from "./places";
 import { isWaterName } from "./water";
@@ -754,8 +754,8 @@ export function normalizeDay(raw: TripDay): TripDay {
 }
 
 /** A day's entries as stored: each a string id and a named label (a blank one is
- *  dropped, as a blank name is nothing to list), with a note if it has one, no repeated
- *  id, capped, and absent rather than an empty list. */
+ *  dropped, as a blank name is nothing to list), with a note, a known kind and a category
+ *  if it has them, no repeated id, capped, and absent rather than an empty list. */
 function cleanEntries(raw: unknown): DayEntry[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const seen = new Set<string>();
@@ -767,13 +767,16 @@ function cleanEntries(raw: unknown): DayEntry[] | undefined {
     if (!id || !label || seen.has(id)) continue;
     seen.add(id);
     // a place keeps a position only as a whole one: a lone latitude says nothing
-    const { lat, lon, note: rawNote } = (e ?? {}) as DayEntry;
+    const { lat, lon, note: rawNote, kind, category: rawCategory } = (e ?? {}) as DayEntry;
     const note = cleanNote(rawNote);
+    const category = cleanLabel(rawCategory);
     out.push({
       id,
       label,
       ...(isLatLon(lat, lon) ? { lat: storedCoord(lat!), lon: storedCoord(lon!) } : {}),
       ...(note ? { note } : {}),
+      ...((PLACE_KINDS as readonly unknown[]).includes(kind) ? { kind } : {}),
+      ...(category ? { category } : {}),
     });
   }
   return out.length ? out : undefined;

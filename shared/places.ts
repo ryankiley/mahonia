@@ -1,5 +1,5 @@
 import type { LatLon } from "./polyline";
-import type { DayEntry } from "./types";
+import type { DayEntry, PlaceKind } from "./types";
 
 // A PLACE on a trip day: a hotel, a bus stop, a restaurant, found by name while it's typed
 // into a day's "Add a place" (Ryan, 2026-12-06: "similar to how typing into a gear list
@@ -19,6 +19,11 @@ export interface PlaceHit {
   detail: string;
   lat: number;
   lon: number;
+  /** what kind of place OpenStreetMap says it is, where that's one of ours */
+  kind?: PlaceKind;
+  /** what it is, in a word or two ("Hotel", "Bus stop"), where the map says; the first
+   *  part of `detail` */
+  category?: string;
 }
 
 /** The fewest characters a place search is sent for. One more than the gear menu's:
@@ -70,11 +75,36 @@ export function mapsHref(p: LatLon & { label: string }): string {
   return `https://www.google.com/maps/search/${name}/@${p.lat.toFixed(5)},${p.lon.toFixed(5)},17z`;
 }
 
-/** A place with a position, as the route map draws it: which day it's on, by number. */
+// THE KIND A PLACE'S OWN WORDS SAY, for one typed by name or stored before kinds were:
+// "Bus from Argentière" is a way of getting about and "Hôtel de l'Arve" a place to stay,
+// as a gear row's name picks its icon (app/utils/gearIcons.ts). In order, first match
+// wins: "Bus back from Bivio Rifugio Bonatti" is a bus, not a hut. A word is a whole word
+// in any script (a letter on neither side), so "bar" isn't read in "Barberine".
+const KIND_WORDS: readonly [PlaceKind, string][] = [
+  ["transport", "bus|shuttle|train|taxi|pick-?up|transfer|ferry|tram|metro|cable car|gondola|chair ?lift|funicular|t[ée]l[ée]ph[ée]rique|t[ée]l[ée]cabine|station"],
+  ["stay", "hotel|h[ôo]tel|hut|refuge|rifugio|cabane|lodge|chalet|hostel|g[îi]te|auberge|albergo|inn|b&b|guesthouse|campsite|camping"],
+  ["food", "dinner|lunch|breakfast|restaurant|ristorante|caf[ée]|bar|pub|pizzeria|trattoria|bakery|boulangerie|brasserie"],
+  ["shop", "shop|supermarket|grocery|groceries|store|market|resupply|pharmacy"],
+];
+const KIND_RES = KIND_WORDS.map(([kind, words]) => [kind, new RegExp(`(?<!\\p{L})(?:${words})(?!\\p{L})`, "iu")] as const);
+
+/** The kind a place's name suggests, or undefined when it says none. */
+export function guessPlaceKind(label: string): PlaceKind | undefined {
+  return KIND_RES.find(([, re]) => re.test(label))?.[0];
+}
+
+/** What kind a place is: as picked, else as its name says, else just a place. */
+export function placeKindOf(e: Pick<DayEntry, "label" | "kind">): PlaceKind {
+  return e.kind ?? guessPlaceKind(e.label) ?? "place";
+}
+
+/** A place with a position, as the route map draws it: which day it's on, by number,
+ *  and what kind it is, for its glyph. */
 export interface MapPlace extends LatLon {
   id: string;
   label: string;
   day: number;
+  kind: PlaceKind;
 }
 
 /** Every day's places that know where they are, in day order: the map's stars. A place
@@ -82,7 +112,7 @@ export interface MapPlace extends LatLon {
 export function locatedPlaces(days: readonly ({ entries?: DayEntry[] } | null | undefined)[]): MapPlace[] {
   return days.flatMap((d, i) =>
     (d?.entries ?? []).flatMap((e) =>
-      e.lat != null && e.lon != null ? [{ id: e.id, label: e.label, lat: e.lat, lon: e.lon, day: i + 1 }] : [],
+      e.lat != null && e.lon != null ? [{ id: e.id, label: e.label, lat: e.lat, lon: e.lon, day: i + 1, kind: placeKindOf(e) }] : [],
     ),
   );
 }

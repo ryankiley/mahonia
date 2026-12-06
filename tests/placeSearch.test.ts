@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import handler from "../server/api/places.get";
 import { photonUrl, readPhoton, searchPlaces } from "../server/utils/placeSearch";
-import { biasPoint, locatedPlaces, mapsHref } from "../shared/places";
+import { biasPoint, guessPlaceKind, locatedPlaces, mapsHref, placeKindOf } from "../shared/places";
 import { jsonResponse, makeEvent, stubFetch } from "./helpers/http";
 
 // A trip day's "Add a place" search: Photon's GeoJSON read into the menu's rows, and the
@@ -29,7 +29,14 @@ describe("reading Photon's answer", () => {
       ],
     });
     expect(got).toEqual([
-      { name: "Hotel Bouton d'Or", detail: "Hotel · Courmayeur, Aosta Valley, Italy", lat: 45.79222, lon: 6.96443 },
+      {
+        name: "Hotel Bouton d'Or",
+        detail: "Hotel · Courmayeur, Aosta Valley, Italy",
+        lat: 45.79222,
+        lon: 6.96443,
+        kind: "stay",
+        category: "Hotel",
+      },
     ]);
   });
 
@@ -42,6 +49,29 @@ describe("reading Photon's answer", () => {
       ],
     });
     expect(got.map((p) => p.detail)).toEqual(["Town · Italy", "Aosta Valley, Italy", "Bus stop · France"]);
+    // the word is the place's type, on its row; a kind only where it's one of a day's
+    expect(got.map((p) => [p.category, p.kind])).toEqual([
+      ["Town", undefined],
+      [undefined, undefined],
+      ["Bus stop", "transport"],
+    ]);
+  });
+
+  it("reads a lift, a restaurant and a shop as the kinds a day's places come in", () => {
+    const got = readPhoton({
+      features: [
+        feature({ name: "Télécabine du Prarion", osm_key: "aerialway", osm_value: "gondola" }),
+        feature({ name: "La Boërne", osm_key: "amenity", osm_value: "restaurant" }),
+        feature({ name: "Super U", osm_key: "shop", osm_value: "supermarket" }),
+        feature({ name: "Col de Balme", osm_key: "natural", osm_value: "saddle" }),
+      ],
+    });
+    expect(got.map((p) => [p.category, p.kind])).toEqual([
+      ["Gondola", "transport"],
+      ["Restaurant", "food"],
+      ["Supermarket", "shop"],
+      ["Saddle", undefined],
+    ]);
   });
 
   it("names a nameless address by its street, and drops what has no name or no point", () => {
@@ -147,8 +177,29 @@ describe("locatedPlaces", () => {
       { entries: [{ id: "c", label: "Hotel", lat: 45.79, lon: 6.96 }] },
     ];
     expect(locatedPlaces(days)).toEqual([
-      { id: "a", label: "Bus", lat: 45.9, lon: 6.8, day: 1 },
-      { id: "c", label: "Hotel", lat: 45.79, lon: 6.96, day: 3 },
+      { id: "a", label: "Bus", lat: 45.9, lon: 6.8, day: 1, kind: "transport" },
+      { id: "c", label: "Hotel", lat: 45.79, lon: 6.96, day: 3, kind: "stay" },
     ]);
+  });
+});
+
+describe("a place's kind", () => {
+  it("is read off its name where the name says one, first match winning", () => {
+    expect(guessPlaceKind("Bus back from Bivio Rifugio Bonatti")).toBe("transport");
+    expect(guessPlaceKind("Télécabine de Bellevue")).toBe("transport");
+    expect(guessPlaceKind("Hôtel de l'Arve")).toBe("stay");
+    expect(guessPlaceKind("Gîte Le Pontet")).toBe("stay");
+    expect(guessPlaceKind("Dinner at Le Serpolet")).toBe("food");
+    expect(guessPlaceKind("Resupply in Courmayeur")).toBe("shop");
+    // a whole word, in any script: "bar" isn't in Barberine, nor "inn" in Innsbruck
+    expect(guessPlaceKind("Barberine")).toBeUndefined();
+    expect(guessPlaceKind("Innsbruck")).toBeUndefined();
+    expect(guessPlaceKind("Col de Balme")).toBeUndefined();
+  });
+
+  it("is as picked over what the name says, and a plain place when neither says", () => {
+    expect(placeKindOf({ label: "Hotel Bouton d'Or", kind: "food" })).toBe("food");
+    expect(placeKindOf({ label: "Hotel Bouton d'Or" })).toBe("stay");
+    expect(placeKindOf({ label: "Lac Blanc" })).toBe("place");
   });
 });

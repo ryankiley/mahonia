@@ -1,26 +1,27 @@
 // A day's places on the route map (Ryan, 2026-12-06: "show located places on the map
 // too"): the ones picked from the place search, which know where they are, standing at
-// their own coordinate in a star. A press opens what it is, which day, where, and the way
-// out to Google Maps the place's row has; it drops no pin on the route under it.
+// their own coordinate in their kind's glyph. A press opens what it is, which day, where,
+// and the way out to Google Maps the place's row has; it drops no pin on the route under
+// it.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { enableAutoUnmount } from "@vue/test-utils";
-import { IconStar } from "~/icons/central";
+import { IconBed, IconBus } from "~/icons/central";
 import { mountRouteMap } from "./helpers/routeMap";
 
 enableAutoUnmount(afterEach);
 
 // beside the walk, off its line: a hotel down in the valley
-const HOTEL = { id: "e1", label: "Hotel <b>Bouton</b> d'Or", lat: 45.38, lon: -121.7, day: 2 };
+const HOTEL = { id: "e1", label: "Hotel <b>Bouton</b> d'Or", lat: 45.38, lon: -121.7, day: 2, kind: "stay" as const };
 
 async function mountWithPlace(places = [HOTEL]) {
   return mountRouteMap({ places }, { ready: (map) => map.querySelectorAll(".routemap__pin--place").length === places.length });
 }
 
 describe("a day's located places on the route map", () => {
-  it("stands each in a star of its own, pressed open to say what, which day and where", async () => {
+  it("stands each in its kind's glyph, pressed open to say what, which day and where", async () => {
     const { wrapper, root } = await mountWithPlace();
     const mark = root.querySelector<HTMLElement>(".routemap__pin--place")!;
-    expect(mark.querySelector("path")!.getAttribute("d")).toBe((IconStar[0]![1] as { d: string }).d);
+    expect(mark.querySelector("path")!.getAttribute("d")).toBe((IconBed[0]![1] as { d: string }).d);
 
     mark.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await vi.waitFor(() => expect(root.querySelector(".routemap__wp")).not.toBeNull(), { interval: 25 });
@@ -37,10 +38,16 @@ describe("a day's located places on the route map", () => {
     expect(wrapper.emitted("place")).toBeUndefined();
   });
 
-  it("follows the day's places as they're added and removed", async () => {
+  it("follows the day's places as they're added, given a kind and removed", async () => {
     const { wrapper, root } = await mountWithPlace();
-    await wrapper.setProps({ places: [HOTEL, { id: "e2", label: "Bus stop", lat: 45.376, lon: -121.69, day: 1 }] });
+    const bus = { id: "e2", label: "Bus stop", lat: 45.376, lon: -121.69, day: 1, kind: "transport" as const };
+    await wrapper.setProps({ places: [HOTEL, bus] });
     await vi.waitFor(() => expect(root.querySelectorAll(".routemap__pin--place")).toHaveLength(2), { interval: 25 });
+    // and a kind picked on the row redraws the place in its glyph
+    await wrapper.setProps({ places: [{ ...HOTEL, kind: "transport" as const }, bus] });
+    await vi.waitFor(() =>
+      expect(root.querySelector(".routemap__pin--place path")!.getAttribute("d")).toBe((IconBus[0]![1] as { d: string }).d),
+    { interval: 25 });
     await wrapper.setProps({ places: [] });
     await vi.waitFor(() => expect(root.querySelectorAll(".routemap__pin--place")).toHaveLength(0), { interval: 25 });
   });

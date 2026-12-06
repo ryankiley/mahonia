@@ -4,7 +4,8 @@
     "A shared list's Trip view now shows the route map, its waypoints, and each day's facts, as the editor does.",
     "Give a trip day a title of its own; the day's number and date sit on a quiet line under it.",
     "Add places to a trip day, like a bus or a dinner booking: search as you type, see a found place on the map, and open it in Google Maps.",
-    "Give a place on a trip day a note for its time or booking, as a gear row has one."
+    "Give a place on a trip day a note for its time or booking, as a gear row has one.",
+    "A trip day's places wear an icon for their kind (stay, food, transport, shop), on the row and the map, picked or read from the name."
   ],
   "changed": [
     "A day's note in the trip planner is a size larger, and waypoints sit at the same spacing as gear on a phone.",
@@ -24,7 +25,8 @@
     "Google Maps opens a place by its name, at its card, rather than as a pin at its coordinate.",
     "A trip day's climb shows its thousands comma, as the descent beside it does.",
     "A trip day pairs its climb and descent with the longest stretch of each, and the share page names the longest descent too.",
-    "A trip day's forecast link now reads See forecast."
+    "A trip day's forecast link now reads See forecast.",
+    "A place on a trip day says what it is, like Hotel or Bus stop, where it showed its coordinate."
   ],
   "fixed": [
     "The map's expand button stays inside the window when the map is expanded.",

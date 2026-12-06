@@ -203,7 +203,21 @@ export interface DayEntry {
   lon?: number;
   /** what the name shouldn't carry: the time, the booking ("7 PM, pay on arrival") */
   note?: string;
+  /** what kind of place it is, as picked; absent, it's read off the name (placeKindOf) */
+  kind?: PlaceKind;
+  /** what it is, in a word or two, as the place search found it ("Hotel", "Bus stop"): the
+   *  place's gear type, read under its name */
+  category?: string;
 }
+
+/**
+ * The kinds of place a day lists, a few that cover most of a walking trip: where you
+ * stay, where you eat, how you get about (a bus, a train, a taxi, a cable car), where you
+ * shop. "place" is any other, and the one a person picks to say a guess was wrong. The
+ * glyph for each lives in app/utils/placeKinds.ts, beside the words.
+ */
+export const PLACE_KINDS = ["place", "stay", "food", "transport", "shop"] as const;
+export type PlaceKind = (typeof PLACE_KINDS)[number];
 
 /**
  * The kinds of night a day can end in. Camp is the default and is never stored; the

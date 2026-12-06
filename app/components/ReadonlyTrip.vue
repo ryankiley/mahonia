@@ -6,8 +6,8 @@ import { SvgIcon } from "~/utils/icon";
 import { nightKindMeta } from "~/utils/nightKinds";
 import { waypointKindMeta } from "~/utils/waypointKinds";
 import { dayDate } from "~~/shared/tripDay";
-import { locatedPlaces, mapsHref } from "~~/shared/places";
-import { formatLatLon } from "~~/shared/polyline";
+import { locatedPlaces, mapsHref, placeKindOf } from "~~/shared/places";
+import { PLACE_KIND_META, placeWhat } from "~/utils/placeKinds";
 import { formatDistance, formatDistancePadded, heightWithUnit, resolveDistanceUnit } from "~~/shared/trailDistance";
 import type { ListSnapshot } from "~~/shared/types";
 import { bySortOrder } from "~~/shared/weights";
@@ -235,7 +235,7 @@ const tripId = useId();
           </li>
           <li v-for="e in d.entries" :key="e.id" class="trip__row">
             <span class="trip__what">
-              <span class="trip__noglyph" aria-hidden="true" />
+              <SvgIcon :icon="PLACE_KIND_META[placeKindOf(e)].icon" size="sm" aria-hidden="true" />
               <!-- a place picked from the search opens in Google Maps, where a reader
                    looks a hotel up, with the arrow every link out of the page wears
                    (Forecast's); one typed by name alone is just its name -->
@@ -249,10 +249,11 @@ const tripId = useId();
               >{{ e.label }}<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
               <span v-else>{{ e.label }}</span>
             </span>
-            <!-- where it is, over the pins' coordinates: it has no distance along the
-                 route, so the day's end's stands in unseen and holds that column -->
+            <!-- what it is ("Hotel", "Bus stop"), over the pins' coordinates, as the
+                 editor's row reads it: it has no distance along the route, so the day's
+                 end's stands in unseen and holds that column -->
             <span v-if="e.lat != null && e.lon != null" class="trip__at">
-              <span>{{ formatLatLon({ lat: e.lat, lon: e.lon }) }}</span>
+              <span>{{ placeWhat(e) }}</span>
               <span v-if="list.routeGeometry && ranges[i]" class="trip__atdist trip__ghost" aria-hidden="true">{{ distanceAt(ranges[i]!.toM) }}</span>
             </span>
             <span v-if="e.note" class="trip__sub">{{ e.note }}</span>
@@ -394,11 +395,6 @@ const tripId = useId();
   gap: var(--space-1);
   min-width: 0;
   color: var(--foreground-secondary);
-}
-/* a place off the route has no kind to show, so its name keeps the pins' indent instead */
-.trip__noglyph {
-  flex: none;
-  width: var(--icon-sm);
 }
 .trip__unnamed {
   color: var(--foreground-tertiary);

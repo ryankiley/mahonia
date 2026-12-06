@@ -181,6 +181,21 @@ describe("normalizeDay", () => {
     ]);
   });
 
+  it("keeps a place's note, a kind it knows, and the map's word for what it is", () => {
+    const got = normalizeDay(
+      day({
+        entries: [
+          { id: "a", label: "Arnouva", note: "  Every  hour ", kind: "transport", category: " Bus  stop " },
+          { id: "b", label: "Somewhere", kind: "castle" as never, category: "   ", note: "" },
+        ],
+      }),
+    ).entries;
+    expect(got).toEqual([
+      { id: "a", label: "Arnouva", note: "Every hour", kind: "transport", category: "Bus stop" },
+      { id: "b", label: "Somewhere" },
+    ]);
+  });
+
   it("a rest day is expressible, where a zero distance is not", () => {
     const d = normalizeDay(day({ rest: true, distanceM: 0 }));
     expect(d.rest).toBe(true);

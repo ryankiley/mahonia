@@ -4,7 +4,7 @@ import { StairsGlyph } from "~/icons/mahonia";
 import { campReading, carryFromLabel, factLinesFor, runAside } from "~/utils/dayFactLines";
 import { SvgIcon, type IconChild, type IconNode } from "~/utils/icon";
 import type { Directive } from "vue";
-import type { DayEntry, ListSnapshot, NightKind, TripDay } from "~~/shared/types";
+import type { DayEntry, ListSnapshot, NightKind, PlaceKind, TripDay } from "~~/shared/types";
 import { uid as newId } from "~~/shared/id";
 import type { PersonSelection } from "~~/shared/people";
 import { estimateDay } from "~~/shared/tripPlan";
@@ -12,8 +12,8 @@ import { carryHours } from "~~/shared/dryCarry";
 import { MAX_DAYS, MAX_LABEL_LEN, MAX_NOTE_LEN, type DayPatch } from "~~/shared/ops";
 import { shiftIsoDate } from "~~/shared/calendar";
 import { dayDate, dayLabel } from "~~/shared/tripDay";
-import { locatedPlaces, mapsHref } from "~~/shared/places";
-import { formatLatLon } from "~~/shared/polyline";
+import { locatedPlaces, mapsHref, placeKindOf } from "~~/shared/places";
+import { placeWhat } from "~/utils/placeKinds";
 import { DAYLIGHT_MARGIN_H, formatDaylight, lightIsShort } from "~~/shared/daylight";
 import { bySortOrder, formatKcal, formatWeight } from "~~/shared/weights";
 import type { BodyWeightUnit } from "~~/shared/trailDistance";
@@ -555,8 +555,8 @@ const endDist = computed(() =>
     return dayEndRows.value[i]?.dist || (props.snapshot.routeGeometry && r ? readingAt(r.toM).dist : "");
   }),
 );
-/** a located place's coordinate, as a pin's reads */
-const placeCoord = (e: DayEntry) => (e.lat != null && e.lon != null ? formatLatLon({ lat: e.lat, lon: e.lon }) : "");
+/** a place picked from the search, which knows where it is */
+const located = (e: DayEntry) => e.lat != null && e.lon != null;
 /** A place cleared of its name is gone, as a blank one is never kept. */
 function renameEntry(i: number, id: string, e: Event) {
   const label = (e.target as HTMLInputElement).value.trim();
@@ -565,6 +565,16 @@ function renameEntry(i: number, id: string, e: Event) {
 }
 function removeEntry(i: number, id: string) {
   setEntries(i, (days.value[i]?.entries ?? []).filter((x) => x.id !== id));
+}
+/** A place's kind, as picked: stored even when it's what the name already said, so a
+ *  rename can't change it. A different kind lets go of the map's word for what it was
+ *  ("Bus stop" on a place now marked a stay), so its row says the new kind's word. */
+function kindEntry(i: number, id: string, kind: PlaceKind) {
+  setEntries(i, (days.value[i]?.entries ?? []).map((x) => {
+    if (x.id !== id) return x;
+    const { category: _was, ...rest } = x;
+    return kind === placeKindOf(x) ? { ...x, kind } : { ...rest, kind };
+  }));
 }
 /** A place's note, "" to clear it. */
 function noteEntry(i: number, id: string, e: Event) {
@@ -1040,22 +1050,25 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 :aria-label="`Name for a place on day ${i + 1}`"
                 @change="renameEntry(i, e.id, $event)"
               />
-              <!-- a place picked from the search knows where it is: its coordinate, in a
-                   pin's column, opens it in Google Maps. The arrow every link out wears
-                   (Forecast's) goes BEFORE it, into the name's slack, so the figures end
-                   where the pins' do. -->
+              <PlaceKindPicker class="plan__campkind" :kind="placeKindOf(e)" :label="e.label" @pick="(k) => kindEntry(i, e.id, k)" />
+              <!-- a place picked from the search knows where it is, and what it is: its
+                   type ("Hotel", "Bus stop"), in a pin's coordinate column, opens it in
+                   Google Maps. A word, not the coordinate it replaced (Ryan, 2026-12-06:
+                   "instead of lat/long perhaps this is 'type of thing'"): the map already
+                   shows where. The arrow every link out wears (See forecast's) goes BEFORE
+                   it, into the name's slack, so the words end where the pins' figures do. -->
               <a
-                v-if="placeCoord(e)"
+                v-if="located(e)"
                 class="wprow__coord plan__placelink"
                 :href="mapsHref({ label: e.label, lat: e.lat!, lon: e.lon! })"
                 target="_blank"
                 rel="noopener noreferrer"
                 :aria-label="`Open ${e.label} in Google Maps`"
-              ><SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" />{{ placeCoord(e) }}</a>
+              ><SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" />{{ placeWhat(e) }}</a>
               <!-- and no distance along the route, since it isn't on it: the day's end's,
-                   unseen, holds the column at that row's width, so the coordinate stands
-                   over the pins' (the ghost readings' reason, on dayEndRows) -->
-              <span v-if="placeCoord(e)" class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endDist[i] }}</span></span>
+                   unseen, holds the column at that row's width, so the type stands over the
+                   pins' coordinates (the ghost readings' reason, on dayEndRows) -->
+              <span v-if="located(e)" class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endDist[i] }}</span></span>
               <button
                 type="button"
                 class="btn btn--icon btn--ghost wprow__del"

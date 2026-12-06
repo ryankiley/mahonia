@@ -1,0 +1,4 @@
+// Generated: a central icons glyph, outside this repo's MIT licence (see ./index.ts).
+import type { IconNode } from "../../utils/icon";
+
+export const IconBus: IconNode = [["path",{d:"M7 20H5C4.45 20 4 19.55 4 19V7C4 5.34 5.34 4 7 4H17C18.66 4 20 5.34 20 7V19C20 19.55 19.55 20 19 20H17C16.45 20 16 19.55 16 19V18H8V19C8 19.55 7.55 20 7 20Z",stroke:"currentColor","stroke-linecap":"round","stroke-linejoin":"round"}],["path",{d:"M4 12H20",stroke:"currentColor","stroke-linecap":"round","stroke-linejoin":"round"}],["path",{d:"M7 15H8",stroke:"currentColor","stroke-linecap":"round","stroke-linejoin":"round"}],["path",{d:"M16 15H17",stroke:"currentColor","stroke-linecap":"round","stroke-linejoin":"round"}],["path",{d:"M2 8L4 8",stroke:"currentColor","stroke-linecap":"round","stroke-linejoin":"round"}],["path",{d:"M20 8L22 8",stroke:"currentColor","stroke-linecap":"round","stroke-linejoin":"round"}],["path",{d:"M10 6.5H14",stroke:"currentColor","stroke-linecap":"round"}]];

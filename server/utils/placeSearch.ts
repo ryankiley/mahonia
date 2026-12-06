@@ -9,6 +9,7 @@
 // `connect-src 'self'` holds and Photon never sees who is typing.
 
 import { storedCoord, type PlaceHit } from "../../shared/places";
+import type { PlaceKind } from "../../shared/types";
 import type { LatLon } from "../../shared/polyline";
 import { readResponseCapped } from "./http";
 
@@ -45,6 +46,7 @@ export function photonUrl(q: string, near?: LatLon | null): string {
 // "alpine_hut"), so it can go in the line under the name. A building's or a road's value
 // says nothing a person would read ("yes", "residential").
 const KIND_KEYS = new Set([
+  "aerialway",
   "aeroway",
   "amenity",
   "historic",
@@ -64,6 +66,20 @@ function kindOf(key: string, value: string): string {
   if (!KIND_KEYS.has(key) || !value || value === "yes") return "";
   const words = value.replace(/_/g, " ");
   return words[0]!.toUpperCase() + words.slice(1);
+}
+
+// Which of a day's kinds of place (shared/types PLACE_KINDS) an OpenStreetMap tag is, for
+// the ones that clearly are one; anything else is left for the name to say (placeKindOf).
+const STAY = new Set(["hotel", "hostel", "guest_house", "alpine_hut", "wilderness_hut", "chalet", "motel", "apartment", "camp_site", "caravan_site"]);
+const FOOD = new Set(["restaurant", "cafe", "bar", "pub", "fast_food", "biergarten", "food_court", "ice_cream"]);
+const TRANSPORT = new Set(["bus_station", "bus_stop", "taxi", "ferry_terminal", "station", "halt", "tram_stop", "stop_position", "platform"]);
+export function placeKindOfTag(key: string, value: string): PlaceKind | undefined {
+  if (key === "tourism" && STAY.has(value)) return "stay";
+  if (key === "amenity" && FOOD.has(value)) return "food";
+  if (key === "aerialway" || key === "public_transport") return "transport";
+  if ((key === "amenity" || key === "highway" || key === "railway") && TRANSPORT.has(value)) return "transport";
+  if (key === "shop") return "shop";
+  return undefined;
 }
 
 /**
@@ -96,7 +112,15 @@ export function readPhoton(body: unknown): PlaceHit[] {
     const key = `${name}|${detail}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ name, detail, lat: storedCoord(lat), lon: storedCoord(lon) });
+    const placeKind = placeKindOfTag(text(p.osm_key), text(p.osm_value));
+    out.push({
+      name,
+      detail,
+      lat: storedCoord(lat),
+      lon: storedCoord(lon),
+      ...(placeKind ? { kind: placeKind } : {}),
+      ...(kind ? { category: kind } : {}),
+    });
   }
   return out;
 }
