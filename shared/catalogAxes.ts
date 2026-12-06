@@ -25,6 +25,7 @@ export const ATTRIBUTE_KEYS = [
   "lumens",
   "fuel_g",
   "fuel",
+  "year",
 ] as const;
 export type AttributeKey = (typeof ATTRIBUTE_KEYS)[number];
 
@@ -65,6 +66,17 @@ export interface RowAttributes {
   fuel_g?: number;
   /** Stove / canister fuel type. */
   fuel?: string;
+  /** The model year of the version the row describes (2026-12-05): the maker's own label
+   *  ("2026 model", "MY26", a year in the product's URL on the maker's site), else the
+   *  year the maker released that version, else a dated launch review that names it.
+   *  Never a citation's date (an archive capture, a blog's /2024/10/ path, an image
+   *  path, a store's published_at), never a season or colourway code on its own (SS25
+   *  dates a colour, not a model). A maker who publishes none is recorded in
+   *  attributes_unpublished. The variant states the year only where the catalog holds
+   *  two years of one product, "Men's Medium, 2025" beside "Men's Medium, 2026" — a
+   *  revision, which is a changed spec, never a new listing of the same one. Food and
+   *  fuel carry none. */
+  year?: number;
 }
 
 /** How a gear type reads its variant and what it is sold by. Every flag is a question the

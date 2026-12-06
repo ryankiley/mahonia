@@ -96,4 +96,72 @@ describe("renameMovedVariants", () => {
     const [after] = await db.select().from(schema.vaultItems).where(eq(schema.vaultItems.id, row!.id));
     expect(after).toMatchObject({ variant: "JP 3", normKey: vaultNormKey("Goldwin", "GORE-TEX 3L Jacket", "JP 3") });
   });
+
+  // A revision (2026-12-05): the research stamps the older row's year and adds the newer.
+  describe("a model year stamped on the row people picked", () => {
+    const ARCHIVE = `https://web.archive.org/web/20250601000000/${URL}`;
+    const jp3 = { ...seeded, variant: "JP 3" };
+
+    it("keeps the old id on the older year when both years weigh the same and the old row is re-cited", async () => {
+      const old = await seedCatalogRow(db, jp3);
+      await db.execute(sql`insert into vaults (id, user_id) values (1, 1)`).catch(() => {});
+      await db.insert(schema.vaultItems).values({ vaultId: 1, normKey: vaultNormKey("Goldwin", "GORE-TEX 3L Jacket", "JP 3"), brand: "Goldwin", name: "GORE-TEX 3L Jacket", variant: "JP 3", weightMg: 420_000 } as never);
+      // the product match alone would pair the old row with the 2026 (same weight, same
+      // maker URL) and hand the old model's links to the new one
+      const rows = [csv({ variant: "JP 3, 2025", sourceUrl: ARCHIVE }), csv({ variant: "JP 3, 2026" })];
+      expect(await renameMovedVariants(db, rows)).toEqual({ catalog: 1, vault: 1 });
+      expect((await db.select().from(schema.catalogItems)).find((r) => r.id === old.id)!.variant).toBe("JP 3, 2025");
+      expect((await db.select().from(schema.vaultItems))[0]).toMatchObject({ variant: "JP 3, 2025" });
+      expect(await renameMovedVariants(db, rows)).toEqual({ catalog: 0, vault: 0 });
+    });
+
+    it("pairs size by size, where two sizes share a weight and a page", async () => {
+      const m = await seedCatalogRow(db, jp3);
+      const l = await seedCatalogRow(db, { ...jp3, variant: "JP 4" });
+      const rows = [csv({ variant: "JP 3, 2025" }), csv({ variant: "JP 4, 2025" }), csv({ variant: "JP 3, 2026", weightMg: 400_000 }), csv({ variant: "JP 4, 2026", weightMg: 400_000 })];
+      expect((await renameMovedVariants(db, rows)).catalog).toBe(2);
+      const after = await db.select().from(schema.catalogItems);
+      expect(after.find((r) => r.id === m.id)!.variant).toBe("JP 3, 2025");
+      expect(after.find((r) => r.id === l.id)!.variant).toBe("JP 4, 2025");
+    });
+
+    it("stamps a row an admin verified in the app, so no third row is left live", async () => {
+      const old = await seedCatalogRow(db, { ...jp3, verifiedBy: 7 });
+      expect((await renameMovedVariants(db, [csv({ variant: "JP 3, 2025" }), csv({ variant: "JP 3, 2026", weightMg: 400_000 })])).catalog).toBe(1);
+      expect((await db.select().from(schema.catalogItems)).find((r) => r.id === old.id)!.variant).toBe("JP 3, 2025");
+    });
+
+    it("never stamps a community row", async () => {
+      await seedCatalogRow(db, { ...jp3, verified: false });
+      expect((await renameMovedVariants(db, [csv({ variant: "JP 3, 2025" })])).catalog).toBe(0);
+    });
+
+    it("gives the old id to the year at its seeded weight, else to the oldest year", async () => {
+      // the catalog row had already been overwritten to the newer model's 400 g
+      const overwritten = await seedCatalogRow(db, { ...jp3, weightMg: 400_000 });
+      const pick = await seedCatalogRow(db, { ...jp3, name: "Star Trail Pack", weightMg: 178_000 });
+      const rows = [
+        csv({ variant: "JP 3, 2025" }),
+        csv({ variant: "JP 3, 2026", weightMg: 400_000 }),
+        csv({ name: "Star Trail Pack", variant: "JP 3, 2024", weightMg: 181_000 }),
+        csv({ name: "Star Trail Pack", variant: "JP 3, 2026", weightMg: 175_000 }),
+      ];
+      expect((await renameMovedVariants(db, rows)).catalog).toBe(2);
+      const after = await db.select().from(schema.catalogItems);
+      expect(after.find((r) => r.id === overwritten.id)!.variant).toBe("JP 3, 2026");
+      expect(after.find((r) => r.id === pick.id)!.variant).toBe("JP 3, 2024");
+    });
+
+    it("keeps a visitor's correction on the older year", async () => {
+      await upsertSeedRows(db, [csv({})]);
+      const [old] = await db.select().from(schema.catalogItems);
+      await db.update(schema.catalogItems).set({ weightMg: 425_000, sourceUrl: `${URL}?spec` }).where(eq(schema.catalogItems.id, old!.id));
+      const rows = [csv({ variant: "JP 3, 2025" }), csv({ variant: "JP 3, 2026", weightMg: 400_000 })];
+      expect((await renameMovedVariants(db, rows)).catalog).toBe(1);
+      await upsertSeedRows(db, rows);
+      const after = await db.select().from(schema.catalogItems);
+      expect(after.find((r) => r.id === old!.id)).toMatchObject({ variant: "JP 3, 2025", weightMg: 425_000 });
+      expect(after.find((r) => r.variant === "JP 3, 2026")).toMatchObject({ weightMg: 400_000 });
+    });
+  });
 });

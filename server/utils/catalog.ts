@@ -30,6 +30,9 @@ import {
 toCatalogResult } from "../../shared/catalogSearch";
 import { WEIGHT_SOURCES, type RecentChange } from "../../shared/types";
 import { catalogCategories } from "../../shared/catalogQuality";
+import { compareVersions } from "../../shared/catalogProducts";
+import { parseAttributeCell } from "../../shared/catalogSpecs";
+import { variantYear } from "../../shared/modelYear";
 
 /** One label column of the VERIFIED active rows, distinct and sorted, blanks dropped:
  *  the read behind both vocabularies below. Labels only, never a product row. */
@@ -286,7 +289,7 @@ export async function productVariants(
   const wantBrand = foldForSearch(anchor.brand ?? "");
   const siblings = rows
     .filter((r) => foldForSearch(r.brand ?? "") === wantBrand)
-    .sort((a, b) => (a.variant ?? "").localeCompare(b.variant ?? "") || a.id - b.id);
+    .sort(compareVersions);
   const first = siblings[0];
   if (!first) return null;
   return {
@@ -560,4 +563,24 @@ export async function recentChanges(db: Db, limit: number, catalogItemId?: numbe
     reason: r.reason ?? null,
     createdAt: toIso(r.createdAt),
   }));
+}
+
+/** The model year each row carries, by id: the researched year in its attributes cell, or
+ *  the year its variant states. The search answers without attributes (the editor's
+ *  ranker and offline snapshot don't carry them), so the connector reads them for its
+ *  dozen rows with this. Lenient: a cell the build wrote can't be malformed, and a year an
+ *  assistant can't read is left out, not an error. */
+export async function modelYears(db: Db, ids: readonly number[]): Promise<Map<number, number>> {
+  const out = new Map<number, number>();
+  if (!ids.length) return out;
+  const rows = await db
+    .select({ id: catalogItems.id, variant: catalogItems.variant, attributes: catalogItems.attributes })
+    .from(catalogItems)
+    .where(inArray(catalogItems.id, [...ids]));
+  for (const r of rows) {
+    const cell = Number(parseAttributeCell(r.attributes).get("year"));
+    const year = Number.isInteger(cell) && cell > 0 ? cell : variantYear(r.variant);
+    if (year != null) out.set(r.id, year);
+  }
+  return out;
 }

@@ -28,6 +28,7 @@
 import { ATTRIBUTE_KEYS, INSEAM_TYPE, traitsOf, type AttributeKey, type RowAttributes } from "../shared/catalogAxes";
 import { ML_PER_UNIT } from "../shared/water";
 import { sizeWordsToLetters } from "../shared/catalogQuality";
+import { YEAR_TOKEN } from "../shared/modelYear";
 
 // --- canonical forms ---------------------------------------------------------
 
@@ -64,6 +65,7 @@ const NUMERIC_RULES = {
   capacity_mah: { min: 500, max: 200_000, step: 1, why: "whole mAh between 500 and 200000" },
   lumens: { min: 1, max: 10_000, step: 1, why: "whole lumens between 1 and 10000" },
   fuel_g: { min: 50, max: 1000, step: 1, why: "whole grams between 50 and 1000" },
+  year: { min: 1990, max: new Date().getUTCFullYear() + 1, step: 1, why: `a model year from 1990 to ${new Date().getUTCFullYear() + 1}` },
 } as const;
 type NumericKey = keyof typeof NUMERIC_RULES;
 const STRING_FORM = {
@@ -169,6 +171,7 @@ export function parseAttributes(cell: string | null | undefined): RowAttributes 
 const LENGTH_SCALE_TOKEN = new RegExp(`^(${LENGTH_WORDS}|${LETTER})(?: (Wide|Slim|Regular))?(?: Mummy)?$`);
 const LENGTH_WORD_ONLY = new RegExp(`^(?:${LENGTH_WORDS})$`);
 const HALF_SIZE = /^\d{1,2}(?:-\d{1,2})?$/;
+
 const round = (n: number, places: number) => Number(n.toFixed(places));
 
 /**
@@ -248,6 +251,12 @@ export function extractAttributes(
       continue;
     }
     if (dim.includes(" / ")) continue;
+
+    // a model year, the variant's last axis where a product is sold in two: "Medium, 2025"
+    if ((m = dim.match(YEAR_TOKEN))) {
+      set("year", Number(m[1]));
+      continue;
+    }
 
     // gender, with or without a size after it: "Women's", "Men's M", "Women's US 8", "Men's 32"
     if ((m = dim.match(/^(Men's|Women's)(?: (.+))?$/))) {

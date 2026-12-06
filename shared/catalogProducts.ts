@@ -9,6 +9,7 @@
 // header of shared/searchText.ts for what one static import of that file once cost).
 
 import type { CatalogSearchResult } from "./catalogSearch";
+import { variantYear, withoutYear } from "./modelYear";
 import { foldForSearch, foldKeepingPlus } from "./searchText";
 
 /** One fold for "the same product", exact matching's (foldKeepingPlus): "Lone Peak 9"
@@ -23,12 +24,32 @@ const natural = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
 /** A product's versions in reading order: numbers by value ("10F" before "20F", "2P"
  *  before "10P"), so a quilt's ratings and lengths fall into a table, and the row with
- *  no version at all (the plain model beside its "Active Noise Cancellation") first. */
+ *  no version at all (the plain model beside its "Active Noise Cancellation") first.
+ *  Model years of one version sit together, newest first: "Large, 2026", "Large, 2025",
+ *  then "Medium, 2026" — sorted by size, then by year within a size. */
 export function compareVersions(
   a: { id: number; variant: string | null },
   b: { id: number; variant: string | null },
 ): number {
-  return natural.compare(a.variant ?? "", b.variant ?? "") || a.id - b.id;
+  return (
+    natural.compare(withoutYear(a.variant), withoutYear(b.variant)) ||
+    (variantYear(b.variant) ?? 0) - (variantYear(a.variant) ?? 0) ||
+    natural.compare(a.variant ?? "", b.variant ?? "") ||
+    a.id - b.id
+  );
+}
+
+/** The newest model year of `row`'s own version among `rows`: the 2026 when the row is
+ *  the 2025 and both are in hand, else the row itself. What the version step lights with
+ *  nothing typed, so years of picks on the older model don't pre-select it. */
+export function newestYearOf<T extends { variant: string | null }>(rows: readonly T[], row: T): T {
+  if (variantYear(row.variant) == null) return row;
+  const version = withoutYear(row.variant);
+  let best = row;
+  for (const r of rows) {
+    if (withoutYear(r.variant) === version && (variantYear(r.variant) ?? 0) > (variantYear(best.variant) ?? 0)) best = r;
+  }
+  return best;
 }
 
 export interface CatalogProduct<T extends CatalogSearchResult = CatalogSearchResult> {

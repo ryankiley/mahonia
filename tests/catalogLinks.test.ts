@@ -42,6 +42,18 @@ describe("sameSpelling", () => {
 });
 
 describe("matchSuccessor", () => {
+  it("never hands a link to another model year, even at the same weight", () => {
+    const newer = row("Patagonia", "Houdini Jacket", "Men's Medium, 2026", 105);
+    // the 2025 dropped from the research: its links don't become the 2026's
+    expect(matchSuccessor({ brand: "Patagonia", name: "Houdini Jacket", variant: "Men's Medium, 2025", weightMg: 105_000 }, [newer])).toBeNull();
+    // nor do links to the row from before any year was stamped (the seed stamps that one in place)
+    expect(matchSuccessor({ brand: "Patagonia", name: "Houdini Jacket", variant: "Men's Medium", weightMg: 105_000 }, [newer])).toBeNull();
+    expect(matchSuccessor({ brand: "Patagonia", name: "Houdini Jacket", variant: null }, [newer])).toBeNull();
+    // the same year still follows a tidy
+    const same = row("Patagonia", "Houdini Jacket", "Men's Large, 2026", 112);
+    expect(matchSuccessor({ brand: "Patagonia", name: "Houdini Jacket", variant: "Men's L, 2026", weightMg: 112_000 }, [newer, same])).toEqual({ row: same, by: "spelling" });
+  });
+
   it("takes the one live row that spells the same thing", () => {
     const medium = row("Senchi Designs", "Alpha 60 Hoodie", "Men's Medium", 107.7);
     expect(matchSuccessor({ brand: "Senchi Designs", name: "Alpha 60 Hoodie", variant: "Men's M" }, [medium])).toEqual({ row: medium, by: "spelling" });

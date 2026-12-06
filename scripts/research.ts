@@ -80,6 +80,15 @@ export interface ResearchRow {
   //   • A config never hides in `name`: " - Regular", "(low)", "(2024)", "(SP129)" all go
   //     here. A size-named family is one name plus variants ("Food Bag" [L], not
   //     "Large Food Bag"), and a product-family name is singular ("Stuff Sack" [M]).
+  //   • A model year is the variant's last axis, and only where the catalog holds two years
+  //     of one product (2026-12-05): "Men's Medium, 2025" beside "Men's Medium, 2026". A
+  //     revision is a changed spec (weight, materials, construction), never a new season's
+  //     listing of the same one. To add one: stamp the older row's variant with its year,
+  //     re-cite it to an archived snapshot of its page (the maker's page now describes the
+  //     new model), and add the newer row with its own. The seed moves the old id onto the
+  //     stamped row (scripts/seedRenames.ts), so every list keeps the model it picked. Every
+  //     other row carries its year in `attributes` only (shared/catalogAxes.ts says what a
+  //     model year is), cited per `year_source_url` below.
   //   • The axes a variant STATES are read out of it at build time: "20F, 950FP, Regular"
   //     becomes temp_f 20, fill_power 950 and length "Regular" in the CSV's `attributes`
   //     column (scripts/catalogAttributes.ts, keyed on the gear type where a token is
@@ -88,7 +97,7 @@ export interface ResearchRow {
   variant?: string | null;
   // Typed axes the variant doesn't state (an R-value, the rating of a quilt sold one way):
   // fit, size, torso, length, width, temp_f, fill_power, insulation_gsm, r_value, persons,
-  // volume_l, capacity_mah, lumens, fuel_g, fuel, each in ONE canonical form (validateAttributes: an unknown
+  // volume_l, capacity_mah, lumens, fuel_g, fuel, year, each in ONE canonical form (validateAttributes: an unknown
   // key, a "20°F", a fill power as a string all fail the build). The build merges these
   // over what it reads from the variant; a value that contradicts the variant fails the
   // CSV check. Vocabulary in shared/catalogAxes.ts, forms in catalogAttributes.ts.
@@ -105,6 +114,18 @@ export interface ResearchRow {
   // naming the row and the next pass doesn't re-read the page. An axis here and in
   // `attributes` at once is an error.
   attributes_unpublished?: AttributeKey[] | null;
+  // Where the row's `year` (shared/catalogAxes.ts says what a model year is) was read, when
+  // neither the row's own `quote` (the year beside a word that makes it the model's:
+  // "2026 model", "MY26", "new for 2026", "version", "edition") nor a year in its source
+  // URL's path on the maker's site states it. Its own pair, not attributes_source_url:
+  // 412 rows already cite another axis there. A capture date, a blog's /2024/10/ path, an
+  // image path or a store's listing date never cites a year.
+  year_source_url?: string | null;
+  year_quote?: string | null;
+  // What changed, on the newer of two years of one variant that weigh the same: "new
+  // shell fabric", "zip moved to the side". A revision is a changed spec; two years at
+  // one weight with nothing named are one product listed twice, and fail the build.
+  revision?: string | null;
   // One gear type, one category: every "Sunscreen" row is consumable. A thing filed
   // differently is a different gear type ("Gas lantern" in cook beside "Lantern" in
   // electronics).
@@ -146,12 +167,12 @@ export const GRADUATED_FILE_NAME = "verified-in-app.json";
 //   • An optional field with nothing to say is left out, never null or "".
 const RESEARCH_KEY_ORDER = [
   "brand", "name", "variant", "attributes", "attributes_source_url", "attributes_quote",
-  "attributes_unpublished", "category_hint", "common_name", "weight_value", "weight_unit",
+  "attributes_unpublished", "year_source_url", "year_quote", "revision", "category_hint", "common_name", "weight_value", "weight_unit",
   "weight_secondary", "weight_source", "source_url", "quote", "quote_unchecked", "kcal", "kcal_source_url", "kcal_quote",
 ];
 const OPTIONAL_KEYS = new Set([
   "variant", "attributes", "attributes_source_url", "attributes_quote", "attributes_unpublished",
-  "common_name", "weight_secondary", "quote_unchecked", "kcal", "kcal_source_url", "kcal_quote",
+  "year_source_url", "year_quote", "revision", "common_name", "weight_secondary", "quote_unchecked", "kcal", "kcal_source_url", "kcal_quote",
 ]);
 
 /** JSON on one line with a space after every colon and comma, nested values too. */
@@ -190,6 +211,9 @@ const RESEARCH_TEXT_FIELDS = [
   "variant",
   "attributes_source_url",
   "attributes_quote",
+  "year_source_url",
+  "year_quote",
+  "revision",
   "category_hint",
   "common_name",
   "weight_unit",
