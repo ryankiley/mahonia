@@ -1,3 +1,4 @@
+import type { Redis } from "@upstash/redis";
 import type { H3Event } from "h3";
 import { createError, getRequestHeader, getRequestIP } from "h3";
 import { sha256Hex } from "./tokens";
@@ -75,6 +76,44 @@ export interface KvStorage {
   getItem: <T>(key: string) => Promise<T | null>;
   setItem: <T>(key: string, value: T, opts?: { ttl?: number }) => Promise<void>;
   removeItem: (key: string) => Promise<void>;
+  /** The store's atomic commands: there when it is Upstash (useKv attaches them),
+   *  absent on the in-memory driver (dev, and a deploy without Upstash). A caller
+   *  without them reads then writes, which two concurrent requests can both get
+   *  through; each caller says what that costs it. */
+  atomic?: KvAtomic;
+}
+
+/**
+ * The three things a read then a write can't do safely. Each is one command, or one
+ * transaction, on the server, so two callers landing together are put in an order
+ * rather than both reading the state from before either wrote.
+ *
+ * A key goes to Redis exactly as given, where getItem/setItem's goes through
+ * unstorage's normalizeKey first (a "/" becomes ":", a run of ":" becomes one). A key
+ * written one way and read the other (a challenge, a replay claim) must be one that
+ * leaves unchanged: letters, digits and single colons.
+ */
+export interface KvAtomic {
+  /** Count one hit in a fixed window; the count after it. */
+  hit: (key: string, windowS: number) => Promise<number>;
+  /** Read a value and delete it in one step: of two callers, one gets it. */
+  take: <T>(key: string) => Promise<T | null>;
+  /** Write a value only where none is: of two callers, one gets true. */
+  claim: <T>(key: string, value: T, ttlS: number) => Promise<boolean>;
+}
+
+/** KvAtomic over the Upstash client behind the kv mount. Exported so a test can run
+ *  it over a fake client. */
+export function upstashAtomic(redis: Pick<Redis, "multi" | "getdel" | "set">): KvAtomic {
+  return {
+    // INCR makes the key at 1 when it's absent, and EXPIRE NX gives it a TTL only
+    // when it has none: the hit that opens a window sets when it ends, and the rest
+    // leave that alone. One MULTI, so nothing lands between the two, in one round
+    // trip where the get/set path takes two.
+    hit: async (key, windowS) => (await redis.multi().incr(key).expire(key, windowS, "NX").exec())[0],
+    take: <T>(key: string) => redis.getdel<T>(key),
+    claim: async (key, value, ttlS) => (await redis.set(key, value, { nx: true, ex: ttlS })) === "OK",
+  };
 }
 
 /**
@@ -119,7 +158,12 @@ export function useKv(): KvStorage {
       "[rate-limit] no shared KV configured (KV_REST_API_URL / KV_REST_API_TOKEN) — every budget is now per serverless instance, not global",
     );
   }
-  return useStorage("kv") as unknown as KvStorage;
+  const kv = useStorage("kv") as unknown as KvStorage;
+  // the mount's own driver, for the client behind it: unstorage's API has no INCR,
+  // GETDEL or SET NX, and the upstash driver hands its client out (getInstance)
+  const { driver } = useStorage().getMount("kv");
+  if (driver.name !== "upstash" || !driver.getInstance) return kv;
+  return { ...kv, atomic: upstashAtomic(driver.getInstance() as Redis) };
 }
 
 /**
@@ -129,9 +173,13 @@ export function useKv(): KvStorage {
  * counter (not a per-process Map) is what makes the limit hold globally across
  * Vercel's serverless instances instead of per-instance.
  *
- * Concurrency: get→increment→set is not an atomic Redis INCR, so two requests
- * racing at the boundary can each read the same count and both pass (±1 over the
- * limit). Acceptable for these coarse per-IP budgets.
+ * Concurrency: on Upstash the count is one atomic INCR (KvAtomic.hit), so a burst is
+ * counted request by request, and of fifty sent at once against a budget of five,
+ * five pass. The window is then the server's clock, not `now`. The path for a store
+ * without atomics is a get then a set, and that is NOT ±1 at the boundary: every
+ * request of a burst can read the same count before any of them writes, and all of
+ * them pass. It serves only the in-memory driver, dev and a deploy without Upstash,
+ * where the budget is per instance already and useKv has said so in the log.
  */
 export async function consumeRateLimit(
   storage: KvStorage,
@@ -140,13 +188,20 @@ export async function consumeRateLimit(
   windowMs: number,
   now: number,
 ): Promise<boolean> {
+  if (storage.atomic) {
+    // Counted under keys of their own. The get/set path stores a {count, resetAt}
+    // object under `key`, and so did every build before this one: an INCR on one of
+    // those, still inside its window at a deploy, would throw rather than count.
+    return (await storage.atomic.hit(`n:${key}`, Math.ceil(windowMs / 1000))) > limit;
+  }
   const existing = await storage.getItem<Bucket>(key);
   const bucket: Bucket =
     !existing || existing.resetAt <= now
       ? { count: 1, resetAt: now + windowMs }
       : { count: existing.count + 1, resetAt: existing.resetAt };
-  // TTL bounds the key to the remaining window so expired windows self-evict on
-  // Upstash and the in-memory dev driver can't grow unbounded.
+  // TTL bounds the key to the remaining window, for a store that honours one.
+  // unstorage's memory driver (the only one this path serves now) ignores it, which
+  // is why a lapsed bucket is judged by its resetAt above rather than by being gone.
   const ttl = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
   await storage.setItem(key, bucket, { ttl });
   return bucket.count > limit;
