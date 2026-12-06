@@ -7,11 +7,9 @@ import type { Directive } from "vue";
 import type { DayEntry, ListSnapshot, NightKind, TripDay } from "~~/shared/types";
 import { uid as newId } from "~~/shared/id";
 import type { PersonSelection } from "~~/shared/people";
-import { estimateDay, shownHeightM } from "~~/shared/tripPlan";
-import { dayFactsForRanges } from "~~/shared/dayFacts";
-import { carryHours, dryCarries, longestCarryForDay } from "~~/shared/dryCarry";
-import { dayClimbs, parseProfile } from "~~/shared/profile";
-import { MAX_DAYS, MAX_LABEL_LEN, MAX_NOTE_LEN } from "~~/shared/ops";
+import { estimateDay } from "~~/shared/tripPlan";
+import { carryHours } from "~~/shared/dryCarry";
+import { MAX_DAYS, MAX_LABEL_LEN, MAX_NOTE_LEN, type DayPatch } from "~~/shared/ops";
 import { shiftIsoDate } from "~~/shared/calendar";
 import { dayDate, dayLabel } from "~~/shared/tripDay";
 import { DAYLIGHT_MARGIN_H, formatDaylight, lightIsShort } from "~~/shared/daylight";
@@ -245,12 +243,18 @@ const tripHours = computed(() => estimates.value.reduce((s, e) => s + (e?.hours 
 // profile, map, waypoint rows and boundary drags, while this component lays all of
 // those answers out. Keep that model in one composable rather than between view blocks.
 const {
+  climbFor,
+  dayCarries: carryOf,
   dayColors,
   dayDistancesM,
   dayEnds,
-  finishDayIndex,
+  descentFor,
+  facts,
+  finishIndex,
   grouped,
   onBoundary,
+  profile,
+  waterPins,
   ranges,
   restFromM,
   routeFinishM,
@@ -263,39 +267,21 @@ const {
   controller: c,
 });
 
-// ---- the route's shape ----
-const profile = computed(() => parseProfile(props.snapshot.trailProfile));
-
-// ---- what the day is like, read off the profile ----
-// The camp's altitude, the high point, the longest climb and the steepest stretch
-// (shared/dayFacts): derived, said in the estimate's foreground, silent on a day with no
-// distance. Nothing here is typed; the profile is public but this reads on /e for now.
-const facts = computed(() =>
-  dayFactsForRanges(profile.value, props.snapshot.trailDistanceM, ranges.value, props.snapshot.trailAscentM),
-);
+// ---- what the day is like, read off the profile (useTrailPlanRoute's facts) ----
 /** each day's lines (app/utils/dayFactLines), worked out once: the row reads them, it
  *  doesn't rebuild them */
 const dayFactLines = computed(() =>
   facts.value.map((f, i) =>
-    f ? factLinesFor(f, { finish: i === finishDayIndex.value, night: days.value[i]?.night, unit: distanceUnit.value }) : [],
+    f ? factLinesFor(f, { finish: i === finishIndex.value, night: days.value[i]?.night, unit: distanceUnit.value }) : [],
   ),
 );
 
-// ---- the longest dry carry ----
-// Between one water and the next, measured in full even across a night, from the pins
-// already on the route (shared/dryCarry has the rules). The route's ends are sources
-// too: you leave the trailhead with water and stop carrying at the finish.
-const waterPins = computed(() => waypoints.value.filter((w) => w.kind === "water"));
-const carries = computed(() => dryCarries(waterPins.value, headlineM.value));
+// ---- the longest dry carry (useTrailPlanRoute's), and its hours at this pace ----
 const dayHours = computed(() => estimates.value.map((e) => e?.hours));
-// Each day's longest carry and its hours, once per day like dayEnds above, or null
-// when the day has no carry to speak of. The row reads it six times; a function here
-// would walk the carries and the ranges six times over to reach the same answer.
+// Once per day, or null when the day has no carry to speak of. The row reads it six
+// times; a function here would work the hours out six times over.
 const dayCarries = computed(() =>
-  ranges.value.map((r) => {
-    const carry = longestCarryForDay(carries.value, r);
-    return carry ? { carry, hours: carryHours(carry, ranges.value, dayHours.value) } : null;
-  }),
+  carryOf.value.map((carry) => (carry ? { carry, hours: carryHours(carry, ranges.value, dayHours.value) } : null)),
 );
 
 // Where a point on the route is, the forecast where each day ends, and each day's
@@ -306,9 +292,7 @@ const { coordOf, dayForecasts, dayDaylight } = useRouteReadings({
   startDate: () => props.snapshot.startDate,
 });
 
-
 // ---- the light ----
-// (each day's daylight comes from useRouteReadings, above)
 /** the walk above runs past the day's light, less the margin (shared/daylight) */
 const lightShort = (i: number) => lightIsShort(estimates.value[i]?.hours, dayDaylight.value[i]);
 function lightTip(i: number): string {
@@ -321,6 +305,8 @@ function lightTip(i: number): string {
 // Naming a day lives in shared/tripDay.ts — a shared list shows the itinerary too, and
 // the two views must agree on what a day is called.
 const dayOrdinal = (i: number) => dayLabel(i, props.snapshot.startDate);
+/** each day's date, "Monday, July 6", or null on a list with no dates */
+const dayDates = computed(() => days.value.map((_, i) => dayDate(i, props.snapshot.startDate)));
 
 /** Hand lengths in the icon set's 24-unit box, inside Central's dial (radius 9); the
  *  minute hand reads longer, as on a face. */
@@ -400,35 +386,6 @@ function toggleDay(id: string) {
   dayCollapse.set(id, now);
 }
 
-/**
- * Each day's climb, READ OFF the profile rather than typed — the route already knows it,
- * so asking twice is asking for a disagreement.
- *
- * A typed value still wins: `ascentM` on the day is the override, and the derived figure
- * only fills the gap. That's the same rule the trail's own distance follows, and it means
- * a GPX can't overwrite something somebody entered deliberately.
- */
-const derivedClimbs = computed(() =>
-  dayClimbs(
-    profile.value,
-    dayDistancesM.value,
-    props.snapshot.trailDistanceM,
-    props.snapshot.trailAscentM,
-  ),
-);
-// A derived climb is the day's SHARE of the route, so it only says anything once the day
-// has a share to take. Without this a day you haven't given a distance to reads "0 ft" —
-// which is a measurement, and states flat ground where there is only an unanswered
-// question. Its distance says "—"; its climb has to agree.
-const climbFor = (i: number) =>
-  shownHeightM(days.value[i]?.ascentM, days.value[i]?.distanceM, derivedClimbs.value[i]?.ascentM);
-// The matching descent. Nothing in the app writes TripDay.descentM — there is no field
-// for it — so without this every day fell back to estimateDay's default of "descends
-// exactly what it climbs", while the real figure sat unused in derivedClimbs one line
-// above. On a route that ends lower than it starts, that default is simply wrong.
-const descentFor = (i: number) =>
-  shownHeightM(days.value[i]?.descentM, days.value[i]?.distanceM, derivedClimbs.value[i]?.descentM);
-
 // One commit for both metre fields. Distance reads in the trip's km/mi; ascent is
 // a HEIGHT and reads in metres or feet, never the km/mi beside it — same parser,
 // the fallback unit is the whole difference.
@@ -447,68 +404,59 @@ function commitDayMetres(id: string, field: "distanceM" | "ascentM", e: Event) {
   );
 }
 
-// A day's night, named on a list without a route. A blank day becomes real on its first
-// word, as on the note, but not on a name that is only spaces: that would store empty
-// days for nothing.
-function commitNightName(d: TripDay | null, i: number, e: Event) {
-  const label = (e.target as HTMLInputElement).value.trim();
-  if (!d && !label) return;
-  c.updateDay(d?.id ?? ensureDay(i), { label });
+/**
+ * The one way a day's field writes: to the stored day, or on a blank day the dates imply,
+ * to a day made for it (ensureDay), with the blank days before it. `unchanged` says the edit
+ * leaves the day reading as it already does (a name of only spaces, an unticked box, a
+ * camp, which is what a night already is), so a blank day stays blank rather than stored
+ * for nothing.
+ */
+function patchDay(d: TripDay | null, i: number, patch: DayPatch, unchanged = false) {
+  if (!d && unchanged) return;
+  c.updateDay(d?.id ?? ensureDay(i), patch);
 }
-// A day that walks nowhere: an arrival, a departure, a day off. A blank day becomes real
-// when it's ticked.
+/** the field's text, trimmed: what every text field on a day commits */
+const typed = (e: Event) => (e.target as HTMLInputElement | HTMLTextAreaElement).value.trim();
+// A day's night, named.
+function commitNightName(d: TripDay | null, i: number, e: Event) {
+  const label = typed(e);
+  patchDay(d, i, { label }, !label);
+}
+// A day that walks nowhere: an arrival, a departure, a day off.
 function setRest(d: TripDay | null, i: number, rest: boolean) {
-  if (!d && !rest) return;
-  c.updateDay(d?.id ?? ensureDay(i), { rest });
+  patchDay(d, i, { rest }, !rest);
 }
 /** each day's night, by index, for the map's pins */
 const nightKinds = computed(() => days.value.map((d) => d?.night));
-// What kind of night a day ends in. A blank day becomes real when it's given a hut or a
-// hotel, but not when it's given a camp, which is what it already was.
+// What kind of night a day ends in: a hut or a hotel, or a camp.
 function pickNight(d: TripDay | null, i: number, night: NightKind) {
-  if (!d && night === "camp") return;
-  c.updateDay(d?.id ?? ensureDay(i), { night });
+  patchDay(d, i, { night }, night === "camp");
 }
-/** The routeless night row's finish: on a list with a profile, the day its facts line
- *  calls the finish (by distance, so none while route lies past the last day); without
- *  one there is no such line to disagree with, and the last day ends the trip. */
-const routelessFinish = computed(() => (profile.value.length ? finishDayIndex.value : days.value.length - 1));
-// A day with no ground on a routed list has no place on the route to read off, so its
-// night row's coordinate and distance cells are empty. Those are content-sized columns
-// (--wprow-cols), and empty they collapsed: the night's glyph sat a coordinate's width
-// right of every other day's. The nearest routed day's readings, drawn invisibly, hold
-// the columns at that day's width. Not shown, so nothing claims the night is there.
-const ghostEnds = computed(() =>
-  days.value.map((_, i) => {
-    if (!props.snapshot.routeGeometry || dayDistancesM.value[i]) return null;
-    const ends = dayEnds.value;
-    for (let d = 1; d < ends.length; d++) {
-      const end = ends[i + d] ?? ends[i - d];
-      if (end) return { coord: coordOf(end.alongM), dist: formatDistancePadded(end.alongM, distanceUnit.value) };
-    }
-    return null;
-  }),
-);
 
+/** A place on the route's two readings, as a row shows them. */
+const readingAt = (m: number) => ({ coord: coordOf(m), dist: formatDistancePadded(m, distanceUnit.value) });
 /**
  * Each day's last row, where it ends: the night, or on the last day the finish, with its
- * place on the route when the day has one, and a neighbour's readings (ghostEnds), unseen,
- * when it hasn't. Null on a routed day whose finish an end pin already marks in its own row.
+ * place on the route. Null on a routed day whose finish an end pin already marks in its
+ * own row.
+ *
+ * A day with no ground on a routed list has no place on the route to read off, so its
+ * coordinate and distance cells would be empty. Those are content-sized columns
+ * (--wprow-cols), and empty they collapsed: the night's glyph sat a coordinate's width
+ * right of every other day's. So the nearest routed day's readings stand in, drawn
+ * invisibly (`ghost`), holding the columns at that day's width without claiming the night
+ * is there.
  */
 const dayEndRows = computed(() =>
   days.value.map((_, i) => {
+    const ends = dayEnds.value;
     if (props.snapshot.routeGeometry && dayDistancesM.value[i]) {
-      const end = dayEnds.value[i];
-      if (!end) return null;
-      return {
-        finish: end.kind === "finish",
-        coord: coordOf(end.alongM),
-        dist: formatDistancePadded(end.alongM, distanceUnit.value),
-        ghost: false,
-      };
+      const end = ends[i];
+      return end ? { finish: end.kind === "finish", ...readingAt(end.alongM), ghost: false } : null;
     }
-    const g = ghostEnds.value[i];
-    return { finish: i === routelessFinish.value, coord: g?.coord ?? "", dist: g?.dist ?? "", ghost: true };
+    let near: (typeof ends)[number] | undefined;
+    if (props.snapshot.routeGeometry) for (let k = 1; k < ends.length && !near; k++) near = ends[i + k] ?? ends[i - k];
+    return { finish: i === finishIndex.value, ...(near ? readingAt(near.alongM) : { coord: "", dist: "" }), ghost: true };
   }),
 );
 
@@ -518,7 +466,7 @@ const dayEndRows = computed(() =>
 const addingTo = ref<number | null>(null);
 const vFocus: Directive<HTMLInputElement> = { mounted: (el) => el.focus() };
 function setEntries(i: number, entries: DayEntry[]) {
-  c.updateDay(days.value[i]?.id ?? ensureDay(i), { entries });
+  patchDay(days.value[i] ?? null, i, { entries });
 }
 /** What was typed joins the day. Enter keeps the blank row open for the next one, as Enter
  *  does in a folder; leaving the row, or Enter on nothing, closes it. */
@@ -544,15 +492,15 @@ function removeEntry(i: number, id: string) {
   setEntries(i, (days.value[i]?.entries ?? []).filter((x) => x.id !== id));
 }
 
-// The day's title, the same way: "" clears it, and a ghost day becomes real on its first
-// word, as on its first note.
-function commitDayTitle(id: string, e: Event) {
-  c.updateDay(id, { title: (e.target as HTMLInputElement).value.trim() });
+// The day's title and note commit on change like the figures do. "" is the clear: a
+// string survives the JSON trip whole, so it needs no sentinel (see DayPatch).
+function commitDayTitle(d: TripDay | null, i: number, e: Event) {
+  const title = typed(e);
+  patchDay(d, i, { title }, !title);
 }
-// The day's note commits on change like the figures do. "" is the clear: a string
-// survives the JSON trip whole, so it needs no sentinel (see DayPatch).
-function commitDayNote(id: string, e: Event) {
-  c.updateDay(id, { note: (e.target as HTMLTextAreaElement).value.trim() });
+function commitDayNote(d: TripDay | null, i: number, e: Event) {
+  const note = typed(e);
+  patchDay(d, i, { note }, !note);
 }
 // The note grows to fit its text: natively through field-sizing, by hand where that is
 // missing, and fitTextarea is the gate (a no-op where it isn't needed). On mount AND on
@@ -667,8 +615,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :trace-m="traceM"
       :finish-m="routeFinishM"
       :night-kinds="nightKinds"
-      @place="(alongM) => c.addWaypoint(alongM)"
       :distance-unit="distanceUnit"
+      @place="(alongM) => c.addWaypoint(alongM)"
       @move="(m) => c.updateWaypoint(m.id, { alongM: m.alongM })"
       @boundary="onBoundary"
       @rename="(m) => c.updateWaypoint(m.id, { label: m.label })"
@@ -681,25 +629,14 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
          which except hovering a leg.
          Under the MAP rather than the profile, though both use these colours, because one
          key answers for both and it belongs after the last thing that spends them. -->
-    <ul v-if="snapshot.routeGeometry && days.length" class="legend daykey">
-      <li v-for="(d, i) in days" :key="d?.id ?? i" class="legend__item">
-        <span class="swatch" :style="{ background: dayColors[i] }" />
-        <span>Day {{ i + 1 }}</span>
-        <!-- The SAME formatter the day's own row uses, not formatDistance. The two sat a
-             decimal place apart — "8.6 mi" in the key against "8.63 mi" in the row it keys —
-             and one number written two ways reads as two numbers. distanceValue is what the
-             day's field shows, so the key quotes the row rather than recomputing it.
-             And a day nobody has given a distance says what its own field says, "—": the
-             key read "0.0 mi", a measurement of a day that has none yet. A day marked No
-             walking HAS a measurement, and it is nought (Ryan, 2026-12-06: "should this
-             say 0?"), so it says that. -->
-        <span class="t-muted daykey__dist">
-          <template v-if="dayDistancesM[i]">{{ distanceValue(dayDistancesM[i]) }} {{ distanceUnit }}</template>
-          <template v-else-if="d?.rest">0 {{ distanceUnit }}</template>
-          <template v-else>—</template>
-        </span>
-      </li>
-    </ul>
+    <DayKey
+      v-if="snapshot.routeGeometry && days.length"
+      :days="days"
+      :colors="dayColors"
+      :distances-m="dayDistancesM"
+      :unit="distanceUnit"
+      :format="(m) => `${distanceValue(m)} ${distanceUnit}`"
+    />
     <!-- Empty state names what's missing rather than showing an empty table. -->
     <!-- the one line the carry needs before it can say anything: with no water marked
          the whole route is one stretch, and that is not a finding. Said ONCE, here,
@@ -733,7 +670,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              VaultSection wears it): the name field, the chevron hugging it, and the
              remove opposite. Its own copy had its own gap and its own chevron offset, and
              the chevron sat 10px off a title where a folder's sits 3px off its name. -->
-        <header class="folder__head plan__dayhead">
+        <header class="folder__head folder__head--plain">
           <div class="folder__title">
             <input
               class="field folder__name"
@@ -743,7 +680,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               :aria-label="`Title for day ${i + 1}`"
               spellcheck="true"
               @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
-              @change="commitDayTitle(d?.id ?? ensureDay(i), $event)"
+              @change="commitDayTitle(d, i, $event)"
             />
             <!-- Only on a day that EXISTS. A fold is remembered against the day's id, and
                  a ghost (a day the dates imply that nothing has been typed into) has none:
@@ -768,7 +705,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             <SvgIcon :icon="IconTrashCan" />
           </button>
         </header>
-        <p class="plan__daydate">Day {{ i + 1 }}<template v-if="dayDate(i, snapshot.startDate)"> · {{ dayDate(i, snapshot.startDate) }}</template></p>
+        <p class="plan__daydate">Day {{ i + 1 }}<template v-if="dayDates[i]"> · {{ dayDates[i] }}</template></p>
 
         <!-- Everything under the heading folds with the chevron on the shared .reveal
              device (atoms/controls.scss), one wrapper for all of it, rather than four
@@ -791,7 +728,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
           spellcheck="true"
           @input="fitTextarea($event.target as HTMLTextAreaElement)"
           @keydown.enter.prevent="($event.target as HTMLTextAreaElement).blur()"
-          @change="commitDayNote(d?.id ?? ensureDay(i), $event)"
+          @change="commitDayNote(d, i, $event)"
         />
         <!-- The data reads as one line of glyph-and-figure pairs, the way an item row
              does: what you TYPE first, then what follows from it. -->
@@ -851,7 +788,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                (its header says why), so on a phone those circles did nothing at all. The
                figure is a button for the same reason the (?) was: it has to take focus
                for a keyboard to reach the words. -->
-          <span class="plan__cell plan__cell--est">
+          <span class="plan__cell">
             <!-- no `~` on this one: the RANGE is the hedge, and "~4–4.5" says it twice.
                  The calories beside it keep theirs, being a single figure. -->
             <Tooltip v-if="estimates[i]" text="Walking time only, no breaks. Pace follows the gradient and the weight of your pack." preferred-placement="top">
@@ -875,7 +812,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                rather than a guess. -->
           <span
             v-if="dayDaylight[i] != null"
-            class="plan__cell plan__cell--est plan__cell--light"
+            class="plan__cell plan__cell--light"
             :class="{ 'is-short': lightShort(i) }"
           >
             <Tooltip :text="lightTip(i)" preferred-placement="top">
@@ -886,7 +823,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             </Tooltip>
           </span>
 
-          <span class="plan__cell plan__cell--est">
+          <span class="plan__cell">
             <Tooltip v-if="estimates[i]" :text="burnTip" preferred-placement="top">
               <button type="button" class="plan__est" :aria-label="`About ${formatKcal(roundKcal(estimates[i]!.totalKcal))} kcal burned`">
                 <SvgIcon :icon="IconFire2" class="plan__gl" aria-hidden="true" />
@@ -931,7 +868,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
           </button>
         </div>
 
-        <!-- What the day is like, read off the profile, a fact a line (factLines says
+        <!-- What the day is like, read off the profile, a fact a line (dayFactLines.ts says
              why they stopped being sentences): where you end up and how it compares, the
              high point, the climb you'll remember, the steepest bit. Any of them goes
              quiet when there is nothing to say (flat ground, a day with no distance). -->
@@ -1016,7 +953,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                  (WaypointRow.vue's unscoped .wprow recipe), so the two can't line up
                  differently. On a day with no ground on the route, the night still has a
                  name (the hut is often the first thing known about a trip), and its
-                 position cells hold a neighbour's readings, unseen (ghostEnds). -->
+                 position cells hold a neighbour's readings, unseen (dayEndRows). -->
             <li v-if="dayEndRows[i]" class="wprow">
               <input
                 class="field wprow__name"
@@ -1190,17 +1127,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .dayin-leave-to:not(:first-child) {
   margin-top: calc(-1 * var(--folder-gap, var(--space-6)));
 }
-/* A day is a folder-shaped thing, and its header IS the folder's (the atom's grid, title
-   and chevron). Only the columns are this panel's, as they are My Gear's (VaultSection):
-   the atom's desktop header is the gear editor's five-column item grid, and a day has
-   no item columns to line up with, only its title and its remove. */
-.plan__dayhead {
-  --head-cols: 1fr auto;
-  gap: var(--space-4);
-}
-.plan__dayhead .folder__title {
-  grid-column: 1;
-}
+/* (a day is a folder-shaped thing, and its header IS the folder's: the atom's grid,
+   title and chevron, in its plain form, .folder__head--plain, since a day has no item
+   columns to line up with, only its title and its remove) */
 /* the day's number and date, one quiet line under the title: the calendar's half of
    the heading, so it sits tight under the other half (into the title box's own
    padding) and the space opens after it.
@@ -1314,15 +1243,13 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   min-height: var(--field-h);
   font-size: var(--text-base);
 }
-/* "No walking": the packing row's check and a word, at the row's size, in the quiet ink of
-   the estimates until it's ticked, when it's the day's one fact and takes the figures' */
 /* The fold (.reveal) clips a day's body so it can slide, and it only needs to while it
    slides. At rest the body is its full height, so nothing it holds is cut, except what is
    MEANT to hang outside it: the night's kind menu, which opened behind its own clip. */
 .reveal:not(.reveal-enter-active, .reveal-leave-active) > .plan__body {
   overflow: visible;
 }
-/* the neighbour's readings, holding the columns open (ghostEnds) and never seen; on a
+/* the neighbour's readings, holding the columns open (dayEndRows) and never seen; on a
    phone the readings take their own line under fixed tracks, so there is nothing to hold */
 .plan__ghost {
   visibility: hidden;
@@ -1362,15 +1289,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   .plan__nowalk[aria-pressed="true"]:hover {
     background: var(--background-selected-hover);
   }
-}
-/* ONE INK FOR EVERY FIGURE ON THE ROW, typed or worked out: the facts lines' figure ink
-   (.plan__fig), with the glyphs and units a step quieter. The typed figures stood at full
-   ink and the estimates a step back, to keep the eye on what's yours, and it read as
-   arbitrary: two dark numbers among four grey ones with nothing on the page to say why
-   (Ryan, 2026-12-06: "I don't know why one of these is darker"). The `~` and the
-   tooltips carry the estimate's claim; a field says it's a field on hover and focus. */
-.plan__num {
-  color: var(--foreground-secondary);
 }
 /* a derived sentence under the day's figures (the camp, the ground, the carry), in the
    estimate's foreground, with a glyph for its subject so a stack of them scans by shape */
@@ -1483,7 +1401,14 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    which is right in the item grid where weights form a column — here the figures sit in
    a flex row behind their own glyph, so a fixed box just parked a gap between the icon
    and its number, or between the number and its unit. */
+/* ONE INK FOR EVERY FIGURE ON THE ROW, typed or worked out: the facts lines' figure ink
+   (.plan__fig), with the glyphs and units a step quieter. The typed figures stood at full
+   ink and the estimates a step back, to keep the eye on what's yours, and it read as
+   arbitrary: two dark numbers among four grey ones with nothing on the page to say why
+   (Ryan, 2026-12-06: "I don't know why one of these is darker"). The `~` and the
+   tooltips carry the estimate's claim; a field says it's a field on hover and focus. */
 .plan__num {
+  color: var(--foreground-secondary);
   padding-inline: 0;
   width: auto;
   field-sizing: content;
@@ -1573,14 +1498,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    the map says by being paper-filled rather than solid */
 .plan__campkind {
   color: var(--foreground-tertiary);
-}
-/* Lifted wholesale from .catbar__legend, deliberately: "the same treatment" means the same
-   spacing and the same hanging indent, not something that merely resembles it. */
-/* the key is the .legend atom (controls.scss) — the row, the hanging indent and the
-   dot's gap are CategoryBar's, shared rather than lifted; only the distance is this
-   key's */
-.daykey__dist {
-  margin-inline-start: var(--space-2);
 }
 .plan__wplist {
   /* ONE COLUMN SET for every row in the day — the pins and the night alike. Declared here

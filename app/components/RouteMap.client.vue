@@ -120,7 +120,6 @@ const { boundaries, cum, dayLegs, points, routeLengthM } = useRouteMapGeometry({
   dayDistancesM: toRef(props, "dayDistancesM"),
 });
 
-
 /**
  * A leg's casing: its own colour, taken down toward black.
  *
@@ -141,8 +140,6 @@ const casingFor = (color: string) => `color-mix(in oklab, ${color} 45%, var(--ma
  * the day's colour stops being legible in it.
  */
 const fillFor = (color: string) => `color-mix(in oklab, ${color} 82%, var(--map-background))`;
-
-
 
 /**
  * Whether the person looking at this has moved the map themselves.
@@ -596,7 +593,8 @@ function renderPins() {
         }),
       );
     // A click on a pin is about THAT pin: it opens the popup. Leaflet still lets it reach
-    // the map, which would drop a SECOND pin underneath the one you asked about. Not disableClickPropagation — that would take the click the popup needs too.
+    // the map, which would drop a SECOND pin underneath the one you asked about. Not
+    // disableClickPropagation — that would take the click the popup needs too.
     el?.addEventListener("click", suppressPlaceOnce);
     // The popup is built per OPEN, not once here: it has to show the pin's current name and
     // distance, and both change under it — a pin dragged to a new mile, or renamed in its
@@ -767,8 +765,8 @@ function onWheel(e: WheelEvent) {
  * gesture rather than in a menu.
  *
  * A FIXED OVERLAY, not the Fullscreen API. Real fullscreen takes over the display and
- * leaves the page behind it unreachable — including the day rows this map is being placed
- * from — and it's the one browser mode where an escape hatch can be genuinely hard to
+ * leaves the page behind it unreachable — including the day rows the pins it drops are
+ * listed in — and it's the one browser mode where an escape hatch can be genuinely hard to
  * find on a laptop. A fixed panel keeps the app's own chrome available and the app's own
  * Escape working.
  */
@@ -1135,9 +1133,9 @@ const pinKey = computed(() => (props.waypoints ?? []).map((w) => `${w.id}:${w.ki
 watch(pinKey, () => { renderPins(); renderFinish(); });
 
 // a computed that returns a fresh array whenever its inputs change — nothing to watch
-// deeply, the identity is the signal
-watch(boundaries, renderBounds);
-watch(() => props.nightKinds?.join("|"), renderBounds);
+// deeply, the identity is the signal; and a night's kind is its marker's glyph. One
+// watcher, so a change to both in one tick redraws the markers once.
+watch([boundaries, () => props.nightKinds?.join("|")], renderBounds);
 
 watch(dayLegs, renderLegs);
 
@@ -1151,9 +1149,6 @@ watch(
     frame();
   },
 );
-
-// Arming lights ONE stretch and stands the rest down, so the legs have to be redrawn when
-// it changes.
 
 onBeforeUnmount(() => {
   disposed = true;

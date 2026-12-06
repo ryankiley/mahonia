@@ -6,18 +6,8 @@ import { SvgIcon } from "~/utils/icon";
 import { nightKindMeta } from "~/utils/nightKinds";
 import { waypointKindMeta } from "~/utils/waypointKinds";
 import { formatDaylight } from "~~/shared/daylight";
-import { dayFactsForRanges } from "~~/shared/dayFacts";
-import { dryCarries, longestCarryForDay } from "~~/shared/dryCarry";
-import { dayClimbs, parseProfile } from "~~/shared/profile";
 import { dayDate } from "~~/shared/tripDay";
-import { lastOwnedDayIndex, shownHeightM } from "~~/shared/tripPlan";
-import {
-  formatDistance,
-  formatDistancePadded,
-  heightWithUnit,
-  resolveDistanceUnit,
-  routeLengthM,
-} from "~~/shared/trailDistance";
+import { formatDistance, formatDistancePadded, heightWithUnit, resolveDistanceUnit } from "~~/shared/trailDistance";
 import type { ListSnapshot } from "~~/shared/types";
 import { bySortOrder } from "~~/shared/weights";
 
@@ -36,43 +26,36 @@ const props = defineProps<{ list: ListSnapshot }>();
 const days = computed(() => [...(props.list.days ?? [])].sort(bySortOrder));
 const snapshot = toRef(props, "list");
 const distanceUnit = computed(() => resolveDistanceUnit(props.list.trailDistanceUnit));
-const profile = computed(() => parseProfile(props.list.trailProfile));
 
-const { dayColors, dayDistancesM, dayEnds, grouped, ranges, routeFinishM, traceM, waypoints } = useTrailPlanRoute({
-  snapshot,
-  stored: days,
-  days,
-});
+const {
+  climbFor,
+  dayCarries,
+  dayColors,
+  dayDistancesM,
+  dayEnds,
+  descentFor,
+  facts,
+  finishIndex,
+  grouped,
+  profile,
+  ranges,
+  routeFinishM,
+  routeM,
+  traceM,
+  waypoints,
+} = useTrailPlanRoute({ snapshot, stored: days, days });
 const { coordOf, dayForecasts, dayDaylight } = useRouteReadings({
   geometry: () => props.list.routeGeometry,
   ranges: () => ranges.value,
   startDate: () => props.list.startDate,
 });
 
-const routeM = computed(() => routeLengthM(props.list.trailDistanceM, dayDistancesM.value));
-const climbs = computed(() =>
-  dayClimbs(profile.value, dayDistancesM.value, props.list.trailDistanceM, props.list.trailAscentM),
-);
-const climbFor = (i: number) =>
-  shownHeightM(days.value[i]?.ascentM, days.value[i]?.distanceM, climbs.value[i]?.ascentM);
-const descentFor = (i: number) =>
-  shownHeightM(days.value[i]?.descentM, days.value[i]?.distanceM, climbs.value[i]?.descentM);
-
-// The day the walk finishes, by the editor's rule: with a profile, the last day that owns
-// ground once the days cover the route (none while part of it is unassigned); without
-// one, the last day.
-const finishIndex = computed(() => {
-  if (!profile.value.length) return days.value.length - 1;
-  const covered = dayDistancesM.value.reduce((s, m) => s + m, 0);
-  return (props.list.trailDistanceM ?? 0) > covered + 1 ? -1 : lastOwnedDayIndex(dayDistancesM.value);
-});
 const nightOf = (i: number) =>
   i === finishIndex.value ? { label: "Finish", icon: IconRacingFlag } : nightKindMeta(days.value[i]?.night);
 const nightKinds = computed(() => days.value.map((d) => d.night));
+/** each day's date, "Monday, July 6", or null on a list with no dates */
+const dayDates = computed(() => days.value.map((_, i) => dayDate(i, props.list.startDate)));
 
-const facts = computed(() =>
-  dayFactsForRanges(profile.value, props.list.trailDistanceM, ranges.value, props.list.trailAscentM),
-);
 const dayFactLines = computed(() =>
   facts.value.map((f, i) =>
     f && dayDistancesM.value[i]
@@ -80,15 +63,6 @@ const dayFactLines = computed(() =>
       : [],
   ),
 );
-// the longest stretch between water this day walks any part of (shared/dryCarry), from
-// the pins already on the route; the editor adds the hours, which are its pace model's
-const carries = computed(() =>
-  dryCarries(
-    waypoints.value.filter((w) => w.kind === "water"),
-    routeM.value,
-  ),
-);
-const dayCarries = computed(() => ranges.value.map((r) => longestCarryForDay(carries.value, r)));
 
 const asHeight = (m: number) => heightWithUnit(m, distanceUnit.value);
 const distanceAt = (m: number) => formatDistancePadded(m, distanceUnit.value);
@@ -120,17 +94,15 @@ const tripId = useId();
       :distance-unit="distanceUnit"
     />
     <!-- the day colours, keyed, as the editor keys them under its map -->
-    <ul v-if="list.routeGeometry && days.length" class="legend trip__key">
-      <li v-for="(d, i) in days" :key="d.id" class="legend__item">
-        <span class="swatch" :style="{ background: dayColors[i] }" />
-        <span>Day {{ i + 1 }}</span>
-        <span class="t-muted trip__keydist">
-          <template v-if="dayDistancesM[i]">{{ formatDistance(dayDistancesM[i]!, distanceUnit) }}</template>
-          <template v-else-if="d.rest">0 {{ distanceUnit }}</template>
-          <template v-else>—</template>
-        </span>
-      </li>
-    </ul>
+    <DayKey
+      v-if="list.routeGeometry && days.length"
+      class="trip__key"
+      :days="days"
+      :colors="dayColors"
+      :distances-m="dayDistancesM"
+      :unit="distanceUnit"
+      :format="(m) => formatDistance(m, distanceUnit)"
+    />
 
     <!-- ONE GRID for every day: the name, then the distance, climb and descent in columns
          shared down the whole list (subgrids), so each figure's glyph stands over the
@@ -144,11 +116,11 @@ const tripId = useId();
         <span class="trip__name">
           <template v-if="d.title">
             <span><span class="visually-hidden">Day {{ i + 1 }}: </span>{{ d.title }}</span>
-            <span class="trip__date">Day {{ i + 1 }}<template v-if="dayDate(i, list.startDate)"> · {{ dayDate(i, list.startDate) }}</template></span>
+            <span class="trip__date">Day {{ i + 1 }}<template v-if="dayDates[i]"> · {{ dayDates[i] }}</template></span>
           </template>
           <template v-else>
             <span>Day {{ i + 1 }}</span>
-            <span v-if="dayDate(i, list.startDate)" class="trip__date">{{ dayDate(i, list.startDate) }}</span>
+            <span v-if="dayDates[i]" class="trip__date">{{ dayDates[i] }}</span>
           </template>
         </span>
         <!-- a day off reads as one, in the words its owner ticked, in place of figures it
@@ -256,7 +228,7 @@ const tripId = useId();
         <li v-for="w in grouped.rest" :key="w.id" class="trip__row">
           <span class="trip__what">
             <SvgIcon :icon="waypointKindMeta(w.kind).icon" size="sm" :style="{ color: waypointKindMeta(w.kind).color }" aria-hidden="true" />
-            <span v-if="w.label">{{ w.label }}</span>
+            <span v-if="w.label"><span class="visually-hidden">{{ waypointKindMeta(w.kind).label }}: </span>{{ w.label }}</span>
             <span v-else class="trip__unnamed">{{ waypointKindMeta(w.kind).label }}</span>
           </span>
           <span class="trip__at">
@@ -288,9 +260,6 @@ const tripId = useId();
 }
 .trip__key {
   margin-top: var(--space-3);
-}
-.trip__keydist {
-  margin-inline-start: var(--space-2);
 }
 
 /* THE COLUMNS. The list is the grid: the name takes what's left, and the distance, climb

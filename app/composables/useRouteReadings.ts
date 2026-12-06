@@ -63,5 +63,5 @@ export function useRouteReadings(input: {
     });
   });
 
-  return { points, pointAt, coordOf, dayForecasts, dayDaylight };
+  return { coordOf, dayForecasts, dayDaylight };
 }

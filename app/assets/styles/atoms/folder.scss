@@ -196,6 +196,19 @@
   align-items: baseline;
   gap: var(--space-1);
 }
+/* A header with no item columns to line up with, only a name and what sits opposite it,
+   at every width: a trip day's (TrailPlanPanel) and a My Gear kind's (VaultSection). Both
+   used to restate these three lines in their own scoped styles. */
+.folder__head--plain {
+  --head-cols: 1fr auto;
+  gap: var(--space-4);
+  .folder__title {
+    grid-column: 1;
+  }
+  .folder__actions {
+    grid-column: 2;
+  }
+}
 /* (the name sizes to its typed text so the chevron hugs it — .folder__name, above, with
    the rest of the name's type) */
 /* remove + grip share the trailing actions cluster — evenly spaced + aligned

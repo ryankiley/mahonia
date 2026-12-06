@@ -380,7 +380,6 @@ const hoverIdx = ref<number | null>(null);
 // Measured on hover rather than kept current — it only matters while a dot is on screen,
 // and the width the day gap keeps (widthPx) knows nothing of the height.
 const aspect = ref(1);
-const wrapRef = useTemplateRef<HTMLElement>("wrapRef");
 
 /**
  * Touch needs THREE things a mouse doesn't, and the chart read as broken without them —
@@ -409,7 +408,7 @@ function onRelease(e: PointerEvent) {
 }
 
 function onMove(e: PointerEvent) {
-  const el = wrapRef.value?.querySelector("svg");
+  const el = svgRef.value;
   if (!el) return;
   const r = el.getBoundingClientRect();
   if (!(r.width > 0)) return;
@@ -487,7 +486,6 @@ const id = useId();
 <template>
   <figure
     v-if="dayRuns.length"
-    ref="wrapRef"
     class="tprofile-wrap"
     @pointermove="onMove"
     @pointerleave="onLeave"

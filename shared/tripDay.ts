@@ -20,14 +20,8 @@ import { DAY_MS, utcMidnight } from "./calendar";
  */
 export function dayLabel(index: number, startDate: string | undefined): string {
   const n = `Day ${index + 1}`;
-  if (!startDate) return n;
-  const ms = utcMidnight(startDate);
-  if (Number.isNaN(ms)) return n;
-  const weekday = new Date(ms + index * DAY_MS).toLocaleDateString("en-US", {
-    weekday: "long",
-    timeZone: "UTC",
-  });
-  return `${weekday}, ${n}`;
+  const at = dayInstant(index, startDate);
+  return at == null ? n : `${WEEKDAY.format(at)}, ${n}`;
 }
 
 /**
@@ -37,13 +31,18 @@ export function dayLabel(index: number, startDate: string | undefined): string {
  * for. Read in UTC, as dayLabel reads it.
  */
 export function dayDate(index: number, startDate: string | undefined): string | null {
+  const at = dayInstant(index, startDate);
+  return at == null ? null : DATE.format(at);
+}
+
+/** day `index`'s UTC midnight, or null on a list with no (readable) start date */
+function dayInstant(index: number, startDate: string | undefined): number | null {
   if (!startDate) return null;
   const ms = utcMidnight(startDate);
-  if (Number.isNaN(ms)) return null;
-  return new Date(ms + index * DAY_MS).toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    timeZone: "UTC",
-  });
+  return Number.isNaN(ms) ? null : ms + index * DAY_MS;
 }
+
+// Built once: a toLocaleDateString call builds a formatter of its own every time, and a
+// trip reads one per day per render.
+const WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" });
+const DATE = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });

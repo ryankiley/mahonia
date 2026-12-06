@@ -1,6 +1,10 @@
 import type { DayPatch } from "~~/shared/ops";
 import { dayColorSequence } from "~~/shared/categories";
-import { dayEnds as endsForDays, dayRanges, lastOwnedDayIndex, nextOwnedDay } from "~~/shared/tripPlan";
+import { dayEnds as endsForDays, dayRanges, lastOwnedDayIndex, nextOwnedDay, shownHeightM } from "~~/shared/tripPlan";
+import { dayFactsForRanges } from "~~/shared/dayFacts";
+import { dryCarries, longestCarryForDay } from "~~/shared/dryCarry";
+import { dayClimbs, parseProfile } from "~~/shared/profile";
+import { routeLengthM } from "~~/shared/trailDistance";
 import type { ListSnapshot, TripDay, Waypoint } from "~~/shared/types";
 import type { ComputedRef, Ref } from "vue";
 
@@ -32,11 +36,7 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller }: TrailP
   const ranges = computed(() => dayRanges(dayDistancesM.value));
 
   const restFromM = computed(() => ranges.value.at(-1)?.toM ?? 0);
-  const restRange = computed(() => ({
-    fromM: restFromM.value,
-    toM: snapshot.value.trailDistanceM ?? 0,
-  }));
-  const hasRest = computed(() => restRange.value.toM > restRange.value.fromM + 1);
+  const hasRest = computed(() => (snapshot.value.trailDistanceM ?? 0) > restFromM.value + 1);
 
   // A waypoint's chainage is its order. There is no independent sort order to
   // maintain or allow to drift from the line it describes.
@@ -107,7 +107,56 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller }: TrailP
     dayEnds.value.find((end) => end?.kind === "finish")?.alongM ?? null,
   );
 
+  // ---- what each day's ground is like ----
+  // The editor's Trip tab and the share page's Trip view say a day the same way, so both
+  // read it from here rather than each working it out and drifting apart.
+  const profile = computed(() => parseProfile(snapshot.value.trailProfile));
+  /** the route's length, or the days' together when they walk further than it */
+  const routeM = computed(() => routeLengthM(snapshot.value.trailDistanceM, dayDistancesM.value));
+  /**
+   * Each day's climb and descent, READ OFF the profile rather than typed: the route already
+   * knows them, so asking twice is asking for a disagreement. A typed value still wins
+   * (the day's ascentM is the override, as the trail's own distance is), and a derived one
+   * says nothing until the day has a distance to take its share of the route by: without
+   * that, a blank day read "0 ft", a measurement of flat ground where there is only an
+   * unanswered question (shownHeightM).
+   */
+  const climbs = computed(() =>
+    dayClimbs(profile.value, dayDistancesM.value, snapshot.value.trailDistanceM, snapshot.value.trailAscentM),
+  );
+  const climbFor = (i: number) =>
+    shownHeightM(days.value[i]?.ascentM, days.value[i]?.distanceM, climbs.value[i]?.ascentM);
+  // Nothing in the app writes TripDay.descentM, so without the derived figure every day fell
+  // back to "descends what it climbs", which is wrong on a route that ends lower than it starts.
+  const descentFor = (i: number) =>
+    shownHeightM(days.value[i]?.descentM, days.value[i]?.distanceM, climbs.value[i]?.descentM);
+  /** the camp's altitude, the high point, the longest climb and the steepest stretch
+   *  (shared/dayFacts), null on a day with no ground */
+  const facts = computed(() =>
+    dayFactsForRanges(profile.value, snapshot.value.trailDistanceM, ranges.value, snapshot.value.trailAscentM),
+  );
+  /**
+   * The day the walk finishes, for its facts line and its night row: with a profile, the
+   * facts line's finish (finishDayIndex, none while route lies past the last day); without
+   * one, nothing says otherwise, so the last day ends the trip.
+   */
+  const finishIndex = computed(() => (profile.value.length ? finishDayIndex.value : days.value.length - 1));
+  // The longest stretch between water each day walks any part of (shared/dryCarry), from
+  // the pins already on the route; the route's ends count as water, since you leave the
+  // trailhead with it. The editor adds the hours, which are its pace model's.
+  const waterPins = computed(() => waypoints.value.filter((waypoint) => waypoint.kind === "water"));
+  const carries = computed(() => dryCarries(waterPins.value, routeM.value));
+  const dayCarries = computed(() => ranges.value.map((range) => longestCarryForDay(carries.value, range)));
+
   return {
+    climbFor,
+    dayCarries,
+    descentFor,
+    facts,
+    finishIndex,
+    profile,
+    routeM,
+    waterPins,
     dayColors,
     dayDistancesM,
     dayEnds,
