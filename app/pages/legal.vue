@@ -56,11 +56,10 @@ useHead({
         </p>
         <p>
           Importing a map file stores the line your <strong>route</strong> follows, and that’s the only
-          geography Mahonia keeps; a recorded track often starts where you parked, which
-          is sometimes where you live. So it’s <strong>yours alone</strong>: it never appears on
-          a read-only link, not even in the page’s hidden data. Anyone you share with sees the
-          distance, the climb, and the shape of the elevation, which carry no coordinates at all.
-          Your own JSON backup does include it.
+          geography Mahonia keeps. It travels with the list: anyone with the read-only link sees the
+          map, the route line, and your waypoints, and the list’s JSON backup includes them. A
+          recorded track often starts where you parked, which is sometimes where you live, so look
+          at where the line begins before you share the link.
         </p>
         <p>
           <strong>My Gear</strong>, your saved gear, is the one part that needs an account. It holds names,

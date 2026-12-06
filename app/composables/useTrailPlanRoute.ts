@@ -20,7 +20,8 @@ interface TrailPlanRouteInput {
   snapshot: Readonly<Ref<ListSnapshot>>;
   stored: Readonly<ComputedRef<TripDay[]>>;
   days: Readonly<ComputedRef<(TripDay | null)[]>>;
-  controller: TrailPlanRouteController;
+  /** absent on a share link, whose reader moves nothing: onBoundary does nothing then */
+  controller?: TrailPlanRouteController;
 }
 
 export function useTrailPlanRoute({ snapshot, stored, days, controller }: TrailPlanRouteInput) {
@@ -111,7 +112,7 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller }: TrailP
   function onBoundary({ index, alongM }: { index: number; alongM: number }) {
     const from = ranges.value[index]?.fromM;
     const id = stored.value[index]?.id;
-    if (from == null || !id) return;
+    if (!controller || from == null || !id) return;
 
     // Capture both original boundaries before an update recomputes the live ranges.
     const nextIndex = nextOwnedDay(dayDistancesM.value, index);

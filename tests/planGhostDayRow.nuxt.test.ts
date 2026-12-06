@@ -216,7 +216,7 @@ describe("a night's kind", () => {
 // An arrival day or a rest day walks nothing, and says so rather than reading as a day
 // whose figures are missing.
 describe("a day with no walking", () => {
-  const noWalk = (i: number) => row(i).find<HTMLInputElement>(".plan__nowalk input");
+  const noWalk = (i: number) => row(i).find("button.plan__nowalk");
 
   it("is offered only while a day has no distance", () => {
     mountPlan();
@@ -224,17 +224,16 @@ describe("a day with no walking", () => {
     expect(noWalk(1).exists()).toBe(true);
   });
 
-  it("makes the blank day it's ticked on, and stands its figures down", async () => {
+  it("makes the blank day it's pressed on, and stands its figures down", async () => {
     mountPlan();
-    noWalk(1).element.checked = true;
-    await noWalk(1).trigger("change");
+    expect(noWalk(1).attributes("aria-pressed")).toBe("false");
+    await noWalk(1).trigger("click");
     expect(controller.addDay).toHaveBeenCalledTimes(1);
     expect(controller.updateDay).toHaveBeenCalledWith("new1", { rest: true });
     await flushPromises();
     expect(row(1).find('input[aria-label^="Distance on day"]').exists()).toBe(false);
-    expect(noWalk(1).element.checked).toBe(true);
-    noWalk(1).element.checked = false;
-    await noWalk(1).trigger("change");
+    expect(noWalk(1).attributes("aria-pressed")).toBe("true");
+    await noWalk(1).trigger("click");
     expect(controller.updateDay).toHaveBeenLastCalledWith("new1", { rest: false });
     await flushPromises();
     expect(row(1).find('input[aria-label^="Distance on day"]').exists()).toBe(true);

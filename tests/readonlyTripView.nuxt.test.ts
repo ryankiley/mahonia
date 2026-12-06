@@ -1,13 +1,13 @@
-// The share page's Trip view against the editor's: where its mode bar sits, and the
-// glyph a day's climb wears.
+// The share page's Trip view against the editor's: where its mode bar sits, the glyph a
+// day's climb wears, and where each night is spent.
 //
 // The bar is the editor's own component in the same seat, under the same toolbar, and it
 // sat 20px lower here: this page's column kept the top padding a title wants. A class on
 // the column is what takes that padding down to the editor's when there is a bar, so it
 // is what's checked (a test DOM lays nothing out). The climb wore an up-right arrow where
 // the editor's day row wears the stairs.
-import { afterEach, describe, expect, it } from "vitest";
-import { enableAutoUnmount, mount } from "@vue/test-utils";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, h, ref } from "vue";
 import ReadonlyListView from "~/components/ReadonlyListView.vue";
 import { useReadonlyList } from "~/composables/useReadonlyList";
@@ -40,6 +40,17 @@ const withTrip = () =>
     ],
   });
 
+// the Trip view loads when a reader opens it (LazyReadonlyTrip), so its days are there
+// once the chunk has resolved
+const openTrip = async (w: VueWrapper) => {
+  await w.findAll('[role="radio"]').find((b) => b.text().includes("Trip"))!.trigger("click");
+  await vi.waitFor(async () => {
+    await flushPromises();
+    expect(w.find(".trip__day").exists()).toBe(true);
+  });
+  return w.findAll(".trip__day");
+};
+
 describe("the share page's mode bar", () => {
   it("starts the column at the editor's step when there is a bar", () => {
     const w = mountView(withTrip());
@@ -56,13 +67,11 @@ describe("the share page's mode bar", () => {
 
 describe("a shared day's climb", () => {
   it("wears the stairs the editor's day row does", async () => {
-    const w = mountView(withTrip());
-    await w.findAll('[role="radio"]').find((b) => b.text().includes("Trip"))!.trigger("click");
-    const figs = w.findAll(".view__day")[0]!.findAll(".view__dayfig");
-    expect(figs).toHaveLength(2);
+    const days = await openTrip(mountView(withTrip()));
+    const up = days[0]!.get(".trip__fig--up");
     const stairs = (StairsGlyph[0]![1] as { d: string }).d;
-    expect(figs[1]!.get("svg path").attributes("d")).toBe(stairs);
-    expect(figs[1]!.text()).toBe("2,950 ft");
+    expect(up.get("svg path").attributes("d")).toBe(stairs);
+    expect(up.text()).toBe("Climb 2,950 ft");
   });
 });
 
@@ -79,26 +88,20 @@ describe("a shared day's night", () => {
         { id: "d2", sortOrder: 2, distanceM: 9_000, label: "Courmayeur" },
       ],
     });
-  const openTrip = async () => {
-    const w = mountView(trip());
-    await w.findAll('[role="radio"]').find((b) => b.text().includes("Trip"))!.trigger("click");
-    return w.findAll(".view__day");
-  };
-
   it("names where each day ends, in the kind its owner picked, the last day finishing", async () => {
-    const days = await openTrip();
-    expect(days.map((d) => d.get(".view__daynight").text())).toEqual([
+    const days = await openTrip(mountView(trip()));
+    expect(days.map((d) => d.get(".trip__night .trip__what").text())).toEqual([
       "Hotel: Les Houches",
       "Hut: Rifugio Bonatti",
       "Finish: Courmayeur",
     ]);
     const hut = (IconHomeRoofDoor[0]![1] as { d: string }).d;
-    expect(days[1]!.get(".view__daynight svg path").attributes("d")).toBe(hut);
+    expect(days[1]!.get(".trip__night svg path").attributes("d")).toBe(hut);
   });
 
   it("reads a day with no walking as one, in place of the figures", async () => {
-    const days = await openTrip();
-    expect(days[0]!.findAll(".view__dayfig").map((f) => f.text())).toEqual(["No walking"]);
-    expect(days[1]!.findAll(".view__dayfig")[0]!.text()).not.toBe("No walking");
+    const days = await openTrip(mountView(trip()));
+    expect(days[0]!.findAll(".trip__fig").map((f) => f.text())).toEqual(["No walking"]);
+    expect(days[1]!.findAll(".trip__fig")[0]!.text()).not.toBe("No walking");
   });
 });

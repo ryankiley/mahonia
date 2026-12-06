@@ -32,7 +32,7 @@ const props = defineProps<{
   geometry: string;
   /** each day's distance in metres, in order; the same cuts the elevation profile makes */
   dayDistancesM: number[];
-  /** the pins on this route. Owner-only data — this component only ever renders on /e. */
+  /** the pins on this route */
   waypoints?: { id: string; kind: string; alongM: number; label?: string }[];
   /**
    * Placing mode, and WHICH STRETCH is being placed on — a day's leg, or the ground no
@@ -69,6 +69,12 @@ const props = defineProps<{
   /** what kind of night each day ends in, by day index, so a day's pin wears its tent,
    *  hut or bed as the day's own row does; absent is a camp */
   nightKinds?: (NightKind | undefined)[];
+  /**
+   * A reader's map, on a share link: the same route, legs, nights and pins, with nothing
+   * to move or rename. No pin or day boundary answers a hold, and a pin's popup names it
+   * rather than offering a field and a Remove.
+   */
+  readonly?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -219,7 +225,7 @@ const gestures = computed(() =>
     "Hold ⌘ or Ctrl while scrolling to zoom.",
     // the touch half of panByDrag: on the page, one finger scrolls the page
     coarsePointer() ? "Move the map with two fingers, or expand it to use one." : "",
-    props.waypoints?.length ? "Press and hold a pin to move it along the route." : "",
+    props.waypoints?.length && !props.readonly ? "Press and hold a pin to move it along the route." : "",
   ]
     .filter(Boolean)
     .join(" "),
@@ -466,15 +472,16 @@ function renderBounds() {
     // already says and covered the ground around the thing being pointed at. Which day it
     // ends is in the row below, beside the distance and the coordinate.
     const el = marker.getElement();
-    el?.addEventListener("pointerdown", (e) =>
-      onGrab(e as PointerEvent, {
-        marker,
-        alongM: b.alongM,
-        minM: b.minM,
-        maxM: b.maxM,
-        commit: (alongM) => emit("boundary", { index: b.index, alongM: Math.round(alongM) }),
-      }),
-    );
+    if (!props.readonly)
+      el?.addEventListener("pointerdown", (e) =>
+        onGrab(e as PointerEvent, {
+          marker,
+          alongM: b.alongM,
+          minM: b.minM,
+          maxM: b.maxM,
+          commit: (alongM) => emit("boundary", { index: b.index, alongM: Math.round(alongM) }),
+        }),
+      );
     el?.addEventListener("click", suppressPlaceOnce);
     bounds.push(marker);
   }
@@ -576,15 +583,16 @@ function renderPins() {
     // hover on a 30px target actually has. The popup on CLICK still carries the name, the
     // distance and the coordinate, for when you want them.
     const el = marker.getElement();
-    el?.addEventListener("pointerdown", (e) =>
-      onGrab(e as PointerEvent, {
-        marker,
-        alongM: w.alongM,
-        minM: 0,
-        maxM: routeLengthM.value,
-        commit: (alongM) => emit("move", { id: w.id, alongM }),
-      }),
-    );
+    if (!props.readonly)
+      el?.addEventListener("pointerdown", (e) =>
+        onGrab(e as PointerEvent, {
+          marker,
+          alongM: w.alongM,
+          minM: 0,
+          maxM: routeLengthM.value,
+          commit: (alongM) => emit("move", { id: w.id, alongM }),
+        }),
+      );
     // A click on a pin is about THAT pin: it opens the popup. Leaflet still lets it reach
     // the map, which on an armed map dropped a SECOND pin underneath the one you asked
     // about. Not disableClickPropagation — that would take the click the popup needs too.
@@ -932,6 +940,17 @@ function pinPopup(w: { id: string; kind: string; alongM: number; label?: string 
     .filter(Boolean)
     .join(" · ");
 
+  // A reader's popup names the pin, in the line a name field would hold, and stops.
+  if (props.readonly) {
+    if (w.label) {
+      const name = document.createElement("p");
+      name.className = "routemap__wpread";
+      name.textContent = w.label;
+      root.append(head, name);
+    } else root.append(head);
+    return root;
+  }
+
   const input = document.createElement("input");
   // .well and .well--compact are the app's typing well (atoms/controls.scss): its ground,
   // placeholder, focus and box
@@ -1169,7 +1188,7 @@ onBeforeUnmount(() => {
   <!-- scheme-light: the map and everything on it stay light in both themes (see .routemap) -->
   <figure
     class="routemap scheme-light"
-    :class="{ 'is-bare': failed, 'is-armed': !!armedRange, 'is-expanded': expanded }"
+    :class="{ 'is-bare': failed, 'is-armed': !!armedRange, 'is-expanded': expanded, 'is-readonly': readonly }"
   >
     <!-- The frame is what anything floating over the map is positioned against. It has to
          be its own element: the FIGURE also contains the caption below, so a control
@@ -1353,6 +1372,12 @@ onBeforeUnmount(() => {
   width: 100%;
   border-radius: calc(var(--radius-4) - var(--space-3));
 }
+/* a reader's pin name: the field's words without the field */
+.routemap__wpread {
+  margin: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
 /* A menu's destructive row: the one red on the map, and under the pointer a wash of that
    red, the menus' amount, with the word left alone (EditorMenu says why the state is the
    wash and not a deeper red). */
@@ -1405,6 +1430,14 @@ onBeforeUnmount(() => {
   background: var(--map-background);
   color: var(--map-foreground-secondary);
   box-shadow: var(--map-control-shadow);
+}
+// Expanded, the frame pads the map in from the window's edge, and the button is placed
+// against the frame: at the parked offset it hung off the map's corner, half over the
+// padding (measured: 4px above the map's top edge and 4px past its right). The padding
+// is added so it sits as far inside the map's corner as it does on the page.
+.routemap.is-expanded .routemap__expand {
+  top: calc(var(--space-3) + var(--space-2));
+  right: calc(var(--space-3) + var(--space-2));
 }
 // Pointer-gated — it paints (see the note on .btn:hover, controls.scss). The control
 // sits ON the map, so a latched grey square stayed visible over the tiles for the
@@ -1551,6 +1584,10 @@ onBeforeUnmount(() => {
 }
 .routemap__pin.is-lifted {
   cursor: grabbing;
+}
+/* a reader's pins open their popup and move nothing */
+.routemap.is-readonly .routemap__pin {
+  cursor: pointer;
 }
 
 /* INVERTED: the itinerary's own marks, and the route's two ends.

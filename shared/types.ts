@@ -224,9 +224,8 @@ export interface ListData {
    * Marks on the route. OPTIONAL and `?? []`-coerced everywhere, exactly like `days` —
    * every list written before this has no key at all.
    *
-   * NOT public. A waypoint is only a distance, which is meaningless on its own; combined
-   * with `routeGeometry` it resolves to a precise point, so the two are one privacy object
-   * and travel together. See rowToSnapshot, which omits both.
+   * Public with the rest of the list: a share link carries the pins and the route they
+   * resolve against, so a reader sees the map the owner does (rowToSnapshot).
    */
   waypoints?: Waypoint[];
   /**
@@ -275,10 +274,10 @@ export interface ListMeta {
   /**
    * The route's SHAPE, as an encoded polyline — the app's first stored geography.
    *
-   * Different in kind from everything above it. A length, a climb and 240 elevation
-   * samples carry no position; a recorded track starts where the person parked, which is
-   * frequently where they live. So this never rides a read path (see rowToSnapshot) and
-   * is bounded hard on the way in (see shared/polyline.ts).
+   * Different in kind from everything above it: a length, a climb and 240 elevation
+   * samples carry no position, and this does. It rides every read path with the list, so
+   * a share link draws the same map (rowToSnapshot); the privacy page says so. Bounded
+   * hard on the way in (see shared/polyline.ts).
    *
    * Belongs to the ROUTE, so it clears with the link like the distance does.
    */

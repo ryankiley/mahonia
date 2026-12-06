@@ -195,6 +195,37 @@ const spokenAt = computed(() => formatDistance(props.waypoint.alongM, props.dist
 .wprow__dist {
   grid-area: dist;
 }
+/* TWO LINES ON A PHONE, at the gear row's line height (ItemRow's stacked block): the name
+   field a text-tight box rather than a 36px one, the readings the same box, and the icon
+   buttons pulled back onto the text line (--icon-pull, the touch-target pull under a
+   thumb), so a button grows its hit area and not the line. The 36px field over a 24px
+   line stood every pin ~10px taller than an item and read as a looser list
+   (Ryan, 2026-12-06: "should feel the same as the line height on gear rows"). On one line,
+   wide, both rows are the 36px field already. */
+@media (max-width: $bp-stack) {
+  .wprow .wprow__name {
+    min-height: 0;
+    padding-block: var(--space-half);
+    line-height: var(--leading-snug);
+  }
+  .wprow__coord,
+  .wprow__dist {
+    padding-block: var(--space-half);
+    line-height: var(--leading-snug);
+  }
+  .wprow__kind,
+  .wprow__fixedkind,
+  .wprow__del {
+    margin-block: var(--icon-pull);
+  }
+}
+@media (max-width: $bp-stack) and (pointer: coarse) {
+  .wprow__kind,
+  .wprow__fixedkind,
+  .wprow__del {
+    margin-block: var(--touch-target-pull);
+  }
+}
 </style>
 
 <style scoped lang="scss">

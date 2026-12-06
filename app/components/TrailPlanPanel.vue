@@ -1,20 +1,19 @@
 <script setup lang="ts">
-import { IconArrowUpRight, IconChevronDownMedium, IconDrop, IconFire2, IconFootsteps, IconFormSquare, IconRacingFlag, IconSquareCheck, IconSun, IconTrashCan } from "~/icons/central";
-import { MountainGlyph, StairsGlyph } from "~/icons/mahonia";
-import { nightKindMeta } from "~/utils/nightKinds";
+import { IconArrowUpRight, IconChevronDownMedium, IconDrop, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconTrashCan } from "~/icons/central";
+import { StairsGlyph } from "~/icons/mahonia";
+import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { SvgIcon, type IconChild, type IconNode } from "~/utils/icon";
 import type { Directive } from "vue";
 import type { ListSnapshot, NightKind, TripDay } from "~~/shared/types";
 import type { PersonSelection } from "~~/shared/people";
 import { estimateDay, heightIsDerived, shownHeightM } from "~~/shared/tripPlan";
-import { coolerByC, dayFactsForRanges, type DayFacts } from "~~/shared/dayFacts";
-import { carryHours, dryCarries, longestCarryForDay, type DryCarry } from "~~/shared/dryCarry";
+import { dayFactsForRanges } from "~~/shared/dayFacts";
+import { carryHours, dryCarries, longestCarryForDay } from "~~/shared/dryCarry";
 import { dayClimbs, parseProfile } from "~~/shared/profile";
 import { MAX_DAYS, MAX_LABEL_LEN, MAX_NOTE_LEN } from "~~/shared/ops";
 import { shiftIsoDate } from "~~/shared/calendar";
-import { cumulativeM, decodePolyline, formatLatLon, pointAlong } from "~~/shared/polyline";
 import { dayLabel } from "~~/shared/tripDay";
-import { DAYLIGHT_MARGIN_H, daylightHours, formatDaylight, lightIsShort } from "~~/shared/daylight";
+import { DAYLIGHT_MARGIN_H, formatDaylight, lightIsShort } from "~~/shared/daylight";
 import { bySortOrder, formatKcal, formatWeight } from "~~/shared/weights";
 import type { BodyWeightUnit } from "~~/shared/trailDistance";
 import {
@@ -27,11 +26,9 @@ import {
   heightFieldValue,
   heightStepFor,
   heightValue,
-  heightWithUnit,
   parseDistanceM,
 } from "~~/shared/trailDistance";
 import { tripDays } from "~~/shared/foodPlan";
-import { forecastLink } from "~~/shared/forecast";
 import { fitTextarea } from "~/composables/dom";
 import { useTrailPlanRoute } from "~/composables/useTrailPlanRoute";
 import { useTripLoadModel } from "~/composables/useTripLoadModel";
@@ -278,93 +275,18 @@ const profile = computed(() => parseProfile(props.snapshot.trailProfile));
 const facts = computed(() =>
   dayFactsForRanges(profile.value, props.snapshot.trailDistanceM, ranges.value, props.snapshot.trailAscentM),
 );
-/** a height in the list's own unit, with its unit word */
-const heightWord = (m: number) => heightWithUnit(m, distanceUnit.value);
-/** the lapse-rate rule of thumb, in the degrees the list's unit system speaks: how many,
- *  and which way against the trailhead, or null when it rounds to nothing */
-function coolerBy(aboveM: number): { degrees: string; way: "cooler" | "warmer" } | null {
-  const c = coolerByC(aboveM);
-  const v = distanceUnit.value === "mi" ? c * 1.8 : c;
-  const n = Math.round(Math.abs(v));
-  if (n < 1) return null;
-  return { degrees: `${n} °${distanceUnit.value === "mi" ? "F" : "C"}`, way: v > 0 ? "cooler" : "warmer" };
-}
-/**
- * What the day is like, as LINES: one fact each, short enough to stand on one line of a
- * phone, a glyph for its subject, its figures a step forward of its words.
- *
- * They were two sentences ("Camp at 2,080 ft, 1,390 ft below the trailhead and about 5 °F
- * warmer. High point 8,280 ft." and "Longest climb … Steepest stretch …"): seven figures
- * in four wrapped lines of one grey, under three rows of figures in the same grey, and
- * the block read as a paragraph to get through (Ryan, 2026-11-27: "gets kinda heavy").
- * There is one type size and no quieter ink to send them back to, so the lightening is
- * in the words. Two figures went with the sentences: the camp's height against the
- * trailhead, which was there to carry the temperature and is the difference of two
- * numbers on the page, and where the longest climb starts, which the profile's pointer
- * says.
- */
-interface FactLine {
-  key: string;
-  icon: IconNode;
-  /** the staircase, descending */
-  down?: boolean;
-  parts: { t: string; fig?: boolean }[];
-}
-const fig = (t: string) => ({ t, fig: true });
-function factLines(i: number, f: DayFacts): FactLine[] {
-  const finish = i === finishDayIndex.value;
-  const lines: FactLine[] = [];
-  // the night in its own kind's glyph and word, as its row names it: "Hut 7,050 ft"
-  const night = nightKindMeta(days.value[i]?.night);
-  const camp: FactLine = {
-    key: "camp",
-    icon: finish ? IconRacingFlag : night.icon,
-    parts: [{ t: finish ? "Finish " : `${night.label} ` }, fig(heightWord(f.campM))],
-  };
-  const cooler = Math.abs(Math.round(f.aboveTrailheadM)) >= 10 ? coolerBy(f.aboveTrailheadM) : null;
-  // "than the start", because the figure is a difference and not a temperature: the
-  // list knows no weather, only that air cools with height. The `~` is the panel's mark
-  // for a single worked-out figure (the calories wear it), and keeps the line to one
-  // line of a phone where "about" did not once the comparison was spelled out.
-  if (cooler) camp.parts.push({ t: ", " }, fig(`~${cooler.degrees}`), { t: ` ${cooler.way} than the start` });
-  lines.push(camp);
-  if (f.highM - f.campM >= 10)
-    lines.push({ key: "high", icon: MountainGlyph, parts: [{ t: "High point " }, fig(heightWord(f.highM))] });
-  if (f.climb)
-    lines.push({
-      key: "climb",
-      icon: StairsGlyph,
-      parts: [
-        { t: "Longest climb " },
-        fig(heightWord(f.climb.gainM)),
-        { t: " over " },
-        fig(formatDistance(f.climb.lengthM, distanceUnit.value)),
-      ],
-    });
-  if (f.steepest) {
-    const g = f.steepest.gradePct;
-    lines.push({
-      key: "steepest",
-      icon: StairsGlyph,
-      down: g < 0,
-      parts: [
-        { t: "Steepest " },
-        fig(`${Math.abs(g)}%`),
-        { t: ` ${g < 0 ? "down" : "up"} at ` },
-        fig(formatDistance(f.steepest.atM, distanceUnit.value)),
-      ],
-    });
-  }
-  return lines;
-}
-/** each day's lines, worked out once: the row reads them, it doesn't rebuild them */
-const dayFactLines = computed(() => facts.value.map((f, i) => (f ? factLines(i, f) : [])));
+/** each day's lines (app/utils/dayFactLines), worked out once: the row reads them, it
+ *  doesn't rebuild them */
+const dayFactLines = computed(() =>
+  facts.value.map((f, i) =>
+    f ? factLinesFor(f, { finish: i === finishDayIndex.value, night: days.value[i]?.night, unit: distanceUnit.value }) : [],
+  ),
+);
 
 // ---- the longest dry carry ----
 // Between one water and the next, measured in full even across a night, from the pins
 // already on the route (shared/dryCarry has the rules). The route's ends are sources
-// too: you leave the trailhead with water and stop carrying at the finish. Owner-only
-// by construction: the pins never ride a read path, so neither can this.
+// too: you leave the trailhead with water and stop carrying at the finish.
 const waterPins = computed(() => waypoints.value.filter((w) => w.kind === "water"));
 const carries = computed(() => dryCarries(waterPins.value, headlineM.value));
 const dayHours = computed(() => estimates.value.map((e) => e?.hours));
@@ -377,50 +299,14 @@ const dayCarries = computed(() =>
     return carry ? { carry, hours: carryHours(carry, ranges.value, dayHours.value) } : null;
   }),
 );
-/** where the carry starts, in words: the trailhead, or the pin by name or by distance */
-function carryFromLabel(carry: DryCarry): string {
-  const at = formatDistance(carry.fromM, distanceUnit.value);
-  if (carry.from.kind === "trailhead") return "the trailhead";
-  return carry.from.label ? `${carry.from.label} at ${at}` : `water at ${at}`;
-}
 
-/**
- * WHERE a point on the route actually is, worked out rather than looked up.
- *
- * A waypoint stores a DISTANCE and no coordinate, which is the single decision the whole
- * privacy design rests on: the array on its own says "camp at 6.2 miles" and discloses no
- * place at all. Only the route resolves it, and the route is owner-only.
- *
- * So this derives — it does not store. Showing a coordinate costs nothing; keeping one
- * would put a second copy of the most sensitive field in the list into `data`, where every
- * read path that already strips the geometry would have to strip it too, and would
- * eventually forget.
- */
-const routePoints = computed(() =>
-  props.snapshot.routeGeometry ? decodePolyline(props.snapshot.routeGeometry) : [],
-);
-// the route's spine, summed once per geometry rather than once per row per render —
-// see the note on the walkers in shared/polyline.ts
-const routeCum = computed(() => cumulativeM(routePoints.value));
-const pointAt = (alongM: number) =>
-  routePoints.value.length ? pointAlong(routePoints.value, alongM, routeCum.value) : null;
-const coordOf = (alongM: number) => {
-  const at = pointAt(alongM);
-  return at ? formatLatLon(at) : "";
-};
-
-/**
- * A forecast for where each day ends — the camp, or the finish on the last day: a LINK,
- * never a fetch (shared/forecast.ts). Built from the route's geometry, so it is owner-only
- * for the same reason the camp's coordinate is, and nothing is asked of any weather service
- * until the owner opens it. A day that owns no ground has no end to forecast.
- */
-const dayForecasts = computed(() =>
-  ranges.value.map((r) => {
-    const at = r.toM > r.fromM ? pointAt(r.toM) : null;
-    return at ? forecastLink(at) : null;
-  }),
-);
+// Where a point on the route is, the forecast where each day ends, and each day's
+// daylight: the share page's Trip view reads the same (app/composables/useRouteReadings).
+const { coordOf, dayForecasts, dayDaylight } = useRouteReadings({
+  geometry: () => props.snapshot.routeGeometry,
+  ranges: () => ranges.value,
+  startDate: () => props.snapshot.startDate,
+});
 
 function onPlace(alongM: number) {
   c.addWaypoint(alongM);
@@ -428,26 +314,7 @@ function onPlace(alongM: number) {
 }
 
 // ---- the light ----
-/**
- * How much daylight each day has: sunrise to sunset at the middle of the day's stretch,
- * on the day's date (shared/daylight). Arithmetic on two things the list already holds,
- * so nothing is fetched and nothing is stored.
- *
- * Owner-only by construction rather than by a check: it needs the route's geometry,
- * which never rides a read path (rowToSnapshot), so the shared view simply has no
- * figure here. A dateless list, or a day with no distance, gets null rather than a
- * guess. The midpoint is the honest one place to ask: a day walks a stretch, and even
- * a long one moves the Sun's answer by well under a minute end to end.
- */
-const dayDaylight = computed<(number | null)[]>(() => {
-  const start = props.snapshot.startDate;
-  if (!start || !routePoints.value.length) return days.value.map(() => null);
-  return ranges.value.map((r, i) => {
-    if (!(r.toM > r.fromM)) return null;
-    const at = pointAt((r.fromM + r.toM) / 2);
-    return at ? daylightHours(at, shiftIsoDate(start, i)) : null;
-  });
-});
+// (each day's daylight comes from useRouteReadings, above)
 /** the walk above runs past the day's light, less the margin (shared/daylight) */
 const lightShort = (i: number) => lightIsShort(estimates.value[i]?.hours, dayDaylight.value[i]);
 function lightTip(i: number): string {
@@ -807,9 +674,12 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              and one number written two ways reads as two numbers. distanceValue is what the
              day's field shows, so the key quotes the row rather than recomputing it.
              And a day nobody has given a distance says what its own field says, "—": the
-             key read "0.0 mi", a measurement of a day that has none yet. -->
+             key read "0.0 mi", a measurement of a day that has none yet. A day marked No
+             walking HAS a measurement, and it is nought (Ryan, 2026-12-06: "should this
+             say 0?"), so it says that. -->
         <span class="t-muted daykey__dist">
           <template v-if="dayDistancesM[i]">{{ distanceValue(dayDistancesM[i]) }} {{ distanceUnit }}</template>
+          <template v-else-if="d?.rest">0 {{ distanceUnit }}</template>
           <template v-else>—</template>
         </span>
       </li>
@@ -1017,20 +887,20 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 
           <!-- Offered only while the day has no distance: a day with ground under it is a
                walking day, and a rest day that took a distance would be two answers at
-               once. The packing list's own check, so a tick reads as a tick everywhere. -->
-          <label v-if="d?.rest || !d?.distanceM" class="plan__nowalk">
-            <span class="check">
-              <input
-                type="checkbox"
-                class="check__box"
-                :checked="!!d?.rest"
-                @change="setRest(d, i, ($event.target as HTMLInputElement).checked)"
-              />
-              <SvgIcon :icon="IconFormSquare" class="check__icon check__icon--empty" aria-hidden="true" />
-              <SvgIcon :icon="IconSquareCheck" class="check__icon check__icon--check" aria-hidden="true" />
-            </span>
+               once. A toggle wearing the distance's own footsteps, not the packing list's
+               tick (Ryan, 2026-12-06: "why checkmark and not the shoes icon?"): it answers
+               the question the distance cell asks, and on a day off it stands where that
+               cell stood, its glyph over the other days' footsteps. -->
+          <button
+            v-if="d?.rest || !d?.distanceM"
+            type="button"
+            class="plan__nowalk"
+            :aria-pressed="!!d?.rest"
+            @click="setRest(d, i, !d?.rest)"
+          >
+            <SvgIcon :icon="IconFootsteps" class="plan__gl" aria-hidden="true" />
             <span>No walking</span>
-          </label>
+          </button>
         </div>
 
         <!-- What the day is like, read off the profile, a fact a line (factLines says
@@ -1053,7 +923,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
           <span>
             Longest carry
             <span class="plan__fig">{{ formatDistance(dayCarries[i]!.carry.toM - dayCarries[i]!.carry.fromM, distanceUnit) }}</span><template v-if="dayCarries[i]!.hours != null">, <span class="plan__fig">{{ formatHours(dayCarries[i]!.hours!) }}</span></template>,
-            from {{ carryFromLabel(dayCarries[i]!.carry) }}.
+            from {{ carryFromLabel(dayCarries[i]!.carry, distanceUnit) }}.
           </span>
         </p>
 
@@ -1374,11 +1244,15 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   margin-left: auto;
 }
 /* The day's note: the item note's caption voice, at day scale — the lightest foreground,
-   italic, no box and no handle, one line until the text wraps. 16px, static, so focusing
-   it on a phone never zooms the page. That is the shared caption field (atoms/item.scss,
-   one rule with ItemRow's .item__note); only its box in this column is set here. */
+   italic, no box and no handle, one line until the text wraps. That is the shared caption
+   field (atoms/item.scss, one rule with ItemRow's .item__note); its box in this column and
+   its size are set here: --text-lead, a step over body and under the heading (see the
+   token). Over 16px, so a phone still never zooms on focus; the snug leading because an
+   18px line at the body's 1.5 opens wide gaps between a note's lines. */
 .plan__daynote {
   display: block;
+  font-size: var(--text-lead);
+  line-height: var(--leading-snug);
 }
 /* the row's data, as glyph-and-figure pairs — an item row's grammar at day scale */
 /* EACH CELL AS WIDE AS WHAT IT HOLDS, and one even gap between them.
@@ -1472,18 +1346,36 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
     display: none;
   }
 }
+/* "No walking": a pill that fills when it's on, the selected ground the person chips
+   wear. Pulled out by its own padding, so on a day off its footsteps sit where the
+   distance cell's do on every other day. */
 .plan__nowalk {
   display: inline-flex;
   align-items: center;
   justify-self: start;
   gap: var(--space-1);
   min-height: var(--field-h);
+  margin-inline-start: calc(-1 * var(--space-2));
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-pill);
   font-size: var(--text-base);
   color: var(--foreground-tertiary);
-  cursor: pointer;
+  transition: background var(--spring-fade-dur) var(--spring-fade);
 }
-.plan__nowalk:has(.check__box:checked) {
-  color: var(--foreground-secondary);
+.plan__nowalk[aria-pressed="true"] {
+  background: var(--background-selected);
+  color: var(--foreground-primary);
+}
+.plan__nowalk[aria-pressed="true"] .plan__gl {
+  color: var(--foreground-primary);
+}
+@media (hover: hover) and (pointer: fine) {
+  .plan__nowalk:hover {
+    background: var(--background-hover);
+  }
+  .plan__nowalk[aria-pressed="true"]:hover {
+    background: var(--background-selected-hover);
+  }
 }
 /* estimates sit a step back from the figures you entered — the `~` carries the claim,
    this only keeps the eye on what's yours */

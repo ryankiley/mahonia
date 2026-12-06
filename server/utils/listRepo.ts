@@ -170,9 +170,9 @@ export function rowToSnapshot(row: ListRow): ListSnapshot {
     // it (checked: neither ReadonlyListView nor ReadonlyFolderSection reads the field),
     // so this removes something only a network tab could see.
     //
-    // Stripped HERE rather than at each read path, for the reason the two fields below
-    // give: every read starts from this function, so omitting it is the only version
-    // that fails closed. withOwnerOnly puts the real items back.
+    // Stripped HERE rather than at each read path: every read starts from this
+    // function, so omitting it is the only version that fails closed. withOwnerOnly puts
+    // the real items back.
     //
     // WITHOUT the price and its currency either: they come onto a row with a piece
     // picked from My Gear, no list surface shows them, and on a share link they would
@@ -186,16 +186,14 @@ export function rowToSnapshot(row: ListRow): ListSnapshot {
     // below are a location. The names are owner-typed labels, removable and
     // renameable like folder names.
     people: data.people ?? [],
-    // The ASYMMETRY with days is deliberate and load-bearing. Every other entity in
-    // `data` is public; waypoints are not, so this must NOT forward them — and
-    // routeGeometry is absent entirely rather than undefined. withOwnerOnly puts both
-    // back for every path that answers an edit token.
-    //
-    // A waypoint is only a distance, which discloses nothing on its own; combined with
-    // the geometry it resolves to a precise point, so the two travel together or not at
-    // all. A recorded track also starts where the walker parked, which is frequently
-    // where they live.
-    waypoints: [],
+    // The route and its waypoints ride every read path, like the days they belong to:
+    // a share link shows the map, the pins and the facts read off the line (Ryan,
+    // 2026-12-06: "show all the route info the editor sees"). They used to be owner-only,
+    // on the reasoning that a recorded track can start where its walker lives; the
+    // privacy page now says the route is shared with the list, so that is the owner's
+    // call when they import one.
+    waypoints: data.waypoints ?? [],
+    routeGeometry: row.routeGeometry ?? undefined,
     // ISO string for the wire; the driver hands back a Date (neon/PGlite) or, in
     // some paths, an already-serialized string — normalize both.
     updatedAt: row.updatedAt ? toIso(row.updatedAt) : undefined,
@@ -777,20 +775,18 @@ export async function getTextByShareCode(code: string): Promise<ListSnapshot | n
 /**
  * Attach the fields the OWNER may see and a viewer may not.
  *
- * rowToSnapshot omits the route's geometry and its waypoints, and each item's packed tick
- * and price, so every read path starts without them and has to ask. That is the wrong way
+ * rowToSnapshot omits each item's packed tick and price, so every read path starts
+ * without them and has to ask. That is the wrong way
  * round from how it reads — but it is the only shape that fails CLOSED: every share-code
  * read (the /s page, its card, its Markdown, the connector's get_list) builds on
  * rowToSnapshot, and any read path added later will too. Opt-in means forgetting leaks
- * nothing; opt-out means forgetting publishes somebody's route.
+ * nothing; opt-out means forgetting publishes what somebody paid.
  *
  * This wrapper existed once before, for body weight, and three owner paths forgot to call
  * it — which is why tests/sharePrivacy.test.ts asserts BOTH halves: that a viewer never
  * gets these, and that every owner path does.
  */
 function withOwnerOnly(snap: ListSnapshot, row: ListRow): ListSnapshot {
-  snap.routeGeometry = row.routeGeometry ?? undefined;
-  snap.waypoints = ((row.data ?? {}) as ListData).waypoints ?? [];
   // The packed ticks and the prices back onto the items, MATCHED BY ID rather than by
   // replacing the array. That distinction is the whole of this comment: the owner path
   // is `withOwnerOnly(await hydrateForRead(db, rowToSnapshot(row)), row)`, so by the time

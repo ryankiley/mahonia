@@ -159,7 +159,7 @@ useHead({
         <p>
           The Export tab in Sharing copies the list as plain text or Markdown, or downloads it as a
           CSV or a JSON backup. The backup has everything except your body weight, and importing it
-          restores the whole list. A read-only link offers the same exports in its ⋯ menu, without the route or checks, and adding <code>.md</code> to its address gives you Markdown.
+          restores the whole list. A read-only link offers the same exports in its ⋯ menu, without checks, and adding <code>.md</code> to its address gives you Markdown.
         </p>
 
         <!-- ================= Trips ================= -->
@@ -209,9 +209,11 @@ useHead({
 
         <h3>What a read-only link shows</h3>
         <p>
-          A read-only link shows each day’s distance, climb, note, and where you sleep, and the elevation profile. It
-          leaves out the map, the route line, and your waypoints, because a recorded track can start
-          where you live.
+          A read-only link shows the trip as the Trip tab does: the elevation profile, the map with
+          its route line and waypoints, and each day’s distance, climb, note, where you sleep, and
+          what the day is like. It leaves out walking time and calories, which are estimates about
+          you rather than the route. A recorded track can start where you live, so look at where the
+          line begins before you share the link.
         </p>
 
         <!-- ================= My Gear ================= -->
