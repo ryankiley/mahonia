@@ -57,8 +57,8 @@ const copyrightYear = new Date().getFullYear();
           <li>
             The Trip tab plans the walk itself. Add a trail as a link or a map file, break it into
             days, and each day shows its distance and climb, a walking time that allows for the
-            weight on your back, and its hours of daylight. Name who’s coming and mark who carries
-            what.
+            weight on your back, and when the sun rises and sets. Name who’s coming and mark who
+            carries what.
           </li>
           <li>
             <NuxtLink to="/gear">My Gear</NuxtLink> is the one part that asks for an

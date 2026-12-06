@@ -10,6 +10,7 @@ import {
   pointAlong,
   routeGeometryFromPoints,
   sliceAlong,
+  snapAlong,
 } from "../shared/polyline";
 
 // The route's shape is the app's first stored geography, and the first value here that a
@@ -215,5 +216,38 @@ describe("a precomputed spine is an optimisation, not a different answer", () =>
   it("nearestAlongM agrees for a point off the line", () => {
     const off = { lat: pts[12]!.lat + 0.001, lon: pts[12]!.lon - 0.0005 };
     expect(nearestAlongM(pts, off, cum)).toBe(nearestAlongM(pts, off));
+  });
+});
+
+// A day's walk is placed by its two ends, picked by name from the place search, so they
+// are rarely on the line: the village centre, the bus stop. And a loop passes its start
+// twice, so the nearest pass isn't always the one the day means.
+describe("snapAlong: where a picked place meets the route", () => {
+  // out along the equator for 20 steps of 0.001° (~111 m each) and back again
+  const there = Array.from({ length: 21 }, (_, i) => ({ lat: 0, lon: i * 0.001 }));
+  const outAndBack = [...there, ...there.slice(0, -1).reverse()];
+  const total = cumulativeM(outAndBack).at(-1)!;
+
+  it("reads how far along and how far off the line a place is", () => {
+    const got = snapAlong(there, { lat: 0.0005, lon: 0.01 })!;
+    expect(got.alongM).toBeGreaterThan(1100);
+    expect(got.alongM).toBeLessThan(1125);
+    expect(got.offM).toBeGreaterThan(50);
+    expect(got.offM).toBeLessThan(60);
+  });
+
+  it("takes the first pass by a place the route passes twice, and the later one after a start", () => {
+    const start = { lat: 0.0002, lon: 0 };
+    expect(snapAlong(outAndBack, start)!.alongM).toBeLessThan(5);
+    // where the walk ends, looked for after where it started: the finish, not the start
+    expect(snapAlong(outAndBack, start, undefined, 1000)!.alongM).toBeGreaterThan(total - 5);
+    const mid = { lat: 0, lon: 0.005 };
+    expect(snapAlong(outAndBack, mid)!.alongM).toBeLessThan(total / 2);
+    expect(snapAlong(outAndBack, mid, undefined, total / 2)!.alongM).toBeGreaterThan(total / 2);
+  });
+
+  it("has nothing to say without a line", () => {
+    expect(snapAlong([{ lat: 0, lon: 0 }], { lat: 0, lon: 0 })).toBeNull();
+    expect(snapAlong(there, { lat: 0, lon: 0 }, undefined, total * 2)).toBeNull();
   });
 });

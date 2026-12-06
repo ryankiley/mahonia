@@ -5,7 +5,7 @@
 // formatter: "3200 ft" beside chips reading "3,100 kcal". They take the field's step
 // and the reader's grouping. The tooltip said its body weight was "(assumed)" without
 // saying that the field for it is at the foot of the tab, under every day.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import TrailPlanPanel from "~/components/TrailPlanPanel.vue";
@@ -14,12 +14,16 @@ import { useBodyWeight } from "~/composables/useBodyWeight";
 import type { ListSnapshot } from "~~/shared/types";
 import { blankList } from "./helpers/list";
 
-// the panel only calls the controller from its handlers; none run here
-mockNuxtImport("useGearList", () => () => ({}));
+// the panel only calls the controller from its handlers, and the climb's is the one run here
+const { updateDay } = vi.hoisted(() => ({ updateDay: vi.fn() }));
+mockNuxtImport("useGearList", () => () => ({ updateDay }));
 
 enableAutoUnmount(afterEach);
 // the walker's weight is one value for the whole device, so each case starts from none
-beforeEach(() => useBodyWeight().set(null));
+beforeEach(() => {
+  useBodyWeight().set(null);
+  updateDay.mockClear();
+});
 afterEach(() => useBodyWeight().set(null));
 
 // two days in miles and feet: 488 m is 1,601 ft, which the day's field holds to 1600
@@ -51,11 +55,19 @@ describe("the plan's read-only heights", () => {
     expect(labels.filter((l) => /climb/i.test(l))).toEqual(["Route climb"]);
   });
 
-  it("groups a day's drop, and leaves the editable climb beside it ungrouped", () => {
+  it("groups a day's climb as it groups the drop beside it", async () => {
     const w = mountPlan();
     const day = w.findAll(".plan__day")[0]!;
-    expect(day.get(".plan__drop .t-num").text()).toBe("1,310 ft");
-    expect(day.get<HTMLInputElement>('input[aria-label^="Climb on day"]').element.value).toBe("1600");
+    // the figure marked as one, then its unit, behind the mirrored stairs
+    const drop = day.get(".plan__descent");
+    expect(drop.get(".plan__fig").text()).toBe("1,310");
+    expect(drop.text()).toBe("Descent 1,310 ft");
+    const climb = day.get<HTMLInputElement>('input[aria-label^="Climb on day"]');
+    expect(climb.element.value).toBe("1,600");
+    // and what it shows reads back as what it says, 2,500 ft, not as 2.5
+    // setValue fires the field's change as well as its input
+    await climb.setValue("2,500");
+    expect(updateDay).toHaveBeenLastCalledWith("d1", { ascentM: expect.closeTo(762, 0) });
   });
 });
 
@@ -63,7 +75,7 @@ describe("the calorie tooltip", () => {
   it("says where the assumed weight is set", () => {
     const tips = burnTips(mountPlan());
     expect(tips).toHaveLength(2);
-    expect(tips[0]).toBe("Walking and resting, at 70 kg (assumed). Set your weight below the days. Good to about ±20%.");
+    expect(tips[0]).toBe("Walking and resting, at 70 kg (assumed). Set your weight in the ⋯ menu. Good to about ±20%.");
   });
 
   it("drops the pointer once a weight is set", () => {

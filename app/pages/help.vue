@@ -159,7 +159,7 @@ useHead({
         <p>
           The Export tab in Sharing copies the list as plain text or Markdown, or downloads it as a
           CSV or a JSON backup. The backup has everything except your body weight, and importing it
-          restores the whole list. A read-only link offers the same exports in its ⋯ menu, without the route or checks, and adding <code>.md</code> to its address gives you Markdown.
+          restores the whole list. A read-only link offers the same exports in its ⋯ menu, without checks, and adding <code>.md</code> to its address gives you Markdown.
         </p>
 
         <!-- ================= Trips ================= -->
@@ -180,8 +180,8 @@ useHead({
             for a day you arrive or rest.
           </li>
           <li>
-            Each day shows its distance, climb and descent, walking time, daylight, calories, and a
-            link to the forecast. Marking water on the route adds the day’s longest dry carry.
+            Each day shows its distance, climb and descent, walking time, sunrise and sunset,
+            calories, and a link to the forecast. Marking water on the route adds the day’s longest dry carry.
           </li>
           <li>
             “Add people” in the ⋯ menu names who’s coming, up to 12. Each person’s load is the items
@@ -197,21 +197,24 @@ useHead({
             it). Breaks aren’t included.
           </li>
           <li>
-            Daylight is sunrise to sunset at the middle of the day’s route, without allowing for
-            hills. It changes color when the walk leaves less than two hours spare.
+            Sunrise and sunset are for the middle of the day’s route, on the local clock, without
+            allowing for hills. They change color when the walk leaves less than two hours of light
+            spare.
           </li>
           <li>
-            Calories use your body weight if you give it, and are good to about 20%. Your weight stays
-            on this device.
+            Calories use your body weight if you give it, under Your weight in the ⋯ menu, and are
+            good to about 20%. Your weight stays on this device.
           </li>
           <li>Distance is in miles unless you pick kilometers. Climb is in feet or meters to match.</li>
         </ul>
 
         <h3>What a read-only link shows</h3>
         <p>
-          A read-only link shows each day’s distance, climb, note, and where you sleep, and the elevation profile. It
-          leaves out the map, the route line, and your waypoints, because a recorded track can start
-          where you live.
+          A read-only link shows the trip as the Trip tab does: the elevation profile, the map with
+          its route line and waypoints, and each day’s distance, climb, note, where you sleep, and
+          what the day is like. It leaves out walking time and calories, which are estimates about
+          you rather than the route. A recorded track can start where you live, so look at where the
+          line begins before you share the link.
         </p>
 
         <!-- ================= My Gear ================= -->

@@ -12,6 +12,8 @@
 // app draws). The style's stroke width (2) is left off each path for the <svg> to carry,
 // so a :stroke-width reaches them; the few filled dots that keep a hairline stroke of
 // their own keep it.
+export { IconAirplaneDown } from "./IconAirplaneDown";
+export { IconAirplaneUp } from "./IconAirplaneUp";
 export { IconAirpods } from "./IconAirpods";
 export { IconArrowBoxLeft } from "./IconArrowBoxLeft";
 export { IconArrowUpRight } from "./IconArrowUpRight";
@@ -23,6 +25,7 @@ export { IconBlockSortDescending } from "./IconBlockSortDescending";
 export { IconBrackets1 } from "./IconBrackets1";
 export { IconBubbleQuestion } from "./IconBubbleQuestion";
 export { IconBug } from "./IconBug";
+export { IconBus } from "./IconBus";
 export { IconCalculator } from "./IconCalculator";
 export { IconCalendar1 } from "./IconCalendar1";
 export { IconCalendarAdd4 } from "./IconCalendarAdd4";
@@ -99,6 +102,7 @@ export { IconSafeSimple } from "./IconSafeSimple";
 export { IconSelectLasso } from "./IconSelectLasso";
 export { IconShapesPlusXSquareCircle } from "./IconShapesPlusXSquareCircle";
 export { IconShareAndroid } from "./IconShareAndroid";
+export { IconShoppingBag1 } from "./IconShoppingBag1";
 export { IconShovel } from "./IconShovel";
 export { IconSleep } from "./IconSleep";
 export { IconSlideAdd } from "./IconSlideAdd";
@@ -111,10 +115,13 @@ export { IconSquareMinus } from "./IconSquareMinus";
 export { IconSquarePlaceholderDashed } from "./IconSquarePlaceholderDashed";
 export { IconStar } from "./IconStar";
 export { IconSun } from "./IconSun";
+export { IconSunriseArrowUp } from "./IconSunriseArrowUp";
+export { IconSunsetArrowDown } from "./IconSunsetArrowDown";
 export { IconTextIndentLeft } from "./IconTextIndentLeft";
 export { IconTextIndentRight } from "./IconTextIndentRight";
 export { IconThread } from "./IconThread";
 export { IconToolbox } from "./IconToolbox";
+export { IconTrainFrontView } from "./IconTrainFrontView";
 export { IconTrashCan } from "./IconTrashCan";
 export { IconUser } from "./IconUser";
 export { IconUserAdd } from "./IconUserAdd";
@@ -123,4 +130,5 @@ export { IconUserEdit } from "./IconUserEdit";
 export { IconUserKey } from "./IconUserKey";
 export { IconWallet1 } from "./IconWallet1";
 export { IconWave } from "./IconWave";
+export { IconWeight } from "./IconWeight";
 export { IconWriting } from "./IconWriting";

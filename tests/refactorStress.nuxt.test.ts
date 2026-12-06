@@ -156,8 +156,11 @@ describe("extracted models under sustained edits", () => {
       byDay.forEach((pins, i) => {
         const range = plan.ranges.value[i]!;
         for (const pin of pins) {
-          expect(pin.alongM).toBeGreaterThanOrEqual(range.fromM);
-          expect(pin.alongM <= range.toM && (pin.alongM < range.toM || pin.alongM === originalTotal)).toBe(true);
+          // a pin is placed on the simplified line, which measures short of the trail the
+          // days are cut from: compared in the days' metres, as the plan compares it
+          const at = plan.onTrail(pin.alongM);
+          expect(at).toBeGreaterThanOrEqual(range.fromM);
+          expect(at <= range.toM && (at < range.toM || Math.abs(at - originalTotal) < 1)).toBe(true);
         }
       });
       if (n % 20 === 0) {

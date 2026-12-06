@@ -1,0 +1,245 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import handler from "../server/api/places.get";
+import { photonUrl, readPhoton, searchPlaces } from "../server/utils/placeSearch";
+import { biasPoint, guessPlaceKind, locatedPlaces, mapsHref, placeKindOf } from "../shared/places";
+import { jsonResponse, makeEvent, stubFetch } from "./helpers/http";
+
+// A trip day's "Add a place" search: Photon's GeoJSON read into the menu's rows, and the
+// route that asks for it. The network is stubbed; what's under test is what we ask
+// Photon, what we make of its answer, and what the route caches.
+
+vi.mock("../server/utils/rateLimit", () => ({ rateLimit: async () => {} }));
+
+const feature = (properties: Record<string, unknown>, coordinates: unknown = [6.9644, 45.7922]) => ({
+  type: "Feature",
+  geometry: { type: "Point", coordinates },
+  properties,
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("reading Photon's answer", () => {
+  it("names a place, says what and where it is, and keeps its point to the metre", () => {
+    const got = readPhoton({
+      features: [
+        feature(
+          { name: "Hotel Bouton d'Or", osm_key: "tourism", osm_value: "hotel", city: "Courmayeur", state: "Aosta Valley", country: "Italy" },
+          [6.96443218, 45.79221987],
+        ),
+      ],
+    });
+    expect(got).toEqual([
+      {
+        name: "Hotel Bouton d'Or",
+        detail: "Hotel · Courmayeur, Aosta Valley, Italy",
+        lat: 45.79222,
+        lon: 6.96443,
+        kind: "stay",
+        category: "Hotel",
+      },
+    ]);
+  });
+
+  it("says a kind only where the tag names one, and doesn't repeat the name as its town", () => {
+    const got = readPhoton({
+      features: [
+        feature({ name: "Courmayeur", osm_key: "place", osm_value: "town", city: "Courmayeur", country: "Italy" }),
+        feature({ name: "Maison Vieille", osm_key: "building", osm_value: "yes", state: "Aosta Valley", country: "Italy" }),
+        feature({ name: "Les Houches", osm_key: "public_transport", osm_value: "bus_stop", country: "France" }),
+      ],
+    });
+    expect(got.map((p) => p.detail)).toEqual(["Town · Italy", "Aosta Valley, Italy", "Bus stop · France"]);
+    // the word is the place's type, on its row; a kind only where it's one of a day's
+    expect(got.map((p) => [p.category, p.kind])).toEqual([
+      ["Town", undefined],
+      [undefined, undefined],
+      ["Bus stop", "transport"],
+    ]);
+  });
+
+  it("reads a lift, a restaurant and a shop as the kinds a day's places come in", () => {
+    const got = readPhoton({
+      features: [
+        feature({ name: "Télécabine du Prarion", osm_key: "aerialway", osm_value: "gondola" }),
+        feature({ name: "La Boërne", osm_key: "amenity", osm_value: "restaurant" }),
+        feature({ name: "Super U", osm_key: "shop", osm_value: "supermarket" }),
+        feature({ name: "Col de Balme", osm_key: "natural", osm_value: "saddle" }),
+      ],
+    });
+    expect(got.map((p) => [p.category, p.kind])).toEqual([
+      ["Gondola", "lift"],
+      ["Restaurant", "food"],
+      ["Supermarket", "shop"],
+      ["Saddle", undefined],
+    ]);
+  });
+
+  it("names a nameless address by its street, and drops what has no name or no point", () => {
+    const got = readPhoton({
+      features: [
+        feature({ street: "Rue du Lac", housenumber: "12", city: "Chamonix" }),
+        feature({ osm_key: "tourism", osm_value: "hotel" }),
+        feature({ name: "Nowhere" }, ["6.9", 45.8]),
+        { properties: { name: "No geometry" } },
+      ],
+    });
+    expect(got.map((p) => p.name)).toEqual(["Rue du Lac 12"]);
+  });
+
+  it("drops a second place that reads exactly like the first, and shows at most six", () => {
+    const hotel = { name: "Refuge de Bellachat", osm_key: "tourism", osm_value: "alpine_hut", country: "France" };
+    expect(readPhoton({ features: [feature(hotel), feature(hotel, [6.8, 45.9])] })).toHaveLength(1);
+    // a mountain hut is a hut, and a campsite a camp, not a hotel
+    expect(readPhoton({ features: [feature(hotel)] })[0]?.kind).toBe("hut");
+    expect(readPhoton({ features: [feature({ name: "Camping Les Arolles", osm_key: "tourism", osm_value: "camp_site" })] })[0]?.kind).toBe("camp");
+    const many = Array.from({ length: 8 }, (_, k) => feature({ name: `Place ${k}` }));
+    expect(readPhoton({ features: many })).toHaveLength(6);
+  });
+
+  it("reads anything that isn't a feature collection as no places", () => {
+    expect(readPhoton(null)).toEqual([]);
+    expect(readPhoton({ features: "none" })).toEqual([]);
+  });
+});
+
+describe("asking Photon", () => {
+  it("sends the words, and leans toward a point when there is one", () => {
+    const u = new URL(photonUrl("bouton d'or", { lat: 45.79, lon: 6.96 }));
+    expect(u.origin + u.pathname).toBe("https://photon.komoot.io/api/");
+    expect(u.searchParams.get("q")).toBe("bouton d'or");
+    expect([u.searchParams.get("lat"), u.searchParams.get("lon")]).toEqual(["45.79", "6.96"]);
+    // hard: a hotel down the road over a famous place of the same name elsewhere
+    expect(u.searchParams.get("location_bias_scale")).toBe("0.1");
+    const anywhere = new URL(photonUrl("chamonix")).searchParams;
+    expect(anywhere.has("lat") || anywhere.has("location_bias_scale")).toBe(false);
+  });
+
+  it("throws on a failed answer rather than reading it as no places", async () => {
+    stubFetch(() => ({ ok: false, status: 503 }));
+    await expect(searchPlaces("chamonix")).rejects.toThrow();
+    stubFetch(() => null);
+    await expect(searchPlaces("chamonix")).rejects.toThrow();
+  });
+});
+
+describe("the place search route", () => {
+  const get = (qs: string) => {
+    const event = makeEvent(`/api/places?${qs}`);
+    return { event, answer: handler(event) };
+  };
+
+  it("asks nothing for fewer than three letters", async () => {
+    const fetched = stubFetch(() => jsonResponse({ features: [] }));
+    expect(await get("q=ch").answer).toEqual({ places: [] });
+    expect(fetched).toEqual([]);
+  });
+
+  it("leans toward the day, rounded to a kilometre, and caches the answer at the edge", async () => {
+    const fetched = stubFetch(() => jsonResponse({ features: [feature({ name: "Chamonix", osm_key: "place", osm_value: "town" })] }));
+    const { event, answer } = get("q=chamonix&lat=45.923456&lon=6.869111");
+    expect((await answer).places.map((p) => p.name)).toEqual(["Chamonix"]);
+    const asked = new URL(fetched[0]!);
+    expect([asked.searchParams.get("lat"), asked.searchParams.get("lon")]).toEqual(["45.92", "6.87"]);
+    expect(String(event.node.res.getHeader("cache-control"))).toContain("s-maxage=86400");
+  });
+
+  it("takes a blank or nonsense point as no lean, not a lean toward 0° 0°", async () => {
+    const fetched = stubFetch(() => jsonResponse({ features: [] }));
+    await get("q=chamonix&lat=&lon=").answer;
+    await get("q=chamonix&lat=91&lon=6").answer;
+    expect(fetched.map((u) => new URL(u).searchParams.has("lat"))).toEqual([false, false]);
+  });
+
+  it("answers a failure with 502 and caches nothing", async () => {
+    stubFetch(() => null);
+    const { event, answer } = get("q=chamonix");
+    await expect(answer).rejects.toMatchObject({ statusCode: 502 });
+    expect(event.node.res.getHeader("cache-control")).toBeUndefined();
+  });
+});
+
+describe("a located place's links", () => {
+  it("opens in Google Maps by its name, looking at its coordinate", () => {
+    expect(mapsHref({ label: "Hotel Bouton d'Or", lat: 45.79222, lon: 6.96443 })).toBe(
+      "https://www.google.com/maps/search/Hotel+Bouton+d'Or/@45.79222,6.96443,17z",
+    );
+    // a name is a path segment, so its own slash can't end it early
+    expect(mapsHref({ label: "Bus 1/2", lat: 1, lon: 2 })).toBe("https://www.google.com/maps/search/Bus+1%2F2/@1.00000,2.00000,17z");
+  });
+
+  it("leans a search toward a point no finer than a kilometre", () => {
+    expect(biasPoint({ lat: 45.923456, lon: -6.869111 })).toEqual({ lat: 45.92, lon: -6.87 });
+  });
+});
+
+describe("locatedPlaces", () => {
+  it("is every day's places that know where they are, in day order, each with its day's number", () => {
+    const days = [
+      { entries: [{ id: "a", label: "Bus", lat: 45.9, lon: 6.8 }, { id: "b", label: "Bakery" }] },
+      null,
+      { entries: [{ id: "c", label: "Hotel", place: "Hôtel de l'Arve", lat: 45.79, lon: 6.96 }] },
+    ];
+    expect(locatedPlaces(days)).toEqual([
+      { id: "a", label: "Bus", what: "Bus", lat: 45.9, lon: 6.8, day: 1, kind: "transport" },
+      { id: "c", label: "Hôtel de l'Arve", what: "Hotel", lat: 45.79, lon: 6.96, day: 3, kind: "stay" },
+    ]);
+  });
+
+  it("marks a hike's picked ends, as the trailhead and the trail end, and not the hike", () => {
+    const days = [
+      {
+        entries: [
+          { id: "w", label: "Hike", kind: "walk" as const, from: { label: "Les Houches", lat: 45.89, lon: 6.8 }, to: { label: "Les Contamines" } },
+        ],
+      },
+      { entries: [{ id: "v", label: "Hike", kind: "walk" as const, from: { label: "A", lat: 45.8, lon: 6.7 }, to: { label: "B", lat: 45.7, lon: 6.9 } }] },
+    ];
+    expect(locatedPlaces(days)).toEqual([
+      { id: "w.from", label: "Les Houches", what: "Trailhead", lat: 45.89, lon: 6.8, day: 1, kind: "trailhead" },
+      { id: "v.from", label: "A", what: "Trailhead", lat: 45.8, lon: 6.7, day: 2, kind: "trailhead" },
+      { id: "v.to", label: "B", what: "Trail end", lat: 45.7, lon: 6.9, day: 2, kind: "trailend" },
+    ]);
+  });
+});
+
+describe("a place's kind", () => {
+  it("is read off its name where the name says one, the word said first winning", () => {
+    expect(guessPlaceKind("Bus back from Bivio Rifugio Bonatti")).toBe("transport");
+    expect(guessPlaceKind("Télécabine de Bellevue")).toBe("lift");
+    expect(guessPlaceKind("Planpraz cable car station")).toBe("lift");
+    // the word said first: a name leads with what it is
+    expect(guessPlaceKind("Train or shuttle from Geneva")).toBe("train");
+    expect(guessPlaceKind("Bus or train back from Les Houches")).toBe("transport");
+    expect(guessPlaceKind("Hôtel de l'Arve")).toBe("stay");
+    expect(guessPlaceKind("Gîte Le Pontet")).toBe("stay");
+    // where you sleep is a hotel, a hut or a camp (Ryan, 2026-12-06: "how do we handle
+    // campsite as an option?"), and a lodge called Base Camp is a hotel
+    expect(guessPlaceKind("Rifugio Bonatti")).toBe("hut");
+    expect(guessPlaceKind("Refuge de la Croix du Bonhomme")).toBe("hut");
+    expect(guessPlaceKind("Camping Les Arolles")).toBe("camp");
+    expect(guessPlaceKind("Campsite")).toBe("camp");
+    expect(guessPlaceKind("Camp by the lake")).toBe("camp");
+    expect(guessPlaceKind("Base Camp Lodge Les Arcs")).toBe("stay");
+    expect(guessPlaceKind("Dinner at Le Serpolet")).toBe("food");
+    expect(guessPlaceKind("Resupply in Courmayeur")).toBe("shop");
+    // the bag that goes on ahead, before the word for how it goes
+    expect(guessPlaceKind("Luggage transfer")).toBe("luggage");
+    expect(guessPlaceKind("Bags to Champex")).toBe("luggage");
+    // the flight in lands; any other flight takes off, and the shuttle to it is a shuttle
+    expect(guessPlaceKind("Flight in")).toBe("arrival");
+    expect(guessPlaceKind("Arrival")).toBe("arrival");
+    expect(guessPlaceKind("Flight home")).toBe("departure");
+    expect(guessPlaceKind("Departure")).toBe("departure");
+    expect(guessPlaceKind("Shuttle to the flight")).toBe("transport");
+    // a whole word, in any script: "bar" isn't in Barberine, nor "inn" in Innsbruck
+    expect(guessPlaceKind("Barberine")).toBeUndefined();
+    expect(guessPlaceKind("Innsbruck")).toBeUndefined();
+    expect(guessPlaceKind("Col de Balme")).toBeUndefined();
+  });
+
+  it("is as picked over what the name says, and a plain place when neither says", () => {
+    expect(placeKindOf({ label: "Hotel Bouton d'Or", kind: "food" })).toBe("food");
+    expect(placeKindOf({ label: "Hotel Bouton d'Or" })).toBe("stay");
+    expect(placeKindOf({ label: "Lac Blanc" })).toBe("place");
+  });
+});

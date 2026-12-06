@@ -1,11 +1,18 @@
 import { dayColorSequence } from "~~/shared/categories";
-import { cumulativeM, decodePolyline, sliceAlong, type LatLon } from "~~/shared/polyline";
+import { cumulativeM, decodePolyline, lineToTrail, sliceAlong, type LatLon } from "~~/shared/polyline";
 import { dayRanges, nextOwnedDay } from "~~/shared/tripPlan";
+import type { TripDayRange } from "~~/shared/tripDay";
 import type { Ref } from "vue";
 
 interface RouteMapGeometryInput {
   geometry: Readonly<Ref<string>>;
   dayDistancesM: Readonly<Ref<number[]>>;
+  /** each day's stretch, where the days don't run end to end (shared/tripDay
+   *  tripDayRanges); a placed day's boundaries are its walk's ends and don't drag */
+  ranges?: Readonly<Ref<TripDayRange[] | undefined>>;
+  /** the trail's own length, which the days are measured in; the line is simplified and
+   *  measures short of it (shared/polyline lineToTrail) */
+  trailM?: Readonly<Ref<number | undefined>>;
 }
 
 /**
@@ -15,17 +22,22 @@ interface RouteMapGeometryInput {
  * composable owns the route's length, colour allocation, and day-boundary constraints;
  * it does not know about map instances, markers, DOM, or pointer gestures.
  */
-export function useRouteMapGeometry({ geometry, dayDistancesM }: RouteMapGeometryInput) {
+export function useRouteMapGeometry({ geometry, dayDistancesM, ranges: placedRanges, trailM }: RouteMapGeometryInput) {
   const points = computed<LatLon[]>(() => decodePolyline(geometry.value));
   const cum = computed(() => cumulativeM(points.value));
+  /** trail metres per metre of line: a day's metres, put on the line to draw, divide by
+   *  it; a boundary dragged on the line multiplies back by it */
+  const scale = computed(() => lineToTrail(cum.value.at(-1) ?? 0, trailM?.value));
+  const onLine = (trailAt: number) => trailAt / scale.value;
+  const onTrail = (lineAt: number) => lineAt * scale.value;
   const colors = computed(() => dayColorSequence(dayDistancesM.value.length));
-  const ranges = computed(() => dayRanges(dayDistancesM.value));
+  const ranges = computed<TripDayRange[]>(() => placedRanges?.value ?? dayRanges(dayDistancesM.value));
   const routeLengthM = computed(() => cum.value.at(-1) ?? 0);
 
   const dayLegs = computed(() => {
     const legs: { points: LatLon[]; color: string; day: number; fromM: number; toM: number }[] = [];
     ranges.value.forEach(({ fromM, toM }, index) => {
-      const pointsForDay = sliceAlong(points.value, fromM, toM, cum.value);
+      const pointsForDay = sliceAlong(points.value, onLine(fromM), onLine(toM), cum.value);
       if (pointsForDay.length >= 2) {
         legs.push({
           points: pointsForDay,
@@ -40,25 +52,28 @@ export function useRouteMapGeometry({ geometry, dayDistancesM }: RouteMapGeometr
   });
 
   // A boundary cannot erase a day. It trades ground with the next owned day, or
-  // with the unclaimed tail after the final planned day.
+  // with the unclaimed tail after the final planned day. Worked out in the days' metres,
+  // and handed to the map on the line's.
   const boundaries = computed(() => {
     const distances = dayDistancesM.value;
-    const total = routeLengthM.value;
+    const total = onTrail(routeLengthM.value);
     const out: { index: number; alongM: number; minM: number; maxM: number }[] = [];
-    ranges.value.forEach(({ fromM, toM }, index) => {
+    ranges.value.forEach(({ fromM, toM, placed }, index) => {
       if (!(distances[index]! > 0)) return;
       const nextIndex = nextOwnedDay(distances, index);
+      // a day its walk's ends place ends where they say; dragging would only be undone
+      if (placed || (nextIndex >= 0 && ranges.value[nextIndex]?.placed)) return;
       const minM = fromM + 200;
       if (nextIndex < 0) {
         if (toM < total - 200 && minM < total)
-          out.push({ index, alongM: toM, minM, maxM: total });
+          out.push({ index, alongM: onLine(toM), minM: onLine(minM), maxM: onLine(total) });
         return;
       }
       const maxM = toM + distances[nextIndex]! - 200;
-      if (minM < maxM) out.push({ index, alongM: toM, minM, maxM });
+      if (minM < maxM) out.push({ index, alongM: onLine(toM), minM: onLine(minM), maxM: onLine(maxM) });
     });
     return out;
   });
 
-  return { boundaries, cum, dayLegs, points, routeLengthM };
+  return { boundaries, cum, dayLegs, onLine, onTrail, points, routeLengthM };
 }

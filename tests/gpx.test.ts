@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Window } from "happy-dom";
 import { fileRouteName, filePins, geoJsonName, geoJsonPoints, gpxPoints, gpxStats, haversineM, MAX_GPX_BYTES, readRouteFile, zipMember, type TrackPoint } from "../shared/gpx";
-import { CLIMB_SAMPLE_M, GRADE_HARD_PCT, GRADE_MODERATE_PCT, PROFILE_SAMPLES, dayClimbs, filledElevations, gradeRuns, gradeSpread, parseProfile, profileToString, segmentClimbs, smooth } from "../shared/profile";
+import { CLIMB_SAMPLE_M, GRADE_HARD_PCT, GRADE_MODERATE_PCT, PROFILE_SAMPLES, dayClimbs, dayClimbsForRanges, filledElevations, gradeRuns, gradeSpread, parseProfile, profileToString, segmentClimbs, smooth } from "../shared/profile";
 import { zipEntries } from "./helpers/zip";
 
 // A track that walks due east along a parallel, so the distances are easy to reason
@@ -281,6 +281,19 @@ describe("dayClimbs — shape from the profile, magnitude from the full track", 
 
   it("is empty without a profile, rather than zeroes that look like measurements", () => {
     expect(dayClimbs([], [1000, 1000], 2000, 500)).toEqual([]);
+  });
+});
+
+// A day placed by its hike's ends walks its own stretch, which needn't start where the day
+// before stopped: a bus between them skips ground neither day climbs.
+describe("dayClimbsForRanges — a day's climb over its own stretch", () => {
+  // up for the first half of a 4 km route, flat for the second
+  const upThenFlat = Array.from({ length: 240 }, (_, i) => 1000 + Math.min(i, 120) * 10);
+
+  it("gives a day on the flat half no climb, wherever the day before it stopped", () => {
+    const [first, second] = dayClimbsForRanges(upThenFlat, [{ fromM: 0, toM: 1000 }, { fromM: 2500, toM: 4000 }], 4000, undefined);
+    expect(first!.ascentM).toBeGreaterThan(400);
+    expect(second!.ascentM).toBe(0);
   });
 });
 

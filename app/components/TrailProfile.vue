@@ -14,7 +14,7 @@ import { dayRanges, descentIsDistinct } from "~~/shared/tripPlan";
 // thresholds — so the number under the cursor and the colour under the cursor can never
 // disagree about what "steep" means. There used to be a STEEP_PCT in this file saying 10
 // as well; two constants holding one idea is how a chart starts contradicting its tooltip.
-import { type GradeBand, gradeBandFor, gradeRuns, gradeSeries, gradeSpread } from "~~/shared/profile";
+import { type GradeBand, gradeBandFor, gradeRuns, gradeSeries, gradeSpread, heightAt } from "~~/shared/profile";
 
 // The route's shape, cut into days.
 //
@@ -39,6 +39,9 @@ const props = withDefaults(defineProps<{
   profile: number[];
   /** each day's distance in metres, in order — the cuts along the x axis */
   dayDistancesM: number[];
+  /** each day's stretch, where the days don't run end to end: a day placed by its walk's
+   *  ends starts where its bus left it (shared/tripDay tripDayRanges) */
+  ranges?: { fromM: number; toM: number }[];
   distanceUnit: DisplayDistanceUnit;
   totalDistanceM: number;
   /** the route's climb and drop, at FULL track resolution — see ListMeta.trailAscentM */
@@ -57,6 +60,12 @@ const props = withDefaults(defineProps<{
    * to false, so "leave it off to get the figures" printed none.
    */
   facts?: boolean;
+  /** a one-day chart's ridge colour, the day's own from the route's (a hike row's chart of
+   *  its stretch); the route's chart takes each day's from the palette */
+  color?: string;
+  /** where on the route a one-day chart starts, so its cursor says where on the route it
+   *  is: the trace is the route's distance, not the chart's */
+  fromM?: number;
 }>(), { facts: true });
 
 /**
@@ -83,6 +92,8 @@ const DOT_R = 10;
 /** How near an end the cursor has to be before the readout hangs from that edge instead of
  *  centring. A fraction of the track, so it costs no measurement — see .tprofile__read. */
 const EDGE_F = 0.15;
+/** How near the summit or the low point, in pixels, the cursor comes before it snaps to it */
+const SNAP_PX = 6;
 
 const lo = computed(() => Math.min(...props.profile));
 const hi = computed(() => Math.max(...props.profile));
@@ -125,14 +136,19 @@ const daySpans = computed(() => {
   const total = routeLengthM(props.totalDistanceM, props.dayDistancesM);
   if (!(total > 0)) return [];
   const toX = (m: number) => (Math.min(m, total) / total) * VB_W;
-  // the same end-to-end cut the map's legs and the panel's pins use (shared/tripPlan)
-  const ranges = dayRanges(props.dayDistancesM);
+  // the same cut the map's legs and the panel's pins use (shared/tripDay tripDayRanges)
+  const ranges = props.ranges ?? dayRanges(props.dayDistancesM);
   const spans: { index: number; xa: number; xb: number }[] = [];
+  let claimed = 0;
   ranges.forEach((r, k) => {
     // a blank day owns no ground, so it has no stretch to draw
-    if (props.dayDistancesM[k]! > 0) spans.push({ index: k, xa: toX(r.fromM), xb: toX(r.toM) });
+    if (!(r.toM > r.fromM)) return;
+    // ground between two days that nobody walks (the bus between them) is unclaimed, grey
+    // as the tail is
+    if (r.fromM > claimed + 1) spans.push({ index: -1, xa: toX(claimed), xb: toX(r.fromM) });
+    spans.push({ index: k, xa: toX(r.fromM), xb: toX(r.toM) });
+    claimed = Math.max(claimed, r.toM);
   });
-  const claimed = ranges.at(-1)?.toM ?? 0;
   if (claimed < total) spans.push({ index: -1, xa: toX(claimed), xb: VB_W });
   return spans;
 });
@@ -212,12 +228,7 @@ type Pt = { x: number; y: number };
  */
 function stretch(xa: number, xb: number): Pt[] {
   const n = props.profile.length - 1;
-  const at = (xv: number): Pt => {
-    const f = (xv / VB_W) * n;
-    const i = Math.min(n - 1, Math.floor(f));
-    const ele = props.profile[i]! + (props.profile[i + 1]! - props.profile[i]!) * (f - i);
-    return { x: xv, y: y(ele) };
-  };
+  const at = (xv: number): Pt => ({ x: xv, y: y(heightAt(props.profile, (xv / VB_W) * n)) });
   const out = [at(xa)];
   for (let i = Math.floor((xa / VB_W) * n) + 1; i < (xb / VB_W) * n; i++) out.push(pts.value[i]!);
   out.push(at(xb));
@@ -258,7 +269,7 @@ const dayRuns = computed(() => {
       ridge: ridgePath(stretch(xa, xb)),
       // unassigned ground is grey — a quiet surface, not a category colour, because it
       // is precisely the part of the route that has no day to belong to yet
-      color: s.index === -1 ? "var(--foreground-tertiary)" : (dayColors.value[s.index] ?? "var(--category-other)"),
+      color: s.index === -1 ? "var(--foreground-tertiary)" : (props.color ?? dayColors.value[s.index] ?? "var(--category-other)"),
       index: s.index,
     }];
   });
@@ -380,7 +391,6 @@ const hoverIdx = ref<number | null>(null);
 // Measured on hover rather than kept current — it only matters while a dot is on screen,
 // and the width the day gap keeps (widthPx) knows nothing of the height.
 const aspect = ref(1);
-const wrapRef = useTemplateRef<HTMLElement>("wrapRef");
 
 /**
  * Touch needs THREE things a mouse doesn't, and the chart read as broken without them —
@@ -409,13 +419,16 @@ function onRelease(e: PointerEvent) {
 }
 
 function onMove(e: PointerEvent) {
-  const el = wrapRef.value?.querySelector("svg");
+  const el = svgRef.value;
   if (!el) return;
   const r = el.getBoundingClientRect();
   if (!(r.width > 0)) return;
   aspect.value = r.height > 0 ? r.width / r.height : 1;
   const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
-  hoverIdx.value = Math.round(f * (props.profile.length - 1));
+  // where the pointer is, between samples too: a day's chart holds a couple of dozen, and
+  // read only at them the cursor jumped half a mile at a time (Ryan, 2026-12-06: "not very
+  // granular hover states. very spaced apart")
+  hoverIdx.value = f * (props.profile.length - 1);
 }
 const onLeave = () => (hoverIdx.value = null);
 
@@ -452,7 +465,7 @@ const scaleTicks = computed(() =>
 const hover = computed(() => {
   const raw = hoverIdx.value;
   if (raw == null || !props.profile.length) return null;
-  // SNAPS to the summit and the low point when you come within a sample of them.
+  // SNAPS to the summit and the low point when you come within SNAP_PX of them.
   //
   // A tolerance was needed either way — at 240 samples across the column a single index is
   // a ~5px target, and a label nobody can land on is decoration. But tolerating without
@@ -460,15 +473,18 @@ const hover = computed(() => {
   // 7,290 ft on a 7,316 ft summit, the label contradicting its own number. Snapping fixes
   // that and buys the nicer behaviour anyway — the two points worth finding on a profile
   // are slightly magnetic.
-  const near = (idx: number) => Math.abs(raw - idx) <= 1;
+  // the magnet is in pixels, so a day's chart, its samples far apart, pulls no harder
+  const n = Math.max(1, props.profile.length - 1);
+  const near = (idx: number) => Math.abs(raw - idx) * (widthPx.value / n) <= SNAP_PX;
   const extreme = near(hiIdx.value) ? "highest" : near(loIdx.value) ? "lowest" : null;
-  const i = extreme === "highest" ? hiIdx.value : extreme === "lowest" ? loIdx.value : raw;
-  const ele = props.profile[Math.min(i, props.profile.length - 1)]!;
-  const grade = grades.value[Math.min(i, grades.value.length - 1)] ?? 0;
+  const at = extreme === "highest" ? hiIdx.value : extreme === "lowest" ? loIdx.value : raw;
+  // the height on the ridge between the two samples either side, as the line is drawn
+  const ele = heightAt(props.profile, at);
+  const grade = grades.value[Math.min(Math.round(at), grades.value.length - 1)] ?? 0;
   return {
     extreme,
-    x: x(i),
-    distanceM: Math.round((i / (props.profile.length - 1)) * props.totalDistanceM),
+    x: x(at),
+    distanceM: Math.round((at / n) * props.totalDistanceM),
     ele,
     grade,
   };
@@ -479,7 +495,10 @@ const hover = computed(() => {
 // effects or it fires again for every reader that touches it. Watching the distance alone
 // also means the snap to a summit (see `hover`) reaches the map for free — the chart and
 // the ground agree about which point is being read, including when it magnetises.
-watch(() => hover.value?.distanceM ?? null, (alongM) => emit("trace", alongM));
+watch(
+  () => hover.value?.distanceM ?? null,
+  (alongM) => emit("trace", alongM == null ? null : (props.fromM ?? 0) + alongM),
+);
 
 const id = useId();
 </script>
@@ -487,7 +506,6 @@ const id = useId();
 <template>
   <figure
     v-if="dayRuns.length"
-    ref="wrapRef"
     class="tprofile-wrap"
     @pointermove="onMove"
     @pointerleave="onLeave"
@@ -643,7 +661,8 @@ const id = useId();
 .tprofile {
   display: block;
   width: 100%;
-  height: clamp(56px, 9vw, calc(96 * var(--px)));
+  /* a hike row's chart of its day sets a shorter one */
+  height: var(--tprofile-h, clamp(56px, 9vw, calc(96 * var(--px))));
   /* An SVG root clips to its viewBox by default, and a stroke is centred on its path — so
      at x=0 and at the far right, half of every dot of the cursor (.tprofile__cursor,
      below) fell outside the box and was cut away. The line looked like it came apart
@@ -819,12 +838,16 @@ const id = useId();
  * It is also the cheap way to keep the element ceiling at the top of this file standing:
  * a flat fill is CSS on a path that already existed, where a fade wants either a <defs>
  * with a <linearGradient> per run or a mask — both of which were tried and dropped. */
-/* EASY GROUND TAKES NOTHING. It was a 10% foreground wash, which is a colour — and a
-   colour that fires on most of a route is not a signal, it is a background. Shading is a
-   severity claim; the claim on easy ground is that there isn't one. Drawn as nothing, the
-   amber and the red become marks you notice rather than two shades of a grey band. */
+/* EASY GROUND IS THE PAGE'S RAISED TONE, not a colour and not nothing.
+   It was a 10% foreground wash, which read as a grey band competing with the amber and the
+   red; then it was nothing, and nothing has a shape of its own here. Every stretch of easy
+   ground became a white column between two fills, wider and far more frequent than the 2px
+   cut between two days, so the eye read those columns as the breaks between days and the
+   day spacing looked broken (Ryan, 2026-12-06, twice). --background-secondary is a
+   surface, not a severity claim: under every day, one quiet block of ground, so the only
+   holes in it are the nights. */
 .tprofile__fill {
-  fill: none;
+  fill: var(--background-secondary);
 }
 /* Orange for moderate, red for hard — adjacent hues, so the separation has to come from
    somewhere other than hue alone. It comes from WEIGHT: moderate sits noticeably lighter

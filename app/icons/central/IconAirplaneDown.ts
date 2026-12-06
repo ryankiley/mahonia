@@ -1,0 +1,4 @@
+// Generated: a central icons glyph, outside this repo's MIT licence (see ./index.ts).
+import type { IconNode } from "../../utils/icon";
+
+export const IconAirplaneDown: IconNode = [["path",{d:"M3 19H21",stroke:"currentColor","stroke-linecap":"round","stroke-linejoin":"round"}],["path",{d:"M7.24 4.67C6.79 3.89 6.03 3.35 5.16 3.19L4.08 3L4.38 7.14L4.08 7.35C3.53 7.73 3.15 8.32 3.03 8.99C2.83 10.1 3.58 11.16 4.69 11.34L8.49 11.96L7.92 13.14C7.62 13.74 7.98 14.46 8.64 14.58L9.35 14.7C9.96 14.81 10.59 14.73 11.15 14.46L14.25 12.99L18.7 13.79C19.51 13.93 20.33 13.55 20.74 12.83C21.19 12.05 21.05 11.05 20.4 10.42L18.96 9.02C18.67 8.74 18.3 8.55 17.9 8.48C16.21 8.19 11.44 7.38 9.41 7.02C8.82 6.91 8.31 6.55 8.02 6.03L7.24 4.67Z",stroke:"currentColor","stroke-linecap":"round","stroke-linejoin":"round"}]];

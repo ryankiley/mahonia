@@ -40,3 +40,19 @@ describe("the profile's own climb and drop figures", () => {
     expect(w.find(".tprofile__facts").exists()).toBe(false);
   });
 });
+
+// (Ryan, 2026-12-06: "day trail profiles don't seem to have very granular hover states"):
+// a day's chart holds a couple of dozen samples, and the cursor read only at them
+describe("the cursor", () => {
+  it("reads where the pointer is, between samples too", async () => {
+    // two samples, 1 km apart: before, anything left of the middle read 0 m
+    const w = mount(TrailProfile, {
+      props: { profile: [1000, 1100], dayDistancesM: [1000], distanceUnit: "km", totalDistanceM: 1000, facts: false },
+    });
+    const svg = w.get("svg").element;
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 64, right: 1000, bottom: 64, x: 0, y: 0, toJSON: () => ({}) });
+    await w.get("figure").trigger("pointermove", { clientX: 300, pointerType: "mouse" });
+    expect(w.emitted("trace")!.at(-1)).toEqual([300]);
+    expect(w.get(".tprofile__read").text()).toContain("1,030 m");
+  });
+});
