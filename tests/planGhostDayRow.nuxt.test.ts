@@ -651,10 +651,31 @@ describe("a hike's trailhead and trail end", () => {
     mountRoute();
     await setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "w", label: "Hike", kind: "walk" }] }]);
     const end = () => row(0).get(".plan__entry--trailend");
-    expect(end().text()).not.toContain("Reached about");
+    // a guess, from the trailhead's guessed eight o'clock
+    expect(end().text()).toMatch(/Reached about ~\d{1,2}:[03]0( [AP]M)? to/);
     await setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "w", label: "Hike", kind: "walk", time: "08:30" }] }]);
     // the walking time's half-hour band, on from 8:30
     expect(end().text()).toMatch(/Reached about \d{1,2}:[03]0( [AP]M)? to \d{1,2}:[03]0 ?[AP]?M?/);
+  });
+
+  // (Ryan, 2026-12-06: "make a proactive guess on time for all rows, if empty")
+  it("guesses a time in each untimed row's field, and stores none", async () => {
+    mountRoute();
+    await setDays([
+      {
+        id: "d1",
+        sortOrder: 0,
+        distanceM: 8000,
+        entries: [{ id: "b", label: "Breakfast" }, { id: "w", label: "Hike", kind: "walk" }, { id: "x", label: "Shuttle", time: "16:00" }],
+      },
+    ]);
+    const time = (label: string) => row(0).get<HTMLInputElement>(`input[aria-label="Time for ${label} on day 1"]`).element;
+    expect(time("Breakfast").value).toBe("");
+    expect(time("Breakfast").placeholder).toMatch(/^~(7|07):00( AM)?$/);
+    expect(time("Hike").placeholder).toMatch(/^~(8|08):00( AM)?$/);
+    // a typed time is the field's value, not a guess
+    expect(time("Shuttle").value).toMatch(/4:00 PM|16:00/);
+    expect(controller.updateDay).not.toHaveBeenCalled();
   });
 
   it("clears an end whose field is emptied, and leaves one left as it was alone", async () => {

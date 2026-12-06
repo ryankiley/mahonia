@@ -14,6 +14,7 @@ import { MAX_DAYS, MAX_LABEL_LEN, MAX_NOTE_LEN, type DayPatch } from "~~/shared/
 import { shiftIsoDate } from "~~/shared/calendar";
 import { dayDate, dayLabel, dayStay, dayTimeline, isWalk, nightKindOf, placeByTime, tripDayRanges } from "~~/shared/tripDay";
 import { formatClockSpan, parseClockSpan } from "~~/shared/clockTime";
+import { guessDayTimes, hourBand } from "~~/shared/dayTimes";
 import { guessPlaceKind, locatedPlaces, mapsHref, placeKindOf, placeOf, TRAIL_END, TRAILHEAD } from "~~/shared/places";
 import { HIKE_END_ICON, placeWhat } from "~/utils/placeKinds";
 import { DAYLIGHT_MARGIN_H, formatDaylight, lightIsShort } from "~~/shared/daylight";
@@ -214,8 +215,6 @@ const estimates = computed(() =>
  * Under an hour it reads in minutes, because "0–0.5 hr" is not how anyone says twenty
  * minutes.
  */
-/** a walking time's half-hour band, as the day's figures print it: 3.7 hours is 3.5 to 4 */
-const hourBand = (h: number): [number, number] => [Math.floor(h * 2) / 2, Math.floor(h * 2) / 2 + 0.5];
 function formatHours(h: number): string {
   const [lo, hi] = hourBand(h);
   if (hi <= 1) return `${lo * 60}–${hi * 60} min`;
@@ -254,7 +253,6 @@ const {
   onBoundary,
   onTrail,
   profile,
-  waterPins,
   ranges,
   restFromM,
   routeFinishM,
@@ -534,26 +532,25 @@ function addEntry(i: number, p: PickedPlace) {
 const nightFolded = computed(() => days.value.map((d, i) => !!dayEndRows.value[i] && !dayEndRows.value[i]!.finish && !!dayStay(d)));
 /** A row's time as it reads, on the reader's clock: "4:30 PM", "8:00 to 8:20 AM". */
 const timeText = (e: Pick<DayEntry, "time" | "until">) => (e.time ? formatClockSpan(e.time, e.until) : "");
-/** "08:30" and some hours on, as a clock time; null past midnight */
-function clockPlus(hhmm: string, hours: number): string | null {
-  const [h, m] = hhmm.split(":").map(Number);
-  const t = Math.round(h! * 60 + m! + hours * 60);
-  if (t >= 24 * 60) return null;
-  return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
-}
 /**
- * When the hike reaches its trail end, worked out from the trailhead's time and the
- * walking time (Ryan, 2026-12-06: "estimate trail end time per day by adding a trailhead
- * time"): the walking time's band on from the start, "12:30 to 1:00 PM", without breaks
- * as the walking time is. Nothing without both.
+ * A guess at each untimed row's time, day by day (shared/dayTimes guessDayTimes; Ryan,
+ * 2026-12-06: "make a proactive guess on time for all rows, if empty"), shown in the row's
+ * empty time field and never stored. Its trail end is when the hike reaches it, worked out
+ * from the trailhead's time, typed or guessed, and the walking time (Ryan, 2026-12-06:
+ * "estimate trail end time per day by adding a trailhead time"): the walking time's band on
+ * from the start, "12:30 to 1:00 PM", without breaks as the walking time is.
  */
+const dayGuesses = computed(() => timelines.value.map((rows, i) => guessDayTimes(rows, estimates.value[i]?.hours)));
+/** a row's guessed time as it reads, "~7:30 AM", or "" where it has one or there's none */
+function guessText(i: number, id: string): string {
+  const g = dayGuesses.value[i]?.get(id);
+  return g ? `~${formatClockSpan(g.time, g.until)}` : "";
+}
+/** when the hike reaches its trail end: plain from a typed trailhead time, a guess's `~`
+ *  from a guessed one */
 function arrivalText(i: number, walk: DayEntry): string {
-  const est = estimates.value[i];
-  if (!walk.time || !est) return "";
-  const [lo, hi] = hourBand(est.hours);
-  const a = clockPlus(walk.time, lo);
-  const b = clockPlus(walk.time, hi);
-  return a && b ? formatClockSpan(a, b) : "";
+  const g = dayGuesses.value[i]?.get(`${walk.id}.to`);
+  return g ? `${walk.time ? "" : "~"}${formatClockSpan(g.time, g.until)}` : "";
 }
 /**
  * A row's time, typed: a time or a span, and the row goes where it puts it among the
@@ -816,13 +813,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :format="(m) => `${distanceValue(m)} ${distanceUnit}`"
     />
     <!-- Empty state names what's missing rather than showing an empty table. -->
-    <!-- the one line the carry needs before it can say anything: with no water marked
-         the whole route is one stretch, and that is not a finding. Said ONCE, here,
-         rather than on every day. It sits ABOVE the empty-state paragraph so that
-         paragraph's v-else (the days list) keeps its partner. -->
-    <p v-if="snapshot.routeGeometry && days.length && !waterPins.length" class="plan__carryhint">
-      Mark water on the route and each day shows its longest dry carry.
-    </p>
     <p v-if="!days.length" class="plan__note">
       Add days to see each day’s distance, climb, walking time, and daylight.
     </p>
@@ -1096,12 +1086,12 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                     :aria-label="`Open ${placeOf(e)!.label} in Google Maps`"
                   ><SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
                 </span>
-                <span v-if="e.time || notingPlace === e.id" class="plan__subpart">
+                <span v-if="e.time || notingPlace === e.id || guessText(i, e.id)" class="plan__subpart">
                   <input
                     class="plan__time"
                     :value="timeText(e)"
-                    :size="Math.max(8, timeText(e).length)"
-                    placeholder="Add time"
+                    :size="Math.max(8, timeText(e).length, guessText(i, e.id).length)"
+                    :placeholder="guessText(i, e.id) || 'Add time'"
                     :aria-label="`Time for ${e.label} on day ${i + 1}`"
                     @change="timeEntry(i, e.id, $event)"
                   />
@@ -1140,7 +1130,10 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                    time is its own explanation's trigger, a button a keyboard can reach. -->
               <div v-if="isWalk(e)" class="wprow__sub plan__hikefigs" @focusout="closeWalking(i, $event)">
                 <p class="plan__hikeline">
-                  <span class="plan__hikepart">
+                  <!-- not where the day's chart is drawn under it, whose scale ends at the
+                       same figure (Ryan, 2026-12-06: "remove this one since it's on the
+                       graph"); typed, it stays, as the field it's set in -->
+                  <span v-if="!ranges[i]?.placed || !dayProfiles[i]" class="plan__hikepart">
                     <SvgIcon :icon="IconFootsteps" class="plan__gl" aria-hidden="true" />
                     <!-- placed by its ends, the day walks its stretch's length, not a figure
                          to type -->
@@ -1261,8 +1254,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                       :aria-label="`Open ${e.to.label} in Google Maps`"
                     ><SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
                   </span>
-                  <!-- when it's reached, from the trailhead's time and the walking time -->
-                  <span v-if="arrivalText(i, e)" class="plan__subpart"><span class="visually-hidden">Reached about </span>{{ arrivalText(i, e) }}</span>
+                  <!-- when it's reached, from the trailhead's time and the walking time, a
+                       guess's quieter shade while the trailhead's is one too -->
+                  <span v-if="arrivalText(i, e)" class="plan__subpart" :class="{ plan__guess: !e.time }"><span class="visually-hidden">Reached about </span>{{ arrivalText(i, e) }}</span>
                   <span v-if="nightFolded[i] && campHeights[i]" class="plan__subpart"><span class="visually-hidden">Height </span><span class="plan__fig">{{ campHeights[i] }}</span></span>
                   <!-- its note, as any row's (Ryan, 2026-12-06: "trailhead and trail end can
                        take notes too"): there when it holds something, offered while the
@@ -1610,11 +1604,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   color: inherit;
   cursor: help;
 }
-/* the once-only hint above the days, same foreground, same size, no glyph */
-.plan__carryhint {
-  margin-top: var(--space-2);
-  color: var(--foreground-tertiary);
-}
 /* THE SECOND HALF OF A PAIR IN ONE CELL (the sunset after the sunrise): one fact read
    twice, so it sits a HAIR from the first, far narrower than the gap between cells, and
    the eye reads the two as one thing. --space-1 on top of the cell's own --space-1. */
@@ -1836,7 +1825,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
     field-sizing: content;
   }
 }
-.plan__time::placeholder {
+.plan__time::placeholder,
+.plan__guess {
   color: var(--foreground-tertiary);
 }
 .plan__time:focus {
