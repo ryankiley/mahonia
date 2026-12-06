@@ -437,12 +437,12 @@ describe("a day's places off the route", () => {
     expect(asked).toEqual([]);
   });
 
-  it("opens a located place in Google Maps from its coordinate", async () => {
+  it("opens a located place in Google Maps by its name, at its coordinate", async () => {
     mountPlan();
     await setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "a", label: "Chamonix", lat: 45.92375, lon: 6.86933 }, { id: "b", label: "Bakery" }] }]);
     const links = row(0).findAll<HTMLAnchorElement>('a[aria-label$="in Google Maps"]');
     expect(links.map((a) => [a.attributes("aria-label"), a.attributes("href"), a.text()])).toEqual([
-      ["Open Chamonix in Google Maps", "https://www.google.com/maps/search/?api=1&query=45.92375,6.86933", "45.92375, 6.86933"],
+      ["Open Chamonix in Google Maps", "https://www.google.com/maps/search/Chamonix/@45.92375,6.86933,17z", "45.92375, 6.86933"],
     ]);
   });
 });

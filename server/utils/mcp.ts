@@ -803,9 +803,15 @@ function describeDays(snap: ListSnapshot): Record<string, unknown>[] {
     ...(d.rest ? { rest: true } : {}),
     ...(d.note ? { note: d.note } : {}),
     // the day's places off the route, by name (TripDay.entries): read here, typed in the
-    // app; one picked from the app's place search carries where it is, as a pin does
+    // app; one picked from the app's place search carries where it is, as a pin does, and
+    // one with a note says it after a colon
     ...(d.entries?.length
-      ? { places: d.entries.map((e) => (e.lat != null && e.lon != null ? `${e.label} (${formatLatLon({ lat: e.lat, lon: e.lon })})` : e.label)) }
+      ? {
+          places: d.entries.map((e) => {
+            const at = e.lat != null && e.lon != null ? `${e.label} (${formatLatLon({ lat: e.lat, lon: e.lon })})` : e.label;
+            return e.note ? `${at}: ${e.note}` : at;
+          }),
+        }
       : {}),
     distance_m: d.distanceM ?? null,
     ascent_m: d.ascentM ?? (d.distanceM ? (climbs[i]?.ascentM ?? null) : null),

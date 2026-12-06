@@ -111,6 +111,8 @@ export { IconSquareMinus } from "./IconSquareMinus";
 export { IconSquarePlaceholderDashed } from "./IconSquarePlaceholderDashed";
 export { IconStar } from "./IconStar";
 export { IconSun } from "./IconSun";
+export { IconSunriseArrowUp } from "./IconSunriseArrowUp";
+export { IconSunsetArrowDown } from "./IconSunsetArrowDown";
 export { IconTextIndentLeft } from "./IconTextIndentLeft";
 export { IconTextIndentRight } from "./IconTextIndentRight";
 export { IconThread } from "./IconThread";

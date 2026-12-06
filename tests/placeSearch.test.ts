@@ -126,8 +126,12 @@ describe("the place search route", () => {
 });
 
 describe("a located place's links", () => {
-  it("opens in Google Maps at its coordinate", () => {
-    expect(mapsHref({ lat: 45.79222, lon: 6.96443 })).toBe("https://www.google.com/maps/search/?api=1&query=45.79222,6.96443");
+  it("opens in Google Maps by its name, looking at its coordinate", () => {
+    expect(mapsHref({ label: "Hotel Bouton d'Or", lat: 45.79222, lon: 6.96443 })).toBe(
+      "https://www.google.com/maps/search/Hotel+Bouton+d'Or/@45.79222,6.96443,17z",
+    );
+    // a name is a path segment, so its own slash can't end it early
+    expect(mapsHref({ label: "Bus 1/2", lat: 1, lon: 2 })).toBe("https://www.google.com/maps/search/Bus+1%2F2/@1.00000,2.00000,17z");
   });
 
   it("leans a search toward a point no finer than a kilometre", () => {

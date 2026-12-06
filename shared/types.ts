@@ -201,6 +201,8 @@ export interface DayEntry {
    *  places (storedCoord) */
   lat?: number;
   lon?: number;
+  /** what the name shouldn't carry: the time, the booking ("7 PM, pay on arrival") */
+  note?: string;
 }
 
 /**

@@ -3,7 +3,8 @@
   "added": [
     "A shared list's Trip view now shows the route map, its waypoints, and each day's facts, as the editor does.",
     "Give a trip day a title of its own; the day's number and date sit on a quiet line under it.",
-    "Add places to a trip day, like a bus or a dinner booking: search as you type, see a found place on the map, and open it in Google Maps."
+    "Add places to a trip day, like a bus or a dinner booking: search as you type, see a found place on the map, and open it in Google Maps.",
+    "Give a place on a trip day a note for its time or booking, as a gear row has one."
   ],
   "changed": [
     "A day's note in the trip planner is a size larger, and waypoints sit at the same spacing as gear on a phone.",
@@ -16,7 +17,11 @@
     "A trip day past the route's end with nothing in it now reads No walking.",
     "A trip day's calorie estimate now shows its kcal unit.",
     "The route map no longer has a help button under it.",
-    "A trip day shows its sunrise and sunset on the local clock, in your 12- or 24-hour format, in place of its hours of daylight."
+    "A trip day shows its sunrise and sunset on the local clock, in your 12- or 24-hour format, in place of its hours of daylight.",
+    "A trip day's bins show only for the row under the pointer, as a gear row's do.",
+    "A night's height, and how much cooler it is than the start, now sit under the night's own row.",
+    "A day with no walking reads 0 in the day key under the map.",
+    "Google Maps opens a place by its name, at its card, rather than as a pin at its coordinate."
   ],
   "fixed": [
     "The map's expand button stays inside the window when the map is expanded.",

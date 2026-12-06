@@ -31,7 +31,7 @@ describe("a day's located places on the route map", () => {
     expect(popup.querySelector("b")).toBeNull();
     const out = popup.querySelector<HTMLAnchorElement>("a")!;
     expect(out.textContent).toBe("Open in Google Maps");
-    expect(out.href).toBe("https://www.google.com/maps/search/?api=1&query=45.38000,-121.70000");
+    expect(out.href).toBe("https://www.google.com/maps/search/Hotel+%3Cb%3EBouton%3C%2Fb%3E+d'Or/@45.38000,-121.70000,17z");
     expect(out.target).toBe("_blank");
     // a press on a place is about the place: nothing is dropped on the route
     expect(wrapper.emitted("place")).toBeUndefined();

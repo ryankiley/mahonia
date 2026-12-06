@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { IconArrowUpRight, IconDrop, IconFootsteps, IconRacingFlag, IconSun } from "~/icons/central";
 import { StairsGlyph } from "~/icons/mahonia";
-import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
+import { campReading, carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { SvgIcon } from "~/utils/icon";
 import { nightKindMeta } from "~/utils/nightKinds";
 import { waypointKindMeta } from "~/utils/waypointKinds";
@@ -60,11 +60,11 @@ const mapPlaces = computed(() => locatedPlaces(days.value));
 const dayDates = computed(() => days.value.map((_, i) => dayDate(i, props.list.startDate)));
 
 const dayFactLines = computed(() =>
-  facts.value.map((f, i) =>
-    f && dayDistancesM.value[i]
-      ? factLinesFor(f, { finish: i === finishIndex.value, night: days.value[i]?.night, unit: distanceUnit.value })
-      : [],
-  ),
+  facts.value.map((f, i) => (f && dayDistancesM.value[i] ? factLinesFor(f, { unit: distanceUnit.value }) : [])),
+);
+/** each night's height and air against the start, for the night's own row, as the editor's */
+const campReadings = computed(() =>
+  facts.value.map((f, i) => (f && dayDistancesM.value[i] ? campReading(f, distanceUnit.value) : null)),
 );
 
 /** a day off, or, on a list with a route, one the route doesn't reach and nothing was
@@ -111,6 +111,7 @@ const tripId = useId();
       :days="days"
       :colors="dayColors"
       :distances-m="dayDistancesM"
+      :walks-nowhere="walksNowhere"
       :unit="distanceUnit"
       :format="(m) => formatDistance(m, distanceUnit)"
     />
@@ -175,6 +176,9 @@ const tripId = useId();
             <span>{{ coordOf(dayEnds[i]!.alongM) }}</span>
             <span class="trip__atdist">{{ distanceAt(dayEnds[i]!.alongM) }}</span>
           </span>
+          <span v-if="campReadings[i]" class="trip__sub">
+            <template v-for="(part, pi) in campReadings[i]" :key="pi"><span v-if="part.fig" class="trip__ffig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template>
+          </span>
         </span>
         <p v-if="d.note" class="trip__note">{{ d.note }}</p>
 
@@ -238,7 +242,7 @@ const tripId = useId();
               <a
                 v-if="e.lat != null && e.lon != null"
                 class="link trip__forecast"
-                :href="mapsHref({ lat: e.lat, lon: e.lon })"
+                :href="mapsHref({ label: e.label, lat: e.lat, lon: e.lon })"
                 target="_blank"
                 rel="noopener noreferrer"
                 :aria-label="`${e.label}, in Google Maps`"
@@ -251,6 +255,7 @@ const tripId = useId();
               <span>{{ formatLatLon({ lat: e.lat, lon: e.lon }) }}</span>
               <span v-if="list.routeGeometry && ranges[i]" class="trip__atdist trip__ghost" aria-hidden="true">{{ distanceAt(ranges[i]!.toM) }}</span>
             </span>
+            <span v-if="e.note" class="trip__sub">{{ e.note }}</span>
           </li>
         </ol>
       </li>
@@ -396,6 +401,13 @@ const tripId = useId();
   width: var(--icon-sm);
 }
 .trip__unnamed {
+  color: var(--foreground-tertiary);
+}
+/* a line under a row, flush with its name past the glyph: a place's note, the night's
+   height and air (the editor's .wprow__sub) */
+.trip__sub {
+  grid-column: 1 / -1;
+  padding-left: calc(var(--icon-sm) + var(--space-1));
   color: var(--foreground-tertiary);
 }
 /* a reading that only holds its column open; on a phone the readings start their own

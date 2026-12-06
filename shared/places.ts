@@ -56,13 +56,18 @@ export function isLatLon(lat: unknown, lon: unknown): boolean {
 }
 
 /**
- * A located place's link out: Google Maps, with its pin at the place's coordinate. The
- * coordinate rather than the name, since a name search can land on another place of
- * the same name; Google's documented Maps URL, so it needs no key and opens the app on
- * a phone.
+ * A located place's link out: Google Maps, searching the place's NAME at its coordinate,
+ * which opens the place itself (its card, its hours, its reviews) where the coordinate
+ * alone dropped a bare pin (Ryan, 2026-12-06: "I don't like that the google maps just
+ * goes to lat/long vs real places"). The coordinate stays in the link as where the map
+ * looks, so a name that's common elsewhere still finds this one: "Hotel Saint Antoine"
+ * at Les Houches opens that hotel. The documented `api=1` form takes a name OR a
+ * coordinate but not one near the other, so this is the path Maps itself writes when
+ * you search while looking at a place; it needs no key and opens the app on a phone.
  */
-export function mapsHref(p: LatLon): string {
-  return `https://www.google.com/maps/search/?api=1&query=${p.lat.toFixed(5)},${p.lon.toFixed(5)}`;
+export function mapsHref(p: LatLon & { label: string }): string {
+  const name = encodeURIComponent(p.label.trim()).replace(/%20/g, "+");
+  return `https://www.google.com/maps/search/${name}/@${p.lat.toFixed(5)},${p.lon.toFixed(5)},17z`;
 }
 
 /** A place with a position, as the route map draws it: which day it's on, by number. */

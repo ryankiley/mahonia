@@ -754,8 +754,8 @@ export function normalizeDay(raw: TripDay): TripDay {
 }
 
 /** A day's entries as stored: each a string id and a named label (a blank one is
- *  dropped, as a blank name is nothing to list), no repeated id, capped, and absent
- *  rather than an empty list. */
+ *  dropped, as a blank name is nothing to list), with a note if it has one, no repeated
+ *  id, capped, and absent rather than an empty list. */
 function cleanEntries(raw: unknown): DayEntry[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const seen = new Set<string>();
@@ -767,8 +767,14 @@ function cleanEntries(raw: unknown): DayEntry[] | undefined {
     if (!id || !label || seen.has(id)) continue;
     seen.add(id);
     // a place keeps a position only as a whole one: a lone latitude says nothing
-    const { lat, lon } = (e ?? {}) as DayEntry;
-    out.push(isLatLon(lat, lon) ? { id, label, lat: storedCoord(lat!), lon: storedCoord(lon!) } : { id, label });
+    const { lat, lon, note: rawNote } = (e ?? {}) as DayEntry;
+    const note = cleanNote(rawNote);
+    out.push({
+      id,
+      label,
+      ...(isLatLon(lat, lon) ? { lat: storedCoord(lat!), lon: storedCoord(lon!) } : {}),
+      ...(note ? { note } : {}),
+    });
   }
   return out.length ? out : undefined;
 }

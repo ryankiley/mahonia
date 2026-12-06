@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { IconArrowUpRight, IconChevronDownMedium, IconDrop, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconTrashCan } from "~/icons/central";
+import { IconArrowUpRight, IconChevronDownMedium, IconDrop, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
 import { StairsGlyph } from "~/icons/mahonia";
-import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
+import { campReading, carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { SvgIcon, type IconChild, type IconNode } from "~/utils/icon";
 import type { Directive } from "vue";
 import type { DayEntry, ListSnapshot, NightKind, TripDay } from "~~/shared/types";
@@ -272,10 +272,10 @@ const {
 // ---- what the day is like, read off the profile (useTrailPlanRoute's facts) ----
 /** each day's lines (app/utils/dayFactLines), worked out once: the row reads them, it
  *  doesn't rebuild them */
-const dayFactLines = computed(() =>
-  facts.value.map((f, i) =>
-    f ? factLinesFor(f, { finish: i === finishIndex.value, night: days.value[i]?.night, unit: distanceUnit.value }) : [],
-  ),
+const dayFactLines = computed(() => facts.value.map((f) => (f ? factLinesFor(f, { unit: distanceUnit.value }) : [])));
+/** each night's height and air against the start, for its own row, on a day that walks */
+const campReadings = computed(() =>
+  facts.value.map((f, i) => (f && dayDistancesM.value[i] ? campReading(f, distanceUnit.value) : null)),
 );
 
 // ---- the longest dry carry (useTrailPlanRoute's), and its hours at this pace ----
@@ -556,6 +556,22 @@ function renameEntry(i: number, id: string, e: Event) {
 function removeEntry(i: number, id: string) {
   setEntries(i, (days.value[i]?.entries ?? []).filter((x) => x.id !== id));
 }
+/** A place's note, "" to clear it. */
+function noteEntry(i: number, id: string, e: Event) {
+  const note = (e.target as HTMLTextAreaElement).value.trim() || undefined;
+  setEntries(i, (days.value[i]?.entries ?? []).map((x) => (x.id === id ? { ...x, note } : x)));
+}
+/** The place whose row is being edited, which offers its note: set by focus landing in
+ *  one of its fields, held while focus moves within the row, and let go when it leaves,
+ *  as a gear row holds its sub-line (ItemRow's nameEditing). An empty note folds back. */
+const notingPlace = ref<string | null>(null);
+function onPlaceFocusIn(id: string, e: FocusEvent) {
+  if ((e.target as HTMLElement | null)?.matches?.("input, textarea")) notingPlace.value = id;
+}
+function onPlaceFocusOut(id: string, e: FocusEvent) {
+  if ((e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) return;
+  if (notingPlace.value === id) notingPlace.value = null;
+}
 
 // The day's title and note commit on change like the figures do. "" is the clear: a
 // string survives the JSON trip whole, so it needs no sentinel (see DayPatch).
@@ -700,6 +716,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :days="days"
       :colors="dayColors"
       :distances-m="dayDistancesM"
+      :walks-nowhere="(i) => walksNowhere(days[i] ?? null, i)"
       :unit="distanceUnit"
       :format="(m) => `${distanceValue(m)} ${distanceUnit}`"
     />
@@ -763,7 +780,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
           </div>
           <button
             type="button"
-            class="btn btn--icon btn--ghost foreground-quiet"
+            class="btn btn--icon btn--ghost foreground-quiet plan__daydel"
             :title="`Remove day ${i + 1}`"
             :aria-label="`Remove day ${i + 1}`"
             @click="removeDay(i)"
@@ -888,8 +905,21 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 class="plan__est"
                 :aria-label="daySunTimes[i]!.rise ? `Sunrise ${daySunTimes[i]!.rise}, sunset ${daySunTimes[i]!.set}` : daySunTimes[i]!.text"
               >
-                <SvgIcon :icon="IconSun" class="plan__gl" aria-hidden="true" />
-                <span class="t-num">{{ daySunTimes[i]!.text }}</span>
+                <!-- the climb's pair, read the same way: the sun coming up, then going down,
+                     each glyph before its time (Ryan, 2026-12-06: "sunrise and sunset icons
+                     ... like we do for elevation and descent"). A polar day says what it is. -->
+                <template v-if="daySunTimes[i]!.rise">
+                  <SvgIcon :icon="IconSunriseArrowUp" class="plan__gl" aria-hidden="true" />
+                  <span class="t-num">{{ daySunTimes[i]!.rise }}</span>
+                  <span class="plan__drop">
+                    <SvgIcon :icon="IconSunsetArrowDown" class="plan__gl" aria-hidden="true" />
+                    <span class="t-num">{{ daySunTimes[i]!.set }}</span>
+                  </span>
+                </template>
+                <template v-else>
+                  <SvgIcon :icon="IconSun" class="plan__gl" aria-hidden="true" />
+                  <span class="t-num">{{ daySunTimes[i]!.text }}</span>
+                </template>
               </button>
             </Tooltip>
           </span>
@@ -984,7 +1014,13 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 :coord="coordOf(w.alongM)"
               />
             </template>
-            <li v-for="e in d?.entries" :key="e.id" class="wprow plan__entry">
+            <li
+              v-for="e in d?.entries"
+              :key="e.id"
+              class="wprow plan__entry"
+              @focusin="onPlaceFocusIn(e.id, $event)"
+              @focusout="onPlaceFocusOut(e.id, $event)"
+            >
               <input
                 class="field wprow__name"
                 :value="e.label"
@@ -999,7 +1035,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               <a
                 v-if="placeCoord(e)"
                 class="wprow__coord plan__placelink"
-                :href="mapsHref({ lat: e.lat!, lon: e.lon! })"
+                :href="mapsHref({ label: e.label, lat: e.lat!, lon: e.lon! })"
                 target="_blank"
                 rel="noopener noreferrer"
                 :aria-label="`Open ${e.label} in Google Maps`"
@@ -1016,6 +1052,28 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               >
                 <SvgIcon :icon="IconTrashCan" />
               </button>
+              <!-- THE PLACE'S NOTE, a gear row's: the quiet caption under the name, there
+                   when it holds something and offered while the row is being edited, with
+                   no control of its own to add one (ItemRow's noteShown). For what a name
+                   shouldn't carry: the time, the booking, "no signal there" (Ryan,
+                   2026-12-06: "probably good for details like time"). -->
+              <Transition name="reveal">
+                <div v-if="e.note || notingPlace === e.id" class="reveal wprow__sub">
+                  <textarea
+                    v-fit
+                    class="item__note"
+                    rows="1"
+                    :maxlength="MAX_NOTE_LEN"
+                    :value="e.note ?? ''"
+                    placeholder="Add a note"
+                    :aria-label="`Note for ${e.label}`"
+                    spellcheck="true"
+                    @input="fitTextarea($event.target as HTMLTextAreaElement)"
+                    @keydown.enter.prevent="($event.target as HTMLTextAreaElement).blur()"
+                    @change="noteEntry(i, e.id, $event)"
+                  />
+                </div>
+              </Transition>
             </li>
             <!-- ONE row for either kind of day's end, LAST because that is the order you meet
                  it in: you pass the spring and the col, and then you arrive. A night (its
@@ -1045,6 +1103,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               <span class="wprow__dist"><span :class="{ plan__ghost: dayEndRows[i]!.ghost }" :aria-hidden="dayEndRows[i]!.ghost || undefined">{{ dayEndRows[i]!.dist }}</span></span>
               <!-- the delete column, left empty, so every other column still lines up -->
               <span class="wprow__del" aria-hidden="true" />
+              <p v-if="campReadings[i]" class="wprow__sub">
+                <template v-for="(part, pi) in campReadings[i]" :key="pi"><span v-if="part.fig" class="plan__fig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template>
+              </p>
             </li>
           </ol>
           <!-- THE ADD LINK BECOMES THE FIELD, on its own pixel, as a folder's does: what's
@@ -1209,6 +1270,18 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 /* (a day is a folder-shaped thing, and its header IS the folder's: the atom's grid,
    title and chevron, in its plain form, .folder__head--plain, since a day has no item
    columns to line up with, only its title and its remove) */
+/* the day's bin rests unseen under a pointer that can hover, as a folder heading's does
+   (FolderSection) and the rows' below it (WaypointRow); touch keeps it */
+@media (hover: hover) and (pointer: fine) {
+  .plan__daydel {
+    opacity: 0;
+    transition: opacity var(--spring-fade-dur) var(--spring-fade);
+  }
+  .folder__head:hover .plan__daydel,
+  .folder__head:focus-within .plan__daydel {
+    opacity: 1;
+  }
+}
 /* the day's number and date, one quiet line under the title: the calendar's half of
    the heading, so it sits tight under the other half (into the title box's own
    padding) and the space opens after it.

@@ -161,6 +161,21 @@ const spokenAt = computed(() => formatDistance(props.waypoint.alongM, props.dist
   /* the empty twin has no button box to size it, and the column has to hold open */
   width: var(--wprow-btn, var(--icon-btn));
 }
+/* THE BIN RESTS UNSEEN under a pointer that can hover, and comes back for the row under
+   the pointer or holding focus, as a gear row's Remove does (ItemRow, and its reason: a
+   bin on every row was the loudest thing in the list). Opacity, so it keeps its column
+   and its place in the tab order. Touch keeps it: nothing hovers there (Ryan,
+   2026-12-06: "dont think we need to show delete all the time. we don't on gear list"). */
+@media (hover: hover) and (pointer: fine) {
+  .wprow button.wprow__del {
+    opacity: 0;
+    transition: opacity var(--spring-fade-dur) var(--spring-fade);
+  }
+  .wprow:hover button.wprow__del,
+  .wprow:focus-within button.wprow__del {
+    opacity: 1;
+  }
+}
 /* one toggle's box, so a fixed kind's glyph — a route end's flag, the camp's tent —
    sits where a chosen toggle's glyph sits */
 .wprow__fixedkind {
@@ -169,6 +184,14 @@ const spokenAt = computed(() => formatDistance(props.waypoint.alongM, props.dist
   align-items: center;
   justify-content: center;
   width: var(--wprow-btn, var(--icon-btn));
+}
+/* A LINE UNDER THE ROW, across it, where a gear row's note sits: a place's note, the
+   night's height and air. Its own grid row, after whatever the list's areas lay out,
+   so it lands under the row on one line or two, flush with the name's text. */
+.wprow__sub {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--foreground-tertiary);
 }
 /* The list decides where these land — one line on a wide screen, two on a narrow one —
    so the pins and the night beneath them always wrap the same way. */

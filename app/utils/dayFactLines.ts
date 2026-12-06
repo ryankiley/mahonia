@@ -1,11 +1,8 @@
-import { IconRacingFlag } from "../icons/central";
 import { MountainGlyph, StairsGlyph } from "../icons/mahonia";
 import type { IconNode } from "./icon";
-import { nightKindMeta } from "./nightKinds";
 import { coolerByC, type DayFacts } from "~~/shared/dayFacts";
 import type { DryCarry } from "~~/shared/dryCarry";
 import { formatDistance, heightWithUnit, type DisplayDistanceUnit } from "~~/shared/trailDistance";
-import type { NightKind } from "~~/shared/types";
 
 /**
  * What a day is like, as LINES: one fact each, short enough to stand on one line of a
@@ -44,27 +41,27 @@ function coolerBy(aboveM: number, unit: DisplayDistanceUnit): { degrees: string;
   return { degrees: `${n} °${unit === "mi" ? "F" : "C"}`, way: v > 0 ? "cooler" : "warmer" };
 }
 
-export function factLinesFor(
-  f: DayFacts,
-  opts: { finish: boolean; night: NightKind | undefined; unit: DisplayDistanceUnit },
-): FactLine[] {
-  const { finish, unit } = opts;
-  const height = (m: number) => heightWithUnit(m, unit);
-  const lines: FactLine[] = [];
-  // the night in its own kind's glyph and word, as its row names it: "Hut 7,050 ft"
-  const night = nightKindMeta(opts.night);
-  const camp: FactLine = {
-    key: "camp",
-    icon: finish ? IconRacingFlag : night.icon,
-    parts: [{ t: finish ? "Finish " : `${night.label} ` }, fig(height(f.campM))],
-  };
+/**
+ * Where the night is, high or low: its height, and what that does to the air against the
+ * start, as a caption for the night's own row, which already names the place and wears
+ * its kind ("5,130 ft, ~7 °F cooler than the start"). It was the first of the day's fact
+ * lines, a block away from the row it described (Ryan, 2026-12-06: "perhaps this info
+ * goes with the camp row").
+ */
+export function campReading(f: DayFacts, unit: DisplayDistanceUnit): FactLine["parts"] {
+  const parts = [fig(heightWithUnit(f.campM, unit))];
   const cooler = Math.abs(Math.round(f.aboveTrailheadM)) >= 10 ? coolerBy(f.aboveTrailheadM, unit) : null;
   // "than the start", because the figure is a difference and not a temperature: the
   // list knows no weather, only that air cools with height. The `~` is the panel's mark
-  // for a single worked-out figure (the calories wear it), and keeps the line to one
-  // line of a phone where "about" did not once the comparison was spelled out.
-  if (cooler) camp.parts.push({ t: ", " }, fig(`~${cooler.degrees}`), { t: ` ${cooler.way} than the start` });
-  lines.push(camp);
+  // for a single worked-out figure (the calories wear it).
+  if (cooler) parts.push({ t: ", " }, fig(`~${cooler.degrees}`), { t: ` ${cooler.way} than the start` });
+  return parts;
+}
+
+export function factLinesFor(f: DayFacts, opts: { unit: DisplayDistanceUnit }): FactLine[] {
+  const { unit } = opts;
+  const height = (m: number) => heightWithUnit(m, unit);
+  const lines: FactLine[] = [];
   if (f.highM - f.campM >= 10)
     lines.push({ key: "high", icon: MountainGlyph, parts: [{ t: "High point " }, fig(height(f.highM))] });
   if (f.climb)
