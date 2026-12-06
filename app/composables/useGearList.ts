@@ -8,9 +8,9 @@ import { DRAFT_KEY, claimedLocalKey, hasRealContent, localKey } from "~~/shared/
 import { reconcileSnapshot } from "~~/shared/reconcile";
 import type { Folder, ListSnapshot } from "~~/shared/types";
 import { pickListMeta, stateData } from "~~/shared/types";
-import type { CaptureOneResult, VaultList } from "./useVault";
+import type { CaptureChosenResult, CaptureOneResult } from "./useVault";
 import type { VaultCapture, VaultGearKey } from "~~/shared/vault";
-import { listNormKeys } from "~~/shared/vault";
+import { captureFromList, listNormKeys } from "~~/shared/vault";
 import { computeTotals } from "~~/shared/weights";
 import { createEdits } from "~/composables/useGearListEdits";
 import { forgetClaimedOpen, markClaimedOpen } from "~/composables/useClaimedLists";
@@ -40,10 +40,6 @@ type ListAccess =
   | { kind: "token"; token: string }
   | { kind: "claimed"; code: string }
   | { kind: "keyless"; code: string };
-
-/** The question a list you didn't start puts to you about its gear: the toast, then on
- *  a yes the chooser. One at a time, or none. */
-type VaultAsk = { step: "prompt"; title: string } | { step: "picker"; rows: VaultCapture[] };
 
 /** How long after a dispatch the queued ops go to the server. Long enough that a burst
  *  of keystrokes is one request; short enough that a list closed a moment after an
@@ -137,33 +133,10 @@ function create() {
   function bumpEpoch(): number {
     return ++epochRef.value;
   }
-  // Raised when gear would reach the vault from a list this device didn't create
-  // and hasn't been answered for. The editor shows it as a toast; nothing is
-  // captured until it's answered, and the answer is remembered per list.
-  const vaultAsk = shallowRef<VaultAsk | null>(null);
-  const vaultPrompt = computed(() => (vaultAsk.value?.step === "prompt" ? vaultAsk.value : null));
-  // the rows the chooser is offering, or null when it's closed
-  const vaultPicker = computed(() => (vaultAsk.value?.step === "picker" ? vaultAsk.value.rows : null));
-  // Whether this list's stored answer is "yes", and which rows the chooser declined.
-  // The stored truth lives in localStorage, which nothing can react to — so it's
-  // mirrored into refs here, re-read by refreshVaultCover() at every point the
-  // answer, or the list it's about, changes. ItemRow renders against vaultAuto (the
-  // yes, where the automatic path runs) and the declined set: a row the automatic
-  // path already banks shows its save button as already banked rather than offering
-  // to do what's done.
-  const vaultYes = ref(false);
-  const vaultDeclined = shallowRef<ReadonlySet<string>>(new Set());
-  /** The open list as the vault's answer knows it (see VaultList). */
-  const vaultList = (shareCode = snapshot.value?.shareCode ?? ""): VaultList => ({
-    editToken: editToken(),
-    shareCode,
-  });
-  function refreshVaultCover(shareCode?: string) {
-    const list = vaultList(shareCode);
-    adoptTokenKeyedAnswer(list);
-    vaultYes.value = vaultDecisionFor(list) === "yes";
-    vaultDeclined.value = vaultExclusionsFor(list);
-  }
+  // The chooser behind the ⋯ menu's "Add to My Gear…": the gear in this list that My
+  // Gear doesn't hold yet, or null while it's closed. It dies with the list
+  // (resetSession), so it can never show one list's gear over another.
+  const vaultPicker = shallowRef<VaultCapture[] | null>(null);
 
   // ---- what My Gear already holds, OF THIS LIST'S GEAR --------------------
   //
@@ -321,14 +294,8 @@ function create() {
   // outlives any single mount).
   const store = useLocalListStore();
   const scope = effectScope(true);
-  // The vault's capture side. Bound inside the controller's scope so its
-  // page-hide flush lives exactly as long as the editor does.
+  // The vault's save side: a row's press and the chooser's.
   const vault = useVaultCapture();
-  scope.run(() => vault.bindFlushOnLeave());
-  // The answer is yes AND the path runs: it stands down for a list this device holds
-  // while the session hasn't brought the device's lists (useVault's sync), and a row
-  // called covered then would have no Save to press.
-  const vaultAuto = computed(() => vaultYes.value && (openedByCode.value || !vault.deviceGearWaits.value));
   // The ONE thing a per-list answer cannot work out for itself: signing in (or
   // out) without leaving the list. Nothing reopens the list, so nothing would
   // re-ask, and the answers on screen would still be about the last session —
@@ -406,12 +373,9 @@ function create() {
     // The account as well as whether there is one: an account replaced by another
     // with no sign-out between never flips the first, and the rows went on showing
     // what the last account's My Gear holds.
-    watch([sessionHasVault, () => sessionUser.value?.account], ([has]) => {
+    watch([sessionHasVault, () => sessionUser.value?.account], () => {
       clearVaultGear();
       void askVaultGear(true);
-      // capture stands down while signed out (useVault's sync), so a sign-in on an
-      // open list is the first chance its gear has had
-      if (has) captureIfMine();
     });
   });
   const online = scope.run(() => useOnline())!;
@@ -618,17 +582,9 @@ function create() {
     inFlight = false;
     creating = undefined;
     isEditing = false;
-    // the vault question is about THIS list — an unanswered one must not ride
-    // along to the next list opened (where it would ask about the wrong gear,
-    // and spend that list's one chance to ask), and the chooser it opens, left
-    // standing, would show the last list's gear over this one and record the answer
-    // against this list. A draft is yours, and never asks.
-    vaultAsk.value = null;
-    // ...and the rows must render against THIS list's answer (a draft's answer IS
-    // yes: no token → yours by definition). Not by the snapshot's share code: on a
-    // load that is still the LAST list's, and the answer is read again once this
-    // list's snapshot is in.
-    refreshVaultCover("");
+    // the chooser is about THIS list's gear: left standing, it would show the last
+    // list's over this one
+    vaultPicker.value = null;
     // The vault's answer was about the LAST list's gear. It dies here, which is
     // the entire lifetime story now: no epoch, no reset hook, no cross-account
     // question — a new list asks its own.
@@ -679,7 +635,6 @@ function create() {
       pending = local.pending ?? [];
       setStatus(pending.length ? "saving" : "synced");
       syncRegistry();
-      refreshVaultCover();
       // The rows are on screen now, so the question they render against is live
       // now. Silent and best-effort: it decides whether a save button shows, and
       // a list must never wait on it (see askVaultGear).
@@ -696,19 +651,10 @@ function create() {
       snapshot.value = merged;
       setStatus(pending.length ? "saving" : "synced");
       registerOpened(); // server confirmed the token → remember this list in "Your lists"
-      refreshVaultCover(); // a list with no device copy learns its share code here
       // A second ask, which costs a request only if the server's copy brought
       // gear the on-device one didn't have — every key already answered for is
       // skipped inside.
       void askVaultGear();
-      // NO capture on open. It used to happen here, to catch a list that arrived
-      // whole (imported, cloned) and dispatches no ops — but an edit link is an
-      // edit link, and this hook could not tell YOUR list opened on a second device
-      // from one a friend shared with you. So opening a shared list copied its
-      // owner's gear into the opener's vault, and minted a vault for someone who
-      // had never asked for one. The whole-list cases capture at the moment they're
-      // CREATED instead (useVaultCapture().captureNewList), where the device knows
-      // it made the thing; everything else still captures as you edit.
       // Upgrade a legacy bare /e#{token} URL to the share-ready pretty path
       // (/e/{shareCode}#{token}) once the share code is known. Pre-#54 lists —
       // every bookmark and my-lists entry from before the pretty links shipped —
@@ -907,8 +853,7 @@ function create() {
         // be found, and the draft that made it is let go, or the next New list would
         // restore it and make the list twice. Not while a draft is open by now: that
         // record is its own.
-        const token = myLists.registerCreated(res);
-        setVaultDecisionFor({ editToken: token, shareCode: res.snapshot.shareCode }, "yes");
+        myLists.registerCreated(res);
         if (!snapshot.value || holdsList()) store.del(DRAFT_KEY);
         return;
       }
@@ -925,8 +870,6 @@ function create() {
       // register the write capability + put the token in the URL WITHOUT routing
       // (replaceState, so the editor's hash watcher doesn't dispose/reload us)
       const token = myLists.registerCreated(res);
-      setVaultDecisionFor(vaultList(), "yes"); // you built it; it's yours without asking
-      refreshVaultCover(); // the draft's answer was yes by definition; now it's stored
       // pretty path (/e/{shareCode}#{token}) so the URL is share-ready immediately;
       // replaceState (not routing) so the hash watcher doesn't dispose/reload us
       if (typeof history !== "undefined")
@@ -975,12 +918,9 @@ function create() {
     // and mirror to the device registry, which is what the list switcher reads —
     // gated, because this runs on every keystroke (see registryStale/syncRegistry)
     if (registryStale()) syncRegistry();
-    // Every mutation funnels through here, whatever made it — typing, a catalog
-    // pick, a drag, an undo — so this one call captures gear from all of them
-    // without each call site having to remember to.
-    captureIfMine();
-    // ...and the same for the READ side: gear typed in after the list opened has
-    // no answer yet, so a row that IS in My Gear would offer to save it — the
+    // Every mutation funnels through here, whatever made it — typing, a catalog pick,
+    // a drag, an undo. Gear typed in after the list opened has no answer from My
+    // Gear yet, so a row that IS in My Gear would offer to save it — the
     // original bug, in miniature, on rows added since. Debounced, and a no-op
     // unless the list actually gained an identity nothing has answered for.
     queueVaultGear();
@@ -1250,8 +1190,7 @@ function create() {
   // else, and were the longest stretch of this file that had nothing to do with syncing.
   const edits = createEdits({ snapshot, dispatch, offerUndo, pendingBlankId });
 
-  /** Bank one row on demand — see useVault.captureOne for why it bypasses the
-   *  debounce and the consent prompt that the automatic path is built around. */
+  /** Bank one row, because its Save to My Gear was pressed (useVault.captureOne). */
   async function saveItemToVault(id: string): Promise<CaptureOneResult> {
     const snap = snapshot.value;
     const item = snap?.items.find((i) => i.id === id);
@@ -1264,89 +1203,50 @@ function create() {
     return result;
   }
 
-  /**
-   * Offer this list's gear to the vault, if it's ours to offer.
-   *
-   * A draft (no token yet) is yours by definition. A list this device CREATED —
-   * built, imported or cloned — recorded "yes" at that moment. Anything else is an
-   * edit link you hold, which is either your own list on a second device or a
-   * friend's, and the link cannot say which. So the first time gear would move, ask
-   * once and remember; until it's answered, nothing is captured.
-   */
-  function captureIfMine() {
-    // a list opened through an account is that account's gear, and nobody else's
-    if (!snapshot.value || !accountIsHere()) return;
-    // The decision lives in sync(), which asks only once it knows there is gear
-    // worth asking about — see useVault.
-    vault.sync(snapshot.value.items, snapshot.value.folders, {
-      list: vaultList(),
-      ofAccount: openedByCode.value,
-      // ...and what the vault already holds of it, so a list whose every row is
-      // banked never raises a modal asking permission for a no-op. Passed in
-      // rather than read from a singleton: this is the open list's answer, and
-      // sync() has no business knowing where it came from.
-      held: vaultGearAsked.value.size ? vaultGear.value : null,
-      onAsk: () => {
-        // an open chooser is this same question, further along
-        if (!vaultPicker.value) vaultAsk.value = { step: "prompt", title: snapshot.value?.title || "this list" };
-      },
-    });
+  /** The gear in this list that My Gear doesn't hold yet, by the rules a press saves
+   *  by — what the ⋯ menu's "Add to My Gear…" would offer. Empty without an account to
+   *  put it in, so the menu row stands down rather than leading nowhere. */
+  function gearNotHeld(): VaultCapture[] {
+    const snap = snapshot.value;
+    if (!snap || !sessionHasVault.value) return [];
+    return captureFromList(snap.items, snap.folders).filter((c) => !vaultGear.value.has(c.normKey));
   }
-
-  // The person's yes to this browser's lists, on a session that hadn't brought them:
-  // the first chance the open list's gear has had.
-  scope.run(() => watch(() => sessionUser.value?.sweep, (brought) => brought && captureIfMine()));
+  /** Whether "Add to My Gear…" has anything to offer. A computed, so the menu reads it
+   *  without rebuilding the set; read only while the menu is open (GearEditor). */
+  const hasGearToAdd = computed(() => gearNotHeld().length > 0);
 
   /**
-   * Answer the prompt.
-   *
-   * "No" is final and needs nothing else. "Yes" opens the chooser rather than
-   * taking the list wholesale: the only lists that ever ask are ones you didn't
-   * start, and on a trip you planned together the tent is yours and the stove
-   * isn't. All-or-nothing forces a wrong answer whichever way you go.
+   * Open the chooser over the gear in this list that My Gear doesn't hold, every row
+   * ticked: you asked to add the list's gear, and the chooser is there to take out what
+   * isn't yours (a borrowed stove, a friend's tent). Gear My Gear holds already isn't
+   * offered; a row held at another weight keeps its own Save, the one act that
+   * replaces a weight.
    */
-  async function answerVaultPrompt(yes: boolean) {
-    vaultAsk.value = null;
-    if (!yes) {
-      setVaultDecisionFor(vaultList(), "no");
-      return refreshVaultCover();
-    }
-    const s = snapshot.value;
-    const myEpoch = epochRef.value;
-    const caps = s ? await vault.buildCaptures(s.items, s.folders) : [];
-    if (myEpoch !== epochRef.value) return; // the list changed under the question
-    // nothing to choose between — record the answer and take the (empty) set, so
-    // an empty chooser never appears and the question doesn't come back
-    if (caps.length < 2) {
-      setVaultDecisionFor(vaultList(), "yes");
-      refreshVaultCover();
-      return captureIfMine();
-    }
-    vaultAsk.value = { step: "picker", rows: caps };
+  function openVaultPicker(): void {
+    // nor is one account's list put to another account's My Gear (saveItemToVault's rule)
+    if (!accountIsHere()) return;
+    const rows = gearNotHeld();
+    if (rows.length) vaultPicker.value = rows;
   }
 
-  /** Confirm the chooser: `keep` is the normKeys ticked. Everything else is
-   *  recorded as not-yours FOR THIS LIST, so later edits don't re-offer it. */
-  function confirmVaultPicker(keep: string[]) {
-    const offered = vaultPicker.value ?? [];
-    vaultAsk.value = null;
+  /** Save the ticked rows (`keep`, their normKeys). The rows that landed stand their
+   *  Save buttons down at once; the caller says how it went. Null when the list
+   *  changed under the chooser, which then says nothing. */
+  async function confirmVaultPicker(keep: string[]): Promise<CaptureChosenResult | null> {
     const kept = new Set(keep);
-    setVaultExclusionsFor(
-      vaultList(),
-      offered.filter((c) => !kept.has(c.normKey)).map((c) => c.normKey),
-    );
-    setVaultDecisionFor(vaultList(), "yes");
-    refreshVaultCover();
-    captureIfMine();
+    const chosen = (vaultPicker.value ?? []).filter((c) => kept.has(c.normKey));
+    vaultPicker.value = null;
+    if (!chosen.length || !accountIsHere()) return null;
+    const myEpoch = epochRef.value;
+    const res = await vault.captureChosen(chosen);
+    if (myEpoch !== epochRef.value) return null;
+    noteVaultGear(res.landed);
+    return res;
   }
 
-  /** Back out of the chooser. Deliberately records NOTHING: you opened it to
-   *  decide and didn't, so the question is still open and the banner returns on
-   *  the next edit. */
   function cancelVaultPicker() {
-    vaultAsk.value = null;
+    vaultPicker.value = null;
   }
-
 
   /**
    * Put the list back as it was at one of its recovery points, for everyone with the
@@ -1420,7 +1320,6 @@ function create() {
     const old = editToken();
     const oldCode = claimCode();
     const oldKey = storeKey();
-    const shareCode = snapshot.value?.shareCode || oldCode;
     const fromSnapshot = snapshot.value
       ? myLists.entryFromSnapshot({ editToken: old, snapshot: snapshot.value })
       : null;
@@ -1442,12 +1341,6 @@ function create() {
     // list — so a claimed open graduates to the token path here, and the editor
     // behaves from now on exactly as if the link had been opened directly.
     if (ours) access.value = { kind: "token", token: fresh };
-    // The vault's answer is filed under the share code, which a rotate keeps, so a
-    // held link's answer needs nothing here. A claimed open had no question to ask
-    // (it is yours, through the account); now that it holds a link, the answer it
-    // had is written down, or graduating would make it ask.
-    if (!old && shareCode) setVaultDecisionFor({ editToken: fresh, shareCode }, "yes");
-    if (ours) refreshVaultCover();
     // always persist the NEW token, even if the old registry entry was missing,
     // so a rotate can never strand the only copy of the write capability — built
     // from the snapshot as it stood when the rotate was asked for, by the same
@@ -1526,9 +1419,7 @@ function create() {
     startKeyless,
     authHeaders,
     load, retryLoad, startDraft, saveDraft, dispose, rotate, restore,
-    vaultPrompt, answerVaultPrompt,
-    vaultPicker, confirmVaultPicker, cancelVaultPicker,
-    vaultAuto, vaultDeclined,
+    vaultPicker, hasGearToAdd, openVaultPicker, confirmVaultPicker, cancelVaultPicker,
     // what My Gear holds of this list's gear, and which keys have an answer at
     // all — ItemRow renders its save button against the pair (see askVaultGear);
     // and which of them it holds as kits, for a group row's button

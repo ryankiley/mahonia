@@ -231,9 +231,8 @@ watch(open, (o) => {
     background: var(--background-selected-hover);
   }
 }
-/* The hint hangs under the trigger, in the menu's own position space. Not the
-   Prompt component: that one is a corner toast or an inline aside, and this is
-   neither — it's tethered to a control. */
+/* The hint hangs under the trigger, in the menu's own position space: it's tethered
+   to a control, not a toast or an aside in the column. */
 .lm__hint {
   position: absolute;
   top: calc(100% + var(--space-1));

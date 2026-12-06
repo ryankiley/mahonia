@@ -49,7 +49,7 @@ import { dayLabel } from "../../shared/tripDay";
 import { parseAttributeCell } from "../../shared/catalogSpecs";
 import { variantYear } from "../../shared/modelYear";
 import { UNITS, type AccessScope, type Classification, type Folder, type Item, type ListData, type ListSnapshot, type ListState, CLASSIFICATIONS } from "../../shared/types";
-import { captureFromList, OWNED_MAX, VAULT_NAME_MAX, VAULT_SHORT_MAX, VAULT_URL_MAX, type VaultEntry, type VaultItemOp } from "../../shared/vault";
+import { OWNED_MAX, VAULT_NAME_MAX, VAULT_SHORT_MAX, VAULT_URL_MAX, type VaultEntry, type VaultItemOp } from "../../shared/vault";
 import { VAULT_KIT_PARTS_MAX, VAULT_KIT_QTY_MAX } from "../../shared/vaultKit";
 import { vaultFamilyOf } from "../../shared/vaultView";
 import { gearFamilyLabel } from "../../shared/gearGlyph";
@@ -66,11 +66,10 @@ import { applyOpsByEditHash, createList, getByEditHash, getByShareCode, getTextB
 import { trustedOrigin } from "./origin";
 import { rateLimit, rateLimitSubject, useKv } from "./rateLimit";
 import { sha256Hex } from "./tokens";
-import { mintVault, vaultIdOfUser, vaultIdOrMint } from "./vaultAuth";
+import { mintVault, vaultIdOfUser } from "./vaultAuth";
 import {
   addVaultItems,
   applyVaultItemOp,
-  captureVaultItems,
   classificationOf,
   listVaultItems,
   removeVaultItems,
@@ -1409,7 +1408,7 @@ async function create(event: H3Event, args: Record<string, unknown>): Promise<To
     // the byline the browser's create gives a list made while signed in
     const { editToken, snapshot } = await createList({ ...meta, data, ...(writer ? { authorUserId: writer.userId } : {}) });
     const origin = trustedOrigin(event);
-    const filed = await fileUnderAccount(event, editToken, snapshot);
+    const filed = await fileUnderAccount(event, editToken);
     // remembered only once it is filed, and by share code alone, never the edit link
     if (filed === true) remembered = { share_code: snapshot.shareCode };
     return ok({
@@ -1456,13 +1455,14 @@ async function madeBefore(event: H3Event, userId: number, hit: Record<string, un
 /**
  * File the list create_list just made under the connector's account, if it has one
  * with the right scope: the same claim the browser makes for a list it makes while
- * signed in (/api/lists/claim), then the list's own gear folded into My Gear, as a
- * capture from an open editor would fold it. Three answers: true, it is filed; false,
+ * signed in (/api/lists/claim). Its gear stays on the list: a list never adds to My
+ * Gear on its own, here or in the browser, and edit_my_gear is the way in. Three
+ * answers: true, it is filed; false,
  * the connector carries no bearer, which is the ordinary anonymous call and gets no
  * sentence; or the sentence that explains why a bearer that WAS sent didn't file it.
  *
  * Only a read-and-write bearer files. Filing changes the account — the list joins its
- * lists, its gear joins My Gear — and the owner who allowed read only said the
+ * lists — and the owner who allowed read only said the
  * assistant was to change nothing of theirs.
  *
  * Nothing in here may throw past this function. By the time it runs the list exists
@@ -1470,7 +1470,7 @@ async function madeBefore(event: H3Event, userId: number, hit: Record<string, un
  * budget or a database fault must end as a note beside that link, not as a failed
  * call that drops the one way back into the list.
  */
-async function fileUnderAccount(event: H3Event, editToken: string, snapshot: ListSnapshot): Promise<boolean | string> {
+async function fileUnderAccount(event: H3Event, editToken: string): Promise<boolean | string> {
   const where = `${trustedOrigin(event)}/account`;
   const byHand = "Opening the edit link while signed in files it too.";
   try {
@@ -1483,11 +1483,6 @@ async function fileUnderAccount(event: H3Event, editToken: string, snapshot: Lis
     await rateLimitSubject("list-claim", `claim:${caller.userId}`);
     const db = await useDb();
     await claimLists(db, caller.userId, [editToken]);
-    const vaultId = await vaultIdOrMint(db, caller.userId);
-    // no folders: they only name the folder a capture sat in, which the vault drops
-    await captureVaultItems(db, vaultId, captureFromList(snapshot.items)).catch((e) => {
-      console.error("[vault capture]", e);
-    });
     return true;
   } catch (e) {
     console.error("[mcp file list]", e);

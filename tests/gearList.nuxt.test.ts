@@ -9,13 +9,8 @@
 // Nuxt, stub the two boundaries (the fetch and the IndexedDB store), and drive the real
 // singleton through the real sequence.
 //
-// Real timers, but not the real waits: the 4 s capture debounce, the 450 ms flush
-// debounce and the 1.5 s retry backoff are each shortened through the seam the
-// composable exports for it. Six cases wait out the capture debounce, and at 4 s that
-// was 34 of this file's 41 s — the reason it was the first file to time out under
-// load. The cases that must act INSIDE that debounce (the pagehide cases below) wait
-// for the rows to be queued rather than sleeping a guessed interval, which is what
-// lets it be as short as it is.
+// Real timers, but not the real waits: the 450 ms flush debounce and the 1.5 s retry
+// backoff are each shortened through the seam the composable exports for it.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubLocalStorage } from "./helpers/storage";
 import { gear, snapshotFor as baseSnapshot } from "./helpers/list";
@@ -32,15 +27,6 @@ import type { VaultEntry } from "~~/shared/vault";
 import { vaultNormKey } from "~~/shared/vault";
 import { addVaultKit } from "~/composables/useVaultUnfold";
 import { _setFlushBackoff, _setFlushDebounce } from "~/composables/useGearList";
-import {
-  _pendingCapture,
-  _setCaptureDebounce,
-  resetVaultCapture,
-  setVaultDecisionFor,
-  useVaultCapture,
-  vaultDecisionFor,
-  vaultExclusionsFor,
-} from "~/composables/useVault";
 
 // ---- the on-device store, in memory ------------------------------------------
 // Stands in for useLocalListStore's IndexedDB. Deep-copies on write exactly as the
@@ -73,44 +59,11 @@ mockNuxtImport("useLocalListStore", () => () => memoryListStore(records));
 
 // ---- localStorage -------------------------------------------------------------
 // Node's own `localStorage` global is inert without --localstorage-file (every
-// method throws), and the vault's per-list decision lives there. A Map-backed stub
-// is what the browser actually gives us, and it makes the store clearable between
-// tests — which Node's, notably, is not.
-// navigator.sendBeacon — the ONLY way a pending capture gets out as the page goes
-// away (an in-flight fetch is routinely killed on unload). Spied rather than
-// stubbed away, because what the beacon CARRIES is the thing worth asserting.
-const beacons: { url: string; body: unknown }[] = [];
-let beaconWorks = true;
-Object.defineProperty(navigator, "sendBeacon", {
-  configurable: true,
-  writable: true,
-  value: (url: string, blob: Blob) => {
-    // Blob.text() is async and flush() is deliberately synchronous, so read the
-    // payload the same way the endpoint would rather than awaiting here
-    beacons.push({ url, body: JSON.parse((blob as unknown as { _text?: string })._text ?? "null") });
-    return beaconWorks;
-  },
-});
-// happy-dom's Blob doesn't expose its parts synchronously; capture them on construction
-const RealBlob = globalThis.Blob;
-class TextCapturingBlob extends RealBlob {
-  _text: string;
-  constructor(parts: BlobPart[], options?: BlobPropertyBag) {
-    super(parts, options);
-    this._text = parts.map(String).join("");
-  }
-}
-globalThis.Blob = TextCapturingBlob as unknown as typeof Blob;
-
+// method throws), and "Your lists" lives there. A Map-backed stub is what the browser
+// actually gives us, and it makes the store clearable between tests — which Node's,
+// notably, is not.
 const storage = stubLocalStorage();
 
-// see the header: the real wait is 4 s, and the pagehide cases wait for the rows to
-// be queued and then act inside it. Module scope, because the controller is a module
-// singleton and vitest gives this file its own process. The two negative margins
-// below (`CAPTURE_DEBOUNCE_MS + 500`) stay generous on purpose: under load a timer
-// fires late, never early.
-const CAPTURE_DEBOUNCE_MS = 300;
-_setCaptureDebounce(CAPTURE_DEBOUNCE_MS);
 // the flush behind every dispatch, and the first retry after a failed one — every
 // case here waits out the first, and one waits out the second
 _setFlushDebounce(20);
@@ -120,12 +73,6 @@ _setFlushBackoff(300);
 const TOKEN = "test-edit-token";
 const snapshotFor = (title: string, version = 1): ListSnapshot =>
   baseSnapshot({ shareCode: "SNAPCODE0001", slug: "test-list-aaa111", title, version });
-// The open list as the vault's answer knows it: held by a link, filed by share code.
-const LIST = { editToken: TOKEN, shareCode: "SNAPCODE0001" };
-// The answer's two keys, under whichever name they are filed: the share code now, the
-// edit token before.
-const isAnswerKey = (k: string) => /^gear\.vault\.(answer|declined|for|not)\./.test(k);
-const answerKeys = () => [...storage.keys()].filter(isAnswerKey);
 
 // Routes go through registerEndpoint, NOT a $fetch global stub: under the Nuxt
 // environment $fetch is already bound to test-utils' own mock, which 404s anything
@@ -160,22 +107,13 @@ registerEndpoint("/api/vault/among", {
   },
 });
 
+// Counted so a case can say nothing reached My Gear. The REAL response shape, echoing
+// what captureVaultItemsReporting returns.
 let captureCalls = 0;
-// what each capture actually carried — the picker tests assert on the ROWS, not
-// just that a write happened
-let captureBodies: { name: string }[][] = [];
-// The REAL response shape, not a convenient stand-in. The old stub answered
-// `{ vaultToken }` — a shape the endpoint has never returned — so `res.keys` was
-// always undefined here and the client's contract was never compared against the
-// server's. That is exactly how a `string[]` where the client destructured
-// `[key, weight]` tuples reached main-adjacent code with a green suite: every
-// successful save reported itself as refused. The stub now echoes what
-// captureVaultItemsReporting returns.
 registerEndpoint("/api/vault/capture", { method: "POST", handler: async (event) => {
   captureCalls++;
   const body = await readBody<{ items?: { name: string; normKey: string; weightMg: number }[] }>(event);
   const items = body?.items ?? [];
-  captureBodies.push(items);
   return { ok: true, captured: items.length, keys: items.map((i) => [i.normKey, i.weightMg]) };
 } });
 
@@ -258,25 +196,10 @@ registerEndpoint("/api/edit/mutate", {
 const awaitMutateInFlight = () =>
   vi.waitFor(() => expect(mutateCalls).toBe(1), { timeout: 5_000, interval: 25 });
 
-// How the cases start. Each is one step further along than the last: the controller
-// with a list loaded; that list with the vault's question raised by an edit; and a
-// two-piece list taken past "Add" to the chooser.
+// How the cases start: the controller with a list loaded.
 const opened = async (token = TOKEN) => {
   const c = useGearList();
   await c.load({ token });
-  return c;
-};
-const prompted = async () => {
-  const c = await opened();
-  c.updateItem("i1", { qty: 2 });
-  await vi.waitFor(() => expect(c.vaultPrompt.value).not.toBeNull());
-  return c;
-};
-const choosing = async () => {
-  listResponse = withGear([gear(), gear({ id: "i2", name: "Kakwa 55", brand: "Durston" })]);
-  const c = await prompted();
-  await c.answerVaultPrompt(true);
-  await vi.waitFor(() => expect(c.vaultPicker.value).not.toBeNull());
   return c;
 };
 
@@ -294,14 +217,10 @@ beforeEach(() => {
   rotateGate = null;
   createGate = null;
   createCalls = 0;
-  storage.clear(); // the decision store
-  resetVaultCapture(); // the capture memo is module-scoped
+  storage.clear(); // "Your lists"
   mutateCalls = 0;
   mutates = [];
   captureCalls = 0;
-  captureBodies = [];
-  beacons.length = 0;
-  beaconWorks = true;
   restoreCalls = [];
   restoreFails = false;
   restoreGate = null;
@@ -309,9 +228,7 @@ beforeEach(() => {
   amongCalls = 0;
   amongFails = false;
   hasVault.value = true;
-  // ...and the session behind that vault is a sign-in made on this browser, the kind
-  // that brings the gear of the lists the browser holds (captureRespectsSweep has the
-  // other kind), with the cookie that names it
+  // ...and the session behind that vault, with the cookie that names it
   document.cookie = "mh_session_owner=1; path=/";
   useState("session").value = {
     state: "signedIn",
@@ -619,16 +536,11 @@ describe("useGearList — an edit applies here as it will on the server", () => 
 });
 
 // ---------------------------------------------------------------------------
-// "Add this list's gear to My Gear?"
+// What My Gear holds of the open list's gear
 // ---------------------------------------------------------------------------
-// Same reason as the suite above: the behaviour under test is not a decision a
-// pure function makes, it's WHEN the live controller raises the question — which
-// depends on dispatch()'s funnel and on a capture set that isn't built until a
-// dynamic import resolves. Only the real controller has that shape.
-//
-// The rule being locked in: an edit link is either your own list on a second
-// device or one a friend sent you. So the editor asks ONCE per list, remembers the
-// answer, and until it has one, nothing reaches the vault.
+// The rows' Save buttons render against this answer, and it lives on the open list,
+// so it is tested through the controller that owns it. Nothing here sends gear: a
+// list never adds to My Gear on its own (listGearStaysOnList has that rule).
 const folder = (over: Partial<Folder> = {}): Folder => ({
   id: "f1",
   name: "Shelter",
@@ -645,27 +557,14 @@ const withGear = (items: Item[], folders: Folder[] = [folder()]): ListSnapshot =
   items,
 });
 
-describe("useGearList — whose gear is this?", () => {
+describe("useGearList — what My Gear holds of this list", () => {
   beforeEach(() => {
     listResponse = withGear([gear()]);
   });
 
-  it("asks before a single row of someone else's gear reaches the vault", async () => {
-    const c = await prompted();
-    expect(vaultDecisionFor(LIST)).toBe("ask");
-    // and it is still only a question — nothing has been sent (this window is well
-    // inside the capture debounce either way, but the guard returns before anything
-    // is even queued)
-    expect(captureCalls).toBe(0);
-    // the rows' mirror of the answer agrees: unanswered is not covered, so every
-    // row's save button stays a live action
-    expect(c.vaultAuto.value).toBe(false);
-  });
-
   // Opening a list writes nothing to it. A water row stored with a count before the
   // reducer folded one reads back folded (tidyStoredList, on the server's reads and on the
-  // device copy's), so there is no fix for the open to send — and nothing an open sends
-  // can capture a shared list's gear before its owner's gear is in question.
+  // device copy's), so there is no fix for the open to send.
   const countedWater = () =>
     withGear([
       gear(),
@@ -692,63 +591,6 @@ describe("useGearList — whose gear is this?", () => {
     await new Promise((r) => setTimeout(r, 100)); // past the flush debounce
     expect(mutateCalls).toBe(0);
     expect(records.get(localKey(TOKEN))?.pending).toEqual([]);
-    expect(c.vaultPrompt.value).toBeNull();
-    expect(captureCalls).toBe(0);
-  });
-
-  // A question whose answer changes nothing, asked once and never again, is worse
-  // than no question: it burns the one chance to ask about this list.
-  it("never asks about a list with no gear in it", async () => {
-    listResponse = withGear([gear({ unitWeightMg: 0, brand: undefined, name: "Notes to self" })]);
-    const c = await opened();
-    c.updateItem("i1", { qty: 2 });
-
-    await new Promise((r) => setTimeout(r, 50)); // let the dynamic import settle
-    expect(c.vaultPrompt.value).toBeNull();
-    expect(vaultDecisionFor(LIST)).toBe("ask");
-  });
-
-  it("takes yes for an answer, captures, and stops asking", async () => {
-    const c = await prompted();
-
-    // one row, so no chooser — but answering is async now (it has to build the
-    // capture set before it knows whether there's anything to choose between)
-    await c.answerVaultPrompt(true);
-    expect(c.vaultPrompt.value).toBeNull();
-    expect(vaultDecisionFor(LIST)).toBe("yes");
-    // ...and the rows learn it the same moment: the automatic path now has this
-    // list, so the save buttons flip to "already banked" without a reload
-    expect(c.vaultAuto.value).toBe(true);
-
-    // the capture is debounced behind the answer (CAPTURE_DEBOUNCE_MS here)
-    await vi.waitFor(() => expect(captureCalls).toBe(1), { timeout: 8_000, interval: 50 });
-
-    c.updateItem("i1", { qty: 3 });
-    await new Promise((r) => setTimeout(r, 50));
-    expect(c.vaultPrompt.value).toBeNull();
-  });
-
-  // Dismissing IS answering — the whole point of the banner over a toast. "No" has
-  // to outlive the tab, or every reload re-asks about a friend's list until one
-  // stray tap lands on Add.
-  it("takes dismissal for a no, and holds it across a reload", async () => {
-    const c = await prompted();
-
-    c.answerVaultPrompt(false);
-    expect(c.vaultPrompt.value).toBeNull();
-    expect(vaultDecisionFor(LIST)).toBe("no");
-    expect(c.vaultAuto.value).toBe(false); // no cover claimed for a declined list
-
-    c.updateItem("i1", { qty: 3 });
-    await new Promise((r) => setTimeout(r, 50));
-    expect(c.vaultPrompt.value).toBeNull();
-
-    // reload: a fresh controller on the same list, reading the same store
-    c.dispose();
-    const reopened = await opened();
-    reopened.updateItem("i1", { qty: 4 });
-    await new Promise((r) => setTimeout(r, 50));
-    expect(reopened.vaultPrompt.value).toBeNull();
     expect(captureCalls).toBe(0);
   });
 
@@ -846,350 +688,6 @@ describe("useGearList — whose gear is this?", () => {
     const id = c.addBlankItem(c.snapshot.value!.folders[0]!.id);
     c.updateItem(id, { name: "Kakwa 55", brand: "Durston", unitWeightMg: 900_000 });
     await vi.waitFor(() => expect(c.vaultGear.value.get(late)).toBe(900_000), { timeout: 3_000 });
-  });
-
-  // The same proxy that made the save button lie also raises this question, and
-  // the vault can now answer it: a list whose every row is already banked has
-  // nothing to consent to and nothing to move.
-  it("does not ask about a list whose gear My Gear already holds", async () => {
-    const item = listResponse.items[0]!;
-    // what the vault says when asked about this list: its one row, already banked
-    heldGear = [[vaultNormKey(item.brand, item.name, item.variant), item.unitWeightMg]];
-    const c = await opened();
-    await vi.waitFor(() => expect(c.vaultGearAsked.value.size).toBeGreaterThan(0));
-    c.updateItem("i1", { qty: 2 });
-    await new Promise((r) => setTimeout(r, 50));
-    // no modal over a list to request permission for a no-op — and, crucially,
-    // the list's one chance to ask is NOT spent: the question stays open for gear
-    // added later that the vault genuinely doesn't have
-    expect(c.vaultPrompt.value).toBeNull();
-    expect(vaultDecisionFor(LIST)).toBe("ask");
-    expect(captureCalls).toBe(0);
-  });
-
-  it("still asks as soon as one row is gear the vault doesn't hold", async () => {
-    heldGear = [["something else entirely", 1_000]]; // nothing this list carries
-    const c = await opened();
-    await vi.waitFor(() => expect(c.vaultGearAsked.value.size).toBeGreaterThan(0));
-    c.updateItem("i1", { qty: 2 });
-    await vi.waitFor(() => expect(c.vaultPrompt.value).not.toBeNull());
-  });
-
-  // The question is about the list in front of you. Left standing after a
-  // navigation it asks about the wrong gear — and, answered, spends the NEW list's
-  // one chance to ask on a question that was never posed about it.
-  it("does not carry an unanswered question onto the next list opened", async () => {
-    const c = await prompted();
-
-    // ...and off they go to their own list without answering
-    c.dispose();
-    listResponse = withGear([gear({ unitWeightMg: 0, brand: undefined, name: "Notes" })]);
-    const mine = await opened("another-edit-token");
-    expect(mine.vaultPrompt.value).toBeNull();
-
-    // a brand-new draft is likewise never greeted with someone else's question
-    mine.dispose();
-    const draft = useGearList();
-    draft.startDraft();
-    expect(draft.vaultPrompt.value).toBeNull();
-  });
-
-  // Answering "Add" on a shared list opens the chooser rather than taking the lot:
-  // on a trip planned together the tent is yours and the stove isn't, and
-  // all-or-nothing forces a wrong answer whichever way you go.
-  it("offers a chooser instead of taking the whole list", async () => {
-    const c = await choosing();
-    expect(c.vaultPicker.value!.map((r) => r.name).sort()).toEqual(["Duplex", "Kakwa 55"]);
-    // still nothing decided and nothing sent — opening the chooser is not answering
-    expect(vaultDecisionFor(LIST)).toBe("ask");
-    expect(captureCalls).toBe(0);
-  });
-
-  // The chooser is the same question, further along: the decision stays "ask" until it
-  // is confirmed, so an edit behind it would otherwise raise the toast it came from.
-  it("keeps the chooser up, with no prompt over it, when an edit lands behind it", async () => {
-    const c = await choosing();
-
-    c.updateItem("i1", { qty: 3 });
-    await new Promise((r) => setTimeout(r, 20)); // sync's chunk load, then its decision
-    expect(c.vaultPicker.value).not.toBeNull();
-    expect(c.vaultPrompt.value).toBeNull();
-  });
-
-  it("captures only what was ticked, and never re-offers the rest", async () => {
-    const c = await choosing();
-
-    const mine = c.vaultPicker.value!.find((r) => r.name === "Duplex")!;
-    c.confirmVaultPicker([mine.normKey]);
-    expect(vaultDecisionFor(LIST)).toBe("yes");
-    // the rows' mirror carries BOTH halves of the choice: the list is covered,
-    // except for the row that was left unticked — its save button stays live,
-    // because pressing it is the one way that row ever gets banked
-    expect(c.vaultAuto.value).toBe(true);
-    expect(c.vaultDeclined.value.has(vaultNormKey("Durston", "Kakwa 55", undefined))).toBe(true);
-    expect(c.vaultDeclined.value.has(mine.normKey)).toBe(false);
-
-    await vi.waitFor(() => expect(captureCalls).toBe(1), { timeout: 8_000, interval: 50 });
-    expect(captureBodies.at(-1)!.map((r) => r.name)).toEqual(["Duplex"]);
-
-    // and the declined row stays declined. Capture re-reads the WHOLE list on every
-    // edit, so without the exclusion the Kakwa would arrive on the next keystroke —
-    // and note the assertion is that it never goes at all, not that a second write
-    // happens: the capture set is unchanged, so the fingerprint gate correctly
-    // suppresses the write entirely.
-    c.updateItem("i2", { qty: 3 });
-    await new Promise((r) => setTimeout(r, CAPTURE_DEBOUNCE_MS + 500)); // past the capture debounce
-    expect(captureBodies.flat().map((r) => r.name)).toEqual(["Duplex"]);
-  });
-
-  // Gear you add to a shared list AFTER choosing is the gear most likely to be
-  // yours — an allow-list would have silently excluded it forever.
-  it("still captures gear added after the choice", async () => {
-    const c = await choosing();
-    c.confirmVaultPicker([c.vaultPicker.value!.find((r) => r.name === "Duplex")!.normKey]);
-    await vi.waitFor(() => expect(captureCalls).toBe(1), { timeout: 8_000, interval: 50 });
-
-    c.updateItem("i2", { name: "Nitecore NB10000" });
-    await vi.waitFor(() => {
-      expect(captureBodies.at(-1)!.map((r) => r.name).sort()).toEqual([
-        "Duplex",
-        "Nitecore NB10000",
-      ]);
-    }, { timeout: 8_000, interval: 50 });
-  });
-
-  // Backing out is not an answer. The question has to come back, or a stray click
-  // on Add silently ends the conversation for that list.
-  it("records nothing when the chooser is cancelled", async () => {
-    const c = await choosing();
-
-    c.cancelVaultPicker();
-    expect(c.vaultPicker.value).toBeNull();
-    expect(vaultDecisionFor(LIST)).toBe("ask");
-
-    c.updateItem("i1", { qty: 3 });
-    await vi.waitFor(() => expect(c.vaultPrompt.value).not.toBeNull());
-    expect(captureCalls).toBe(0);
-  });
-
-  // One row is not a choice. A dialog to tick the single thing you just said yes to
-  // is a click that can only be answered one way.
-  it("skips the chooser when there is only one piece of gear", async () => {
-    listResponse = withGear([gear()]);
-    const c = await prompted();
-
-    await c.answerVaultPrompt(true);
-    expect(c.vaultPicker.value).toBeNull();
-    expect(vaultDecisionFor(LIST)).toBe("yes");
-    await vi.waitFor(() => expect(captureCalls).toBe(1), { timeout: 8_000, interval: 50 });
-  });
-
-  // A list that arrived WHOLE — imported from LighterPack, cloned from a shared
-  // list — captures at the moment it's created, because nothing else would ever
-  // offer it. Recording the answer there is what stops the very next keystroke
-  // asking whether the gear you just imported is really yours.
-  it("never asks about a list this device just imported or cloned", async () => {
-    useVaultCapture().captureNewList(withGear([gear()]), TOKEN);
-    expect(vaultDecisionFor(LIST)).toBe("yes");
-
-    const c = await opened();
-    c.updateItem("i1", { qty: 2 });
-    await new Promise((r) => setTimeout(r, 50));
-    expect(c.vaultPrompt.value).toBeNull();
-  });
-
-  // The answer is filed under the share code, which a rotate keeps — so a rotate,
-  // the owner cycling a leaked link, has nothing to carry and nothing to clear.
-  it("still has the vault answer — exclusions included — after a rotate that touched none of it", async () => {
-    const c = await choosing();
-    const mine = c.vaultPicker.value!.find((r) => r.name === "Duplex")!;
-    c.confirmVaultPicker([mine.normKey]);
-    const before = new Map(answerKeys().map((k) => [k, storage.get(k)]));
-
-    const set = vi.spyOn(storage, "set");
-    const del = vi.spyOn(storage, "delete");
-    expect(await c.rotate()).toBe(ROTATED_TOKEN);
-    const touched = [...set.mock.calls, ...del.mock.calls].map(([k]) => k).filter(isAnswerKey);
-    set.mockRestore();
-    del.mockRestore();
-    expect(touched).toEqual([]);
-    expect(new Map(answerKeys().map((k) => [k, storage.get(k)]))).toEqual(before);
-
-    // the new link finds the same answer...
-    const rotated = { editToken: ROTATED_TOKEN, shareCode: LIST.shareCode };
-    expect(vaultDecisionFor(rotated)).toBe("yes");
-    expect(vaultExclusionsFor(rotated).has(vaultNormKey("Durston", "Kakwa 55", undefined))).toBe(true);
-    // ...the rows' mirror still says covered-except-the-declined-row...
-    expect(c.vaultAuto.value).toBe(true);
-    expect(c.vaultDeclined.value.has(vaultNormKey("Durston", "Kakwa 55", undefined))).toBe(true);
-
-    // ...and the question, being answered, does not come back on the next edit
-    c.updateItem("i1", { qty: 3 });
-    await new Promise((r) => setTimeout(r, 50));
-    expect(c.vaultPrompt.value).toBeNull();
-  });
-
-  // A rotate on a never-answered list carries nothing and invents nothing: the
-  // question stays open, and the prompt still comes.
-  it("keeps an unanswered question open across a rotate", async () => {
-    const c = await prompted();
-
-    // navigating away and rotating from a fresh session ("ask" never recorded)
-    expect(await c.rotate()).toBe(ROTATED_TOKEN);
-    expect(vaultDecisionFor({ editToken: ROTATED_TOKEN, shareCode: LIST.shareCode })).toBe("ask");
-    expect(c.vaultAuto.value).toBe(false);
-  });
-
-  // An edit link is a capability; a key name is readable by any script on the page
-  // and lands in every storage dump. The answer is filed under the share code only.
-  it("never writes the edit token into a storage key", async () => {
-    const c = await choosing();
-    c.confirmVaultPicker([c.vaultPicker.value!.find((r) => r.name === "Duplex")!.normKey]);
-    expect(answerKeys().sort()).toEqual(["gear.vault.answer.SNAPCODE0001", "gear.vault.declined.SNAPCODE0001"]);
-    expect([...storage.keys()].filter((k) => k.includes(TOKEN))).toEqual([]);
-  });
-
-  // An answer given before the move was filed under the edit token. Opening the list
-  // moves it, once, so nobody is asked a question they already answered.
-  it("moves an answer filed under the edit token onto the share code when the list opens", async () => {
-    storage.set(`gear.vault.for.${TOKEN}`, "yes");
-    storage.set(`gear.vault.not.${TOKEN}`, JSON.stringify(["stove"]));
-    const c = await opened();
-    expect(answerKeys().sort()).toEqual(["gear.vault.answer.SNAPCODE0001", "gear.vault.declined.SNAPCODE0001"]);
-    expect(vaultDecisionFor(LIST)).toBe("yes");
-    expect([...vaultExclusionsFor(LIST)]).toEqual(["stove"]);
-    expect(c.vaultAuto.value).toBe(true);
-    expect(c.vaultDeclined.value.has("stove")).toBe(true);
-
-    c.updateItem("i1", { qty: 2 });
-    await new Promise((r) => setTimeout(r, 50));
-    expect(c.vaultPrompt.value).toBeNull();
-  });
-
-  // Opening the next list starts with the last one's snapshot still in hand; the
-  // move must wait for this list's own share code.
-  it("moves the answer onto the list being opened, not the one before it", async () => {
-    await opened();
-    storage.set("gear.vault.for.another-edit-token", "no");
-    listResponse = baseSnapshot({ shareCode: "OTHERCODE001", slug: "other-list-bbb222", title: "Another list" });
-    await opened("another-edit-token");
-    expect(answerKeys()).toEqual(["gear.vault.answer.OTHERCODE001"]);
-  });
-
-  it("keeps an answer already under the share code over an older one under the token", async () => {
-    storage.set(`gear.vault.for.${TOKEN}`, "yes");
-    storage.set("gear.vault.answer.SNAPCODE0001", "no");
-    await opened();
-    expect(vaultDecisionFor(LIST)).toBe("no");
-    expect(storage.has(`gear.vault.for.${TOKEN}`)).toBe(false);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// the last-chance flush
-// ---------------------------------------------------------------------------
-// Capture is debounced (4 s in the app; CAPTURE_DEBOUNCE_MS here) so typing a name
-// is one write instead of one per keystroke — which means the common case (edit a
-// list, close the tab) lands INSIDE the debounce with the rows still queued. pagehide is the only hook that
-// reliably fires when mobile Safari backgrounds a tab, and a beacon is the only
-// send that survives the document going away.
-//
-// "Inside the debounce" is asserted, not slept into: sync()'s dynamic import has to
-// resolve before the rows are queued, so each case waits for `_pendingCapture()` and
-// then acts, however long the import took on this machine.
-const rowsQueued = () => vi.waitFor(() => expect(_pendingCapture()).toBe(true), { interval: 5 });
-
-describe("useGearList — getting a pending capture out as the page goes away", () => {
-  beforeEach(() => {
-    listResponse = withGear([gear()]);
-  });
-
-  it("beacons the queued rows on pagehide, well inside the debounce", async () => {
-    const c = await opened();
-    setVaultDecisionFor(LIST, "yes"); // a list already known to be mine
-    c.updateItem("i1", { qty: 2 });
-    await rowsQueued();
-
-    window.dispatchEvent(new Event("pagehide"));
-
-    expect(beacons).toHaveLength(1);
-    expect(beacons[0]!.url).toBe("/api/vault/capture");
-    expect((beacons[0]!.body as { items: { name: string }[] }).items.map((i) => i.name)).toEqual([
-      "Duplex",
-    ]);
-  });
-
-  // Most visitors have no account, and the endpoint answers them with a 401. The
-  // rows used to be built, queued, POSTed and refused on every edit, then beaconed
-  // again on every tab-hide.
-  it("queues nothing for a visitor who is signed out, and captures when they sign in", async () => {
-    hasVault.value = false;
-    try {
-      const c = await opened();
-      setVaultDecisionFor(LIST, "yes");
-      c.updateItem("i1", { qty: 2 });
-      await new Promise((r) => setTimeout(r, 50)); // past sync()'s import, were it running
-      expect(_pendingCapture()).toBe(false);
-      window.dispatchEvent(new Event("pagehide"));
-      expect(beacons).toHaveLength(0);
-
-      hasVault.value = true; // a passkey sign-in, same page, no edit after it
-      await rowsQueued();
-    } finally {
-      hasVault.value = true;
-    }
-  });
-
-  // A drag, a paste or an undo is one op per row, and each one notes a change: the
-  // capture set is built once for the tick, from the list as the last op left it.
-  it("builds one capture for a burst of edits, holding the last state", async () => {
-    const c = await opened();
-    setVaultDecisionFor(LIST, "yes");
-    c.updateItem("i1", { qty: 2 });
-    c.updateItem("i1", { name: "Triplex" });
-    await rowsQueued();
-    window.dispatchEvent(new Event("pagehide"));
-    expect(beacons).toHaveLength(1);
-    expect((beacons[0]!.body as { items: { name: string }[] }).items.map((i) => i.name)).toEqual(["Triplex"]);
-  });
-
-  // Belt and braces: having beaconed the rows, the debounce must not then send
-  // them a second time if the page turns out to still be alive (a backgrounded
-  // tab that comes back).
-  it("does not also POST what it already beaconed", async () => {
-    const c = await opened();
-    setVaultDecisionFor(LIST, "yes");
-    c.updateItem("i1", { qty: 2 });
-    await rowsQueued();
-    window.dispatchEvent(new Event("pagehide"));
-
-    await new Promise((r) => setTimeout(r, CAPTURE_DEBOUNCE_MS + 500)); // past the debounce
-    expect(captureCalls).toBe(0);
-  });
-
-  // A beacon the browser refuses (queue full, payload over the ~64KB cap) must
-  // leave the rows queued, or the edits are lost with no retry anywhere.
-  it("keeps the rows queued when the browser refuses the beacon", async () => {
-    beaconWorks = false;
-    const c = await opened();
-    setVaultDecisionFor(LIST, "yes");
-    c.updateItem("i1", { qty: 2 });
-    await rowsQueued();
-    window.dispatchEvent(new Event("pagehide"));
-
-    expect(beacons).toHaveLength(1); // it was attempted
-    // ...and the debounced POST still goes, because nothing was cleared
-    await vi.waitFor(() => expect(captureCalls).toBe(1), { timeout: 8_000, interval: 50 });
-    expect(captureBodies.at(-1)!.map((r) => r.name)).toEqual(["Duplex"]);
-  });
-
-  // The unanswered case: nothing has been queued, so there is nothing to send —
-  // and a beacon here would be exactly the silent leak the prompt exists to stop.
-  it("beacons nothing for a list whose question is still open", async () => {
-    const c = await prompted();
-
-    window.dispatchEvent(new Event("pagehide"));
-    expect(beacons).toEqual([]);
   });
 });
 

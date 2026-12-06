@@ -3,23 +3,20 @@
 //
 // The bug this pins, from Ryan's own vault (2026-10-31): the catalog renamed "Men's M"
 // to "Men's Medium" and the seed moved his My Gear row with it, but every list kept the
-// old text, and the sign-in backfill captures from what lists store. Each sign-in then
-// minted "Alpha 60 Hoodie · Men's M" beside "Men's Medium", one per tidied product, and
-// re-fed them every time after. Where the catalog had deleted the old row outright, the
-// link went with it.
-import { eq } from "drizzle-orm";
+// old text, and a save from a list captures what the list stores. Each one then minted
+// "Alpha 60 Hoodie · Men's M" beside "Men's Medium", one per tidied product. Where the
+// catalog had deleted the old row outright, the link went with it.
 import { describe, expect, it } from "vitest";
 import * as schema from "../server/db/schema";
 import { ACCOUNT_DDL } from "../server/utils/accountSchema";
 import { CATALOG_DDL } from "../server/utils/catalog";
-import { backfillVaultFromClaims, claimLists } from "../server/utils/claimRepo";
 import { LISTS_DDL } from "../server/utils/db";
 import { VAULT_DDL } from "../server/utils/vaultSchema";
 import { captureVaultItems, listVaultItems } from "../server/utils/vaultRepo";
 import { captureFromList } from "../shared/vault";
 import type { Item } from "../shared/types";
 import { seedCatalogRow } from "./helpers/catalog";
-import { createTestDb, makeList, type TestDb } from "./helpers/db";
+import { createTestDb, type TestDb } from "./helpers/db";
 import { item } from "./helpers/list";
 
 const CURLY = "’";
@@ -65,18 +62,5 @@ describe("capturing a catalog pick", () => {
     const { db, vaultId, hoodie } = await setup();
     await captureVaultItems(db, vaultId, [{ normKey: "", brand: "Senchi Designs", name: "Alpha 60 Hoodie", variant: "Men's M", weightMg: 107_728, catalogItemId: hoodie.id }]);
     expect((await rowsOf(db, vaultId))[0]!.variant).toBe(`Men${CURLY}s M`);
-  });
-
-  it("stops the sign-in backfill re-minting a twin from what a list stores", async () => {
-    const { db, hoodie } = await setup();
-    const [user] = await db.insert(schema.users).values({ email: "ryan@example.com" }).returning();
-    const list = await makeList(db, "Timberline", {
-      data: { folders: [], items: [picked({ variant: "Men's M", catalogItemId: hoodie.id })] },
-    });
-    await claimLists(db, user!.id, [list.editToken]);
-    await backfillVaultFromClaims(db, user!.id);
-    await backfillVaultFromClaims(db, user!.id);
-    const [vault] = await db.select().from(schema.vaults).where(eq(schema.vaults.userId, user!.id));
-    expect(await rowsOf(db, vault!.id)).toEqual([{ variant: `Men${CURLY}s Medium`, catalogItemId: hoodie.id, timesSeen: 2 }]);
   });
 });

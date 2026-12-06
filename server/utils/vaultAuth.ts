@@ -103,21 +103,10 @@ export async function mintVault(db: Db, userId: number): Promise<number> {
 }
 
 /**
- * The account's vault, minted when it has none yet: vaultIdOfUser,
- * then mintVault. For the writes that reach a vault by user id rather than by a
- * request's session and must have somewhere to land: the sign-in backfill and a list
- * the connector files. Each holds a user id it has already verified.
- */
-export async function vaultIdOrMint(db: Db, userId: number): Promise<number> {
-  return (await vaultIdOfUser(db, userId)) ?? (await mintVault(db, userId));
-}
-
-/**
  * Resolve the signed-in user's vault, creating it if this is their first capture.
  *
- * ONLY for capture — the write that happens automatically as you build a list, and
- * the one path where "there isn't a vault yet" is the normal first case rather
- * than an error. Still requires a session: an anonymous capture has no owner to
+ * ONLY for capture — saving gear from a list, the one path where "there isn't a
+ * vault yet" is the normal first case rather than an error. Still requires a session: an anonymous capture has no owner to
  * file the gear under, so it is refused rather than dropped into a vault nobody
  * could reach again.
  */

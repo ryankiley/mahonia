@@ -284,15 +284,13 @@ export function useSession() {
     }
   }
 
-  /** Drop the per-account memos this device keeps — the vault's "already
-   *  sent", the registry's "already claimed", the account disc's letter, My Gear's
+  /** Drop the per-account memos this device keeps — the registry's "already claimed", the account disc's letter, My Gear's
    *  copy and the copies of lists opened through the account — so the
    *  next person to sign in here starts clean rather than inheriting them. Every way
    *  out of an account runs it: signOut below does so itself; the delete-account and
    *  sign-out-everywhere paths (which end the session server-side, then re-read it)
    *  call it directly. A one-line seam, on purpose — this composable stays thin. */
   function forgetAccountMemos(owner = user.value?.owner ?? sessionCacheOwner()): void {
-    resetVaultCapture();
     useClaimedLists().resetClaimMark(owner);
     forgetAccountInitial();
     // everything keyed to the account in localStorage, by the one list of it

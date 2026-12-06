@@ -13,9 +13,7 @@ import { listClaims, lists } from "../db/schema";
 import type { Db } from "./db";
 import { claimedLiveBy, findLiveByEditHashes, isLive } from "./listRepo";
 import { sha256Hex } from "./tokens";
-import { captureVaultItems, unitOf } from "./vaultRepo";
-import { vaultIdOrMint } from "./vaultAuth";
-import { VAULT_CAPTURE_MAX, captureFromList, type VaultCapture } from "../../shared/vault";
+import { unitOf } from "./vaultRepo";
 import { normalizeShareCode } from "../../shared/links";
 import { CLAIMED_LIST_CAP, type ClaimedList } from "../../shared/types";
 
@@ -23,11 +21,6 @@ import { CLAIMED_LIST_CAP, type ClaimedList } from "../../shared/types";
 // request may carry, since "Your lists" is a device registry a person built by hand
 // and anything past it is not a real browser, and how many rows a read returns. The
 // client reads the same number to know when the rows it holds are the whole account.
-
-/** Ceiling on a single backfill. A personal gear collection is dozens of items;
- *  this only bounds the pathological account. */
-const VAULT_BACKFILL_MAX = 1000;
-
 
 const isToken = (t: unknown): t is string =>
   typeof t === "string" && t.length > 0 && t.length <= 200;
@@ -119,7 +112,7 @@ export async function listClaimedLists(db: Db, userId: number): Promise<ClaimedL
     .innerJoin(lists, eq(lists.id, listClaims.listId))
     .where(claimedLiveBy(userId))
     // the id settles lists edited in the same instant, so which rows a full account's
-    // cap keeps is the same on every read (the backfill below orders the same way)
+    // cap keeps is the same on every read
     .orderBy(desc(lists.updatedAt), desc(lists.id))
     .limit(CLAIMED_LIST_CAP);
 
@@ -132,65 +125,6 @@ export async function listClaimedLists(db: Db, userId: number): Promise<ClaimedL
     displayUnit: unitOf(r.displayUnit) ?? "g",
     updatedAt: toIso(r.updatedAt),
   }));
-}
-
-/**
- * Fold the gear from EVERY list this account holds into its vault.
- *
- * Capture normally happens as you edit or open a list, which leaves a real gap:
- * lists you built before you ever signed in, and lists you simply haven't opened
- * on this account, never contribute. So "everything I own" wasn't quite that.
- * Claims close it — the server knows which lists are yours, and each row already
- * carries its full content, so the whole vault can be rebuilt from them without
- * the user opening anything.
- *
- * Runs on sign-in (see /api/lists/claim). Idempotent by construction: the capture
- * upsert merges rather than duplicating, and it leaves tombstones alone, so gear
- * you deliberately removed is NOT dragged back by a later backfill.
- *
- * Deduped across every list before the write, so this is a bounded set (one row
- * per distinct piece of gear you own) and a handful of statements, not one per
- * list — which is what makes it cheap enough to do on every sign-in.
- */
-export async function backfillVaultFromClaims(db: Db, userId: number): Promise<number> {
-  const rows = await db
-    .select({ data: lists.data })
-    .from(listClaims)
-    .innerJoin(lists, eq(lists.id, listClaims.listId))
-    .where(claimedLiveBy(userId))
-    .orderBy(desc(lists.updatedAt), desc(lists.id))
-    .limit(CLAIMED_LIST_CAP);
-
-  const byKey = new Map<string, VaultCapture>();
-  for (const row of rows) {
-    const items = Array.isArray(row.data?.items) ? row.data.items : [];
-    // The query is newest first, so the first occurrence wins — the same "your
-    // newest weight is your truth" rule the upsert itself follows.
-    for (const cap of captureFromList(items)) byKey.getOrInsert(cap.normKey, cap);
-  }
-  if (!byKey.size) return 0;
-
-  // Resolve the ACCOUNT to its VAULT before writing anything.
-  //
-  // This is the whole reason the resolution happens in here rather than at the call
-  // site: captureVaultItems takes a vaultId, this function is handed a userId, and
-  // both are plain `number`. Passing the wrong one compiles, and `vault_items` has
-  // no foreign key on `vault_id` — so the rows land in whatever vault happens to
-  // share that id, which is somebody else's. A caller cannot make that mistake if
-  // it never gets to choose.
-  //
-  // Mints on demand: signing in on a new device is exactly when someone has claims
-  // but no vault row yet, and that is the case this function exists to serve.
-  const vaultId = await vaultIdOrMint(db, userId);
-
-  // chunked to the per-call cap so a large collection isn't silently truncated by
-  // the sanitizer's slice
-  const all = [...byKey.values()];
-  let written = 0;
-  for (let i = 0; i < all.length && i < VAULT_BACKFILL_MAX; i += VAULT_CAPTURE_MAX) {
-    written += await captureVaultItems(db, vaultId, all.slice(i, i + VAULT_CAPTURE_MAX));
-  }
-  return written;
 }
 
 /**

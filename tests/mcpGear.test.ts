@@ -789,7 +789,8 @@ describe("the gear tools", () => {
 
 // A list made through create_list is filed under the connector's account the way the
 // browser files one made while signed in, so the owner finds it wherever they sign in.
-// A third account, so the gear this folds into My Gear touches none of the above.
+// Its gear stays on the list: a list never adds to My Gear on its own. A third account,
+// so none of this touches the above.
 describe("create_list filing under the token's account", () => {
   let carol = 0;
   let carolWrite = "";
@@ -807,13 +808,13 @@ describe("create_list filing under the token's account", () => {
   let strayCode = "";
   let strayEditLink = "";
 
-  it("files the list with a read-and-change token, and its gear lands in My Gear", async () => {
+  it("files the list with a read-and-change token, and leaves My Gear as it was", async () => {
     const r = await tool("create_list", LIST, carolWrite);
     expect(r.refused, r.text).toBe(false);
     expect(r.data.saved_to_account).toBe(true);
     expect(r.data).not.toHaveProperty("account_note");
     expect(await filed()).toContain(r.data.share_code);
-    expect(names(await tool("get_my_gear", {}, carolRead))).toContain("Lone Peak 8");
+    expect(names(await tool("get_my_gear", {}, carolRead))).not.toContain("Lone Peak 8");
   });
 
   it("makes an anonymous list, with no note, when no token is sent", async () => {

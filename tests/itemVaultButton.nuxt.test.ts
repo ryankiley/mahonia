@@ -1,23 +1,14 @@
 // The row's "Save to My Gear" button, which renders only while pressing it could
-// do the thing it names. Three states hide it: a row that isn't yet gear (unnamed
-// / unweighed — nothing to save), a row My Gear ALREADY HOLDS, and a row the
-// automatic capture path is about to bank (the vault answer is yes). In all
-// three, the button isn't dimmed, it's GONE: no inline icon, no ⋯-menu entry. A
-// worthy row failing every covered gate keeps it as a live action, because
-// pressing it is then the only way the row gets banked.
-//
-// The middle one is the gate this button spent three attempts without, and the
-// reason it kept reappearing on gear banked months ago: coverage used to be
-// inferred entirely from THIS LIST's capture answer, which is a different
-// question and says no in every ordinary situation where the answer lives
-// somewhere the device can't see it.
+// do the thing it names. Two states hide it: a row that isn't yet gear (unnamed
+// / unweighed — nothing to save), and a row My Gear ALREADY HOLDS at a weight the
+// row wouldn't change. In both, the button isn't dimmed, it's GONE: no inline icon,
+// no ⋯-menu entry. A list never adds to My Gear on its own, so every other worthy
+// row keeps it as a live action: pressing it is how the row gets banked.
 //
 // Nuxt environment because the decision under test is what the ROW renders:
 // whether the button exists at all, and whether a press reaches the controller.
-// The condition spans the vault's own contents (useVaultKeys), the controller's
-// mirror (vaultAuto / vaultDeclined), the session (hasVault), and the row's own
-// worthiness — gearList.nuxt.test.ts proves the mirror tracks the stored answer;
-// this file proves the row obeys both.
+// The condition spans what My Gear holds of the open list (vaultGear), the session
+// (hasVault), and the row's own worthiness.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
@@ -33,8 +24,6 @@ import { blankList, gear } from "./helpers/list";
 // having ANSWERED — false only in the moment before /api/auth/me lands;
 // `vaultGearAsked` is the same distinction one level down, and per KEY: it says
 // which gear the open list has an answer about at all.
-const vaultAuto = ref(false);
-const vaultDeclined = ref<Set<string>>(new Set());
 const hasVault = ref(true);
 const vaultKnown = ref(true);
 const vaultGear = ref<ReadonlyMap<string, number | null>>(new Map());
@@ -54,8 +43,6 @@ mockNuxtImport("useVaultAccess", () => () => ({
 mockNuxtImport("useGearList", () => () => gearListStub({
   updateItem: () => {},
   saveItemToVault,
-  vaultAuto,
-  vaultDeclined,
   // the open list's own answer about its own gear — no shared cache to mock
   vaultGear,
   vaultKits,
@@ -95,8 +82,6 @@ const banked = (item: Item, weightMg: number | null = item.unitWeightMg) =>
 const asked = (...keys: string[]) => new Set(keys);
 
 beforeEach(() => {
-  vaultAuto.value = false;
-  vaultDeclined.value = new Set();
   hasVault.value = true;
   vaultKnown.value = true;
   vaultGear.value = new Map();
@@ -109,12 +94,9 @@ beforeEach(() => {
 
 describe("the save button, against what My Gear actually holds", () => {
 
-  it("stands down for gear the vault already holds, whatever this list's answer is", async () => {
-    // THE BUG. Every route to it is the same shape: the gear is banked, and this
-    // list's capture answer says otherwise — a list built on another device (the
-    // answer is in that device's localStorage), a list answered "no", a list
-    // whose prompt is still unanswered. The row used to take the answer's word
-    // for it and offer to save a tent that had been in My Gear for months.
+  it("stands down for gear the vault already holds, however it got there", async () => {
+    // banked from another list, another device, or by hand on /gear: the row must
+    // not offer to save a tent that has been in My Gear for months
     const item = gear();
     vaultGear.value = banked(item);
     const w = mountRow(item);
@@ -123,7 +105,7 @@ describe("the save button, against what My Gear actually holds", () => {
     expect(await menuOffersVault(w)).toBe(false);
   });
 
-  it("still offers gear the vault does NOT hold, on that same uncovered list", async () => {
+  it("still offers gear the vault does NOT hold, beside a row it does", async () => {
     // the other half of the same rule — membership is per piece of gear, not per
     // list, so one banked row must not quiet its neighbours
     vaultGear.value = new Map([[vaultNormKey("Durston", "Kakwa 55", null), 900_000]]);
@@ -132,18 +114,6 @@ describe("the save button, against what My Gear actually holds", () => {
     expect(vaultBtn(w).attributes("aria-label")).toBe("Save to My Gear");
     // and the ⋯ menu offers it too
     expect(await menuOffersVault(w)).toBe(true);
-  });
-
-  it("outranks a chooser exclusion — declining a row is not the same as not owning it", () => {
-    // "that tent is my friend's, for THIS list" is an instruction to capture, and
-    // it was read as a statement about the vault. Bank the same gear from
-    // anywhere else and the button has nothing left to offer.
-    vaultAuto.value = true;
-    const item = gear();
-    vaultDeclined.value = new Set([keyFor(item)]);
-    vaultGear.value = banked(item);
-    const w = mountRow(item);
-    expect(vaultBtn(w).exists()).toBe(false);
   });
 
   it("waits for the vault's answer before offering to save anything", async () => {
@@ -162,15 +132,11 @@ describe("the save button, against what My Gear actually holds", () => {
     expect(vaultBtn(w).exists()).toBe(false); // banked all along; no flash
   });
 
-  it("falls back to the list's answer when the vault can't be read at all", async () => {
+  it("offers itself when the vault can't be read at all", () => {
     // offline, rate-limited, a blip: the read settles as known-with-nothing rather
-    // than hiding a working affordance behind a request that may never land, so
-    // the button lands exactly where it was before the read existed
+    // than hiding a working affordance behind a request that may never land
     const w = mountRow(gear());
-    expect(vaultBtn(w).exists()).toBe(true); // uncovered list → offered
-    vaultAuto.value = true;
-    await nextTick();
-    expect(vaultBtn(w).exists()).toBe(false); // covered list → not
+    expect(vaultBtn(w).exists()).toBe(true);
   });
 
   it("ignores a stale key set once the session says there is no vault", () => {
@@ -333,36 +299,9 @@ describe("the save button, against what My Gear actually holds", () => {
   });
 });
 
-describe("the save button on a list the automatic capture already covers", () => {
-  it("vanishes — no inline icon, no ⋯-menu entry — once the automatic path has the row", async () => {
-    vaultAuto.value = true;
-    const w = mountRow(gear());
-    expect(vaultBtn(w).exists()).toBe(false);
-    // the ⋯ menu follows the same disclosure rule (it used to keep a disabled
-    // "Already in My Gear" line)
-    expect(await menuOffersVault(w)).toBe(false);
-  });
-
-  it("stays a live action for a row the chooser declined", async () => {
-    vaultAuto.value = true;
-    const item = gear();
-    vaultDeclined.value = new Set([vaultNormKey(item.brand, item.name, item.variant)]);
-    const w = mountRow(item);
-    const btn = vaultBtn(w);
-    expect(btn.exists()).toBe(true);
-    expect(btn.attributes("aria-label")).toBe("Save to My Gear");
-    // pressing it is the one way a declined row gets banked
-    await btn.trigger("click");
-    expect(saveItemToVault).toHaveBeenCalledOnce();
-  });
-
-  it("stays a live action for a row My Gear holds at a different weight", async () => {
-    // The list's answer is yes, so the automatic path WILL run — but since #392 it
-    // only fills a missing vault weight, never replaces one. Reading the answer
-    // as coverage here hid the button on the one row where pressing it is the
-    // only act that can move My Gear's figure: correct a weight on a list that
-    // captures itself and there was no way to push the correction from that list.
-    vaultAuto.value = true;
+describe("the save button's disclosure", () => {
+  it("is a live action for a row My Gear holds at a different weight", async () => {
+    // pressing it is the one act that can move My Gear's figure from a list
     const item = gear();
     vaultGear.value = banked(item, 512_000); // held, at a weight that isn't the row's
     const w = mountRow(item);
@@ -373,14 +312,11 @@ describe("the save button on a list the automatic capture already covers", () =>
     expect(saveItemToVault).toHaveBeenCalledOnce();
   });
 
-  it("still vanishes when My Gear holds the gear with no weight — that one the automatic path fills", () => {
-    // a held zero is the one figure background capture writes, so the row is
-    // covered the way an unbanked row on a yes list is: it is about to happen
-    vaultAuto.value = true;
+  it("offers itself when My Gear holds the gear with no weight, since a press fills it", () => {
     const item = gear();
     vaultGear.value = banked(item, 0);
     const w = mountRow(item);
-    expect(vaultBtn(w).exists()).toBe(false);
+    expect(vaultBtn(w).exists()).toBe(true);
   });
 
   it("waits for the row to become gear — a new item carries no icon, finishing it brings one", async () => {
@@ -404,7 +340,6 @@ describe("the save button on a list the automatic capture already covers", () =>
     // rule the inline button's only possible outcome was the "give it a name and
     // a weight" toast — on a row that has both. The ⋯ menu already ruled water
     // out; the inline button now follows the same rule.
-    vaultAuto.value = true; // covered or not, there is nothing to render
     const w = mountRow(gear({ name: "Water", brand: undefined, classification: "consumable" }));
     expect(vaultBtn(w).exists()).toBe(false);
     expect(await menuOffersVault(w)).toBe(false);
@@ -415,7 +350,6 @@ describe("the save button on a list the automatic capture already covers", () =>
     // change what this row shows — so the wait for one must not be in front of
     // it. Behind the wait, typing a row and completing it left the button most of
     // a second late while a debounced ask confirmed the nothing we already knew.
-    vaultAuto.value = true;
     hasVault.value = false;
     vaultGearAsked.value = new Set(); // nothing answered for: a row just typed in
     const w = mountRow(gear());
@@ -423,7 +357,6 @@ describe("the save button on a list the automatic capture already covers", () =>
   });
 
   it("still offers itself signed out — there is no vault for the gear to already be in", () => {
-    vaultAuto.value = true;
     hasVault.value = false;
     const w = mountRow(gear());
     expect(vaultBtn(w).exists()).toBe(true);
@@ -440,7 +373,6 @@ describe("the save button on a list the automatic capture already covers", () =>
     // no account, so there is no state where it never answers. Reading vaultKnown
     // as the wait is what made an offline signed-in visitor lose the button on
     // every row of every list with no way back.
-    vaultAuto.value = true;
     hasVault.value = false;
     vaultKnown.value = false; // /api/auth/me still in flight
     vaultGearAsked.value = new Set(); // ...and the list hasn't been answered either
@@ -462,29 +394,28 @@ describe("the save button on a list the automatic capture already covers", () =>
     // that re-read vaultKnown here would call this covered and take the button
     // away on every row of every list, with no way back — and every other case in
     // this file flips the two together, so that regression would ship green.
-    vaultAuto.value = false;
     vaultKnown.value = false;
     vaultGearAsked.value = asked(keyFor(gear())); // the ask settled; nothing banked
     const w = mountRow(gear());
     expect(vaultBtn(w).exists()).toBe(true);
   });
 
-  it("costs a signed-in visitor no flash — the answer lands and the row stays bare", async () => {
-    vaultAuto.value = true;
+  it("costs a signed-in visitor no flash — the answer lands and a banked row stays bare", async () => {
     hasVault.value = false;
     vaultKnown.value = false;
     vaultGearAsked.value = new Set();
     const w = mountRow(gear());
     expect(vaultBtn(w).exists()).toBe(false);
 
-    hasVault.value = true; // the session resolves as signed in
+    hasVault.value = true; // the session resolves as signed in, with this gear banked
     vaultKnown.value = true;
+    vaultGear.value = banked(gear());
     vaultGearAsked.value = asked(keyFor(gear()));
     await nextTick();
     expect(vaultBtn(w).exists()).toBe(false);
   });
 
-  it("still banks a row by hand on an uncovered list, and says so", async () => {
+  it("banks a row by hand, and says so", async () => {
     const w = mountRow(gear());
     const btn = vaultBtn(w);
     expect(btn.attributes("aria-label")).toBe("Save to My Gear");
@@ -522,8 +453,6 @@ describe("a group row offers to save itself as a kit", () => {
     });
 
   beforeEach(() => {
-    vaultAuto.value = true; // the automatic path never makes a kit, so this must not cover a group
-    vaultDeclined.value = new Set();
     hasVault.value = true;
     vaultKnown.value = true;
     vaultGear.value = new Map();

@@ -5,8 +5,9 @@
 //     `@forget` listener falls through as a DOM attribute on the <ul> and the row does
 //     nothing. The list is built from a type-alias union (call-signature defineEmits);
 //     switching to the object form would drop the union and pass typecheck.
-//   · three states hide rows — the first-run screen (Duplicate), an unsaved
-//     draft (the whole destructive foot), a claimed open (Forget) — and each is a prop
+//   · four states hide rows — the first-run screen (Duplicate), nothing to add to My
+//     Gear (Add to My Gear…), an unsaved draft (the whole destructive foot), a claimed
+//     open (Forget) — and each is a prop
 //     the parent computes, so a dropped `hidden` or `v-if` shows a row that acts on
 //     nothing.
 //   · close comes BEFORE the row's event, so a dialog the event opens never sits under
@@ -29,6 +30,7 @@ function openMenu(props: Partial<InstanceType<typeof EditorMenu>["$props"]> = {}
       firstRun: false,
       saved: true,
       openedByCode: false,
+      gearToAdd: false,
       ...props,
     },
     attachTo: document.body,
@@ -40,7 +42,7 @@ describe("the editor's ⋯ menu", () => {
   it("declares every row's event, so no listener falls through as an attribute", () => {
     const emits = (EditorMenu as unknown as { emits: string[] }).emits;
     expect([...emits].sort()).toEqual(
-      ["close", "delete", "duplicate", "feedback", "forget", "import", "people", "shortcuts"].sort(),
+      ["add-gear", "close", "delete", "duplicate", "feedback", "forget", "import", "people", "shortcuts"].sort(),
     );
   });
 
@@ -62,6 +64,14 @@ describe("the editor's ⋯ menu", () => {
     expect(w.find(".menu__secthead").exists()).toBe(false);
     // #376's scroller, so a short phone can still reach the foot
     expect(w.get(".menu__list").classes()).toContain("editor__actions");
+  });
+
+  it("offers Add to My Gear… beside Add people only while the list has gear to add", async () => {
+    expect(rows(openMenu())).not.toContain("Add to My Gear…");
+    const w = openMenu({ gearToAdd: true });
+    expect(rows(w).slice(0, 3)).toEqual(["Add people", "Add to My Gear…", "Duplicate this list"]);
+    await w.findAll('[role="menuitem"]').find((b) => b.text().includes("My Gear"))!.trigger("click");
+    expect(Object.keys(w.emitted()).slice(0, 2)).toEqual(["close", "add-gear"]);
   });
 
   it("stands Duplicate down on the first-run screen", () => {

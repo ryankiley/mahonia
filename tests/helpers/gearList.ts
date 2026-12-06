@@ -50,8 +50,6 @@ function baseStub(snapshot?: Ref<ListSnapshot>) {
     nestItem: () => {},
     unnest: () => {},
     saveItemToVault: () => Promise.resolve(),
-    vaultAuto: ref(false),
-    vaultDeclined: ref(new Set<string>()),
     vaultGear: ref(new Map()),
     vaultKits: ref(new Set<string>()),
     vaultGearAsked: ref(new Set()),

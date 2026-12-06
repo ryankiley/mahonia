@@ -21,7 +21,6 @@ import type { ListSnapshot } from "~~/shared/types";
 import type { Op } from "~~/shared/ops";
 import type { StampedOp } from "~~/shared/opStamp";
 import { _setFlushBackoff, _setFlushDebounce } from "~/composables/useGearList";
-import { _pendingCapture, _setCaptureDebounce } from "~/composables/useVault";
 import GearEditor from "~/components/GearEditor.client.vue";
 
 // IndexedDB's one request, over a Map: whose copy is whose is the real store's to
@@ -160,7 +159,6 @@ async function leftUnsentByA() {
 beforeEach(() => {
   _setFlushDebounce(20);
   _setFlushBackoff(20);
-  _setCaptureDebounce(20);
   vi.stubGlobal("indexedDB", {}); // the store stands down with no IndexedDB at all
   vi.stubGlobal("IDBKeyRange", { bound: (lower: string, upper: string) => ({ lower, upper }) });
   records.clear();
@@ -185,7 +183,6 @@ afterEach(async () => {
   opens = 0;
   _setFlushDebounce();
   _setFlushBackoff();
-  _setCaptureDebounce();
 });
 
 describe("a list opened through an account, when another account takes its place", () => {
@@ -357,8 +354,6 @@ describe("a list opened through an account, when the same person comes and goes"
 
 describe("a list held by its edit link, when the account changes under it", () => {
   it("asks the new account's My Gear, rather than showing what the last account's holds", async () => {
-    // "is this gear yours?" was answered no: nothing here is about the automatic capture
-    storage.set(`gear.vault.answer.${CODE}`, "no");
     await signIn("1", "aaaa");
     const c = await openEditor(`/e/${CODE}#${TOKEN}`);
     await vi.waitFor(() => expect(c.vaultGear.value.has(TENT_KEY)).toBe(true)); // A has the tent
@@ -372,7 +367,6 @@ describe("a list held by its edit link, when the account changes under it", () =
   });
 
   it("asks it too when the other account signed in from another tab, once this one is back in view", async () => {
-    storage.set(`gear.vault.answer.${CODE}`, "no");
     await signIn("1", "aaaa");
     const c = await openEditor(`/e/${CODE}#${TOKEN}`);
     await vi.waitFor(() => expect(c.vaultGear.value.has(TENT_KEY)).toBe(true));
@@ -390,7 +384,6 @@ describe("a list held by its edit link, when the account changes under it", () =
   });
 
   it("stops showing what the account's My Gear holds once it has signed out in another tab", async () => {
-    storage.set(`gear.vault.answer.${CODE}`, "no");
     await signIn("1", "aaaa");
     const c = await openEditor(`/e/${CODE}#${TOKEN}`);
     await vi.waitFor(() => expect(c.vaultGear.value.has(TENT_KEY)).toBe(true));
@@ -402,7 +395,6 @@ describe("a list held by its edit link, when the account changes under it", () =
   });
 
   it("goes on sending under the link whoever is signed in, and never loads the list again", async () => {
-    storage.set(`gear.vault.answer.${CODE}`, "no");
     await signIn("1", "aaaa");
     const c = await openEditor(`/e/${CODE}#${TOKEN}`);
     const opened = opens;
@@ -417,20 +409,5 @@ describe("a list held by its edit link, when the account changes under it", () =
     await vi.waitFor(() => expect(records.get(TOKEN)?.pending).toEqual([]));
     expect(opens).toBe(opened);
     expect(c.snapshot.value?.title).toBe(RENAME.title);
-  });
-
-  it("sends gear waiting to be added to one account's My Gear to no other account's", async () => {
-    // a list this device made: its gear goes to My Gear without asking
-    storage.set(`gear.vault.answer.${CODE}`, "yes");
-    _setCaptureDebounce(150);
-    await signIn("1", "aaaa");
-    const c = await openEditor(`/e/${CODE}#${TOKEN}`);
-    c.setMeta(RENAME);
-    await vi.waitFor(() => expect(_pendingCapture()).toBe(true), { interval: 5 });
-
-    // before it goes, another account signs in from another tab
-    signInElsewhere("2", "bbbb");
-    await settle();
-    expect(captured).toEqual([]);
   });
 });
