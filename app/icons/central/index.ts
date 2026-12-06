@@ -119,6 +119,7 @@ export { IconTextIndentLeft } from "./IconTextIndentLeft";
 export { IconTextIndentRight } from "./IconTextIndentRight";
 export { IconThread } from "./IconThread";
 export { IconToolbox } from "./IconToolbox";
+export { IconTrainFrontView } from "./IconTrainFrontView";
 export { IconTrashCan } from "./IconTrashCan";
 export { IconUser } from "./IconUser";
 export { IconUserAdd } from "./IconUserAdd";

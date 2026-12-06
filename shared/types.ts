@@ -216,7 +216,7 @@ export interface DayEntry {
  * shop. "place" is any other, and the one a person picks to say a guess was wrong. The
  * glyph for each lives in app/utils/placeKinds.ts, beside the words.
  */
-export const PLACE_KINDS = ["place", "stay", "food", "transport", "shop"] as const;
+export const PLACE_KINDS = ["place", "stay", "food", "transport", "train", "lift", "shop"] as const;
 export type PlaceKind = (typeof PLACE_KINDS)[number];
 
 /**

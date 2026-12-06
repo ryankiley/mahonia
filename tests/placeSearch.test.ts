@@ -67,7 +67,7 @@ describe("reading Photon's answer", () => {
       ],
     });
     expect(got.map((p) => [p.category, p.kind])).toEqual([
-      ["Gondola", "transport"],
+      ["Gondola", "lift"],
       ["Restaurant", "food"],
       ["Supermarket", "shop"],
       ["Saddle", undefined],
@@ -184,9 +184,13 @@ describe("locatedPlaces", () => {
 });
 
 describe("a place's kind", () => {
-  it("is read off its name where the name says one, first match winning", () => {
+  it("is read off its name where the name says one, the word said first winning", () => {
     expect(guessPlaceKind("Bus back from Bivio Rifugio Bonatti")).toBe("transport");
-    expect(guessPlaceKind("Télécabine de Bellevue")).toBe("transport");
+    expect(guessPlaceKind("Télécabine de Bellevue")).toBe("lift");
+    expect(guessPlaceKind("Planpraz cable car station")).toBe("lift");
+    // the word said first: a name leads with what it is
+    expect(guessPlaceKind("Train or shuttle from Geneva")).toBe("train");
+    expect(guessPlaceKind("Bus or train back from Les Houches")).toBe("transport");
     expect(guessPlaceKind("Hôtel de l'Arve")).toBe("stay");
     expect(guessPlaceKind("Gîte Le Pontet")).toBe("stay");
     expect(guessPlaceKind("Dinner at Le Serpolet")).toBe("food");

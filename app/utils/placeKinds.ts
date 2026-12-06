@@ -1,4 +1,5 @@
-import { IconBed, IconBus, IconForkKnife, IconShoppingBag1, IconStar } from "../icons/central";
+import { IconBed, IconBus, IconForkKnife, IconShoppingBag1, IconStar, IconTrainFrontView } from "../icons/central";
+import { CableCarGlyph } from "../icons/mahonia";
 import type { IconNode } from "./icon";
 import { placeKindOf } from "~~/shared/places";
 import { PLACE_KINDS, type DayEntry, type PlaceKind } from "~~/shared/types";
@@ -6,15 +7,18 @@ import { PLACE_KINDS, type DayEntry, type PlaceKind } from "~~/shared/types";
 /**
  * What each kind of place on a day is CALLED and what it LOOKS like, in one place, because
  * the place's row, the share page and the map's pin all name it and have to agree. Beside
- * nightKinds.ts, for the same reason, and from Central alone (Ryan, 2026-12-06: "see what
- * you can do with central's set only"): it draws no cable car, so a lift rides with the
- * bus, as any other way of getting about does. A place of no kind keeps the map's star.
+ * nightKinds.ts, for the same reason. From Central (Ryan, 2026-12-06: "see what you can
+ * do with central's set only"), all but the cable car, which Central doesn't draw and a
+ * mountain trip rides several of (Ryan, 2026-12-06: "make me a cable car icon"): it is
+ * Mahonia's own, on Central's grid. A place of no kind keeps the map's star.
  */
 export const PLACE_KIND_META: Record<PlaceKind, { label: string; icon: IconNode }> = {
   place: { label: "Place", icon: IconStar },
   stay: { label: "Stay", icon: IconBed },
   food: { label: "Food", icon: IconForkKnife },
   transport: { label: "Transport", icon: IconBus },
+  train: { label: "Train", icon: IconTrainFrontView },
+  lift: { label: "Cable car", icon: CableCarGlyph },
   shop: { label: "Shop", icon: IconShoppingBag1 },
 };
 
@@ -30,6 +34,8 @@ const KIND_WHAT: Record<PlaceKind, string> = {
   stay: "Lodging",
   food: "Food and drink",
   transport: "Transport",
+  train: "Train",
+  lift: "Cable car",
   shop: "Shop",
 };
 export const placeWhat = (e: Pick<DayEntry, "label" | "kind" | "category">) => e.category || KIND_WHAT[placeKindOf(e)];

@@ -66,11 +66,15 @@ export function mapsHref(p: LatLon & { label: string }): string {
 
 // THE KIND A PLACE'S OWN WORDS SAY, for one typed by name or stored before kinds were:
 // "Bus from Argentière" is a way of getting about and "Hôtel de l'Arve" a place to stay,
-// as a gear row's name picks its icon (app/utils/gearIcons.ts). In order, first match
-// wins: "Bus back from Bivio Rifugio Bonatti" is a bus, not a hut. A word is a whole word
-// in any script (a letter on neither side), so "bar" isn't read in "Barberine".
+// as a gear row's name picks its icon (app/utils/gearIcons.ts). The word said FIRST wins,
+// since a name leads with what it is: "Bus back from Bivio Rifugio Bonatti" is a bus, not
+// a hut, "Train or shuttle from Geneva" a train and "Bus or train back" a bus. Where two
+// kinds' words start at the same letter, the list's order settles it. A word is a whole
+// word in any script (a letter on neither side), so "bar" isn't read in "Barberine".
 const KIND_WORDS: readonly [PlaceKind, string][] = [
-  ["transport", "bus|shuttle|train|taxi|pick-?up|transfer|ferry|tram|metro|cable car|gondola|chair ?lift|funicular|t[ée]l[ée]ph[ée]rique|t[ée]l[ée]cabine|station"],
+  ["lift", "cable car|gondola|chair ?lift|ski lift|funicular|aerial tram(?:way)?|t[ée]l[ée]ph[ée]rique|t[ée]l[ée]cabine|t[ée]l[ée]si[èe]ge"],
+  ["train", "train|trains|railway"],
+  ["transport", "bus|shuttle|taxi|pick-?up|transfer|ferry|tram|metro|station"],
   ["stay", "hotel|h[ôo]tel|hut|refuge|rifugio|cabane|lodge|chalet|hostel|g[îi]te|auberge|albergo|inn|b&b|guesthouse|campsite|camping"],
   ["food", "dinner|lunch|breakfast|restaurant|ristorante|caf[ée]|bar|pub|pizzeria|trattoria|bakery|boulangerie|brasserie"],
   ["shop", "shop|supermarket|grocery|groceries|store|market|resupply|pharmacy"],
@@ -79,7 +83,13 @@ const KIND_RES = KIND_WORDS.map(([kind, words]) => [kind, new RegExp(`(?<!\\p{L}
 
 /** The kind a place's name suggests, or undefined when it says none. */
 export function guessPlaceKind(label: string): PlaceKind | undefined {
-  return KIND_RES.find(([, re]) => re.test(label))?.[0];
+  let kind: PlaceKind | undefined;
+  let at = Infinity;
+  for (const [k, re] of KIND_RES) {
+    const i = label.search(re);
+    if (i >= 0 && i < at) [kind, at] = [k, i];
+  }
+  return kind;
 }
 
 /** What kind a place is: as picked, else as its name says, else just a place. */

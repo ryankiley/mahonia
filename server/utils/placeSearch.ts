@@ -76,7 +76,9 @@ const TRANSPORT = new Set(["bus_station", "bus_stop", "taxi", "ferry_terminal", 
 export function placeKindOfTag(key: string, value: string): PlaceKind | undefined {
   if (key === "tourism" && STAY.has(value)) return "stay";
   if (key === "amenity" && FOOD.has(value)) return "food";
-  if (key === "aerialway" || key === "public_transport") return "transport";
+  if (key === "aerialway") return "lift";
+  if (key === "railway" && (value === "station" || value === "halt")) return "train";
+  if (key === "public_transport") return "transport";
   if ((key === "amenity" || key === "highway" || key === "railway") && TRANSPORT.has(value)) return "transport";
   if (key === "shop") return "shop";
   return undefined;
