@@ -12,7 +12,7 @@ import { carryHours } from "~~/shared/dryCarry";
 import { MAX_DAYS, MAX_LABEL_LEN, MAX_NOTE_LEN, type DayPatch } from "~~/shared/ops";
 import { shiftIsoDate } from "~~/shared/calendar";
 import { dayDate, dayLabel } from "~~/shared/tripDay";
-import { mapsHref } from "~~/shared/places";
+import { locatedPlaces, mapsHref } from "~~/shared/places";
 import { formatLatLon } from "~~/shared/polyline";
 import { DAYLIGHT_MARGIN_H, formatDaylight, lightIsShort } from "~~/shared/daylight";
 import { bySortOrder, formatKcal, formatWeight } from "~~/shared/weights";
@@ -428,8 +428,39 @@ function commitNightName(d: TripDay | null, i: number, e: Event) {
 function setRest(d: TripDay | null, i: number, rest: boolean) {
   patchDay(d, i, { rest }, !rest);
 }
+/**
+ * Days with nothing in them yet whose figures were opened to type a first one, by index:
+ * see walksNowhere. Only the screen's, never stored.
+ */
+const opened = ref(new Set<number>());
+/**
+ * A day that walks nowhere: one ticked so, or, on a list with a route, one the route
+ * doesn't reach and nothing was typed into. Its figures were four dashes and a "No
+ * walking" beside them, which is what an empty day past the route's end already is
+ * (Ryan, 2026-12-06: "if there's no info, we should just say no walking"). A list without
+ * a route keeps its dashes: there, a blank day is one still to be typed in.
+ */
+function walksNowhere(d: TripDay | null, i: number): boolean {
+  if (d?.rest) return true;
+  return !!props.snapshot.routeGeometry && !d?.distanceM && climbFor(i) == null && !opened.value.has(i);
+}
+// "No walking", pressed: a day ticked off is unticked, and one that's only empty opens its
+// figures to be typed into, the distance first.
+function toggleWalking(d: TripDay | null, i: number) {
+  if (walksNowhere(d, i)) {
+    opened.value = new Set(opened.value).add(i);
+    if (d?.rest) setRest(d, i, false);
+    nextTick(() => document.querySelector<HTMLInputElement>(`input[aria-label^="Distance on day ${i + 1},"]`)?.focus());
+  } else if (opened.value.has(i) && !d?.distanceM && climbFor(i) == null) {
+    const next = new Set(opened.value);
+    next.delete(i);
+    opened.value = next;
+  } else setRest(d, i, true);
+}
 /** each day's night, by index, for the map's pins */
 const nightKinds = computed(() => days.value.map((d) => d?.night));
+/** each day's places that know where they are, for the map's stars */
+const mapPlaces = computed(() => locatedPlaces(days.value));
 // What kind of night a day ends in: a hut or a hotel, or a camp.
 function pickNight(d: TripDay | null, i: number, night: NightKind) {
   patchDay(d, i, { night }, night === "camp");
@@ -630,6 +661,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :trace-m="traceM"
       :finish-m="routeFinishM"
       :night-kinds="nightKinds"
+      :places="mapPlaces"
       :distance-unit="distanceUnit"
       @place="(alongM) => c.addWaypoint(alongM)"
       @move="(m) => c.updateWaypoint(m.id, { alongM: m.alongM })"
@@ -750,7 +782,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
         <div class="plan__data">
           <!-- A day that walks nowhere (arriving, leaving, resting) says so, and its walking
                figures step aside rather than sit there as dashes waiting to be filled. -->
-          <template v-if="!d?.rest">
+          <template v-if="!walksNowhere(d, i)">
           <span class="plan__cell">
             <SvgIcon :icon="IconFootsteps" class="plan__gl" aria-hidden="true" />
             <input
@@ -842,7 +874,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             <Tooltip v-if="estimates[i]" :text="burnTip" preferred-placement="top">
               <button type="button" class="plan__est" :aria-label="`About ${formatKcal(roundKcal(estimates[i]!.totalKcal))} kcal burned`">
                 <SvgIcon :icon="IconFire2" class="plan__gl" aria-hidden="true" />
-                <span class="t-num">~{{ formatKcal(roundKcal(estimates[i]!.totalKcal)) }}</span>
+                <span class="t-num">~{{ formatKcal(roundKcal(estimates[i]!.totalKcal)) }} <span class="t-muted">kcal</span></span>
               </button>
             </Tooltip>
             <template v-else>
@@ -872,11 +904,11 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                the question the distance cell asks, and on a day off it stands where that
                cell stood, its glyph over the other days' footsteps. -->
           <button
-            v-if="d?.rest || !d?.distanceM"
+            v-if="walksNowhere(d, i) || !d?.distanceM"
             type="button"
             class="plan__nowalk"
-            :aria-pressed="!!d?.rest"
-            @click="setRest(d, i, !d?.rest)"
+            :aria-pressed="walksNowhere(d, i)"
+            @click="toggleWalking(d, i)"
           >
             <SvgIcon :icon="IconFootsteps" class="plan__gl" aria-hidden="true" />
             <span>No walking</span>
@@ -915,8 +947,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 
              Pins are dropped by tapping the route on the map (RouteMap); this list names
              them. What isn't on the route (the dinner booking, the bus, the bakery in town)
-             is typed under "Add a place", the gear list's own add row: the link becomes a
-             blank row you type into, and a row left empty goes away. -->
+             is typed under "Add a place", the gear list's own add row: the link becomes the
+             field you type into, and what's typed joins this list. -->
         <div class="plan__wps">
           <ol class="plan__wplist folder__items">
             <template v-if="snapshot.routeGeometry && dayDistancesM[i]">
@@ -961,11 +993,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 <SvgIcon :icon="IconTrashCan" />
               </button>
             </li>
-            <!-- the add link, become a row: typed into here, with places suggested as you
-                 type, it joins the list above it -->
-            <li v-if="addingTo === i" class="wprow plan__entry">
-              <DayPlaceInput :day="i + 1" :near="placeBias[i] ?? null" @add="(p) => addEntry(i, p)" @close="addingTo = null" />
-            </li>
             <!-- ONE row for either kind of day's end, LAST because that is the order you meet
                  it in: you pass the spring and the col, and then you arrive. A night (its
                  kind a tent, a hut or a bed, and pickable), or on the last day THE FINISH
@@ -996,8 +1023,13 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               <span class="wprow__del" aria-hidden="true" />
             </li>
           </ol>
+          <!-- THE ADD LINK BECOMES THE FIELD, on its own pixel, as a folder's does: what's
+               typed or picked joins the places above the night, and the field stays put
+               for the next one. It used to open as a row above the night, so the field you
+               were about to type in jumped up over the row before it (Ryan, 2026-12-06). -->
           <div class="plan__wpadd">
-            <button type="button" class="folder__addbtn" @click="addingTo = i">Add a place</button>
+            <DayPlaceInput v-if="addingTo === i" :day="i + 1" :near="placeBias[i] ?? null" @add="(p) => addEntry(i, p)" @close="addingTo = null" />
+            <button v-else type="button" class="folder__addbtn" @click="addingTo = i">Add a place</button>
           </div>
         </div>
         </div>
@@ -1558,9 +1590,11 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
      paint over the neighbour. The delete button hung off the end of the row and the
      second kind toggle sat on top of the coordinate. */
   --wprow-btn: var(--icon-btn);
+  /* a pin's two kind toggles, side by side */
+  --wprow-kind: calc(var(--wprow-btn) * 2 + var(--space-half));
   --wprow-cols:
     minmax(0, 1fr)
-    calc(var(--wprow-btn) * 2 + var(--space-half))
+    var(--wprow-kind)
     auto
     auto
     var(--wprow-btn);
@@ -1588,32 +1622,39 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
     --wprow-btn: var(--touch-target);
   }
 }
-/* TWO LINES, and the split is by KIND of thing rather than by what happens to fit.
-   In one line the name is the column that pays for every other one: at 375px it had
-   collapsed to TEN PIXELS — a field you cannot see, let alone type in — while the
-   coordinate beside it kept its full 171.
-   So the first line is what the row IS and what you can do to it: the name, its kind, and
-   the delete button. The second is what you READ off it: where the pin sits, and how far
-   along it is. Pushed to opposite ends of their line, because they are two facts and not
-   one string; sat side by side at the end of a line they read as a single run of digits.
-   The alternative — name alone on top, all four cells beneath — does not fit. Four cells
-   plus their gaps need about 373px of the 356 a phone has, which is how the collision got
-   here in the first place. */
+/* TWO LINES. In one line the name is the column that pays for every other one: at 375px
+   it had collapsed to TEN PIXELS, a field you cannot see, let alone type in, while the
+   coordinate beside it kept its full 171. Four cells plus their gaps need about 373px of
+   the 356 a phone has.
+   AS A GEAR ROW IS CUT (Ryan, 2026-12-06: "can we put any of the row information in
+   columns, like we do for gear list items"): the distance is a column on the name's line,
+   right-aligned, so the distances stand in a column down the day as weights do down a
+   folder, and the coordinate goes under the name, where a gear row says what kind of thing
+   it is. It was the two readings pushed to opposite ends of a second line, which read as
+   neither a column nor part of the row. The coordinate is the long one, so it's the one
+   that moves: the name keeps ~120px at 375. */
 @media (max-width: $bp-stack) {
   .plan__wplist {
     --wprow-cols:
       minmax(0, 1fr)
-      calc(var(--wprow-btn) * 2 + var(--space-half))
+      auto
+      var(--wprow-kind)
       var(--wprow-btn);
     --wprow-areas:
-      "name kind del"
-      "coord dist dist";
-    /* left edge, against the distance's right — the air between them IS the separation */
+      "name dist kind del"
+      "coord coord . .";
+    /* under the name, at its left edge */
     --wprow-coord-justify: start;
     /* back to the tighter gap: the slack that paid for --space-5 above is what the name is
        using now, and at this width the row has none to spare */
     --wprow-gap: var(--space-2);
   }
+}
+/* NO PIN, ONE BUTTON OF KIND. A day with no pins has only the night's glyph in the kind
+   column, and a column cut for two toggles left a button's width of nothing at the row's
+   right edge, past the distance, once the distance moved up beside it. */
+.plan__wplist:not(:has(.wprow__kind)) {
+  --wprow-kind: var(--wprow-btn);
 }
 /* NOTHING TO DELETE, NO DELETE COLUMN. The last track is there so a pin's delete lines up
    with the rows around it; a list holding only rows with nothing to press (the trailhead,
@@ -1624,7 +1665,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__wplist:not(:has(button.wprow__del)) {
   --wprow-cols:
     minmax(0, 1fr)
-    calc(var(--wprow-btn) * 2 + var(--space-half))
+    var(--wprow-kind)
     auto
     auto;
   --wprow-areas: "name kind coord dist";
@@ -1636,10 +1677,11 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   .plan__wplist:not(:has(button.wprow__del)) {
     --wprow-cols:
       minmax(0, 1fr)
-      calc(var(--wprow-btn) * 2 + var(--space-half));
+      auto
+      var(--wprow-kind);
     --wprow-areas:
-      "name kind"
-      "coord dist";
+      "name dist kind"
+      "coord coord .";
   }
 }
 /* The unclaimed stretch is a day-shaped thing without being a day, so it takes the day's

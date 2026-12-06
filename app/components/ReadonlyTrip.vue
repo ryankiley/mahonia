@@ -7,7 +7,7 @@ import { nightKindMeta } from "~/utils/nightKinds";
 import { waypointKindMeta } from "~/utils/waypointKinds";
 import { formatDaylight } from "~~/shared/daylight";
 import { dayDate } from "~~/shared/tripDay";
-import { mapsHref } from "~~/shared/places";
+import { locatedPlaces, mapsHref } from "~~/shared/places";
 import { formatLatLon } from "~~/shared/polyline";
 import { formatDistance, formatDistancePadded, heightWithUnit, resolveDistanceUnit } from "~~/shared/trailDistance";
 import type { ListSnapshot } from "~~/shared/types";
@@ -55,6 +55,8 @@ const { coordOf, dayForecasts, dayDaylight } = useRouteReadings({
 const nightOf = (i: number) =>
   i === finishIndex.value ? { label: "Finish", icon: IconRacingFlag } : nightKindMeta(days.value[i]?.night);
 const nightKinds = computed(() => days.value.map((d) => d.night));
+/** each day's places that know where they are, for the map's stars */
+const mapPlaces = computed(() => locatedPlaces(days.value));
 /** each day's date, "Monday, July 6", or null on a list with no dates */
 const dayDates = computed(() => days.value.map((_, i) => dayDate(i, props.list.startDate)));
 
@@ -65,6 +67,13 @@ const dayFactLines = computed(() =>
       : [],
   ),
 );
+
+/** a day off, or, on a list with a route, one the route doesn't reach and nothing was
+ *  typed into: the editor's walksNowhere (TrailPlanPanel), which says why */
+const walksNowhere = (i: number) => {
+  const d = days.value[i];
+  return !!d?.rest || (!!props.list.routeGeometry && !d?.distanceM && climbFor(i) == null);
+};
 
 const asHeight = (m: number) => heightWithUnit(m, distanceUnit.value);
 const distanceAt = (m: number) => formatDistancePadded(m, distanceUnit.value);
@@ -93,6 +102,7 @@ const tripId = useId();
       :trace-m="traceM"
       :finish-m="routeFinishM"
       :night-kinds="nightKinds"
+      :places="mapPlaces"
       :distance-unit="distanceUnit"
     />
     <!-- the day colours, keyed, as the editor keys them under its map -->
@@ -126,8 +136,8 @@ const tripId = useId();
           </template>
         </span>
         <!-- a day off reads as one, in the words its owner ticked, in place of figures it
-             doesn't have -->
-        <span v-if="d.rest" class="trip__fig trip__nowalk">
+             doesn't have; so does a day past the route's end with nothing in it -->
+        <span v-if="walksNowhere(i)" class="trip__fig trip__nowalk">
           <SvgIcon :icon="IconFootsteps" size="sm" aria-hidden="true" />
           <span>No walking</span>
         </span>

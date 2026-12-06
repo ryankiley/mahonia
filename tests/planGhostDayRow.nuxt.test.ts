@@ -252,6 +252,35 @@ describe("a day with no walking", () => {
     await flushPromises();
     expect(row(1).find('input[aria-label^="Distance on day"]').exists()).toBe(true);
   });
+
+  // a day past the route's end with nothing in it was four dashes and a "No walking"
+  // beside them (Ryan, 2026-12-06: "if there's no info, we should just say no walking")
+  it("is what a day the route doesn't reach reads as, until it's opened to type in", async () => {
+    stored = [{ id: "d1", sortOrder: 0, distanceM: 8000 }];
+    wrapper = mount(TrailPlanPanel, {
+      props: {
+        snapshot: blankList({ startDate: "2026-07-01", endDate: "2026-07-03", days: stored, trailDistanceM: 8000, routeGeometry: encodePolyline([{ lat: 45.33, lon: -121.71 }, { lat: 45.4, lon: -121.6 }]) }),
+        personFilter: null,
+      },
+      attachTo: document.body,
+    });
+    expect(noWalk(0).exists()).toBe(false);
+    expect(noWalk(1).attributes("aria-pressed")).toBe("true");
+    expect(row(1).find('input[aria-label^="Distance on day"]').exists()).toBe(false);
+    await noWalk(1).trigger("click");
+    await flushPromises();
+    // open, with the distance ready to type into, and nothing stored for having opened it
+    expect(noWalk(1).attributes("aria-pressed")).toBe("false");
+    expect(document.activeElement).toBe(distance(1).element);
+    expect(controller.addDay).not.toHaveBeenCalled();
+    expect(controller.updateDay).not.toHaveBeenCalled();
+  });
+
+  it("isn't what a blank day reads as on a list without a route, where it's still to be typed in", () => {
+    mountPlan();
+    expect(noWalk(1).attributes("aria-pressed")).toBe("false");
+    expect(row(1).find('input[aria-label^="Distance on day"]').exists()).toBe(true);
+  });
 });
 
 // The title is the owner's and is the heading; "Day #" and the date are the calendar's,
@@ -283,7 +312,7 @@ describe("a day's title", () => {
 });
 
 // A place on a day that isn't on the route: the dinner booking, the bus. "Add a place" is
-// the gear list's "Add an item": the link becomes a blank row to type into, and the day
+// the gear list's "Add an item": the link becomes the field to type into, and the day
 // takes its whole list back on every change (DayPatch's entries).
 describe("a day's places off the route", () => {
   const add = (i: number) => row(i).findAll("button").find((b) => b.text() === "Add a place")!;
@@ -311,6 +340,15 @@ describe("a day's places off the route", () => {
     await blank(1).trigger("blur");
     expect(blank(1).exists()).toBe(false);
     expect(controller.updateDay.mock.calls.length).toBe(calls);
+  });
+
+  // the field opened as a row above the night, so it jumped up over the row before the
+  // link you pressed (Ryan, 2026-12-06): it takes the link's own place instead
+  it("opens the field in the link's place, under the night, not as a row in the list", async () => {
+    mountPlan();
+    await add(0).trigger("click");
+    expect(add(0)).toBeUndefined();
+    expect(blank(0).element.closest("ol")).toBeNull();
   });
 
   it("drops what was typed on Escape", async () => {

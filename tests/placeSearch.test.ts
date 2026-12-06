@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import handler from "../server/api/places.get";
 import { photonUrl, readPhoton, searchPlaces } from "../server/utils/placeSearch";
-import { biasPoint, mapsHref } from "../shared/places";
+import { biasPoint, locatedPlaces, mapsHref } from "../shared/places";
 import { jsonResponse, makeEvent, stubFetch } from "./helpers/http";
 
 // A trip day's "Add a place" search: Photon's GeoJSON read into the menu's rows, and the
@@ -132,5 +132,19 @@ describe("a located place's links", () => {
 
   it("leans a search toward a point no finer than a kilometre", () => {
     expect(biasPoint({ lat: 45.923456, lon: -6.869111 })).toEqual({ lat: 45.92, lon: -6.87 });
+  });
+});
+
+describe("locatedPlaces", () => {
+  it("is every day's places that know where they are, in day order, each with its day's number", () => {
+    const days = [
+      { entries: [{ id: "a", label: "Bus", lat: 45.9, lon: 6.8 }, { id: "b", label: "Bakery" }] },
+      null,
+      { entries: [{ id: "c", label: "Hotel", lat: 45.79, lon: 6.96 }] },
+    ];
+    expect(locatedPlaces(days)).toEqual([
+      { id: "a", label: "Bus", lat: 45.9, lon: 6.8, day: 1 },
+      { id: "c", label: "Hotel", lat: 45.79, lon: 6.96, day: 3 },
+    ]);
   });
 });

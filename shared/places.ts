@@ -1,4 +1,5 @@
 import type { LatLon } from "./polyline";
+import type { DayEntry } from "./types";
 
 // A PLACE on a trip day: a hotel, a bus stop, a restaurant, found by name while it's typed
 // into a day's "Add a place" (Ryan, 2026-12-06: "similar to how typing into a gear list
@@ -62,4 +63,21 @@ export function isLatLon(lat: unknown, lon: unknown): boolean {
  */
 export function mapsHref(p: LatLon): string {
   return `https://www.google.com/maps/search/?api=1&query=${p.lat.toFixed(5)},${p.lon.toFixed(5)}`;
+}
+
+/** A place with a position, as the route map draws it: which day it's on, by number. */
+export interface MapPlace extends LatLon {
+  id: string;
+  label: string;
+  day: number;
+}
+
+/** Every day's places that know where they are, in day order: the map's stars. A place
+ *  typed by name alone has nowhere to stand on it. */
+export function locatedPlaces(days: readonly ({ entries?: DayEntry[] } | null | undefined)[]): MapPlace[] {
+  return days.flatMap((d, i) =>
+    (d?.entries ?? []).flatMap((e) =>
+      e.lat != null && e.lon != null ? [{ id: e.id, label: e.label, lat: e.lat, lon: e.lon, day: i + 1 }] : [],
+    ),
+  );
 }

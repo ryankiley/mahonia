@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { IconExpand45, IconMinimize45, IconQuestionmarkCircle } from "~/icons/central";
+import { IconArrowUpRight, IconExpand45, IconMinimize45, IconQuestionmarkCircle, IconStar } from "~/icons/central";
+import { mapsHref, type MapPlace } from "~~/shared/places";
 import { isLoneRouteEnd, isRouteEnd, MAX_LABEL_LEN } from "~~/shared/ops";
 import { formatLatLon, nearestAlongM, pointAlong, sliceAlong } from "~~/shared/polyline";
 import { SvgIcon, type IconNode } from "~/utils/icon";
@@ -58,6 +59,9 @@ const props = defineProps<{
   /** what kind of night each day ends in, by day index, so a day's pin wears its tent,
    *  hut or bed as the day's own row does; absent is a camp */
   nightKinds?: (NightKind | undefined)[];
+  /** a day's places picked from the place search, which know where they are: the hotel,
+   *  the bus stop. Off the route as often as on it, so drawn at their own coordinate. */
+  places?: MapPlace[];
   /**
    * A reader's map, on a share link: the same route, legs, nights and pins, with nothing
    * to move or rename. No pin or day boundary answers a hold, and a pin's popup names it
@@ -103,6 +107,7 @@ let map: import("leaflet").Map | null = null;
 let tiles: import("leaflet").TileLayer | null = null;
 let legs: import("leaflet").Polyline[] = [];
 let pins: import("leaflet").Marker[] = [];
+let placeMarks: import("leaflet").Marker[] = [];
 /** The ids those markers were drawn for, so a redraw can tell which pin is new. */
 let pinIds: string[] = [];
 let bounds: import("leaflet").Marker[] = [];
@@ -159,7 +164,15 @@ function frame() {
   const all = points.value.map((p) => [p.lat, p.lon] as [number, number]);
   // `animate: false` is what makes the flag above sufficient: the move happens inside this
   // call and fires its events here, rather than landing after the flag is cleared.
-  if (all.length) map.fitBounds(L.latLngBounds(all), { padding: [16, 16], animate: false });
+  if (all.length) {
+    const view = L.latLngBounds(all);
+    // A day's places too, the hotel in the valley below the night's col, but only those
+    // near the walk: the airport a trip flies home from would zoom the route down to a
+    // squiggle. Near is within a quarter of the track's own extent of it.
+    const near = view.pad(0.25);
+    for (const p of props.places ?? []) if (near.contains([p.lat, p.lon])) view.extend([p.lat, p.lon]);
+    map.fitBounds(view, { padding: [16, 16], animate: false });
+  }
   else map.setView([0, 0], 2, { animate: false });
   framing = false;
 }
@@ -271,9 +284,13 @@ function iconSvg(icon: IconNode): string {
  */
 function pinIcon(kind: string, variant = "", icon?: IconNode) {
   const meta = waypointKindMeta(kind);
+  return dropIcon(meta.color, icon ?? meta.icon, variant);
+}
+/** The drop itself, in a glyph and a hue: pinIcon's, and a place's (renderPlaces). */
+function dropIcon(color: string, icon: IconNode, variant = "") {
   return L!.divIcon({
     className: `routemap__pin${variant}`,
-    html: `<i style="--pin:${meta.color}">${iconSvg(icon ?? meta.icon)}</i>`,
+    html: `<i style="--pin:${color}">${iconSvg(icon)}</i>`,
     iconSize: [PIN_PX, PIN_PX],
     iconAnchor: [PIN_PX / 2, PIN_TIP_PX],
   });
@@ -602,7 +619,7 @@ function renderPins() {
     // No close button, as no popover in the app has one: a press on the map, Escape, or
     // Enter in the name closes it. 220 is the head line's width at its longest, so the
     // card doesn't change size from one pin to the next.
-    marker.bindPopup(() => pinPopup(w), { closeButton: false, autoPan: true, minWidth: 220 });
+    marker.bindPopup(() => pinPopup(w), POPUP);
     marker.on("popupopen", () => {
       // a popup you have to click into before typing is a popup that wasted the tap
       (marker.getPopup()?.getElement()?.querySelector("input") as HTMLInputElement | null)?.focus();
@@ -611,6 +628,70 @@ function renderPins() {
     if (placedAt === w.alongM && !known.has(w.id)) marker.openPopup();
     return [marker];
   });
+}
+
+/**
+ * Every popup's options. Panned into view clear of the map's own buttons: Leaflet's pan
+ * keeps a popup inside the map, not out from under the zoom buttons at its top left or
+ * the expand button at its top right, and a place near the frame's corner opened with
+ * its first letters under the +/− (2026-12-06). 52 is a button's 34 and its margin, and
+ * then some.
+ */
+const POPUP = {
+  closeButton: false,
+  autoPan: true,
+  autoPanPaddingTopLeft: [52, 52] as [number, number],
+  minWidth: 220,
+};
+
+/**
+ * A day's places that know where they are (Ryan, 2026-12-06: "show located places on the
+ * map too"): the hotel, the bus stop, the dinner booking, picked from the place search.
+ *
+ * A STAR, in a white drop with the map's ink: the mark a map puts on a place somebody
+ * saved, which is what these are. Not a waypoint's hue, since it isn't one of the things
+ * found along the walk, and not the itinerary's inverted drop, since the route didn't put
+ * it there. Standing at its OWN coordinate, unlike everything else here, which is walked
+ * out of the route: a place is as often off the route as on it.
+ *
+ * Not movable. Where it is came from the search, and a hotel dragged across a valley
+ * would be a hotel somewhere it isn't; its row is where it's renamed or removed. A press
+ * opens it: what it is, which day, where, and the way out to Google Maps that its row
+ * has. The name goes in with textContent, as a pin's does.
+ */
+function renderPlaces() {
+  if (!map || !L) return;
+  for (const m of placeMarks) m.remove();
+  placeMarks = (props.places ?? []).map((p) => {
+    const marker = L!.marker([p.lat, p.lon], {
+      keyboard: false,
+      icon: dropIcon("var(--map-foreground-primary)", IconStar, " routemap__pin--place"),
+    }).addTo(map!);
+    // a press on it is about it, as a pin's is, and drops nothing on the route under it
+    marker.getElement()?.addEventListener("click", suppressPlaceOnce);
+    marker.bindPopup(() => placePopup(p), POPUP);
+    return marker;
+  });
+}
+function placePopup(p: MapPlace): HTMLElement {
+  const root = document.createElement("div");
+  root.className = "routemap__wp";
+  const head = document.createElement("p");
+  head.className = "well-label routemap__wphead";
+  head.textContent = `Day ${p.day} · ${formatLatLon(p)}`;
+  const name = document.createElement("p");
+  name.className = "routemap__wpread";
+  name.textContent = p.label;
+  const out = document.createElement("a");
+  out.className = "link routemap__wplink";
+  out.href = mapsHref(p);
+  out.target = "_blank";
+  out.rel = "noopener noreferrer";
+  out.textContent = "Open in Google Maps";
+  // the arrow every link out wears; ours, not typed by anyone
+  out.insertAdjacentHTML("beforeend", iconSvg(IconArrowUpRight));
+  root.append(head, name, out);
+  return root;
 }
 
 /**
@@ -1060,6 +1141,7 @@ async function draw() {
 
   renderLegs();
   renderPins();
+  renderPlaces();
   // AFTER the pins, so a pin standing on the route's last metre can't cover the flag
   renderFinish();
   // in case the pointer was already on the chart while the map was still loading
@@ -1131,6 +1213,15 @@ watch(() => props.finishM, renderFinish);
 // rename needs no redraw at all — and a kind or a move changes this key and gets one.
 const pinKey = computed(() => (props.waypoints ?? []).map((w) => `${w.id}:${w.kind}:${w.alongM}`).join("|"));
 watch(pinKey, () => { renderPins(); renderFinish(); });
+
+// A place added, moved by a new pick, renamed or removed. Its name is in the key, unlike a
+// pin's, because the popup's name is read when the marker is made. A new place in view is
+// framed in, while the view is still ours.
+const placeKey = computed(() => (props.places ?? []).map((p) => `${p.id}:${p.day}:${p.lat},${p.lon}:${p.label}`).join("|"));
+watch(placeKey, () => {
+  renderPlaces();
+  if (!touched) frame();
+});
 
 // a computed that returns a fresh array whenever its inputs change — nothing to watch
 // deeply, the identity is the signal; and a night's kind is its marker's glyph. One
@@ -1370,6 +1461,17 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
   user-select: text;
 }
+/* a place's way out to Google Maps, its arrow after it as on the place's row */
+.routemap__wplink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-half);
+  align-self: flex-start;
+}
+.routemap__wplink > svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
 /* A menu's destructive row: the one red on the map, and under the pointer a wash of that
    red, the menus' amount, with the word left alone (EditorMenu says why the state is the
    wash and not a deeper red). */
@@ -1554,8 +1656,9 @@ onBeforeUnmount(() => {
 .routemap__pin.is-lifted {
   cursor: grabbing;
 }
-/* a reader's pins open their popup and move nothing */
-.routemap.is-readonly .routemap__pin {
+/* a reader's pins open their popup and move nothing, and a place moves for nobody */
+.routemap.is-readonly .routemap__pin,
+.routemap__pin--place {
   cursor: pointer;
 }
 

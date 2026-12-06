@@ -14,6 +14,7 @@ import { useReadonlyList } from "~/composables/useReadonlyList";
 import { IconHomeRoofDoor } from "~/icons/central";
 import { StairsGlyph } from "~/icons/mahonia";
 import type { ListSnapshot } from "~~/shared/types";
+import { encodePolyline } from "~~/shared/polyline";
 import { blankList } from "./helpers/list";
 
 enableAutoUnmount(afterEach);
@@ -103,6 +104,22 @@ describe("a shared day's night", () => {
     const days = await openTrip(mountView(trip()));
     expect(days[0]!.findAll(".trip__fig").map((f) => f.text())).toEqual(["No walking"]);
     expect(days[1]!.findAll(".trip__fig")[0]!.text()).not.toBe("No walking");
+  });
+
+  it("reads a day the route doesn't reach, with nothing in it, as no walking too", async () => {
+    const list = blankList({
+      startDate: "2026-07-01",
+      endDate: "2026-07-02",
+      trailDistanceM: 8000,
+      routeGeometry: encodePolyline([{ lat: 45.9, lon: 6.8 }, { lat: 45.95, lon: 6.9 }]),
+      days: [
+        { id: "d1", sortOrder: 0, distanceM: 8000 },
+        { id: "d2", sortOrder: 1, label: "Chamonix" },
+      ],
+    });
+    const days = await openTrip(mountView(list));
+    expect(days[0]!.findAll(".trip__fig").map((f) => f.text())).not.toContain("No walking");
+    expect(days[1]!.findAll(".trip__fig").map((f) => f.text())).toEqual(["No walking"]);
   });
 
   it("lists a day's places off the route by name, under the day", async () => {

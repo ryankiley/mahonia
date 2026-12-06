@@ -84,7 +84,7 @@ onMounted(() => field.value?.querySelector("input")?.focus());
   <div ref="field" class="placein">
     <input
       v-model="text"
-      class="field wprow__name"
+      class="field"
       placeholder="Add a place"
       :maxlength="MAX_LABEL_LEN"
       :aria-label="`A place on day ${day}`"
@@ -132,17 +132,25 @@ onMounted(() => field.value?.querySelector("input")?.focus());
   </div>
 </template>
 
-<style scoped>
-/* the field and the card that hangs from it, across the WHOLE row: the row being added
-   has nothing else in it yet, and on a phone the name's column alone left the card 190px
-   wide, every town cut to its first word */
+<style scoped lang="scss">
+/* the field and the card that hangs from it, across the day's whole list, in the add
+   link's place: a name's column alone left the card 190px wide on a phone, every town cut
+   to its first word */
 .placein {
-  grid-column: 1 / -1;
   position: relative;
   min-width: 0;
 }
 .placein > .field {
   width: 100%;
+}
+/* on a phone the add link takes the gear rows' compact line (atoms/item.scss), so the
+   field it becomes does too, or the words would drop 6px as the link turned into it */
+@media (max-width: $bp-stack) {
+  .placein > .field {
+    min-height: 0;
+    padding-block: var(--space-half);
+    line-height: var(--leading-snug);
+  }
 }
 .placein__menu {
   width: min(32rem, 100%);

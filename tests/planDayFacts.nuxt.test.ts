@@ -73,6 +73,8 @@ describe("a day's estimates", () => {
       "Walking time 5–5.5 hr",
       "About 3,100 kcal burned",
     ]);
+    // the burn wears its unit as the distance and the climb do
+    expect(day.findAll("button.plan__est")[1]!.text()).toBe("~3,100 kcal");
     // and the tooltip is hung on that button, not on a mark after it
     const tips = w.findAllComponents(Tooltip).filter((t) => t.find(".plan__est").exists());
     expect(tips.map((t) => String(t.props("text")).split(".")[0])).toEqual([

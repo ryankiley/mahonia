@@ -3,7 +3,7 @@
   "added": [
     "A shared list's Trip view now shows the route map, its waypoints, and each day's facts, as the editor does.",
     "Give a trip day a title of its own; the day's number and date sit on a quiet line under it.",
-    "Add places to a trip day, like a bus or a dinner booking: type a name, or search as you type and open the pick in Google Maps."
+    "Add places to a trip day, like a bus or a dinner booking: search as you type, see a found place on the map, and open it in Google Maps."
   ],
   "changed": [
     "A day's note in the trip planner is a size larger, and waypoints sit at the same spacing as gear on a phone.",
@@ -11,9 +11,13 @@
     "Every figure on a trip day's row is now the same shade, whether you typed it or it was worked out.",
     "A trip day's heading, note, figures and list now sit in clearer groups.",
     "Drop a waypoint by tapping the route on the map, then name it right there.",
-    "The elevation profile shades easy ground too, so the only breaks in it are between days."
+    "The elevation profile shades easy ground too, so the only breaks in it are between days.",
+    "On a phone, a trip day's rows show the distance beside the name and the coordinate under it, as gear rows do.",
+    "A trip day past the route's end with nothing in it now reads No walking.",
+    "A trip day's calorie estimate now shows its kcal unit."
   ],
   "fixed": [
-    "The map's expand button stays inside the window when the map is expanded."
+    "The map's expand button stays inside the window when the map is expanded.",
+    "Map popups open clear of the map's zoom and expand buttons."
   ]
 }
