@@ -42,17 +42,18 @@ describe("a day's facts", () => {
   it("are one fact a line, with each figure marked", () => {
     const w = mountPlan();
     const lines = w.findAll(".plan__day .plan__facts .plan__fact");
-    expect(lines.map((l) => l.text())).toEqual([
-      "High point 2,500 m",
-      "Longest climb 1,500 m over 4.8 km",
-      "Steepest 31% up at 600 m",
-    ]);
+    expect(lines.map((l) => l.text())).toEqual(["High point 2,500 m", "Steepest 31% up at 600 m"]);
     // the figures, and only the figures, stand forward of the words
-    expect(lines.map((l) => l.findAll(".plan__fig").map((f) => f.text()))).toEqual([
-      ["2,500 m"],
-      ["1,500 m", "4.8 km"],
-      ["31%", "600 m"],
-    ]);
+    expect(lines.map((l) => l.findAll(".plan__fig").map((f) => f.text()))).toEqual([["2,500 m"], ["31%", "600 m"]]);
+  });
+
+  it("say the longest climb and descent beside the day's own, a line each", () => {
+    const [up, down] = mountPlan().findAll(".plan__day .plan__run");
+    expect(up!.get<HTMLInputElement>("input").element.value).toBe("1,500");
+    // the day is one climb and one descent, so each says only how far it runs, not
+    // "1,500 m, longest 1,500 m"
+    expect(up!.text()).toBe("m over 4.8 km");
+    expect(down!.text()).toMatch(/^1,900 m over 7\.\d km$/);
   });
 
   it("put the night's height and air on the night's own row", () => {

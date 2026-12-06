@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { IconArrowUpRight, IconChevronDownMedium, IconDrop, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
 import { StairsGlyph } from "~/icons/mahonia";
-import { campReading, carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
+import { campReading, carryFromLabel, factLinesFor, runAside } from "~/utils/dayFactLines";
 import { SvgIcon, type IconChild, type IconNode } from "~/utils/icon";
 import type { Directive } from "vue";
 import type { DayEntry, ListSnapshot, NightKind, TripDay } from "~~/shared/types";
@@ -271,7 +271,18 @@ const {
 // ---- what the day is like, read off the profile (useTrailPlanRoute's facts) ----
 /** each day's lines (app/utils/dayFactLines), worked out once: the row reads them, it
  *  doesn't rebuild them */
-const dayFactLines = computed(() => facts.value.map((f) => (f ? factLinesFor(f, { unit: distanceUnit.value }) : [])));
+const dayFactLines = computed(() => facts.value.map((f) => (f ? factLinesFor(f, { unit: distanceUnit.value, runs: false }) : [])));
+/** each day's longest climb and descent, said beside the day's own climb and drop */
+const dayRuns = computed(() =>
+  facts.value.map((f, i) =>
+    f && dayDistancesM.value[i]
+      ? {
+          climb: f.climb ? runAside(f.climb, climbFor(i), distanceUnit.value) : null,
+          descent: f.descent ? runAside(f.descent, descentFor(i), distanceUnit.value) : null,
+        }
+      : null,
+  ),
+);
 /** each night's height and air against the start, for its own row, on a day that walks */
 const campReadings = computed(() =>
   facts.value.map((f, i) => (f && dayDistancesM.value[i] ? campReading(f, distanceUnit.value) : null)),
@@ -832,38 +843,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             <span class="t-muted">{{ distanceUnit }}</span>
           </span>
 
-          <!-- Climb comes off the GPX when there is one. Typing over it makes it yours,
-               and the value stops being derived.
-
-               THE DROP RIDES IN THIS CELL, not in one of its own. Up and down over the same
-               ground is one fact read twice, and while the drop had its own cell the climb
-               still held a 7.5rem column in front of it — so a short climb left forty-odd
-               pixels of nothing between the two halves of a pair, wider than the gap
-               between unrelated columns. Sharing the cell puts them a hair apart and hands
-               the column back to the figures after them, which the drop's own variable
-               width had been shunting around anyway. -->
-          <span class="plan__cell">
-            <SvgIcon :icon="StairsGlyph" class="plan__gl" aria-hidden="true" />
-            <input
-              class="field field--num plan__num"
-              inputmode="decimal"
-              :value="ascentValue(climbFor(i))"
-              :aria-label="`Climb on day ${i + 1}, in ${ascentUnit}`"
-              placeholder="—"
-              @change="commitDayMetres(d?.id ?? ensureDay(i), 'ascentM', $event)"
-            />
-            <span class="t-muted">{{ ascentUnit }}</span>
-            <!-- Not typeable, unlike the two above: nothing in the app writes a day's
-                 descent by hand, and a figure that is only ever derived should look like
-                 what it is. The same staircase, mirrored: it climbs left-to-right, so its
-                 reflection descends. One glyph for one idea, and the pair reads as a
-                 matched set in a way two different arrows never did. -->
-            <span v-if="descentFor(i) != null" class="plan__drop">
-              <SvgIcon :icon="StairsGlyph" class="plan__gl plan__gl--down" aria-hidden="true" />
-              <span class="t-num">{{ ascentReadout(descentFor(i)) }} <span class="t-muted">{{ ascentUnit }}</span></span>
-            </span>
-          </span>
-
           <!-- Read-only, and worked out rather than measured, so each says how: THE FIGURE
                IS ITS OWN EXPLANATION'S TRIGGER. Each had a (?) after it, three small
                circles in two lines of figures, and the marks outnumbered the things they
@@ -940,7 +919,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
           <!-- The forecast where the day ends, on somebody else's site, in a new tab:
                weather.gov inside the US, yr.no elsewhere. WORDS, not a weather glyph: a sun
                or a cloud here would read as the day's weather, when this is only the way
-               to look it up. The arrow is the link's own mark — it leaves the app. -->
+               to look it up. The arrow is the link's own mark — it leaves the app. A verb,
+               "See forecast", so it reads as a way to look rather than a figure missing
+               its value (Ryan, 2026-12-06). -->
           <a
             v-if="dayForecasts[i]"
             class="link plan__forecast"
@@ -948,7 +929,38 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             target="_blank"
             rel="noopener noreferrer"
             :aria-label="`Forecast where day ${i + 1} ends, on ${dayForecasts[i]!.site}`"
-          >Forecast<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
+          >See forecast<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
+
+          <!-- CLIMB AND DESCENT, A LINE APIECE, EACH WITH ITS LONGEST STRETCH: the total and
+               the haul in it are one fact about the ground, and they sat apart, the totals
+               in the figures and "Longest climb" three lines down in the facts (Ryan,
+               2026-12-06: "should we pair up the ascent and descent with the longest climb
+               and longest descent info? can be two lines"). The row's whole width, after
+               the figures and leading into the facts that are about the same ground.
+
+               Climb comes off the GPX when there is one. Typing over it makes it yours,
+               and the value stops being derived. The descent isn't typeable: nothing in the
+               app writes a day's descent by hand, and a figure that is only ever derived
+               should look like what it is. The same staircase, mirrored: it climbs
+               left-to-right, so its reflection descends. Each line sits in .plan__data so
+               a No-walking day opened to type a distance keeps it while focus moves from
+               the distance to the climb (closeWalking). -->
+          <span class="plan__cell plan__run">
+            <SvgIcon :icon="StairsGlyph" class="plan__gl" aria-hidden="true" />
+            <input
+              class="field field--num plan__num"
+              inputmode="decimal"
+              :value="ascentValue(climbFor(i))"
+              :aria-label="`Climb on day ${i + 1}, in ${ascentUnit}`"
+              placeholder="—"
+              @change="commitDayMetres(d?.id ?? ensureDay(i), 'ascentM', $event)"
+            />
+            <span><span class="t-muted">{{ ascentUnit }}</span><span v-if="dayRuns[i]?.climb" class="plan__longest"><template v-for="(part, pi) in dayRuns[i]!.climb" :key="pi"><span v-if="part.fig" class="plan__fig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span></span>
+          </span>
+          <span v-if="descentFor(i) != null" class="plan__cell plan__run">
+            <SvgIcon :icon="StairsGlyph" class="plan__gl plan__gl--down" aria-hidden="true" />
+            <span><span class="t-num">{{ ascentReadout(descentFor(i)) }}</span> <span class="t-muted">{{ ascentUnit }}</span><span v-if="dayRuns[i]?.descent" class="plan__longest"><template v-for="(part, pi) in dayRuns[i]!.descent" :key="pi"><span v-if="part.fig" class="plan__fig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span></span>
+          </span>
           </template>
 
           <!-- A DAY THAT WALKS NOWHERE SAYS SO, in words where its figures would be, the
@@ -1353,7 +1365,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   font-size: var(--text-base);
 }
 /* A phone has room for two figures a line, so it gets two even columns: distance and
-   climb, time and light, burn and forecast, each pair starting at the same two edges. */
+   time, light and burn, then the forecast, each pair starting at the same two edges; the
+   climb and descent lines under them take both. */
 @media (max-width: $bp-stack) {
   .plan__data {
     display: grid;
@@ -1363,11 +1376,11 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
        floating between the two */
     align-items: start;
   }
-  /* A CELL TOO FULL FOR ITS COLUMN BREAKS BETWEEN ITS PARTS, NEVER INSIDE ONE. The climb
-     cell holds the climb, its unit and the day's descent, and at 375px that is a few px
-     more than half the row: the flex line squeezed every part at once and the units
-     broke mid-word ("4500 f / t", "6,180 / ft"). The parts keep their width now, and
-     the one that doesn't fit (the descent) takes a line of its own under the climb. */
+  /* A CELL TOO FULL FOR ITS COLUMN BREAKS BETWEEN ITS PARTS, NEVER INSIDE ONE. A pair
+     in one cell (the light's sunrise and sunset; the climb and descent were one, before
+     each took a line) can run a few px past half the row at 375px: the flex line squeezed
+     every part at once and the units broke mid-word ("4500 f / t", "6,180 / ft"). The
+     parts keep their width now, and the one that doesn't fit takes a line of its own. */
   .plan__cell {
     flex-wrap: wrap;
     row-gap: 0;
@@ -1375,9 +1388,27 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   .plan__cell > * {
     flex: none;
   }
-  /* on its own line the descent starts at the climb's edge, glyph under glyph */
+  /* on its own line the second of a pair starts at the first's edge, glyph under glyph */
   .plan__cell > .plan__drop {
     margin-left: 0;
+  }
+}
+/* the climb and the descent, each a line of the row's whole width (the template says why):
+   a flex line of its own on a wide screen, both columns on a phone. Its words are the one
+   part that may wrap, on a phone too narrow for them. */
+.plan__run {
+  flex-basis: 100%;
+}
+.plan__run > span:last-child {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.plan__longest {
+  color: var(--foreground-tertiary);
+}
+@media (max-width: $bp-stack) {
+  .plan__run {
+    grid-column: 1 / -1;
   }
 }
 /* a unit never breaks from its figure, or in two, at any width */
@@ -1489,10 +1520,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   margin-top: var(--space-2);
   color: var(--foreground-tertiary);
 }
-/* THE CLIMB AND ITS DROP SHARE ONE CELL: one fact read twice, up and down over the same
-   ground, drawn as a staircase and its own reflection. So the drop sits a HAIR from the
-   climb, far narrower than the gap between cells, and the eye reads the two as one thing.
-   --space-1 on top of the cell's own --space-1 between its parts. */
+/* THE SECOND HALF OF A PAIR IN ONE CELL (the sunset after the sunrise): one fact read
+   twice, so it sits a HAIR from the first, far narrower than the gap between cells, and
+   the eye reads the two as one thing. --space-1 on top of the cell's own --space-1. */
 .plan__drop {
   display: inline-flex;
   align-items: center;

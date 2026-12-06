@@ -47,6 +47,17 @@ describe("dayFacts", () => {
     expect(dayFacts(profile, ROUTE_M, ranges[1]!)!.climb).toBeUndefined();
   });
 
+  it("names the longest descent the same way, walked in the direction you walk it", () => {
+    const d2 = dayFacts(profile, ROUTE_M, ranges[1]!)!;
+    // 400 m down over the 4 km from 14 to 18 km, rounded at each end by the smoothing
+    expect(d2.descent!.gainM).toBeGreaterThanOrEqual(370);
+    expect(d2.descent!.gainM).toBeLessThanOrEqual(400);
+    expect(d2.descent!.lengthM).toBeGreaterThanOrEqual(3_600);
+    expect(d2.descent!.lengthM).toBeLessThanOrEqual(4_200);
+    // day 1 only climbs: no descent worth naming
+    expect(dayFacts(profile, ROUTE_M, ranges[0]!)!.descent).toBeUndefined();
+  });
+
   it("finds the climb's foot on a noisy flat approach, not the deepest wobble before it", () => {
     // The ±4 m the ascent filter is calibrated against (tests/gpx.test.ts), on the same
     // ground. The run opens wherever the flat last touched a new low, which under noise

@@ -211,7 +211,7 @@ const tripId = useId();
             target="_blank"
             rel="noopener noreferrer"
             :aria-label="`Forecast where day ${i + 1} ends, on ${dayForecasts[i]!.site}`"
-          >Forecast<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
+          >See forecast<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
         </div>
 
         <!-- the pins on this day's stretch, in the order you pass them, then the places on

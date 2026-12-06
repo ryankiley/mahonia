@@ -22,7 +22,9 @@
     "A night's height, and how much cooler it is than the start, now sit under the night's own row.",
     "A day with no walking reads 0 in the day key under the map.",
     "Google Maps opens a place by its name, at its card, rather than as a pin at its coordinate.",
-    "A trip day's climb shows its thousands comma, as the descent beside it does."
+    "A trip day's climb shows its thousands comma, as the descent beside it does.",
+    "A trip day pairs its climb and descent with the longest stretch of each, and the share page names the longest descent too.",
+    "A trip day's forecast link now reads See forecast."
   ],
   "fixed": [
     "The map's expand button stays inside the window when the map is expanded.",
