@@ -138,11 +138,18 @@ const tripId = useId();
          figure wherever the last one ended, and the footsteps stepped left and right. -->
     <ol v-if="days.length" class="trip__days">
       <li v-for="(d, i) in days" :key="d.id" class="trip__day">
-        <!-- the editor's heading, as it reads there: the number and the owner's title,
-             then the weekday and date under them -->
+        <!-- the editor's heading, as it reads there: the owner's title, then the number
+             and date on a quiet line under it. A day with no title is named by its
+             number, so the line under it is the date alone. -->
         <span class="trip__name">
-          <span>Day {{ i + 1 }}<template v-if="d.title"><span class="trip__dot" aria-hidden="true"> · </span><span class="visually-hidden">: </span>{{ d.title }}</template></span>
-          <span v-if="dayDate(i, list.startDate)" class="trip__date">{{ dayDate(i, list.startDate) }}</span>
+          <template v-if="d.title">
+            <span><span class="visually-hidden">Day {{ i + 1 }}: </span>{{ d.title }}</span>
+            <span class="trip__date">Day {{ i + 1 }}<template v-if="dayDate(i, list.startDate)"> · {{ dayDate(i, list.startDate) }}</template></span>
+          </template>
+          <template v-else>
+            <span>Day {{ i + 1 }}</span>
+            <span v-if="dayDate(i, list.startDate)" class="trip__date">{{ dayDate(i, list.startDate) }}</span>
+          </template>
         </span>
         <!-- a day off reads as one, in the words its owner ticked, in place of figures it
              doesn't have -->
@@ -322,7 +329,6 @@ const tripId = useId();
   font-size: inherit;
   font-weight: var(--font-weight-semibold);
 }
-.trip__dot,
 .trip__date {
   color: var(--foreground-tertiary);
   font-weight: var(--font-weight-regular);

@@ -240,16 +240,17 @@ describe("a day with no walking", () => {
   });
 });
 
-// "Day #" is the calendar's; the title after it is the owner's (Ryan, 2026-12-06)
+// The title is the owner's and is the heading; "Day #" and the date are the calendar's,
+// on one line under it (Ryan, 2026-12-06)
 describe("a day's title", () => {
   const title = (i: number) => row(i).get<HTMLInputElement>('input[aria-label^="Title for day"]');
 
-  it("reads after the day's number, with its weekday and date under it", () => {
+  it("is the heading, with the day's number and date on a line under it", () => {
     mountPlan();
-    expect(row(0).get(".plan__name").text()).toBe("Day 1");
+    expect(row(0).get("h2").find('input[aria-label="Title for day 1"]').exists()).toBe(true);
     expect(title(0).element.placeholder).toBe("Add a title");
     // 2026-07-01 is a Wednesday
-    expect(row(0).get(".plan__daydate").text()).toBe("Wednesday, July 1");
+    expect(row(0).get(".plan__daydate").text()).toBe("Day 1 · Wednesday, July 1");
   });
 
   it("makes the blank day it's typed on, and an empty one clears it", async () => {

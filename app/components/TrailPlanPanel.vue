@@ -710,18 +710,18 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
         <!-- The heading takes the FOLDER treatment — a day groups a stretch of the walk
              the way a folder groups gear, so it reads at the same level. Its NUMBER is
              the calendar's and can't be typed over, because it stays right when the
-             dates move; after it comes the owner's own TITLE for the day, typed in place
-             the way a folder's name is ("Day 2 · Over the Col de Voza"). The weekday and
-             date the number used to lead with ("Monday, Day 2") read on a quiet line
-             under it. Ryan, 2026-12-06: "I always want it to be 'Day #' but I also want
-             a title I can give like location name". (`label` is the night's name, on
-             the night row; the title is its own field.) -->
+             dates move; the owner's own TITLE for the day is the heading, typed in place
+             the way a folder's name is, and the number and date read on one quiet line
+             under it ("Over the Col de Voza" over "Day 2 · Monday, July 5"). Ryan,
+             2026-12-06: "I always want it to be 'Day #' but I also want a title I can
+             give like location name", then "Make the title the big text ... put day #
+             and date on a small shared line below". (`label` is the night's name, on the
+             night row; the title is its own field.) -->
         <header class="plan__dayhead">
-          <div class="plan__titlewrap">
-            <h2 class="plan__name">Day {{ i + 1 }}</h2>
-            <span class="plan__titledot" aria-hidden="true">·</span>
+          <h2 class="plan__name">
+            <span class="visually-hidden">Day {{ i + 1 }}: </span>
             <input
-              class="field plan__daytitle"
+              class="field folder__name"
               :value="d?.title ?? ''"
               placeholder="Add a title"
               :maxlength="MAX_LABEL_LEN"
@@ -730,7 +730,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
               @change="commitDayTitle(d?.id ?? ensureDay(i), $event)"
             />
-          </div>
+          </h2>
           <!-- the folder header's chevron (NestChevron), on the folder atom's own box —
                this had a private restatement of its rotate recipe, minus the atom's
                44px touch target -->
@@ -758,7 +758,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             <SvgIcon :icon="IconTrashCan" />
           </button>
         </header>
-        <p v-if="dayDate(i, snapshot.startDate)" class="plan__daydate">{{ dayDate(i, snapshot.startDate) }}</p>
+        <p class="plan__daydate">Day {{ i + 1 }}<template v-if="dayDate(i, snapshot.startDate)"> · {{ dayDate(i, snapshot.startDate) }}</template></p>
 
         <!-- Everything under the heading folds with the chevron on the shared .reveal
              device (atoms/controls.scss), one wrapper for all of it, rather than four
@@ -1224,57 +1224,32 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__dayhead {
   display: flex;
   align-items: baseline;
-  /* .folder__head's gap and its 4px to the body, not near-misses of them — the two
-     headers sit in the same column one mode apart, and an 8px gap here read as a
-     different rhythm rather than a different view. */
+  /* .folder__head's gap, not a near-miss of it: the two headers sit in the same column
+     one mode apart, and an 8px gap here read as a different rhythm rather than a
+     different view. Nothing under it: the number-and-date line belongs to the title. */
   gap: var(--space-4);
-  margin-bottom: var(--space-1);
 }
-/* The number, its dot and the title, sized to their text so the chevron stays hugged
-   against them rather than being pushed to the column's far edge, the same reason the
-   folder title does it. The three sit a word-space apart: one heading, typed in part. */
-.plan__titlewrap {
+/* Sized to its text so the chevron stays hugged against it rather than being pushed to
+   the column's far edge — the same reason the folder title does it. The heading IS the
+   title field, so its box is the field's. */
+.plan__name {
   flex: 0 1 auto;
   min-width: 0;
   display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-}
-.plan__name {
-  flex: none;
   color: var(--foreground-primary);
 }
-.plan__titledot {
-  flex: none;
-  color: var(--foreground-tertiary);
-  font-size: var(--text-title);
-}
-/* The title field wears the heading's type, so a typed title reads as part of the
-   heading and not as a form beside it, and sizes to what it holds (the placeholder until
-   there is a title). Above 16px, so focusing it on a phone never zooms the page. A long
-   title runs on under the chevron's room and ellipsises at rest. */
-.plan__daytitle {
-  flex: 0 1 auto;
-  min-width: 0;
-  width: auto;
-  field-sizing: content;
-  max-width: 100%;
-  min-height: 0;
-  padding-block: var(--space-1);
-  line-height: var(--leading-normal);
-  font-size: var(--text-title);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--tracking-tight);
-  color: var(--foreground-primary);
-  text-overflow: ellipsis;
-}
-.plan__daytitle::placeholder {
-  color: var(--foreground-tertiary);
-  font-weight: var(--font-weight-regular);
-}
-/* the weekday and date, under the heading: what the number used to lead with */
+/* the day's number and date, one quiet line under the title: the calendar's half of
+   the heading, so it sits tight under the other half (into the title box's own
+   padding) and the space opens after it.
+
+   A DAY IS FOUR GROUPS, each a step further from the last than its own lines are from
+   each other: the heading (title and this line), the note, the data (figures, then
+   facts), then the list (pins, the night, entries). They stood 4, 8 and 12px apart with
+   the fields' own air between, so the note, the figures and the list ran together
+   (Ryan, 2026-12-06: "title and subhead, then note, then data perhaps, then list
+   items"). */
 .plan__daydate {
-  margin: 0 0 var(--space-1);
+  margin: calc(-1 * var(--space-1)) 0 0;
   color: var(--foreground-tertiary);
 }
 /* A day's heading, and the heading over the ground no day claims, at one size.
@@ -1289,6 +1264,12 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   font-size: var(--text-title);
   font-weight: var(--font-weight-semibold);
   letter-spacing: var(--tracking-tight);
+}
+/* …except that a day's heading now holds its title field, which is a folder's name
+   field to the letter (.field.folder__name: the box, the type, the placeholder, the
+   hug), so the field builds that box and the heading adds none of its own */
+.plan__name {
+  padding-block: 0;
 }
 /* the chevron rides with the NAME, as a folder's does — it belongs to the thing it
    folds, not to the row's trailing actions */
@@ -1310,6 +1291,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    18px line at the body's 1.5 opens wide gaps between a note's lines. */
 .plan__daynote {
   display: block;
+  margin-top: var(--space-3);
   font-size: var(--text-lead);
   line-height: var(--leading-snug);
 }
@@ -1328,7 +1310,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
  * differed for no reason the reader could see.
  */
 .plan__data {
-  margin-top: var(--space-2);
+  /* the note's group ends here; the cells' own --field-h air adds to it */
+  margin-top: var(--space-4);
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -1658,7 +1641,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    doing the same job. The rule line comes with it: the pins read as the day's contents
    rather than as a second block stuck to the bottom of it. */
 .plan__wps {
-  margin-top: var(--space-3);
+  /* the list is the day's last group, the widest step: its first row's own padding adds
+     to it */
+  margin-top: var(--space-5);
   /* NO gap and no padding of its own: the rows carry their own rhythm below, exactly as a
      folder's items do. A gap here would sit on top of that and make every rule line float
      between two bands of space instead of dividing two rows. */
