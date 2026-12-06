@@ -31,6 +31,7 @@ function openMenu(props: Partial<InstanceType<typeof EditorMenu>["$props"]> = {}
       saved: true,
       openedByCode: false,
       gearToAdd: false,
+      planning: false,
       ...props,
     },
     attachTo: document.body,
@@ -42,7 +43,7 @@ describe("the editor's ⋯ menu", () => {
   it("declares every row's event, so no listener falls through as an attribute", () => {
     const emits = (EditorMenu as unknown as { emits: string[] }).emits;
     expect([...emits].sort()).toEqual(
-      ["add-gear", "close", "delete", "duplicate", "feedback", "forget", "import", "people", "shortcuts"].sort(),
+      ["add-gear", "close", "delete", "duplicate", "feedback", "forget", "import", "people", "shortcuts", "weight"].sort(),
     );
   });
 
@@ -72,6 +73,14 @@ describe("the editor's ⋯ menu", () => {
     expect(rows(w).slice(0, 3)).toEqual(["Add people", "Add to My Gear…", "Duplicate this list"]);
     await w.findAll('[role="menuitem"]').find((b) => b.text().includes("My Gear"))!.trigger("click");
     expect(Object.keys(w.emitted()).slice(0, 2)).toEqual(["close", "add-gear"]);
+  });
+
+  it("offers your weight at the head of the site foot while the Trip tab shows, the one place it counts", async () => {
+    expect(rows(openMenu())).not.toContain("Your weight…");
+    const w = openMenu({ planning: true });
+    expect(rows(w).slice(3, 5)).toEqual(["Your weight…", "Keyboard shortcuts"]);
+    await w.findAll('[role="menuitem"]').find((b) => b.text() === "Your weight…")!.trigger("click");
+    expect(Object.keys(w.emitted()).slice(0, 2)).toEqual(["close", "weight"]);
   });
 
   it("stands Duplicate down on the first-run screen", () => {

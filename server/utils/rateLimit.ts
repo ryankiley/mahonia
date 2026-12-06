@@ -253,6 +253,12 @@ const RATE_LIMITS = {
   // host, so it's the tightest public budget here. A real editor asks once per link it
   // adds, and the per-host cache means most asks never leave the origin at all.
   "trail-favicon": 30,
+  // a trip day's place search, which asks Photon (komoot's free OpenStreetMap search) on
+  // every miss. The client waits for three letters and a pause, and the edge answers the
+  // same words near the same place for a day, so a person typing a hotel's name spends a
+  // handful; this caps what one address can make us ask of a service we're asked to be
+  // fair to.
+  "place-search": 60,
   // vault: capture is a debounced background write from an open editor (one per few
   // seconds at worst); search is per-keystroke, like the catalog's, so it carries the
   // same order of budget. Capture and a hand-typed add (gear-write) are the two

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-05",
+  "added": [
+    "Each night on a trip can be a camp, a hut or a hotel, and its icon follows on the day, the map and the share link.",
+    "A day can be marked No walking for arriving or resting, and a day off the route can still name where you sleep.",
+    "A read-only link now shows where each day ends and which days have no walking."
+  ],
+  "changed": [
+    "The gaps between days on the elevation profile are a thin, even line at any screen width."
+  ]
+}

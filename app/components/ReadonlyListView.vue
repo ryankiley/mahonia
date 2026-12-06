@@ -1,13 +1,10 @@
 <script setup lang="ts">
-import { IconBackpack, IconCloudOff, IconFootsteps, IconMap, IconMapPin, IconGlobe2, IconSquareChecklist } from "~/icons/central";
+import { IconBackpack, IconCloudOff, IconMap, IconMapPin, IconGlobe2, IconSquareChecklist } from "~/icons/central";
 import { datesIcon } from "~/utils/datesIcon";
-import { StairsGlyph } from "~/icons/mahonia";
 import { SvgIcon } from "~/utils/icon";
 import { parseTrailLink } from "~~/shared/trailLink";
-import { dayClimbs, parseProfile } from "~~/shared/profile";
-import { dayLabel } from "~~/shared/tripDay";
-import { shownHeightM } from "~~/shared/tripPlan";
-import { formatDistance, heightWithUnit, resolveDistanceUnit, routeLengthM } from "~~/shared/trailDistance";
+import { parseProfile } from "~~/shared/profile";
+import { formatDistance, resolveDistanceUnit } from "~~/shared/trailDistance";
 import type { PersonSelection } from "~~/shared/people";
 import type { Item, ListSnapshot, Person, Totals, Unit } from "~~/shared/types";
 import { variantShownIds } from "~~/shared/variantShown";
@@ -127,30 +124,9 @@ const distanceLabel = computed(() =>
   props.list?.trailDistanceM ? formatDistance(props.list.trailDistanceM, distanceUnit.value) : "",
 );
 const profile = computed(() => parseProfile(props.list?.trailProfile));
-const dayDistancesM = computed(() => days.value.map((d) => d.distanceM ?? 0));
-// the same helper the editor uses, so a shared day reads the climb its owner sees
-const climbs = computed(() =>
-  dayClimbs(
-    profile.value,
-    dayDistancesM.value,
-    props.list?.trailDistanceM,
-    props.list?.trailAscentM,
-  ),
-);
-// the owner's own rule for which climb a day shows (shared/tripPlan), so a shared day
-// can't quietly read a different figure from the one its owner sees
-const climbFor = (i: number) =>
-  shownHeightM(days.value[i]?.ascentM, days.value[i]?.distanceM, climbs.value[i]?.ascentM);
-const routeM = computed(() => routeLengthM(props.list?.trailDistanceM, dayDistancesM.value));
 // Nothing to show is nothing to draw — a list with no days and no route keeps the shape
 // it had before any of this existed.
 const hasTrip = computed(() => days.value.length > 0 || profile.value.length > 0);
-// feet rounded to the nearest 10, as the editor does: the store is integer metres, so a
-// climb quoted to the foot claims a precision the measurement never had. The conversion,
-// the step and the unit word are all shared/trailDistance.ts's, so a shared day reads the
-// climb its owner sees.
-const tripId = useId();
-const asHeight = (m: number) => heightWithUnit(m, distanceUnit.value);
 </script>
 
 <template>
@@ -256,38 +232,9 @@ const asHeight = (m: number) => heightWithUnit(m, distanceUnit.value);
     <TotalsBar :list="list" :totals="totals" :person-filter="personFilter ?? null" @set-unit="(u) => $emit('set-unit', u)" />
     <!-- The trip, between what it weighs and what's in it: the pack's total is the
          list's headline fact, then the walk it was packed for, then the gear itself. -->
-    <section v-if="hasTrip && view === 'trip'" class="view__trip" :aria-labelledby="tripId">
-      <h2 :id="tripId" class="view__triph">The trip</h2>
-      <LazyTrailProfile
-        v-if="profile.length && days.length"
-        :profile="profile"
-        :day-distances-m="dayDistancesM"
-        :distance-unit="distanceUnit"
-        :total-distance-m="routeM"
-        :ascent-m="list.trailAscentM"
-        :descent-m="list.trailDescentM"
-      />
-      <ol v-if="days.length" class="view__days">
-        <li v-for="(d, i) in days" :key="d.id" class="view__day">
-          <span class="view__dayname">{{ dayLabel(i, list.startDate) }}</span>
-          <span v-if="d.distanceM" class="view__dayfig">
-            <SvgIcon :icon="IconFootsteps" size="sm" aria-hidden="true" />
-            {{ formatDistance(d.distanceM, distanceUnit) }}
-          </span>
-          <!-- `!= null`, not truthiness: a day that genuinely climbs nothing still has a
-               climb to report, and hiding it made a flat or downhill day look like a day
-               whose data was missing. The editor shows the 0; so does this. -->
-          <!-- the stairs, as on the editor's day row: one glyph for a day's climb on both -->
-          <span v-if="climbFor(i) != null" class="view__dayfig">
-            <SvgIcon :icon="StairsGlyph" size="sm" aria-hidden="true" />
-            {{ asHeight(climbFor(i)!) }}
-          </span>
-          <!-- the owner's note on the day, on its own line under the figures, in the
-               same voice an item's note takes on this page -->
-          <p v-if="d.note" class="view__daynote">{{ d.note }}</p>
-        </li>
-      </ol>
-    </section>
+    <!-- The trip: the route's profile, its map and every day on it, as the editor's Trip
+         tab reads them (ReadonlyTrip). Loaded when a reader opens it. -->
+    <LazyReadonlyTrip v-if="list && hasTrip && view === 'trip'" :list="list" />
 
     <!-- whose half of the load — the editor's chips, readonly (no manage button).
          SSR'd like the rest of the page (the names are already in the rows below);
@@ -446,8 +393,6 @@ img.view__trailicon {
 /* read views are denser than the editor (no add-item row or controls per folder),
    so the inter-folder gap is a step tighter here (space-6, vs the editor's space-7)
    — the list scans as one block instead of drifting apart. */
-/* The trip block. Quiet by construction — it sits between the totals and the gear, and
-   the gear is what a reader came for. */
 /* Under the toolbar, above the title, scrolling with the page. Matches .editor__modes,
    including leaning on the bar's own padding and the title's leading rather than adding
    a step of its own. */
@@ -460,55 +405,6 @@ img.view__trailicon {
    it was (it sat 20px lower here). A list with no trip has no bar and keeps the title's. */
 .view.has-modes {
   padding-block-start: var(--space-1);
-}
-.view__trip {
-  margin-top: var(--space-6);
-}
-.view__triph {
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-base);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--tracking-tight);
-  color: var(--foreground-tertiary);
-}
-.view__days {
-  margin: var(--space-3) 0 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-/* name, then its figures — wraps rather than truncating, because a day with a long
-   weekday and two measurements is exactly what a narrow phone gets */
-.view__day {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-4);
-}
-.view__dayname {
-  flex: 1 1 auto;
-}
-/* baseline, with the icon stepping out of it — the day's figures were landing 1px
-   above the day NAME they sit beside (.view__day is a baseline row, and a centred
-   inline-flex whose first item is an <svg> hands the row a synthesized baseline off
-   its own box instead of the number's). Same fix, same two lines, as .view__trail. */
-.view__dayfig {
-  flex: none;
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-1);
-  color: var(--foreground-tertiary);
-  font-variant-numeric: tabular-nums;
-}
-.view__dayfig > svg {
-  flex: none;
-  align-self: center;
-}
-/* a whole line of the wrapping row, so it always lands under the name and figures */
-.view__daynote {
-  flex: 1 0 100%;
-  color: var(--foreground-tertiary);
-  font-style: italic;
 }
 .view__folders {
   display: flex;

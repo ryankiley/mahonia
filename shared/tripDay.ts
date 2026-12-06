@@ -6,6 +6,12 @@
 // is everywhere.
 
 import { DAY_MS, utcMidnight } from "./calendar";
+import { clockMinutes } from "./clockTime";
+import { naturalTime } from "./dayTimes";
+import { placeKindOf } from "./places";
+import { cumulativeM, type LatLon, lineToTrail, snapAlong } from "./polyline";
+import { dayRanges, type DayRange } from "./tripPlan";
+import { DAY_WALK, SLEEP_KINDS, type DayEntry, type TripDay } from "./types";
 
 /**
  * "Monday, Day 2" once the trip has dates, "Day 2" before that.
@@ -20,12 +26,191 @@ import { DAY_MS, utcMidnight } from "./calendar";
  */
 export function dayLabel(index: number, startDate: string | undefined): string {
   const n = `Day ${index + 1}`;
-  if (!startDate) return n;
+  const at = dayInstant(index, startDate);
+  return at == null ? n : `${WEEKDAY.format(at)}, ${n}`;
+}
+
+/**
+ * A day's date, "Monday, July 6", or null on a list with no dates. The heading is the
+ * day's number and the owner's title for it ("Day 2 · Over the Col de Voza"), so the
+ * weekday the label above leads with moves under it, with the date it was standing in
+ * for. Read in UTC, as dayLabel reads it.
+ */
+export function dayDate(index: number, startDate: string | undefined): string | null {
+  const at = dayInstant(index, startDate);
+  return at == null ? null : DATE.format(at);
+}
+
+/** day `index`'s UTC midnight, or null on a list with no (readable) start date */
+function dayInstant(index: number, startDate: string | undefined): number | null {
+  if (!startDate) return null;
   const ms = utcMidnight(startDate);
-  if (Number.isNaN(ms)) return n;
-  const weekday = new Date(ms + index * DAY_MS).toLocaleDateString("en-US", {
-    weekday: "long",
-    timeZone: "UTC",
+  return Number.isNaN(ms) ? null : ms + index * DAY_MS;
+}
+
+// Built once: a toLocaleDateString call builds a formatter of its own every time, and a
+// trip reads one per day per render.
+const WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" });
+const DATE = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
+
+// ---- A DAY IN THE ORDER IT HAPPENS ----
+//
+// A day's rows are its places and its walk, in the order they happen: breakfast and the
+// taxi, the walk, the shuttle at 4:30, the hotel (Ryan, 2026-12-06: "hike is after
+// breakfast or hotel", and Macs Adventure's itinerary, a dotted line down the day). The
+// stored order IS that order; a time on a row only says where a row lands when it's given
+// one. Kept here, beside the day's name, because the editor, the share page and the
+// connector all read a day this way.
+
+/** the day's walk among its rows (DAY_WALK) */
+export const isWalk = (e: Pick<DayEntry, "kind">) => e.kind === DAY_WALK;
+
+/** What the walk is called until it's renamed: a hike (Ryan, 2026-12-06: "walks are
+ *  'hikes'"). */
+export const WALK_LABEL = "Hike";
+
+/** The id of a day's walk before it's stored: the same on every render and every view, so
+ *  the row keeps its focus while the first edit stores it. */
+export const walkIdOf = (dayId: string) => `${dayId}.walk`;
+
+/**
+ * Where the walk stands on a day nobody has placed it on: before the first row of the
+ * afternoon (a time from noon on, or, untimed, one its words put there: the hotel, lunch,
+ * dinner, a restaurant that doesn't say which meal), else last. The morning's rows (the
+ * taxi, the 6:30 bag pickup, breakfast) stay above it.
+ */
+export function defaultWalkIndex(entries: readonly DayEntry[]): number {
+  const noon = 12 * 60;
+  const i = entries.findIndex((e) => (e.time ? clockMinutes(e.time) : (naturalTime(e) ?? (placeKindOf(e) === "food" ? noon : 0))) >= noon);
+  return i < 0 ? entries.length : i;
+}
+
+/**
+ * A day's rows as they read, top to bottom: its places, and its walk on a day that walks,
+ * where it was put or, never put, where defaultWalkIndex says. A day with no walking shows
+ * no walk, but a stored one is kept, for the day its distance comes back.
+ */
+export function dayTimeline(entries: readonly DayEntry[] | undefined, dayId: string, walking: boolean): DayEntry[] {
+  const list = entries ?? [];
+  const stored = list.some(isWalk);
+  if (!walking) return stored ? list.filter((e) => !isWalk(e)) : [...list];
+  if (stored) return [...list];
+  const at = defaultWalkIndex(list);
+  return [...list.slice(0, at), { id: walkIdOf(dayId), label: WALK_LABEL, kind: DAY_WALK }, ...list.slice(at)];
+}
+
+/**
+ * The rows with row `id` moved to where its time puts it: after every row timed at or
+ * before it and before every row timed after. A row already somewhere its time allows
+ * stays put, so a time only ever moves a row that it contradicts; untimed rows keep their
+ * places around it.
+ */
+export function placeByTime(entries: readonly DayEntry[], id: string): DayEntry[] {
+  const at = entries.findIndex((e) => e.id === id);
+  const t = entries[at]?.time;
+  if (!t) return [...entries];
+  const fits = entries.every((e, j) => !e.time || j === at || (j < at ? e.time <= t : e.time >= t));
+  if (fits) return [...entries];
+  const rest = entries.filter((_, j) => j !== at);
+  let to = 0;
+  rest.forEach((e, j) => {
+    if (e.time && e.time <= t) to = j + 1;
   });
-  return `${weekday}, ${n}`;
+  if (to === 0) to = rest.findIndex((e) => !!e.time && e.time > t);
+  return [...rest.slice(0, to), entries[at]!, ...rest.slice(to)];
+}
+
+/**
+ * What kind of night a day ends in: as picked, or, never picked, the one its place to sleep
+ * makes (SLEEP_KINDS), since a day that ends at the Hôtel de l'Arve doesn't end in a tent
+ * (Ryan, 2026-12-06: "confused seeing hotel and campsites on this list") and one that ends
+ * at a campsite doesn't end in a hotel. Undefined is a camp, as stored.
+ */
+export function nightKindOf(d: Pick<TripDay, "night" | "entries"> | null | undefined): TripDay["night"] {
+  if (d?.night) return d.night;
+  const stay = dayStay(d);
+  return stay ? SLEEP_KINDS[placeKindOf(stay) as keyof typeof SLEEP_KINDS] : undefined;
+}
+
+/** whether a row is where the night is spent: a hotel, a hut, a campsite */
+const sleepsAt = (e: DayEntry) => !isWalk(e) && placeKindOf(e) in SLEEP_KINDS;
+
+/**
+ * Where a day's night is spent, when its rows say: the LAST place to stay among them, the
+ * one the day ends at. The first was read before, so a morning's "Check out" at last
+ * night's hotel, or a refuge stopped at for lunch, named the night ahead of the bed.
+ * A day that has one doesn't also list a night row, which said where you sleep a second
+ * time under it (Ryan, 2026-12-06: "why do some of these days have two sleep info
+ * areas?"); the trail's end it read, its height and its air, go under the hike instead.
+ * The finish isn't a night, so the last walking day keeps its flag.
+ */
+export function dayStay(d: Pick<TripDay, "entries"> | null | undefined): DayEntry | undefined {
+  return d?.entries?.findLast(sleepsAt);
+}
+
+// ---- WHERE A DAY WALKS ----
+
+/** the day's walk, when it is stored: the one row a day's ends are kept on */
+export const walkOf = (d: Pick<TripDay, "entries"> | null | undefined): DayEntry | undefined => d?.entries?.find(isWalk);
+
+/** A walk's two ends, where both were picked from the place search; null otherwise. */
+export function hikeEnds(d: Pick<TripDay, "entries"> | null | undefined): { from: LatLon; to: LatLon } | null {
+  const w = walkOf(d);
+  const { from, to } = w ?? {};
+  if (from?.lat == null || from.lon == null || to?.lat == null || to.lon == null) return null;
+  return { from: { lat: from.lat, lon: from.lon }, to: { lat: to.lat, lon: to.lon } };
+}
+
+/** How far off the route a walk's end may be and still say where on it the day is: a
+ *  village's centre, or the bus stop the trail leaves from, is rarely on the line. */
+const END_OFF_ROUTE_M = 2000;
+/** a day shorter than this between its ends is two picks of one place, not a walk */
+const MIN_WALK_M = 200;
+
+/** A day's stretch of the route, `placed` where its walk's two ends put it there */
+export type TripDayRange = DayRange & { placed?: true };
+
+/** whether two days' stretches are the same ground, so a reader can keep the old array
+ *  and nothing drawn from it redraws */
+export const sameRanges = (a: readonly TripDayRange[], b: readonly TripDayRange[]) =>
+  a.length === b.length && a.every((r, i) => r.fromM === b[i]!.fromM && r.toM === b[i]!.toM && r.placed === b[i]!.placed);
+
+/**
+ * Each day's stretch of the route, and whether its walk's ends placed it.
+ *
+ * A day whose walk has both ends picked runs between them, each where it meets the route
+ * (snapAlong): the trailhead the morning's bus left at, the trail end the cable car goes
+ * down from. Its distance is that stretch's. Any other day runs on from where the day
+ * before it ended, for its typed distance, as every day did before (dayRanges), so a
+ * trip with no ends picked is cut exactly as it was.
+ *
+ * A start is looked for no earlier than the last placed day's start, and an end after
+ * its own start: a loop finishes where it began, and the last afternoon is the finish,
+ * not the first morning. An end too far off the route to place, or a pair that would
+ * walk backwards, leaves the day on its typed distance.
+ */
+export function tripDayRanges(
+  days: readonly (Pick<TripDay, "distanceM" | "entries"> | null | undefined)[],
+  points: readonly LatLon[],
+  trailM?: number,
+): TripDayRange[] {
+  if (points.length < 2) return dayRanges(days.map((d) => d?.distanceM ?? 0));
+  const cum = cumulativeM(points);
+  // the ends are found on the line and the days are in the trail's metres (lineToTrail)
+  const scale = lineToTrail(cum.at(-1)!, trailM);
+  let run = 0;
+  let floor = 0;
+  return days.map((d) => {
+    const ends = hikeEnds(d);
+    const a = ends ? snapAlong(points, ends.from, cum, floor) : null;
+    const b = a && a.offM <= END_OFF_ROUTE_M ? snapAlong(points, ends!.to, cum, a.alongM) : null;
+    if (a && b && b.offM <= END_OFF_ROUTE_M && b.alongM - a.alongM >= MIN_WALK_M) {
+      run = b.alongM * scale;
+      floor = a.alongM;
+      return { fromM: a.alongM * scale, toM: b.alongM * scale, placed: true };
+    }
+    const fromM = run;
+    run += d?.distanceM ?? 0;
+    return { fromM, toM: run };
+  });
 }

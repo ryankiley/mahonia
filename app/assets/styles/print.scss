@@ -81,8 +81,7 @@
   // above, because both are a single class and !important and the later one wins.
   .headline__amount,
   .item__unitwrap,
-  .vault__unitwrap,
-  .plan__bodyunit {
+  .vault__unitwrap {
     display: inline-flex !important;
   }
   .optmenu .chev {

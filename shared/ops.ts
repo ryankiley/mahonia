@@ -6,15 +6,17 @@
 
 import { isRecord } from "./record";
 import { isCalendarDate } from "./calendar";
-import { parseProfile } from "./profile";
+import { parseProfile } from "./profileCodec";
 import { tidyProse, tidyText } from "./tidyText";
 import { boundedRound, normalizeDistanceUnit, normalizeTrailAscentM, normalizeTrailDistanceM } from "./trailDistance";
 import { MAX_URL_LEN, normalizeTrailLabel, normalizeTrailUrl, safeUrl } from "./trailLink";
-import type { Classification, Folder, Item, ListMeta, ListMetaKey, ListSnapshot, ListState, Person, TripDay, Unit, Waypoint } from "./types";
-import { CLASSIFICATIONS, UNITS, WAYPOINT_KINDS } from "./types";
+import type { Classification, DayEntry, Folder, HikeEnd, Item, ListMeta, ListMetaKey, ListSnapshot, ListState, NightKind, Person, TripDay, Unit, Waypoint } from "./types";
+import { CLASSIFICATIONS, DAY_WALK, PLACE_KINDS, UNITS, WAYPOINT_KINDS } from "./types";
 import { MAX_PERSON_NAME_LEN, personNameTaken, UNASSIGNED } from "./people";
+import { isLatLon, storedCoord } from "./coord";
+import { isClock } from "./clockTime";
 import { isWaterName } from "./water";
-import { cumulativeM, decodePolyline, isLoop, normalizeRouteGeometry } from "./polyline";
+import { cumulativeM, decodePolyline, isLoop, normalizeRouteGeometry } from "./routeCodec";
 
 // updateItem's patch: Partial<Item> plus `catalogItemId: null` as an explicit
 // "unlink" — a free rename turns a linked item into a custom one, and the old
@@ -223,7 +225,7 @@ export const MAX_ITEM_NAME_LEN = 200;
 export const MAX_ITEM_NOTE_LEN = 2000;
 export const MAX_GEAR_TYPE_LEN = 120; // commonName
 export const MAX_BRAND_LEN = 120;
-/** a day's or a waypoint's label */
+/** a day's title, its night's name, or a waypoint's label */
 export const MAX_LABEL_LEN = 120;
 /** a day's or a waypoint's note: "Resupply at Reds, shuttle at 8" */
 export const MAX_NOTE_LEN = 500;
@@ -236,6 +238,8 @@ export { MAX_PERSON_NAME_LEN };
 // model stops being the right tool for the trip. A bound on row size, like the two above,
 // not an opinion about how long a walk should be.
 export const MAX_DAYS = 60;
+/** a day's entries off the route: a day's bookings and errands, never a gear list */
+export const MAX_DAY_ENTRIES = 30;
 // A bound on row size, like the caps above, and not an opinion about how many springs a
 // route may have. 100 pins is far past what anyone hand-places on one walk.
 export const MAX_WAYPOINTS = 100;
@@ -642,15 +646,20 @@ function healPersonId(state: ListState, it: Item): void {
  * Same sentinel setMeta already uses for trailDistanceM and trailAscentM, for the same
  * reason — and boundedRound already maps "" to undefined, so nothing downstream changes.
  */
-export type DayPatch = Omit<Partial<TripDay>, "distanceM" | "ascentM" | "descentM"> & {
+export type DayPatch = Omit<Partial<TripDay>, "distanceM" | "ascentM" | "descentM" | "rest" | "night"> & {
   distanceM?: number | "";
   ascentM?: number | "";
   descentM?: number | "";
+  /** false clears, for the same reason: `undefined` wouldn't survive the JSON */
+  rest?: boolean;
+  /** "camp" clears: a camp is what an absent night already means */
+  night?: NightKind;
 };
 
 function cleanDayPatch(patch: DayPatch): Partial<TripDay> {
   const out: Partial<TripDay> = {};
   if (typeof patch.label === "string") out.label = cleanLabel(patch.label);
+  if (typeof patch.title === "string") out.title = cleanLabel(patch.title);
   // a string survives JSON whole, so "" is its own clear and needs no sentinel
   if (typeof patch.note === "string") out.note = cleanNote(patch.note);
   // `in` rather than a truthiness test: these are all clearable, and an explicit
@@ -661,6 +670,11 @@ function cleanDayPatch(patch: DayPatch): Partial<TripDay> {
   // only `true` survives; false/absent clears the flag rather than storing a redundant
   // "this is not a rest day", exactly as a folder's "manual" sort clears rather than persists
   if ("rest" in patch) out.rest = patch.rest === true ? true : undefined;
+  // a camp, or anything unrecognised, clears it: absent IS a camp
+  if ("night" in patch) out.night = storedNight(patch.night);
+  // the whole list, as the editor holds it: an entry is added, renamed or removed by
+  // sending the day's list back
+  if ("entries" in patch) out.entries = cleanEntries(patch.entries);
   if (typeof patch.sortOrder === "number" && isFinite(patch.sortOrder)) out.sortOrder = patch.sortOrder;
   return out;
 }
@@ -729,12 +743,74 @@ export function normalizeDay(raw: TripDay): TripDay {
     id: String(raw.id).slice(0, MAX_ID_LEN),
     sortOrder: Number(raw.sortOrder) || 0,
     label: cleanLabel(raw.label),
+    title: cleanLabel(raw.title),
     note: cleanNote(raw.note),
     distanceM: boundedRound(raw.distanceM, 1, MAX_DAY_DISTANCE_M),
     ascentM: boundedRound(raw.ascentM, 1, MAX_DAY_ASCENT_M),
     descentM: boundedRound(raw.descentM, 1, MAX_DAY_ASCENT_M),
     rest: raw.rest === true ? true : undefined,
+    night: storedNight(raw.night),
+    entries: cleanEntries(raw.entries),
   };
+}
+
+/** A day's entries as stored: each a string id and a named label (a blank one is
+ *  dropped, as a blank name is nothing to list), with a place, a note, a known kind and a
+ *  time if it has them, no repeated id, capped, and absent rather than an empty list. */
+function cleanEntries(raw: unknown): DayEntry[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const seen = new Set<string>();
+  const out: DayEntry[] = [];
+  for (const e of raw) {
+    if (out.length >= MAX_DAY_ENTRIES) break;
+    const id = refId((e as DayEntry | null)?.id);
+    const label = cleanLabel((e as DayEntry | null)?.label);
+    if (!id || !label || seen.has(id)) continue;
+    seen.add(id);
+    const { place: rawPlace, lat, lon, note: rawNote, kind, time, until, from: rawFrom, to: rawTo, endNote: rawEndNote } = (e ?? {}) as DayEntry;
+    // one walk a day: it is the day's walking, not a kind of place there can be several of
+    const walk = kind === DAY_WALK;
+    if (walk && out.some((x) => x.kind === DAY_WALK)) continue;
+    const note = cleanNote(rawNote);
+    const place = cleanLabel(rawPlace);
+    const at = isClock(time) ? time : undefined;
+    const from = walk ? cleanHikeEnd(rawFrom) : undefined;
+    const to = walk ? cleanHikeEnd(rawTo) : undefined;
+    const endNote = walk ? cleanNote(rawEndNote) : undefined;
+    out.push({
+      id,
+      label,
+      ...(!walk && place ? { place } : {}),
+      ...(!walk ? storedLatLon(lat, lon) : {}),
+      ...(note ? { note } : {}),
+      ...(walk || (PLACE_KINDS as readonly unknown[]).includes(kind) ? { kind } : {}),
+      ...(at ? { time: at } : {}),
+      // a span's end only after its start
+      ...(at && isClock(until) && until > at ? { until } : {}),
+      ...(from ? { from } : {}),
+      ...(to ? { to } : {}),
+      ...(endNote ? { endNote } : {}),
+    });
+  }
+  return out.length ? out : undefined;
+}
+
+/** One end of a walk as stored: a named place, with where it is only as a whole one. */
+function cleanHikeEnd(raw: unknown): HikeEnd | undefined {
+  const { label: rawLabel, lat, lon } = (raw ?? {}) as HikeEnd;
+  const label = cleanLabel(rawLabel);
+  if (!label) return undefined;
+  return { label, ...storedLatLon(lat, lon) };
+}
+
+/** A position as stored, only as a whole one: a lone latitude says nothing. */
+function storedLatLon(lat: unknown, lon: unknown): { lat: number; lon: number } | Record<string, never> {
+  return isLatLon(lat, lon) ? { lat: storedCoord(lat as number), lon: storedCoord(lon as number) } : {};
+}
+
+/** A day's night as stored: a hut or a hotel, and absent for a camp or anything else. */
+function storedNight(raw: unknown): TripDay["night"] {
+  return raw === "hut" || raw === "hotel" ? raw : undefined;
 }
 
 /** Metres along the route. Clamped rather than dropped: unlike a day's distance, a
@@ -899,7 +975,14 @@ function applyOp(state: ListState, op: Op): void {
       state.items = state.items.filter((i) => i.folderId !== op.id);
       break;
     case "addDay":
-      if (canAdd(state.days, op.day, MAX_DAYS)) (state.days ??= []).push(normalizeDay(op.day));
+      // assigned, then pushed through the state: `(state.days ??= []).push` pushes onto the
+      // bare array the assignment returns, which a reactive copy doesn't see, so a watcher
+      // that read the new empty array in between kept it empty (the editor's first day on a
+      // new list showed only at the second click)
+      if (canAdd(state.days, op.day, MAX_DAYS)) {
+        state.days ??= [];
+        state.days.push(normalizeDay(op.day));
+      }
       break;
     case "updateDay": {
       const d = state.days?.find((x) => x.id === op.id);
@@ -914,7 +997,11 @@ function applyOp(state: ListState, op: Op): void {
       break;
     case "addWaypoint": {
       const wp = normalizeWaypoint(op.waypoint);
-      if (canAdd(state.waypoints, wp, MAX_WAYPOINTS)) (state.waypoints ??= []).push(wp);
+      // assigned first, as addDay's days are
+      if (canAdd(state.waypoints, wp, MAX_WAYPOINTS)) {
+        state.waypoints ??= [];
+        state.waypoints.push(wp);
+      }
       break;
     }
     case "updateWaypoint": {
@@ -942,7 +1029,10 @@ function applyOp(state: ListState, op: Op): void {
         // filter row tell the reader nothing either. Refused rather than
         // suffixed, because the person adding it is right there and can say who
         // they mean; the bulk paths, where nobody is, suffix instead.
-        if (!personNameTaken(state.people, person.name)) (state.people ??= []).push(person);
+        if (!personNameTaken(state.people, person.name)) {
+          state.people ??= [];
+          state.people.push(person);
+        }
       }
       break;
     case "updatePerson": {

@@ -136,8 +136,20 @@ export interface Item {
 export interface TripDay {
   id: string; // client-generated, like Folder and Item
   sortOrder: number;
-  /** the owner's own name for it — "Over Muir Pass", "Resupply at Reds" */
+  /**
+   * Where the day ends: the camp, hut or town the night row names ("Les Contamines").
+   * It was once the day's own name, until the heading went back to the calendar's; the
+   * night row took the field over, so a list written before that reads its old day names
+   * as places, which they mostly were.
+   */
   label?: string;
+  /**
+   * The owner's title for the day, read after its number: "Day 2 · Over the Col de
+   * Voza". The number and the date stay the calendar's, so a title never has to say them
+   * and goes on being right when the dates move (Ryan, 2026-12-06: "I always want it to
+   * be 'Day #' but I also want a title I can give").
+   */
+  title?: string;
   /**
    * The owner's words about the day — "Resupply at Reds, shuttle at 8". Public like the
    * rest of the day, so the shared itinerary shows it under the day it belongs to.
@@ -162,7 +174,104 @@ export interface TripDay {
    * in". A rest day IS a claim, so it gets its own flag.
    */
   rest?: true;
+  /**
+   * What kind of night the day ends in, when it isn't a camp: a hut or refuge, or a
+   * hotel, B&B or guesthouse. Absent is a camp, which is what every list written before
+   * this meant, so only the other two are stored (as `rest` stores only `true`).
+   */
+  night?: Exclude<NightKind, "camp">;
+  /**
+   * Things on the day that aren't on the route: the dinner booking, the shuttle, the
+   * bakery in town. A name each, in the order they were added, and no position ALONG the
+   * route, so they never reach the profile or anything that reads distances (Ryan,
+   * 2026-12-06: "list items should allow me to just enter the name of something. It might
+   * not be on map"). Kept on the day rather than as waypoints, whose position IS their
+   * identity: a pin with no distance along the route is not a pin. One picked from the
+   * place search (shared/places.ts) keeps where it is on the earth, `lat`/`lon`, so it
+   * can open in Maps.
+   */
+  entries?: DayEntry[];
 }
+
+/** A named thing on a day with no place on the route — see TripDay.entries. */
+export interface DayEntry {
+  id: string; // client-generated, like the day's
+  /** what it is on the day, in its common name: "Breakfast", "Hotel", "Bus to Chamonix" */
+  label: string;
+  /** WHERE it is, by the map's name for the place: "Hotel Saint Antoine" on the Breakfast
+   *  row. The row reads its common name, then this (Ryan, 2026-12-06: "common name of
+   *  row, then a maps named location too"), as the walk reads "Trailhead" and then its
+   *  `from`. Typed, it's a name; picked from the place search, it comes with lat and lon */
+  place?: string;
+  /** where `place` is, when it was picked from the place search: both or neither, to 5
+   *  places (storedCoord) */
+  lat?: number;
+  lon?: number;
+  /** what the name shouldn't carry: the time, the booking ("7 PM, pay on arrival") */
+  note?: string;
+  /** what kind of place it is, as picked; absent, it's read off the name (placeKindOf).
+   *  "walk" is the day's walk, a row of its own among the others (DAY_WALK) */
+  kind?: DayEntryKind;
+  /** when, on the wall clock of where it happens, "16:30" (shared/clockTime): the shuttle
+   *  at 4:30 PM. A row with one sits among the day's timed rows in time order */
+  time?: string;
+  /** a span's end, "08:20", after `time`: the taxi "between 8:00 and 8:20" */
+  until?: string;
+  /**
+   * The walk's two ends, on the walk only: where it starts, the trailhead, and where it
+   * ends, the trail end (Ryan, 2026-12-06: "we need a geolocation for start point and end
+   * point"). With both picked from the place search on a list with a route, the day's
+   * stretch of it runs between them (shared/tripDay tripDayRanges), so a day a bus or a
+   * cable car starts partway along takes the ground it walks and not the ground before.
+   */
+  from?: HikeEnd;
+  to?: HikeEnd;
+  /** the trail end's row's note, on the walk only, as `note` is the trailhead's (the
+   *  walk's own row): "Bus back at 5:10" (Ryan, 2026-12-06: "trailhead and trail end can
+   *  take notes too") */
+  endNote?: string;
+}
+
+/** One end of a day's walk: its name, and where it is on the earth when it was picked from
+ *  the place search (both or neither, to 5 places, as a place row's). */
+export interface HikeEnd {
+  label: string;
+  lat?: number;
+  lon?: number;
+}
+
+/**
+ * The kinds of place a day lists, a few that cover most of a walking trip: where you
+ * stay, where you eat, how you get about (a bus, a train, a taxi, a cable car, the flight
+ * out and the flight home: Ryan, 2026-12-06, "I like the arrival and departure airplane
+ * icons"), where your bag goes on ahead (Ryan, 2026-12-06: "luggage transfer can be a row
+ * item too"), where you shop. "place" is any other, and the one a person picks to say a guess was wrong. The
+ * glyph for each lives in app/utils/placeKinds.ts, beside the words. Where you sleep is
+ * three kinds, as a night is (NIGHT_KINDS): a hotel's "stay", a "hut" and a "camp", so a
+ * campsite's row reads as the camp it is and not a hotel (Ryan, 2026-12-06: "how do we
+ * handle campsite as an option?"). SLEEP_KINDS says which.
+ */
+export const PLACE_KINDS = ["place", "stay", "hut", "camp", "food", "transport", "train", "lift", "departure", "arrival", "luggage", "shop"] as const;
+export type PlaceKind = (typeof PLACE_KINDS)[number];
+/** the kinds of place a night is spent at, and the night each makes: a camp is the
+ *  night's default, never stored (TripDay.night) */
+export const SLEEP_KINDS = { stay: "hotel", hut: "hut", camp: undefined } as const satisfies Partial<Record<PlaceKind, Exclude<NightKind, "camp"> | undefined>>;
+/**
+ * A day's row is a place of one of those kinds, or THE WALK: the day's walking as a row of
+ * the list, so it stands among the rest in the order they happen, after breakfast at the
+ * hotel and before the 4:30 shuttle (Ryan, 2026-12-06: "put some of the hike info per day
+ * as a list item? eg hike is after breakfast or hotel"). One a day; it reads its distance
+ * and time off the day's figures, so it stores only its name, time and note.
+ */
+export const DAY_WALK = "walk";
+export type DayEntryKind = PlaceKind | typeof DAY_WALK;
+
+/**
+ * The kinds of night a day can end in. Camp is the default and is never stored; the
+ * glyph for each (tent, hut, bed) lives in app/utils/nightKinds.ts, beside the words.
+ */
+export const NIGHT_KINDS = ["camp", "hut", "hotel"] as const;
+export type NightKind = (typeof NIGHT_KINDS)[number];
 
 /** The kinds of thing worth marking on a route. */
 export const WAYPOINT_KINDS = ["water", "camp", "landmark", "trailhead", "end"] as const;
@@ -211,9 +320,8 @@ export interface ListData {
    * Marks on the route. OPTIONAL and `?? []`-coerced everywhere, exactly like `days` —
    * every list written before this has no key at all.
    *
-   * NOT public. A waypoint is only a distance, which is meaningless on its own; combined
-   * with `routeGeometry` it resolves to a precise point, so the two are one privacy object
-   * and travel together. See rowToSnapshot, which omits both.
+   * Public with the rest of the list: a share link carries the pins and the route they
+   * resolve against, so a reader sees the map the owner does (rowToSnapshot).
    */
   waypoints?: Waypoint[];
   /**
@@ -262,10 +370,10 @@ export interface ListMeta {
   /**
    * The route's SHAPE, as an encoded polyline — the app's first stored geography.
    *
-   * Different in kind from everything above it. A length, a climb and 240 elevation
-   * samples carry no position; a recorded track starts where the person parked, which is
-   * frequently where they live. So this never rides a read path (see rowToSnapshot) and
-   * is bounded hard on the way in (see shared/polyline.ts).
+   * Different in kind from everything above it: a length, a climb and 240 elevation
+   * samples carry no position, and this does. It rides every read path with the list, so
+   * a share link draws the same map (rowToSnapshot); the privacy page says so. Bounded
+   * hard on the way in (see shared/polyline.ts).
    *
    * Belongs to the ROUTE, so it clears with the link like the distance does.
    */

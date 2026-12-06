@@ -3,10 +3,8 @@ import type { ListSnapshot, TripDay } from "~~/shared/types";
 import { walkerLoad } from "~~/shared/tripLoad";
 import { burnDownMg, descentIsDistinct } from "~~/shared/tripPlan";
 import {
-  bodyWeightFieldValue,
   heightUnitFor,
   heightValue,
-  parseBodyWeightG,
   resolveDistanceUnit,
   routeLengthM,
 } from "~~/shared/trailDistance";
@@ -45,31 +43,21 @@ export function useTripLoadModel({ snapshot, selection, days }: TripLoadModelInp
   const bodyUnit = body.unit;
   const bodyG = body.value;
   const bodyIsDefault = body.isDefault;
-  const bodyFieldValue = computed(() =>
-    body.stored.value ? bodyWeightFieldValue(body.stored.value, bodyUnit.value) : "",
-  );
-  function commitBody(event: Event) {
-    const raw = (event.target as HTMLInputElement).value.trim();
-    body.set(raw ? parseBodyWeightG(raw, bodyUnit.value) : null);
-  }
 
   const routeHeight = (metres: number | undefined) =>
     metres == null ? "" : heightValue(metres, distanceUnit.value);
 
   return {
     ascentUnit,
-    bodyFieldValue,
     bodyG,
     bodyIsDefault,
     bodyUnit,
-    commitBody,
     distanceUnit,
     headlineM,
     load,
     packMg,
     routeDescentDiffers,
     routeHeight,
-    setBodyUnit: body.setUnit,
     totalAscentM,
   };
 }

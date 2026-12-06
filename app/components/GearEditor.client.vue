@@ -972,6 +972,10 @@ const shortcutsEverOpened = useLatch(() => shortcutsOpen.value);
 function openShortcuts() {
   shortcutsOpen.value = true;
 }
+// ---- your weight, from the ⋯ menu while the Trip tab shows (BodyWeightModal) ----
+const weightOpen = ref(false);
+const weightEverOpened = useLatch(() => weightOpen.value);
+
 // `?` opens it — the convention nearly every keyboard-driven app shares, and the only
 // route to a sheet about hidden keys for someone who never opens the ⋯ menu.
 //
@@ -1188,11 +1192,13 @@ function onCorrected(res: { status: string; itemName?: string }) {
               :saved="isSaved"
               :opened-by-code="openedByCode"
               :gear-to-add="menuOpen && c.hasGearToAdd.value"
+              :planning="mode === 'plan'"
               @close="menuOpen = false"
               @people="peopleOpen = true"
               @add-gear="c.openVaultPicker()"
               @duplicate="cloneList"
               @import="importOpen = true"
+              @weight="weightOpen = true"
               @shortcuts="openShortcuts"
               @feedback="openFeedback"
               @forget="forgetThisList"
@@ -1458,6 +1464,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
     <LazyCatalogCorrectionModal v-if="correctionEverOpened" @done="onCorrected" />
     <LazyImportModal v-if="importEverOpened" :open="importOpen" @close="importOpen = false" />
     <LazyShortcutsModal v-if="shortcutsEverOpened" :open="shortcutsOpen" @close="shortcutsOpen = false" />
+    <LazyBodyWeightModal v-if="weightEverOpened" :open="weightOpen" :display-unit="snapshot?.displayUnit" @close="weightOpen = false" />
   </div>
 </template>
 

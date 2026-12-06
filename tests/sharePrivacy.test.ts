@@ -29,24 +29,25 @@ import { dbState } from "./helpers/dbMock";
 // createList, getByEditHash and the share-code reads take no db argument
 vi.mock("../server/utils/db", async (o) => (await import("./helpers/dbMock")).mockDbModule(o));
 
-// The route's shape is the app's only stored geography, and it is not public.
+// What a share link carries, and what only the owner gets back.
 //
-// `trailProfile` is 240 elevation numbers with no position in them — genuinely anonymous
-// terrain. A route is not the same object: a recorded track starts where the person
-// parked, which is frequently where they live. And a waypoint is only a distance, which
-// discloses nothing alone — but combined with the geometry it resolves to a precise point,
-// so the two are ONE privacy object and travel together or not at all. Note the list also
-// carries its dates, which makes a published camp pin a statement about where a named
-// person will be sleeping on a given night.
+// The ROUTE is public. It was owner-only until 2026-12-06 (a recorded track can start
+// where someone lives), and a share link showed the days and the profile but no map. Ryan
+// reversed it: a read-only link is unlisted and goes only to the people it is given to,
+// and they are the ones who need the map, the line and the hut pins. So the geometry and
+// the waypoints ride rowToSnapshot like any other field, and the privacy page says to
+// look at where the line begins before sharing.
 //
-// The protection is architectural: rowToSnapshot omits both, so every read path starts
-// without them and has to ask. That is the wrong way round from how it reads, and it is
-// the only shape that fails CLOSED — every share-code read builds on rowToSnapshot, and
-// so will any read path added later.
+// What stays the OWNER's: how far along their packing is (the ticks) and what they paid
+// (prices from My Gear). The protection is architectural: rowToSnapshot omits both, so
+// every read path starts without them and has to ask, and withOwnerOnly puts them back
+// for the paths that answer an edit capability. That is the only shape that fails
+// CLOSED: every share-code read builds on rowToSnapshot, and so will any read path added
+// later.
 //
 // This file asserts BOTH halves, because the last time the app had a wrapper like this
 // only the "doesn't leak" half was tested, and THREE owner paths quietly forgot to call
-// it — including the autosave echo, which emptied the field on every save.
+// it, including the autosave echo, which emptied the field on every save.
 
 const GEOMETRY = encodePolyline([
   { lat: 45.33, lon: -121.71 },
@@ -88,23 +89,19 @@ const row = (over: Partial<ListRow> = {}) =>
     ...over,
   }) as unknown as ListRow;
 
-describe("a share read leaves out the route, the ticks and the prices", () => {
-  it("rowToSnapshot omits the geometry and empties the waypoints", () => {
+describe("a share read carries the route and leaves out the ticks and the prices", () => {
+  it("rowToSnapshot carries the geometry and the waypoints, as far as the browser", () => {
     const snap = rowToSnapshot(row());
-    expect("routeGeometry" in snap).toBe(false);
-    expect(snap.waypoints).toEqual([]);
-    // …while the rest of the trail meta IS there, so this isn't passing by accident
-    expect(snap.trailDistanceM).toBe(12_070);
-    expect(snap.trailProfile).toBe("1000,1200,1100");
+    expect(snap.routeGeometry).toBe(GEOMETRY);
+    expect(snap.waypoints).toEqual([{ id: "w1", kind: "camp", alongM: 6_200, label: "Cairn Basin" }]);
+    // JSON.stringify is what actually reaches a browser
+    const json = JSON.stringify(snap);
+    expect(json).toContain(GEOMETRY);
+    expect(json).toContain("Cairn Basin");
   });
 
-  it("survives serialization — no coordinate, no label, no distance-along", () => {
-    // JSON.stringify is what actually reaches a browser, and a present-but-undefined key
-    // vanishes there too; `in` above catches the weaker version of the fix.
-    const json = JSON.stringify(rowToSnapshot(row()));
-    expect(json).not.toContain(GEOMETRY);
-    expect(json).not.toContain("Cairn Basin");
-    expect(json).not.toContain("6200");
+  it("and a list with no route reads as one, not as an empty string", () => {
+    expect(rowToSnapshot(row({ routeGeometry: null } as Partial<ListRow>)).routeGeometry).toBeUndefined();
   });
 
   it("and neither does the owner's packing progress", () => {
@@ -133,21 +130,15 @@ describe("a share read leaves out the route, the ticks and the prices", () => {
     expect(json).not.toContain("USD");
   });
 
-  it("the days beside them are still public, which is the point of the asymmetry", () => {
-    const snap = rowToSnapshot(
-      row({ data: { folders: [], items: [], days: [{ id: "d1", sortOrder: 0, distanceM: 16_093 }], waypoints: [] } } as Partial<ListRow>),
-    );
-    expect(snap.days).toHaveLength(1);
-  });
-
-  it("stays out of a JSON backup taken from a PUBLIC snapshot", () => {
-    // /s does offer "Download JSON", and it runs on the public snapshot — so the
-    // exporter carrying geometry deliberately is safe by construction, not by care
+  it("a JSON backup taken from a PUBLIC snapshot has the route and no price", () => {
+    // /s offers "Download JSON", and it runs on the public snapshot: what the backup
+    // holds is what the link was given, safe by construction rather than by care
     const publicSnap = rowToSnapshot(row()) as unknown as ListMeta & ListData;
     const json = listToJson(publicSnap);
-    expect(json).not.toContain(GEOMETRY);
-    expect(json).not.toContain("Cairn Basin");
+    expect(json).toContain(GEOMETRY);
+    expect(json).toContain("Cairn Basin");
     expect(json).not.toContain("priceCents");
+    expect(json).not.toContain("packed");
   });
 
   it("and a CSV taken from one has an empty Price column", () => {
@@ -251,15 +242,14 @@ describe("…but the OWNER still gets it back", () => {
     ["the shared page", getByShareCode],
     ["its social card", getCardByShareCode],
     ["its Markdown twin", getTextByShareCode],
-  ])("and a share-code reader of %s gets none of it", async (_name, read) => {
+  ])("and a share-code reader of %s gets the route but not the ticks or prices", async (_name, read) => {
     const snap = (await read(shareCode))!;
-    // the gear itself is public
+    // the gear and the route are public
     expect(snap.items.map((i) => i.id)).toEqual(["i1", "i2"]);
-    expect("routeGeometry" in snap).toBe(false);
-    expect(snap.waypoints).toEqual([]);
+    expect(snap.routeGeometry).toBe(GEOMETRY);
+    expect(snap.waypoints).toEqual([PIN]);
     const json = JSON.stringify(snap);
-    for (const secret of [GEOMETRY, "Cairn Basin", "packed", "priceCents", "currency", "28900", "26000"])
-      expect(json).not.toContain(secret);
+    for (const secret of ["packed", "priceCents", "currency", "28900", "26000"]) expect(json).not.toContain(secret);
   });
 
   it("nor does the copy a reader's device keeps of the shared page, to open it with no connection", async () => {
@@ -271,7 +261,6 @@ describe("…but the OWNER still gets it back", () => {
     const body = await kept.get("mahonia-shared-lists")!.get(`/api/s/${shareCode}`)!.text();
     vi.unstubAllGlobals();
     expect(JSON.parse(body)).toEqual({ snapshot: JSON.parse(JSON.stringify(answer)) });
-    for (const secret of [GEOMETRY, "Cairn Basin", "packed", "priceCents", "currency", "28900", "26000"])
-      expect(body).not.toContain(secret);
+    for (const secret of ["packed", "priceCents", "currency", "28900", "26000"]) expect(body).not.toContain(secret);
   });
 });

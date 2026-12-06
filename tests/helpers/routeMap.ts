@@ -6,6 +6,7 @@ import { expect, vi } from "vitest";
 import { mount, type VueWrapper } from "@vue/test-utils";
 import RouteMap from "~/components/RouteMap.client.vue";
 import { encodePolyline } from "~~/shared/polyline";
+import type { MapPlace } from "~~/shared/places";
 
 type Point = { lat: number; lon: number };
 
@@ -20,6 +21,7 @@ export const WALK: Point[] = [
 type MapProps = {
   dayDistancesM?: number[];
   waypoints?: { id: string; kind: string; alongM: number; label?: string }[];
+  places?: MapPlace[];
 };
 
 /**

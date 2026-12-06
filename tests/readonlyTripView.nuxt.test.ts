@@ -1,18 +1,20 @@
-// The share page's Trip view against the editor's: where its mode bar sits, and the
-// glyph a day's climb wears.
+// The share page's Trip view against the editor's: where its mode bar sits, the glyph a
+// day's climb wears, and where each night is spent.
 //
 // The bar is the editor's own component in the same seat, under the same toolbar, and it
 // sat 20px lower here: this page's column kept the top padding a title wants. A class on
 // the column is what takes that padding down to the editor's when there is a bar, so it
 // is what's checked (a test DOM lays nothing out). The climb wore an up-right arrow where
 // the editor's day row wears the stairs.
-import { afterEach, describe, expect, it } from "vitest";
-import { enableAutoUnmount, mount } from "@vue/test-utils";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, h, ref } from "vue";
 import ReadonlyListView from "~/components/ReadonlyListView.vue";
 import { useReadonlyList } from "~/composables/useReadonlyList";
+import { IconHomeRoofDoor } from "~/icons/central";
 import { StairsGlyph } from "~/icons/mahonia";
 import type { ListSnapshot } from "~~/shared/types";
+import { encodePolyline } from "~~/shared/polyline";
 import { blankList } from "./helpers/list";
 
 enableAutoUnmount(afterEach);
@@ -39,6 +41,17 @@ const withTrip = () =>
     ],
   });
 
+// the Trip view loads when a reader opens it (LazyReadonlyTrip), so its days are there
+// once the chunk has resolved
+const openTrip = async (w: VueWrapper) => {
+  await w.findAll('[role="radio"]').find((b) => b.text().includes("Trip"))!.trigger("click");
+  await vi.waitFor(async () => {
+    await flushPromises();
+    expect(w.find(".trip__day").exists()).toBe(true);
+  });
+  return w.findAll(".trip__day");
+};
+
 describe("the share page's mode bar", () => {
   it("starts the column at the editor's step when there is a bar", () => {
     const w = mountView(withTrip());
@@ -55,12 +68,105 @@ describe("the share page's mode bar", () => {
 
 describe("a shared day's climb", () => {
   it("wears the stairs the editor's day row does", async () => {
-    const w = mountView(withTrip());
-    await w.findAll('[role="radio"]').find((b) => b.text().includes("Trip"))!.trigger("click");
-    const figs = w.findAll(".view__day")[0]!.findAll(".view__dayfig");
-    expect(figs).toHaveLength(2);
+    const days = await openTrip(mountView(withTrip()));
+    const up = days[0]!.get(".trip__fig--up");
     const stairs = (StairsGlyph[0]![1] as { d: string }).d;
-    expect(figs[1]!.get("svg path").attributes("d")).toBe(stairs);
-    expect(figs[1]!.text()).toBe("2,950 ft");
+    expect(up.get("svg path").attributes("d")).toBe(stairs);
+    expect(up.text()).toBe("Climb 2,950 ft");
+  });
+});
+
+// The share link is how the people coming along read the plan, and where each night is
+// spent was the one thing about a day it didn't say.
+describe("a shared day's night", () => {
+  const trip = () =>
+    blankList({
+      startDate: "2026-07-01",
+      endDate: "2026-07-03",
+      days: [
+        { id: "d0", sortOrder: 0, rest: true, label: "Les Houches", night: "hotel" },
+        { id: "d1", sortOrder: 1, distanceM: 12_000, label: "Rifugio Bonatti", night: "hut" },
+        { id: "d2", sortOrder: 2, distanceM: 9_000, label: "Courmayeur" },
+      ],
+    });
+  it("names where each day ends, in the kind its owner picked, the last day finishing", async () => {
+    const days = await openTrip(mountView(trip()));
+    expect(days.map((d) => d.get(".trip__night .trip__what").text())).toEqual([
+      "Hotel: Les Houches",
+      "Hut: Rifugio Bonatti",
+      "Finish: Courmayeur",
+    ]);
+    const hut = (IconHomeRoofDoor[0]![1] as { d: string }).d;
+    expect(days[1]!.get(".trip__night svg path").attributes("d")).toBe(hut);
+  });
+
+  it("reads a day with no walking as one, in place of the figures", async () => {
+    const days = await openTrip(mountView(trip()));
+    expect(days[0]!.findAll(".trip__fig").map((f) => f.text())).toEqual(["No walking"]);
+    expect(days[1]!.findAll(".trip__fig")[0]!.text()).not.toBe("No walking");
+  });
+
+  it("reads a day the route doesn't reach, with nothing in it, as no walking too", async () => {
+    const list = blankList({
+      startDate: "2026-07-01",
+      endDate: "2026-07-02",
+      trailDistanceM: 8000,
+      routeGeometry: encodePolyline([{ lat: 45.9, lon: 6.8 }, { lat: 45.95, lon: 6.9 }]),
+      days: [
+        { id: "d1", sortOrder: 0, distanceM: 8000 },
+        { id: "d2", sortOrder: 1, label: "Chamonix" },
+      ],
+    });
+    const days = await openTrip(mountView(list));
+    expect(days[0]!.findAll(".trip__fig").map((f) => f.text())).not.toContain("No walking");
+    expect(days[1]!.findAll(".trip__fig").map((f) => f.text())).toEqual(["No walking"]);
+  });
+
+  it("lists a day's places off the route by name, under the day", async () => {
+    const list = trip();
+    list.days![1] = { ...list.days![1]!, entries: [{ id: "e1", label: "Bus from Les Houches" }, { id: "e2", label: "Bakery" }] };
+    const days = await openTrip(mountView(list));
+    // the hike among them, before the bakery, as the day's evening starts there
+    expect(days[1]!.findAll(".trip__pins .trip__what").map((p) => p.text())).toEqual(["Bus from Les Houches", "Hike", "Bakery"]);
+    expect(days[0]!.find(".trip__pins").exists()).toBe(false);
+  });
+
+  // each row its common name, then where it is (Ryan, 2026-12-06: "common name of row,
+  // then a maps named location too")
+  it("reads a row's name, then where it is, which opens in Google Maps where it was picked", async () => {
+    const list = trip();
+    list.days![1] = {
+      ...list.days![1]!,
+      entries: [
+        { id: "e1", label: "Hotel", place: "Hotel Bouton d'Or", lat: 45.79222, lon: 6.96443, kind: "stay" },
+        { id: "e2", label: "Dinner", place: "Le Serpolet", time: "19:00" },
+        { id: "e3", label: "Bakery" },
+      ],
+    };
+    const days = await openTrip(mountView(list));
+    const [hike, hotel, dinner, bakery] = days[1]!.findAll(".trip__pins .trip__row");
+    expect(hike!.text()).toBe("Hike");
+    expect(hotel!.get(".trip__what").text()).toBe("Hotel");
+    const out = hotel!.get(".trip__sub a");
+    expect(out.text()).toBe("Hotel Bouton d'Or");
+    expect(out.attributes("href")).toBe("https://www.google.com/maps/search/Hotel+Bouton+d'Or/@45.79222,6.96443,17z");
+    // typed by name, it's just its name, before its time
+    expect(dinner!.get(".trip__what").text()).toBe("Dinner");
+    expect(dinner!.find("a").exists()).toBe(false);
+    expect(dinner!.get(".trip__sub").text()).toBe("Le Serpolet · 7:00 PM");
+    expect(bakery!.find(".trip__sub").exists()).toBe(false);
+  });
+
+  it("reads the hike's ends as two rows, Trailhead and Trail end, each with where it is", async () => {
+    const list = trip();
+    list.days![1] = {
+      ...list.days![1]!,
+      entries: [{ id: "w", label: "Hike", kind: "walk", from: { label: "Les Houches", lat: 45.89, lon: 6.8 }, to: { label: "Les Contamines" } }],
+    };
+    const days = await openTrip(mountView(list));
+    const rows = days[1]!.findAll(".trip__pins .trip__row");
+    expect(rows.map((r) => r.get(".trip__what").text())).toEqual(["Trailhead", "Trail end"]);
+    expect(rows[0]!.get(".trip__sub a").text()).toBe("Les Houches");
+    expect(rows[1]!.get(".trip__sub").text()).toBe("Les Contamines");
   });
 });

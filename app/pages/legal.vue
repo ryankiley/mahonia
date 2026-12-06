@@ -51,16 +51,15 @@ useHead({
           <strong>Body weight</strong> is optional, and only the Trip tab’s calorie estimates use
           it. It’s saved <strong>on this device only</strong>: it’s never sent to the server, so
           it can’t appear on a read-only link or in a JSON backup, and it doesn’t follow you to
-          another device. Clear the field and the estimates fall back to a stated
-          assumption.
+          another device. Clear it (Your weight, in the editor’s ⋯ menu) and the estimates fall
+          back to a stated assumption.
         </p>
         <p>
           Importing a map file stores the line your <strong>route</strong> follows, and that’s the only
-          geography Mahonia keeps; a recorded track often starts where you parked, which
-          is sometimes where you live. So it’s <strong>yours alone</strong>: it never appears on
-          a read-only link, not even in the page’s hidden data. Anyone you share with sees the
-          distance, the climb, and the shape of the elevation, which carry no coordinates at all.
-          Your own JSON backup does include it.
+          geography Mahonia keeps. It travels with the list: anyone with the read-only link sees the
+          map, the route line, and your waypoints, and the list’s JSON backup includes them. A
+          recorded track often starts where you parked, which is sometimes where you live, so look
+          at where the line begins before you share the link.
         </p>
         <p>
           <strong>My Gear</strong>, your saved gear, is the one part that needs an account. It holds names,
@@ -133,6 +132,15 @@ useHead({
           Mahonia’s server also fetches a linked trail site’s icon (about once a month per site), a list you import
           from LighterPack, a map file an assistant gives a list by its link, and a connecting assistant’s
           public description of itself. None of these requests carries anything about you.
+        </p>
+        <p>
+          When you type into a trip day’s “Add a place”, Mahonia’s server sends what you’ve typed
+          to <strong>Photon</strong>, komoot’s search of OpenStreetMap, to suggest places by that
+          name. On a list with a route it also sends roughly where that day ends, rounded to about a
+          kilometre, so the inn in this valley comes before one in the next country. Nothing about
+          you or your list goes with it, and the request comes from Mahonia’s server, not your
+          browser. A place you pick keeps its position on the list, and anyone you share the list
+          with can open it in Google Maps.
         </p>
 
         <h3>Keeping and deleting your data</h3>

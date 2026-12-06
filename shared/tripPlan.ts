@@ -346,7 +346,7 @@ export interface DayRange {
 /** Cumulative start/end for each day, in order. A day with no distance is a zero-
  *  width range at wherever the previous day left off, which is what makes it read
  *  as "unanswered" rather than "at the trailhead". */
-export function dayRanges(dayDistancesM: number[]): DayRange[] {
+export function dayRanges(dayDistancesM: readonly number[]): DayRange[] {
   let run = 0;
   return dayDistancesM.map((d) => {
     const fromM = run;

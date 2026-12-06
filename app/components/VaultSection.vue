@@ -41,7 +41,7 @@ function localCollapse() {
 
 <template>
   <section class="folder vsec" :data-collapsed="label && collapsed ? true : null">
-    <header v-if="label" class="folder__head">
+    <header v-if="label" class="folder__head folder__head--plain">
       <div class="folder__title">
         <!-- the heading borrows the name field's type so a kind's name sits exactly
              where a kit's (and a list folder's) editable one does -->
@@ -67,18 +67,10 @@ function localCollapse() {
 .vsec + .vsec {
   margin-top: var(--space-6);
 }
-/* Name, then whatever sits opposite it, at every width: the folder atom's desktop
-   header is the list editor's five-column ITEM grid, which these rows (VaultGearRow)
-   don't use. */
-.folder__head {
-  --head-cols: 1fr auto;
-  gap: var(--space-4);
-}
-.folder__title {
-  grid-column: 1;
-}
+/* (the header is the atom's plain one, .folder__head--plain: the folder atom's desktop
+   header is the list editor's five-column ITEM grid, which these rows, VaultGearRow,
+   don't use) */
 .folder__actions {
-  grid-column: 2;
   /* the folder atom shifts a heading tooltip 8px right to meet a right-pushed glyph;
      these glyphs sit centred over the rows' (VaultKitSection), so their tips do too */
   --tip-shift: 0px;

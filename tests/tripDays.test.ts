@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyOps, MAX_DAYS, normalizeDay, type Op } from "../shared/ops";
+import { applyOps, MAX_DAY_ENTRIES, MAX_DAYS, normalizeDay, type Op } from "../shared/ops";
 import { applyListDiff, diffListState, fullSnapToState, stateToFullSnap } from "../shared/snapshotDiff";
 import { cloneListData } from "../shared/clone";
 import { jsonToListImport, listToJson } from "../shared/exporters/json";
@@ -136,6 +136,147 @@ describe("normalizeDay", () => {
     expect(normalizeDay(day({ rest: false as unknown as true })).rest).toBeUndefined();
   });
 
+  it("keeps a hut or a hotel night, and stores a camp as nothing, since absent is a camp", () => {
+    expect(normalizeDay(day({ night: "hut" })).night).toBe("hut");
+    expect(normalizeDay(day({ night: "hotel" })).night).toBe("hotel");
+    expect(normalizeDay(day({ night: "camp" as never })).night).toBeUndefined();
+    expect(normalizeDay(day({ night: "bivvy" as never })).night).toBeUndefined();
+  });
+
+  it("keeps a day's title apart from its night's name, tidied and capped like a label", () => {
+    const d = normalizeDay(day({ title: "  Over the  Col de Voza ", label: "Les Contamines" }));
+    expect(d.title).toBe("Over the Col de Voza");
+    expect(d.label).toBe("Les Contamines");
+    expect(normalizeDay(day({ title: "x".repeat(500) })).title).toHaveLength(120);
+    expect(normalizeDay(day({ title: "" })).title).toBeUndefined();
+  });
+
+  it("keeps a day's places off the route by name: blank names, repeated ids and the overflow dropped", () => {
+    const many = Array.from({ length: MAX_DAY_ENTRIES + 5 }, (_, k) => ({ id: `e${k}`, label: `Place ${k}` }));
+    expect(normalizeDay(day({ entries: [{ id: "a", label: "  Bus from  Les Houches " }, { id: "b", label: "  " }, { id: "a", label: "Again" }, { id: "", label: "No id" }] })).entries).toEqual([
+      { id: "a", label: "Bus from Les Houches" },
+    ]);
+    expect(normalizeDay(day({ entries: many })).entries).toHaveLength(MAX_DAY_ENTRIES);
+    // none left is no list at all, as every other absent field on a day is
+    expect(normalizeDay(day({ entries: [{ id: "b", label: "" }] })).entries).toBeUndefined();
+    expect(normalizeDay(day({ entries: "dinner" as never })).entries).toBeUndefined();
+  });
+
+  it("keeps a place's position from the search only whole and to the metre", () => {
+    const got = normalizeDay(
+      day({
+        entries: [
+          { id: "a", label: "Hôtel du Buet", lat: 46.0279871, lon: 6.9204563 },
+          { id: "b", label: "Half a place", lat: 46.02 },
+          { id: "c", label: "Off the earth", lat: 123, lon: 6.9 },
+          { id: "d", label: "Not numbers", lat: "46" as never, lon: "6" as never },
+        ],
+      }),
+    ).entries;
+    expect(got).toEqual([
+      { id: "a", label: "Hôtel du Buet", lat: 46.02799, lon: 6.92046 },
+      { id: "b", label: "Half a place" },
+      { id: "c", label: "Off the earth" },
+      { id: "d", label: "Not numbers" },
+    ]);
+  });
+
+  // an older list's rows carry the search's word for what a place is (`category`), which
+  // nothing reads now that a picked place is named by it: a write lets it go
+  it("keeps a place's note and a kind it knows, and lets go of the search's old word for it", () => {
+    const got = normalizeDay(
+      day({
+        entries: [
+          { id: "a", label: "Arnouva", note: "  Every  hour ", kind: "transport", ...({ category: " Bus  stop " } as object) },
+          { id: "b", label: "Somewhere", kind: "castle" as never, note: "" },
+        ],
+      }),
+    ).entries;
+    expect(got).toEqual([
+      { id: "a", label: "Arnouva", note: "Every hour", kind: "transport" },
+      { id: "b", label: "Somewhere" },
+    ]);
+  });
+
+  it("keeps a row's time on the 24-hour clock, and an end only after its start", () => {
+    const got = normalizeDay(
+      day({
+        entries: [
+          { id: "a", label: "Taxi", time: "08:00", until: "08:20" },
+          { id: "b", label: "Hotel", time: "15:00", until: "14:00" },
+          { id: "c", label: "Shuttle", time: "4:30 pm" as never },
+          { id: "d", label: "Bus", until: "09:00" },
+        ],
+      }),
+    ).entries;
+    expect(got).toEqual([
+      { id: "a", label: "Taxi", time: "08:00", until: "08:20" },
+      { id: "b", label: "Hotel", time: "15:00" },
+      { id: "c", label: "Shuttle" },
+      { id: "d", label: "Bus" },
+    ]);
+  });
+
+  it("keeps one hike a day, with nothing a place has: no position", () => {
+    const got = normalizeDay(
+      day({
+        entries: [
+          { id: "w", label: "Ladder route", kind: "walk", lat: 45.98, lon: 6.89, time: "08:30" },
+          { id: "x", label: "Hike", kind: "walk" },
+          { id: "l", label: "Luggage transfer", kind: "luggage" },
+        ],
+      }),
+    ).entries;
+    expect(got).toEqual([
+      { id: "w", label: "Ladder route", kind: "walk", time: "08:30" },
+      { id: "l", label: "Luggage transfer", kind: "luggage" },
+    ]);
+  });
+
+  it("keeps a hike's two ends, tidied, with a position only whole, and no ends on a place", () => {
+    const got = normalizeDay(
+      day({
+        entries: [
+          {
+            id: "w",
+            label: "Hike",
+            kind: "walk",
+            from: { label: "  Les  Houches ", lat: 45.8909871, lon: 6.7987654 },
+            to: { label: "Les Contamines", lat: 45.82 },
+          },
+          { id: "b", label: "Bus", kind: "transport", from: { label: "Somewhere" } } as never,
+          { id: "x", label: "Dinner", to: { label: "   " } } as never,
+        ],
+      }),
+    ).entries;
+    expect(got).toEqual([
+      { id: "w", label: "Hike", kind: "walk", from: { label: "Les Houches", lat: 45.89099, lon: 6.79877 }, to: { label: "Les Contamines" } },
+      { id: "b", label: "Bus", kind: "transport" },
+      { id: "x", label: "Dinner" },
+    ]);
+  });
+
+  // a row's common name, then where it is (Ryan, 2026-12-06: "common name of row, then a
+  // maps named location too"); the walk's are its ends, and its trail end has a note
+  it("keeps a place's name for where it is, and the trail end's note on the walk alone", () => {
+    const got = normalizeDay(
+      day({
+        entries: [
+          { id: "a", label: "Breakfast", place: "  Hotel  Saint Antoine ", lat: 45.89, lon: 6.8 },
+          { id: "b", label: "Dinner", place: "   " },
+          { id: "w", label: "Hike", kind: "walk", place: "Somewhere", endNote: " Bus back at 5:10 " } as never,
+          { id: "c", label: "Bus", endNote: "Not a walk" } as never,
+        ],
+      }),
+    ).entries;
+    expect(got).toEqual([
+      { id: "a", label: "Breakfast", place: "Hotel Saint Antoine", lat: 45.89, lon: 6.8 },
+      { id: "b", label: "Dinner" },
+      { id: "w", label: "Hike", kind: "walk", endNote: "Bus back at 5:10" },
+      { id: "c", label: "Bus" },
+    ]);
+  });
+
   it("a rest day is expressible, where a zero distance is not", () => {
     const d = normalizeDay(day({ rest: true, distanceM: 0 }));
     expect(d.rest).toBe(true);
@@ -144,6 +285,25 @@ describe("normalizeDay", () => {
 });
 
 describe("day patches clear as well as set", () => {
+  it("sets a title, and an empty one clears it", () => {
+    const s = state({ days: [day({ id: "a", label: "Les Contamines" })] });
+    applyOps(s, [{ t: "updateDay", id: "a", patch: { title: "Over the Col de Voza" } }]);
+    expect(s.days![0]).toMatchObject({ title: "Over the Col de Voza", label: "Les Contamines" });
+    applyOps(s, [{ t: "updateDay", id: "a", patch: { title: "" } }]);
+    expect(s.days![0]!.title).toBeUndefined();
+    expect(s.days![0]!.label).toBe("Les Contamines");
+  });
+
+  it("takes a day's places whole, so adding, renaming and removing one is sending the list back", () => {
+    const s = state({ days: [day({ id: "a", label: "Les Contamines" })] });
+    applyOps(s, [{ t: "updateDay", id: "a", patch: { entries: [{ id: "x", label: "Bus from Les Houches" }] } }]);
+    expect(s.days![0]).toMatchObject({ label: "Les Contamines", entries: [{ id: "x", label: "Bus from Les Houches" }] });
+    applyOps(s, [{ t: "updateDay", id: "a", patch: { title: "Over the col" } }]);
+    expect(s.days![0]!.entries).toEqual([{ id: "x", label: "Bus from Les Houches" }]);
+    applyOps(s, [{ t: "updateDay", id: "a", patch: { entries: [] } }]);
+    expect(s.days![0]!.entries).toBeUndefined();
+  });
+
   it("an explicit undefined erases a value", () => {
     const s = state({ days: [day({ id: "a", distanceM: 14_000, ascentM: 800 })] });
     applyOps(s, [{ t: "updateDay", id: "a", patch: { ascentM: undefined } }]);
@@ -153,20 +313,29 @@ describe("day patches clear as well as set", () => {
 
   it("turning a rest day back into a walking day clears the flag", () => {
     const s = state({ days: [day({ id: "a", rest: true })] });
-    applyOps(s, [{ t: "updateDay", id: "a", patch: { rest: false as unknown as true } }]);
+    applyOps(s, [{ t: "updateDay", id: "a", patch: { rest: false } }]);
     expect(s.days![0]!.rest).toBeUndefined();
+  });
+
+  it("a night's kind is set by name and cleared by picking camp again", () => {
+    const s = state({ days: [day({ id: "a", label: "Rifugio Bonatti" })] });
+    applyOps(s, [{ t: "updateDay", id: "a", patch: { night: "hut" } }]);
+    expect(s.days![0]!.night).toBe("hut");
+    applyOps(s, [{ t: "updateDay", id: "a", patch: { night: "camp" } }]);
+    expect(s.days![0]!.night).toBeUndefined();
+    expect(s.days![0]!.label).toBe("Rifugio Bonatti");
   });
 });
 
 describe("round trips", () => {
   const withDays = state({
-    days: [day({ id: "a", sortOrder: 0, label: "In", distanceM: 14_200, ascentM: 840 }), day({ id: "b", sortOrder: 1, rest: true })],
+    days: [day({ id: "a", sortOrder: 0, label: "In", night: "hut", distanceM: 14_200, ascentM: 840 }), day({ id: "b", sortOrder: 1, rest: true })],
   });
 
   it("survives a recovery snapshot", () => {
     const back = fullSnapToState(stateToFullSnap(withDays));
     expect(back.days).toHaveLength(2);
-    expect(back.days![0]).toMatchObject({ label: "In", distanceM: 14_200 });
+    expect(back.days![0]).toMatchObject({ label: "In", night: "hut", distanceM: 14_200 });
     expect(back.days![1]!.rest).toBe(true);
   });
 
@@ -188,7 +357,8 @@ describe("round trips", () => {
   it("survives a JSON backup", () => {
     const parsed = jsonToListImport(listToJson({ ...withDays, description: undefined }))!;
     expect(parsed.data.days).toHaveLength(2);
-    expect(parsed.data.days![0]).toMatchObject({ label: "In", distanceM: 14_200, sortOrder: 0 });
+    expect(parsed.data.days![0]).toMatchObject({ label: "In", night: "hut", distanceM: 14_200, sortOrder: 0 });
+    expect(parsed.data.days![1]!.rest).toBe(true);
     // ids are re-minted, like folders and items
     expect(parsed.data.days![0]!.id).not.toBe("a");
   });
@@ -203,6 +373,7 @@ describe("round trips", () => {
     expect(copy.days).toHaveLength(2);
     expect(copy.days[0]!.id).not.toBe("a");
     expect(copy.days[0]!.label).toBe("In");
+    expect(copy.days[0]!.night).toBe("hut");
   });
 });
 

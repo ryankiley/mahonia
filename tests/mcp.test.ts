@@ -203,9 +203,10 @@ describe("the endpoint's transport", () => {
     const create = MCP_TOOLS.find((t) => t.name === "create_list")!.inputSchema as { properties: { folders: { items: { properties: Record<string, unknown> } } } };
     expect(Object.keys(create.properties.folders.items.properties)).toEqual(["name", "classification"]);
     // the whole listing of the six tools, as a client is handed it: 31,957 characters
-    // without the second copy, 33,323 once edit_list took the itinerary's days; the
-    // copy (about 1,100) would still put it past this
-    expect(JSON.stringify(MCP_TOOLS).length).toBeLessThan(34_000);
+    // without the second copy, 33,323 once edit_list took the itinerary's days, 35,160
+    // once it took each day's rows, 35,560 once both list tools took gpx_url; the copy
+    // (about 1,100) would still put it past this
+    expect(JSON.stringify(MCP_TOOLS).length).toBeLessThan(36_000);
   });
 
   // The registry listing (server.json) is what directories read before they connect.
@@ -998,6 +999,22 @@ describe("the fields each tool answers with", () => {
 });
 
 describe("describeList", () => {
+  // a day's rows are read back in the day's order, and a day without any says nothing
+  // about them
+  it("reads a day's rows in the day's order", () => {
+    const s = snap({ days: [{ id: "d1", sortOrder: 0, distanceM: 20_000, entries: [{ id: "e1", label: "Bus from Les Houches" }, { id: "e2", label: "Bakery" }] }, { id: "d2", sortOrder: 1 }] });
+    const days = describeList(s, "https://mahonia.app").days as Record<string, unknown>[];
+    // the day walks, so its hike is read among them, where the day has it
+    expect(days[0]!.rows).toEqual([{ name: "Bus from Les Houches" }, { name: "Hike", kind: "hike" }, { name: "Bakery" }]);
+    expect(days[1]).not.toHaveProperty("rows");
+  });
+
+  it("says where a place picked from the app's search is", () => {
+    const s = snap({ days: [{ id: "d1", sortOrder: 0, entries: [{ id: "e1", label: "Hotel Bouton d'Or", lat: 45.79222, lon: 6.96443 }] }] });
+    const days = describeList(s, "https://mahonia.app").days as Record<string, unknown>[];
+    expect(days[0]!.rows).toEqual([{ name: "Hotel Bouton d'Or", lat: 45.79222, lon: 6.96443 }]);
+  });
+
   // a row's weight is optional, so a stored 0 is "not weighed yet", and the totals
   // count it as nothing; the answer says which rows, and how many, so a model doesn't
   // report a pack weight as complete. A group's own 0 is its container's, not a gap.

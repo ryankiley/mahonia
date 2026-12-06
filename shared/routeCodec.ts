@@ -1,0 +1,176 @@
+// The route's stored form: the codec, its bounds, and the length along it — what the
+// reducer needs to take a route in (shared/ops.ts), and so all of the route's geometry
+// that rides the editor's first load.
+//
+// Split out of polyline.ts, as profile.ts was split out of gpx.ts, and for the same
+// reason: the reducer imported four functions from polyline.ts and so every visitor
+// downloaded the walkers along the route too, which only the trip planner and the map
+// run. polyline.ts re-exports all of this, so its importers are unchanged; the reducer
+// imports from here. Nothing here may import from polyline.ts.
+//
+// Everything else about a route is a scalar: a length, a climb, 240 elevation samples with
+// no position in them. This is different in kind, and the difference matters: a recorded
+// GPX starts where the person parked, which is frequently where they live. So the encoding
+// is bounded hard, validated like a hostile input, and kept off every read path that isn't
+// the owner's (see rowToSnapshot).
+//
+// Google's encoded-polyline format, precision 5 (~1.1 m). Standard, decoded by everything,
+// and roughly four characters per point on a simplified track. Precision 4 would save ~15%
+// and introduce visible jitter on switchbacks; the savings belong in simplification
+// instead, which is where they actually are.
+
+/** ~1.1 m. The published default for this format, and finer than any hiking use needs. */
+const PRECISION = 1e5;
+
+import { isLatLon } from "./coord";
+
+/**
+ * A point budget, not a length budget. 512 points across a 64 km route is one every 125 m,
+ * which is sub-pixel when the whole route is on screen — and coarsens honestly as you zoom,
+ * the same trade `trailProfile` already makes.
+ */
+export const MAX_ROUTE_POINTS = 512;
+
+/**
+ * A character bound as well, and it is NOT the same guard.
+ *
+ * A string cap alone does not bound the point count: 8192 characters of single-character
+ * deltas decode to roughly 4,000 points. Both limits are checked, because either one alone
+ * is a hole. (This is the lesson MAX_PROFILE_LEN only half-learned.)
+ */
+export const MAX_GEOMETRY_LEN = 8192;
+
+export interface LatLon {
+  lat: number;
+  lon: number;
+}
+
+/**
+ * How close a route's two ends have to be before it's the same place twice.
+ *
+ * 50 m is deliberately generous. A loop is walked, not computed: the track restarts at
+ * whichever bit of the car park the GPS reacquired in, and a there-and-back doubles the
+ * last hundred metres of trail without meaning to. Both should read as "you finish where
+ * you started". A tighter threshold calls a genuine loop a point-to-point and stacks two
+ * markers a few metres apart, which reads as a rendering fault rather than a fact.
+ *
+ * The cost of being wrong the other way is one deletable pin, so this errs loose.
+ */
+export const LOOP_CLOSE_M = 50;
+
+/** Whether the route ends where it began — so a loop gets ONE end marker, not two on top
+ *  of each other. */
+export function isLoop(points: readonly LatLon[]): boolean {
+  if (points.length < 3) return false;
+  return approxM(points[0]!, points[points.length - 1]!) <= LOOP_CLOSE_M;
+}
+
+function encodeSigned(value: number, out: string[]): void {
+  let v = value < 0 ? ~(value << 1) : value << 1;
+  while (v >= 0x20) {
+    out.push(String.fromCharCode((0x20 | (v & 0x1f)) + 63));
+    v >>= 5;
+  }
+  out.push(String.fromCharCode(v + 63));
+}
+
+/** Points → the stored string. Deltas, so a route's own length barely matters to the size. */
+export function encodePolyline(points: readonly LatLon[]): string {
+  const out: string[] = [];
+  let lastLat = 0;
+  let lastLon = 0;
+  for (const p of points) {
+    const lat = Math.round(p.lat * PRECISION);
+    const lon = Math.round(p.lon * PRECISION);
+    encodeSigned(lat - lastLat, out);
+    encodeSigned(lon - lastLon, out);
+    lastLat = lat;
+    lastLon = lon;
+  }
+  return out.join("");
+}
+
+/**
+ * The stored string → points, or `[]` for anything that isn't one.
+ *
+ * Refuses rather than repairs. A malformed run of characters is not a route with a bad
+ * point in it; it is not a route, and drawing a line through a salvaged fragment of one
+ * would put a confident shape on screen that nothing produced.
+ */
+export function decodePolyline(raw: string): LatLon[] {
+  const out: LatLon[] = [];
+  let i = 0;
+  /** The next signed delta, or null when the string can't supply one. */
+  const delta = (): number | null => {
+    let shift = 0;
+    let result = 0;
+    let byte: number;
+    do {
+      if (i >= raw.length) return null; // truncated mid-value
+      byte = raw.charCodeAt(i++) - 63;
+      if (byte < 0 || byte > 63) return null;
+      result |= (byte & 0x1f) << shift;
+      shift += 5;
+      if (shift > 35) return null; // a value no coordinate delta can need
+    } while (byte >= 0x20);
+    return result & 1 ? ~(result >> 1) : result >> 1;
+  };
+  let lat = 0;
+  let lon = 0;
+  while (i < raw.length) {
+    const dLat = delta();
+    const dLon = dLat == null ? null : delta();
+    if (dLat == null || dLon == null) return [];
+    lat += dLat;
+    lon += dLon;
+    out.push({ lat: lat / PRECISION, lon: lon / PRECISION });
+  }
+  return out;
+}
+
+/**
+ * The single gate every write path runs a route through — the same posture parseProfile
+ * takes with elevations, and for the same reason: this value reaches the DB from a GPX
+ * read in a browser, from a JSON backup somebody hand-edited, and from a `setMeta` op a
+ * hostile client can post directly.
+ *
+ * Out-of-range coordinates are REFUSED, never clamped. Clamping a bad latitude to 0 puts a
+ * pin in the Gulf of Guinea and draws a line to it — junk rendered as terrain is worse
+ * than nothing rendered at all.
+ *
+ * Returns the CANONICAL re-encoding rather than the input, so a hand-edited value can
+ * never round-trip back out in a shape this codec didn't produce.
+ */
+export function normalizeRouteGeometry(raw: unknown): string | undefined {
+  if (typeof raw !== "string" || !raw || raw.length > MAX_GEOMETRY_LEN) return undefined;
+  const points = decodePolyline(raw);
+  if (points.length < 2 || points.length > MAX_ROUTE_POINTS) return undefined;
+  for (const p of points) if (!validLatLon(p.lat, p.lon)) return undefined;
+  return encodePolyline(points);
+}
+
+/** Metres in one degree of latitude. The two measurements below both scale by it, and
+ *  they have to agree or a perpendicular distance stops matching the length it's judged
+ *  against. */
+export const M_PER_DEG = 111_320;
+
+/** Metres between two points — the flat-earth approximation, which is exact enough at the
+ *  scale a simplification tolerance cares about and far cheaper than haversine per candidate. */
+export function approxM(a: LatLon, b: LatLon): number {
+  const dx = (b.lon - a.lon) * M_PER_DEG * Math.cos(((a.lat + b.lat) / 2) * (Math.PI / 180));
+  const dy = (b.lat - a.lat) * M_PER_DEG;
+  return Math.hypot(dx, dy);
+}
+
+
+/** Cumulative metres along the route at each point — the spine `alongM` is measured on. */
+export function cumulativeM(points: readonly LatLon[]): number[] {
+  const out = [0];
+  for (let i = 1; i < points.length; i++) out.push(out[i - 1]! + approxM(points[i - 1]!, points[i]!));
+  return out;
+}
+
+/** Coordinates outside the Earth are malformed input, not an unusual route. The route
+ *  normaliser, the GPX reader and the FIT reader all refuse them by the test a place's
+ *  coordinate is held to (shared/coord isLatLon). */
+export const validLatLon: (lat: number, lon: number) => boolean = isLatLon;

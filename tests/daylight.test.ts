@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DAYLIGHT_MARGIN_H, daylightHours, formatDaylight, lightIsShort, solarDeclinationDeg } from "../shared/daylight";
+import { DAYLIGHT_MARGIN_H, daylightHours, formatDaylight, formatSunTimes, lightIsShort, solarDeclinationDeg, sunDay } from "../shared/daylight";
 
 // The Sun is the one input this app models that has published answers to the minute,
 // so the anchors here are sunrise-to-sunset figures from the standard tables (upper
@@ -102,5 +102,42 @@ describe("formatDaylight", () => {
     expect(formatDaylight(12)).toBe("12 h");
     expect(formatDaylight(0)).toBe("0 h");
     expect(formatDaylight(8.9999)).toBe("9 h"); // rounds to the minute, then carries
+  });
+});
+
+// Sunrise and sunset as moments, against the published tables (upper limb, refracted),
+// read on the place's own clocks. The zone is the caller's to name: a coordinate
+// doesn't carry one.
+describe("sunDay", () => {
+  /** within `minutes` of a published moment */
+  const at = (actual: number | null | undefined, iso: string, minutes = 2) => {
+    expect(actual).not.toBeNull();
+    expect(Math.abs(actual! - Date.parse(iso)) / 60_000).toBeLessThanOrEqual(minutes);
+  };
+
+  it("Greenwich on the June solstice: up at 4:43 and down at 9:21, London's summer time", () => {
+    const day = sunDay({ lat: 51.4769, lon: 0 }, "2026-06-21")!;
+    at(day.rise, "2026-06-21T03:43:00Z");
+    at(day.set, "2026-06-21T20:21:00Z");
+    expect(formatSunTimes(day, "Europe/London", "en-US")).toMatch(/^4:4\d AM – 9:2\d PM$/);
+    // a reader whose clock runs to 24 hours reads it on theirs
+    expect(formatSunTimes(day, "Europe/London", "en-GB")).toMatch(/^4:4\d – 21:2\d$/);
+  });
+
+  it("Portland on the June solstice, west of Greenwich, sets after midnight UTC on its own date", () => {
+    const day = sunDay(PORTLAND, "2026-06-21")!;
+    at(day.rise, "2026-06-21T12:22:00Z");
+    at(day.set, "2026-06-22T04:03:00Z");
+    expect(formatSunTimes(day, "America/Los_Angeles", "en-US")).toMatch(/^5:2\d AM – 9:0\d PM$/);
+  });
+
+  it("reads a day's light as the time between the two", () => {
+    const day = sunDay(PORTLAND, "2026-12-21")!;
+    expect((day.set! - day.rise!) / 3_600_000).toBeCloseTo(day.hours, 6);
+  });
+
+  it("says what a polar day is, with no moments to read", () => {
+    expect(formatSunTimes(sunDay({ lat: 80, lon: 0 }, "2026-06-21")!, "UTC")).toBe("Sun up all day");
+    expect(formatSunTimes(sunDay({ lat: 80, lon: 0 }, "2026-12-21")!, "UTC")).toBe("No sunrise");
   });
 });

@@ -1,0 +1,153 @@
+import { clockMinutes, minutesClock } from "./clockTime";
+import { mealOf, placeKindOf, trailEndIdOf, type Meal } from "./places";
+import { DAY_WALK, SLEEP_KINDS, type DayEntry } from "./types";
+
+// WHEN EACH ROW OF A TRIP DAY HAPPENS, for the rows nobody gave a time (Ryan, 2026-12-06:
+// "make a proactive guess on time for all rows, if empty"). Shown in the row's empty time
+// field, never stored: a typed time replaces it, and every row after it moves with it. The
+// same reading puts a new row where its day has it (newRowIndex): breakfast above the
+// hike, the hotel after it.
+//
+// The day hangs off a few anchors: the times typed, and where a row's own words put it
+// (naturalTime): a meal by its name, the bags out before setting off, a bed from three,
+// the trailhead at eight; and the trail end the walking time after the trailhead. A guess
+// that would put a row before the one above it is dropped, so the guesses always run in
+// the order the rows are listed. The rows between two anchors share the gap, half an hour
+// apart where it allows; a row after the last anchor is half an hour after the one before,
+// one before the first half an hour before the one after. Past a hike whose walking time
+// isn't known, nothing is guessed until the next anchor says when.
+
+/** A walking time's half-hour band, as the day's figures print it: 3.7 hours is 3.5 to 4. */
+export function hourBand(h: number): [number, number] {
+  const lo = Math.floor(h * 2) / 2;
+  return [lo, lo + 0.5];
+}
+
+const STEP = 30;
+const DAY = 24 * 60;
+/** a day with nothing to hang it off starts here */
+const DAY_START = 9 * 60;
+const MEAL_AT: Record<Meal, number> = { breakfast: 7 * 60, brunch: 10 * 60 + 30, lunch: 12 * 60 + 30, dinner: 19 * 60 };
+
+/**
+ * When a row's own words or kind put it in the day, in minutes after midnight, with no
+ * time typed: the trailhead at eight, a meal by its name, the bags out before setting off
+ * at half past seven, a bed (a hotel, a hut, a camp) from three. Undefined for the rest,
+ * the bus and the cable car, which could be any time.
+ */
+export function naturalTime(e: Pick<DayEntry, "label" | "kind">): number | undefined {
+  if (e.kind === DAY_WALK) return 8 * 60;
+  const meal = mealOf(e.label);
+  if (meal) return MEAL_AT[meal];
+  const kind = placeKindOf(e);
+  if (kind === "luggage") return 7 * 60 + 30;
+  return kind in SLEEP_KINDS ? 15 * 60 : undefined;
+}
+
+/** A row's guessed time, on the 24-hour clock as a row stores one; a span for the trail end. */
+export interface TimeGuess {
+  time: string;
+  until?: string;
+}
+
+type Row = Pick<DayEntry, "id" | "label" | "kind" | "time" | "until">;
+interface Slot {
+  id: string;
+  /** when it starts, typed or anchored or guessed */
+  at?: number;
+  /** when it's over, for what comes after it */
+  end?: number;
+  typed?: boolean;
+  pref?: number;
+  /** the trail end of a hike whose walking time isn't known: nothing after it is counted
+   *  on from the hike */
+  unknown?: boolean;
+}
+
+/**
+ * A guessed time for each row of a day without one, by id, in the order `rows` lists them
+ * (dayTimeline's). The walk's row is its trailhead; its trail end (trailEndIdOf) is always
+ * worked out, from the trailhead's time typed or guessed, as the walking time's band on
+ * from it, when `walkHours` is known.
+ */
+export function guessDayTimes(rows: readonly Row[], walkHours?: number | null): Map<string, TimeGuess> {
+  const slots: Slot[] = [];
+  let walk: Slot | undefined;
+  let trailEnd: Slot | undefined;
+  for (const e of rows) {
+    const slot: Slot = e.time
+      ? { id: e.id, at: clockMinutes(e.time), end: e.until ? clockMinutes(e.until) : undefined, typed: true }
+      : { id: e.id, pref: naturalTime(e) };
+    slots.push(slot);
+    if (e.kind === DAY_WALK) {
+      walk = slot;
+      slots.push((trailEnd = { id: trailEndIdOf(e.id) }));
+    }
+  }
+
+  // the anchors, in order: a typed time stands; a row's natural time only where it falls
+  // after everything above it and before the next typed time
+  let last = -Infinity;
+  slots.forEach((s, k) => {
+    if (s === trailEnd) {
+      if (walkHours && walk?.at != null) {
+        const [lo, hi] = hourBand(walkHours);
+        [s.at, s.end] = [walk.at + lo * 60, walk.at + hi * 60];
+      } else s.unknown = true;
+    } else if (!s.typed && s.pref != null) {
+      const next = slots.slice(k + 1).find((n) => n.typed)?.at ?? Infinity;
+      // the walk anchors its trail end, so it starts half an hour after the row above it
+      // when eight is too early
+      const at = s === walk && s.pref <= last ? last + STEP : s.pref;
+      if (at > last && at < next) s.at = at;
+    }
+    if (s.at != null) last = Math.max(last, s.end ?? s.at);
+  });
+
+  // the rest, between the anchors either side of them
+  const open = (s: Slot | undefined) => !!s && s.at == null && !s.unknown;
+  for (let k = 0; k < slots.length; ) {
+    if (!open(slots[k])) {
+      k++;
+      continue;
+    }
+    let j = k;
+    while (open(slots[j])) j++;
+    const before = slots[k - 1];
+    const after = slots[j];
+    const n = j - k;
+    const a = before?.unknown ? undefined : (before?.end ?? before?.at);
+    const b = after?.at;
+    const step = a != null && b != null ? Math.min(STEP, (b - a) / (n + 1)) : STEP;
+    // nothing to count from: after a hike of unknown length, or a day too full to share
+    const from = (m: number) =>
+      a != null ? a + step * (m + 1) : b != null ? b - step * (n - m) : walk ? undefined : DAY_START + step * m;
+    if (step >= 5) for (let m = 0; m < n; m++) slots[k + m]!.at = from(m) == null ? undefined : Math.round(from(m)! / 5) * 5;
+    k = j;
+  }
+
+  const out = new Map<string, TimeGuess>();
+  for (const s of slots) {
+    if (s.typed || s.at == null || s.at < 0 || (s.end ?? s.at) >= DAY) continue;
+    out.set(s.id, s.end != null ? { time: minutesClock(s.at), until: minutesClock(s.end) } : { time: minutesClock(s.at) });
+  }
+  return out;
+}
+
+/**
+ * Where a new row goes among a day's rows (dayTimeline's): before the first that happens
+ * after the time its own words put it at (naturalTime), by the times typed and guessed, so
+ * "Breakfast" goes above the hike and "Hotel" after it (Ryan, 2026-12-06: "stress test this
+ * UX to make sure it's easy to get a nice looking list"). At the end when its words put it
+ * at no time, as a list's new row goes; a time typed moves it (tripDay placeByTime).
+ */
+export function newRowIndex(rows: readonly Row[], row: Pick<DayEntry, "label" | "kind">, walkHours?: number | null): number {
+  const t = naturalTime(row);
+  if (t == null) return rows.length;
+  const guesses = guessDayTimes(rows, walkHours);
+  const k = rows.findIndex((e) => {
+    const at = e.time ?? guesses.get(e.id)?.time;
+    return at != null && clockMinutes(at) > t;
+  });
+  return k < 0 ? rows.length : k;
+}
