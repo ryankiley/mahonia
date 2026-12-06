@@ -911,19 +911,22 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              under the item's: the same quiet italic caption, one line until it wraps, and
              Enter commits rather than opening a line, like every field in the editor. A
              ghost day becomes real on its first note, as on its first distance. -->
-        <textarea
-          v-fit
-          class="plan__daynote"
-          rows="1"
-          :maxlength="MAX_NOTE_LEN"
-          :value="d?.note ?? ''"
-          placeholder="Add a note"
-          :aria-label="`Note for day ${i + 1}`"
-          spellcheck="true"
-          @input="fitTextarea($event.target as HTMLTextAreaElement)"
-          @keydown.enter.prevent="($event.target as HTMLTextAreaElement).blur()"
-          @change="commitDayNote(d, i, $event)"
-        />
+        <div class="plan__daynoteline">
+          <textarea
+            v-fit
+            class="plan__daynote"
+            rows="1"
+            :maxlength="MAX_NOTE_LEN"
+            :value="d?.note ?? ''"
+            placeholder="Add a note"
+            :aria-label="`Note for day ${i + 1}`"
+            spellcheck="true"
+            @input="fitTextarea($event.target as HTMLTextAreaElement)"
+            @keydown.enter.prevent="($event.target as HTMLTextAreaElement).blur()"
+            @change="commitDayNote(d, i, $event)"
+          />
+          <NoteCalls :text="d?.note" />
+        </div>
         <!-- THE DAY'S OWN FIGURES, what isn't the hike's: the light there is to walk in, and
              what the whole day burns, walking and resting. How far, how long, the climb and
              the ground are the hike's, and sit under its row in the list (Ryan, 2026-12-06:
@@ -1131,6 +1134,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                     />
                   </div>
                 </Transition>
+                <!-- a number in the note, to call: after the fold, which holds one child -->
+                <NoteCalls :text="e.note" />
               </div>
               <!-- THE HIKE'S FIGURES, under its name and not at the top of the day (Ryan,
                    2026-12-06: "still looking for that hike row edit with relevant data
@@ -1278,6 +1283,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                       />
                     </div>
                   </Transition>
+                  <NoteCalls :text="e.endNote" />
                 </div>
               </li>
             </template>
@@ -1482,11 +1488,39 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    its size are set here: --text-lead, a step over body and under the heading (see the
    token). Over 16px, so a phone still never zooms on focus; the snug leading because an
    18px line at the body's 1.5 opens wide gaps between a note's lines. */
-.plan__daynote {
-  display: block;
+/* the day's note, and a phone after it for each number it holds (NoteCalls), in the
+   note's own line so the phone stands on its first line */
+.plan__daynoteline {
+  display: flex;
+  align-items: flex-start;
   margin-top: var(--space-3);
   font-size: var(--text-lead);
   line-height: var(--leading-snug);
+}
+.plan__daynote {
+  display: block;
+  font-size: var(--text-lead);
+  line-height: var(--leading-snug);
+}
+/* a note that holds a number hugs its words and leaves a phone's room beside it, so the
+   phone sits where one line ends and on the last line of a note that wraps */
+.plan__daynoteline {
+  /* the day's delete button's width, so the phone stands under it */
+  --notecall-w: var(--icon-btn);
+}
+@media (pointer: coarse) {
+  .plan__daynoteline {
+    --notecall-w: var(--touch-target);
+  }
+}
+.plan__daynoteline:has(> .notecalls) > .plan__daynote {
+  max-width: calc(100% - var(--notecall-w));
+}
+@supports (field-sizing: content) {
+  .plan__daynoteline:has(> .notecalls) > .plan__daynote {
+    width: auto;
+    min-width: 2ch;
+  }
 }
 /* the row's data, as glyph-and-figure pairs — an item row's grammar at day scale */
 /* EACH CELL AS WIDE AS WHAT IT HOLDS, and one even gap between them.
@@ -1720,6 +1754,14 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 }
 .plan__placenote {
   flex: 1 1 auto;
+}
+/* a note that holds a number leaves room beside it for a phone (NoteCalls) as wide as the
+   row's delete column, so the phone stays on the note's last line, under the delete */
+.plan__placesub {
+  --notecall-w: var(--wprow-btn);
+}
+.plan__placesub:has(> .notecalls) > .plan__subpart + .plan__placenote {
+  max-width: calc(100% + var(--sub-sep) - var(--notecall-w));
 }
 /* the hike's two rows' common names, which aren't typed: the name field's box and line, so
    they sit as a typed name does */
