@@ -14,7 +14,7 @@ import { MAX_DAYS, MAX_LABEL_LEN, MAX_NOTE_LEN, type DayPatch } from "~~/shared/
 import { shiftIsoDate } from "~~/shared/calendar";
 import { dayDate, dayLabel, dayStay, dayTimeline, isWalk, nightKindOf, placeByTime, tripDayRanges } from "~~/shared/tripDay";
 import { formatClockSpan, parseClockSpan } from "~~/shared/clockTime";
-import { guessPlaceKind, locatedPlaces, mapsHref, placeKindOf } from "~~/shared/places";
+import { guessPlaceKind, locatedPlaces, mapsHref, placeKindOf, placeOf, TRAIL_END, TRAILHEAD } from "~~/shared/places";
 import { placeWhat } from "~/utils/placeKinds";
 import { DAYLIGHT_MARGIN_H, formatDaylight, lightIsShort } from "~~/shared/daylight";
 import { bySortOrder, formatKcal, formatWeight } from "~~/shared/weights";
@@ -509,9 +509,20 @@ function setHikeEnd(i: number, id: string, end: "from" | "to", place: { label: s
   )[i];
   patchDay(d, i, placed?.placed ? { entries, distanceM: Math.round(placed.toM - placed.fromM) } : { entries });
 }
-/** A place typed or picked joins the day, after its others. */
-function addEntry(i: number, place: Omit<DayEntry, "id">) {
-  setEntries(i, [...(days.value[i]?.entries ?? []), { id: newId(), ...place }]);
+/** A place picked from the search or typed by name, as DayPlaceInput hands it on */
+type PickedPlace = { label: string; lat?: number; lon?: number; kind?: PlaceKind; category?: string };
+/**
+ * A place typed or picked joins the day, after its others. Typed, it's named as typed
+ * ("Dinner"); picked, it's named by what the map says it is ("Hotel"), its common name,
+ * with the map's name for it as where it is after that (DayEntry.place).
+ */
+function addEntry(i: number, p: PickedPlace) {
+  const { label, lat, lon, kind, category } = p;
+  const row: Omit<DayEntry, "id"> =
+    lat != null && lon != null
+      ? { label: placeWhat({ label, kind, category }), place: label, lat, lon, ...(kind ? { kind } : {}), ...(category ? { category } : {}) }
+      : { label };
+  setEntries(i, [...(days.value[i]?.entries ?? []), { id: newId(), ...row }]);
 }
 /**
  * Each day whose night a place on it already names (shared/tripDay dayStay): it lists no
@@ -565,32 +576,35 @@ const endReadings = computed(() =>
     return props.snapshot.routeGeometry && r ? readingAt(r.toM) : { dist: "" };
   }),
 );
-/** a place picked from the search, which knows where it is */
-const located = (e: DayEntry) => e.lat != null && e.lon != null;
-/** A place cleared of its name is gone, as a blank one is never kept. */
-/**
- * A place's name, typed or picked from the search (DayPlaceInput). Typed, it's a rename:
- * the place stays where it was, so a typo mended keeps its spot on the map. Picked, the
- * row is put where that place is, with the map's word for it, and keeps what it IS on the
- * day, as picked or as its old name said: Breakfast picked as its hotel stays a meal on
- * the day, not a second night's stay, and a bus picked as its stop stays the bus. Emptied,
- * the row goes.
- */
-function placeEntry(i: number, id: string, place: { label: string; lat?: number; lon?: number; kind?: PlaceKind; category?: string }) {
+/** A row's common name, typed ("Breakfast"). Emptied, the row goes, as a blank one is
+ *  never kept. */
+function nameEntry(i: number, id: string, e: Event) {
+  const label = (e.target as HTMLInputElement).value.trim();
   const rows = rowsFor(i, id);
-  if (!place.label) return setEntries(i, rows.filter((x) => x.id !== id));
-  setEntries(i, rows.map((x) => {
+  setEntries(i, label ? rows.map((x) => (x.id === id ? { ...x, label } : x)) : rows.filter((x) => x.id !== id));
+}
+/**
+ * Where a row is, after its common name: typed or picked from the search (DayPlaceInput).
+ * Typed over, it's renamed where it stands, so a typo mended keeps its spot on the map.
+ * Picked, the row is put where that place is, with the map's word for it, and keeps what
+ * it IS on the day, as picked or as its name says: Breakfast at its hotel stays a meal on
+ * the day, not a second night's stay, and a bus at its stop stays the bus. Emptied, the
+ * row keeps its name and lets go of where it was.
+ */
+function placeEntry(i: number, id: string, p: PickedPlace) {
+  setEntries(i, rowsFor(i, id).map((x) => {
     if (x.id !== id) return x;
-    if (place.lat == null || place.lon == null) return { ...x, label: place.label };
-    const { lat: _lat, lon: _lon, category: _category, kind: _kind, ...rest } = x;
-    const kind = x.kind ?? guessPlaceKind(x.label) ?? place.kind;
+    const { place: _place, lat: _lat, lon: _lon, category: _category, ...rest } = x;
+    if (!p.label) return rest;
+    if (p.lat == null || p.lon == null) return { ...x, place: p.label };
+    const kind = x.kind ?? guessPlaceKind(x.label) ?? p.kind;
     return {
       ...rest,
-      label: place.label,
-      lat: place.lat,
-      lon: place.lon,
+      place: p.label,
+      lat: p.lat,
+      lon: p.lon,
       ...(kind ? { kind } : {}),
-      ...(place.category ? { category: place.category } : {}),
+      ...(p.category ? { category: p.category } : {}),
     };
   }));
 }
@@ -986,39 +1000,21 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 <SvgIcon :icon="HikingBootGlyph" aria-hidden="true" />
               </span>
               <PlaceKindPicker v-else class="wprow__rail plan__campkind" :kind="placeKindOf(e)" :label="e.label" @pick="(k) => kindEntry(i, e.id, k)" />
-              <!-- THE HIKE RUNS FROM ITS TRAILHEAD, ITS ROW'S NAME, TO ITS TRAIL END, A ROW
-                   OF ITS OWN after the pins it passes (Ryan, 2026-12-06: "we need a
-                   geolocation for start point and end point", and "trail head and trail end
-                   as two rows"), the rail between the two drawn solid: one walk. Each is
-                   picked from the place search the day's places use, and with both on a
-                   routed list the day's stretch runs between them (shared/tripDay
-                   tripDayRanges): the map's colour, the profile, the distance, the climb
-                   and where it ends all follow. -->
-              <DayPlaceInput
-                v-if="isWalk(e)"
-                class="wprow__name plan__placename"
-                :day="i + 1"
-                :near="placeBias[i] ?? null"
-                :value="e.from?.label ?? ''"
-                :autofocus="false"
-                placeholder="Trailhead"
-                :label="`Where the hike on day ${i + 1} starts`"
-                @add="(p) => setHikeEnd(i, e.id, 'from', p)"
-              />
-              <!-- every place's name is the place search, as the add row is (Ryan,
-                   2026-12-06: "really all rows should allow location entry.
-                   transportation too"): typed over, it's renamed; picked, it's put where
-                   that place is (placeEntry) -->
-              <DayPlaceInput
+              <!-- EVERY ROW READS ITS COMMON NAME, THEN WHERE IT IS (Ryan, 2026-12-06:
+                   "very clear formatting consistency with common name of row, then a maps
+                   named location too"): "Breakfast", then the hotel it's at, first on the
+                   line under it. The hike's is Trailhead, its other end's row Trail end
+                   (Ryan, 2026-12-06: "trail head and trail end as two rows"), fixed, since
+                   that is what they are; a place's is typed. -->
+              <span v-if="isWalk(e)" class="field wprow__name plan__fixedname">{{ TRAILHEAD }}</span>
+              <input
                 v-else
-                class="wprow__name plan__placename"
-                :day="i + 1"
-                :near="placeBias[i] ?? null"
+                class="field wprow__name"
                 :value="e.label"
-                :autofocus="false"
-                placeholder="Place name"
-                :label="`Name for a place on day ${i + 1}`"
-                @add="(p) => placeEntry(i, e.id, p)"
+                placeholder="Name"
+                :maxlength="MAX_LABEL_LEN"
+                :aria-label="`Name for a place on day ${i + 1}`"
+                @change="nameEntry(i, e.id, $event)"
               />
               <!-- No reading of its own on the route: the day's end's distance, unseen,
                    holds that column (the ghost readings' reason, on dayEndRows). -->
@@ -1035,22 +1031,46 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 <SvgIcon :icon="IconTrashCan" />
               </button>
               <!-- THE PLACE'S SUB-LINE, a gear row's (ItemRow's .item__subfields; Ryan,
-                   2026-12-06: "be sure to match gear packing list design"): its time, what
-                   it is in the gear type's upright voice, then its note in the aside voice,
-                   each after the last where it fits and under it where it doesn't.
-                   The time: there when it has one and offered while the row is being
-                   edited, as the note is, a span with its two ends ("8:00 to 8:20 AM").
-                   What it is: the map's word ("Hotel", "Bus stop") for a place picked from
-                   the search, which knows where it is, so the word is also the way out to
-                   Google Maps, its arrow leading as every link out's does. A word, not the
-                   coordinate it replaced (Ryan, 2026-12-06: "instead of lat/long perhaps
-                   this is 'type of thing'"): the map already shows where. The walk's
-                   figures follow, a block of their own (plan__hikefigs).
+                   2026-12-06: "be sure to match gear packing list design"): where it is,
+                   upright in the gear type's quiet voice, its time, then its note in the
+                   aside voice, each after the last where it fits and under it where it
+                   doesn't. Where it is: always, a place or the field to give it one. The time: there when it has one
+                   and offered while the row is being edited, as the note is, a span with
+                   its two ends ("8:00 to 8:20 AM"). The walk's figures follow, a block of
+                   their own (plan__hikefigs).
                    The note: there when it holds something and offered while the row is
                    being edited, with no control of its own to add one (ItemRow's
                    noteShown), for what a name shouldn't carry: the booking, "no signal
                    there" (Ryan, 2026-12-06: "probably good for details like time"). -->
               <div class="wprow__sub plan__placesub">
+                <!-- WHERE IT IS, first, after the name, on every row (Ryan, 2026-12-06:
+                     "really all rows should allow location entry. transportation too", and
+                     "cable car and luggage transfer and breakfast all need locations"): the
+                     map's name for it, from the place search, picked or typed, the arrow
+                     after it the way out to Google Maps where it knows where it is (Ryan,
+                     2026-12-06: "put the arrow for links on the trailing side"). The hike's is
+                     its trailhead: with its trail end it puts the day on the route
+                     (shared/tripDay tripDayRanges), so the map's colour, the profile, the
+                     distance and the climb follow. -->
+                <span class="plan__subpart plan__at">
+                  <DayPlaceInput
+                    :day="i + 1"
+                    :near="placeBias[i] ?? null"
+                    :value="placeOf(e)?.label ?? ''"
+                    :autofocus="false"
+                    placeholder="Add location"
+                    :label="isWalk(e) ? `Where the hike on day ${i + 1} starts` : `Where ${e.label} is, on day ${i + 1}`"
+                    @add="(p) => (isWalk(e) ? setHikeEnd(i, e.id, 'from', p) : placeEntry(i, e.id, p))"
+                  />
+                  <a
+                    v-if="placeOf(e)?.lat != null"
+                    class="plan__placelink"
+                    :href="mapsHref({ label: placeOf(e)!.label, lat: placeOf(e)!.lat!, lon: placeOf(e)!.lon! })"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    :aria-label="`Open ${placeOf(e)!.label} in Google Maps`"
+                  ><SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
+                </span>
                 <span v-if="e.time || notingPlace === e.id" class="plan__subpart">
                   <input
                     class="plan__time"
@@ -1061,14 +1081,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                     @change="timeEntry(i, e.id, $event)"
                   />
                 </span>
-                <a
-                  v-if="located(e)"
-                  class="plan__subpart plan__placelink"
-                  :href="mapsHref({ label: e.label, lat: e.lat!, lon: e.lon! })"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  :aria-label="`Open ${e.label} in Google Maps`"
-                ><SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" />{{ placeWhat(e) }}</a>
                 <Transition name="reveal">
                   <div v-if="e.note || notingPlace === e.id" class="reveal plan__subpart plan__placenote">
                     <textarea
@@ -1183,20 +1195,30 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 <span class="wprow__fixedkind wprow__rail plan__campkind" role="img" aria-label="The trail end">
                   <SvgIcon :icon="IconFlag1" aria-hidden="true" />
                 </span>
-                <DayPlaceInput
-                  class="wprow__name plan__placename"
-                  :day="i + 1"
-                  :near="placeBias[i] ?? null"
-                  :value="e.to?.label ?? ''"
-                  :autofocus="false"
-                  placeholder="Trail end"
-                  :label="`Where the hike on day ${i + 1} ends`"
-                  @add="(p) => setHikeEnd(i, e.id, 'to', p)"
-                />
+                <span class="field wprow__name plan__fixedname">{{ TRAIL_END }}</span>
                 <span class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i]!.dist }}</span></span>
                 <span class="wprow__del" aria-hidden="true" />
-                <div v-if="dayDistancesM[i] && nightFolded[i] && campHeights[i]" class="wprow__sub plan__placesub">
-                  <span class="plan__subpart"><span class="visually-hidden">Height </span><span class="plan__fig">{{ campHeights[i] }}</span></span>
+                <div class="wprow__sub plan__placesub">
+                  <span class="plan__subpart plan__at">
+                    <DayPlaceInput
+                      :day="i + 1"
+                      :near="placeBias[i] ?? null"
+                      :value="e.to?.label ?? ''"
+                      :autofocus="false"
+                      placeholder="Add location"
+                      :label="`Where the hike on day ${i + 1} ends`"
+                      @add="(p) => setHikeEnd(i, e.id, 'to', p)"
+                    />
+                    <a
+                      v-if="e.to?.lat != null && e.to.lon != null"
+                      class="plan__placelink"
+                      :href="mapsHref({ label: e.to.label, lat: e.to.lat, lon: e.to.lon })"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      :aria-label="`Open ${e.to.label} in Google Maps`"
+                    ><SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
+                  </span>
+                  <span v-if="dayDistancesM[i] && nightFolded[i] && campHeights[i]" class="plan__subpart"><span class="visually-hidden">Height </span><span class="plan__fig">{{ campHeights[i] }}</span></span>
                 </div>
               </li>
             </template>
@@ -1642,8 +1664,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__placesub:empty {
   display: none;
 }
-/* the gear type's voice: an upright quiet label, here a link out to Google Maps, its
-   arrow leading */
+/* the way out to Google Maps after a row's place: its arrow, in the place's quiet voice */
 .plan__placelink {
   display: inline-flex;
   align-items: center;
@@ -1659,14 +1680,45 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__placenote {
   flex: 1 1 auto;
 }
-/* a place's name is the place search (DayPlaceInput): the field inside brings the name
-   cell's box, so the cell itself adds none, on a phone's compact line too */
-.wprow .plan__placename {
+/* the hike's two rows' common names, which aren't typed: the name field's box and line, so
+   they sit as a typed name does */
+.plan__fixedname {
+  display: flex;
+  align-items: center;
+}
+/* WHERE A ROW IS, the place search (DayPlaceInput) drawn as the sub-line's text, as a
+   row's time is (plan__time): upright, quiet, as wide as what it holds, its arrow out to
+   Google Maps after it */
+.plan__at {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-half);
+}
+.plan__placesub .plan__at :deep(.field) {
   min-height: 0;
   padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--text-input);
+  line-height: inherit;
+  color: var(--foreground-secondary);
 }
-.plan__placename :deep(.placein__menu) {
+@supports (field-sizing: content) {
+  .plan__placesub .plan__at :deep(.field) {
+    field-sizing: content;
+    width: auto;
+    min-width: 2ch;
+    max-width: 100%;
+  }
+}
+.plan__at :deep(.placein__menu) {
   width: min(24rem, 85vw);
+}
+/* the suggestions hang below the sub-line, which clips what hangs off it (the dot's strip,
+   above): while they're open, nothing is clipped */
+.plan__placesub:has(.placein__menu) {
+  overflow: visible;
 }
 /* THE HIKE'S TWO LINES under its row, the figures and then the ground: glyph-and-figure
    pairs along a line that wraps between pairs, never inside one, a step apart. */

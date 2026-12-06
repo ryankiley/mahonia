@@ -196,8 +196,14 @@ export interface TripDay {
 /** A named thing on a day with no place on the route — see TripDay.entries. */
 export interface DayEntry {
   id: string; // client-generated, like the day's
+  /** what it is on the day, in its common name: "Breakfast", "Hotel", "Bus to Chamonix" */
   label: string;
-  /** where it is, when it was picked from the place search: both or neither, to 5
+  /** WHERE it is, by the map's name for the place: "Hotel Saint Antoine" on the Breakfast
+   *  row. The row reads its common name, then this (Ryan, 2026-12-06: "common name of
+   *  row, then a maps named location too"), as the walk reads "Trailhead" and then its
+   *  `from`. Typed, it's a name; picked from the place search, it comes with lat and lon */
+  place?: string;
+  /** where `place` is, when it was picked from the place search: both or neither, to 5
    *  places (storedCoord) */
   lat?: number;
   lon?: number;

@@ -174,11 +174,11 @@ describe("locatedPlaces", () => {
     const days = [
       { entries: [{ id: "a", label: "Bus", lat: 45.9, lon: 6.8 }, { id: "b", label: "Bakery" }] },
       null,
-      { entries: [{ id: "c", label: "Hotel", lat: 45.79, lon: 6.96 }] },
+      { entries: [{ id: "c", label: "Hotel", place: "Hôtel de l'Arve", lat: 45.79, lon: 6.96 }] },
     ];
     expect(locatedPlaces(days)).toEqual([
-      { id: "a", label: "Bus", lat: 45.9, lon: 6.8, day: 1, kind: "transport" },
-      { id: "c", label: "Hotel", lat: 45.79, lon: 6.96, day: 3, kind: "stay" },
+      { id: "a", label: "Bus", what: "Bus", lat: 45.9, lon: 6.8, day: 1, kind: "transport" },
+      { id: "c", label: "Hôtel de l'Arve", what: "Hotel", lat: 45.79, lon: 6.96, day: 3, kind: "stay" },
     ]);
   });
 
@@ -192,9 +192,9 @@ describe("locatedPlaces", () => {
       { entries: [{ id: "v", label: "Hike", kind: "walk" as const, from: { label: "A", lat: 45.8, lon: 6.7 }, to: { label: "B", lat: 45.7, lon: 6.9 } }] },
     ];
     expect(locatedPlaces(days)).toEqual([
-      { id: "w.from", label: "Les Houches", lat: 45.89, lon: 6.8, day: 1, kind: "trailhead" },
-      { id: "v.from", label: "A", lat: 45.8, lon: 6.7, day: 2, kind: "trailhead" },
-      { id: "v.to", label: "B", lat: 45.7, lon: 6.9, day: 2, kind: "trailend" },
+      { id: "w.from", label: "Les Houches", what: "Trailhead", lat: 45.89, lon: 6.8, day: 1, kind: "trailhead" },
+      { id: "v.from", label: "A", what: "Trailhead", lat: 45.8, lon: 6.7, day: 2, kind: "trailhead" },
+      { id: "v.to", label: "B", what: "Trail end", lat: 45.7, lon: 6.9, day: 2, kind: "trailend" },
     ]);
   });
 });

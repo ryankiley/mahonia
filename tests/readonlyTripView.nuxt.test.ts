@@ -131,17 +131,42 @@ describe("a shared day's night", () => {
     expect(days[0]!.find(".trip__pins").exists()).toBe(false);
   });
 
-  it("opens a place picked from the search in Google Maps, and says what it is", async () => {
+  // each row its common name, then where it is (Ryan, 2026-12-06: "common name of row,
+  // then a maps named location too")
+  it("reads a row's name, then where it is, which opens in Google Maps where it was picked", async () => {
     const list = trip();
     list.days![1] = {
       ...list.days![1]!,
-      entries: [{ id: "e1", label: "Hotel Bouton d'Or", lat: 45.79222, lon: 6.96443, kind: "stay", category: "Hotel" }, { id: "e2", label: "Bakery" }],
+      entries: [
+        { id: "e1", label: "Hotel", place: "Hotel Bouton d'Or", lat: 45.79222, lon: 6.96443, kind: "stay", category: "Hotel" },
+        { id: "e2", label: "Dinner", place: "Le Serpolet", time: "19:00" },
+        { id: "e3", label: "Bakery" },
+      ],
     };
     const days = await openTrip(mountView(list));
-    const [hike, hotel, bakery] = days[1]!.findAll(".trip__pins .trip__row");
+    const [hike, hotel, dinner, bakery] = days[1]!.findAll(".trip__pins .trip__row");
     expect(hike!.text()).toBe("Hike");
-    expect(hotel!.get("a").attributes("href")).toBe("https://www.google.com/maps/search/Hotel+Bouton+d'Or/@45.79222,6.96443,17z");
-    expect(hotel!.get(".trip__sub .trip__what-is").text()).toBe("Hotel");
-    expect(bakery!.find("a").exists()).toBe(false);
+    expect(hotel!.get(".trip__what").text()).toBe("Hotel");
+    const out = hotel!.get(".trip__sub a");
+    expect(out.text()).toBe("Hotel Bouton d'Or");
+    expect(out.attributes("href")).toBe("https://www.google.com/maps/search/Hotel+Bouton+d'Or/@45.79222,6.96443,17z");
+    // typed by name, it's just its name, before its time
+    expect(dinner!.get(".trip__what").text()).toBe("Dinner");
+    expect(dinner!.find("a").exists()).toBe(false);
+    expect(dinner!.get(".trip__sub").text()).toBe("Le Serpolet · 7:00 PM");
+    expect(bakery!.find(".trip__sub").exists()).toBe(false);
+  });
+
+  it("reads the hike's ends as two rows, Trailhead and Trail end, each with where it is", async () => {
+    const list = trip();
+    list.days![1] = {
+      ...list.days![1]!,
+      entries: [{ id: "w", label: "Hike", kind: "walk", from: { label: "Les Houches", lat: 45.89, lon: 6.8 }, to: { label: "Les Contamines" } }],
+    };
+    const days = await openTrip(mountView(list));
+    const rows = days[1]!.findAll(".trip__pins .trip__row");
+    expect(rows.map((r) => r.get(".trip__what").text())).toEqual(["Trailhead", "Trail end"]);
+    expect(rows[0]!.get(".trip__sub a").text()).toBe("Les Houches");
+    expect(rows[1]!.get(".trip__sub").text()).toBe("Les Contamines");
   });
 });

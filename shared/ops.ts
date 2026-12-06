@@ -755,8 +755,8 @@ export function normalizeDay(raw: TripDay): TripDay {
 }
 
 /** A day's entries as stored: each a string id and a named label (a blank one is
- *  dropped, as a blank name is nothing to list), with a note, a known kind and a category
- *  if it has them, no repeated id, capped, and absent rather than an empty list. */
+ *  dropped, as a blank name is nothing to list), with a place, a note, a known kind and a
+ *  category if it has them, no repeated id, capped, and absent rather than an empty list. */
 function cleanEntries(raw: unknown): DayEntry[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const seen = new Set<string>();
@@ -768,18 +768,20 @@ function cleanEntries(raw: unknown): DayEntry[] | undefined {
     if (!id || !label || seen.has(id)) continue;
     seen.add(id);
     // a place keeps a position only as a whole one: a lone latitude says nothing
-    const { lat, lon, note: rawNote, kind, category: rawCategory, time, until } = (e ?? {}) as DayEntry;
+    const { place: rawPlace, lat, lon, note: rawNote, kind, category: rawCategory, time, until } = (e ?? {}) as DayEntry;
     // one walk a day: it is the day's walking, not a kind of place there can be several of
     const walk = kind === DAY_WALK;
     if (walk && out.some((x) => x.kind === DAY_WALK)) continue;
     const note = cleanNote(rawNote);
     const category = cleanLabel(rawCategory);
+    const place = cleanLabel(rawPlace);
     const at = isClock(time) ? time : undefined;
     const from = walk ? cleanHikeEnd((e as DayEntry).from) : undefined;
     const to = walk ? cleanHikeEnd((e as DayEntry).to) : undefined;
     out.push({
       id,
       label,
+      ...(!walk && place ? { place } : {}),
       ...(!walk && isLatLon(lat, lon) ? { lat: storedCoord(lat!), lon: storedCoord(lon!) } : {}),
       ...(note ? { note } : {}),
       ...(walk || (PLACE_KINDS as readonly unknown[]).includes(kind) ? { kind } : {}),

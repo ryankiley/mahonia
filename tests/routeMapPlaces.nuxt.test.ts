@@ -11,7 +11,7 @@ import { mountRouteMap } from "./helpers/routeMap";
 enableAutoUnmount(afterEach);
 
 // beside the walk, off its line: a hotel down in the valley
-const HOTEL = { id: "e1", label: "Hotel <b>Bouton</b> d'Or", lat: 45.38, lon: -121.7, day: 2, kind: "stay" as const };
+const HOTEL = { id: "e1", label: "Hotel <b>Bouton</b> d'Or", what: "Hotel", lat: 45.38, lon: -121.7, day: 2, kind: "stay" as const };
 
 async function mountWithPlace(places = [HOTEL]) {
   return mountRouteMap({ places }, { ready: (map) => map.querySelectorAll(".routemap__pin--place").length === places.length });
@@ -26,7 +26,8 @@ describe("a day's located places on the route map", () => {
     mark.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await vi.waitFor(() => expect(root.querySelector(".routemap__wp")).not.toBeNull(), { interval: 25 });
     const popup = root.querySelector<HTMLElement>(".routemap__wp")!;
-    expect(popup.querySelector(".routemap__wphead")!.textContent).toBe("Day 2 · 45.38000, -121.70000");
+    // what it is on the day, its row's common name, then the day; the place's name under it
+    expect(popup.querySelector(".routemap__wphead")!.textContent).toBe("Hotel · Day 2 · 45.38000, -121.70000");
     // a name somebody typed is text, never markup
     expect(popup.querySelector(".routemap__wpread")!.textContent).toBe("Hotel <b>Bouton</b> d'Or");
     expect(popup.querySelector("b")).toBeNull();
@@ -40,7 +41,7 @@ describe("a day's located places on the route map", () => {
 
   it("follows the day's places as they're added, given a kind and removed", async () => {
     const { wrapper, root } = await mountWithPlace();
-    const bus = { id: "e2", label: "Bus stop", lat: 45.376, lon: -121.69, day: 1, kind: "transport" as const };
+    const bus = { id: "e2", label: "Arnouva", what: "Bus", lat: 45.376, lon: -121.69, day: 1, kind: "transport" as const };
     await wrapper.setProps({ places: [HOTEL, bus] });
     await vi.waitFor(() => expect(root.querySelectorAll(".routemap__pin--place")).toHaveLength(2), { interval: 25 });
     // and a kind picked on the row redraws the place in its glyph

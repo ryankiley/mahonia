@@ -98,11 +98,29 @@ export function placeKindOf(e: Pick<DayEntry, "label" | "kind">): PlaceKind {
   return (e.kind !== DAY_WALK && e.kind) || guessPlaceKind(e.label) || "place";
 }
 
+/** The common names of the walk's two rows, its two ends: what each IS on the day, as
+ *  "Breakfast" is, with the place it's at after it (DayEntry.place) */
+export const TRAILHEAD = "Trailhead";
+export const TRAIL_END = "Trail end";
+
+/**
+ * A row's place, by the map's name and where it is: a place row's `place`, the walk's
+ * trailhead. What the row is called, its common name, comes first and this after it
+ * (Ryan, 2026-12-06: "common name of row, then a maps named location too").
+ */
+export function placeOf(e: DayEntry): { label: string; lat?: number; lon?: number } | undefined {
+  if (e.kind === DAY_WALK) return e.from;
+  return e.place ? { label: e.place, ...(e.lat != null && e.lon != null ? { lat: e.lat, lon: e.lon } : {}) } : undefined;
+}
+
 /** A place with a position, as the route map draws it: which day it's on, by number,
  *  and what kind it is, for its glyph. */
 export interface MapPlace extends LatLon {
   id: string;
+  /** the place, by the map's name for it */
   label: string;
+  /** what it is on the day, its row's common name: "Breakfast", "Trailhead" */
+  what: string;
   day: number;
   /** a place's kind, or which end of the day's walk it is */
   kind: PlaceKind | "trailhead" | "trailend";
@@ -117,12 +135,14 @@ export function locatedPlaces(days: readonly ({ entries?: DayEntry[] } | null | 
       if (e.kind === DAY_WALK) {
         const ends: MapPlace[] = [];
         if (e.from?.lat != null && e.from.lon != null)
-          ends.push({ id: `${e.id}.from`, label: e.from.label, lat: e.from.lat, lon: e.from.lon, day: i + 1, kind: "trailhead" });
+          ends.push({ id: `${e.id}.from`, label: e.from.label, what: TRAILHEAD, lat: e.from.lat, lon: e.from.lon, day: i + 1, kind: "trailhead" });
         if (e.to?.lat != null && e.to.lon != null)
-          ends.push({ id: `${e.id}.to`, label: e.to.label, lat: e.to.lat, lon: e.to.lon, day: i + 1, kind: "trailend" });
+          ends.push({ id: `${e.id}.to`, label: e.to.label, what: TRAIL_END, lat: e.to.lat, lon: e.to.lon, day: i + 1, kind: "trailend" });
         return ends;
       }
-      return e.lat != null && e.lon != null ? [{ id: e.id, label: e.label, lat: e.lat, lon: e.lon, day: i + 1, kind: placeKindOf(e) }] : [];
+      return e.lat != null && e.lon != null
+        ? [{ id: e.id, label: e.place ?? e.label, what: e.label, lat: e.lat, lon: e.lon, day: i + 1, kind: placeKindOf(e) }]
+        : [];
     }),
   );
 }

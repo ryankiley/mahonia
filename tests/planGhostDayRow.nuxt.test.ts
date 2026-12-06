@@ -393,50 +393,59 @@ describe("a day's places off the route", () => {
     mountPlan();
     await setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "a", label: "Bus" }, { id: "b", label: "Bakery" }] }]);
     await placed(0)[0]!.setValue("Bus to Champex");
-    await placed(0)[0]!.trigger("blur");
+    await placed(0)[0]!.trigger("change");
     expect(controller.updateDay).toHaveBeenLastCalledWith("d1", { entries: [{ id: "a", label: "Bus to Champex" }, { id: "b", label: "Bakery" }] });
     await flushPromises();
-    // left as it was, nothing changes
-    const calls = controller.updateDay.mock.calls.length;
-    await placed(0)[1]!.trigger("blur");
-    expect(controller.updateDay.mock.calls.length).toBe(calls);
     await placed(0)[1]!.setValue(" ");
-    await placed(0)[1]!.trigger("blur");
+    await placed(0)[1]!.trigger("change");
     expect(controller.updateDay).toHaveBeenLastCalledWith("d1", { entries: [{ id: "a", label: "Bus to Champex" }] });
     await flushPromises();
     await row(0).get('button[aria-label="Remove Bus to Champex from day 1"]').trigger("click");
     expect(controller.updateDay).toHaveBeenLastCalledWith("d1", { entries: [] });
   });
 
-  // Every row's name is the search too, a bus's as much as a meal's (Ryan, 2026-12-06:
-  // "really all rows should allow location entry. transportation too")
-  it("puts a row where a place picked for its name is, keeping what the row is on the day", async () => {
+  // Every row reads its common name, then where it is, from the place search, a bus's as
+  // much as a meal's (Ryan, 2026-12-06: "common name of row, then a maps named location
+  // too", and "really all rows should allow location entry. transportation too")
+  const where = (i: number) => row(i).findAll<HTMLInputElement>(`input[aria-label$=", on day ${i + 1}"]`);
+  it("puts a row where the place picked for it is, keeping its name and what it is on the day", async () => {
     mountPlan();
     await setDays([
-      { id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "a", label: "Breakfast", note: "Included." }, { id: "b", label: "Bus to Chamonix", lat: 1, lon: 2, category: "Bus stop" }] },
+      {
+        id: "d1",
+        sortOrder: 0,
+        distanceM: 8000,
+        entries: [{ id: "a", label: "Breakfast", note: "Included." }, { id: "b", label: "Bus to Chamonix", place: "Chamonix", lat: 1, lon: 2, category: "Bus stop" }],
+      },
     ]);
-    await placed(0)[0]!.trigger("focus");
-    await placed(0)[0]!.setValue("bouton");
+    expect(where(0).map((f) => f.attributes("aria-label"))).toEqual(["Where Breakfast is, on day 1", "Where Bus to Chamonix is, on day 1"]);
+    await where(0)[0]!.trigger("focus");
+    await where(0)[0]!.setValue("bouton");
     await vi.waitFor(() => expect(row(0).findAll('[role="option"]')).toHaveLength(1));
-    await placed(0)[0]!.trigger("keydown", { key: "ArrowDown" });
-    await placed(0)[0]!.trigger("keydown", { key: "Enter" });
+    await where(0)[0]!.trigger("keydown", { key: "ArrowDown" });
+    await where(0)[0]!.trigger("keydown", { key: "Enter" });
     // breakfast at the hotel is still breakfast, not a second night at it
     expect(controller.updateDay).toHaveBeenLastCalledWith("d1", {
       entries: [
-        { id: "a", label: "Hotel Bouton d'Or", note: "Included.", lat: 45.79222, lon: 6.96443, kind: "food", category: "Hotel" },
-        { id: "b", label: "Bus to Chamonix", lat: 1, lon: 2, category: "Bus stop" },
+        { id: "a", label: "Breakfast", place: "Hotel Bouton d'Or", note: "Included.", lat: 45.79222, lon: 6.96443, kind: "food", category: "Hotel" },
+        { id: "b", label: "Bus to Chamonix", place: "Chamonix", lat: 1, lon: 2, category: "Bus stop" },
       ],
     });
     await flushPromises();
-    expect(placed(0)[0]!.element.value).toBe("Hotel Bouton d'Or");
-    // a name typed over a found one is a rename: the place stays where it was
-    await placed(0)[1]!.setValue("Bus to Chamonix Sud");
-    await placed(0)[1]!.trigger("blur");
+    expect(where(0)[0]!.element.value).toBe("Hotel Bouton d'Or");
+    expect(placed(0)[0]!.element.value).toBe("Breakfast");
+    // a place typed over a found one is a rename: it stays where it was
+    await where(0)[1]!.setValue("Chamonix Sud");
+    await where(0)[1]!.trigger("blur");
     expect(controller.updateDay).toHaveBeenLastCalledWith("d1", {
-      entries: [
-        expect.objectContaining({ id: "a" }),
-        { id: "b", label: "Bus to Chamonix Sud", lat: 1, lon: 2, category: "Bus stop" },
-      ],
+      entries: [expect.objectContaining({ id: "a" }), { id: "b", label: "Bus to Chamonix", place: "Chamonix Sud", lat: 1, lon: 2, category: "Bus stop" }],
+    });
+    await flushPromises();
+    // and emptied, the row keeps its name and lets go of where it was
+    await where(0)[1]!.setValue("");
+    await where(0)[1]!.trigger("blur");
+    expect(controller.updateDay).toHaveBeenLastCalledWith("d1", {
+      entries: [expect.objectContaining({ id: "a" }), { id: "b", label: "Bus to Chamonix" }],
     });
   });
 
@@ -444,7 +453,7 @@ describe("a day's places off the route", () => {
   // type, nothing lit until you pick, and a pick keeps where the place is
   const options = (i: number) => row(i).findAll('[role="option"]');
 
-  it("suggests places as you type, and one picked keeps where and what it is", async () => {
+  it("suggests places as you type, and one picked is named by what it is, then where", async () => {
     mountPlan();
     await add(0).trigger("click");
     await blank(0).trigger("focus");
@@ -457,7 +466,7 @@ describe("a day's places off the route", () => {
     await blank(0).trigger("keydown", { key: "ArrowDown" });
     await blank(0).trigger("keydown", { key: "Enter" });
     expect(controller.updateDay).toHaveBeenLastCalledWith("d1", {
-      entries: [{ id: expect.any(String), label: "Hotel Bouton d'Or", lat: 45.79222, lon: 6.96443, kind: "stay", category: "Hotel" }],
+      entries: [{ id: expect.any(String), label: "Hotel", place: "Hotel Bouton d'Or", lat: 45.79222, lon: 6.96443, kind: "stay", category: "Hotel" }],
     });
     // and the field is open, empty and quiet for the next one
     await flushPromises();
@@ -495,7 +504,7 @@ describe("a day's places off the route", () => {
     expect(asked).toEqual([]);
   });
 
-  it("opens a located place in Google Maps by its name, saying what it is", async () => {
+  it("reads each row's name, then where it is, out to Google Maps where it was picked", async () => {
     mountPlan();
     await setDays([
       {
@@ -503,19 +512,25 @@ describe("a day's places off the route", () => {
         sortOrder: 0,
         distanceM: 8000,
         entries: [
-          { id: "a", label: "Chamonix", lat: 45.92375, lon: 6.86933, category: "Town" },
+          { id: "a", label: "Bus", place: "Chamonix", lat: 45.92375, lon: 6.86933, category: "Town" },
           { id: "b", label: "Bakery" },
-          // found before the search said what places are: its kind's word, from its name
-          { id: "c", label: "Hôtel de l'Arve", lat: 45.92, lon: 6.87 },
-          { id: "d", label: "Lac Blanc", lat: 45.98, lon: 6.89 },
+          { id: "c", label: "Hotel", place: "Hôtel de l'Arve", lat: 45.92, lon: 6.87 },
+          // typed by name: no way out, the map doesn't know where
+          { id: "d", label: "Dinner", place: "Le Serpolet" },
         ],
       },
     ]);
+    expect(placed(0).map((f) => f.element.value)).toEqual(["Bus", "Bakery", "Hotel", "Dinner"]);
+    expect(where(0).map((f) => [f.element.value, f.attributes("placeholder")])).toEqual([
+      ["Chamonix", "Add location"],
+      ["", "Add location"],
+      ["Hôtel de l'Arve", "Add location"],
+      ["Le Serpolet", "Add location"],
+    ]);
     const links = row(0).findAll<HTMLAnchorElement>('a[aria-label$="in Google Maps"]');
-    expect(links.map((a) => [a.attributes("aria-label"), a.attributes("href"), a.text()])).toEqual([
-      ["Open Chamonix in Google Maps", "https://www.google.com/maps/search/Chamonix/@45.92375,6.86933,17z", "Town"],
-      ["Open Hôtel de l'Arve in Google Maps", "https://www.google.com/maps/search/H%C3%B4tel+de+l'Arve/@45.92000,6.87000,17z", "Lodging"],
-      ["Open Lac Blanc in Google Maps", "https://www.google.com/maps/search/Lac+Blanc/@45.98000,6.89000,17z", "Place of interest"],
+    expect(links.map((a) => [a.attributes("aria-label"), a.attributes("href")])).toEqual([
+      ["Open Chamonix in Google Maps", "https://www.google.com/maps/search/Chamonix/@45.92375,6.86933,17z"],
+      ["Open Hôtel de l'Arve in Google Maps", "https://www.google.com/maps/search/H%C3%B4tel+de+l'Arve/@45.92000,6.87000,17z"],
     ]);
   });
 
@@ -536,8 +551,8 @@ describe("a day's places off the route", () => {
   });
 });
 
-// The hike runs from its trailhead, its row's name, to its trail end, a row of its own
-// after the pins it passes, each picked from the place search; with both on the route the
+// The hike runs from its trailhead, its row, to its trail end, a row of its own after the
+// pins it passes, each picked from the place search; with both on the route the
 // day walks the stretch between them: its distance is the stretch's, stored with the ends,
 // and the field to type one stands down (Ryan, 2026-12-06: "we need a geolocation for start
 // point and end point", and "trail head and trail end as two rows").
@@ -565,12 +580,14 @@ describe("a hike's trailhead and trail end", () => {
     await flushPromises();
   }
 
-  it("is two rows, the trailhead's the hike's own and the trail end's after it, until picked", () => {
+  it("is two rows, Trailhead the hike's own and Trail end after it, each asking where", () => {
     mountRoute();
     const walk = row(0).get(".plan__entry--walk");
     const end = row(0).get(".plan__entry--trailend");
-    expect(walk.find('input[aria-label="Where the hike on day 1 starts"]').attributes("placeholder")).toBe("Trailhead");
-    expect(end.find('input[aria-label="Where the hike on day 1 ends"]').attributes("placeholder")).toBe("Trail end");
+    expect(walk.get(".wprow__name").text()).toBe("Trailhead");
+    expect(end.get(".wprow__name").text()).toBe("Trail end");
+    expect(walk.find('input[aria-label="Where the hike on day 1 starts"]').attributes("placeholder")).toBe("Add location");
+    expect(end.find('input[aria-label="Where the hike on day 1 ends"]').attributes("placeholder")).toBe("Add location");
     expect(field("starts").element.value).toBe("");
     // the trail end comes after the hike, in the day's order
     const rows = row(0).findAll(".plan__entry").map((r) => r.element);

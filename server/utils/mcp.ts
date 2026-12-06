@@ -810,8 +810,9 @@ function describeDays(snap: ListSnapshot): Record<string, unknown>[] {
     ...(d.note ? { note: d.note } : {}),
     // the day's places off the route, by name (TripDay.entries): read here, typed in the
     // app; in the order the day has them, the day's walk among them (shared/tripDay), each
-    // led by its time on the place's own 24-hour clock when it has one. One picked from
-    // the app's place search carries where it is, as a pin does, and one with a note says
+    // led by its time on the place's own 24-hour clock when it has one. Each is what it is
+    // ("Breakfast"), then the place it's at ("at Hotel Saint Antoine"); one picked from
+    // the app's place search carries where that is, as a pin does, and one with a note says
     // it after a colon. The walk says where it starts and ends where those were picked
     ...(d.entries?.some((e) => !isWalk(e) || e.from || e.to)
       ? {
@@ -819,7 +820,7 @@ function describeDays(snap: ListSnapshot): Record<string, unknown>[] {
             const named = isWalk(e) && e.label !== WALK_LABEL ? `${e.label} (the day's hike)` : e.label;
             const end = (word: string, p: DayEntry["from"]) =>
               p ? ` ${word} ${p.label}${p.lat != null && p.lon != null ? ` (${formatLatLon({ lat: p.lat, lon: p.lon })})` : ""}` : "";
-            const name = isWalk(e) ? `${named}${end("from", e.from)}${end("to", e.to)}` : named;
+            const name = isWalk(e) ? `${named}${end("from", e.from)}${end("to", e.to)}` : `${named}${e.place ? ` at ${e.place}` : ""}`;
             const at = e.lat != null && e.lon != null ? `${name} (${formatLatLon({ lat: e.lat, lon: e.lon })})` : name;
             const when = e.time ? `${e.time}${e.until ? ` to ${e.until}` : ""} ` : "";
             return `${when}${at}${e.note ? `: ${e.note}` : ""}`;

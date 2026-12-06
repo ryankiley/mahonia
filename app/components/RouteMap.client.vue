@@ -681,8 +681,8 @@ function placePopup(p: MapPlace): HTMLElement {
   root.className = "routemap__wp";
   const head = document.createElement("p");
   head.className = "well-label routemap__wphead";
-  const end = p.kind === "trailhead" ? "Trailhead · " : p.kind === "trailend" ? "Trail end · " : "";
-  head.textContent = `${end}Day ${p.day} · ${formatLatLon(p)}`;
+  // what it is on the day, then the day: "Breakfast · Day 2", the place's name under it
+  head.textContent = `${p.what} · Day ${p.day} · ${formatLatLon(p)}`;
   const name = document.createElement("p");
   name.className = "routemap__wpread";
   name.textContent = p.label;
@@ -1222,7 +1222,7 @@ watch(pinKey, () => { renderPins(); renderFinish(); });
 // key, unlike a pin's, because the popup's name is read when the marker is made, and so is
 // its kind, which is its glyph. A new place in view is framed in, while the view is still
 // ours.
-const placeKey = computed(() => (props.places ?? []).map((p) => `${p.id}:${p.day}:${p.lat},${p.lon}:${p.kind}:${p.label}`).join("|"));
+const placeKey = computed(() => (props.places ?? []).map((p) => `${p.id}:${p.day}:${p.lat},${p.lon}:${p.kind}:${p.what}:${p.label}`).join("|"));
 watch(placeKey, () => {
   renderPlaces();
   if (!touched) frame();

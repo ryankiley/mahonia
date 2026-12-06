@@ -7,8 +7,8 @@ import { nightKindMeta } from "~/utils/nightKinds";
 import { waypointKindMeta } from "~/utils/waypointKinds";
 import { dayDate, dayStay, dayTimeline, isWalk, nightKindOf, walkOf } from "~~/shared/tripDay";
 import { formatClockSpan } from "~~/shared/clockTime";
-import { locatedPlaces, mapsHref, placeKindOf } from "~~/shared/places";
-import { PLACE_KIND_META, placeWhat } from "~/utils/placeKinds";
+import { locatedPlaces, placeKindOf, placeOf, TRAIL_END, TRAILHEAD } from "~~/shared/places";
+import { PLACE_KIND_META } from "~/utils/placeKinds";
 import { formatDistance, formatDistancePadded, heightWithUnit, resolveDistanceUnit } from "~~/shared/trailDistance";
 import type { DayEntry, ListSnapshot } from "~~/shared/types";
 import { bySortOrder } from "~~/shared/weights";
@@ -91,13 +91,11 @@ const nightFolded = (i: number) => i !== finishIndex.value && !!dayStay(days.val
 const hikeFacts = (i: number) => !!(dayFactLines.value[i]?.length || dayCarries.value[i] || (endsHere(i) && !walkOf(days.value[i])?.to));
 /** the trail's end's height, said where the night's row folded into the hotel's */
 const endsHere = (i: number) => !!(nightFolded(i) && campHeights.value[i]);
-/** a timeline row's sub-line, part by part: its time, what it is (a found place's word),
- *  its note. The walk's figures are a block under it (hikeFacts). */
+/** a timeline row's sub-line after where it is (placeOf), part by part: its time, its
+ *  note. The walk's figures are a block under it (hikeFacts). */
 function subParts(e: DayEntry): { t: string; c: string }[] {
-  const what = !isWalk(e) && e.lat != null && e.lon != null ? placeWhat(e) : "";
   return [
     e.time ? { t: formatClockSpan(e.time, e.until), c: "trip__when" } : null,
-    what ? { t: what, c: "trip__what-is" } : null,
     e.note ? { t: e.note, c: "trip__placenote" } : null,
   ].filter((p): p is { t: string; c: string } => !!p);
 }
@@ -241,39 +239,17 @@ const tripId = useId();
             <li class="trip__row" :class="{ trip__onhike: isWalk(e) && e.to }">
               <span class="trip__what">
                 <SvgIcon :icon="isWalk(e) ? HikingBootGlyph : PLACE_KIND_META[placeKindOf(e)].icon" class="trip__node" aria-hidden="true" />
-                <!-- the hike, named by its trailhead where one was picked, as the editor's
-                     row is, and its trail end a row of its own after the pins it passes;
-                     each a way out to Google Maps where it knows where it is -->
-                <template v-if="isWalk(e) && e.from">
-                  <a
-                    v-if="e.from.lat != null && e.from.lon != null"
-                    class="link trip__forecast"
-                    :href="mapsHref({ label: e.from.label, lat: e.from.lat, lon: e.from.lon })"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    :aria-label="`The hike, from ${e.from.label}, in Google Maps`"
-                  >{{ e.from.label }}<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
-                  <span v-else><span class="visually-hidden">The hike, from </span>{{ e.from.label }}</span>
-                </template>
-                <!-- a place picked from the search opens in Google Maps, where a reader
-                     looks a hotel up, with the arrow every link out of the page wears
-                     (Forecast's); one typed by name alone is just its name -->
-                <a
-                  v-else-if="!isWalk(e) && e.lat != null && e.lon != null"
-                  class="link trip__forecast"
-                  :href="mapsHref({ label: e.label, lat: e.lat, lon: e.lon })"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  :aria-label="`${e.label}, in Google Maps`"
-                >{{ e.label }}<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
-                <span v-else>{{ e.label }}</span>
+                <!-- its common name, as the editor's row reads it: the hike's Trailhead
+                     where it has ends, its trail end a row of its own after its pins -->
+                <span>{{ isWalk(e) && (e.from || e.to) ? TRAILHEAD : e.label }}</span>
               </span>
-              <!-- the sub-line a shared gear row has (ReadonlyItemRow's .item__rosub): its
-                   time, what it is ("Hotel", "Bus stop") as its gear type is said, upright,
-                   then the note in the aside voice. What it is, only for a place picked
-                   from the search, which the map has a word for; the walk's is how far. -->
-              <span v-if="subParts(e).length" class="trip__sub">
-                <template v-for="(part, k) in subParts(e)" :key="k">{{ k ? " · " : "" }}<span :class="part.c">{{ part.t }}</span></template>
+              <!-- the sub-line a shared gear row has (ReadonlyItemRow's .item__rosub): where
+                   it is, first, upright in the gear type's voice and a way out to Google
+                   Maps where it knows where it is, with the arrow every link out of the
+                   page wears (Forecast's); then its time; then the note in the aside
+                   voice. -->
+              <span v-if="placeOf(e) || subParts(e).length" class="trip__sub">
+                <TripPlaceAt v-if="placeOf(e)" :place="placeOf(e)!" /><template v-for="(part, k) in subParts(e)" :key="k">{{ k || placeOf(e) ? " · " : "" }}<span :class="part.c">{{ part.t }}</span></template>
               </span>
               <!-- THE HIKE'S GROUND, under its row, as the editor's second line has it
                    (Ryan, 2026-12-06: "two quiet lines"): the high point, the steepest
@@ -318,17 +294,11 @@ const tripId = useId();
               <li v-if="e.to" class="trip__row">
                 <span class="trip__what">
                   <SvgIcon :icon="IconFlag1" class="trip__node" aria-hidden="true" />
-                  <a
-                    v-if="e.to.lat != null && e.to.lon != null"
-                    class="link trip__forecast"
-                    :href="mapsHref({ label: e.to.label, lat: e.to.lat, lon: e.to.lon })"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    :aria-label="`The trail end, ${e.to.label}, in Google Maps`"
-                  >{{ e.to.label }}<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
-                  <span v-else><span class="visually-hidden">The trail end, </span>{{ e.to.label }}</span>
+                  <span>{{ TRAIL_END }}</span>
                 </span>
-                <span v-if="endsHere(i)" class="trip__sub"><span class="visually-hidden">Height </span><span class="trip__ffig">{{ campHeights[i] }}</span></span>
+                <span class="trip__sub">
+                  <TripPlaceAt :place="e.to" /><template v-if="endsHere(i)"> · <span class="visually-hidden">Height </span><span class="trip__ffig">{{ campHeights[i] }}</span></template>
+                </span>
               </li>
             </template>
           </template>
@@ -479,11 +449,8 @@ const tripId = useId();
   padding-left: calc(var(--icon-sm) + var(--space-1));
   color: var(--foreground-tertiary);
 }
-/* a place's sub-line takes a shared gear row's two voices: what it is, an upright quiet
-   label, and the note, the italic aside */
-.trip__what-is {
-  color: var(--foreground-secondary);
-}
+/* a place's sub-line takes a shared gear row's two voices: where it is, an upright quiet
+   label (TripPlaceAt), and the note, the italic aside */
 .trip__placenote {
   font-style: italic;
 }
