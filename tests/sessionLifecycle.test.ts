@@ -14,6 +14,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../server/db/schema";
 import { ACCOUNT_DDL } from "../server/utils/accountSchema";
+import { VAULT_DDL } from "../server/utils/vaultSchema";
 import {
   SESSION_COOKIE,
   allowSessionSweep,
@@ -54,7 +55,7 @@ const signIn = async (db: TestDb, userId: number) => (await signInCookie(db, use
 let db: TestDb;
 let userId: number;
 beforeEach(async () => {
-  db = await createTestDb(ACCOUNT_DDL);
+  db = await createTestDb(ACCOUNT_DDL, VAULT_DDL); // the session read joins the account's vault
   dbState.db = db;
   userId = (await findOrCreateUser(db, "ryan@example.com")).id;
 });
@@ -81,7 +82,7 @@ describe("startSession → resolveSession", () => {
     const user = await resolveSession(resolved);
     const account = (await db.select({ marker: schema.users.accountMarker }).from(schema.users))[0]!.marker;
     const accountWas = formerAccountMarker({ id: userId, email: "ryan@example.com" });
-    expect(user).toEqual({ id: userId, email: "ryan@example.com", displayName: null, owner, sweep: true, unproven: false, account, accountWas });
+    expect(user).toEqual({ id: userId, email: "ryan@example.com", displayName: null, owner, sweep: true, unproven: false, account, accountWas, vaultId: null });
     // Sessions from before the marker existed acquire it without reissuing their
     // credential or writing the database.
     expect(setCookieValue(resolved, SESSION_OWNER_COOKIE)).toBe(owner);
@@ -97,6 +98,18 @@ describe("startSession → resolveSession", () => {
     const second = await resolveSession(visit(`${SESSION_COOKIE}=${setCookieValue(again, SESSION_COOKIE)}`));
     expect(second!.account).toBe(account);
     expect(account).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  // The vault rides on the session read, so a vault endpoint doesn't go back for it:
+  // none before the first capture, and the account's own once it has one.
+  it("reads the account's vault in the same query, and only that account's", async () => {
+    const cookie = `${SESSION_COOKIE}=${await signIn(db, userId)}`;
+    expect((await resolveSession(visit(cookie)))!.vaultId).toBeNull();
+    const other = (await findOrCreateUser(db, "someone@example.com")).id;
+    await db.insert(schema.vaults).values({ userId: other });
+    expect((await resolveSession(visit(cookie)))!.vaultId).toBeNull();
+    const [mine] = await db.insert(schema.vaults).values({ userId }).returning();
+    expect((await resolveSession(visit(cookie)))!.vaultId).toBe(mine!.id);
   });
 
   // Whether this browser's lists may follow it into the account unasked. Kept on

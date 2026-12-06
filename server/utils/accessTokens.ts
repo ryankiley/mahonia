@@ -34,7 +34,7 @@ import type { PgColumn } from "drizzle-orm/pg-core";
 import type { H3Event } from "h3";
 import type { AccessScope, AccessTokenSummary } from "../../shared/types";
 import { accessTokens, oauthCodes, users } from "../db/schema";
-import { countRows, type Db } from "./db";
+import { atomically, countRows, type Db } from "./db";
 import { bearerToken } from "./http";
 import { toIso } from "./time";
 import { randomSecret, sha256Hex } from "./tokens";
@@ -234,11 +234,17 @@ export async function revokeAccessToken(db: Db, userId: number, id: number): Pro
  *  code not yet traded is a token a minute from existing, so it goes too: left behind,
  *  an app allowed seconds before the purge would be handed a fresh pair after it. */
 export async function revokeAllAccessTokens(db: Db, userId: number): Promise<number> {
-  const [, gone] = await Promise.all([
-    db.delete(oauthCodes).where(eq(oauthCodes.userId, userId)),
-    db.delete(accessTokens).where(eq(accessTokens.userId, userId)).returning({ id: accessTokens.id }),
-  ]);
+  const [, gone] = await atomically(db, (d) => accessTokenRevocations(d, userId));
   return gone.length;
+}
+
+/** revokeAllAccessTokens' statements, unrun, for a caller that puts them in a
+ *  transaction of its own (deleteAccount). The second answers the tokens it took. */
+export function accessTokenRevocations(d: Db, userId: number) {
+  return [
+    d.delete(oauthCodes).where(eq(oauthCodes.userId, userId)),
+    d.delete(accessTokens).where(eq(accessTokens.userId, userId)).returning({ id: accessTokens.id }),
+  ] as const;
 }
 
 /**

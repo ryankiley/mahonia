@@ -9,6 +9,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ACCOUNT_DDL } from "../server/utils/accountSchema";
+import { VAULT_DDL } from "../server/utils/vaultSchema";
 import { issueAppTokens, mintAccessToken, refreshAppTokens, resolveBearer } from "../server/utils/accessTokens";
 import { SESSION_COOKIE, claimUnverifiedAccount, createAccount, resolveSession, startSession } from "../server/utils/authSession";
 import { findCredential, savePasskey } from "../server/utils/credentialRepo";
@@ -37,7 +38,7 @@ async function sessionFor(userId: number, unproven: boolean) {
 }
 
 beforeEach(async () => {
-  db = await createTestDb(ACCOUNT_DDL);
+  db = await createTestDb(ACCOUNT_DDL, VAULT_DDL); // the session read joins the account's vault
   dbState.db = db;
   // the stranger's passkey signup: the account and the key it leaves on it
   accountId = (await createAccount(db, "owner@example.com")).id;

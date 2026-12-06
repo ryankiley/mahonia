@@ -29,17 +29,17 @@ import { resolveSession } from "./authSession";
  * same-origin, so the cookie rides along on its own.
  */
 
-/** The shared preamble of every resolver below: session or 401, then the vault
- *  looked up (vaultIdOfUser). One body, so the 401 wording can't drift between
- *  the three public entry points. */
+/** The shared preamble of every resolver below: session or 401, and the vault the
+ *  session read found beside the account (resolveSession joins it, saving a round
+ *  trip). One body, so the 401 wording can't drift between the three public entry
+ *  points. */
 async function vaultFor(
   event: H3Event,
 ): Promise<{ db: Db; vaultId: number | null; userId: number }> {
   const user = await resolveSession(event);
   if (!user) throw createError({ statusCode: 401, statusMessage: "Sign in to use your vault" });
 
-  const db = await useDb();
-  return { db, vaultId: await vaultIdOfUser(db, user.id), userId: user.id };
+  return { db: await useDb(), vaultId: user.vaultId, userId: user.id };
 }
 
 /**
@@ -73,8 +73,9 @@ export async function resolveVaultForRead(
 }
 
 /**
- * A user's vault id, or null when they have none yet. Split out of requireVault so
- * it can be tested without an H3Event; what's left up there is error handling.
+ * A user's vault id, or null when they have none yet, for a caller holding a user id
+ * rather than a session read (the connector, the account export, mintVault's re-read).
+ * A vault endpoint has it already: resolveSession reads it beside the account.
  */
 export async function vaultIdOfUser(db: Db, userId: number): Promise<number | null> {
   const rows = await db.select({ id: vaults.id }).from(vaults).where(eq(vaults.userId, userId)).limit(1);

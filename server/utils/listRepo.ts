@@ -4,7 +4,7 @@
 
 import { sweepWindow, toIso } from "./time";
 import { createError } from "h3";
-import { and, desc, eq, inArray, isNotNull, isNull, lt, lte, notInArray, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, lt, lte, ne, notInArray, sql, type SQL } from "drizzle-orm";
 import { listClaims, listSnapshots, lists, type ListRow, users } from "../db/schema";
 import { applyOps, isOpObject, MAX_DAYS, MAX_FOLDERS, MAX_ITEMS, MAX_PEOPLE, MAX_WAYPOINTS, normalizeDay, normalizeFolder, normalizeItem, normalizeMetaFields, normalizePerson, normalizeWaypoint, tidyStoredList, type Op, MAX_TITLE_LEN, MAX_DESCRIPTION_LEN } from "../../shared/ops";
 import { UNASSIGNED, uniquifyPersonNames } from "../../shared/people";
@@ -28,7 +28,7 @@ import { normalizeDistanceUnit } from "../../shared/trailDistance";
 import { normalizeRouteGeometry } from "../../shared/polyline";
 import { tidyProse, tidyText } from "../../shared/tidyText";
 import { displayHost, normalizeTrailUrl, safeUrl } from "../../shared/trailLink";
-import { isUniqueViolation, useDb, type Db } from "./db";
+import { atomically, isUniqueViolation, useDb, type Db } from "./db";
 import { getFavicon, warmFavicon } from "./trailFavicon";
 import { liveCatalogRows } from "./catalog";
 import { unitOf } from "./vaultRepo";
@@ -496,48 +496,44 @@ async function captureSnapshot(
             snapshot: diffListState(cur, fullSnapToState(newest.snapshot as FullSnap)),
           }
         : null;
-    // ORDER MATTERS, and it is the opposite of the obvious one. These are two
-    // separate statements with no transaction around them (the neon-http driver
-    // sends one HTTP request per statement), and the catch below deliberately
-    // swallows failures so snapshotting can never break a write — which means a
-    // half-applied capture is silent. So make the half-applied state the harmless
-    // one: INSERT the new base first, then demote.
-    //   insert-then-demote (this order): a failed demote leaves TWO bases. A base
-    //     resets the fold in reconstructChainAt, so every index still reconstructs
-    //     correctly — it just costs one extra full copy until pruning.
-    //   demote-then-insert (the reverse): a failed insert leaves the list with NO
-    //     base at all. reconstructChainAt returns null for a diff with no anchor,
-    //     so every restore 404s — and it never heals: the next capture sees a
-    //     "diff" newest, skips the demotion, and stacks a fresh base on an orphaned
-    //     delta whose reverse-diff was computed against a state that no longer
-    //     precedes it, silently reconstructing WRONG history from then on.
-    await db.insert(listSnapshots).values({
-      listId: row.id,
-      kind: "base",
-      snapshot: stateToFullSnap(cur),
-      itemCount: cur.items.length,
-      version: row.version,
-      reason,
-      actor: by.actor ?? null,
-      editorUserId: by.editorUserId ?? null,
+    // The insert, the demote and the prune are ONE transaction (atomically), so a
+    // capture that fails writes nothing and the chain keeps the anchor it had. The
+    // catch below swallows the failure, so a half-applied capture would be silent, and
+    // one half is not harmless: a demote without its insert leaves NO base.
+    // reconstructChainAt returns null for a diff with no anchor, so every restore
+    // 404s, and the next capture stacks a fresh base on an orphaned delta, silently
+    // reconstructing WRONG history from then on. (When these were separate requests,
+    // inserting first kept that from happening, at the price of two bases after a
+    // failed demote. Older chains may still hold such a pair; a base resets the fold
+    // in reconstructChainAt, so they read right.)
+    //
+    // The order inside still matters, to the prune: it keeps the newest SNAPSHOT_CAP
+    // rows, so it runs after the insert has made the new base one of them (id
+    // tie-breaks same-timestamp rows). The demoted row is second-newest, always kept.
+    await atomically(db, (d) => {
+      const kept = d
+        .select({ id: listSnapshots.id })
+        .from(listSnapshots)
+        .where(eq(listSnapshots.listId, row.id))
+        .orderBy(...NEWEST_FIRST)
+        .limit(SNAPSHOT_CAP);
+      return [
+        d.insert(listSnapshots).values({
+          listId: row.id,
+          kind: "base",
+          snapshot: stateToFullSnap(cur),
+          itemCount: cur.items.length,
+          version: row.version,
+          reason,
+          actor: by.actor ?? null,
+          editorUserId: by.editorUserId ?? null,
+        }),
+        ...(demote
+          ? [d.update(listSnapshots).set({ kind: "diff", snapshot: demote.snapshot }).where(eq(listSnapshots.id, demote.id))]
+          : []),
+        d.delete(listSnapshots).where(and(eq(listSnapshots.listId, row.id), notInArray(listSnapshots.id, kept))),
+      ];
     });
-    // Then, together: demote the old anchor, and prune whatever is past the cap
-    // (id tie-breaks same-timestamp rows). They touch different rows — the demoted
-    // one is second-newest, always inside the cap.
-    const kept = db
-      .select({ id: listSnapshots.id })
-      .from(listSnapshots)
-      .where(eq(listSnapshots.listId, row.id))
-      .orderBy(...NEWEST_FIRST)
-      .limit(SNAPSHOT_CAP);
-    await Promise.all([
-      demote &&
-        db
-          .update(listSnapshots)
-          .set({ kind: "diff", snapshot: demote.snapshot })
-          .where(eq(listSnapshots.id, demote.id)),
-      db.delete(listSnapshots).where(and(eq(listSnapshots.listId, row.id), notInArray(listSnapshots.id, kept))),
-    ]);
   } catch {
     /* best-effort: never block a write on snapshotting */
   }
@@ -1280,28 +1276,46 @@ export async function rotateEditHash(
   keepUserId?: number,
   db?: Db,
 ): Promise<string | null> {
-  const d = db ?? (await useDb());
   const next = randomEditToken();
-  // One atomic UPDATE keyed on the OLD token (not find-by-token then update-by-id):
-  // when two rotates race — owner vs leaked-token holder, or the owner's own two
-  // tabs — the loser's WHERE matches nothing and it 404s, instead of a 200 carrying
-  // a token that was already overwritten (a silent, permanent lockout: the token is
-  // the only credential). `liveOnly` keeps the active/not-deleted gate.
-  const updated = await d
-    .update(lists)
-    .set({ editTokenHash: sha256Hex(next), updatedAt: new Date() })
-    .where(liveOnly(lists.editTokenHash, editHash))
-    .returning({ id: lists.id, authorUserId: lists.authorUserId });
-  const row = updated[0];
-  if (!row) return null;
-
-  const spare = [keepUserId, row.authorUserId].filter((id): id is number => typeof id === "number");
-  await d
-    .delete(listClaims)
-    .where(
-      spare.length
-        ? and(eq(listClaims.listId, row.id), notInArray(listClaims.userId, spare))
-        : eq(listClaims.listId, row.id),
-    );
-  return next;
+  const nextHash = sha256Hex(next);
+  // The new hash and the dropped claims are ONE transaction. As two requests, a
+  // failed delete answered 500 after the new hash had committed: the new token was
+  // never handed out and the old one no longer opened the list, so an owner without
+  // an account (the token is their only credential) lost it for good.
+  //
+  // Both are built before either runs, so the delete can't be handed the row the
+  // update returns. It finds the list by the NEW hash instead, which only the row
+  // this update wrote can carry; when the update matched nothing, nothing carries it
+  // and the delete deletes nothing.
+  const [updated] = await atomically(db ?? (await useDb()), (d) => {
+    const rotated = d.select({ id: lists.id }).from(lists).where(eq(lists.editTokenHash, nextHash));
+    // the byline, spared the same way; a null one is left out, or the NOT IN below
+    // would meet a null and match nothing at all
+    const author = d
+      .select({ id: lists.authorUserId })
+      .from(lists)
+      .where(and(eq(lists.editTokenHash, nextHash), isNotNull(lists.authorUserId)));
+    return [
+      // keyed on the OLD token (not find-by-token then update-by-id): when two rotates
+      // race — owner vs leaked-token holder, or the owner's own two tabs — the loser's
+      // WHERE matches nothing and it 404s, instead of a 200 carrying a token that was
+      // already overwritten (a silent, permanent lockout: the token is the only
+      // credential). `liveOnly` keeps the active/not-deleted gate.
+      d
+        .update(lists)
+        .set({ editTokenHash: nextHash, updatedAt: new Date() })
+        .where(liveOnly(lists.editTokenHash, editHash))
+        .returning({ id: lists.id }),
+      d
+        .delete(listClaims)
+        .where(
+          and(
+            inArray(listClaims.listId, rotated),
+            notInArray(listClaims.userId, author),
+            typeof keepUserId === "number" ? ne(listClaims.userId, keepUserId) : undefined,
+          ),
+        ),
+    ];
+  });
+  return updated[0] ? next : null;
 }
