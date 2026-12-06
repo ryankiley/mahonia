@@ -495,11 +495,13 @@ img.view__trailicon {
   letter-spacing: var(--tracking-tight);
   color: var(--foreground-tertiary);
 }
+/* A day is three lines now (its name and figures, where it ends, the note), so the space
+   BETWEEN days is wider than the space inside one, or the lines run on as one list. */
 .view__days {
   margin: var(--space-3) 0 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-4);
 }
 /* name, then its figures — wraps rather than truncating, because a day with a long
    weekday and two measurements is exactly what a narrow phone gets */
@@ -509,8 +511,11 @@ img.view__trailicon {
   align-items: baseline;
   gap: var(--space-1) var(--space-4);
 }
+/* the day's heading, in the weight this page gives its other labels (The trip, Route
+   climb), so the night under it and the note under that step down from it */
 .view__dayname {
   flex: 1 1 auto;
+  font-weight: var(--font-weight-semibold);
 }
 /* baseline, with the icon stepping out of it — the day's figures were landing 1px
    above the day NAME they sit beside (.view__day is a baseline row, and a centred

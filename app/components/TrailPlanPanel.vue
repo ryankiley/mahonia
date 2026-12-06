@@ -613,6 +613,22 @@ function pickNight(d: TripDay | null, i: number, night: NightKind) {
  *  calls the finish (by distance, so none while route lies past the last day); without
  *  one there is no such line to disagree with, and the last day ends the trip. */
 const routelessFinish = computed(() => (profile.value.length ? finishDayIndex.value : days.value.length - 1));
+// A day with no ground on a routed list has no place on the route to read off, so its
+// night row's coordinate and distance cells are empty. Those are content-sized columns
+// (--wprow-cols), and empty they collapsed: the night's glyph sat a coordinate's width
+// right of every other day's. The nearest routed day's readings, drawn invisibly, hold
+// the columns at that day's width. Not shown, so nothing claims the night is there.
+const ghostEnds = computed(() =>
+  days.value.map((_, i) => {
+    if (!props.snapshot.routeGeometry || dayDistancesM.value[i]) return null;
+    const ends = dayEnds.value;
+    for (let d = 1; d < ends.length; d++) {
+      const end = ends[i + d] ?? ends[i - d];
+      if (end) return { coord: coordOf(end.alongM), dist: formatDistancePadded(end.alongM, distanceUnit.value) };
+    }
+    return null;
+  }),
+);
 
 // The day's note commits on change like the figures do. "" is the clear: a string
 // survives the JSON trip whole, so it needs no sentinel (see DayPatch).
@@ -1147,8 +1163,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 <SvgIcon :icon="IconRacingFlag" aria-hidden="true" />
               </span>
               <NightKindPicker v-else class="plan__campkind" :kind="d?.night" :day="i + 1" @pick="(k) => pickNight(d, i, k)" />
-              <span class="wprow__coord" />
-              <span class="wprow__dist" />
+              <span class="wprow__coord"><span v-if="ghostEnds[i]" class="plan__ghost" aria-hidden="true">{{ ghostEnds[i]!.coord }}</span></span>
+              <span class="wprow__dist"><span v-if="ghostEnds[i]" class="plan__ghost" aria-hidden="true">{{ ghostEnds[i]!.dist }}</span></span>
               <span class="wprow__del" aria-hidden="true" />
             </li>
           </ol>
@@ -1445,6 +1461,16 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    MEANT to hang outside it: the night's kind menu, which opened behind its own clip. */
 .reveal:not(.reveal-enter-active, .reveal-leave-active) > .plan__body {
   overflow: visible;
+}
+/* the neighbour's readings, holding the columns open (ghostEnds) and never seen; on a
+   phone the readings take their own line under fixed tracks, so there is nothing to hold */
+.plan__ghost {
+  visibility: hidden;
+}
+@media (max-width: $bp-stack) {
+  .plan__ghost {
+    display: none;
+  }
 }
 .plan__nowalk {
   display: inline-flex;
