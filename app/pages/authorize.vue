@@ -88,21 +88,18 @@ onMounted(() => {
 });
 // while signed out, look for the hint cookie every few seconds and re-read the
 // session only once it is there: an idle tick costs a cookie read and nothing else
-let poll: ReturnType<typeof setInterval> | undefined;
 watch(
   signedIn,
   (on) => {
-    if (poll) clearInterval(poll);
-    poll = undefined;
-    if (!on && import.meta.client) {
-      poll = setInterval(() => {
-        if (document.visibilityState === "visible" && hasSessionHint()) refresh(true);
-      }, 3_000);
-    }
+    if (on || !import.meta.client) return;
+    const poll = setInterval(() => {
+      if (document.visibilityState === "visible" && hasSessionHint()) refresh(true);
+    }, 3_000);
+    // stopped by signing in, and by the watcher stopping on unmount
+    onWatcherCleanup(() => clearInterval(poll));
   },
   { immediate: true },
 );
-onBeforeUnmount(() => poll && clearInterval(poll));
 
 const deciding = ref(false);
 const note = ref("");

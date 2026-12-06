@@ -405,10 +405,9 @@ export function useSessionFollow(): void {
   // a DOCUMENT event, so it doesn't fit useWindowEvent's WindowEventMap signature
   document.addEventListener("visibilitychange", look);
   // a plugin's lives as long as the app; a component's (or a test's) goes with it
-  if (getCurrentScope()) {
-    onScopeDispose(() => {
-      window.removeEventListener("focus", look);
-      document.removeEventListener("visibilitychange", look);
-    });
-  }
+  // (`true`: outside any scope, nothing to tie it to)
+  onScopeDispose(() => {
+    window.removeEventListener("focus", look);
+    document.removeEventListener("visibilitychange", look);
+  }, true);
 }

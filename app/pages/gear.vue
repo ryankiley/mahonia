@@ -931,16 +931,18 @@ async function exportGear(kind: string) {
     />
 
     <!-- Removal lands as the editor's own undo bar: same component, same timer, same
-         place on screen. -->
-    <Transition name="toast">
-      <UndoBar
-        v-if="undoable"
-        :undo="undoable"
-        @take="undo()"
-        @hold="(held: boolean) => (held ? holdUndo() : releaseUndo())"
-      />
-      <div v-else-if="toast" class="toast" role="status">{{ toast }}</div>
-    </Transition>
+         place on screen, inside the same always-present status region. -->
+    <div role="status">
+      <Transition name="toast">
+        <UndoBar
+          v-if="undoable"
+          :undo="undoable"
+          @take="undo()"
+          @hold="(held: boolean) => (held ? holdUndo() : releaseUndo())"
+        />
+        <div v-else-if="toast" class="toast">{{ toast }}</div>
+      </Transition>
+    </div>
   </div>
 </template>
 

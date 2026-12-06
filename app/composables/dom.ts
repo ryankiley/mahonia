@@ -125,14 +125,13 @@ export function useRetryWhile(when: Readonly<Ref<boolean>>, retry: () => void, e
     },
     { immediate: true },
   );
-  // a plugin's lives as long as the app; a component's (or a test's) goes with it
-  if (getCurrentScope()) {
-    onScopeDispose(() => {
-      window.removeEventListener("online", run);
-      document.removeEventListener("visibilitychange", run);
-      clearInterval(tick);
-    });
-  }
+  // a plugin's lives as long as the app; a component's (or a test's) goes with it.
+  // `true`: outside any scope there is nothing to tie it to, and that's not an error
+  onScopeDispose(() => {
+    window.removeEventListener("online", run);
+    document.removeEventListener("visibilitychange", run);
+    clearInterval(tick);
+  }, true);
 }
 
 // The three ways an open popover gets dismissed, wired in one call.
