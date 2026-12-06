@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconBug, IconCircleMinus, IconFileArrowLeftIn, IconKeyboard, IconSafeSimple, IconSquareDottedBehindSquare, IconTrashCan, IconUserAdd } from "~/icons/central";
+import { IconBug, IconCircleMinus, IconFileArrowLeftIn, IconKeyboard, IconSafeSimple, IconSquareDottedBehindSquare, IconTrashCan, IconUserAdd, IconWeight } from "~/icons/central";
 import { SvgIcon } from "~/utils/icon";
 import { SITE_LINKS } from "~/utils/siteLinks";
 
@@ -38,10 +38,12 @@ const props = defineProps<{
   openedByCode: boolean;
   /** the list holds gear My Gear doesn't, and there's an account to put it in */
   gearToAdd: boolean;
+  /** the Trip tab is showing, whose calories your weight feeds */
+  planning: boolean;
 }>();
 
 /** the rows' events — the table below names one per row, and the foot two more */
-type MenuEvent = "people" | "add-gear" | "duplicate" | "import" | "shortcuts" | "feedback";
+type MenuEvent = "people" | "add-gear" | "duplicate" | "import" | "weight" | "shortcuts" | "feedback";
 type FootEvent = "forget" | "delete";
 // call signatures rather than the object form, so that one overload takes a row's
 // event as the UNION the table stores — `emit(a.event)` needs that; the object form
@@ -123,6 +125,10 @@ const MENU_ACTIONS: MenuAction[] = [
 // loses the row and keeps the sheet — `?` still opens it.
 const touch = coarsePointer();
 const SITE_ACTIONS: MenuAction[] = [
+  // Your weight, for the Trip tab's calories: about you and this device rather than the
+  // list, so it leads the foot, and only while the Trip tab is showing, the one place it
+  // changes anything (BodyWeightModal)
+  { label: "Your weight…", icon: IconWeight, event: "weight", hidden: () => !props.planning },
   { label: "Keyboard shortcuts", icon: IconKeyboard, event: "shortcuts", hidden: () => touch },
   { label: "Send feedback…", icon: IconBug, event: "feedback" },
 ];

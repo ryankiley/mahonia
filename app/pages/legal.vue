@@ -51,8 +51,8 @@ useHead({
           <strong>Body weight</strong> is optional, and only the Trip tab’s calorie estimates use
           it. It’s saved <strong>on this device only</strong>: it’s never sent to the server, so
           it can’t appear on a read-only link or in a JSON backup, and it doesn’t follow you to
-          another device. Clear the field and the estimates fall back to a stated
-          assumption.
+          another device. Clear it (Your weight, in the editor’s ⋯ menu) and the estimates fall
+          back to a stated assumption.
         </p>
         <p>
           Importing a map file stores the line your <strong>route</strong> follows, and that’s the only

@@ -193,6 +193,15 @@ const spokenAt = computed(() => formatDistance(props.waypoint.alongM, props.dist
   margin: 0;
   color: var(--foreground-tertiary);
 }
+/* On one line, wide, the name is a 36px field: the dead space under its text and the row
+   gap stood a caption ~10px clear of the name, where a gear row's sits flush under its
+   own (--caption-tuck, ItemRow's .reveal--note). Tucked up the same way. On a phone the
+   name is a text-tight box already. */
+@media not all and (max-width: $bp-stack) {
+  .wprow__sub {
+    margin-top: calc(var(--caption-tuck) - var(--space-1));
+  }
+}
 /* The list decides where these land — one line on a wide screen, two on a narrow one —
    so the pins and the night beneath them always wrap the same way. */
 .wprow__name {

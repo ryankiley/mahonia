@@ -127,4 +127,5 @@ export { IconUserEdit } from "./IconUserEdit";
 export { IconUserKey } from "./IconUserKey";
 export { IconWallet1 } from "./IconWallet1";
 export { IconWave } from "./IconWave";
+export { IconWeight } from "./IconWeight";
 export { IconWriting } from "./IconWriting";

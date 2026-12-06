@@ -202,8 +202,8 @@ useHead({
             spare.
           </li>
           <li>
-            Calories use your body weight if you give it, and are good to about 20%. Your weight stays
-            on this device.
+            Calories use your body weight if you give it, under Your weight in the ⋯ menu, and are
+            good to about 20%. Your weight stays on this device.
           </li>
           <li>Distance is in miles unless you pick kilometers. Climb is in feet or meters to match.</li>
         </ul>

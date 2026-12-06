@@ -169,7 +169,7 @@ describe("a day's end without a route", () => {
     expect(controller.updateDay).not.toHaveBeenCalled();
   });
 
-  it("finishes on the day the facts call the finish, on a list with a profile and no route", () => {
+  it("finishes on the day the facts call the finish, and asks no night of the last day after it", () => {
     stored = [
       { id: "d1", sortOrder: 0, distanceM: 8000 },
       { id: "d2", sortOrder: 1, distanceM: 8000 },
@@ -181,7 +181,25 @@ describe("a day's end without a route", () => {
       },
       attachTo: document.body,
     });
-    expect([0, 1, 2].map((i) => name(i).attributes("placeholder"))).toEqual(["Where you sleep", "Where you end up", "Where you sleep"]);
+    expect([0, 1].map((i) => name(i).attributes("placeholder"))).toEqual(["Where you sleep", "Where you end up"]);
+    // the day you leave on ends at home, not anywhere the plan asks you to sleep
+    expect(name(2).exists()).toBe(false);
+  });
+
+  it("keeps a night already named on the last day after the finish", () => {
+    stored = [
+      { id: "d1", sortOrder: 0, distanceM: 8000 },
+      { id: "d2", sortOrder: 1, distanceM: 8000 },
+      { id: "d3", sortOrder: 2, label: "Hôtel de l’Arve" },
+    ];
+    wrapper = mount(TrailPlanPanel, {
+      props: {
+        snapshot: blankList({ startDate: "2026-07-01", endDate: "2026-07-03", days: stored, trailDistanceM: 16_000, trailProfile: Array.from({ length: 240 }, (_, i) => 1000 + i * 3).join(",") }),
+        personFilter: null,
+      },
+      attachTo: document.body,
+    });
+    expect(name(2).element.value).toBe("Hôtel de l’Arve");
   });
 
   it("names a routed day's night on the route's own row, and a day with no ground on a row of its own", () => {

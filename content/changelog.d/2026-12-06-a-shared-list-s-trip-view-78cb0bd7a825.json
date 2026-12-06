@@ -26,7 +26,9 @@
     "A trip day's climb shows its thousands comma, as the descent beside it does.",
     "A trip day pairs its climb and descent with the longest stretch of each, and the share page names the longest descent too.",
     "A trip day's forecast link now reads See forecast.",
-    "A place on a trip day says what it is, like Hotel or Bus stop, where it showed its coordinate."
+    "A place on a trip day says what it is under its name, like Hotel or Bus stop, with its note after it, as a gear row does.",
+    "Set your weight for a trip's calories from the ⋯ menu while planning, in place of the field under the days.",
+    "A trip's last day, after the finish, no longer asks where you sleep."
   ],
   "fixed": [
     "The map's expand button stays inside the window when the map is expanded.",

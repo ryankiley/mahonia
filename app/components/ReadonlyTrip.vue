@@ -249,14 +249,14 @@ const tripId = useId();
               >{{ e.label }}<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
               <span v-else>{{ e.label }}</span>
             </span>
-            <!-- what it is ("Hotel", "Bus stop"), over the pins' coordinates, as the
-                 editor's row reads it: it has no distance along the route, so the day's
-                 end's stands in unseen and holds that column -->
-            <span v-if="e.lat != null && e.lon != null" class="trip__at">
-              <span>{{ placeWhat(e) }}</span>
-              <span v-if="list.routeGeometry && ranges[i]" class="trip__atdist trip__ghost" aria-hidden="true">{{ distanceAt(ranges[i]!.toM) }}</span>
+            <!-- the sub-line a shared gear row has (ReadonlyItemRow's .item__rosub): what
+                 it is ("Hotel", "Bus stop") as its gear type is said, upright, then the
+                 note in the aside voice. What it is, only for a place picked from the
+                 search, which the map has a word for. -->
+            <span v-if="(e.lat != null && e.lon != null) || e.note" class="trip__sub">
+              <span v-if="e.lat != null && e.lon != null" class="trip__what-is">{{ placeWhat(e) }}</span
+              ><span v-if="e.note" class="trip__placenote">{{ e.lat != null && e.lon != null ? " · " : "" }}{{ e.note }}</span>
             </span>
-            <span v-if="e.note" class="trip__sub">{{ e.note }}</span>
           </li>
         </ol>
       </li>
@@ -406,10 +406,13 @@ const tripId = useId();
   padding-left: calc(var(--icon-sm) + var(--space-1));
   color: var(--foreground-tertiary);
 }
-/* a reading that only holds its column open; on a phone the readings start their own
-   line at its left, so there is nothing to hold */
-.trip__ghost {
-  visibility: hidden;
+/* a place's sub-line takes a shared gear row's two voices: what it is, an upright quiet
+   label, and the note, the italic aside */
+.trip__what-is {
+  color: var(--foreground-secondary);
+}
+.trip__placenote {
+  font-style: italic;
 }
 .trip__at {
   grid-column: 2 / -1;
@@ -488,9 +491,6 @@ const tripId = useId();
   .trip__at {
     grid-column: 1 / -1;
     justify-self: start;
-  }
-  .trip__ghost {
-    display: none;
   }
   .trip__facts {
     flex-direction: column;

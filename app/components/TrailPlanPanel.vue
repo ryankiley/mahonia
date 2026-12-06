@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconArrowUpRight, IconChevronDownMedium, IconDrop, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
+import { IconArrowUpRight, IconDrop, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
 import { StairsGlyph } from "~/icons/mahonia";
 import { campReading, carryFromLabel, factLinesFor, runAside } from "~/utils/dayFactLines";
 import { SvgIcon, type IconChild, type IconNode } from "~/utils/icon";
@@ -16,10 +16,7 @@ import { locatedPlaces, mapsHref, placeKindOf } from "~~/shared/places";
 import { placeWhat } from "~/utils/placeKinds";
 import { DAYLIGHT_MARGIN_H, formatDaylight, lightIsShort } from "~~/shared/daylight";
 import { bySortOrder, formatKcal, formatWeight } from "~~/shared/weights";
-import type { BodyWeightUnit } from "~~/shared/trailDistance";
 import {
-  DEFAULT_BODY_G,
-  bodyWeightFieldValue,
   distanceFieldValue,
   formatBodyWeight,
   formatDistance,
@@ -47,7 +44,6 @@ const props = defineProps<{
 }>();
 
 const c = useGearList();
-const uid = useId();
 
 const stored = computed(() => [...(props.snapshot.days ?? [])].sort(bySortOrder));
 
@@ -161,18 +157,15 @@ watch(
 );
 const {
   ascentUnit,
-  bodyFieldValue,
   bodyG,
   bodyIsDefault,
   bodyUnit,
-  commitBody,
   distanceUnit,
   headlineM,
   load,
   packMg,
   routeDescentDiffers,
   routeHeight,
-  setBodyUnit,
   totalAscentM,
 } = useTripLoadModel({
   snapshot: toRef(props, "snapshot"),
@@ -229,11 +222,11 @@ function formatHours(h: number): string {
 // precision it does not have.
 const roundKcal = (k: number) => Math.round(k / 100) * 100;
 // The (?) beside a day's calories. While the weight is the default it says where to
-// change it: the field is at the foot of the tab, under every day, wearing the same
-// word, and from a day's row nothing else says it exists.
+// change it: the ⋯ menu's "Your weight…" (BodyWeightModal), and from a day's row nothing
+// else says it exists.
 const burnTip = computed(() => {
   const at = formatBodyWeight(bodyG.value, bodyUnit.value);
-  return `Walking and resting, at ${at}${bodyIsDefault.value ? " (assumed). Set your weight below the days" : ""}. Good to about ±20%.`;
+  return `Walking and resting, at ${at}${bodyIsDefault.value ? " (assumed). Set your weight in the ⋯ menu" : ""}. Good to about ±20%.`;
 });
 const tripKcal = computed(() =>
   estimates.value.reduce((s, e) => s + (e?.totalKcal ?? 0), 0),
@@ -508,9 +501,15 @@ const readingAt = (m: number) => ({ coord: coordOf(m), dist: formatDistancePadde
  * right of every other day's. So the nearest routed day's readings stand in, drawn
  * invisibly (`ghost`), holding the columns at that day's width without claiming the night
  * is there.
+ *
+ * Null too on the trip's last day when it comes after the finish and names no night: the
+ * day you leave on, which ends at home, not anywhere the plan asks you to sleep (Ryan,
+ * 2026-12-06: "do we need to always have a place to sleep?"). One named already keeps
+ * its row, so nothing typed disappears; the share page shows a night only by name.
  */
 const dayEndRows = computed(() =>
-  days.value.map((_, i) => {
+  days.value.map((d, i) => {
+    if (i === days.value.length - 1 && i > finishIndex.value && !d?.label) return null;
     const ends = dayEnds.value;
     if (props.snapshot.routeGeometry && dayDistancesM.value[i]) {
       const end = ends[i];
@@ -548,11 +547,13 @@ const placeBias = computed(() => {
     return null;
   });
 });
-/** each day's end's distance reading, for a row with none of its own to hold the column */
-const endDist = computed(() =>
+/** each day's end's readings, for a row with none of its own to hold the columns */
+const endReadings = computed(() =>
   days.value.map((_, i) => {
+    const row = dayEndRows.value[i];
+    if (row?.dist) return { coord: row.coord, dist: row.dist };
     const r = ranges.value[i];
-    return dayEndRows.value[i]?.dist || (props.snapshot.routeGeometry && r ? readingAt(r.toM).dist : "");
+    return props.snapshot.routeGeometry && r ? readingAt(r.toM) : { coord: "", dist: "" };
   }),
 );
 /** a place picked from the search, which knows where it is */
@@ -1051,24 +1052,12 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 @change="renameEntry(i, e.id, $event)"
               />
               <PlaceKindPicker class="plan__campkind" :kind="placeKindOf(e)" :label="e.label" @pick="(k) => kindEntry(i, e.id, k)" />
-              <!-- a place picked from the search knows where it is, and what it is: its
-                   type ("Hotel", "Bus stop"), in a pin's coordinate column, opens it in
-                   Google Maps. A word, not the coordinate it replaced (Ryan, 2026-12-06:
-                   "instead of lat/long perhaps this is 'type of thing'"): the map already
-                   shows where. The arrow every link out wears (See forecast's) goes BEFORE
-                   it, into the name's slack, so the words end where the pins' figures do. -->
-              <a
-                v-if="located(e)"
-                class="wprow__coord plan__placelink"
-                :href="mapsHref({ label: e.label, lat: e.lat!, lon: e.lon! })"
-                target="_blank"
-                rel="noopener noreferrer"
-                :aria-label="`Open ${e.label} in Google Maps`"
-              ><SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" />{{ placeWhat(e) }}</a>
-              <!-- and no distance along the route, since it isn't on it: the day's end's,
-                   unseen, holds the column at that row's width, so the type stands over the
-                   pins' coordinates (the ghost readings' reason, on dayEndRows) -->
-              <span v-if="located(e)" class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endDist[i] }}</span></span>
+              <!-- No reading of its own on the route: the day's end's coordinate and
+                   distance, unseen, hold those columns, so the kind glyph stands over the
+                   pins' (the ghost readings' reason, on dayEndRows). The coordinate's goes
+                   on a phone, where a pin's readings take a line this row hasn't got. -->
+              <span class="wprow__coord plan__placeghost" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i]!.coord }}</span></span>
+              <span class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i]!.dist }}</span></span>
               <button
                 type="button"
                 class="btn btn--icon btn--ghost wprow__del"
@@ -1077,28 +1066,47 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               >
                 <SvgIcon :icon="IconTrashCan" />
               </button>
-              <!-- THE PLACE'S NOTE, a gear row's: the quiet caption under the name, there
-                   when it holds something and offered while the row is being edited, with
-                   no control of its own to add one (ItemRow's noteShown). For what a name
-                   shouldn't carry: the time, the booking, "no signal there" (Ryan,
-                   2026-12-06: "probably good for details like time"). -->
-              <Transition name="reveal">
-                <div v-if="e.note || notingPlace === e.id" class="reveal wprow__sub">
-                  <textarea
-                    v-fit
-                    class="item__note"
-                    rows="1"
-                    :maxlength="MAX_NOTE_LEN"
-                    :value="e.note ?? ''"
-                    placeholder="Add a note"
-                    :aria-label="`Note for ${e.label}`"
-                    spellcheck="true"
-                    @input="fitTextarea($event.target as HTMLTextAreaElement)"
-                    @keydown.enter.prevent="($event.target as HTMLTextAreaElement).blur()"
-                    @change="noteEntry(i, e.id, $event)"
-                  />
-                </div>
-              </Transition>
+              <!-- THE PLACE'S SUB-LINE, a gear row's (ItemRow's .item__subfields; Ryan,
+                   2026-12-06: "be sure to match gear packing list design"): what it is, in
+                   the gear type's upright voice, then its note in the aside voice, after it
+                   where it fits and under it where it doesn't.
+                   What it is: the map's word ("Hotel", "Bus stop") for a place picked from
+                   the search, which knows where it is, so the word is also the way out to
+                   Google Maps, its arrow leading as every link out's does. A word, not the
+                   coordinate it replaced (Ryan, 2026-12-06: "instead of lat/long perhaps
+                   this is 'type of thing'"): the map already shows where.
+                   The note: there when it holds something and offered while the row is
+                   being edited, with no control of its own to add one (ItemRow's
+                   noteShown), for what a name shouldn't carry: the time, the booking, "no
+                   signal there" (Ryan, 2026-12-06: "probably good for details like
+                   time"). -->
+              <div class="wprow__sub plan__placesub">
+                <a
+                  v-if="located(e)"
+                  class="plan__placelink"
+                  :href="mapsHref({ label: e.label, lat: e.lat!, lon: e.lon! })"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  :aria-label="`Open ${e.label} in Google Maps`"
+                ><SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" />{{ placeWhat(e) }}</a>
+                <Transition name="reveal">
+                  <div v-if="e.note || notingPlace === e.id" class="reveal plan__placenote">
+                    <textarea
+                      v-fit
+                      class="item__note"
+                      rows="1"
+                      :maxlength="MAX_NOTE_LEN"
+                      :value="e.note ?? ''"
+                      placeholder="Add a note"
+                      :aria-label="`Note for ${e.label}`"
+                      spellcheck="true"
+                      @input="fitTextarea($event.target as HTMLTextAreaElement)"
+                      @keydown.enter.prevent="($event.target as HTMLTextAreaElement).blur()"
+                      @change="noteEntry(i, e.id, $event)"
+                    />
+                  </div>
+                </Transition>
+              </div>
             </li>
             <!-- ONE row for either kind of day's end, LAST because that is the order you meet
                  it in: you pass the spring and the col, and then you arrive. A night (its
@@ -1167,45 +1175,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
         </ol>
       </div>
     </div>
-
-    <!-- The assumption, never silent. It sits with the estimates it feeds rather than in
-         a footnote, and it retires its own "assuming" the moment a real number is set. -->
-    <p v-if="tripHours > 0" class="plan__assume">
-      <label :for="`${uid}-body`">Your weight</label>
-      <span>
-        <input
-          :id="`${uid}-body`"
-          class="field field--num plan__num plan__bodynum"
-          inputmode="decimal"
-          :value="bodyFieldValue"
-          :placeholder="bodyWeightFieldValue(DEFAULT_BODY_G, bodyUnit)"
-          @change="commitBody"
-        />
-        <!-- kg or lb, pickable — the third field to take the same three rules (two units
-             only, absent follows the weight system this device works in, the stored
-             grams never move). A body in ounces is not a thing anyone wants to read. -->
-        <OptionMenu
-          class="plan__bodyunit"
-          :options="BODY_WEIGHT_UNIT_OPTIONS"
-          :current="bodyUnit"
-          label="Body weight unit"
-          title="Change unit"
-          @pick="(u) => setBodyUnit(u as BodyWeightUnit)"
-        >
-          <template #trigger="{ open }">
-            <span class="t-muted">{{ bodyUnit }}</span>
-            <SvgIcon :icon="IconChevronDownMedium" class="chev" :class="{ 'is-open': open }" size="xs" aria-hidden="true" />
-          </template>
-        </OptionMenu>
-      </span>
-      <span v-if="bodyIsDefault" class="plan__assumed">assumed</span>
-    </p>
-    <!-- What the MARK means, and nothing else. The ±20% and the model behind it live in
-         the (?) beside each figure, where they're asked for — repeating them here was the
-         same sentence twice. But the tilde still has to be explained somewhere you can't
-         miss: a tooltip is discovered, not read, and an unexplained character stuck to a
-         number is worse than no mark at all. -->
-    <p v-if="tripHours > 0" class="plan__accuracy">~ means estimated.</p>
 
     <!-- Adds a day to the CALENDAR, not a loose row beside it. The date range is the one
          place a trip's length is set, so this pushes the end date out by one rather than
@@ -1562,8 +1531,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
  * figure (also --foreground-tertiary) it made the unit louder than the number it
  * qualifies, which is backwards. One token for every unit on the panel, so "ft" reads the
  * same weight wherever it appears. */
-.plan__cell .t-muted,
-.plan__assume .t-muted {
+.plan__cell .t-muted {
   color: var(--foreground-tertiary);
 }
 /* :deep, because the chips' spans are FigureChip's — rendered by a child, they carry
@@ -1619,24 +1587,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   color: var(--foreground-tertiary);
   font-variant-numeric: normal;
 }
-.plan__assume,
-.plan__accuracy {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-  color: var(--foreground-tertiary);
-}
-.plan__accuracy {
-  max-width: 56ch;
-}
-.plan__assumed {
-  color: var(--foreground-tertiary);
-}
-.plan__bodynum {
-  width: 4rem;
-}
-
 /* A day's list, sitting under its figures the way a folder's items sit under its name, and
    taking the folder's add row verbatim (.folder__addbtn is the shared atom), because "Add a
    place" here and "Add an item" there are the same affordance in the same place doing the
@@ -1664,26 +1614,77 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__wplist:empty + .plan__wpadd {
   border-top: 0;
 }
-/* A place off the route has a name and a delete, and nothing to read off the route. On a
-   phone the row's readings take a second line, which this row hasn't got: no gap for it.
-   One picked from the place search has a coordinate, which takes that line as a pin's
-   does. */
+/* A place off the route has nothing to read off it. On a phone a pin's readings take a
+   second line, which this row hasn't got: no gap for it, and no unseen coordinate to
+   stand one open. */
 @media (max-width: $bp-stack) {
-  .plan__entry:not(:has(.wprow__coord)) {
+  .plan__entry {
     row-gap: 0;
   }
+  .plan__placeghost {
+    display: none;
+  }
 }
-/* that coordinate is a link out, to Google Maps: a pin's reading in a pin's ink, its arrow
-   leading */
+/* THE SUB-LINE, ItemRow's .item__subfields: what it is, then the note after it where it
+   fits and under it where it doesn't, a dot between them on a shared line and none when
+   the note starts its own. The dot rides a strip on the note's left that a negative
+   margin gives back: between the two on a shared line, hanging off this clipped box's
+   left edge at the start of one. With nothing in it (a place typed by name, no note) it
+   takes no line at all. */
+.plan__placesub {
+  --sub-sep: calc(2 * var(--space-1) + 0.35em);
+  display: flex;
+  flex-wrap: wrap;
+  /* top, not baseline: the link's first item is its arrow, so its baseline is the glyph's
+     foot, and lining that up with a line of text stood the sub-line a pixel taller than
+     the note's. Both are one 24px line, so their text meets anyway. */
+  align-items: flex-start;
+  overflow: hidden;
+}
+.plan__placesub:empty {
+  display: none;
+}
+/* the gear type's voice: an upright quiet label, here a link out to Google Maps, its
+   arrow leading */
 .plan__placelink {
   display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
   gap: var(--space-half);
+  max-width: 100%;
+  color: var(--foreground-secondary);
+}
+.plan__placelink:has(+ .plan__placenote) {
+  margin-right: var(--sub-sep);
 }
 @media (hover: hover) and (pointer: fine) {
   .plan__placelink:hover {
     color: var(--foreground-primary);
+  }
+}
+.plan__placenote {
+  flex: 1 1 auto;
+}
+.plan__placelink + .plan__placenote {
+  position: relative;
+  flex: 0 1 auto;
+  max-width: calc(100% + var(--sub-sep));
+  margin-left: calc(-1 * var(--sub-sep));
+  padding-left: var(--sub-sep);
+}
+.plan__placelink + .plan__placenote::before {
+  content: "·";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--sub-sep);
+  text-align: center;
+  color: var(--foreground-tertiary);
+}
+@supports (field-sizing: content) {
+  .plan__placelink + .plan__placenote > textarea.item__note {
+    width: auto;
+    min-width: 2ch;
+    max-width: 100%;
   }
 }
 /* The night, on the SAME grid as a waypoint row — it wears .wprow and its cells

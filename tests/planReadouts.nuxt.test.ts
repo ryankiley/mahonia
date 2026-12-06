@@ -68,7 +68,7 @@ describe("the calorie tooltip", () => {
   it("says where the assumed weight is set", () => {
     const tips = burnTips(mountPlan());
     expect(tips).toHaveLength(2);
-    expect(tips[0]).toBe("Walking and resting, at 70 kg (assumed). Set your weight below the days. Good to about ±20%.");
+    expect(tips[0]).toBe("Walking and resting, at 70 kg (assumed). Set your weight in the ⋯ menu. Good to about ±20%.");
   });
 
   it("drops the pointer once a weight is set", () => {
