@@ -24,8 +24,6 @@ export { CarabinerGlyph } from "./CarabinerGlyph";
 export { HikingBootGlyph } from "./HikingBootGlyph";
 export { IceAxeGlyph } from "./IceAxeGlyph";
 export { TentGlyph } from "./TentGlyph";
-export { HutGlyph } from "./HutGlyph";
-export { BedGlyph } from "./BedGlyph";
 export { SleepingPadGlyph } from "./SleepingPadGlyph";
 export { PantsGlyph } from "./PantsGlyph";
 export { UnderwearGlyph } from "./UnderwearGlyph";

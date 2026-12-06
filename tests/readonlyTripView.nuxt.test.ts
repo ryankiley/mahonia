@@ -11,7 +11,8 @@ import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { defineComponent, h, ref } from "vue";
 import ReadonlyListView from "~/components/ReadonlyListView.vue";
 import { useReadonlyList } from "~/composables/useReadonlyList";
-import { HutGlyph, StairsGlyph } from "~/icons/mahonia";
+import { IconHomeRoofDoor } from "~/icons/central";
+import { StairsGlyph } from "~/icons/mahonia";
 import type { ListSnapshot } from "~~/shared/types";
 import { blankList } from "./helpers/list";
 
@@ -91,7 +92,7 @@ describe("a shared day's night", () => {
       "Hut: Rifugio Bonatti",
       "Finish: Courmayeur",
     ]);
-    const hut = (HutGlyph[0]![1] as { d: string }).d;
+    const hut = (IconHomeRoofDoor[0]![1] as { d: string }).d;
     expect(days[1]!.get(".view__daynight svg path").attributes("d")).toBe(hut);
   });
 

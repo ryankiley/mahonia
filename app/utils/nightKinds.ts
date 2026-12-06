@@ -1,4 +1,5 @@
-import { BedGlyph, HutGlyph, TentGlyph } from "../icons/mahonia";
+import { IconBed, IconHomeRoofDoor } from "../icons/central";
+import { TentGlyph } from "../icons/mahonia";
 import type { IconNode } from "./icon";
 import { NIGHT_KINDS, type NightKind } from "~~/shared/types";
 
@@ -9,12 +10,13 @@ import { NIGHT_KINDS, type NightKind } from "~~/shared/types";
  * glyphs are path data the browser draws.
  *
  * Absent is a camp: lists written before there was a choice ended every day in a tent,
- * and they still do.
+ * and they still do. The hut and the hotel are Central's (a house with a door, a bed); the
+ * camp keeps Mahonia's own tent, the camp's sign everywhere else, which Central doesn't draw.
  */
 export const NIGHT_KIND_META: Record<NightKind, { label: string; icon: IconNode }> = {
   camp: { label: "Camp", icon: TentGlyph },
-  hut: { label: "Hut", icon: HutGlyph },
-  hotel: { label: "Hotel", icon: BedGlyph },
+  hut: { label: "Hut", icon: IconHomeRoofDoor },
+  hotel: { label: "Hotel", icon: IconBed },
 };
 
 export const nightKindMeta = (kind: NightKind | undefined) => NIGHT_KIND_META[kind ?? "camp"];
