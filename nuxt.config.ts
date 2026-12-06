@@ -64,9 +64,10 @@ export default defineNuxtConfig({
   // that throws on every request — rate limiting then holds per-instance only,
   // which is degraded but keeps the app serving. Dev always uses in-memory.
   //
-  // DO NOT "CLEAN UP" @upstash/redis. `driver: "upstash"` below is a string, so
-  // nothing in this repo imports the package — a dependency audit will report it
-  // as having zero references and it looks exactly like dead weight. It isn't:
+  // DO NOT "CLEAN UP" @upstash/redis. `driver: "upstash"` below is a string, and
+  // the package's one import (server/utils/rateLimit.ts) is of its types alone,
+  // which the build erases: a dependency audit can report it unused, and it looks
+  // exactly like dead weight. It isn't:
   // unstorage declares @upstash/redis as an OPTIONAL peer dependency, so the
   // direct entry in package.json is the only thing that installs the client this
   // driver resolves at runtime. Removing it breaks rate limiting in production
@@ -259,6 +260,19 @@ export default defineNuxtConfig({
   ],
 
   devtools: { enabled: false },
+
+  // The template type check in strict mode: a component given a prop it doesn't
+  // declare, a listener for an event it doesn't emit, an unregistered component or
+  // directive, or a v-model of the wrong type is an error rather than a silent
+  // fallthrough attribute, a listener that never fires, or an empty custom element.
+  // fallthroughAttributes lets a single-root component accept its root element's own
+  // attributes and listeners (a `@mousedown.prevent` reaching NestChevron's button);
+  // app/types/vue-attrs.d.ts declares the few hooks that pass through beyond that.
+  typescript: {
+    tsConfig: {
+      vueCompilerOptions: { strictTemplates: true, fallthroughAttributes: true },
+    },
+  },
 
   app: {
     head: {

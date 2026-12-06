@@ -31,7 +31,10 @@ export default defineNuxtPlugin(() => {
     } catch {
       // no IndexedDB here (some private modes): nothing was ever queued either
     }
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
+    // After the page is up and the browser idle, not during boot: a first visit's
+    // install precaches every chunk in the app, and that shouldn't compete with the
+    // page's own chunks and its hydration (nor a return visit's update check).
+    onNuxtReady(() => navigator.serviceWorker.register("/sw.js").catch(() => {}));
     return;
   }
   // Flag off: actively tear down any service worker + Workbox caches a previously

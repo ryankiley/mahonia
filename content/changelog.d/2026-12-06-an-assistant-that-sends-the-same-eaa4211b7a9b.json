@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-06",
+  "fixed": [
+    "An assistant that sends the same change twice at the same moment no longer adds its rows twice."
+  ]
+}

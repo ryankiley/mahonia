@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-06",
+  "fixed": [
+    "Screen readers now announce the editor's and My Gear's messages, including the undo bar after a removal.",
+    "A shared list that briefly fails to load no longer shows that error to everyone else who opens the link."
+  ]
+}

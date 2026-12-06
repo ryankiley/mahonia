@@ -316,7 +316,7 @@ watch(vaultWidth, (w) => remember(VAULT_W_KEY, String(w)));
 // startResize there) and commits the ref once on release, so a resize renders nothing.
 // It goes in as a bare number, not px: CSS turns it into the pane's width against the
 // type (--vault-w, in the styles below).
-const editorRef = ref<HTMLElement | null>(null);
+const editorRef = useTemplateRef<HTMLElement>("editorRef");
 watchPostEffect(() => {
   editorRef.value?.style.setProperty("--vault-span", String(vaultWidth.value));
 });
@@ -937,17 +937,17 @@ const unloaded = computed(
 // the fade (the styles).
 const LOADING_QUIET_MS = 300;
 const loadingSaid = ref(false);
-let loadingTimer: ReturnType<typeof setTimeout> | undefined;
 watch(
   () => !snapshot.value && status.value !== "missing" && !unloaded.value,
   (waiting) => {
-    clearTimeout(loadingTimer);
     loadingSaid.value = false;
-    if (waiting) loadingTimer = setTimeout(() => (loadingSaid.value = true), LOADING_QUIET_MS);
+    if (!waiting) return;
+    const timer = setTimeout(() => (loadingSaid.value = true), LOADING_QUIET_MS);
+    // cleared by the next change, and by the watcher stopping on unmount
+    onWatcherCleanup(() => clearTimeout(timer));
   },
   { immediate: true },
 );
-onBeforeUnmount(() => clearTimeout(loadingTimer));
 async function forgetMissingList() {
   // capture before dispose() blanks c.editToken (which empties missingEntry too)
   const entry = missingEntry.value;
@@ -1229,8 +1229,10 @@ function onCorrected(res: { status: string; itemName?: string }) {
       :data-mode="mode"
       :data-filter-person="personFilterAttr"
     >
-      <!-- One list for all rows; its vocabulary loads only on field focus. -->
-      <datalist id="gear-types">
+      <!-- One list for all rows; its vocabulary loads only on field focus. Memoized on
+           the array (useGearTypes replaces it, never mutates it), so the editor's other
+           renders don't rebuild its few hundred options. -->
+      <datalist id="gear-types" v-memo="[gearTypes]">
         <option v-for="name in gearTypes" :key="name" :value="name" />
       </datalist>
       <!-- WHICH VIEW OF THIS LIST. First thing under the toolbar, and part of the PAGE
@@ -1436,15 +1438,20 @@ function onCorrected(res: { status: string; itemName?: string }) {
       <p class="t-muted editor__loading" :class="{ 'is-said': loadingSaid }">Loading…</p>
     </main>
 
-    <Transition name="toast">
-      <LazyUndoBar
-        v-if="pendingUndo"
-        :undo="pendingUndo"
-        @take="c.undoRemove()"
-        @hold="(held: boolean) => (held ? c.holdUndo() : c.releaseUndo())"
-      />
-      <div v-else-if="toast" class="toast">{{ toast }}</div>
-    </Transition>
+    <!-- The status region is always here and only its words come and go: a live region
+         that arrives already holding its text may not be announced (AccountView's toast).
+         Empty, it is a block of no height. -->
+    <div role="status">
+      <Transition name="toast">
+        <LazyUndoBar
+          v-if="pendingUndo"
+          :undo="pendingUndo"
+          @take="c.undoRemove()"
+          @hold="(held: boolean) => (held ? c.holdUndo() : c.releaseUndo())"
+        />
+        <div v-else-if="toast" class="toast">{{ toast }}</div>
+      </Transition>
+    </div>
 
     <!-- the pane arrives from the edge it lives on; motion is in VaultPane's own
          styles, next to the geometry that decides which edge that is -->

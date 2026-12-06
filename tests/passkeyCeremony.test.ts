@@ -19,6 +19,7 @@ import { verifyRegistrationResponse } from "@simplewebauthn/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../server/db/schema";
 import { ACCOUNT_DDL } from "../server/utils/accountSchema";
+import { VAULT_DDL } from "../server/utils/vaultSchema";
 import { SESSION_COOKIE, findOrCreateUser } from "../server/utils/authSession";
 import { MAX_PASSKEYS_PER_USER, savePasskey } from "../server/utils/credentialRepo";
 import { startChallenge, takeChallenge } from "../server/utils/passkeys";
@@ -27,7 +28,7 @@ import signupVerify from "../server/api/auth/passkey/signup-verify.post";
 import { createTestDb, type TestDb } from "./helpers/db";
 import { dbState } from "./helpers/dbMock";
 import { makeEvent, setCookieValue } from "./helpers/http";
-import { memoryKv } from "./helpers/kv";
+import { memoryKv, upstashKv } from "./helpers/kv";
 import { PASSKEY, signInCookie } from "./helpers/session";
 
 // The endpoints reach for useDb() themselves — point it at this file's
@@ -68,7 +69,7 @@ const usersWith = (db: TestDb, email: string) =>
 
 let db: TestDb;
 beforeEach(async () => {
-  db = await createTestDb(ACCOUNT_DDL);
+  db = await createTestDb(ACCOUNT_DDL, VAULT_DDL); // the session read joins the account's vault
   dbState.db = db;
   kv.clear();
   verifyMock.mockReset();
@@ -93,6 +94,22 @@ describe("takeChallenge — single use", () => {
     expect(await takeChallenge("")).toBeNull();
     expect(await takeChallenge("never-issued")).toBeNull();
     expect(await takeChallenge("x".repeat(201))).toBeNull(); // over the length gate
+  });
+
+  // Production's store, where passkeys always run: a read then a delete let two
+  // verifies sent at once (a double submit, or a replay beside the real response) both
+  // read the challenge before either deleted it, and both go on to verify.
+  it("gives a challenge to one of two redeeming it at once, on Upstash", async () => {
+    const upstash = upstashKv();
+    vi.stubGlobal("useStorage", () => upstash);
+    try {
+      const flowId = await startChallenge("chal-race", 7, "race@example.com");
+      const both = await Promise.all([takeChallenge(flowId), takeChallenge(flowId)]);
+      expect(both.filter(Boolean)).toEqual([{ challenge: "chal-race", userId: 7, email: "race@example.com" }]);
+      expect(await takeChallenge(flowId)).toBeNull();
+    } finally {
+      vi.stubGlobal("useStorage", () => kv);
+    }
   });
 });
 

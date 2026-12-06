@@ -15,6 +15,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../server/db/schema";
 import { LISTS_DDL } from "../server/utils/db";
 import { ACCOUNT_DDL } from "../server/utils/accountSchema";
+import { VAULT_DDL } from "../server/utils/vaultSchema";
 import { requireEditHash } from "../server/utils/editAuth";
 import { findOrCreateUser } from "../server/utils/authSession";
 import { claimLists } from "../server/utils/claimRepo";
@@ -57,7 +58,7 @@ async function refusalOf(event: H3Event): Promise<{ statusCode: number; statusMe
 describe("requireEditHash — one gate, two ways through it", () => {
   let db: TestDb;
   beforeEach(async () => {
-    db = await createTestDb(LISTS_DDL, ACCOUNT_DDL);
+    db = await createTestDb(LISTS_DDL, ACCOUNT_DDL, VAULT_DDL); // the session read joins the account's vault
     dbState.db = db;
     dbState.throwIfTouched = false;
   });

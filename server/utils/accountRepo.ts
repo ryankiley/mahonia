@@ -3,7 +3,7 @@
 // A route can only be exercised by booting a server; this can be driven directly
 // against a throwaway database, which is what a delete this irreversible warrants.
 
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   authTokens,
   credentials,
@@ -14,9 +14,9 @@ import {
   users,
   vaults,
 } from "../db/schema";
-import { revokeAllAccessTokens } from "./accessTokens";
-import type { Db } from "./db";
-import { deleteVaultContents } from "./vaultRepo";
+import { accessTokenRevocations } from "./accessTokens";
+import { atomically, type Db } from "./db";
+import { vaultContentDeletes } from "./vaultRepo";
 
 interface AccountDeletion {
   /** lists soft-deleted — 0 unless `deleteLists` was asked for */
@@ -49,55 +49,48 @@ export async function deleteAccount(
   userId: number,
   opts: { deleteLists?: boolean } = {},
 ): Promise<AccountDeletion> {
-  // Read the claims BEFORE dropping them, so the optional list delete still knows
-  // which lists were this account's.
-  const claimed = await db
-    .select({ listId: listClaims.listId })
-    .from(listClaims)
-    .where(eq(listClaims.userId, userId));
-  const claimedIds = claimed.map((c) => c.listId);
+  const now = new Date();
+  // ONE transaction (atomically): before, this was ten requests in a row, and a
+  // failure partway left an account half-closed — its vault emptied, say, with the
+  // account still signed in. Every statement is built before the first runs, so
+  // what one needs from another is a subquery, and the order below is what makes
+  // each subquery still find its rows.
+  const [listsGone, , , vaultGone] = await atomically(db, (d) => {
+    const theirVault = d.select({ id: vaults.id }).from(vaults).where(eq(vaults.userId, userId));
+    const claimed = d.select({ id: listClaims.listId }).from(listClaims).where(eq(listClaims.userId, userId));
+    return [
+      // The lists, when asked: the ones this account claimed, so this runs before the
+      // claims go below. `isNull(deletedAt)` so a re-run can't re-stamp — and
+      // re-count — a list that was already deleted. The number returned has to mean
+      // what it says. Not asked, it matches nothing, so every result keeps its place.
+      d
+        .update(lists)
+        .set({ deletedAt: now, updatedAt: now })
+        .where(opts.deleteLists ? and(inArray(lists.id, claimed), isNull(lists.deletedAt)) : sql`false`)
+        .returning({ id: lists.id }),
+      // The vault, children first: they are found through the vault row, and nothing
+      // cascades here, so removing the row before its contents would strand them as
+      // rows nothing can reach.
+      ...vaultContentDeletes(d, theirVault),
+      d.delete(vaults).where(eq(vaults.userId, userId)).returning({ id: vaults.id }),
+      // Any list still bylined to this account loses the byline. Otherwise the read
+      // views would resolve a name for a row that's gone — and worse, `users.id` is a
+      // serial, so a later account could inherit the id and find its name on a
+      // stranger's list.
+      d.update(lists).set({ authorUserId: null }).where(eq(lists.authorUserId, userId)),
+      // The same for the changes it made to lists: a recovery point remembers which
+      // account made it, and the point outlives the account, as the list does.
+      d.update(listSnapshots).set({ editorUserId: null }).where(eq(listSnapshots.editorUserId, userId)),
+      // everything keyed on the account; the account row itself goes last
+      d.delete(listClaims).where(eq(listClaims.userId, userId)),
+      d.delete(credentials).where(eq(credentials.userId, userId)),
+      // every token and connected app, and the codes not yet traded for one
+      ...accessTokenRevocations(d, userId),
+      d.delete(authTokens).where(eq(authTokens.userId, userId)),
+      d.delete(sessions).where(eq(sessions.userId, userId)),
+      d.delete(users).where(eq(users.id, userId)),
+    ];
+  });
 
-  let listsDeleted = 0;
-  if (opts.deleteLists && claimedIds.length) {
-    const now = new Date();
-    // `isNull(deletedAt)` so a re-run can't re-stamp — and re-count — a list that
-    // was already deleted. The number returned has to mean what it says.
-    const gone = await db
-      .update(lists)
-      .set({ deletedAt: now, updatedAt: now })
-      .where(and(inArray(lists.id, claimedIds), isNull(lists.deletedAt)))
-      .returning({ id: lists.id });
-    listsDeleted = gone.length;
-  }
-
-  // The vault, children first: nothing cascades here, so removing the vault row
-  // before its contents would strand them as rows nothing can reach.
-  const owned = await db.select({ id: vaults.id }).from(vaults).where(eq(vaults.userId, userId));
-  const vaultId = owned[0]?.id;
-  if (vaultId != null) {
-    await deleteVaultContents(db, [vaultId]);
-    await db.delete(vaults).where(eq(vaults.id, vaultId));
-  }
-
-  // Any list still bylined to this account loses the byline. Otherwise the read
-  // views would resolve a name for a row that's gone — and worse, `users.id` is a
-  // serial, so a later account could inherit the id and find its name on a
-  // stranger's list.
-  await db.update(lists).set({ authorUserId: null }).where(eq(lists.authorUserId, userId));
-  // The same for the changes it made to lists: a recovery point remembers which
-  // account made it, and the point outlives the account, as the list does.
-  await db.update(listSnapshots).set({ editorUserId: null }).where(eq(listSnapshots.editorUserId, userId));
-
-  // everything keyed on the account at once; the account row itself goes last
-  await Promise.all([
-    db.delete(listClaims).where(eq(listClaims.userId, userId)),
-    db.delete(credentials).where(eq(credentials.userId, userId)),
-    // every token and connected app, and the codes not yet traded for one
-    revokeAllAccessTokens(db, userId),
-    db.delete(authTokens).where(eq(authTokens.userId, userId)),
-    db.delete(sessions).where(eq(sessions.userId, userId)),
-  ]);
-  await db.delete(users).where(eq(users.id, userId));
-
-  return { listsDeleted, vaultDeleted: vaultId != null };
+  return { listsDeleted: listsGone.length, vaultDeleted: vaultGone.length > 0 };
 }

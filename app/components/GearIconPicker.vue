@@ -14,15 +14,14 @@ import type { GearGlyph } from "~~/shared/gearGlyph";
 // The card is GearIconCard, mounted the first time it opens: until then a row holds a
 // trigger and a flag. Forty-odd glyphs are a grid to look over, not a list to read,
 // so it is a card of cells rather than a MenuList, "Match the gear type" first.
-const props = defineProps<{
-  /** the icon picked by hand; null when the gear type decides */
-  modelValue: GearGlyph | null;
+/** the icon picked by hand; null when the gear type decides */
+const model = defineModel<GearGlyph | null>({ required: true });
+defineProps<{
   /** what "Match the gear type" would draw: the type's own icon, or null */
   auto: IconNode | null;
   /** the card's accessible name, e.g. "Icon for Zpacks Duplex" */
   label: string;
 }>();
-const emit = defineEmits<{ "update:modelValue": [glyph: GearGlyph | null] }>();
 
 const open = ref(false);
 // the card mounts closed and THEN opens, so its watchers (placement, dismissal) see
@@ -41,7 +40,7 @@ function toggle() {
 function pick(glyph: GearGlyph | null) {
   open.value = false;
   rootRef.value?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
-  if (glyph !== props.modelValue) emit("update:modelValue", glyph);
+  model.value = glyph; // a pick of the current icon emits nothing (defineModel compares)
 }
 
 const triggerAttrs = computed(() => ({
@@ -57,7 +56,7 @@ const triggerAttrs = computed(() => ({
     <GearIconCard
       v-if="mounted"
       v-model:open="open"
-      :model-value="modelValue"
+      :model-value="model"
       :auto="auto"
       :label="label"
       :id="id"

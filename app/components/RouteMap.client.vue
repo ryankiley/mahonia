@@ -100,7 +100,7 @@ const emit = defineEmits<{
   boundary: [at: { index: number; alongM: number }];
 }>();
 
-const host = ref<HTMLElement | null>(null);
+const host = useTemplateRef<HTMLElement>("host");
 const failed = ref(false);
 // Read synchronously, at setup, NOT inside draw(): draw() awaits the Leaflet import, and
 // a Nuxt composable called after an await has lost the instance context — it returned an
@@ -857,7 +857,7 @@ function onWheel(e: WheelEvent) {
  */
 const expanded = ref(false);
 /** The frame's element, so the animation can measure where the map actually is. */
-const frameEl = ref<HTMLElement | null>(null);
+const frameEl = useTemplateRef<HTMLElement>("frameEl");
 /** The hole the frame leaves in the page while it is fixed, so nothing below it jumps. */
 const parkedH = ref(0);
 
@@ -982,7 +982,7 @@ async function setExpanded(on: boolean) {
 function closeMs(): number {
   return motionIsInstant() ? 0 : springCss("move").duration;
 }
-const parkedEl = ref<HTMLElement | null>(null);
+const parkedEl = useTemplateRef<HTMLElement>("parkedEl");
 
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKeydown);

@@ -166,7 +166,7 @@ describe("vault isolation — one vault can never reach another's gear", () => {
   });
 });
 
-describe("vaultIdOfUser — the lookup every vault request makes", () => {
+describe("vaultIdOfUser — the lookup behind mintVault and the connector", () => {
   let db: TestDb;
   beforeEach(async () => {
     db = await createTestDb(VAULT_DDL);

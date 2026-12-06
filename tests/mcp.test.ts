@@ -10,8 +10,10 @@ import { sha256Hex } from "../server/utils/tokens";
 import { listToMarkdown } from "../shared/exporters/markdown";
 import { MAX_ITEMS, MAX_ITEM_NOTE_LEN, MAX_TITLE_LEN } from "../shared/ops";
 import type { Item, ListSnapshot } from "../shared/types";
+import type { KvStorage } from "../server/utils/rateLimit";
 import { sortedKeys } from "./helpers/fields";
 import { makeEvent } from "./helpers/http";
+import { upstashKv } from "./helpers/kv";
 
 // The MCP endpoint, driven as a client would drive it: a real H3 event over bare node
 // mocks, one JSON-RPC message per POST, the repo and the limiter stubbed. What is pinned
@@ -32,14 +34,16 @@ vi.mock("../server/utils/db", () => ({ useDb: async () => ({}) }));
 const limiter = await vi.hoisted(async () => {
   // the shared KV the replay window lives in: it keeps the TTL each write asked for, so
   // a test can see the window is bounded in the store, and expires nothing (a case that
-  // needs expiry ages the entry by hand)
+  // needs expiry ages the entry by hand). A case about Upstash swaps `store` for one.
   const kv = (await import("./helpers/kv")).memoryKv();
-  return {
+  const mocked = {
     kv,
+    store: kv as KvStorage,
     rateLimit: vi.fn<(event: unknown, action: string) => Promise<void>>(async () => {}),
     rateLimitSubject: vi.fn<(action: string, subject: string) => Promise<void>>(async () => {}),
-    useKv: () => kv,
+    useKv: () => mocked.store,
   };
+  return mocked;
 });
 vi.mock("../server/utils/rateLimit", () => limiter);
 
@@ -666,6 +670,51 @@ describe("writing", () => {
       await slow;
       expect(repo.applyOpsByEditHash).toHaveBeenCalledTimes(2);
     } finally {
+      Object.assign(REPLAY_WAIT, was);
+    }
+  });
+
+  // Two identical calls sent at once, which a client that fires its retry without
+  // waiting does. The claim was a read then a write, and both read an empty window
+  // before either wrote, so both added the rows; on Upstash it is one SET NX, and the
+  // call that loses it waits for the other's answer.
+  it("edit_list adds the rows once for identical calls racing for the window, on Upstash", async () => {
+    const was = { ...REPLAY_WAIT };
+    Object.assign(REPLAY_WAIT, { totalMs: 2_000, stepMs: 5 });
+    const { upstashAtomic } = await vi.importActual<typeof import("../server/utils/rateLimit")>("../server/utils/rateLimit");
+    const upstash = upstashKv();
+    limiter.store = { ...upstash, atomic: upstashAtomic(upstash.redis) };
+    try {
+      repo.getByEditHash.mockResolvedValue(snap());
+      repo.applyOpsByEditHash.mockImplementation(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20)); // a write that takes a moment
+        return snap();
+      });
+      const args = { edit_link: EDIT_LINK, add: [{ name: "Spoon", weight_g: 10 }] };
+      const both = await Promise.all([call("edit_list", args), call("edit_list", args)]);
+      expect(repo.applyOpsByEditHash).toHaveBeenCalledTimes(1);
+      expect(both.map((r) => toolText(r).structured?.repeated).sort()).toEqual([false, true]);
+      // the answer is kept in the window for the next retry
+      expect([...upstash.raw().keys()].filter((k) => k.startsWith("mcp:replay:v2:"))).toHaveLength(1);
+
+      // Two retries waiting on a first call that then fails: it clears its claim, both
+      // wake to an empty window, and the SET NX gives it to one. The other is told the
+      // change is under way rather than making it a second time.
+      let failFirst: (e: Error) => void = () => {};
+      repo.applyOpsByEditHash.mockImplementationOnce(() => new Promise((_resolve, reject) => (failFirst = reject)));
+      const forkArgs = { edit_link: EDIT_LINK, add: [{ name: "Fork" }] };
+      const first = call("edit_list", forkArgs);
+      await vi.waitFor(() => expect(repo.applyOpsByEditHash).toHaveBeenCalledTimes(2));
+      const retries = Promise.all([call("edit_list", forkArgs), call("edit_list", forkArgs)]);
+      await new Promise((resolve) => setTimeout(resolve, 20)); // both waiting on the claim
+      failFirst(new Error("connection reset"));
+      expect(toolText(await first).isError).toBe(true);
+      const answers = (await retries).map(toolText);
+      expect(repo.applyOpsByEditHash).toHaveBeenCalledTimes(3);
+      expect(answers.filter((a) => a.structured?.repeated === false)).toHaveLength(1);
+      expect(answers.filter((a) => a.isError && a.text.includes("being applied"))).toHaveLength(1);
+    } finally {
+      limiter.store = limiter.kv;
       Object.assign(REPLAY_WAIT, was);
     }
   });
