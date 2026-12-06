@@ -13,7 +13,9 @@
     "Give any row on a trip day a time, like 8:00 to 8:20 AM, and it moves to its place in the day.",
     "A trip day's rows run down a dotted line, each with its icon at the left, in the order the day happens.",
     "A luggage transfer is a kind of row on a trip day, with a suitcase icon.",
-    "A flight is a kind of row on a trip day too: a departure shows a plane taking off, an arrival one landing."
+    "A flight is a kind of row on a trip day too: a departure shows a plane taking off, an arrival one landing.",
+    "A trip day's hike row shows that day's own elevation profile, in the day's colour.",
+    "Give the trailhead a time and the trail end shows when you'll reach it, from the day's walking time."
   ],
   "changed": [
     "A day's note in the trip planner is a size larger, and waypoints sit at the same spacing as gear on a phone.",
@@ -37,7 +39,10 @@
     "Set your weight for a trip's calories from the ⋯ menu while planning, in place of the field under the days.",
     "A trip's last day, after the finish, no longer asks where you sleep.",
     "A trip day's rows no longer show coordinates; the map shows where each place is.",
-    "A day with a hotel among its places shows a bed for its night, and no second row saying where you sleep."
+    "A day with a hotel among its places shows a bed for its night, and no second row saying where you sleep.",
+    "Click Trailhead or Trail end to give it a time or a note.",
+    "The elevation profile's readout follows the pointer smoothly, between its samples too.",
+    "A shared list's trip days space their rows as the editor does, with a hairline between each."
   ],
   "fixed": [
     "The map's expand button stays inside the window when the map is expanded.",

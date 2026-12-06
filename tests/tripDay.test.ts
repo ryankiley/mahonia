@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayDate, dayLabel, tripDayRanges } from "../shared/tripDay";
+import { dayDate, dayLabel, profileStretch, tripDayRanges } from "../shared/tripDay";
 import { dayRanges } from "../shared/tripPlan";
 import { cumulativeM } from "../shared/polyline";
 import type { TripDay } from "../shared/types";
@@ -113,5 +113,21 @@ describe("each day's stretch of the route", () => {
     const got = tripDayRanges([hike(home, turn), hike(turn, home)], loop);
     expect(got[0]!.fromM).toBeLessThan(40);
     expect(got[1]!.toM).toBeGreaterThan(2 * total - 40);
+  });
+});
+
+// the chart on a day's hike row: its stretch of the route's profile, at the route's spacing
+describe("profileStretch", () => {
+  // five samples over 400 m, one every 100 m, rising 100 m each
+  const profile = [0, 100, 200, 300, 400];
+  it("samples a stretch at the profile's own spacing, ends included", () => {
+    expect(profileStretch(profile, 400, 100, 300)).toEqual([100, 200, 300]);
+  });
+  it("reads between samples, with two at least", () => {
+    expect(profileStretch(profile, 400, 150, 250)).toEqual([150, 250]);
+  });
+  it("stops at the route's end, and owns nothing past it", () => {
+    expect(profileStretch(profile, 400, 300, 500)).toEqual([300, 400]);
+    expect(profileStretch(profile, 400, 500, 600)).toEqual([]);
   });
 });

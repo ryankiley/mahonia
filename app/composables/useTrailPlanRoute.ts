@@ -1,7 +1,7 @@
 import type { DayPatch } from "~~/shared/ops";
 import { dayColorSequence } from "~~/shared/categories";
 import { dayEnds as endsForDays, lastOwnedDayIndex, nextOwnedDay, shownHeightM } from "~~/shared/tripPlan";
-import { tripDayRanges } from "~~/shared/tripDay";
+import { profileStretch, tripDayRanges } from "~~/shared/tripDay";
 import { cumulativeM, decodePolyline, lineToTrail } from "~~/shared/polyline";
 import { dayFactsForRanges } from "~~/shared/dayFacts";
 import { dryCarries, longestCarryForDay } from "~~/shared/dryCarry";
@@ -142,6 +142,14 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller }: TrailP
    * that, a blank day read "0 ft", a measurement of flat ground where there is only an
    * unanswered question (shownHeightM).
    */
+  /** each day's stretch of the profile and how long it is, for the chart on its hike row;
+   *  null on a day with no ground on it */
+  const dayProfiles = computed(() =>
+    ranges.value.map((r) => {
+      const stretch = profileStretch(profile.value, routeM.value, r.fromM, r.toM);
+      return stretch.length ? { profile: stretch, fromM: r.fromM, lengthsM: [Math.min(r.toM, routeM.value) - r.fromM] } : null;
+    }),
+  );
   const climbs = computed(() =>
     dayClimbsForRanges(profile.value, ranges.value, snapshot.value.trailDistanceM, snapshot.value.trailAscentM),
   );
@@ -182,6 +190,7 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller }: TrailP
     waterPins,
     dayColors,
     dayDistancesM,
+    dayProfiles,
     dayEnds,
     finishDayIndex,
     grouped,

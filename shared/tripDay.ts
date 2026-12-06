@@ -196,3 +196,22 @@ export function tripDayRanges(
     return { fromM, toM: run };
   });
 }
+
+/**
+ * One stretch of a route's profile, for the chart on a day's hike row: the profile is
+ * sampled evenly over `totalM`, and the stretch from `fromM` to `toM` is sampled again at
+ * the same spacing (two samples at least), so its grade reads as the route's chart reads
+ * it there. Empty where the stretch owns no ground.
+ */
+export function profileStretch(profile: readonly number[], totalM: number, fromM: number, toM: number): number[] {
+  const n = profile.length - 1;
+  const end = Math.min(toM, totalM);
+  if (n < 1 || !(totalM > 0) || !(end > fromM)) return [];
+  const at = (m: number) => {
+    const f = (Math.max(0, m) / totalM) * n;
+    const i = Math.min(n - 1, Math.floor(f));
+    return profile[i]! + (profile[i + 1]! - profile[i]!) * (f - i);
+  };
+  const count = Math.max(2, Math.ceil(((end - fromM) / totalM) * n) + 1);
+  return Array.from({ length: count }, (_, k) => at(fromM + ((end - fromM) * k) / (count - 1)));
+}

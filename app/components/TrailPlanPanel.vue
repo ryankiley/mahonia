@@ -214,9 +214,10 @@ const estimates = computed(() =>
  * Under an hour it reads in minutes, because "0–0.5 hr" is not how anyone says twenty
  * minutes.
  */
+/** a walking time's half-hour band, as the day's figures print it: 3.7 hours is 3.5 to 4 */
+const hourBand = (h: number): [number, number] => [Math.floor(h * 2) / 2, Math.floor(h * 2) / 2 + 0.5];
 function formatHours(h: number): string {
-  const lo = Math.floor(h * 2) / 2;
-  const hi = lo + 0.5;
+  const [lo, hi] = hourBand(h);
   if (hi <= 1) return `${lo * 60}–${hi * 60} min`;
   const n = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
   return `${n(lo)}–${n(hi)} hr`;
@@ -245,6 +246,7 @@ const {
   dayColors,
   dayDistancesM,
   dayEnds,
+  dayProfiles,
   descentFor,
   facts,
   finishIndex,
@@ -532,6 +534,27 @@ function addEntry(i: number, p: PickedPlace) {
 const nightFolded = computed(() => days.value.map((d, i) => !!dayEndRows.value[i] && !dayEndRows.value[i]!.finish && !!dayStay(d)));
 /** A row's time as it reads, on the reader's clock: "4:30 PM", "8:00 to 8:20 AM". */
 const timeText = (e: Pick<DayEntry, "time" | "until">) => (e.time ? formatClockSpan(e.time, e.until) : "");
+/** "08:30" and some hours on, as a clock time; null past midnight */
+function clockPlus(hhmm: string, hours: number): string | null {
+  const [h, m] = hhmm.split(":").map(Number);
+  const t = Math.round(h! * 60 + m! + hours * 60);
+  if (t >= 24 * 60) return null;
+  return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+}
+/**
+ * When the hike reaches its trail end, worked out from the trailhead's time and the
+ * walking time (Ryan, 2026-12-06: "estimate trail end time per day by adding a trailhead
+ * time"): the walking time's band on from the start, "12:30 to 1:00 PM", without breaks
+ * as the walking time is. Nothing without both.
+ */
+function arrivalText(i: number, walk: DayEntry): string {
+  const est = estimates.value[i];
+  if (!walk.time || !est) return "";
+  const [lo, hi] = hourBand(est.hours);
+  const a = clockPlus(walk.time, lo);
+  const b = clockPlus(walk.time, hi);
+  return a && b ? formatClockSpan(a, b) : "";
+}
 /**
  * A row's time, typed: a time or a span, and the row goes where it puts it among the
  * day's other timed rows (placeByTime). Cleared, the row keeps its place. What isn't a
@@ -637,6 +660,15 @@ function onPlaceFocusIn(id: string, e: FocusEvent) {
 function onPlaceFocusOut(id: string, e: FocusEvent) {
   if ((e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) return;
   if (notingPlace.value === id) notingPlace.value = null;
+}
+// Trailhead and Trail end are fixed names with no field to click into, so a click on
+// one opens its row's note (Ryan, 2026-12-06: "trail head and trail ends need note
+// fields"), where a place's name opens its row by being typed in.
+async function noteFixedRow(id: string, e: MouseEvent) {
+  const row = (e.currentTarget as HTMLElement).closest("li");
+  notingPlace.value = id;
+  await nextTick();
+  row?.querySelector<HTMLTextAreaElement>(".plan__placenote textarea")?.focus();
 }
 
 // The day's title and note commit on change like the figures do. "" is the clear: a
@@ -1007,7 +1039,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                    line under it. The hike's is Trailhead, its other end's row Trail end
                    (Ryan, 2026-12-06: "trail head and trail end as two rows"), fixed, since
                    that is what they are; a place's is typed. -->
-              <span v-if="isWalk(e)" class="field wprow__name plan__fixedname">{{ TRAILHEAD }}</span>
+              <span v-if="isWalk(e)" class="field wprow__name plan__fixedname" @click="noteFixedRow(e.id, $event)">{{ TRAILHEAD }}</span>
               <input
                 v-else
                 class="field wprow__name"
@@ -1174,6 +1206,21 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                     <span>Longest carry <span class="plan__fig">{{ formatDistance(dayCarries[i]!.carry.toM - dayCarries[i]!.carry.fromM, distanceUnit) }}</span><template v-if="dayCarries[i]!.hours != null">, <span class="plan__fig">{{ formatHours(dayCarries[i]!.hours!) }}</span></template>, from {{ carryFromLabel(dayCarries[i]!.carry, distanceUnit) }}</span>
                   </span>
                 </p>
+                <!-- THE DAY'S PROFILE, its stretch of the route's (Ryan, 2026-12-06: "put the
+                     trail profile view of the day in the hike field"): the route's chart cut
+                     to the day, in the day's colour, read from the trailhead, and scrubbing
+                     it moves the map's cursor along the same ground -->
+                <TrailProfile
+                  v-if="dayProfiles[i]"
+                  class="plan__dayprofile"
+                  :profile="dayProfiles[i]!.profile"
+                  :day-distances-m="dayProfiles[i]!.lengthsM"
+                  :distance-unit="distanceUnit"
+                  :total-distance-m="dayProfiles[i]!.lengthsM[0]!"
+                  :color="dayColors[i]"
+                  :facts="false"
+                  @trace="(m) => (traceM = m == null ? null : dayProfiles[i]!.fromM + m)"
+                />
               </div>
             </li>
             <!-- the pins along the day's stretch of the route, in the order you pass them:
@@ -1200,7 +1247,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 <span class="wprow__fixedkind wprow__rail plan__campkind" role="img" aria-label="The trail end">
                   <SvgIcon :icon="IconFlag1" aria-hidden="true" />
                 </span>
-                <span class="field wprow__name plan__fixedname">{{ TRAIL_END }}</span>
+                <span class="field wprow__name plan__fixedname" @click="noteFixedRow(`${e.id}.to`, $event)">{{ TRAIL_END }}</span>
                 <span class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i]!.dist }}</span></span>
                 <span class="wprow__del" aria-hidden="true" />
                 <div class="wprow__sub plan__placesub">
@@ -1223,6 +1270,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                       :aria-label="`Open ${e.to.label} in Google Maps`"
                     ><SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
                   </span>
+                  <!-- when it's reached, from the trailhead's time and the walking time -->
+                  <span v-if="arrivalText(i, e)" class="plan__subpart"><span class="visually-hidden">Reached about </span>{{ arrivalText(i, e) }}</span>
                   <span v-if="dayDistancesM[i] && nightFolded[i] && campHeights[i]" class="plan__subpart"><span class="visually-hidden">Height </span><span class="plan__fig">{{ campHeights[i] }}</span></span>
                   <!-- its note, as any row's (Ryan, 2026-12-06: "trailhead and trail end can
                        take notes too"): there when it holds something, offered while the
@@ -1710,6 +1759,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__fixedname {
   display: flex;
   align-items: center;
+  /* a click on it opens the row's note (noteFixedRow) */
+  cursor: text;
 }
 /* WHERE A ROW IS, the place search (DayPlaceInput) drawn as the sub-line's text, as a
    row's time is (plan__time): upright, quiet, as wide as what it holds, its arrow out to
@@ -1754,6 +1805,11 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   flex-wrap: wrap;
   align-items: center;
   column-gap: var(--space-4);
+}
+/* the day's own chart under its lines, shorter than the route's */
+.plan__dayprofile {
+  --tprofile-h: calc(64 * var(--px));
+  margin: 0;
 }
 /* Every line the same height and the same distance from the next, the name's included:
    no gap of their own, as a place's caption sits under its name (Ryan, 2026-12-06: "more

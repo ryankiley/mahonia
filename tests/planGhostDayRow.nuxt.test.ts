@@ -634,6 +634,31 @@ describe("a hike's trailhead and trail end", () => {
     });
   });
 
+  // (Ryan, 2026-12-06: "trail head and trail ends need note fields"): their names are fixed
+  // text, so a click on one is what opens the row's note
+  it("opens the trailhead's and the trail end's notes from their names", async () => {
+    mountRoute();
+    await setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "w", label: "Hike", kind: "walk" }] }]);
+    expect(row(0).find('textarea[aria-label="Note for the trailhead on day 1"]').exists()).toBe(false);
+    await row(0).get(".plan__entry--walk .plan__fixedname").trigger("click");
+    await flushPromises();
+    expect(row(0).find('textarea[aria-label="Note for the trailhead on day 1"]').exists()).toBe(true);
+    await row(0).get(".plan__entry--trailend .plan__fixedname").trigger("click");
+    await flushPromises();
+    expect(row(0).find('textarea[aria-label="Note for the trail end on day 1"]').exists()).toBe(true);
+  });
+
+  // (Ryan, 2026-12-06: "can we estimate trail end time per day by adding a trailhead time")
+  it("says when the trail end is reached, from the trailhead's time and the walking time", async () => {
+    mountRoute();
+    await setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "w", label: "Hike", kind: "walk" }] }]);
+    const end = () => row(0).get(".plan__entry--trailend");
+    expect(end().text()).not.toContain("Reached about");
+    await setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "w", label: "Hike", kind: "walk", time: "08:30" }] }]);
+    // the walking time's half-hour band, on from 8:30
+    expect(end().text()).toMatch(/Reached about \d{1,2}:[03]0( [AP]M)? to \d{1,2}:[03]0 ?[AP]?M?/);
+  });
+
   it("clears an end whose field is emptied, and leaves one left as it was alone", async () => {
     mountRoute();
     await setDays([

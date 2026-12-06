@@ -35,6 +35,7 @@ const {
   dayColors,
   dayDistancesM,
   dayEnds,
+  dayProfiles,
   descentFor,
   facts,
   finishIndex,
@@ -286,6 +287,18 @@ const tripId = useId();
                   <span>Ends at <span class="trip__ffig">{{ campHeights[i] }}</span></span>
                 </span>
               </p>
+              <!-- the day's own profile under its ground, as the editor's hike row has it -->
+              <TrailProfile
+                v-if="isWalk(e) && dayProfiles[i]"
+                class="trip__dayprofile"
+                :profile="dayProfiles[i]!.profile"
+                :day-distances-m="dayProfiles[i]!.lengthsM"
+                :distance-unit="distanceUnit"
+                :total-distance-m="dayProfiles[i]!.lengthsM[0]!"
+                :color="dayColors[i]"
+                :facts="false"
+                @trace="(m) => (traceM = m == null ? null : dayProfiles[i]!.fromM + m)"
+              />
             </li>
             <!-- the pins on this day's stretch, in the order you pass them: on the walk -->
             <template v-if="isWalk(e)">
@@ -306,7 +319,7 @@ const tripId = useId();
               </li>
               <!-- the hike's trail end, its own row, and its height where the night's
                    row folded into the hotel's -->
-              <li v-if="hasEnd(e)" class="trip__row">
+              <li v-if="hasEnd(e)" class="trip__row trip__trailend">
                 <span class="trip__what">
                   <SvgIcon :icon="IconFlag1" class="trip__node" aria-hidden="true" />
                   <span>{{ TRAIL_END }}</span>
@@ -517,18 +530,34 @@ const tripId = useId();
 /* A DAY'S TIMELINE, as the editor's (TrailPlanPanel's .plan__wplist--day): each row's
    glyph, at a gear row's size (Ryan, 2026-12-06: "timeline icons should match our icon
    size we use for gear items"), on a dotted line, a segment a row from under its glyph to
-   over the next's. The sub-lines start where the names do. */
+   over the next's. The sub-lines start where the names do.
+   ITS MEASURES ARE THE EDITOR'S (Ryan, 2026-12-06: "same padding layouts as edit view"):
+   the glyph's track, where a name and its sub-lines and the hairline over it start, and a
+   row's padding (folder__items'). */
+.trip__pins--day {
+  --rail-w: calc((var(--icon-btn) + var(--icon)) / 2);
+  --name-x: calc(var(--rail-w) + var(--space-3));
+  row-gap: 0;
+}
 .trip__pins--day .trip__what {
-  gap: var(--space-2);
+  gap: calc(var(--name-x) - var(--icon));
 }
 .trip__pins--day .trip__sub,
 .trip__hikefacts {
-  padding-left: calc(var(--icon) + var(--space-2));
+  padding-left: var(--name-x);
 }
-/* the hike's ground, ONE line that wraps between its facts at any width, never inside one */
+/* the day's own chart under the hike's ground, shorter than the route's, its sub-lines' inset */
+.trip__dayprofile {
+  --tprofile-h: calc(64 * var(--px));
+  grid-column: 1 / -1;
+  /* a margin, not padding: the readout over it is placed by the chart's own width */
+  margin: 0 0 0 var(--name-x);
+}
+/* the hike's ground, ONE line that wraps between its facts at any width, never inside one,
+   as clear of the trailhead's sub-line as the editor's figures are (.plan__hikefigs) */
 .trip__hikefacts {
   grid-column: 1 / -1;
-  margin: 0;
+  margin: var(--space-4) 0 0;
   display: flex;
   flex-wrap: wrap;
   column-gap: var(--space-4);
@@ -540,14 +569,17 @@ const tripId = useId();
 }
 .trip__pins--day > .trip__row {
   position: relative;
+  padding-block: var(--space-2);
 }
+/* from under a row's glyph, the middle of its first line, to over the next row's */
 .trip__pins--day > .trip__row:not(:last-child)::before {
   --rail-clear: calc(var(--icon) / 2 + var(--space-1));
+  --rail-mid: calc(var(--space-2) + 0.5lh);
   content: "";
   position: absolute;
   left: calc(var(--icon) / 2 - 1px);
-  top: calc(0.5lh + var(--rail-clear));
-  bottom: calc(var(--rail-clear) - 0.5lh - var(--space-1));
+  top: calc(var(--rail-mid) + var(--rail-clear));
+  bottom: calc(var(--rail-clear) - var(--rail-mid));
   border-left: 2px dotted var(--border-strong);
   pointer-events: none;
 }
@@ -575,6 +607,19 @@ const tripId = useId();
     radial-gradient(circle at var(--wave-crest) var(--wave-r), #000 calc(var(--wave-r) - 0.25px), transparent calc(var(--wave-r) + 0.25px)) border-box,
     radial-gradient(circle at var(--wave-crest) calc(100% - var(--wave-r)), #000 calc(var(--wave-r) - 0.25px), transparent calc(var(--wave-r) + 0.25px)) border-box;
 }
+/* THE HAIRLINES START AT THE NAME, as the editor's do, and none over the trail end: the
+   hike's two ends are one walk */
+.trip__pins--day > .trip__row + .trip__row::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: var(--name-x);
+  right: 0;
+  border-top: 1px solid var(--border-primary);
+}
+.trip__pins--day > .trip__row.trip__trailend::after {
+  content: none;
+}
 /* a row's time, its sub-line's first part: a figure, upright */
 .trip__when {
   color: var(--foreground-secondary);
@@ -596,6 +641,10 @@ const tripId = useId();
 /* A phone: the name takes its own line and the figures sit under it in their columns,
    and a place's coordinate drops under its name. */
 @media (max-width: $bp-stack) {
+  /* the editor's phone gap between a glyph and its name */
+  .trip__pins--day {
+    --name-x: calc(var(--rail-w) + var(--space-2));
+  }
   .trip__name {
     grid-column: 1 / -1;
   }

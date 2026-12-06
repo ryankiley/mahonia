@@ -60,6 +60,9 @@ const props = withDefaults(defineProps<{
    * to false, so "leave it off to get the figures" printed none.
    */
   facts?: boolean;
+  /** a one-day chart's ridge colour, the day's own from the route's (a hike row's chart of
+   *  its stretch); the route's chart takes each day's from the palette */
+  color?: string;
 }>(), { facts: true });
 
 /**
@@ -86,6 +89,8 @@ const DOT_R = 10;
 /** How near an end the cursor has to be before the readout hangs from that edge instead of
  *  centring. A fraction of the track, so it costs no measurement — see .tprofile__read. */
 const EDGE_F = 0.15;
+/** How near the summit or the low point, in pixels, the cursor comes before it snaps to it */
+const SNAP_PX = 6;
 
 const lo = computed(() => Math.min(...props.profile));
 const hi = computed(() => Math.max(...props.profile));
@@ -266,7 +271,7 @@ const dayRuns = computed(() => {
       ridge: ridgePath(stretch(xa, xb)),
       // unassigned ground is grey — a quiet surface, not a category colour, because it
       // is precisely the part of the route that has no day to belong to yet
-      color: s.index === -1 ? "var(--foreground-tertiary)" : (dayColors.value[s.index] ?? "var(--category-other)"),
+      color: s.index === -1 ? "var(--foreground-tertiary)" : (props.color ?? dayColors.value[s.index] ?? "var(--category-other)"),
       index: s.index,
     }];
   });
@@ -422,7 +427,10 @@ function onMove(e: PointerEvent) {
   if (!(r.width > 0)) return;
   aspect.value = r.height > 0 ? r.width / r.height : 1;
   const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
-  hoverIdx.value = Math.round(f * (props.profile.length - 1));
+  // where the pointer is, between samples too: a day's chart holds a couple of dozen, and
+  // read only at them the cursor jumped half a mile at a time (Ryan, 2026-12-06: "not very
+  // granular hover states. very spaced apart")
+  hoverIdx.value = f * (props.profile.length - 1);
 }
 const onLeave = () => (hoverIdx.value = null);
 
@@ -459,7 +467,7 @@ const scaleTicks = computed(() =>
 const hover = computed(() => {
   const raw = hoverIdx.value;
   if (raw == null || !props.profile.length) return null;
-  // SNAPS to the summit and the low point when you come within a sample of them.
+  // SNAPS to the summit and the low point when you come within SNAP_PX of them.
   //
   // A tolerance was needed either way — at 240 samples across the column a single index is
   // a ~5px target, and a label nobody can land on is decoration. But tolerating without
@@ -467,15 +475,20 @@ const hover = computed(() => {
   // 7,290 ft on a 7,316 ft summit, the label contradicting its own number. Snapping fixes
   // that and buys the nicer behaviour anyway — the two points worth finding on a profile
   // are slightly magnetic.
-  const near = (idx: number) => Math.abs(raw - idx) <= 1;
+  // the magnet is in pixels, so a day's chart, its samples far apart, pulls no harder
+  const n = Math.max(1, props.profile.length - 1);
+  const near = (idx: number) => Math.abs(raw - idx) * (widthPx.value / n) <= SNAP_PX;
   const extreme = near(hiIdx.value) ? "highest" : near(loIdx.value) ? "lowest" : null;
-  const i = extreme === "highest" ? hiIdx.value : extreme === "lowest" ? loIdx.value : raw;
-  const ele = props.profile[Math.min(i, props.profile.length - 1)]!;
-  const grade = grades.value[Math.min(i, grades.value.length - 1)] ?? 0;
+  const at = extreme === "highest" ? hiIdx.value : extreme === "lowest" ? loIdx.value : raw;
+  // the height on the ridge between the two samples either side, as the line is drawn
+  const i = Math.min(n - 1, Math.floor(at));
+  const a = props.profile[i]!;
+  const ele = a + ((props.profile[i + 1] ?? a) - a) * (at - i);
+  const grade = grades.value[Math.min(Math.round(at), grades.value.length - 1)] ?? 0;
   return {
     extreme,
-    x: x(i),
-    distanceM: Math.round((i / (props.profile.length - 1)) * props.totalDistanceM),
+    x: x(at),
+    distanceM: Math.round((at / n) * props.totalDistanceM),
     ele,
     grade,
   };
@@ -649,7 +662,8 @@ const id = useId();
 .tprofile {
   display: block;
   width: 100%;
-  height: clamp(56px, 9vw, calc(96 * var(--px)));
+  /* a hike row's chart of its day sets a shorter one */
+  height: var(--tprofile-h, clamp(56px, 9vw, calc(96 * var(--px))));
   /* An SVG root clips to its viewBox by default, and a stroke is centred on its path — so
      at x=0 and at the far right, half of every dot of the cursor (.tprofile__cursor,
      below) fell outside the box and was cut away. The line looked like it came apart
