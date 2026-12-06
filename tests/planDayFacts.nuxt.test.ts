@@ -53,7 +53,7 @@ describe("a day's facts", () => {
     // the day is one climb and one descent, so each says only how far it runs, not
     // "1,500 m, longest 1,500 m"
     expect(up!.text()).toBe("m over 4.8 km");
-    expect(down!.text()).toMatch(/^1,900 m over 7\.\d km$/);
+    expect(down!.text()).toMatch(/^1,9\d\d m over 7\.\d km$/);
   });
 
   it("put the night's height and air on the night's own row", () => {

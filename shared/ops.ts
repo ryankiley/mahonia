@@ -13,7 +13,7 @@ import { MAX_URL_LEN, normalizeTrailLabel, normalizeTrailUrl, safeUrl } from "./
 import type { Classification, DayEntry, Folder, Item, ListMeta, ListMetaKey, ListSnapshot, ListState, NightKind, Person, TripDay, Unit, Waypoint } from "./types";
 import { CLASSIFICATIONS, PLACE_KINDS, UNITS, WAYPOINT_KINDS } from "./types";
 import { MAX_PERSON_NAME_LEN, personNameTaken, UNASSIGNED } from "./people";
-import { isLatLon, storedCoord } from "./places";
+import { isLatLon, storedCoord } from "./coord";
 import { isWaterName } from "./water";
 import { cumulativeM, decodePolyline, isLoop, normalizeRouteGeometry } from "./polyline";
 

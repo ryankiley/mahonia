@@ -49,7 +49,7 @@ function coolerBy(aboveM: number, unit: DisplayDistanceUnit): { degrees: string;
  * goes with the camp row").
  */
 export function campReading(f: DayFacts, unit: DisplayDistanceUnit): FactLine["parts"] {
-  const parts = [fig(heightWithUnit(f.campM, unit))];
+  const parts: FactLine["parts"] = [fig(heightWithUnit(f.campM, unit))];
   const cooler = Math.abs(Math.round(f.aboveTrailheadM)) >= 10 ? coolerBy(f.aboveTrailheadM, unit) : null;
   // "than the start", because the figure is a difference and not a temperature: the
   // list knows no weather, only that air cools with height. The `~` is the panel's mark

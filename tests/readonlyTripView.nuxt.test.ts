@@ -139,7 +139,7 @@ describe("a shared day's night", () => {
     const days = await openTrip(mountView(list));
     const [hotel, bakery] = days[1]!.findAll(".trip__pins .trip__row");
     expect(hotel!.get("a").attributes("href")).toBe("https://www.google.com/maps/search/Hotel+Bouton+d'Or/@45.79222,6.96443,17z");
-    expect(hotel!.get(".trip__at > span").text()).toBe("Hotel");
+    expect(hotel!.get(".trip__sub .trip__what-is").text()).toBe("Hotel");
     expect(bakery!.find("a").exists()).toBe(false);
   });
 });

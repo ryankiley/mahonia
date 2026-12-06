@@ -54,7 +54,7 @@ describe("the plan's read-only heights", () => {
   it("groups a day's climb as it groups the drop beside it", async () => {
     const w = mountPlan();
     const day = w.findAll(".plan__day")[0]!;
-    expect(day.get(".plan__drop .t-num").text()).toBe("1,310 ft");
+    expect(day.findAll(".plan__run")[1]!.get(".t-num").text()).toBe("1,310 ft");
     const climb = day.get<HTMLInputElement>('input[aria-label^="Climb on day"]');
     expect(climb.element.value).toBe("1,600");
     // and what it shows reads back as what it says, not as 1.6

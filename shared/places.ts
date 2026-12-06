@@ -1,6 +1,10 @@
 import type { LatLon } from "./polyline";
 import type { DayEntry, PlaceKind } from "./types";
 
+// the coordinate checks live apart, in ./coord, so the ops that every editor loads can
+// use them without bringing the place search and its kind words into the first load
+export { isLatLon, storedCoord } from "./coord";
+
 // A PLACE on a trip day: a hotel, a bus stop, a restaurant, found by name while it's typed
 // into a day's "Add a place" (Ryan, 2026-12-06: "similar to how typing into a gear list
 // tries to figure out your gear item with each character").
@@ -33,10 +37,6 @@ export const PLACE_QUERY_MIN = 3;
 /** The most a place search reads of what's typed. */
 export const PLACE_QUERY_MAX = 100;
 
-/** A coordinate rounded to 5 places, about a metre: what a place keeps. */
-export function storedCoord(n: number): number {
-  return Math.round(n * 1e5) / 1e5;
-}
 
 /**
  * Where a search leans, rounded to 2 places (about a kilometre). Enough to put the inn
@@ -48,17 +48,6 @@ export function biasPoint(p: LatLon): LatLon {
   return { lat: Math.round(p.lat * 100) / 100, lon: Math.round(p.lon * 100) / 100 };
 }
 
-/** Whether a number is a usable latitude and longitude pair. */
-export function isLatLon(lat: unknown, lon: unknown): boolean {
-  return (
-    typeof lat === "number" &&
-    typeof lon === "number" &&
-    Number.isFinite(lat) &&
-    Number.isFinite(lon) &&
-    Math.abs(lat) <= 90 &&
-    Math.abs(lon) <= 180
-  );
-}
 
 /**
  * A located place's link out: Google Maps, searching the place's NAME at its coordinate,
