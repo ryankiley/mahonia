@@ -1,6 +1,6 @@
 import { MountainGlyph, StairsGlyph } from "../icons/mahonia";
 import type { IconNode } from "./icon";
-import { coolerByC, type DayFacts } from "~~/shared/dayFacts";
+import type { DayFacts } from "~~/shared/dayFacts";
 import type { DryCarry } from "~~/shared/dryCarry";
 import { formatDistance, heightWithUnit, type DisplayDistanceUnit } from "~~/shared/trailDistance";
 
@@ -13,10 +13,9 @@ import { formatDistance, heightWithUnit, type DisplayDistanceUnit } from "~~/sha
  * in four wrapped lines of one grey, under three rows of figures in the same grey, and
  * the block read as a paragraph to get through (Ryan, 2026-11-27: "gets kinda heavy").
  * There is one type size and no quieter ink to send them back to, so the lightening is
- * in the words. Two figures went with the sentences: the camp's height against the
- * trailhead, which was there to carry the temperature and is the difference of two
- * numbers on the page, and where the longest climb starts, which the profile's pointer
- * says.
+ * in the words. The camp's height against the trailhead went with the sentences, and
+ * later the temperature it carried (Ryan, 2026-12-06: "remove it"): a lapse-rate guess
+ * against a trailhead days behind, under a forecast link that says the real thing.
  *
  * Here and not in the editor's panel because the share page's Trip view reads them too,
  * and the two must say a day the same way.
@@ -30,33 +29,6 @@ export interface FactLine {
 }
 
 const fig = (t: string) => ({ t, fig: true });
-
-/** the lapse-rate rule of thumb, in the degrees the list's unit system speaks: how many,
- *  and which way against the trailhead, or null when it rounds to nothing */
-function coolerBy(aboveM: number, unit: DisplayDistanceUnit): { degrees: string; way: "cooler" | "warmer" } | null {
-  const c = coolerByC(aboveM);
-  const v = unit === "mi" ? c * 1.8 : c;
-  const n = Math.round(Math.abs(v));
-  if (n < 1) return null;
-  return { degrees: `${n} °${unit === "mi" ? "F" : "C"}`, way: v > 0 ? "cooler" : "warmer" };
-}
-
-/**
- * Where the night is, high or low: its height, and what that does to the air against the
- * start, as a caption for the night's own row, which already names the place and wears
- * its kind ("5,130 ft, ~7 °F cooler than the start"). It was the first of the day's fact
- * lines, a block away from the row it described (Ryan, 2026-12-06: "perhaps this info
- * goes with the camp row").
- */
-export function campReading(f: DayFacts, unit: DisplayDistanceUnit): FactLine["parts"] {
-  const parts: FactLine["parts"] = [fig(heightWithUnit(f.campM, unit))];
-  const cooler = Math.abs(Math.round(f.aboveTrailheadM)) >= 10 ? coolerBy(f.aboveTrailheadM, unit) : null;
-  // "than the start", because the figure is a difference and not a temperature: the
-  // list knows no weather, only that air cools with height. The `~` is the panel's mark
-  // for a single worked-out figure (the calories wear it).
-  if (cooler) parts.push({ t: ", " }, fig(`~${cooler.degrees}`), { t: ` ${cooler.way} than the start` });
-  return parts;
-}
 
 /**
  * The ground under a day's hike, for the quiet second line of its row: the high point and

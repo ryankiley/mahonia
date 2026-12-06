@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { IconArrowUpRight, IconDrop, IconFire2, IconFlag1, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
-import { campReading, carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
+import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { clockIcon } from "~/utils/clockIcon";
 import { StairsGlyph } from "~/icons/mahonia";
 import { SvgIcon } from "~/utils/icon";
@@ -25,6 +25,7 @@ import {
   formatDistancePadded,
   heightStepFor,
   heightValue,
+  heightWithUnit,
   parseDistanceM,
 } from "~~/shared/trailDistance";
 import { tripDays } from "~~/shared/foodPlan";
@@ -267,9 +268,9 @@ const {
 /** each day's lines (app/utils/dayFactLines), worked out once: the row reads them, it
  *  doesn't rebuild them */
 const dayFactLines = computed(() => facts.value.map((f) => (f ? factLinesFor(f, distanceUnit.value) : [])));
-/** each night's height and air against the start, for its own row, on a day that walks */
-const campReadings = computed(() =>
-  facts.value.map((f, i) => (f && dayDistancesM.value[i] ? campReading(f, distanceUnit.value) : null)),
+/** where each walking day's trail ends, as a height, for its night's row or the hike's */
+const campHeights = computed(() =>
+  facts.value.map((f, i) => (f && dayDistancesM.value[i] ? heightWithUnit(f.campM, distanceUnit.value) : null)),
 );
 
 // ---- the longest dry carry (useTrailPlanRoute's), and its hours at this pace ----
@@ -1067,7 +1068,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                     <span><span class="visually-hidden">Descent </span><span class="plan__fig">{{ ascentReadout(descentFor(i)) }}</span> {{ ascentUnit }}</span>
                   </span>
                 </p>
-                <p v-if="dayDistancesM[i] && (dayFactLines[i]?.length || dayCarries[i] || (nightFolded[i] && campReadings[i]))" class="plan__facts">
+                <p v-if="dayDistancesM[i] && (dayFactLines[i]?.length || dayCarries[i] || (nightFolded[i] && campHeights[i]))" class="plan__facts">
                   <span v-for="line in dayFactLines[i]" :key="line.key" class="plan__hikepart plan__fact">
                     <SvgIcon :icon="line.icon" class="plan__gl" :class="{ 'plan__gl--down': line.down }" aria-hidden="true" />
                     <span><template v-for="(part, pi) in line.parts" :key="pi"><span v-if="part.fig" class="plan__fig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span>
@@ -1078,9 +1079,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                   </span>
                   <!-- the night row's reading, the trail's end, where that row folded into
                        the hotel's -->
-                  <span v-if="nightFolded[i] && campReadings[i]" class="plan__hikepart plan__fact">
+                  <span v-if="nightFolded[i] && campHeights[i]" class="plan__hikepart plan__fact">
                     <SvgIcon :icon="IconFlag1" class="plan__gl" aria-hidden="true" />
-                    <span>Ends at <template v-for="(part, pi) in campReadings[i]" :key="pi"><span v-if="part.fig" class="plan__fig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span>
+                    <span>Ends at <span class="plan__fig">{{ campHeights[i] }}</span></span>
                   </span>
                 </p>
               </div>
@@ -1125,8 +1126,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               <span class="wprow__dist"><span :class="{ plan__ghost: dayEndRows[i]!.ghost }" :aria-hidden="dayEndRows[i]!.ghost || undefined">{{ dayEndRows[i]!.dist }}</span></span>
               <!-- the delete column, left empty, so every other column still lines up -->
               <span class="wprow__del" aria-hidden="true" />
-              <p v-if="campReadings[i]" class="wprow__sub">
-                <template v-for="(part, pi) in campReadings[i]" :key="pi"><span v-if="part.fig" class="plan__fig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template>
+              <p v-if="campHeights[i]" class="wprow__sub">
+                <span class="plan__fig">{{ campHeights[i] }}</span>
               </p>
             </li>
           </ol>

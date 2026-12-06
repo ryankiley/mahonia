@@ -58,10 +58,12 @@ describe("a day's facts", () => {
     expect(hike.text()).not.toMatch(/longest/i);
   });
 
-  it("put the night's height and air on the night's own row", () => {
+  // the height alone: the air against the trip's trailhead was a guess about a place days
+  // behind, under a forecast link that says the real thing
+  it("put the night's height on the night's own row, with no temperature", () => {
     const sub = mountPlan().get(".plan__day .wprow:last-child .wprow__sub");
-    expect(sub.text()).toBe("600 m, ~3 °C warmer than the start");
-    expect(sub.findAll(".plan__fig").map((f) => f.text())).toEqual(["600 m", "~3 °C"]);
+    expect(sub.text()).toBe("600 m");
+    expect(sub.findAll(".plan__fig").map((f) => f.text())).toEqual(["600 m"]);
   });
 
   // a day whose hotel has a row of its own said where you sleep twice: the night row goes,
@@ -78,7 +80,7 @@ describe("a day's facts", () => {
     const night = mount(TrailPlanPanel, { props: { snapshot: two(), personFilter: null } });
     const nightRow = night.get('input[aria-label="Name for the night at the end of day 1"]').element.closest("li")!;
     const read = nightRow.querySelector(".wprow__sub")!.textContent!.trim();
-    expect(read).toMatch(/^[\d,]+ m, ~/);
+    expect(read).toMatch(/^[\d,]+ m$/);
 
     const w = mount(TrailPlanPanel, { props: { snapshot: two([{ id: "h", label: "Hôtel de l’Arve" }]), personFilter: null } });
     const day = w.findAll(".plan__day")[0]!;

@@ -25,8 +25,6 @@ export interface DayFacts {
   campM: number;
   /** the day's high point */
   highM: number;
-  /** the camp's height over the trailhead, signed */
-  aboveTrailheadM: number;
   /** the longest sustained climb by gain, when the day has one worth naming */
   climb?: Climb;
   /** its mirror: the longest sustained descent by what it loses (in `gainM`) */
@@ -43,16 +41,6 @@ interface DayFactsTerrain {
   climbScale: number;
   grades: number[];
 }
-
-/**
- * How much cooler the air is at a height, as a rule of thumb: the environmental lapse
- * rate, 6.5 °C per kilometre of altitude. The standard atmosphere's figure and the
- * middle of what real days do (a dry sunny afternoon runs near 10, a cloudy night near
- * 4). Stated as "about", never as a forecast; it is the one thing about conditions the
- * list can say with no network at all (issue #344, its first layer).
- */
-const LAPSE_C_PER_KM = 6.5;
-export const coolerByC = (aboveM: number): number => (aboveM / 1000) * LAPSE_C_PER_KM;
 
 /** a climb shorter than this is a bump, not a climb worth naming */
 const MIN_CLIMB_GAIN_M = 30;
@@ -171,7 +159,6 @@ export function dayFacts(
   const out: DayFacts = {
     campM,
     highM,
-    aboveTrailheadM: campM - profile[0]!,
   };
 
   // the longest climb, and the longest descent: the same walk over the ground upside

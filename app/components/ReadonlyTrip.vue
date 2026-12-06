@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { IconArrowUpRight, IconDrop, IconFlag1, IconFootsteps, IconRacingFlag, IconSun } from "~/icons/central";
 import { StairsGlyph } from "~/icons/mahonia";
-import { campReading, carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
+import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { SvgIcon } from "~/utils/icon";
 import { nightKindMeta } from "~/utils/nightKinds";
 import { waypointKindMeta } from "~/utils/waypointKinds";
@@ -63,9 +63,9 @@ const dayDates = computed(() => days.value.map((_, i) => dayDate(i, props.list.s
 const dayFactLines = computed(() =>
   facts.value.map((f, i) => (f && dayDistancesM.value[i] ? factLinesFor(f, distanceUnit.value) : [])),
 );
-/** each night's height and air against the start, for the night's own row, as the editor's */
-const campReadings = computed(() =>
-  facts.value.map((f, i) => (f && dayDistancesM.value[i] ? campReading(f, distanceUnit.value) : null)),
+/** where each walking day's trail ends, as a height, as the editor's */
+const campHeights = computed(() =>
+  facts.value.map((f, i) => (f && dayDistancesM.value[i] ? heightWithUnit(f.campM, distanceUnit.value) : null)),
 );
 
 /** a day off, or, on a list with a route, one the route doesn't reach and nothing was
@@ -86,7 +86,7 @@ const listsDay = (i: number) => !!grouped.value.byDay[i]?.length || !!timelines.
 const nightFolded = (i: number) => i !== finishIndex.value && !!dayStay(days.value[i]);
 /** whether the hike's row has facts to carry: what the ground is like, the longest carry,
  *  where the trail ends on a day whose night folded into its hotel's row */
-const hikeFacts = (i: number) => !!(dayFactLines.value[i]?.length || dayCarries.value[i] || (nightFolded(i) && campReadings.value[i]));
+const hikeFacts = (i: number) => !!(dayFactLines.value[i]?.length || dayCarries.value[i] || (nightFolded(i) && campHeights.value[i]));
 /** a timeline row's sub-line, part by part: its time, what it is (a found place's word),
  *  its note. The walk's figures are a block under it (hikeFacts). */
 function subParts(e: DayEntry): { t: string; c: string }[] {
@@ -206,8 +206,8 @@ const tripId = useId();
           <span v-if="dayEnds[i]" class="trip__at">
             <span class="trip__atdist">{{ distanceAt(dayEnds[i]!.alongM) }}</span>
           </span>
-          <span v-if="campReadings[i]" class="trip__sub">
-            <template v-for="(part, pi) in campReadings[i]" :key="pi"><span v-if="part.fig" class="trip__ffig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template>
+          <span v-if="campHeights[i]" class="trip__sub">
+            <span class="trip__ffig">{{ campHeights[i] }}</span>
           </span>
         </span>
         <p v-if="d.note" class="trip__note">{{ d.note }}</p>
@@ -269,9 +269,9 @@ const tripId = useId();
                   <SvgIcon :icon="IconDrop" size="sm" aria-hidden="true" />
                   <span>Longest carry <span class="trip__ffig">{{ formatDistance(dayCarries[i]!.toM - dayCarries[i]!.fromM, distanceUnit) }}</span>, from {{ carryFromLabel(dayCarries[i]!, distanceUnit) }}</span>
                 </span>
-                <span v-if="nightFolded(i) && campReadings[i]" class="trip__fact">
+                <span v-if="nightFolded(i) && campHeights[i]" class="trip__fact">
                   <SvgIcon :icon="IconFlag1" size="sm" aria-hidden="true" />
-                  <span>Ends at <template v-for="(part, pi) in campReadings[i]" :key="pi"><span v-if="part.fig" class="trip__ffig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span>
+                  <span>Ends at <span class="trip__ffig">{{ campHeights[i] }}</span></span>
                 </span>
               </p>
             </li>
@@ -435,7 +435,7 @@ const tripId = useId();
   color: var(--foreground-tertiary);
 }
 /* a line under a row, flush with its name past the glyph: a place's note, the night's
-   height and air (the editor's .wprow__sub) */
+   height (the editor's .wprow__sub) */
 .trip__sub {
   grid-column: 1 / -1;
   padding-left: calc(var(--icon-sm) + var(--space-1));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coolerByC, dayFacts, dayFactsForRanges } from "../shared/dayFacts";
+import { dayFacts, dayFactsForRanges } from "../shared/dayFacts";
 import { dayRanges } from "../shared/tripPlan";
 
 // A 24 km route sampled every 100 m (241 samples): flat at 1,000 m for 6 km, a steady
@@ -24,15 +24,13 @@ describe("dayFacts", () => {
     );
   });
 
-  it("reads the camp, the high point and the height over the trailhead off the profile", () => {
+  it("reads the camp and the high point off the profile", () => {
     const d1 = dayFacts(profile, ROUTE_M, ranges[0]!)!;
     expect(d1.campM).toBe(1600);
     expect(d1.highM).toBe(1600);
-    expect(d1.aboveTrailheadM).toBe(600);
     const d2 = dayFacts(profile, ROUTE_M, ranges[1]!)!;
     expect(d2.campM).toBe(1200);
     expect(d2.highM).toBe(1600);
-    expect(d2.aboveTrailheadM).toBe(200);
   });
 
   it("names the longest climb: how long it runs, what it gains", () => {
@@ -118,13 +116,5 @@ describe("dayFacts", () => {
     // a 20 m bump on otherwise flat ground
     const bump = Array.from({ length: 241 }, (_, i) => (i >= 100 && i <= 110 ? 1000 + (i - 100) * 2 : i > 110 && i <= 120 ? 1020 - (i - 110) * 2 : 1000));
     expect(dayFacts(bump, ROUTE_M, ranges[0]!)!.climb).toBeUndefined();
-  });
-});
-
-describe("coolerByC", () => {
-  it("is the environmental lapse rate: 6.5 °C per kilometre, signed", () => {
-    expect(coolerByC(1000)).toBeCloseTo(6.5, 6);
-    expect(coolerByC(-400)).toBeCloseTo(-2.6, 6);
-    expect(coolerByC(0)).toBe(0);
   });
 });

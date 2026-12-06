@@ -193,7 +193,7 @@ const spokenAt = computed(() => formatDistance(props.waypoint.alongM, props.dist
   grid-area: rail;
 }
 /* A LINE UNDER THE ROW, across it, where a gear row's note sits: a place's note, the
-   night's height and air. Its own grid row, after whatever the list's areas lay out,
+   night's height. Its own grid row, after whatever the list's areas lay out,
    so it lands under the row on one line or two, flush with the name's text. */
 .wprow__sub {
   grid-column: 1 / -1;
