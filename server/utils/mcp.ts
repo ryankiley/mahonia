@@ -801,6 +801,8 @@ function describeDays(snap: ListSnapshot): Record<string, unknown>[] {
     ...(d.night ? { night: d.night } : {}),
     ...(d.rest ? { rest: true } : {}),
     ...(d.note ? { note: d.note } : {}),
+    // the day's places off the route, by name (TripDay.entries): read here, typed in the app
+    ...(d.entries?.length ? { places: d.entries.map((e) => e.label) } : {}),
     distance_m: d.distanceM ?? null,
     ascent_m: d.ascentM ?? (d.distanceM ? (climbs[i]?.ascentM ?? null) : null),
   }));

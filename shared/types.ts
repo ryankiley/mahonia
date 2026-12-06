@@ -180,6 +180,21 @@ export interface TripDay {
    * this meant, so only the other two are stored (as `rest` stores only `true`).
    */
   night?: Exclude<NightKind, "camp">;
+  /**
+   * Things on the day that aren't on the route: the dinner booking, the shuttle, the
+   * bakery in town. A name each, in the order they were added, and no position, so they
+   * never reach the map, the profile or anything that reads the route (Ryan, 2026-12-06:
+   * "list items should allow me to just enter the name of something. It might not be on
+   * map"). Kept on the day rather than as waypoints, whose position IS their identity:
+   * a pin with no distance along the route is not a pin.
+   */
+  entries?: DayEntry[];
+}
+
+/** A named thing on a day with no place on the route — see TripDay.entries. */
+export interface DayEntry {
+  id: string; // client-generated, like the day's
+  label: string;
 }
 
 /**

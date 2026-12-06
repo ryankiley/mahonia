@@ -10,7 +10,7 @@ import { parseProfile } from "./profile";
 import { tidyProse, tidyText } from "./tidyText";
 import { boundedRound, normalizeDistanceUnit, normalizeTrailAscentM, normalizeTrailDistanceM } from "./trailDistance";
 import { MAX_URL_LEN, normalizeTrailLabel, normalizeTrailUrl, safeUrl } from "./trailLink";
-import type { Classification, Folder, Item, ListMeta, ListMetaKey, ListSnapshot, ListState, NightKind, Person, TripDay, Unit, Waypoint } from "./types";
+import type { Classification, DayEntry, Folder, Item, ListMeta, ListMetaKey, ListSnapshot, ListState, NightKind, Person, TripDay, Unit, Waypoint } from "./types";
 import { CLASSIFICATIONS, UNITS, WAYPOINT_KINDS } from "./types";
 import { MAX_PERSON_NAME_LEN, personNameTaken, UNASSIGNED } from "./people";
 import { isWaterName } from "./water";
@@ -236,6 +236,8 @@ export { MAX_PERSON_NAME_LEN };
 // model stops being the right tool for the trip. A bound on row size, like the two above,
 // not an opinion about how long a walk should be.
 export const MAX_DAYS = 60;
+/** a day's entries off the route: a day's bookings and errands, never a gear list */
+export const MAX_DAY_ENTRIES = 30;
 // A bound on row size, like the caps above, and not an opinion about how many springs a
 // route may have. 100 pins is far past what anyone hand-places on one walk.
 export const MAX_WAYPOINTS = 100;
@@ -668,6 +670,9 @@ function cleanDayPatch(patch: DayPatch): Partial<TripDay> {
   if ("rest" in patch) out.rest = patch.rest === true ? true : undefined;
   // a camp, or anything unrecognised, clears it: absent IS a camp
   if ("night" in patch) out.night = storedNight(patch.night);
+  // the whole list, as the editor holds it: an entry is added, renamed or removed by
+  // sending the day's list back
+  if ("entries" in patch) out.entries = cleanEntries(patch.entries);
   if (typeof patch.sortOrder === "number" && isFinite(patch.sortOrder)) out.sortOrder = patch.sortOrder;
   return out;
 }
@@ -743,7 +748,26 @@ export function normalizeDay(raw: TripDay): TripDay {
     descentM: boundedRound(raw.descentM, 1, MAX_DAY_ASCENT_M),
     rest: raw.rest === true ? true : undefined,
     night: storedNight(raw.night),
+    entries: cleanEntries(raw.entries),
   };
+}
+
+/** A day's entries as stored: each a string id and a named label (a blank one is
+ *  dropped, as a blank name is nothing to list), no repeated id, capped, and absent
+ *  rather than an empty list. */
+function cleanEntries(raw: unknown): DayEntry[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const seen = new Set<string>();
+  const out: DayEntry[] = [];
+  for (const e of raw) {
+    if (out.length >= MAX_DAY_ENTRIES) break;
+    const id = refId((e as DayEntry | null)?.id);
+    const label = cleanLabel((e as DayEntry | null)?.label);
+    if (!id || !label || seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, label });
+  }
+  return out.length ? out : undefined;
 }
 
 /** A day's night as stored: a hut or a hotel, and absent for a camp or anything else. */

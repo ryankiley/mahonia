@@ -223,8 +223,9 @@ const tripId = useId();
           >Forecast<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
         </div>
 
-        <!-- the pins on this day's stretch, in the order you pass them -->
-        <ol v-if="grouped.byDay[i]?.length" class="trip__pins">
+        <!-- the pins on this day's stretch, in the order you pass them, then the places on
+             the day that aren't on the route (TripDay.entries), by name alone -->
+        <ol v-if="grouped.byDay[i]?.length || d.entries?.length" class="trip__pins">
           <li v-for="w in grouped.byDay[i]" :key="w.id" class="trip__row">
             <span class="trip__what">
               <SvgIcon
@@ -240,6 +241,9 @@ const tripId = useId();
               <span>{{ coordOf(w.alongM) }}</span>
               <span class="trip__atdist">{{ distanceAt(w.alongM) }}</span>
             </span>
+          </li>
+          <li v-for="e in d.entries" :key="e.id" class="trip__row">
+            <span class="trip__what"><span class="trip__noglyph" aria-hidden="true" /><span>{{ e.label }}</span></span>
           </li>
         </ol>
       </li>
@@ -381,6 +385,11 @@ const tripId = useId();
   gap: var(--space-1);
   min-width: 0;
   color: var(--foreground-secondary);
+}
+/* a place off the route has no kind to show, so its name keeps the pins' indent instead */
+.trip__noglyph {
+  flex: none;
+  width: var(--icon-sm);
 }
 .trip__unnamed {
   color: var(--foreground-tertiary);

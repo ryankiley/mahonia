@@ -267,3 +267,59 @@ describe("a day's title", () => {
     expect(controller.updateDay).toHaveBeenLastCalledWith("new1", { title: "" });
   });
 });
+
+// A place on a day that isn't on the route: the dinner booking, the bus. "Add a place" is
+// the gear list's "Add an item": the link becomes a blank row to type into, and the day
+// takes its whole list back on every change (DayPatch's entries).
+describe("a day's places off the route", () => {
+  const add = (i: number) => row(i).findAll("button").find((b) => b.text() === "Add a place")!;
+  const blank = (i: number) => row(i).find<HTMLInputElement>('input[placeholder="Add a place"]');
+  const placed = (i: number) => row(i).findAll<HTMLInputElement>('input[aria-label^="Name for a place"]');
+
+  it("opens a blank row that adds what's typed on Enter and stays for the next, making the blank day", async () => {
+    mountPlan();
+    expect(blank(1).exists()).toBe(false);
+    await add(1).trigger("click");
+    blank(1).element.value = "  Bus from Les Houches ";
+    await blank(1).trigger("keydown", { key: "Enter" });
+    expect(controller.addDay).toHaveBeenCalledTimes(1);
+    expect(controller.updateDay).toHaveBeenCalledWith("new1", { entries: [{ id: expect.any(String), label: "Bus from Les Houches" }] });
+    await flushPromises();
+    expect(placed(1).map((f) => f.element.value)).toEqual(["Bus from Les Houches"]);
+    // open and empty, for the next one
+    expect(blank(1).element.value).toBe("");
+    blank(1).element.value = "Bakery";
+    await blank(1).trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(placed(1).map((f) => f.element.value)).toEqual(["Bus from Les Houches", "Bakery"]);
+    // leaving it with nothing typed closes it and adds nothing
+    const calls = controller.updateDay.mock.calls.length;
+    await blank(1).trigger("blur");
+    expect(blank(1).exists()).toBe(false);
+    expect(controller.updateDay.mock.calls.length).toBe(calls);
+  });
+
+  it("drops what was typed on Escape", async () => {
+    mountPlan();
+    await add(0).trigger("click");
+    blank(0).element.value = "Not this";
+    await blank(0).trigger("keydown", { key: "Escape" });
+    expect(blank(0).exists()).toBe(false);
+    expect(controller.updateDay).not.toHaveBeenCalled();
+  });
+
+  it("renames a place, and removes one cleared of its name or deleted", async () => {
+    mountPlan();
+    await setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "a", label: "Bus" }, { id: "b", label: "Bakery" }] }]);
+    placed(0)[0]!.element.value = "Bus to Champex";
+    await placed(0)[0]!.trigger("change");
+    expect(controller.updateDay).toHaveBeenLastCalledWith("d1", { entries: [{ id: "a", label: "Bus to Champex" }, { id: "b", label: "Bakery" }] });
+    await flushPromises();
+    placed(0)[1]!.element.value = " ";
+    await placed(0)[1]!.trigger("change");
+    expect(controller.updateDay).toHaveBeenLastCalledWith("d1", { entries: [{ id: "a", label: "Bus to Champex" }] });
+    await flushPromises();
+    await row(0).get('button[aria-label="Remove Bus to Champex from day 1"]').trigger("click");
+    expect(controller.updateDay).toHaveBeenLastCalledWith("d1", { entries: [] });
+  });
+});

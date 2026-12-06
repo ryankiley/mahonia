@@ -4,7 +4,8 @@ import { StairsGlyph } from "~/icons/mahonia";
 import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { SvgIcon, type IconChild, type IconNode } from "~/utils/icon";
 import type { Directive } from "vue";
-import type { ListSnapshot, NightKind, TripDay } from "~~/shared/types";
+import type { DayEntry, ListSnapshot, NightKind, TripDay } from "~~/shared/types";
+import { uid as newId } from "~~/shared/id";
 import type { PersonSelection } from "~~/shared/people";
 import { estimateDay, shownHeightM } from "~~/shared/tripPlan";
 import { dayFactsForRanges } from "~~/shared/dayFacts";
@@ -244,14 +245,11 @@ const tripHours = computed(() => estimates.value.reduce((s, e) => s + (e?.hours 
 // profile, map, waypoint rows and boundary drags, while this component lays all of
 // those answers out. Keep that model in one composable rather than between view blocks.
 const {
-  armedRange,
-  arming,
   dayColors,
   dayDistancesM,
   dayEnds,
   finishDayIndex,
   grouped,
-  hasRest,
   onBoundary,
   ranges,
   restFromM,
@@ -308,10 +306,6 @@ const { coordOf, dayForecasts, dayDaylight } = useRouteReadings({
   startDate: () => props.snapshot.startDate,
 });
 
-function onPlace(alongM: number) {
-  c.addWaypoint(alongM);
-  // stays armed: one tap, one pin — drop three water sources in three taps, then name them
-}
 
 // ---- the light ----
 // (each day's daylight comes from useRouteReadings, above)
@@ -496,6 +490,60 @@ const ghostEnds = computed(() =>
   }),
 );
 
+/**
+ * Each day's last row, where it ends: the night, or on the last day the finish, with its
+ * place on the route when the day has one, and a neighbour's readings (ghostEnds), unseen,
+ * when it hasn't. Null on a routed day whose finish an end pin already marks in its own row.
+ */
+const dayEndRows = computed(() =>
+  days.value.map((_, i) => {
+    if (props.snapshot.routeGeometry && dayDistancesM.value[i]) {
+      const end = dayEnds.value[i];
+      if (!end) return null;
+      return {
+        finish: end.kind === "finish",
+        coord: coordOf(end.alongM),
+        dist: formatDistancePadded(end.alongM, distanceUnit.value),
+        ghost: false,
+      };
+    }
+    const g = ghostEnds.value[i];
+    return { finish: i === routelessFinish.value, coord: g?.coord ?? "", dist: g?.dist ?? "", ghost: true };
+  }),
+);
+
+// ---- a day's places off the route (TripDay.entries) ----
+// The whole list goes back on every change, as DayPatch takes it.
+/** The day whose "Add a place" has become a blank row to type into, if any. */
+const addingTo = ref<number | null>(null);
+const vFocus: Directive<HTMLInputElement> = { mounted: (el) => el.focus() };
+function setEntries(i: number, entries: DayEntry[]) {
+  c.updateDay(days.value[i]?.id ?? ensureDay(i), { entries });
+}
+/** What was typed joins the day. Enter keeps the blank row open for the next one, as Enter
+ *  does in a folder; leaving the row, or Enter on nothing, closes it. */
+function addEntry(i: number, e: Event, leaving = false) {
+  const input = e.target as HTMLInputElement;
+  const label = input.value.trim();
+  input.value = "";
+  if (label) setEntries(i, [...(days.value[i]?.entries ?? []), { id: newId(), label }]);
+  if (leaving || !label) addingTo.value = null;
+}
+/** Escape drops what was typed: emptied first, so the blur on the way out adds nothing. */
+function cancelEntry(e: Event) {
+  (e.target as HTMLInputElement).value = "";
+  addingTo.value = null;
+}
+/** A place cleared of its name is gone, as a blank one is never kept. */
+function renameEntry(i: number, id: string, e: Event) {
+  const label = (e.target as HTMLInputElement).value.trim();
+  const entries = days.value[i]?.entries ?? [];
+  setEntries(i, label ? entries.map((x) => (x.id === id ? { ...x, label } : x)) : entries.filter((x) => x.id !== id));
+}
+function removeEntry(i: number, id: string) {
+  setEntries(i, (days.value[i]?.entries ?? []).filter((x) => x.id !== id));
+}
+
 // The day's title, the same way: "" clears it, and a ghost day becomes real on its first
 // word, as on its first note.
 function commitDayTitle(id: string, e: Event) {
@@ -619,49 +667,13 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :trace-m="traceM"
       :finish-m="routeFinishM"
       :night-kinds="nightKinds"
-      :armed-range="armedRange"
-      @place="onPlace"
+      @place="(alongM) => c.addWaypoint(alongM)"
       :distance-unit="distanceUnit"
       @move="(m) => c.updateWaypoint(m.id, { alongM: m.alongM })"
       @boundary="onBoundary"
       @rename="(m) => c.updateWaypoint(m.id, { label: m.label })"
       @remove="(id) => c.removeWaypoint(id)"
-    >
-      <!-- Only while the map fills the window, where the day rows are behind it and out
-           of reach. Same `arming` ref the rows drive, so this is a second SURFACE for one
-           piece of state, never a second copy of it — and the map dims to whichever is
-           chosen either way. -->
-      <template #overlay>
-        <div class="plan__armbar" role="radiogroup" aria-label="Day to place a waypoint on">
-          <button
-            v-for="(d, i) in dayDistancesM"
-            v-show="d > 0"
-            :key="i"
-            type="button"
-            class="plan__armchip"
-            :class="{ 'is-on': arming === i }"
-            role="radio"
-            :aria-checked="arming === i"
-            @click="arming = arming === i ? null : i"
-          >
-            <span class="plan__armdot" :style="{ background: dayColors[i] }" aria-hidden="true" />
-            Day {{ i + 1 }}
-          </button>
-          <button
-            v-if="hasRest"
-            type="button"
-            class="plan__armchip"
-            :class="{ 'is-on': arming === 'rest' }"
-            role="radio"
-            :aria-checked="arming === 'rest'"
-            @click="arming = arming === 'rest' ? null : 'rest'"
-          >
-            <span class="plan__armdot plan__armdot--rest" aria-hidden="true" />
-            Rest
-          </button>
-        </div>
-      </template>
-    </LazyRouteMap>
+    />
     <!-- THE DAY COLOURS, keyed — the same treatment the folder colours get under the weight
          bar in Gear, because it is the same problem: a mark carries colour, and colour that
          has to be learned from the mark itself is decoration. The map draws a coloured leg
@@ -943,117 +955,90 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
           </span>
         </p>
 
-        <!-- The pins on THIS day's stretch, and how you add one — the place in a day that
-             "Add an item" holds in a folder, and deliberately the same gesture: arming
-             from here clamps the tap to this day's leg, so what you add lands in the day
-             you asked from rather than wherever the finger came down.
+        <!-- THE DAY'S LIST, and ONE list, because the hairlines between its rows are what
+             make it read as the day's contents rather than as stacked blocks, and a rule
+             only runs between siblings. In the order you meet them: the pins along the day's
+             stretch of the route, then the places typed in that aren't on it, then the
+             night it ends in.
 
-             Only a day with a distance gets it. A blank day owns no ground — its climb
-             already reads "—" for exactly this reason — and an add button that could never
-             produce a row under it is worse than no button at all. -->
-        <div
-          v-if="snapshot.routeGeometry && dayDistancesM[i]"
-          class="plan__wps"
-        >
-          <!-- ONE list, pins and the night together, because the hairlines between them
-               are the thing that makes this read as a day's contents rather than as two
-               stacked blocks — and a rule can only run between siblings. -->
-          <ol
-            v-if="grouped.byDay[i]?.length || dayEnds[i]"
-            class="plan__wplist"
-          >
-            <WaypointRow
-              v-for="w in grouped.byDay[i]"
-              :key="w.id"
-              :waypoint="w"
-              :distance-unit="distanceUnit"
-              :coord="coordOf(w.alongM)"
-            />
-            <!-- ONE row for either kind of day's end, coming LAST because that is the
-                 order you meet them in: you pass the spring and the col, and then you
-                 arrive. A camp (tent) on every day the route runs past — or, on the
-                 last day, THE FINISH (flag), which answers the same question: where
-                 does this day leave you. Neither is deletable or re-kindable, because
-                 it isn't a pin — deleting it would mean deleting the day. On a loop
-                 the finish is the trailhead again, which is why it is drawn rather
-                 than stored.
-                 Both kinds are NAMED through the day's own `label` — free of conflict,
-                 because a day has exactly one end, so the two can never want the field
-                 at once. The placeholder (not a typed-over name) is what says which
-                 kind an empty row is. -->
-            <!-- It wears the waypoint row's own classes (WaypointRow.vue's unscoped
-                 .wprow recipe): the same grid, the same cells, so the two can't line
-                 up differently. What's this row's alone is named plan__camp*. -->
-            <li v-if="dayEnds[i]" class="wprow">
+             Pins are dropped by tapping the route on the map (RouteMap); this list names
+             them. What isn't on the route (the dinner booking, the bus, the bakery in town)
+             is typed under "Add a place", the gear list's own add row: the link becomes a
+             blank row you type into, and a row left empty goes away. -->
+        <div class="plan__wps">
+          <ol class="plan__wplist folder__items">
+            <template v-if="snapshot.routeGeometry && dayDistancesM[i]">
+              <WaypointRow
+                v-for="w in grouped.byDay[i]"
+                :key="w.id"
+                :waypoint="w"
+                :distance-unit="distanceUnit"
+                :coord="coordOf(w.alongM)"
+              />
+            </template>
+            <li v-for="e in d?.entries" :key="e.id" class="wprow plan__entry">
               <input
                 class="field wprow__name"
-                :value="d?.label ?? ''"
-                :placeholder="dayEnds[i]!.kind === 'camp' ? 'Where you sleep' : 'Where you end up'"
+                :value="e.label"
                 :maxlength="MAX_LABEL_LEN"
-                :aria-label="`Name for the ${dayEnds[i]!.kind === 'camp' ? 'night' : 'finish'} at the end of day ${i + 1}`"
-                @change="(e) => d && c.updateDay(d.id, { label: (e.target as HTMLInputElement).value.trim() })"
+                :aria-label="`Name for a place on day ${i + 1}`"
+                @change="renameEntry(i, e.id, $event)"
               />
-              <!-- The glyph, in the same cell the pins' toggles occupy and boxed to the same
-                   width, so it sits exactly where a toggle's glyph sits. A night's is the
-                   control for what kind of night it is (a tent, a hut, a bed); the finish's
-                   flag is fixed, because nobody sleeps at the end of the route. -->
-              <NightKindPicker
-                v-if="dayEnds[i]!.kind === 'camp'"
-                class="plan__campkind"
-                :kind="d?.night"
-                :day="i + 1"
-                @pick="(k) => pickNight(d, i, k)"
-              />
-              <span v-else class="wprow__fixedkind plan__campkind" role="img" aria-label="The end of the route">
-                <SvgIcon :icon="IconRacingFlag" aria-hidden="true" />
-              </span>
-              <span class="wprow__coord">{{ coordOf(dayEnds[i]!.alongM) }}</span>
-              <span class="wprow__dist">{{ formatDistancePadded(dayEnds[i]!.alongM, distanceUnit) }}</span>
-              <!-- the delete column, left empty: a day's end is the end of a day, and
-                   removing it would mean removing the day. The cell stays so every other
-                   column in the list still lines up through this row. -->
-              <span class="wprow__del" aria-hidden="true" />
+              <button
+                type="button"
+                class="btn btn--icon btn--ghost wprow__del"
+                :aria-label="`Remove ${e.label} from day ${i + 1}`"
+                @click="removeEntry(i, e.id)"
+              >
+                <SvgIcon :icon="IconTrashCan" />
+              </button>
             </li>
-          </ol>
-          <!-- the add row, carrying the same rule and the same padding as a row above it,
-               so it reads as the NEXT row rather than a button parked under a list —
-               exactly what .folder__add does under a folder's items -->
-          <div class="plan__wpadd" :class="{ 'is-first': !grouped.byDay[i]?.length && dayEnds[i]?.kind !== 'camp' }">
-            <button type="button" class="folder__addbtn" @click="arming = arming === i ? null : i">
-              {{ arming === i ? "Tap the route to place it" : "Add a waypoint" }}
-            </button>
-          </div>
-        </div>
-        <!-- A day with no ground on the route still ends somewhere: the hut or town is often
-             the first thing known about a trip, long before a GPX, and an arrival day or a
-             rest day walks no distance at all yet sleeps in a named place. So the night's
-             row stands alone, on every such day (a blank one too, made on its first word, as
-             the note is), with the route's columns left empty: on a list without a route,
-             and on a routed list's days that have no distance. The last day ends rather than
-             sleeps, unless the list has a profile, whose facts line already names the finish
-             by distance; the row agrees with it (and on a routed list that finish is always
-             a day with a distance, so these rows are all nights). Once a day has ground on a
-             route, the row above shows the same `label`. -->
-        <div v-else class="plan__wps">
-          <ol class="plan__wplist">
-            <li class="wprow">
+            <!-- the add link, become a row: typed into here, it joins the list above it -->
+            <li v-if="addingTo === i" class="wprow plan__entry">
+              <input
+                v-focus
+                class="field wprow__name"
+                placeholder="Add a place"
+                :maxlength="MAX_LABEL_LEN"
+                :aria-label="`A place on day ${i + 1}`"
+                @keydown.enter.prevent="addEntry(i, $event)"
+                @keydown.escape="cancelEntry"
+                @blur="addEntry(i, $event, true)"
+              />
+            </li>
+            <!-- ONE row for either kind of day's end, LAST because that is the order you meet
+                 it in: you pass the spring and the col, and then you arrive. A night (its
+                 kind a tent, a hut or a bed, and pickable), or on the last day THE FINISH
+                 (a flag), which answers the same question: where does this day leave you.
+                 Neither is deletable, because it isn't a pin: deleting it would mean
+                 deleting the day. Both are named through the day's own `label`, which a day
+                 has one of because it has one end. It wears the waypoint row's classes
+                 (WaypointRow.vue's unscoped .wprow recipe), so the two can't line up
+                 differently. On a day with no ground on the route, the night still has a
+                 name (the hut is often the first thing known about a trip), and its
+                 position cells hold a neighbour's readings, unseen (ghostEnds). -->
+            <li v-if="dayEndRows[i]" class="wprow">
               <input
                 class="field wprow__name"
                 :value="d?.label ?? ''"
-                :placeholder="i === routelessFinish ? 'Where you end up' : 'Where you sleep'"
+                :placeholder="dayEndRows[i]!.finish ? 'Where you end up' : 'Where you sleep'"
                 :maxlength="MAX_LABEL_LEN"
-                :aria-label="`Name for the ${i === routelessFinish ? 'finish' : 'night'} at the end of day ${i + 1}`"
+                :aria-label="`Name for the ${dayEndRows[i]!.finish ? 'finish' : 'night'} at the end of day ${i + 1}`"
                 @change="commitNightName(d, i, $event)"
               />
-              <span v-if="i === routelessFinish" class="wprow__fixedkind plan__campkind" role="img" aria-label="The end of the trip">
+              <span v-if="dayEndRows[i]!.finish" class="wprow__fixedkind plan__campkind" role="img" aria-label="The finish">
                 <SvgIcon :icon="IconRacingFlag" aria-hidden="true" />
               </span>
               <NightKindPicker v-else class="plan__campkind" :kind="d?.night" :day="i + 1" @pick="(k) => pickNight(d, i, k)" />
-              <span class="wprow__coord"><span v-if="ghostEnds[i]" class="plan__ghost" aria-hidden="true">{{ ghostEnds[i]!.coord }}</span></span>
-              <span class="wprow__dist"><span v-if="ghostEnds[i]" class="plan__ghost" aria-hidden="true">{{ ghostEnds[i]!.dist }}</span></span>
+              <span class="wprow__coord"><span :class="{ plan__ghost: dayEndRows[i]!.ghost }" :aria-hidden="dayEndRows[i]!.ghost || undefined">{{ dayEndRows[i]!.coord }}</span></span>
+              <span class="wprow__dist"><span :class="{ plan__ghost: dayEndRows[i]!.ghost }" :aria-hidden="dayEndRows[i]!.ghost || undefined">{{ dayEndRows[i]!.dist }}</span></span>
+              <!-- the delete column, left empty, so every other column still lines up -->
               <span class="wprow__del" aria-hidden="true" />
             </li>
           </ol>
+          <div class="plan__wpadd">
+            <button type="button" class="folder__addbtn" @click="addingTo = i">Add a place</button>
+          </div>
         </div>
         </div>
         </div>
@@ -1063,16 +1048,13 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
     </TransitionGroup>
 
     <!-- The ground no day has claimed: the grey tail on the chart above, which is real
-         route and holds pins like any other stretch.
-         It is also where everything lands before an itinerary exists — on a fresh GPX no
-         day has a distance yet, so this IS the route, and it says so. -->
-    <div
-      v-if="snapshot.routeGeometry && (hasRest || grouped.rest.length)"
-      class="plan__rest"
-    >
+         route and holds pins like any other stretch, dropped there by a tap on the map.
+         It is also where pins land before an itinerary exists: on a fresh GPX no day has a
+         distance yet, so this IS the route, and it says so. -->
+    <div v-if="snapshot.routeGeometry && grouped.rest.length" class="plan__rest">
       <h2 class="plan__restname">{{ restFromM > 0 ? "Rest of the route" : "The route" }}</h2>
       <div class="plan__wps">
-        <ol v-if="grouped.rest.length" class="plan__wplist">
+        <ol class="plan__wplist folder__items">
           <WaypointRow
             v-for="w in grouped.rest"
             :key="w.id"
@@ -1081,14 +1063,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             :coord="coordOf(w.alongM)"
           />
         </ol>
-        <button
-          v-if="hasRest"
-          type="button"
-          class="folder__addbtn"
-          @click="arming = arming === 'rest' ? null : 'rest'"
-        >
-          {{ arming === "rest" ? "Tap the route to place it" : "Add a waypoint" }}
-        </button>
       </div>
     </div>
 
@@ -1556,60 +1530,11 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   width: 4rem;
 }
 
-/* The day picker that floats over the expanded map. White-on-map like Leaflet's own
-   controls, because the basemap stays light in both themes — see RouteMap. */
-.plan__armbar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-half);
-  padding: var(--space-1);
-  border-radius: var(--radius-2);
-  background: var(--map-background);
-  box-shadow: var(--map-control-shadow);
-}
-.plan__armchip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  height: calc(26 * var(--px));
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-1);
-  font-size: var(--text-chrome);
-  color: var(--map-foreground-tertiary);
-  white-space: nowrap;
-}
-/* pointer-gated — it paints (see the note on .btn:hover, controls.scss). The armed
-   state below is the only thing on screen naming the day the next tap lands in, so a
-   latched hover plate beside it would put two chips forward at once. */
-@media (hover: hover) and (pointer: fine) {
-  .plan__armchip:hover {
-    background: var(--map-control-hover);
-    color: var(--map-foreground-primary);
-  }
-}
-/* armed is a STATE, and it has to hold its plate whether the pointer is on it or not —
-   it is the only thing on screen saying which day the next tap lands in */
-.plan__armchip.is-on {
-  background: var(--map-control-selected);
-  color: var(--map-foreground-primary);
-  font-weight: var(--font-weight-semibold);
-}
-.plan__armdot {
-  width: calc(8 * var(--px));
-  height: calc(8 * var(--px));
-  border-radius: var(--radius-round);
-}
-/* the unclaimed stretch has no day colour, because it is nobody's */
-.plan__armdot--rest {
-  background: var(--map-unassigned);
-}
-
-/* A day's pins, sitting under its figures the way a folder's items sit under its name —
-   and taking the folder's add row verbatim (.folder__addbtn is the shared atom), because
-   "Add a waypoint" here and "Add an item" there are the same affordance in the same place
-   doing the same job. The rule line comes with it: the pins read as the day's contents
-   rather than as a second block stuck to the bottom of it. */
+/* A day's list, sitting under its figures the way a folder's items sit under its name, and
+   taking the folder's add row verbatim (.folder__addbtn is the shared atom), because "Add a
+   place" here and "Add an item" there are the same affordance in the same place doing the
+   same job. The rule line comes with it: the rows read as the day's contents rather than as
+   a second block stuck to the bottom of it. */
 .plan__wps {
   /* the list is the day's last group, the widest step: its first row's own padding adds
      to it */
@@ -1620,23 +1545,24 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   display: flex;
   flex-direction: column;
 }
-/* THE GEAR LIST'S RHYTHM, verbatim (.folder__items > * in atoms/folder.scss): --space-2
-   above and below each row, a hairline between siblings and never above the first. These
-   are the same kind of list doing the same kind of job one mode over, and they were set at
-   a different density — a --space-1 stack with no rules, which read as a cluster of chips
-   rather than as a list you scan down. */
-.plan__wplist > *,
+/* THE GEAR LIST'S RHYTHM: the list wears .folder__items itself (atoms/folder.scss), the
+   --space-2 above and below each row and the hairline between siblings, and the add row is
+   the next row in it, as .folder__add is under a folder's items. */
 .plan__wpadd {
   padding-block: var(--space-2);
-}
-.plan__wplist > * + *,
-.plan__wpadd {
   border-top: 1px solid var(--border-primary);
 }
-/* …and when the day has no pins yet, the add row IS the first row, so it drops its rule —
-   the same exception .folder__add--first makes for an empty folder. */
-.plan__wpadd.is-first {
+/* …and when the list is empty, the add row IS the first row, so it drops its rule, the same
+   exception .folder__add--first makes for an empty folder */
+.plan__wplist:empty + .plan__wpadd {
   border-top: 0;
+}
+/* A place off the route has a name and a delete, nothing to read off the route. On a
+   phone the row's readings take a second line, which this row hasn't got: no gap for it. */
+@media (max-width: $bp-stack) {
+  .plan__entry {
+    row-gap: 0;
+  }
 }
 /* The night, on the SAME grid as a waypoint row — it wears .wprow and its cells
    (WaypointRow.vue's unscoped recipe; see --wprow-cols below for the tracks the list

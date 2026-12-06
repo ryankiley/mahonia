@@ -104,4 +104,12 @@ describe("a shared day's night", () => {
     expect(days[0]!.findAll(".trip__fig").map((f) => f.text())).toEqual(["No walking"]);
     expect(days[1]!.findAll(".trip__fig")[0]!.text()).not.toBe("No walking");
   });
+
+  it("lists a day's places off the route by name, under the day", async () => {
+    const list = trip();
+    list.days![1] = { ...list.days![1]!, entries: [{ id: "e1", label: "Bus from Les Houches" }, { id: "e2", label: "Bakery" }] };
+    const days = await openTrip(mountView(list));
+    expect(days[1]!.findAll(".trip__pins .trip__what").map((p) => p.text())).toEqual(["Bus from Les Houches", "Bakery"]);
+    expect(days[0]!.find(".trip__pins").exists()).toBe(false);
+  });
 });

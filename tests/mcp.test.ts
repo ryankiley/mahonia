@@ -949,6 +949,15 @@ describe("the fields each tool answers with", () => {
 });
 
 describe("describeList", () => {
+  // a day's places off the route are read back by name, in the order they were added,
+  // and a day without any says nothing about them
+  it("reads a day's places off the route by name", () => {
+    const s = snap({ days: [{ id: "d1", sortOrder: 0, distanceM: 20_000, entries: [{ id: "e1", label: "Bus from Les Houches" }, { id: "e2", label: "Bakery" }] }, { id: "d2", sortOrder: 1 }] });
+    const days = describeList(s, "https://mahonia.app").days as Record<string, unknown>[];
+    expect(days[0]).toMatchObject({ places: ["Bus from Les Houches", "Bakery"] });
+    expect(days[1]).not.toHaveProperty("places");
+  });
+
   // a row's weight is optional, so a stored 0 is "not weighed yet", and the totals
   // count it as nothing; the answer says which rows, and how many, so a model doesn't
   // report a pack weight as complete. A group's own 0 is its container's, not a gap.

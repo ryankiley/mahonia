@@ -34,17 +34,6 @@ const props = defineProps<{
   dayDistancesM: number[];
   /** the pins on this route */
   waypoints?: { id: string; kind: string; alongM: number; label?: string }[];
-  /**
-   * Placing mode, and WHICH STRETCH is being placed on — a day's leg, or the ground no
-   * day claims. Null is off.
-   *
-   * A range rather than a boolean because the affordance lives in a day: pressing "Add a
-   * waypoint" on day 3 has to put the pin in day 3, the way "Add an item" in a folder puts
-   * the item in that folder. So the armed stretch is the only lit part of the route and a
-   * tap is clamped into it — a tap that lands elsewhere is a mis-tap, and clamping to the
-   * near end is the forgiving reading of it rather than a surprise.
-   */
-  armedRange?: { fromM: number; toM: number } | null;
   /** how a pin's distance reads in its popup — the reader's own choice, not the file's */
   distanceUnit?: DisplayDistanceUnit;
   /**
@@ -78,6 +67,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  /** a tap on the route: drop a pin here, at this many metres along it */
   place: [alongM: number];
   /** a pin dropped somewhere new, as one op at the end of the gesture */
   move: [at: { id: string; alongM: number }];
@@ -113,6 +103,8 @@ let map: import("leaflet").Map | null = null;
 let tiles: import("leaflet").TileLayer | null = null;
 let legs: import("leaflet").Polyline[] = [];
 let pins: import("leaflet").Marker[] = [];
+/** The ids those markers were drawn for, so a redraw can tell which pin is new. */
+let pinIds: string[] = [];
 let bounds: import("leaflet").Marker[] = [];
 // ONE marker, kept and moved rather than a list rebuilt — see renderTrace.
 let trace: import("leaflet").Marker | null = null;
@@ -128,8 +120,6 @@ const { boundaries, cum, dayLegs, points, routeLengthM } = useRouteMapGeometry({
   dayDistancesM: toRef(props, "dayDistancesM"),
 });
 
-/** How far a stretch stands down while another one is armed. */
-const DIM = 0.25;
 
 /**
  * A leg's casing: its own colour, taken down toward black.
@@ -152,11 +142,6 @@ const casingFor = (color: string) => `color-mix(in oklab, ${color} 45%, var(--ma
  */
 const fillFor = (color: string) => `color-mix(in oklab, ${color} 82%, var(--map-background))`;
 
-/** Whether a stretch of the route is outside the armed one, and so should stand down. */
-function isDimmed(fromM: number, toM: number): boolean {
-  const a = props.armedRange;
-  return !!a && (toM <= a.fromM || fromM >= a.toM);
-}
 
 
 /**
@@ -222,6 +207,7 @@ const PIN_PX = 30;
  */
 const gestures = computed(() =>
   [
+    props.readonly ? "" : "Tap the route to drop a pin.",
     "Hold ⌘ or Ctrl while scrolling to zoom.",
     // the touch half of panByDrag: on the page, one finger scrolls the page
     coarsePointer() ? "Move the map with two fingers, or expand it to use one." : "",
@@ -333,11 +319,23 @@ let lift: Lift | null = null;
 let stopGrab: (() => void) | undefined;
 /**
  * Set through any gesture that was ABOUT AN EXISTING PIN, so the click it generates can't
- * also place a new one on an armed map. Two of them do this: the pointerup that ends a
- * move, and the click that opens a pin's popup. Both leave a click behind them, and both
- * had already said what they meant.
+ * also place a new one. Two of them do this: the pointerup that ends a move, and the click
+ * that opens a pin's popup. Both leave a click behind them, and both had already said what
+ * they meant.
  */
 let suppressPlace = false;
+/**
+ * How far from the line a tap can land and still be ON it, in screen pixels: a fingertip
+ * under a thumb, a cursor's slop under a mouse. Wider than the 4px stroke because nobody
+ * hits a 4px stroke; narrow enough that a tap on the valley beside the route stays a tap on
+ * the valley.
+ */
+const TAP_REACH_PX = () => (coarsePointer() ? 24 : 12);
+/**
+ * Where the last tap dropped a pin, until that pin is drawn: renderPins opens its popup so
+ * it can be named where it was placed, rather than in a row below the map.
+ */
+let openPlacedAt: number | null = null;
 /** Suppress through the end of this event turn — long enough for the click that follows. */
 function suppressPlaceOnce() {
   suppressPlace = true;
@@ -564,8 +562,12 @@ function renderFinish() {
  */
 function renderPins() {
   if (!map || !L) return;
+  const known = new Set(pinIds);
   for (const m of pins) m.remove();
   const line = points.value;
+  const placedAt = openPlacedAt;
+  openPlacedAt = null;
+  pinIds = (props.waypoints ?? []).map((w) => w.id);
   pins = (props.waypoints ?? []).flatMap((w) => {
     const at = pointAlong(line, w.alongM, cum.value);
     if (!at) return [];
@@ -594,8 +596,7 @@ function renderPins() {
         }),
       );
     // A click on a pin is about THAT pin: it opens the popup. Leaflet still lets it reach
-    // the map, which on an armed map dropped a SECOND pin underneath the one you asked
-    // about. Not disableClickPropagation — that would take the click the popup needs too.
+    // the map, which would drop a SECOND pin underneath the one you asked about. Not disableClickPropagation — that would take the click the popup needs too.
     el?.addEventListener("click", suppressPlaceOnce);
     // The popup is built per OPEN, not once here: it has to show the pin's current name and
     // distance, and both change under it — a pin dragged to a new mile, or renamed in its
@@ -608,6 +609,8 @@ function renderPins() {
       // a popup you have to click into before typing is a popup that wasted the tap
       (marker.getPopup()?.getElement()?.querySelector("input") as HTMLInputElement | null)?.focus();
     });
+    // the pin a tap just dropped: open, to be named on the spot (see the map's click)
+    if (placedAt === w.alongM && !known.has(w.id)) marker.openPopup();
     return [marker];
   });
 }
@@ -646,25 +649,22 @@ function renderLegs() {
   for (const line of legs) line.remove();
   legs = [];
   // The ground: casing under fill, the same two strokes a leg is made of, so the unclaimed
-  // stretch reads as a leg that has no day rather than as a different kind of line. Not
-  // interactive — a click belongs to the map (placing) and a hover to the leg on top, and
-  // the ground says nothing on hover because it has nothing to say. It stands down with
-  // the rest when a stretch is armed: whatever the armed leg covers is hidden under it
-  // anyway, and the rest of the ground is exactly the context that should fade.
+  // stretch reads as a leg that has no day rather than as a different kind of line. The
+  // fill is interactive on a plan you can edit, for its pointer: a tap on any of the route,
+  // claimed or not, drops a pin (see the map's click), and the ground has to say so the way
+  // a leg does. It carries no tooltip, because it has no day to name. The click itself
+  // still reaches the map, which places it.
   const track = points.value.map((p) => [p.lat, p.lon] as [number, number]);
   if (track.length >= 2) {
-    const groundOpacity = props.armedRange ? DIM : 1;
     const casing = L.polyline(track, {
       weight: 7,
-      opacity: groundOpacity,
       color: casingFor(GROUND),
       interactive: false,
       className: "routemap__casing",
     }).addTo(map);
     const ground = L.polyline(track, {
       weight: 4,
-      opacity: groundOpacity,
-      interactive: false,
+      interactive: !props.readonly,
       className: "routemap__ground",
     }).addTo(map);
     // inline style, as the legs' own fill is set below — the one place a colour function
@@ -695,9 +695,6 @@ function renderLegs() {
         leg.points.map((p) => [p.lat, p.lon] as [number, number]),
         {
           weight: 7,
-          // the casing stands down WITH its leg, or a dimmed stretch reads as a white
-          // line drawn over the terrain rather than as a quietened part of the route
-          opacity: isDimmed(leg.fromM, leg.toM) ? DIM : 1,
           color: casingFor(leg.color),
           interactive: false,
           className: "routemap__casing",
@@ -710,7 +707,6 @@ function renderLegs() {
       leg.points.map((p) => [p.lat, p.lon] as [number, number]),
       {
         weight: 4,
-        opacity: isDimmed(leg.fromM, leg.toM) ? DIM : 1,
         className: "routemap__leg",
       },
     ).addTo(map!);
@@ -774,7 +770,7 @@ function onWheel(e: WheelEvent) {
  * leaves the page behind it unreachable — including the day rows this map is being placed
  * from — and it's the one browser mode where an escape hatch can be genuinely hard to
  * find on a laptop. A fixed panel keeps the app's own chrome available and the app's own
- * Escape working, which is what the overlay slot below is for.
+ * Escape working.
  */
 const expanded = ref(false);
 /** The frame's element, so the animation can measure where the map actually is. */
@@ -1079,22 +1075,30 @@ async function draw() {
     if (!framing) touched = true;
   });
 
-  // PLACING. Bound to the map rather than to the legs, for two reasons: a 4px stroke is a
-  // poor target on a phone, and the legs only cover days that have a distance typed — so
-  // leg-only targets would leave the unplanned remainder of the route unclickable. The
-  // click is projected onto the line, so a loose tap still lands where the route is.
-  map.on("click", (e: { latlng: { lat: number; lng: number } }) => {
-    const range = props.armedRange;
-    if (!range) return;
-    // The pointerup that finishes a move generates a click here too. Without this, moving
-    // a pin on an armed map dropped a second one on top of it.
+  // PLACING: a tap on the route drops a pin there. No mode to switch on first: "Add a
+  // waypoint" used to arm one day's stretch and dim the rest, two presses and a dimmed map
+  // for what is one gesture on the thing itself (Ryan, 2026-12-06: "I should be able to just
+  // do it directly on the map"). A pin's day is read off where it sits, so a tap needs no
+  // day to belong to.
+  //
+  // Bound to the map rather than to the legs, because a 4px stroke is a poor target on a
+  // phone: the tap is projected onto the line, and it counts if it landed within a
+  // fingertip of it (TAP_REACH_PX). Anywhere further off is a tap on the terrain, which
+  // places nothing. A drag never reaches here (Leaflet swallows the click that ends a pan),
+  // and a mis-tap costs one press: the new pin opens its popup, Remove and all.
+  map.on("click", (e: { latlng: { lat: number; lng: number }; containerPoint: { x: number; y: number } }) => {
+    if (props.readonly) return;
+    // The pointerup that finishes a move, and the click that opens a pin or a night, leave a
+    // click here too, and each had already said what it meant.
     if (suppressPlace) return;
     // `lon`, not Leaflet's `lng` — the app's own LatLon shape
     const at = nearestAlongM(points.value, { lat: e.latlng.lat, lon: e.latlng.lng }, cum.value);
-    // CLAMPED to the armed stretch. The affordance that armed this belongs to a day, so
-    // the pin has to land in that day — a tap on a dimmed leg is a mis-tap, and pulling it
-    // to the near end of the lit one is the forgiving reading rather than a refusal.
-    emit("place", Math.min(range.toM, Math.max(range.fromM, at)));
+    const on = pointAlong(points.value, at, cum.value);
+    if (!on || !map) return;
+    const p = map.latLngToContainerPoint([on.lat, on.lon]);
+    if (Math.hypot(p.x - e.containerPoint.x, p.y - e.containerPoint.y) > TAP_REACH_PX()) return;
+    openPlacedAt = Math.round(at);
+    emit("place", openPlacedAt);
   });
 
   resize();
@@ -1150,7 +1154,6 @@ watch(
 
 // Arming lights ONE stretch and stands the rest down, so the legs have to be redrawn when
 // it changes.
-watch(() => props.armedRange, renderLegs);
 
 onBeforeUnmount(() => {
   disposed = true;
@@ -1183,12 +1186,12 @@ onBeforeUnmount(() => {
     with them. The panes collapse to zero width, the reset's `max-width: 100%` then
     resolves against nothing, and the tiles and the route measure 0px wide.
 
-    Which looked exactly like the map disappearing the instant you armed a waypoint.
+    Which looked exactly like the map disappearing the instant a class on it changed.
   -->
   <!-- scheme-light: the map and everything on it stay light in both themes (see .routemap) -->
   <figure
     class="routemap scheme-light"
-    :class="{ 'is-bare': failed, 'is-armed': !!armedRange, 'is-expanded': expanded, 'is-readonly': readonly }"
+    :class="{ 'is-bare': failed, 'is-expanded': expanded, 'is-readonly': readonly }"
   >
     <!-- The frame is what anything floating over the map is positioned against. It has to
          be its own element: the FIGURE also contains the caption below, so a control
@@ -1199,12 +1202,6 @@ onBeforeUnmount(() => {
     <div v-if="expanded" class="routemap__parked" ref="parkedEl" :style="{ height: `${parkedH}px` }" aria-hidden="true" />
     <div ref="frameEl" class="routemap__frame" :style="clip ? { clipPath: clip } : undefined">
       <div ref="host" class="routemap__canvas" />
-      <!-- The controls that have to stay reachable with the map over the page. Rendered
-           only when expanded: below, the day rows are right there on the page and a second
-           copy of their affordance would be two places to press for one thing. -->
-      <div v-if="expanded" class="routemap__overlay">
-        <slot name="overlay" />
-      </div>
       <!-- TOP RIGHT, and the corner is not a free choice: Leaflet's zoom sits top left and
            its ATTRIBUTION sits bottom right. That attribution is a licence requirement —
            OpenStreetMap's data credit and OpenTopoMap's own — so it is the one thing on
@@ -1400,18 +1397,6 @@ onBeforeUnmount(() => {
   }
 }
 
-/* The expanded map's own controls, floating over the terrain rather than pushing it down:
-   the point of expanding is the map being big. */
-.routemap__overlay {
-  position: absolute;
-  // clear of Leaflet's zoom buttons (top-left) and the expand button (top-right)
-  left: 50%;
-  translate: -50% 0;
-  top: calc(var(--space-3) + var(--space-2));
-  z-index: 500;
-  max-width: calc(100% - 140px);
-}
-
 /* see the template for why this corner */
 .routemap__expand {
   position: absolute;
@@ -1478,17 +1463,6 @@ onBeforeUnmount(() => {
 /* The (?) sits where the sentence did, and quietly — it is an offer, not a notice. Its
    foregrounds are .foreground-quiet's (controls.scss), so it lifts under keyboard focus
    as well as under the pointer. */
-
-// ARMED: one stretch of the route is the only thing worth aiming at, so the cursor says
-// so and everything else on the line stands down (see DIM). A deliberate mode rather than
-// tap-anywhere, because the map is also a pan surface and a stray pin from a
-// mis-registered drag would be maddening on touch.
-//
-// Descendant selector, not `.routemap__canvas.is-armed` — the class is on the figure. See
-// the template for why it has to be.
-.routemap.is-armed .routemap__canvas {
-  cursor: crosshair;
-}
 
 // A TEARDROP, solid, with a shadow — and none of that is decoration.
 //

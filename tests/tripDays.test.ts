@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyOps, MAX_DAYS, normalizeDay, type Op } from "../shared/ops";
+import { applyOps, MAX_DAY_ENTRIES, MAX_DAYS, normalizeDay, type Op } from "../shared/ops";
 import { applyListDiff, diffListState, fullSnapToState, stateToFullSnap } from "../shared/snapshotDiff";
 import { cloneListData } from "../shared/clone";
 import { jsonToListImport, listToJson } from "../shared/exporters/json";
@@ -151,6 +151,17 @@ describe("normalizeDay", () => {
     expect(normalizeDay(day({ title: "" })).title).toBeUndefined();
   });
 
+  it("keeps a day's places off the route by name: blank names, repeated ids and the overflow dropped", () => {
+    const many = Array.from({ length: MAX_DAY_ENTRIES + 5 }, (_, k) => ({ id: `e${k}`, label: `Place ${k}` }));
+    expect(normalizeDay(day({ entries: [{ id: "a", label: "  Bus from  Les Houches " }, { id: "b", label: "  " }, { id: "a", label: "Again" }, { id: "", label: "No id" }] })).entries).toEqual([
+      { id: "a", label: "Bus from Les Houches" },
+    ]);
+    expect(normalizeDay(day({ entries: many })).entries).toHaveLength(MAX_DAY_ENTRIES);
+    // none left is no list at all, as every other absent field on a day is
+    expect(normalizeDay(day({ entries: [{ id: "b", label: "" }] })).entries).toBeUndefined();
+    expect(normalizeDay(day({ entries: "dinner" as never })).entries).toBeUndefined();
+  });
+
   it("a rest day is expressible, where a zero distance is not", () => {
     const d = normalizeDay(day({ rest: true, distanceM: 0 }));
     expect(d.rest).toBe(true);
@@ -166,6 +177,16 @@ describe("day patches clear as well as set", () => {
     applyOps(s, [{ t: "updateDay", id: "a", patch: { title: "" } }]);
     expect(s.days![0]!.title).toBeUndefined();
     expect(s.days![0]!.label).toBe("Les Contamines");
+  });
+
+  it("takes a day's places whole, so adding, renaming and removing one is sending the list back", () => {
+    const s = state({ days: [day({ id: "a", label: "Les Contamines" })] });
+    applyOps(s, [{ t: "updateDay", id: "a", patch: { entries: [{ id: "x", label: "Bus from Les Houches" }] } }]);
+    expect(s.days![0]).toMatchObject({ label: "Les Contamines", entries: [{ id: "x", label: "Bus from Les Houches" }] });
+    applyOps(s, [{ t: "updateDay", id: "a", patch: { title: "Over the col" } }]);
+    expect(s.days![0]!.entries).toEqual([{ id: "x", label: "Bus from Les Houches" }]);
+    applyOps(s, [{ t: "updateDay", id: "a", patch: { entries: [] } }]);
+    expect(s.days![0]!.entries).toBeUndefined();
   });
 
   it("an explicit undefined erases a value", () => {

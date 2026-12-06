@@ -819,12 +819,16 @@ const id = useId();
  * It is also the cheap way to keep the element ceiling at the top of this file standing:
  * a flat fill is CSS on a path that already existed, where a fade wants either a <defs>
  * with a <linearGradient> per run or a mask — both of which were tried and dropped. */
-/* EASY GROUND TAKES NOTHING. It was a 10% foreground wash, which is a colour — and a
-   colour that fires on most of a route is not a signal, it is a background. Shading is a
-   severity claim; the claim on easy ground is that there isn't one. Drawn as nothing, the
-   amber and the red become marks you notice rather than two shades of a grey band. */
+/* EASY GROUND IS THE PAGE'S RAISED TONE, not a colour and not nothing.
+   It was a 10% foreground wash, which read as a grey band competing with the amber and the
+   red; then it was nothing, and nothing has a shape of its own here. Every stretch of easy
+   ground became a white column between two fills, wider and far more frequent than the 2px
+   cut between two days, so the eye read those columns as the breaks between days and the
+   day spacing looked broken (Ryan, 2026-12-06, twice). --background-secondary is a
+   surface, not a severity claim: under every day, one quiet block of ground, so the only
+   holes in it are the nights. */
 .tprofile__fill {
-  fill: none;
+  fill: var(--background-secondary);
 }
 /* Orange for moderate, red for hard — adjacent hues, so the separation has to come from
    somewhere other than hue alone. It comes from WEIGHT: moderate sits noticeably lighter
