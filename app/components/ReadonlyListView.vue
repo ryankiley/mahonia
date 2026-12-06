@@ -495,13 +495,13 @@ img.view__trailicon {
   letter-spacing: var(--tracking-tight);
   color: var(--foreground-tertiary);
 }
-/* A day is three lines now (its name and figures, where it ends, the note), so the space
-   BETWEEN days is wider than the space inside one, or the lines run on as one list. */
+/* The days are rows, in the gear list's own rhythm (.folder__items in atoms/folder.scss):
+   padding inside each, a hairline between. A day is three lines (its name and figures,
+   where it ends, the note), and spacing alone ran them on into one block. The list stands
+   a full step off the route's chart and figures above it, a hairline over its first day
+   too, so the route and the days read as two things. */
 .view__days {
-  margin: var(--space-3) 0 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
+  margin: var(--space-5) 0 0;
 }
 /* name, then its figures — wraps rather than truncating, because a day with a long
    weekday and two measurements is exactly what a narrow phone gets */
@@ -510,6 +510,8 @@ img.view__trailicon {
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-1) var(--space-4);
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--border-primary);
 }
 /* the day's heading, in the weight this page gives its other labels (The trip, Route
    climb), so the night under it and the note under that step down from it */
