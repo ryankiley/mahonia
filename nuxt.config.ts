@@ -5,7 +5,7 @@
 // Imported rather than inlined so tests/csp.test.ts can read the real values
 // instead of regexing them out of this file.
 import { SECURITY_HEADERS, TILE_ORIGIN } from "./config/security";
-import { PWA_OPTIONS } from "./config/pwa";
+import { PWA_OPTIONS, dropUnusedPwaRuntime } from "./config/pwa";
 // The canonical origin, single-sourced — the server reads the same constant to
 // decide what host a sign-in link may point at (server/utils/origin.ts), so the
 // social card and that decision can't drift onto different domains.
@@ -27,7 +27,7 @@ export default defineNuxtConfig({
   // @vercel/analytics ships its Nuxt module at the `/nuxt` subpath; the bare
   // specifier resolves to the plain inject()/track() API (NOT a defineNuxtModule),
   // so registering "@vercel/analytics" silently injected nothing.
-  modules: ["@vercel/analytics/nuxt", "@vite-pwa/nuxt"],
+  modules: ["@vercel/analytics/nuxt", "@vite-pwa/nuxt", dropUnusedPwaRuntime],
 
   // Master switch for the offline plumbing (the service worker and the offline
   // catalog search). ON by default — the site is a full PWA out of the

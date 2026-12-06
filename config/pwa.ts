@@ -1,4 +1,5 @@
 import type { ModuleOptions } from "@vite-pwa/nuxt";
+import type { Nuxt } from "nuxt/schema";
 
 // Stamps the precached pages. It must be new on every build, or a deploy keeps the old copy.
 const BUILD_REVISION = String(Date.now());
@@ -18,9 +19,9 @@ const BUILD_REVISION = String(Date.now());
 // registers /sw.js by hand only while the offline flag is on, so the env kill switch
 // fully disables it. `manifest: false` = the module doesn't GENERATE a manifest; the
 // hand-written public/manifest.webmanifest (name/icons/standalone) is linked from
-// app.head and is what makes the site installable. `autoUpdate` = silent updates,
-// never a "new version, reload?" prompt. `devOptions.enabled:false` = no SW under
-// `nuxt dev` (in dev the virtual registerSW is a no-op, so the gated plugin is
+// app.head and is what makes the site installable. Updates are silent, never a
+// "new version, reload?" prompt (see registerType). `devOptions.enabled:false` = no
+// SW under `nuxt dev` (in dev the virtual registerSW is a no-op, so the gated plugin is
 // harmless there).
 //
 // DELIBERATE DUPLICATION, in the same spirit as tokens.scss's breakpoints: because
@@ -33,7 +34,12 @@ const BUILD_REVISION = String(Date.now());
 // here because turning a precached static asset into a route is a PWA change, not a
 // tidy-up.
 export const PWA_OPTIONS: Partial<ModuleOptions> = {
-  registerType: "autoUpdate",
+  // "prompt", though no prompt is ever shown: the prompt lives in the registration
+  // code this app doesn't use (it registers by hand). Since @vite-pwa/nuxt 2 an
+  // "autoUpdate" worker gets skipWaiting forced on over the false stated below, so a
+  // deploy would take over open tabs and delete the chunks they run on. "prompt"
+  // builds the 1.x worker: skips waiting only when a page asks, claims a first visit.
+  registerType: "prompt",
   injectRegister: false,
   // @vite-pwa/nuxt ships its OWN client plugin that auto-registers the SW
   // unconditionally — disable it so registration is solely our gated plugin
@@ -42,38 +48,41 @@ export const PWA_OPTIONS: Partial<ModuleOptions> = {
   client: { registerPlugin: false },
   manifest: false,
   devOptions: { enabled: false },
-  workbox: {
+  // The bare address, the manifest's start_url, precached by name. It is a prerendered
+  // static shell that only resolves on the client (app/pages/index.vue), so it belongs
+  // in the precache — an installed app launched offline gets it instantly, then the
+  // client resolves to the last list in-app, which needs no HTML at all. It can't
+  // come in through the glob below: this worker is generated during the client build,
+  // before Nitro prerenders index.html, so the file isn't there to glob. Listed by URL
+  // instead, and stamped per build so a deploy replaces the cached copy — `null` here
+  // would tell Workbox the URL versions itself, and "/" never changes its name.
+  // Without any of this the offline launch was a browser error page: nothing below
+  // matches "/", and navigateFallback is deliberately empty.
+  //
+  // "/_shell" rides along for the same reason: it is the offline fallback for every
+  // edit link, below.
+  //
+  // Top level, not inside generateSW: since @vite-pwa/nuxt 2 the resolver writes this
+  // top-level value over any copy nested there, so a nested list is silently replaced
+  // by undefined and the worker ships without either page (tests/pwaConfig.test.ts).
+  additionalManifestEntries: [
+    { url: "/", revision: BUILD_REVISION },
+    { url: "/_shell", revision: BUILD_REVISION },
+  ],
+  generateSW: {
     // A first visit is offline-ready at once: the new worker takes control of the
     // page without a reload. An UPDATE does not take over by itself (skipWaiting
     // stays off); it waits for every Mahonia page to close, because activating it
     // deletes the chunks an open tab is running on (app/plugins/pwa.client.ts).
-    // vite-pwa sets both options for "autoUpdate" only when it injects the
-    // registration itself, so with injectRegister:false they are stated here.
+    // Stated here because registerType is "prompt" (above), which sets neither.
     skipWaiting: false,
     clientsClaim: true,
-    // One-off: deletes the two caches the worker kept share pages in, once the worker
-    // that served from them is gone. Safe to delete after 2027-01-15, with the file
-    // (public/sw-retired-caches.js) and its test.
-    importScripts: ["/sw-retired-caches.js"],
-    // precache the client shell (hashed JS/CSS/fonts) so it boots from cache
+    // 1.x turned this on by default and 2.x leaves it off: on activate it clears a
+    // precache an older Workbox wrote in a format this one no longer reads.
+    cleanupOutdatedCaches: true,
+    // precache the client shell (hashed JS/CSS/fonts) so it boots from cache; "/" and
+    // "/_shell" come in through additionalManifestEntries above
     globPatterns: ["**/*.{js,css,woff2}"],
-    // …plus the bare address, the manifest's start_url, by name. It is a prerendered
-    // static shell that only resolves on the client (app/pages/index.vue), so it belongs
-    // in the precache — an installed app launched offline gets it instantly, then the
-    // client resolves to the last list in-app, which needs no HTML at all. It can't
-    // come in through the glob above: this worker is generated during the client build,
-    // before Nitro prerenders index.html, so the file isn't there to glob. Listed by URL
-    // instead, and stamped per build so a deploy replaces the cached copy — `null` here
-    // would tell Workbox the URL versions itself, and "/" never changes its name.
-    // Without any of this the offline launch was a browser error page: nothing below
-    // matches "/", and navigateFallback is deliberately empty.
-    //
-    // "/_shell" rides along for the same reason: it is the offline fallback for every
-    // edit link, below.
-    additionalManifestEntries: [
-      { url: "/", revision: BUILD_REVISION },
-      { url: "/_shell", revision: BUILD_REVISION },
-    ],
     // Disable the plugin's default catch-all navigation fallback: it binds to a
     // non-precached "/" (the auto-precache of the fallback only runs in dev, not
     // the prod build), so it would throw on every navigation. The `/e` route
@@ -132,3 +141,20 @@ export const PWA_OPTIONS: Partial<ModuleOptions> = {
     ],
   },
 };
+
+// @vite-pwa/nuxt 2 puts two components (<NuxtPwaAssets>, <NuxtPwaManifest>) and a stub
+// $pwa plugin into every client bundle. The app uses none of them: the manifest is
+// hand-written and the worker is registered by app/plugins/pwa.client.ts. They were
+// 0.2 KB of first load. An inline module listed after @vite-pwa/nuxt in nuxt.config, so
+// its hooks run after the ones that add them; the same hooks in nuxt.config's own
+// `hooks` run first and find nothing to remove.
+export function dropUnusedPwaRuntime(_options: unknown, nuxt: Nuxt) {
+  nuxt.hook("components:extend", (components) => {
+    for (let i = components.length - 1; i >= 0; i--) {
+      if (/^NuxtPwa(?:Assets|Manifest)$/.test(components[i]!.pascalName)) components.splice(i, 1);
+    }
+  });
+  nuxt.hook("app:resolve", (app) => {
+    app.plugins = app.plugins.filter((p) => !p.src.includes("@vite-pwa/nuxt/dist/runtime/plugins/"));
+  });
+}

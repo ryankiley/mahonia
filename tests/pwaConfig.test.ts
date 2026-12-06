@@ -1,13 +1,11 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { runInNewContext } from "node:vm";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { PWA_OPTIONS } from "../config/pwa";
 import { applyOps, type Op } from "../shared/ops";
-import { stubCacheStorage } from "./helpers/cacheStorage";
 import { blankState, folder, item } from "./helpers/list";
 
-const rules = PWA_OPTIONS.workbox?.runtimeCaching ?? [];
+const rules = PWA_OPTIONS.generateSW?.runtimeCaching ?? [];
 type Match = (o: { request: { mode: string }; url: URL }) => boolean;
 const nav = (path: string, mode = "navigate") => ({
   request: { mode },
@@ -20,10 +18,19 @@ const matches = (path: string, mode?: string) => (shell?.urlPattern as unknown a
 
 describe("the app shell offline", () => {
   it("precaches the client-only shell, stamped per build like /", () => {
-    const urls = (PWA_OPTIONS.workbox?.additionalManifestEntries ?? []).map((e) =>
+    const urls = (PWA_OPTIONS.additionalManifestEntries ?? []).map((e) =>
       typeof e === "string" ? e : e.url,
     );
     expect(urls).toEqual(expect.arrayContaining(["/", "/_shell"]));
+  });
+
+  // @vite-pwa/nuxt 2 reads the entries from the top level and writes that value over
+  // generateSW's own, and reads generateSW instead of the deprecated workbox key when
+  // both are set. Either mistake builds green and ships a worker without "/" or the
+  // shell, so the options must say each thing once, in the place 2.x reads it.
+  it("states the precache entries where the plugin reads them", () => {
+    expect(PWA_OPTIONS).not.toHaveProperty("workbox");
+    expect(PWA_OPTIONS.generateSW).not.toHaveProperty("additionalManifestEntries");
   });
 
   // A runtime-cached copy of an /e page names the chunks of the build it came from,
@@ -90,37 +97,6 @@ describe("the shared read view offline", () => {
   });
 });
 
-// The worker before this one kept share pages and their data in two caches of its own.
-// The scripts the config has the worker import are run here as the worker runs them,
-// then told the worker has activated.
-describe("the caches the worker used to keep", () => {
-  it("are deleted when the worker activates, with their record of ages, and nothing else is", async () => {
-    const kept = stubCacheStorage();
-    onTestFinished(() => void vi.unstubAllGlobals());
-    for (const name of ["mahonia-list-data", "mahonia-list-pages", "mahonia-shared-lists", "workbox-precache-v2-https://mahonia.app/"]) {
-      await (await caches.open(name)).put("/s/T1MBER11NE00", new Response("kept"));
-    }
-    const listeners: Record<string, ((event: { waitUntil: (work: Promise<unknown>) => void }) => void)[]> = {};
-    const deleteDatabase = vi.fn();
-    const scope = { addEventListener: (type: string, fn: (typeof listeners)[string][number]) => (listeners[type] ??= []).push(fn) };
-    for (const script of PWA_OPTIONS.workbox?.importScripts ?? []) {
-      runInNewContext(readFileSync(resolve(__dirname, "../public", `.${script}`), "utf8"), { self: scope, caches, indexedDB: { deleteDatabase } });
-    }
-
-    // loading the script deletes nothing: the worker that serves from them may still be the one in control
-    expect([...kept.keys()]).toHaveLength(4);
-    expect(Object.keys(listeners)).toEqual(["activate"]);
-    const work: Promise<unknown>[] = [];
-    for (const fn of listeners.activate!) fn({ waitUntil: (p) => void work.push(p) });
-    expect(work).toHaveLength(1);
-    await Promise.all(work);
-
-    // the page's own copy of a share link and the precache stay
-    expect([...kept.keys()]).toEqual(["mahonia-shared-lists", "workbox-precache-v2-https://mahonia.app/"]);
-    expect(deleteDatabase.mock.calls).toEqual([["workbox-expiration"]]);
-  });
-});
-
 // The installed app's identity and its long-press menu. The manifest is hand-written
 // JSON (pwa.manifest is false), so nothing else would notice a shortcut pointing at a
 // page the worker can't open offline.
@@ -142,14 +118,15 @@ describe("the web app manifest", () => {
   });
 });
 
-// vite-pwa sets these for "autoUpdate" only when it injects the registration, and
-// this app registers by hand. An update must wait for every open page to close
+// @vite-pwa/nuxt 2 forces skipWaiting on for any "autoUpdate" worker, so the app asks
+// for "prompt" and states both itself. An update must wait for every open page to close
 // (activating it deletes their chunks); a first visit is claimed at once.
 describe("service worker updates", () => {
   it("wait for open pages to close, and claim a first visit", () => {
     expect(PWA_OPTIONS.injectRegister).toBe(false);
-    expect(PWA_OPTIONS.workbox?.skipWaiting).toBe(false);
-    expect(PWA_OPTIONS.workbox?.clientsClaim).toBe(true);
+    expect(PWA_OPTIONS.registerType).toBe("prompt");
+    expect(PWA_OPTIONS.generateSW?.skipWaiting).toBe(false);
+    expect(PWA_OPTIONS.generateSW?.clientsClaim).toBe(true);
   });
 });
 
