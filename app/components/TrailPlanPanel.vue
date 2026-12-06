@@ -621,10 +621,11 @@ function kindEntry(i: number, id: string, kind: PlaceKind) {
     return kind === placeKindOf(x) ? { ...x, kind } : { ...rest, kind };
   }));
 }
-/** A place's note, "" to clear it. */
-function noteEntry(i: number, id: string, e: Event) {
+/** A place's note, "" to clear it; on the walk, the trailhead's, or the trail end's
+ *  (`endNote`, its row of its own) */
+function noteEntry(i: number, id: string, e: Event, key: "note" | "endNote" = "note") {
   const note = (e.target as HTMLTextAreaElement).value.trim() || undefined;
-  setEntries(i, rowsFor(i, id).map((x) => (x.id === id ? { ...x, note } : x)));
+  setEntries(i, rowsFor(i, id).map((x) => (x.id === id ? { ...x, [key]: note } : x)));
 }
 /** The place whose row is being edited, which offers its note: set by focus landing in
  *  one of its fields, held while focus moves within the row, and let go when it leaves,
@@ -1090,7 +1091,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                       :maxlength="MAX_NOTE_LEN"
                       :value="e.note ?? ''"
                       placeholder="Add a note"
-                      :aria-label="`Note for ${e.label}`"
+                      :aria-label="isWalk(e) ? `Note for the trailhead on day ${i + 1}` : `Note for ${e.label}`"
                       spellcheck="true"
                       @input="fitTextarea($event.target as HTMLTextAreaElement)"
                       @keydown.enter.prevent="($event.target as HTMLTextAreaElement).blur()"
@@ -1142,7 +1143,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                     </Tooltip>
                     <template v-else>
                       <SvgIcon :icon="clockIcon(undefined)" class="plan__gl" aria-hidden="true" />
-                      <span>— hr</span>
+                      <span><span class="plan__fig">—</span> hr</span>
                     </template>
                   </span>
                   <span class="plan__hikepart">
@@ -1191,7 +1192,11 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               </template>
               <!-- the hike's other end, its own row: where the trail ends, and its height
                    there where the night's row folded into the hotel's and doesn't say it -->
-              <li class="wprow plan__entry plan__entry--trailend">
+              <li
+                class="wprow plan__entry plan__entry--trailend"
+                @focusin="onPlaceFocusIn(`${e.id}.to`, $event)"
+                @focusout="onPlaceFocusOut(`${e.id}.to`, $event)"
+              >
                 <span class="wprow__fixedkind wprow__rail plan__campkind" role="img" aria-label="The trail end">
                   <SvgIcon :icon="IconFlag1" aria-hidden="true" />
                 </span>
@@ -1219,6 +1224,26 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                     ><SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
                   </span>
                   <span v-if="dayDistancesM[i] && nightFolded[i] && campHeights[i]" class="plan__subpart"><span class="visually-hidden">Height </span><span class="plan__fig">{{ campHeights[i] }}</span></span>
+                  <!-- its note, as any row's (Ryan, 2026-12-06: "trailhead and trail end can
+                       take notes too"): there when it holds something, offered while the
+                       row is being edited -->
+                  <Transition name="reveal">
+                    <div v-if="e.endNote || notingPlace === `${e.id}.to`" class="reveal plan__subpart plan__placenote">
+                      <textarea
+                        v-fit
+                        class="item__note"
+                        rows="1"
+                        :maxlength="MAX_NOTE_LEN"
+                        :value="e.endNote ?? ''"
+                        placeholder="Add a note"
+                        :aria-label="`Note for the trail end on day ${i + 1}`"
+                        spellcheck="true"
+                        @input="fitTextarea($event.target as HTMLTextAreaElement)"
+                        @keydown.enter.prevent="($event.target as HTMLTextAreaElement).blur()"
+                        @change="noteEntry(i, e.id, $event, 'endNote')"
+                      />
+                    </div>
+                  </Transition>
                 </div>
               </li>
             </template>
@@ -2002,6 +2027,16 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   left: var(--name-x);
   right: 0;
   border-top: 1px solid var(--border-primary);
+}
+/* THE HIKE'S TWO ENDS ARE ONE WALK, so no rule between them (Ryan, 2026-12-06: "no
+   hairline over trail end pls"), and its figures sit between them with as much room
+   above as below (Ryan, 2026-12-06: "equally padded between trail head and end"): the
+   two rows' paddings below, the same again above */
+.plan__wplist--day > li.plan__entry--trailend::after {
+  content: none;
+}
+.plan__wplist--day .plan__hikefigs {
+  margin-top: var(--space-4);
 }
 /* "Add a place" stands under the names, its rule with theirs */
 .plan__wps--day > .plan__wpadd {

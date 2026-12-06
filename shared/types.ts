@@ -229,6 +229,10 @@ export interface DayEntry {
    */
   from?: HikeEnd;
   to?: HikeEnd;
+  /** the trail end's row's note, on the walk only, as `note` is the trailhead's (the
+   *  walk's own row): "Bus back at 5:10" (Ryan, 2026-12-06: "trailhead and trail end can
+   *  take notes too") */
+  endNote?: string;
 }
 
 /** One end of a day's walk: its name, and where it is on the earth when it was picked from

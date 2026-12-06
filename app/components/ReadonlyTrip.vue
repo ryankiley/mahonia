@@ -100,6 +100,19 @@ function subParts(e: DayEntry): { t: string; c: string }[] {
   ].filter((p): p is { t: string; c: string } => !!p);
 }
 
+/** whether the hike's trail end has a row: a place or a note for it */
+const hasEnd = (e: DayEntry) => !!(e.to || e.endNote);
+/** the trail end's sub-line, part by part: where it is, its height where the night's row
+ *  folded into the hotel's, its note */
+type EndPart = { at?: NonNullable<DayEntry["to"]>; t?: string; c?: string };
+function endParts(e: DayEntry, i: number): EndPart[] {
+  return [
+    e.to ? { at: e.to } : null,
+    endsHere(i) ? { t: campHeights.value[i]!, c: "trip__ffig" } : null,
+    e.endNote ? { t: e.endNote, c: "trip__placenote" } : null,
+  ].filter((p): p is EndPart => !!p);
+}
+
 const asHeight = (m: number) => heightWithUnit(m, distanceUnit.value);
 const distanceAt = (m: number) => formatDistancePadded(m, distanceUnit.value);
 const tripId = useId();
@@ -236,12 +249,12 @@ const tripId = useId();
              left, at a gear row's glyph size, and its time leading its sub-line -->
         <ol v-if="listsDay(i)" class="trip__pins trip__pins--day">
           <template v-for="e in timelines[i]" :key="e.id">
-            <li class="trip__row" :class="{ trip__onhike: isWalk(e) && e.to }">
+            <li class="trip__row" :class="{ trip__onhike: isWalk(e) && hasEnd(e) }">
               <span class="trip__what">
                 <SvgIcon :icon="isWalk(e) ? HikingBootGlyph : PLACE_KIND_META[placeKindOf(e)].icon" class="trip__node" aria-hidden="true" />
                 <!-- its common name, as the editor's row reads it: the hike's Trailhead
                      where it has ends, its trail end a row of its own after its pins -->
-                <span>{{ isWalk(e) && (e.from || e.to) ? TRAILHEAD : e.label }}</span>
+                <span>{{ isWalk(e) && (e.from || hasEnd(e)) ? TRAILHEAD : e.label }}</span>
               </span>
               <!-- the sub-line a shared gear row has (ReadonlyItemRow's .item__rosub): where
                    it is, first, upright in the gear type's voice and a way out to Google
@@ -266,7 +279,7 @@ const tripId = useId();
                   <SvgIcon :icon="IconDrop" size="sm" aria-hidden="true" />
                   <span>Longest carry <span class="trip__ffig">{{ formatDistance(dayCarries[i]!.toM - dayCarries[i]!.fromM, distanceUnit) }}</span>, from {{ carryFromLabel(dayCarries[i]!, distanceUnit) }}</span>
                 </span>
-                <span v-if="endsHere(i) && !e.to" class="trip__fact">
+                <span v-if="endsHere(i) && !hasEnd(e)" class="trip__fact">
                   <SvgIcon :icon="IconFlag1" size="sm" aria-hidden="true" />
                   <span>Ends at <span class="trip__ffig">{{ campHeights[i] }}</span></span>
                 </span>
@@ -274,7 +287,7 @@ const tripId = useId();
             </li>
             <!-- the pins on this day's stretch, in the order you pass them: on the walk -->
             <template v-if="isWalk(e)">
-              <li v-for="w in grouped.byDay[i]" :key="w.id" class="trip__row" :class="{ trip__onhike: e.to }">
+              <li v-for="w in grouped.byDay[i]" :key="w.id" class="trip__row" :class="{ trip__onhike: hasEnd(e) }">
                 <span class="trip__what">
                   <SvgIcon
                     :icon="waypointKindMeta(w.kind).icon"
@@ -291,13 +304,13 @@ const tripId = useId();
               </li>
               <!-- the hike's trail end, its own row, and its height where the night's
                    row folded into the hotel's -->
-              <li v-if="e.to" class="trip__row">
+              <li v-if="hasEnd(e)" class="trip__row">
                 <span class="trip__what">
                   <SvgIcon :icon="IconFlag1" class="trip__node" aria-hidden="true" />
                   <span>{{ TRAIL_END }}</span>
                 </span>
                 <span class="trip__sub">
-                  <TripPlaceAt :place="e.to" /><template v-if="endsHere(i)"> · <span class="visually-hidden">Height </span><span class="trip__ffig">{{ campHeights[i] }}</span></template>
+                  <template v-for="(part, k) in endParts(e, i)" :key="k">{{ k ? " · " : "" }}<TripPlaceAt v-if="part.at" :place="part.at" /><span v-else :class="part.c"><span v-if="part.c === 'trip__ffig'" class="visually-hidden">Height </span>{{ part.t }}</span></template>
                 </span>
               </li>
             </template>

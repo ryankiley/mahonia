@@ -37,7 +37,7 @@ const to24 = (h: number, meridiem: "am" | "pm" | null) => (meridiem === "am" ? h
 export function parseClockSpan(raw: string): { time: string; until?: string } | "" | null {
   const s = raw.trim();
   if (!s) return "";
-  const parts = s.split(/\s*(?:\bto\b|\buntil\b|–|—|-)\s*/i).filter(Boolean);
+  const parts = s.split(/\s*(?:\bto\b|\buntil\b|[–—-])\s*/i).filter(Boolean);
   if (parts.length > 2) return null;
   const a = readOne(parts[0]!);
   const b = parts[1] != null ? readOne(parts[1]) : undefined;

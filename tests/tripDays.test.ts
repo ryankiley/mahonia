@@ -254,6 +254,27 @@ describe("normalizeDay", () => {
     ]);
   });
 
+  // a row's common name, then where it is (Ryan, 2026-12-06: "common name of row, then a
+  // maps named location too"); the walk's are its ends, and its trail end has a note
+  it("keeps a place's name for where it is, and the trail end's note on the walk alone", () => {
+    const got = normalizeDay(
+      day({
+        entries: [
+          { id: "a", label: "Breakfast", place: "  Hotel  Saint Antoine ", lat: 45.89, lon: 6.8 },
+          { id: "b", label: "Dinner", place: "   " },
+          { id: "w", label: "Hike", kind: "walk", place: "Somewhere", endNote: " Bus back at 5:10 " } as never,
+          { id: "c", label: "Bus", endNote: "Not a walk" } as never,
+        ],
+      }),
+    ).entries;
+    expect(got).toEqual([
+      { id: "a", label: "Breakfast", place: "Hotel Saint Antoine", lat: 45.89, lon: 6.8 },
+      { id: "b", label: "Dinner" },
+      { id: "w", label: "Hike", kind: "walk", endNote: "Bus back at 5:10" },
+      { id: "c", label: "Bus" },
+    ]);
+  });
+
   it("a rest day is expressible, where a zero distance is not", () => {
     const d = normalizeDay(day({ rest: true, distanceM: 0 }));
     expect(d.rest).toBe(true);

@@ -778,6 +778,7 @@ function cleanEntries(raw: unknown): DayEntry[] | undefined {
     const at = isClock(time) ? time : undefined;
     const from = walk ? cleanHikeEnd((e as DayEntry).from) : undefined;
     const to = walk ? cleanHikeEnd((e as DayEntry).to) : undefined;
+    const endNote = walk ? cleanNote((e as DayEntry).endNote) : undefined;
     out.push({
       id,
       label,
@@ -791,6 +792,7 @@ function cleanEntries(raw: unknown): DayEntry[] | undefined {
       ...(at && isClock(until) && until > at ? { until } : {}),
       ...(from ? { from } : {}),
       ...(to ? { to } : {}),
+      ...(endNote ? { endNote } : {}),
     });
   }
   return out.length ? out : undefined;

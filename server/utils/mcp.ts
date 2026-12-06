@@ -823,7 +823,7 @@ function describeDays(snap: ListSnapshot): Record<string, unknown>[] {
             const name = isWalk(e) ? `${named}${end("from", e.from)}${end("to", e.to)}` : `${named}${e.place ? ` at ${e.place}` : ""}`;
             const at = e.lat != null && e.lon != null ? `${name} (${formatLatLon({ lat: e.lat, lon: e.lon })})` : name;
             const when = e.time ? `${e.time}${e.until ? ` to ${e.until}` : ""} ` : "";
-            return `${when}${at}${e.note ? `: ${e.note}` : ""}`;
+            return `${when}${at}${e.note ? `: ${e.note}` : ""}${e.endNote ? `; at the trail end: ${e.endNote}` : ""}`;
           }),
         }
       : {}),

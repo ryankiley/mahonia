@@ -9,6 +9,7 @@
     "A trip day lists its hike as a row among its places, with its figures on one line under it and the ground on a second, each behind an icon.",
     "A trip day's hike has a Trailhead row and a Trail end row; pick where each is and the hike walks the route between them.",
     "Every row on a trip day reads its name, like Breakfast, then where it is, picked from the place search and opening in Google Maps.",
+    "A trip day's Trailhead and Trail end rows each take a note, as any row on the day does.",
     "Give any row on a trip day a time, like 8:00 to 8:20 AM, and it moves to its place in the day.",
     "A trip day's rows run down a dotted line, each with its icon at the left, in the order the day happens.",
     "A luggage transfer is a kind of row on a trip day, with a suitcase icon."

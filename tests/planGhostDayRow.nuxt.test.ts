@@ -620,6 +620,21 @@ describe("a hike's trailhead and trail end", () => {
     expect(row(0).find('input[aria-label^="Distance on day 1"]').exists()).toBe(false);
   });
 
+  // (Ryan, 2026-12-06: "trailhead and trail end can take notes too")
+  it("takes a note on the trail end, offered while its row is edited", async () => {
+    mountRoute();
+    await setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "w", label: "Hike", kind: "walk", to: { label: "Cloud Cap" } }] }]);
+    const end = row(0).get(".plan__entry--trailend");
+    expect(end.find("textarea").exists()).toBe(false);
+    await field("ends").trigger("focusin");
+    const note = end.get<HTMLTextAreaElement>('textarea[aria-label="Note for the trail end on day 1"]');
+    await note.setValue(" Bus back at 5:10 ");
+    await note.trigger("change");
+    expect(controller.updateDay).toHaveBeenLastCalledWith("d1", {
+      entries: [{ id: "w", label: "Hike", kind: "walk", to: { label: "Cloud Cap" }, endNote: "Bus back at 5:10" }],
+    });
+  });
+
   it("clears an end whose field is emptied, and leaves one left as it was alone", async () => {
     mountRoute();
     await setDays([
