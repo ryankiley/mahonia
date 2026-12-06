@@ -5,7 +5,8 @@
   ],
   "changed": [
     "A day's note in the trip planner is a size larger, and waypoints sit at the same spacing as gear on a phone.",
-    "No walking is now a footsteps toggle, and a day with no walking reads 0 in the day key."
+    "No walking is now a footsteps toggle, and a day with no walking reads 0 in the day key.",
+    "Every figure on a trip day's row is now the same shade, whether you typed it or it was worked out."
   ],
   "fixed": [
     "The map's expand button stays inside the window when the map is expanded."

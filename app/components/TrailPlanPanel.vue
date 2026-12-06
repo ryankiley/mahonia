@@ -6,7 +6,7 @@ import { SvgIcon, type IconChild, type IconNode } from "~/utils/icon";
 import type { Directive } from "vue";
 import type { ListSnapshot, NightKind, TripDay } from "~~/shared/types";
 import type { PersonSelection } from "~~/shared/people";
-import { estimateDay, heightIsDerived, shownHeightM } from "~~/shared/tripPlan";
+import { estimateDay, shownHeightM } from "~~/shared/tripPlan";
 import { dayFactsForRanges } from "~~/shared/dayFacts";
 import { carryHours, dryCarries, longestCarryForDay } from "~~/shared/dryCarry";
 import { dayClimbs, parseProfile } from "~~/shared/profile";
@@ -428,7 +428,6 @@ const derivedClimbs = computed(() =>
 // question. Its distance says "—"; its climb has to agree.
 const climbFor = (i: number) =>
   shownHeightM(days.value[i]?.ascentM, days.value[i]?.distanceM, derivedClimbs.value[i]?.ascentM);
-const climbIsDerived = (i: number) => heightIsDerived(days.value[i]?.ascentM, climbFor(i));
 // The matching descent. Nothing in the app writes TripDay.descentM — there is no field
 // for it — so without this every day fell back to estimateDay's default of "descends
 // exactly what it climbs", while the real figure sat unused in derivedClimbs one line
@@ -784,8 +783,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             <span class="t-muted">{{ distanceUnit }}</span>
           </span>
 
-          <!-- Climb comes off the GPX when there is one, and is muted to say so. Typing
-               over it makes it yours, and the value stops being derived.
+          <!-- Climb comes off the GPX when there is one. Typing over it makes it yours,
+               and the value stops being derived.
 
                THE DROP RIDES IN THIS CELL, not in one of its own. Up and down over the same
                ground is one fact read twice, and while the drop had its own cell the climb
@@ -794,7 +793,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                between unrelated columns. Sharing the cell puts them a hair apart and hands
                the column back to the figures after them, which the drop's own variable
                width had been shunting around anyway. -->
-          <span class="plan__cell" :class="{ 'is-derived': climbIsDerived(i) }">
+          <span class="plan__cell">
             <SvgIcon :icon="StairsGlyph" class="plan__gl" aria-hidden="true" />
             <input
               class="field field--num plan__num"
@@ -1377,10 +1376,14 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
     background: var(--background-selected-hover);
   }
 }
-/* estimates sit a step back from the figures you entered — the `~` carries the claim,
-   this only keeps the eye on what's yours */
-.plan__cell--est {
-  color: var(--foreground-tertiary);
+/* ONE INK FOR EVERY FIGURE ON THE ROW, typed or worked out: the facts lines' figure ink
+   (.plan__fig), with the glyphs and units a step quieter. The typed figures stood at full
+   ink and the estimates a step back, to keep the eye on what's yours, and it read as
+   arbitrary: two dark numbers among four grey ones with nothing on the page to say why
+   (Ryan, 2026-12-06: "I don't know why one of these is darker"). The `~` and the
+   tooltips carry the estimate's claim; a field says it's a field on hover and focus. */
+.plan__num {
+  color: var(--foreground-secondary);
 }
 /* a derived sentence under the day's figures (the camp, the ground, the carry), in the
    estimate's foreground, with a glyph for its subject so a stack of them scans by shape */
@@ -1451,15 +1454,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   align-items: center;
   gap: var(--space-1);
   margin-left: var(--space-1);
-  /* derived, like every other estimate on the row */
-  color: var(--foreground-tertiary);
-}
-/* a climb read off the GPX rather than typed */
-.plan__cell.is-derived .plan__num {
-  color: var(--foreground-tertiary);
 }
 /* The light, when the walk runs past it: the figure and its sun step FORWARD to full
-   foreground, from the estimate's step back. Not --danger: that token is spent on destruction
+   foreground, from the row's figure ink. Not --danger: that token is spent on destruction
    alone (tokens.scss), and the chrome is monochrome by rule, so a caution here is the
    same move every emphasis on this site makes, a darker foreground. On a row of stepped-back
    figures one at full strength is the thing the eye lands on, and the (?) beside it
