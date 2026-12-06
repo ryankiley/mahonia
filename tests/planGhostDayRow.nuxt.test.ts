@@ -227,59 +227,66 @@ describe("a night's kind", () => {
   });
 });
 
-// An arrival day or a rest day walks nothing, and says so rather than reading as a day
-// whose figures are missing.
+// An arrival day or a rest day walks nothing, and says so in words where its figures
+// would be. Words, not a toggle: it was a pill that filled when on (Ryan, 2026-12-06: "this
+// ux confuses me"). The distance is the control: a 0 there is no walking, a distance is.
 describe("a day with no walking", () => {
   const noWalk = (i: number) => row(i).find("button.plan__nowalk");
-
-  it("is offered only while a day has no distance", () => {
-    mountPlan();
-    expect(noWalk(0).exists()).toBe(false);
-    expect(noWalk(1).exists()).toBe(true);
-  });
-
-  it("makes the blank day it's pressed on, and stands its figures down", async () => {
-    mountPlan();
-    expect(noWalk(1).attributes("aria-pressed")).toBe("false");
-    await noWalk(1).trigger("click");
-    expect(controller.addDay).toHaveBeenCalledTimes(1);
-    expect(controller.updateDay).toHaveBeenCalledWith("new1", { rest: true });
-    await flushPromises();
-    expect(row(1).find('input[aria-label^="Distance on day"]').exists()).toBe(false);
-    expect(noWalk(1).attributes("aria-pressed")).toBe("true");
-    await noWalk(1).trigger("click");
-    expect(controller.updateDay).toHaveBeenLastCalledWith("new1", { rest: false });
-    await flushPromises();
-    expect(row(1).find('input[aria-label^="Distance on day"]').exists()).toBe(true);
-  });
-
-  // a day past the route's end with nothing in it was four dashes and a "No walking"
-  // beside them (Ryan, 2026-12-06: "if there's no info, we should just say no walking")
-  it("is what a day the route doesn't reach reads as, until it's opened to type in", async () => {
-    stored = [{ id: "d1", sortOrder: 0, distanceM: 8000 }];
+  const hasDistance = (i: number) => row(i).find('input[aria-label^="Distance on day"]').exists();
+  const ROUTE = encodePolyline([{ lat: 45.33, lon: -121.71 }, { lat: 45.4, lon: -121.6 }]);
+  /** three days by the calendar over an 8 km route the first day walks all of */
+  function mountRoute(more: TripDay[] = []) {
+    stored = [{ id: "d1", sortOrder: 0, distanceM: 8000 }, ...more];
     wrapper = mount(TrailPlanPanel, {
       props: {
-        snapshot: blankList({ startDate: "2026-07-01", endDate: "2026-07-03", days: stored, trailDistanceM: 8000, routeGeometry: encodePolyline([{ lat: 45.33, lon: -121.71 }, { lat: 45.4, lon: -121.6 }]) }),
+        snapshot: blankList({ startDate: "2026-07-01", endDate: "2026-07-03", days: stored, trailDistanceM: 8000, routeGeometry: ROUTE }),
         personFilter: null,
       },
       attachTo: document.body,
     });
+  }
+
+  it("is what a blank day on a list without a route becomes when its distance is 0", async () => {
+    mountPlan();
+    // a blank day there is one still to be typed in: dashes, and nothing said
+    expect(noWalk(1).exists()).toBe(false);
+    distance(1).element.value = "0";
+    await distance(1).trigger("change");
+    expect(controller.addDay).toHaveBeenCalledTimes(1);
+    expect(controller.updateDay).toHaveBeenCalledWith("new1", { distanceM: "", rest: true });
+    await flushPromises();
+    expect(noWalk(1).text()).toBe("No walking");
+    expect(hasDistance(1)).toBe(false);
+  });
+
+  // a day past the route's end with nothing in it was four dashes and a "No walking"
+  // beside them (Ryan, 2026-12-06: "if there's no info, we should just say no walking")
+  it("is what a day the route doesn't reach reads as, and opens to type a distance into", async () => {
+    mountRoute();
     expect(noWalk(0).exists()).toBe(false);
-    expect(noWalk(1).attributes("aria-pressed")).toBe("true");
-    expect(row(1).find('input[aria-label^="Distance on day"]').exists()).toBe(false);
+    expect(hasDistance(1)).toBe(false);
     await noWalk(1).trigger("click");
     await flushPromises();
     // open, with the distance ready to type into, and nothing stored for having opened it
-    expect(noWalk(1).attributes("aria-pressed")).toBe("false");
+    expect(noWalk(1).exists()).toBe(false);
     expect(document.activeElement).toBe(distance(1).element);
     expect(controller.addDay).not.toHaveBeenCalled();
     expect(controller.updateDay).not.toHaveBeenCalled();
+    // left with nothing typed, it reads as it did
+    await row(1).get(".plan__data").trigger("focusout", { relatedTarget: null });
+    expect(noWalk(1).exists()).toBe(true);
   });
 
-  it("isn't what a blank day reads as on a list without a route, where it's still to be typed in", () => {
-    mountPlan();
-    expect(noWalk(1).attributes("aria-pressed")).toBe("false");
-    expect(row(1).find('input[aria-label^="Distance on day"]').exists()).toBe(true);
+  it("comes off a day marked so when a distance is typed into it", async () => {
+    mountRoute([{ id: "d2", sortOrder: 1, rest: true }]);
+    await noWalk(1).trigger("click");
+    await flushPromises();
+    distance(1).element.value = "5";
+    await distance(1).trigger("change");
+    expect(controller.updateDay).toHaveBeenLastCalledWith("d2", { distanceM: expect.any(Number), rest: false });
+    await row(1).get(".plan__data").trigger("focusout", { relatedTarget: null });
+    expect(noWalk(1).exists()).toBe(false);
+    expect(hasDistance(1)).toBe(true);
   });
 });
 

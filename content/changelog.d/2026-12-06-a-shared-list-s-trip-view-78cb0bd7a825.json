@@ -7,7 +7,7 @@
   ],
   "changed": [
     "A day's note in the trip planner is a size larger, and waypoints sit at the same spacing as gear on a phone.",
-    "No walking is now a footsteps toggle, and a day with no walking reads 0 in the day key.",
+    "A day with no walking says so in words: type 0 as its distance to mark one, or tap the words to add a distance.",
     "Every figure on a trip day's row is now the same shade, whether you typed it or it was worked out.",
     "A trip day's heading, note, figures and list now sit in clearer groups.",
     "Drop a waypoint by tapping the route on the map, then name it right there.",

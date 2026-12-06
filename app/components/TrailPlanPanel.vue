@@ -424,38 +424,54 @@ function commitNightName(d: TripDay | null, i: number, e: Event) {
   const label = typed(e);
   patchDay(d, i, { label }, !label);
 }
-// A day that walks nowhere: an arrival, a departure, a day off.
-function setRest(d: TripDay | null, i: number, rest: boolean) {
-  patchDay(d, i, { rest }, !rest);
-}
 /**
- * Days with nothing in them yet whose figures were opened to type a first one, by index:
- * see walksNowhere. Only the screen's, never stored.
+ * Days opened to type a distance into while they read "No walking", by index: see
+ * walksNowhere. Only the screen's, never stored, and closed again once focus leaves the
+ * day's figures with nothing typed.
  */
 const opened = ref(new Set<number>());
 /**
- * A day that walks nowhere: one ticked so, or, on a list with a route, one the route
- * doesn't reach and nothing was typed into. Its figures were four dashes and a "No
- * walking" beside them, which is what an empty day past the route's end already is
- * (Ryan, 2026-12-06: "if there's no info, we should just say no walking"). A list without
- * a route keeps its dashes: there, a blank day is one still to be typed in.
+ * A day that walks nowhere: an arrival, a departure, a day off. Stored as `rest`, or, on a
+ * list with a route, a day the route doesn't reach with nothing typed into it (Ryan,
+ * 2026-12-06: "if there's no info, we should just say no walking"). A list without a route
+ * keeps its dashes for a blank day: there, it's one still to be typed in.
  */
 function walksNowhere(d: TripDay | null, i: number): boolean {
-  if (d?.rest) return true;
-  return !!props.snapshot.routeGeometry && !d?.distanceM && climbFor(i) == null && !opened.value.has(i);
+  if (opened.value.has(i)) return false;
+  return !!d?.rest || (!!props.snapshot.routeGeometry && !d?.distanceM && climbFor(i) == null);
 }
-// "No walking", pressed: a day ticked off is unticked, and one that's only empty opens its
-// figures to be typed into, the distance first.
-function toggleWalking(d: TripDay | null, i: number) {
-  if (walksNowhere(d, i)) {
-    opened.value = new Set(opened.value).add(i);
-    if (d?.rest) setRest(d, i, false);
-    nextTick(() => document.querySelector<HTMLInputElement>(`input[aria-label^="Distance on day ${i + 1},"]`)?.focus());
-  } else if (opened.value.has(i) && !d?.distanceM && climbFor(i) == null) {
+// "No walking", pressed: the figures it stands in for, to type a distance into.
+function openWalking(i: number) {
+  opened.value = new Set(opened.value).add(i);
+  nextTick(() => document.querySelector<HTMLInputElement>(`input[aria-label^="Distance on day ${i + 1},"]`)?.focus());
+}
+// focus left an opened day's figures: it reads as whatever it now is
+function closeWalking(i: number, e: FocusEvent) {
+  if (!opened.value.has(i) || (e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) return;
+  const next = new Set(opened.value);
+  next.delete(i);
+  opened.value = next;
+}
+/** a typed zero, with or without its unit: "0", "0.0", "0 mi" */
+const isZero = (raw: string) => /^0+(?:[.,]0*)?(?:\s*[a-z]+)?$/i.test(raw);
+/**
+ * A day's distance, which is also how a day says whether it walks. 0 is "No walking": a
+ * zero distance can't be stored (ops clears it, a zero reads as a claim), so the day's
+ * `rest` says it. A distance on a day marked so takes the mark off. Clearing it leaves
+ * the mark as it was.
+ */
+function commitDayDistance(d: TripDay | null, i: number, e: Event) {
+  const raw = typed(e);
+  if (isZero(raw)) {
+    patchDay(d, i, { distanceM: "", rest: true });
     const next = new Set(opened.value);
     next.delete(i);
     opened.value = next;
-  } else setRest(d, i, true);
+    return;
+  }
+  const m = raw ? parseDistanceM(raw, distanceUnit.value) : null;
+  if (d?.rest && m) return c.updateDay(d.id, { distanceM: m, rest: false });
+  commitDayMetres(d?.id ?? ensureDay(i), "distanceM", e);
 }
 /** each day's night, by index, for the map's pins */
 const nightKinds = computed(() => days.value.map((d) => d?.night));
@@ -779,7 +795,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
         />
         <!-- The data reads as one line of glyph-and-figure pairs, the way an item row
              does: what you TYPE first, then what follows from it. -->
-        <div class="plan__data">
+        <div class="plan__data" @focusout="closeWalking(i, $event)">
           <!-- A day that walks nowhere (arriving, leaving, resting) says so, and its walking
                figures step aside rather than sit there as dashes waiting to be filled. -->
           <template v-if="!walksNowhere(d, i)">
@@ -791,7 +807,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               :value="distanceValue(d?.distanceM)"
               :aria-label="`Distance on day ${i + 1}, in ${distanceUnit}`"
               placeholder="—"
-              @change="commitDayMetres(d?.id ?? ensureDay(i), 'distanceM', $event)"
+              @change="commitDayDistance(d, i, $event)"
             />
             <span class="t-muted">{{ distanceUnit }}</span>
           </span>
@@ -897,18 +913,18 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
           >Forecast<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
           </template>
 
-          <!-- Offered only while the day has no distance: a day with ground under it is a
-               walking day, and a rest day that took a distance would be two answers at
-               once. A toggle wearing the distance's own footsteps, not the packing list's
-               tick (Ryan, 2026-12-06: "why checkmark and not the shoes icon?"): it answers
-               the question the distance cell asks, and on a day off it stands where that
-               cell stood, its glyph over the other days' footsteps. -->
+          <!-- A DAY THAT WALKS NOWHERE SAYS SO, in words where its figures would be, the
+               footsteps in the distance cell's place. Text, not a control that looks like
+               one: it was a pill that filled when on, a toggle reading as a statement, and
+               which it was couldn't be told (Ryan, 2026-12-06: "this ux confuses me").
+               Pressed, it opens the figures, to type the day's distance into; a 0 there
+               is how a walking day becomes one that doesn't (commitDayDistance). -->
           <button
-            v-if="walksNowhere(d, i) || !d?.distanceM"
+            v-else
             type="button"
             class="plan__nowalk"
-            :aria-pressed="walksNowhere(d, i)"
-            @click="toggleWalking(d, i)"
+            :aria-label="`No walking on day ${i + 1}. Add a distance`"
+            @click="openWalking(i)"
           >
             <SvgIcon :icon="IconFootsteps" class="plan__gl" aria-hidden="true" />
             <span>No walking</span>
@@ -1314,35 +1330,22 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
     display: none;
   }
 }
-/* "No walking": a pill that fills when it's on, the selected ground the person chips
-   wear. Pulled out by its own padding, so on a day off its footsteps sit where the
-   distance cell's do on every other day. */
+/* "No walking": the day's figures said in words, in a figure's ink, its footsteps where
+   the distance cell's stand. A press opens that cell, so it takes the text caret rather
+   than a hand, and lifts to full ink under the pointer like the other quiet controls. */
 .plan__nowalk {
   display: inline-flex;
   align-items: center;
   justify-self: start;
   gap: var(--space-1);
   min-height: var(--field-h);
-  margin-inline-start: calc(-1 * var(--space-2));
-  padding-inline: var(--space-2);
-  border-radius: var(--radius-pill);
   font-size: var(--text-base);
-  color: var(--foreground-tertiary);
-  transition: background var(--spring-fade-dur) var(--spring-fade);
-}
-.plan__nowalk[aria-pressed="true"] {
-  background: var(--background-selected);
-  color: var(--foreground-primary);
-}
-.plan__nowalk[aria-pressed="true"] .plan__gl {
-  color: var(--foreground-primary);
+  color: var(--foreground-secondary);
+  cursor: text;
 }
 @media (hover: hover) and (pointer: fine) {
   .plan__nowalk:hover {
-    background: var(--background-hover);
-  }
-  .plan__nowalk[aria-pressed="true"]:hover {
-    background: var(--background-selected-hover);
+    color: var(--foreground-primary);
   }
 }
 /* a derived sentence under the day's figures (the camp, the ground, the carry), in the
