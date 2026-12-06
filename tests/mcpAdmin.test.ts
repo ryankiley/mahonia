@@ -812,3 +812,66 @@ describe("the fields each admin tool answers with", () => {
     expect(sortedKeys(undone.data.row)).toEqual(ROW);
   });
 });
+
+// Model years (2026-12-05): a year on an in-app row, held to the build's citation rules, and
+// a revision kept a row of its own rather than written over the row people picked.
+describe("model years", () => {
+  const refusal = async (args: Record<string, unknown>) => {
+    const done = await verify(args);
+    expect(done.refused, JSON.stringify(args)).toBe(true);
+    return done.text;
+  };
+  const LAUNCH = "https://example.com/rainbow-launch";
+  const tarptent = async (name: string, over: Record<string, unknown> = {}) =>
+    (await seedCatalogRow(db, { brand: "Tarptent", name, commonName: "Tent", categoryHint: "shelter", weightMg: 1_000_000, ...over })).id;
+  const cite = (id: number, grams = 1000) => ({ catalog_id: id, weight_g: grams, source_url: `https://tarptent.com/${id}`, quote: `Weight: ${grams} g` });
+
+  it("keeps a cited year on an in-app row, answers it, and refuses one nothing backs", async () => {
+    const id = await tarptent("Rainbow Li");
+    expect(await refusal({ ...cite(id), year: 2024 })).toContain("model year 2024");
+    expect(await refusal({ ...cite(id), year: 2024, year_source_url: LAUNCH })).toContain("go together");
+    expect(await refusal({ ...cite(id), year_source_url: LAUNCH, year_quote: "new for 2024" })).toContain("send it as year");
+    const done = await verify({ ...cite(id), year: 2024, year_source_url: LAUNCH, year_quote: "The Rainbow Li, new for 2024" });
+    expect(done.refused, done.text).toBe(false);
+    expect(done.data.row).toMatchObject({ id, year: 2024 });
+    expect(await catalogRow(db, id)).toMatchObject({ attributes: "year=2024", yearSourceUrl: LAUNCH, yearQuote: "The Rainbow Li, new for 2024" });
+    // the same call again writes nothing
+    expect((await verify({ ...cite(id), year: 2024, year_source_url: LAUNCH, year_quote: "The Rainbow Li, new for 2024" })).data).toMatchObject({ unchanged: true });
+  });
+
+  it("leaves a research row's year to the research, and calls a newer model at another weight a revision there", async () => {
+    const zpacks = { catalog_id: duplex, weight_g: 539, source_url: "https://zpacks.com/duplex", quote: "Weight 19.0 oz / 539 g" };
+    expect(await refusal({ ...zpacks, year: 2025, year_source_url: LAUNCH, year_quote: "2025 Duplex" })).toContain("its model year belongs in seed/_research");
+    expect(await refusal({ ...zpacks, weight_g: 510, quote: "Weight 18.0 oz / 510 g", year: 2026, year_source_url: LAUNCH, year_quote: "2026 Duplex" })).toContain("is a revision");
+  });
+
+  it("refuses to write a newer model over a dated row, and splits it in two calls instead", async () => {
+    const id = await tarptent("Notch Li", { variant: "2023" });
+    // a stated 2023 that nothing cites is still the row's year; the 2025 at 950 g is a revision
+    const over = await refusal({ ...cite(id, 950), year: 2025, year_source_url: LAUNCH, year_quote: "the 2025 Notch Li" });
+    expect(over).toContain("is the 2023 model");
+    expect(over).toContain('new product with variant "2025"');
+    // the split: the 2023 row stands, the 2025 is added beside it, not refused as a likeness
+    const added = await verify({ brand: "Tarptent", name: "Notch Li", variant: "2025", gear_type: "Tent", weight_g: 950, source_url: "https://tarptent.com/notch-li", quote: "Weight: 950 g", year_source_url: LAUNCH, year_quote: "the 2025 Notch Li" });
+    expect(added.refused, added.text).toBe(false);
+    expect(added.data).toMatchObject({ created: true, row: { variant: "2025", year: 2025, weight_g: 950 } });
+    expect(await catalogRow(db, id)).toMatchObject({ variant: "2023", weightMg: 1_000_000 });
+  });
+
+  it("asks the person before a year moves the weight of a row with none", async () => {
+    const id = await tarptent("Moment DW");
+    const asked = { ...cite(id, 1100), year: 2026, year_source_url: LAUNCH, year_quote: "the 2026 Moment DW" };
+    expect(await refusal(asked)).toContain("carries no model year");
+    const done = await verify({ ...asked, weight_confirmed: true });
+    expect(done.refused, done.text).toBe(false);
+    expect(await catalogRow(db, id)).toMatchObject({ weightMg: 1_100_000, attributes: "year=2026" });
+  });
+
+  it("puts the year and its citation back on an undo", async () => {
+    const id = await tarptent("Stratospire Li");
+    const done = await verify({ ...cite(id), year: 2022, year_source_url: LAUNCH, year_quote: "the 2022 StratoSpire Li" });
+    expect(done.refused, done.text).toBe(false);
+    expect((await adminCall("revert_catalog_edit", { edit_id: done.data.edit_id })).refused).toBe(false);
+    expect(await catalogRow(db, id)).toMatchObject({ attributes: null, yearSourceUrl: null, yearQuote: null });
+  });
+});

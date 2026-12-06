@@ -500,6 +500,8 @@ describe("the gear tools", () => {
       ["6ft 6in Black", "6ft", "Bivy"],
       // a range typed in words is read as the catalog's letters
       ["Large/X-Large", "S/M", "Hat"],
+      // a model year is the model: the 2021 is not the 2026
+      ["Medium, 2021", "Medium, 2026", "Rain jacket"],
     ];
     for (const [piece, catalog, type] of contradicts) expect(sizeConflict(piece, row(catalog, type, kindOf(type))), `${piece} / ${catalog}`).toBe(true);
     const links: [string | null, string | null, string?][] = [
@@ -539,6 +541,8 @@ describe("the gear tools", () => {
       ["47mm", "47mm, Solar", "Watch"],
       ["Regular", "Regular Mummy", "Sleeping pad"],
       ["Standard", "X-Large", "Food bag"],
+      // a piece that names no year links to either year of its size
+      ["Medium", "Medium, 2026", "Rain jacket"],
     ];
     for (const [piece, catalog, type] of links) expect(sizeConflict(piece, row(catalog, type, kindOf(type))), `${piece} / ${catalog}`).toBe(false);
   });

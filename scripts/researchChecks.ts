@@ -14,7 +14,8 @@ import { isAttributeKey, validateAttributes } from "./catalogAttributes";
 import type { Finding } from "./catalogChecks";
 import { gearLabel } from "./catalogChecks";
 import { identityKey, isCitationUrl, isWeightSource, specToMg } from "./catalogCsv";
-import { researchGearType, type ResearchFile } from "./research";
+import { researchGearType, type ResearchFile, type ResearchRow } from "./research";
+import { variantYear, withoutYear } from "../shared/modelYear";
 import { ATTRIBUTE_KEYS } from "../shared/catalogAxes";
 import { CATALOG_CATEGORIES, nearestQuoteFigure, normalizeVariant, quoteBacksWeight, RANGE_G, tidyQuote, weightsInQuote } from "../shared/catalogQuality";
 import type { Unit } from "../shared/types";
@@ -150,7 +151,7 @@ export function runResearchChecks(files: readonly ResearchFile[]): Finding[] {
 
       // hygiene: a quote is the page's words as a reader sees them — one line, single
       // spaces, no markup or entities left over from reading the HTML (tidyQuote)
-      for (const field of ["quote", "kcal_quote", "attributes_quote"] as const) {
+      for (const field of ["quote", "kcal_quote", "attributes_quote", "year_quote"] as const) {
         const q = r[field];
         if (typeof q !== "string") continue;
         if (/<\/?[a-z][^>]*>|&(?:[a-z]+|#\d+);/i.test(q)) err("quote-hygiene", `${where}: ${field} carries HTML — quote the text a reader sees`);
@@ -308,6 +309,102 @@ export function runResearchChecks(files: readonly ResearchFile[]): Finding[] {
             : `${where}: ${g.toFixed(0)} g is the pack's minimum — find the weight as it ships, or say "minimum" (or "no hipbelt", when the belt is optional) in the variant`);
         }
       }
+    }
+  }
+  out.push(...runYearChecks(files));
+  return out;
+}
+
+// --- MODEL YEARS (2026-12-05) ------------------------------------------------------
+// What a model year is lives on `year` in shared/catalogAxes.ts. A row states one in
+// `attributes.year`, or in its variant where the catalog holds two years of the product.
+
+/** A year's word in a quote: the year beside something that makes it the model's, within
+ *  a few words either side ("2026 model", "new for 2026", "the 2024 Kindle", "MY26"). */
+function quoteNamesYear(q: string, year: number): boolean {
+  const yy = String(year).slice(2);
+  if (new RegExp(String.raw`\bMY ?'?(?:${year}|${yy})\b`, "i").test(q)) return true;
+  const CUE = String.raw`(?:model|version|edition|release[ds]?|new|launch(?:ed)?|update[ds]?|redesign(?:ed)?|for)`;
+  return new RegExp(String.raw`\b${CUE}\b[^.;]{0,40}?\b${year}\b|\b${year}\b[^.;]{0,40}?\b${CUE}\b`, "i").test(q);
+}
+
+/** A year the URL's own slug states: the last path segment, inside a web.archive.org
+ *  capture the captured page's, never an image, never a segment that is only digits (a
+ *  blog's /2024/10/16/, an id). "…/alpine-guide-primaloft-hoody-mens-2024" states 2024. */
+export function slugYear(url: string | null | undefined, year: number): boolean {
+  let u = (url ?? "").trim();
+  const archived = /^https?:\/\/web\.archive\.org\/web\/\d+[a-z_]*\/(.+)$/i.exec(u);
+  if (archived) u = archived[1]!;
+  let path: string;
+  try {
+    path = new URL(u).pathname;
+  } catch {
+    return false;
+  }
+  const last = path.split("/").filter(Boolean).pop() ?? "";
+  if (/\.(?:jpe?g|png|webp|gif|svg|avif)$/i.test(last) || /^\d+$/.test(last)) return false;
+  return new RegExp(String.raw`(?:^|[-_])${year}(?=[-_.]|$)`).test(last);
+}
+
+export function runYearChecks(files: readonly ResearchFile[]): Finding[] {
+  const out: Finding[] = [];
+  type Row = { r: ResearchRow; file: string; where: string; year: number | null; vYear: number | null; mg: number | null };
+  const groups = new Map<string, Row[]>();
+  for (const { file, rows, parseError } of files) {
+    if (parseError) continue;
+    for (const r of rows) {
+      const where = gearLabel(r);
+      const err = (code: string, message: string) => out.push({ level: "error", code, message, key: `${code}|${file}|${identityKey(r.brand ?? "", r.name ?? "", r.variant ?? "")}`, file });
+      const vYear = variantYear(r.variant);
+      const aYear = typeof r.attributes?.year === "number" ? r.attributes.year : null;
+      const year = aYear ?? vYear;
+      const yUrl = (r.year_source_url ?? "").trim();
+      const yQuote = (r.year_quote ?? "").trim();
+
+      if (r.category_hint === "consumable") {
+        if (year != null || yUrl || yQuote || r.revision) err("year-on-food", `${where}: food and fuel carry no model year`);
+        continue;
+      }
+      if (yUrl || yQuote) {
+        if (!isCitationUrl(yUrl) || !yQuote) err("year-cite", `${where}: year_source_url and year_quote go together (a real URL plus a verbatim quote)`);
+        else if (year == null) err("year-cite", `${where}: a year citation with no year`);
+        else if (!yQuote.includes(String(year))) err("year-cite", `${where}: year_quote doesn't name ${year}`);
+      }
+      if (year != null && !yQuote && !quoteNamesYear(r.quote ?? "", year) && !slugYear(r.source_url, year)) {
+        err("year-uncited", `${where}: model year ${year} isn't stated by the quote, the source URL's own slug, or a year_source_url + year_quote`);
+      }
+      if (r.revision != null && !String(r.revision).trim()) err("year-revision", `${where}: an empty revision — name what changed, or leave the key out`);
+
+      let mg: number | null = null;
+      try {
+        mg = specToMg(Number(r.weight_value), r.weight_unit?.trim() as Unit, r.weight_secondary);
+      } catch {
+        /* the weight check reports it */
+      }
+      const key = identityKey((r.brand ?? "").trim(), (r.name ?? "").trim(), withoutYear(normalizeVariant(r.variant ?? "")));
+      groups.getOrInsertComputed(key, () => []).push({ r, file, where, year, vYear, mg });
+    }
+  }
+
+  for (const rows of groups.values()) {
+    const dated = rows.filter((x) => x.vYear != null);
+    const errAt = (x: Row, code: string, message: string) =>
+      out.push({ level: "error", code, message, key: `${code}|${x.file}|${identityKey(x.r.brand ?? "", x.r.name ?? "", x.r.variant ?? "")}`, file: x.file });
+    // one year in the variant means every row of that variant states one
+    if (dated.length) for (const x of rows) if (x.vYear == null) errAt(x, "year-sibling", `${x.where}: another row of this variant states its model year (${dated.map((d) => d.vYear).join(", ")}) — state this one's too`);
+    // two years at one weight are one product listed twice, unless the newer names a change
+    const byYear = [...dated].sort((a, b) => a.vYear! - b.vYear!);
+    for (let i = 1; i < byYear.length; i++) {
+      const prev = byYear[i - 1]!;
+      const cur = byYear[i]!;
+      if (prev.mg != null && prev.mg === cur.mg && !(cur.r.revision ?? "").trim()) {
+        errAt(cur, "year-same-weight", `${cur.where}: weighs what the ${prev.vYear} does — a revision is a changed spec: name it in \`revision\`, or keep one row`);
+      }
+    }
+    // a revision note belongs on the newer of two years
+    for (const x of rows) {
+      if (!(x.r.revision ?? "").trim()) continue;
+      if (x.vYear == null || !dated.some((d) => d.vYear! < x.vYear!)) errAt(x, "year-revision", `${x.where}: \`revision\` names what changed from an older year, and no older year of this variant is in the catalog`);
     }
   }
   return out;
