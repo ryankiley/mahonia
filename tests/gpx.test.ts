@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Window } from "happy-dom";
 import { fileRouteName, filePins, geoJsonName, geoJsonPoints, gpxPoints, gpxStats, haversineM, MAX_GPX_BYTES, readRouteFile, zipMember, type TrackPoint } from "../shared/gpx";
 import { CLIMB_SAMPLE_M, GRADE_HARD_PCT, GRADE_MODERATE_PCT, PROFILE_SAMPLES, dayClimbs, filledElevations, gradeRuns, gradeSpread, parseProfile, profileToString, segmentClimbs, smooth } from "../shared/profile";
+import { readXmlTree } from "../server/utils/xmlTree";
 import { zipEntries } from "./helpers/zip";
 
 // A track that walks due east along a parallel, so the distances are easy to reason
@@ -368,8 +369,17 @@ describe("gradeRuns — how hard the ground is", () => {
 // happy-dom's parser, because this file otherwise runs without a DOM. The fixtures below
 // carry their real XML NAMESPACES — every exporter emits them, and a parser that only
 // worked on namespace-free XML would pass here and fail on every actual file.
+//
+// And every file read here is read a second time by the server's reader (xmlTree.ts, which
+// the connector's gpx_url hands the same readers), which has to find the same track and the
+// same pins in it: the readers keep to what both parsers give, and this is what holds them to it.
 const parser = new (new Window().DOMParser)();
-const xml = (s: string) => parser.parseFromString(s, "application/xml") as unknown as Document;
+const xml = (s: string) => {
+  const doc = parser.parseFromString(s, "application/xml") as unknown as Document;
+  const tree = readXmlTree(s);
+  expect(tree && { points: gpxPoints(tree), pins: filePins(tree) }).toEqual({ points: gpxPoints(doc), pins: filePins(doc) });
+  return doc;
+};
 
 /** the same three points, as each format writes them */
 const GPX = `<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1"><trk><trkseg>

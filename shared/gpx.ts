@@ -5,6 +5,10 @@
 // `connect-src 'self'`, so sending it anywhere is not an option that exists, and the
 // claim "your file stays in your browser" is therefore literally true rather than a
 // promise. No XML dependency either; the bundle budget's whole argument forbids one.
+// The connector's gpx_url is the one other reader (server/utils/routeLink.ts): a public
+// file an assistant names by its link, fetched by the server and read with an XML parser
+// of the server's own, passed in as readRouteFile's `readXml`. Nothing on the browser's
+// path changes for it, and nothing it parses with reaches the bundle.
 //
 // What this does NOT do is take over the route's numbers. It fills the distance and climb
 // fields in for confirmation and the typed values stay the source of truth — a mangled
@@ -102,7 +106,7 @@ export function gpxPoints(doc: Document): TrackPoint[] {
     // of via points as <rtept>, with the path between each and the next, snapped to the
     // trail or road, as <gpxx:rpt> points inside its extensions. Read without them, a
     // 39.8-mile loop was 13 straight lines and 19.4 miles.
-    if (!track.length) for (const rpt of n.querySelectorAll("*")) if (rpt.localName.toLowerCase() === "rpt") add(rpt);
+    if (!track.length) for (const rpt of n.getElementsByTagName("*")) if (rpt.localName.toLowerCase() === "rpt") add(rpt);
   }
   // GeoRSS LAST, and only when the file had no track of its own. It reads any element
   // named `line`, and a GPX file's style extension is one: <line><color>000000</color>
@@ -701,7 +705,18 @@ function decodeText(bytes: Uint8Array): string {
 /** The members of a zip worth opening: the route files readRouteFile reads bare. */
 const ZIPPED_ROUTE = /\.(kml|fit|gpx|tcx|geojson|json)$/i;
 
-export async function readRouteFile(file: Blob): Promise<RouteFile | "too-big"> {
+/** A route file's text as an XML document, or null when it isn't one. The browser's own
+ *  DOMParser by default; the server, which has none, passes its own (server/utils/xmlTree.ts). Every
+ *  reader above keeps to what both give: getElementsByTagName("*"), localName, children,
+ *  parentElement, textContent and getAttribute, and never a selector. */
+export type ReadXml = (text: string) => Document | null;
+
+const browserXml: ReadXml = (text) => {
+  const doc = new DOMParser().parseFromString(text, "application/xml");
+  return doc.querySelector("parsererror") ? null : doc;
+};
+
+export async function readRouteFile(file: Blob, readXml: ReadXml = browserXml): Promise<RouteFile | "too-big"> {
   // Checked BEFORE reading. DOMParser on a 30 MB string blocks the main thread for
   // seconds; declining is cheaper than a worker, and honest.
   if (file.size > MAX_GPX_BYTES) return "too-big";
@@ -720,13 +735,13 @@ export async function readRouteFile(file: Blob): Promise<RouteFile | "too-big"> 
   } else if (!fit) {
     text = decodeText(new Uint8Array(await file.arrayBuffer()));
   }
-  const read = parseRoute(fit, text);
+  const read = parseRoute(fit, text, readXml);
   const stats = gpxStats(read.points);
   if (!stats) throw new Error("no track");
   return { ...read, stats };
 }
 
-function parseRoute(fit: Uint8Array | null, text: string): Omit<RouteFile, "stats"> {
+function parseRoute(fit: Uint8Array | null, text: string, readXml: ReadXml): Omit<RouteFile, "stats"> {
   // binary end to end: no text, no DOM, and the course's placed points come out of the
   // same pass as its track
   if (fit) return fitRoute(fit);
@@ -738,8 +753,8 @@ function parseRoute(fit: Uint8Array | null, text: string): Omit<RouteFile, "stat
     const json: unknown = JSON.parse(text);
     return { points: geoJsonPoints(json), pins: [], name: geoJsonName(json) };
   }
-  const doc = new DOMParser().parseFromString(text, "application/xml");
-  if (doc.querySelector("parsererror")) throw new Error("not xml");
+  const doc = readXml(text);
+  if (!doc) throw new Error("not xml");
   // gpxPoints reads GPX, KML and TCX (same track, different dialects), and the pins are
   // read SEPARATELY: gpxPoints never touches <wpt>, and that separation is load-bearing,
   // since a KML's marker placemarks once inflated a 39.8-mile trail to 58.5.
