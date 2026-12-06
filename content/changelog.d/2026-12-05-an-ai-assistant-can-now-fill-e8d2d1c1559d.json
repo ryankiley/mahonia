@@ -1,6 +1,7 @@
 {
   "date": "2026-12-05",
   "added": [
-    "An AI assistant can now fill in a trip's days: each day's distance, climb and note, and where it ends once the trip has a route."
+    "An AI assistant can now fill in a trip's days: where each day ends, a note, its distance and its climb.",
+    "The Trip tab lets you name where each day ends before the trip has a route."
   ]
 }

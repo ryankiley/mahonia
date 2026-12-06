@@ -1069,6 +1069,36 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             </button>
           </div>
         </div>
+        <!-- Without a route there is no ground to pin and no point to place the night at,
+             but a day still ends somewhere: the hut or town is often the first thing known
+             about a trip, long before a GPX. So the night's row stands alone, on every day
+             (a blank one too, made on its first word, as the note is), with the route's
+             columns left empty. The last day ends rather than sleeps. Once a route is read,
+             the row above takes over and the name carries across, being the same `label`. -->
+        <div v-else-if="!snapshot.routeGeometry" class="plan__wps">
+          <ol class="plan__wplist">
+            <li class="wprow">
+              <input
+                class="field wprow__name"
+                :value="d?.label ?? ''"
+                :placeholder="i < days.length - 1 ? 'Where you sleep' : 'Where you end up'"
+                :maxlength="MAX_LABEL_LEN"
+                :aria-label="`Name for the ${i < days.length - 1 ? 'camp' : 'finish'} at the end of day ${i + 1}`"
+                @change="(e) => c.updateDay(d?.id ?? ensureDay(i), { label: (e.target as HTMLInputElement).value.trim() })"
+              />
+              <span
+                class="wprow__fixedkind plan__campkind"
+                role="img"
+                :aria-label="i < days.length - 1 ? `Camp at the end of day ${i + 1}` : 'The end of the trip'"
+              >
+                <SvgIcon :icon="i < days.length - 1 ? TentGlyph : IconRacingFlag" aria-hidden="true" />
+              </span>
+              <span class="wprow__coord" />
+              <span class="wprow__dist" />
+              <span class="wprow__del" aria-hidden="true" />
+            </li>
+          </ol>
+        </div>
         </div>
         </div>
         </Transition>

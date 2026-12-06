@@ -450,7 +450,7 @@ const MCP_TOOL_REGISTRY: RegisteredMcpTool[] = [
             type: "object",
             properties: {
               day: { type: "integer", minimum: 1, maximum: MAX_DAYS, description: "1 for the first day." },
-              label: { type: ["string", "null"], maxLength: MAX_LABEL_LEN, description: "Where the day ends: a camp, hut, or town, or the finish. Shown on a GPX route once the day has a distance; an empty string or null clears it." },
+              label: { type: ["string", "null"], maxLength: MAX_LABEL_LEN, description: "Where the day ends: a camp, hut, or town, or the finish. On a list with a GPX route it shows once the day has a distance; an empty string or null clears it." },
               note: { type: ["string", "null"], maxLength: MAX_NOTE_LEN, description: "Shown under the day, such as \"Rest day\"; an empty string or null clears it." },
               distance_km: { type: ["number", "null"], minimum: 0, maximum: MAX_DAY_DISTANCE_M / 1000, description: "Kilometres walked; 0 or null clears it." },
               ascent_m: { type: ["number", "null"], minimum: 0, maximum: MAX_DAY_ASCENT_M, description: "Metres climbed; left out, read off the route's profile when there is one. 0 or null clears it." },
