@@ -203,12 +203,19 @@ export async function startChallenge(
  *
  * Single-use: the entry is cleared before the caller verifies anything, so a
  * replayed response finds nothing and fails, whatever else happens downstream.
+ * And of two redeeming it at once (a double submit, or a replay sent beside the real
+ * response), one gets it: on Upstash the read and the delete are one GETDEL. A read
+ * then a delete would let both read before either deleted, and both verify.
  */
 export async function takeChallenge(flowId: unknown): Promise<StoredChallenge | null> {
   // the raw body field: anything that isn't a plausible id is simply no challenge
   if (!flowId || typeof flowId !== "string" || flowId.length > 200) return null;
+  // hex after a colon, the same key to GETDEL as to setItem (see KvAtomic)
   const key = `wa:${sha256Hex(flowId)}`;
   const kv = useKv();
+  if (kv.atomic) return kv.atomic.take<StoredChallenge>(key);
+  // The in-memory store, which has no GETDEL: only ever dev's one process, since
+  // passkeys refuse to run in production without the shared store.
   const found = await kv.getItem<StoredChallenge>(key);
   if (!found) return null;
   // burn it immediately

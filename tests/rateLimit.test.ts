@@ -1,7 +1,7 @@
 import type { H3Event } from "h3";
-import { describe, expect, it } from "vitest";
-import { consumeRateLimit, rateLimitScope, getClientIp } from "../server/utils/rateLimit";
-import { memoryKv } from "./helpers/kv";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { consumeRateLimit, rateLimitScope, getClientIp, useKv } from "../server/utils/rateLimit";
+import { memoryKv, upstashKv } from "./helpers/kv";
 
 // Minimal duck-typed H3 event: getClientIp only reads request headers + the
 // socket address through h3's accessors (event.node.req.headers / socket).
@@ -70,6 +70,60 @@ describe("consumeRateLimit — shared-store fixed-window counter", () => {
     const kv = memoryKv();
     await consumeRateLimit(kv, "k", 5, 60_000, 0);
     expect(kv.ttls.get("k")).toBe(60); // ceil(60000 / 1000)
+  });
+});
+
+// On Upstash the count is one INCR, so a burst is counted request by request. The
+// get/set path let a burst through whole: every request read the same count before
+// any wrote, so fifty at once against a budget of five all passed. That mattered on
+// the budgets that guard an outward effect: feedback opens public issues, sign-in sends
+// mail. The store here is the kv mount as production has it, found by useKv.
+describe("consumeRateLimit on Upstash — one atomic INCR", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+  const upstash = () => {
+    const mount = upstashKv();
+    vi.stubGlobal("useStorage", () => mount);
+    return { mount, kv: useKv() };
+  };
+
+  it("lets exactly the budget through a burst sent all at once", async () => {
+    const { kv } = upstash();
+    expect(kv.atomic).toBeDefined();
+    const verdicts = await Promise.all(Array.from({ length: 50 }, () => consumeRateLimit(kv, "rl:feedback:203.0.113.7", 5, 60_000, Date.now())));
+    expect(verdicts.filter((over) => !over)).toHaveLength(5);
+    // and the next one, after the burst, is over too
+    expect(await consumeRateLimit(kv, "rl:feedback:203.0.113.7", 5, 60_000, Date.now())).toBe(true);
+  });
+
+  it("ends the window where its first hit put it, not where the last one did", async () => {
+    const { mount, kv } = upstash();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    const hit = () => consumeRateLimit(kv, "rl:create:ip", 2, 60_000, Date.now());
+    expect(await hit()).toBe(false);
+    expect(mount.expiresAt("n:rl:create:ip")).toBe(1_060_000);
+    clock.mockReturnValue(1_050_000);
+    expect(await hit()).toBe(false);
+    expect(await hit()).toBe(true);
+    expect(mount.expiresAt("n:rl:create:ip")).toBe(1_060_000); // a later hit didn't push it out
+    clock.mockReturnValue(1_060_000);
+    expect(await hit()).toBe(false); // lapsed: a fresh window
+  });
+
+  it("counts beside a bucket the get/set path left under the same key", async () => {
+    // the build before this one stored {count, resetAt} under rl:…, and an INCR on that
+    // would throw for the rest of its window
+    const { mount, kv } = upstash();
+    await mount.setItem("rl:feedback:203.0.113.7", { count: 3, resetAt: Date.now() + 60_000 }, { ttl: 60 });
+    expect(await consumeRateLimit(kv, "rl:feedback:203.0.113.7", 5, 60_000, Date.now())).toBe(false);
+    expect(mount.raw().get("n:rl:feedback:203.0.113.7")).toBe("1");
+  });
+
+  it("attaches no atomics to the in-memory driver", () => {
+    vi.stubGlobal("useStorage", () => memoryKv());
+    expect(useKv().atomic).toBeUndefined();
   });
 });
 

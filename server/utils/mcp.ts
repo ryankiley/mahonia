@@ -66,7 +66,7 @@ import { claimLists, claimedEditHash, listClaimedLists } from "./claimRepo";
 import { useDb, type Db } from "./db";
 import { applyOpsByEditHash, createList, getByEditHash, getByShareCode, getTextByShareCode } from "./listRepo";
 import { trustedOrigin } from "./origin";
-import { rateLimit, rateLimitSubject, useKv } from "./rateLimit";
+import { type KvAtomic, rateLimit, rateLimitSubject, useKv } from "./rateLimit";
 import { sha256Hex } from "./tokens";
 import { mintVault, vaultIdOfUser } from "./vaultAuth";
 import {
@@ -1601,14 +1601,17 @@ function tripMeta(args: Record<string, unknown>, { creating = false, linked = fa
 // twice. A call that fails clears its claim, so its own retry goes through; a claim
 // whose call died outright lapses after a minute. Every entry carries the time it was
 // written and is judged by that, not only by the store's TTL, which the in-memory
-// driver (dev, and a deploy without the shared store) ignores. The claim is a read
-// then a write, not an atomic set-if-absent, which the store's interface doesn't have:
-// two identical calls landing in the same few milliseconds can both pass, which a
-// retry seconds behind its first call never does. Two retries waiting on the same
-// first call can too, when it fails (both wake within one poll of the cleared claim),
-// and so can a retry of a call still running past the pending minute, whose answer
-// then lands over the retry's claim. Each takes a client retrying more than once at
-// the same moment; the window narrows duplicates, it doesn't promise there are none.
+// driver (dev, and a deploy without the shared store) ignores. On Upstash the claim is
+// one SET NX (KvAtomic.claim): of two identical calls landing in the same few
+// milliseconds one claims and the other waits on it, and of two retries waking on the
+// cleared claim of a first call that failed, one claims it and the other is told the
+// change is under way. The in-memory store has no set-if-absent, so there the claim is
+// a read then a write and both of those pairs can pass. What neither store stops is a
+// retry of a call still running past the pending minute, whose answer then lands over
+// the retry's claim, or two calls writing over the same entry when it no longer
+// answers (lapsed, or its list changed since); each takes a client retrying more than
+// once at the same moment. The window narrows duplicates, it doesn't promise there
+// are none.
 //
 // Keyed on the edit hash, so a stored answer only ever goes back to a caller holding
 // the same link (it carries the share link and totals, nothing more).
@@ -1646,7 +1649,11 @@ interface ReplayEntry {
  *  call is still running past the wait, or "claimed" when there was nothing and this
  *  call now holds it. An entry in an earlier format reads as nothing. */
 async function claimReplay(key: string): Promise<{ hit: Record<string, unknown> } | "busy" | "claimed"> {
-  const read = () => useKv().getItem<ReplayEntry>(key).catch(() => null);
+  const kv = useKv();
+  // On Upstash, claim first: an empty window, the usual case, is one round trip, and
+  // only a call that finds the window taken reads what is in it.
+  if (kv.atomic && (await claimReplayAtomic(kv.atomic, key))) return "claimed";
+  const read = () => kv.getItem<ReplayEntry>(key).catch(() => null);
   let entry = await read();
   const until = Date.now() + REPLAY_WAIT.totalMs;
   while (entry?.pending && Date.now() - entry.at < REPLAY_PENDING_MS && Date.now() < until) {
@@ -1656,8 +1663,18 @@ async function claimReplay(key: string): Promise<{ hit: Record<string, unknown> 
   const now = Date.now();
   if (entry && !entry.pending && entry.value && now - entry.at < REPLAY_WINDOW_S * 1000) return { hit: entry.value };
   if (entry?.pending && now - entry.at < REPLAY_PENDING_MS) return "busy";
+  // Gone while this call waited, its first call having failed: claimed again with the
+  // same SET NX, and a call that loses it lost to another retry now making the change.
+  if (kv.atomic && !entry) return (await claimReplayAtomic(kv.atomic, key)) ? "claimed" : "busy";
+  // Nothing usable (lapsed by its time, or in an earlier format), or no atomics:
+  // written over.
   await markReplayPending(key);
   return "claimed";
+}
+/** The window claimed only where it is empty. A store that fails counts as claimed,
+ *  as a failed read or write of the window does: it is a guard, not a gate. */
+async function claimReplayAtomic(atomic: KvAtomic, key: string): Promise<boolean> {
+  return atomic.claim<ReplayEntry>(key, { at: Date.now(), pending: true }, REPLAY_PENDING_MS / 1000).catch(() => true);
 }
 async function markReplayPending(key: string): Promise<void> {
   await useKv().setItem<ReplayEntry>(key, { at: Date.now(), pending: true }, { ttl: REPLAY_PENDING_MS / 1000 }).catch(() => {});
@@ -1673,7 +1690,8 @@ function replayKey(hash: string, args: Record<string, unknown>): string {
   const { edit_link: _link, share_code: _code, again: _again, ...rest } = args;
   // v2: the entry is now {at, pending | value}, and the build before read whatever sat
   // under its key as a finished answer, so a rollback (or both builds serving during a
-  // deploy) must not find this one's claims there
+  // deploy) must not find this one's claims there. Hex after colons: the same key to
+  // the SET NX as to setItem (see KvAtomic).
   return `mcp:replay:v2:${sha256Hex(`${hash}|edit_list|${stableJson(rest)}`)}`;
 }
 function createReplayKey(userId: number, args: Record<string, unknown>): string {
