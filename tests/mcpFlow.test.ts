@@ -743,4 +743,43 @@ describe("the itinerary, day by day", () => {
     expect((await call("edit_list", { edit_link: loop, days: [{ day: 61, label: "x" }] })).isError).toBe(true);
     expect((await read(loop)).dates).toBeUndefined();
   });
+
+  it("answers a retried call that makes days from the first one, so a retry still running can't make them twice", async () => {
+    const trip = (await call("create_list", { title: "Retry", start_date: "2027-07-04", end_date: "2027-07-06" })).data.edit_link as string;
+    const args = { edit_link: trip, days: [{ day: 3, label: "Hut" }] };
+    expect((await call("edit_list", args)).isError).toBe(false);
+    expect((await call("edit_list", args)).data).toMatchObject({ repeated: true });
+    expect(await days(trip)).toHaveLength(3);
+  });
+
+  it("runs an identical removal again once the list holds a different number of days", async () => {
+    const loop = (await call("create_list", { title: "Loop again" })).data.edit_link as string;
+    await call("edit_list", { edit_link: loop, days: [{ day: 2, note: "b" }] });
+    const removal = { edit_link: loop, days: [{ day: 2, remove: true }] };
+    expect((await call("edit_list", removal)).data.days).toHaveLength(1);
+    await call("edit_list", { edit_link: loop, days: [{ day: 2, note: "back" }] });
+    const again = await call("edit_list", removal);
+    expect(again.data).toMatchObject({ repeated: false });
+    expect(await days(loop)).toHaveLength(1);
+  });
+
+  it("reads only the days the dates span, as the Trip tab shows them", async () => {
+    const trip = (await call("create_list", { title: "Shortened", start_date: "2027-07-04", end_date: "2027-07-06" })).data.edit_link as string;
+    await call("edit_list", { edit_link: trip, days: [{ day: 3, label: "Hut" }] });
+    await call("edit_list", { edit_link: trip, list: { end_date: "2027-07-05" } });
+    expect((await days(trip)).map((d) => d.day)).toEqual(["Sunday, Day 1", "Monday, Day 2"]);
+    // the third stays stored, as on the Trip tab, and comes back with the date
+    await call("edit_list", { edit_link: trip, list: { end_date: "2027-07-06" } });
+    expect((await days(trip))[2]).toMatchObject({ label: "Hut" });
+  });
+
+  it("refuses a label or note too long to keep whole, and says a removal past the dates can't be one", async () => {
+    const trip = (await call("create_list", { title: "Long", start_date: "2027-07-04", end_date: "2027-07-05" })).data.edit_link as string;
+    expect((await call("edit_list", { edit_link: trip, days: [{ day: 1, label: "x".repeat(121) }] })).isError).toBe(true);
+    expect((await call("edit_list", { edit_link: trip, days: [{ day: 1, note: "x".repeat(501) }] })).isError).toBe(true);
+    expect(await days(trip)).toEqual([]);
+    const past = await call("edit_list", { edit_link: trip, days: [{ day: 4, remove: true }] });
+    expect(past.isError).toBe(true);
+    expect(past.text).not.toContain("add days");
+  });
 });

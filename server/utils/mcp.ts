@@ -783,7 +783,10 @@ const trailOf = (snap: ListSnapshot) =>
 /** The itinerary as the tools answer it: every stored day in order, named as the Trip
  *  tab names it. get_list and edit_list's answer both read it here. */
 function describeDays(snap: ListSnapshot): Record<string, unknown>[] {
-  const days = [...(snap.days ?? [])].sort(bySortOrder);
+  // the days the dates span, as the Trip tab shows them: one stored past the end date
+  // stays stored and comes back with the date, but edit_list can't name it meanwhile
+  const dated = tripDays(snap.startDate, snap.endDate);
+  const days = [...(snap.days ?? [])].sort(bySortOrder).slice(0, dated == null ? MAX_DAYS : Math.min(MAX_DAYS, dated));
   if (!days.length) return [];
   // a day's climb is typed, or read off the route's profile the way the Trip tab and
   // the share page read it (shared/profile dayClimbs); null only when neither can say
@@ -1584,9 +1587,11 @@ function tripMeta(args: Record<string, unknown>, { creating = false, linked = fa
 // out or lost its answer, and nothing in the protocol marks the retry; so an edit_list
 // with rows to add that is identical to one this list took in the last ten minutes
 // (the arguments, stably serialised, hashed with the edit hash) answers with that
-// call's result and `repeated: true`, and does nothing. So is one that removes days,
-// which go by number: a second run would take out the day that moved up. Any other call
-// is not held to the window: its parts are a set of fields, moves and removals that a
+// call's result and `repeated: true`, and does nothing. So is one that changes days:
+// a removal goes by number, so a second run would take out the day that moved up, and a
+// day it makes has a new id each run, so a retry landing while the first call is still
+// being written (the write replays its ops on the newer list) would make it twice. Any
+// other call is not held to the window: its parts are a set of fields, moves and removals that a
 // second run repeats harmlessly or refuses by name. The window
 // is in the shared KV store the rate limiter uses, so it holds across serverless
 // instances; without a shared store it degrades to per instance, as the budgets do.
@@ -1906,7 +1911,12 @@ const DAY_FIELDS = ["day", "label", "note", "distance_km", "ascent_m", "remove"]
  * A field it doesn't take is refused by name rather than dropped: `distance_mi: 10` beside
  * a label would otherwise land the label and lose the distance without a word.
  */
-function planDays(entries: unknown[], { work, plan }: Work): string | null {
+function planDays(entries: unknown[], { work, ops, plan }: Work): string | null {
+  // what the list's days and dates are before, so a part that leaves them as they were
+  // sends nothing: a retry of a call that landed shouldn't write the list again, or
+  // tell its recent changes that an assistant edited the days
+  const before = JSON.stringify([work.days, work.startDate, work.endDate]);
+  const planned = ops.length;
   const dated = tripDays(work.startDate, work.endDate);
   const count = dated == null ? null : Math.min(MAX_DAYS, dated);
   const stored = [...(work.days ?? [])].sort(bySortOrder);
@@ -1920,7 +1930,7 @@ function planDays(entries: unknown[], { work, plan }: Work): string | null {
     if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > MAX_DAYS) return `Each day names its number, a whole number from 1 to ${MAX_DAYS}: 1 for the trip's first day.`;
     if (changes.some((c) => c.index === n - 1)) return `Day ${n} is named twice; give each day's changes in one entry.`;
     if (e.remove !== undefined && typeof e.remove !== "boolean") return "remove must be true or false.";
-    if (count != null && n > count) return `The trip's dates (${work.startDate} to ${work.endDate}) make it ${count} days, so there is no day ${n}. To add days, move end_date in list in the same call.`;
+    if (count != null && n > count) return `The trip's dates (${work.startDate} to ${work.endDate}) make it ${count} days, so there is no day ${n}${e.remove === true ? " to remove" : ". To add days, move end_date in list in the same call"}.`;
     if (e.remove === true) {
       if (count == null && n > stored.length) return `The list has ${stored.length} days, so there is no day ${n} to remove.`;
       changes.push({ index: n - 1, patch: null });
@@ -1931,6 +1941,8 @@ function planDays(entries: unknown[], { work, plan }: Work): string | null {
       const v = e[key];
       if (v === undefined) continue;
       if (v !== null && typeof v !== "string") return `A day's ${key} must be text, or an empty string or null to clear it.`;
+      const max = key === "label" ? MAX_LABEL_LEN : MAX_NOTE_LEN;
+      if (v && v.length > max) return `A day's ${key} holds at most ${max} characters; day ${n}'s is ${v.length}.`;
       patch[key] = v ?? "";
     }
     // "" is the reducer's clear for a figure (DayPatch), and a zero clears, as an empty
@@ -1971,6 +1983,7 @@ function planDays(entries: unknown[], { work, plan }: Work): string | null {
     const end = shiftIsoDate(work.endDate, -removed.length);
     plan({ t: "setMeta", patch: end < work.startDate ? { startDate: "", endDate: "" } : { endDate: end } });
   }
+  if (JSON.stringify([work.days, work.startDate, work.endDate]) === before) ops.splice(planned);
   return null;
 }
 
@@ -2140,11 +2153,9 @@ async function editList(event: H3Event, args: Record<string, unknown>): Promise<
   const opened = await writeHashFrom(event, args);
   if (typeof opened === "string") return fail(opened);
   const { hash } = opened;
-  // the replay window, for a call that adds rows or removes days (the comment above says
-  // why only a call that adds; a day is removed by its number, so a second run removes
-  // the next one), claimed before the change is applied
-  const removesDays = days.some((d) => argsOf(d).remove === true);
-  const key = (add.length || removesDays) && args.again !== true ? replayKey(hash, args) : null;
+  // the replay window, for a call that adds rows or changes days (the comment above says
+  // why only those), claimed before the change is applied
+  const key = (add.length || days.length) && args.again !== true ? replayKey(hash, args) : null;
   if (key) {
     const seen = await claimReplay(key);
     if (seen === "busy") {
