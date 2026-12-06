@@ -355,11 +355,11 @@
       "attributes": {"volume_l": 55},
       "category_hint": "pack",
       "common_name": "backpack",
-      "weight_value": 32.4,
-      "weight_unit": "oz",
+      "weight_value": 920,
+      "weight_unit": "g",
       "weight_source": "manufacturer",
       "source_url": "https://durstongear.com/products/kakwa-55",
-      "quote": "Complete Pack (oz) Ultra 200X : 30.1 oz (S), 31.5 oz (M), 32.4 oz (L) - Complete Pack (g) Ultra 200X : 855 (S), 895 (M), 920g (L). (Durston omits the unit on the first two figures: 855 g (S), 895 g (M), 920 g (L).)"
+      "quote": "Complete Pack (g): Ultra 200X: 855 (S), 895 (M), 920g (L)"
     },
     {
       "brand": "Durston",
