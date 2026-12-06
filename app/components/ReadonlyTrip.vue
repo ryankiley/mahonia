@@ -5,7 +5,6 @@ import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { SvgIcon } from "~/utils/icon";
 import { nightKindMeta } from "~/utils/nightKinds";
 import { waypointKindMeta } from "~/utils/waypointKinds";
-import { formatDaylight } from "~~/shared/daylight";
 import { dayDate } from "~~/shared/tripDay";
 import { locatedPlaces, mapsHref } from "~~/shared/places";
 import { formatLatLon } from "~~/shared/polyline";
@@ -46,7 +45,7 @@ const {
   traceM,
   waypoints,
 } = useTrailPlanRoute({ snapshot, stored: days, days });
-const { coordOf, dayForecasts, dayDaylight } = useRouteReadings({
+const { coordOf, dayForecasts, daySunTimes } = useRouteReadings({
   geometry: () => props.list.routeGeometry,
   ranges: () => ranges.value,
   startDate: () => props.list.startDate,
@@ -180,7 +179,7 @@ const tripId = useId();
         <p v-if="d.note" class="trip__note">{{ d.note }}</p>
 
         <!-- what the ground is like, a fact a line, as the editor's day says it -->
-        <div v-if="dayFactLines[i]?.length || dayCarries[i] || dayDaylight[i] != null || dayForecasts[i]" class="trip__facts">
+        <div v-if="dayFactLines[i]?.length || dayCarries[i] || daySunTimes[i] || dayForecasts[i]" class="trip__facts">
           <p v-for="line in dayFactLines[i]" :key="line.key" class="trip__fact">
             <SvgIcon :icon="line.icon" size="sm" :class="{ trip__down: line.down }" aria-hidden="true" />
             <span><template v-for="(part, pi) in line.parts" :key="pi"><span v-if="part.fig" class="trip__ffig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span>
@@ -193,9 +192,13 @@ const tripId = useId();
               from {{ carryFromLabel(dayCarries[i]!, distanceUnit) }}
             </span>
           </p>
-          <p v-if="dayDaylight[i] != null" class="trip__fact">
+          <p v-if="daySunTimes[i]" class="trip__fact">
             <SvgIcon :icon="IconSun" size="sm" aria-hidden="true" />
-            <span><span class="trip__ffig">{{ formatDaylight(dayDaylight[i]!) }}</span> of daylight</span>
+            <span v-if="daySunTimes[i]!.rise">
+              Sunrise <span class="trip__ffig">{{ daySunTimes[i]!.rise }}</span>, sunset
+              <span class="trip__ffig">{{ daySunTimes[i]!.set }}</span>
+            </span>
+            <span v-else>{{ daySunTimes[i]!.text }}</span>
           </p>
           <a
             v-if="dayForecasts[i]"

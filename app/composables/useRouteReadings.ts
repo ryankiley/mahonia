@@ -1,7 +1,7 @@
 import { shiftIsoDate } from "~~/shared/calendar";
-import { daylightHours } from "~~/shared/daylight";
+import { polarDay, sunClock, sunDay, type SunDay } from "~~/shared/daylight";
 import { forecastLink } from "~~/shared/forecast";
-import { cumulativeM, decodePolyline, formatLatLon, pointAlong } from "~~/shared/polyline";
+import { cumulativeM, decodePolyline, formatLatLon, pointAlong, type LatLon } from "~~/shared/polyline";
 
 /**
  * What the route's line answers about a trip: where a point along it actually is, the
@@ -43,23 +43,64 @@ export function useRouteReadings(input: {
   const dayForecasts = computed(() => dayEndPoints.value.map((at) => (at ? forecastLink(at) : null)));
 
   /**
-   * How much daylight each day has: sunrise to sunset at the middle of the day's stretch,
-   * on the day's date (shared/daylight). Arithmetic on two things the list already holds,
-   * so nothing is fetched and nothing is stored. A dateless list, or a day with no
-   * distance, gets null rather than a guess. The midpoint is the honest one place to ask:
-   * a day walks a stretch, and even a long one moves the Sun's answer by well under a
-   * minute end to end.
+   * Each day's Sun: sunrise to sunset at the middle of the day's stretch, on the day's date
+   * (shared/daylight). Arithmetic on two things the list already holds, so nothing is
+   * fetched and nothing is stored. A dateless list, or a day with no distance, gets null
+   * rather than a guess. The midpoint is the honest one place to ask: a day walks a
+   * stretch, and even a long one moves the Sun's answer by well under a minute end to end.
    */
-  const dayDaylight = computed<(number | null)[]>(() => {
+  const daySky = computed<({ sun: SunDay; at: LatLon } | null)[]>(() => {
     const start = input.startDate();
     const ranges = input.ranges();
     if (!start || !points.value.length) return ranges.map(() => null);
     return ranges.map((r, i) => {
       if (!(r.toM > r.fromM)) return null;
       const at = pointAt((r.fromM + r.toM) / 2);
-      return at ? daylightHours(at, shiftIsoDate(start, i)) : null;
+      const sun = at ? sunDay(at, shiftIsoDate(start, i)) : null;
+      return at && sun ? { sun, at } : null;
     });
   });
+  /** how many hours of it, for the walk that might outrun it (lightIsShort) */
+  const dayDaylight = computed(() => daySky.value.map((s) => s?.sun.hours ?? null));
 
-  return { coordOf, dayEndPoints, dayForecasts, dayDaylight };
+  // The zone a day's clocks keep, which a coordinate doesn't say: looked up in a table of
+  // the world's zones (~23 KB), loaded the first time a day has a Sun to read.
+  if (import.meta.client)
+    watch(daySky, (sky) => {
+      if (sky.some(Boolean)) void loadZones();
+    }, { immediate: true });
+  /**
+   * Each day's sunrise and sunset on the clocks where it's walked, in the reader's own 12-
+   * or 24-hour clock: { rise: "5:58 AM", set: "9:24 PM" }, or a polar day's words. Null
+   * until the zones have loaded, and for a day with no Sun to read.
+   */
+  const daySunTimes = computed(() =>
+    daySky.value.map((s) => {
+      if (!s) return null;
+      const zone = zoneAt(s.at);
+      if (!zone) return null;
+      const clock = sunClock(s.sun, zone);
+      return clock ? { ...clock, text: `${clock.rise} – ${clock.set}` } : { rise: "", set: "", text: polarDay(s.sun) };
+    }),
+  );
+
+  return { coordOf, dayEndPoints, dayForecasts, dayDaylight, daySunTimes };
+}
+
+// One table for every view, loaded once.
+const zoneOf = shallowRef<((lat: number, lon: number) => string) | null>(null);
+let zonesLoading: Promise<void> | null = null;
+function loadZones() {
+  zonesLoading ??= import("@photostructure/tz-lookup").then((m) => {
+    zoneOf.value = (m.default ?? m) as (lat: number, lon: number) => string;
+  });
+  return zonesLoading;
+}
+/** the IANA zone at a point, or null before the table has loaded */
+function zoneAt(at: LatLon): string | null {
+  try {
+    return zoneOf.value?.(at.lat, at.lon) ?? null;
+  } catch {
+    return null;
+  }
 }

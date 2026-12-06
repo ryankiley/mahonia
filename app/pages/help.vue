@@ -180,8 +180,8 @@ useHead({
             for a day you arrive or rest.
           </li>
           <li>
-            Each day shows its distance, climb and descent, walking time, daylight, calories, and a
-            link to the forecast. Marking water on the route adds the day’s longest dry carry.
+            Each day shows its distance, climb and descent, walking time, sunrise and sunset,
+            calories, and a link to the forecast. Marking water on the route adds the day’s longest dry carry.
           </li>
           <li>
             “Add people” in the ⋯ menu names who’s coming, up to 12. Each person’s load is the items
@@ -197,8 +197,9 @@ useHead({
             it). Breaks aren’t included.
           </li>
           <li>
-            Daylight is sunrise to sunset at the middle of the day’s route, without allowing for
-            hills. It changes color when the walk leaves less than two hours spare.
+            Sunrise and sunset are for the middle of the day’s route, on the local clock, without
+            allowing for hills. They change color when the walk leaves less than two hours of light
+            spare.
           </li>
           <li>
             Calories use your body weight if you give it, and are good to about 20%. Your weight stays

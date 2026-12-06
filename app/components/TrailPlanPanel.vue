@@ -288,7 +288,7 @@ const dayCarries = computed(() =>
 
 // Where a point on the route is, the forecast where each day ends, and each day's
 // daylight: the share page's Trip view reads the same (app/composables/useRouteReadings).
-const { coordOf, dayEndPoints, dayForecasts, dayDaylight } = useRouteReadings({
+const { coordOf, dayEndPoints, dayForecasts, dayDaylight, daySunTimes } = useRouteReadings({
   geometry: () => props.snapshot.routeGeometry,
   ranges: () => ranges.value,
   startDate: () => props.snapshot.startDate,
@@ -298,7 +298,10 @@ const { coordOf, dayEndPoints, dayForecasts, dayDaylight } = useRouteReadings({
 /** the walk above runs past the day's light, less the margin (shared/daylight) */
 const lightShort = (i: number) => lightIsShort(estimates.value[i]?.hours, dayDaylight.value[i]);
 function lightTip(i: number): string {
-  const base = "Sunrise to sunset at the middle of the day’s route. It doesn’t allow for hills or weather.";
+  const hours = dayDaylight.value[i];
+  const base = `Sunrise and sunset at the middle of the day’s route, on its clocks${
+    hours != null && hours > 0 && hours < 24 ? `: ${formatDaylight(hours)} of light` : ""
+  }. They don’t allow for hills or weather.`;
   return lightShort(i)
     ? `${base} The walking time leaves under ${DAYLIGHT_MARGIN_H} hours of it to spare, so the day may end in the dark.`
     : base;
@@ -866,22 +869,27 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             </template>
           </span>
 
-          <!-- How much light there is to walk in: sunrise to sunset at the middle of the
-               day's stretch, on its date. Arithmetic rather than an estimate, so it carries
+          <!-- The light there is to walk in: sunrise and sunset at the middle of the day's
+               stretch, on its date and on the clocks kept there, in the reader's own 12- or
+               24-hour clock. Arithmetic rather than an estimate, so it carries
                no `~` and no band. It takes the caution foreground when the walking time
                before it runs past the light less a margin (lightIsShort): a walk that
                ends in the dark is the one thing about a day that a week's notice fixes.
                Only a dated list with a route has it; everything else renders nothing
                rather than a guess. -->
           <span
-            v-if="dayDaylight[i] != null"
+            v-if="daySunTimes[i]"
             class="plan__cell plan__cell--light"
             :class="{ 'is-short': lightShort(i) }"
           >
             <Tooltip :text="lightTip(i)" preferred-placement="top">
-              <button type="button" class="plan__est" :aria-label="`${formatDaylight(dayDaylight[i]!)} of daylight`">
+              <button
+                type="button"
+                class="plan__est"
+                :aria-label="daySunTimes[i]!.rise ? `Sunrise ${daySunTimes[i]!.rise}, sunset ${daySunTimes[i]!.set}` : daySunTimes[i]!.text"
+              >
                 <SvgIcon :icon="IconSun" class="plan__gl" aria-hidden="true" />
-                <span class="t-num">{{ formatDaylight(dayDaylight[i]!) }}</span>
+                <span class="t-num">{{ daySunTimes[i]!.text }}</span>
               </button>
             </Tooltip>
           </span>
