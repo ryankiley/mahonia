@@ -619,6 +619,87 @@ describe("answers that say what happened, and shapes that shouldn't be refused",
 // The itinerary through the connector, kept the way the Trip tab keeps it: a day is named
 // by its number in the trip, a day not stored yet is made with any blank days before it,
 // the trip's dates decide how many days there are, and removing one moves the end date in.
+// A DAY'S ROWS, as the Trip tab shows them: the hike with its two ends and the places
+// round it, each in the one shape get_list answers with and edit_list takes back, so an
+// assistant can build a trip like the TMB one and change it by sending back what it read.
+describe("a day's rows", () => {
+  let link = "";
+  let code = "";
+  const days = async () => ((await call("get_list", { share_code: code })).data.days ?? []) as Record<string, unknown>[];
+  const version = async () => (await db.select().from(schema.lists).where(eq(schema.lists.shareCode, code)))[0]!.version;
+  const DAY = [
+    { name: "Breakfast", kind: "food", place: "Hôtel Saint Antoine", lat: 45.89012, lon: 6.79345, time: "07:00", note: "Included." },
+    { name: "Luggage transfer", kind: "luggage", time: "07:30", note: "Bags in the lobby." },
+    { name: "Cable car", kind: "lift", place: "Bellevue", lat: 45.8873, lon: 6.7924, time: "08:00", until: "08:20" },
+    {
+      name: "Hike",
+      kind: "hike",
+      time: "08:30",
+      note: "Water at the Col de Voza.",
+      trailhead: { name: "Bellevue", lat: 45.8873, lon: 6.7924 },
+      trail_end: { name: "Les Contamines", lat: 45.8214, lon: 6.7276 },
+      trail_end_note: "Bus back at 5:10.",
+    },
+    { name: "Check in", kind: "stay", place: "Hôtel Gai Soleil", note: "Dinner included." },
+    { name: "Dinner", place: "Hôtel Gai Soleil", time: "19:00" },
+  ];
+
+  beforeAll(async () => {
+    const made = await call("create_list", { title: "TMB", start_date: "2027-07-04", end_date: "2027-07-05" });
+    link = made.data.edit_link as string;
+    code = made.data.share_code as string;
+  });
+
+  it("builds a day as the Trip tab shows it, and reads it back as it was sent", async () => {
+    const r = await call("edit_list", { edit_link: link, days: [{ day: 1, label: "Les Contamines", distance_km: 14.4, rows: DAY }] });
+    expect(r.isError, r.text).toBe(false);
+    const [day] = await days();
+    expect(day!.rows).toEqual(DAY);
+    // the check-in is a hotel, so the night is one
+    expect(day).toMatchObject({ night: "hotel", distance_m: 14_400 });
+  });
+
+  it("changes nothing when the rows it read are sent back", async () => {
+    const before = await version();
+    const rows = (await days())[0]!.rows;
+    const r = await call("edit_list", { edit_link: link, days: [{ day: 1, rows }] });
+    expect(r.isError, r.text).toBe(false);
+    expect(await version()).toBe(before);
+  });
+
+  it("puts a timed row where its time puts it, and clears a day's rows with []", async () => {
+    const r = await call("edit_list", { edit_link: link, days: [{ day: 2, rows: [{ name: "Dinner", time: "7:00 PM" }, { name: "Taxi", time: "06:45", until: "07:15" }, { name: "Bakery" }] }] });
+    expect(r.isError, r.text).toBe(false);
+    expect((await days())[1]!.rows).toEqual([{ name: "Taxi", time: "06:45", until: "07:15" }, { name: "Dinner", time: "19:00" }, { name: "Bakery" }]);
+    expect((await call("edit_list", { edit_link: link, days: [{ day: 2, rows: [] }] })).isError).toBe(false);
+    expect((await days())[1]).not.toHaveProperty("rows");
+  });
+
+  it("refuses a row it can't store as sent, by what's wrong, and changes nothing", async () => {
+    const before = await version();
+    for (const [rows, says] of [
+      [[{ kind: "food" }], "needs a name"],
+      [[{ name: "Bus", kind: "bus" }], "kind is one of"],
+      [[{ name: "Bus", stop: "Chamonix" }], '"stop"'],
+      [[{ kind: "hike" }, { kind: "hike" }], "two hikes"],
+      [[{ kind: "hike", place: "Bellevue" }], "not the hike"],
+      [[{ name: "Hotel", trailhead: { name: "Bellevue" } }], "hike only"],
+      [[{ name: "Taxi", time: "25:00" }], "24-hour"],
+      [[{ name: "Taxi", time: "8:00 to 8:20" }], "24-hour"],
+      [[{ name: "Taxi", time: "08:20", until: "08:00" }], "after its time"],
+      [[{ name: "Hotel", lat: 45.9 }], "lat and lon"],
+      [[{ kind: "hike", trail_end: { lat: 45.9, lon: 6.8 } }], "needs a name"],
+      [[{ name: "x".repeat(121) }], "at most 120"],
+      ["Breakfast", "array"],
+    ] as const) {
+      const r = await call("edit_list", { edit_link: link, days: [{ day: 1, label: "Fine", rows }] });
+      expect(r.isError, JSON.stringify(rows)).toBe(true);
+      expect(r.text).toContain(says);
+    }
+    expect(await version()).toBe(before);
+  });
+});
+
 describe("the itinerary, day by day", () => {
   type Day = { day: string; title?: string; label?: string; night?: string; rest?: true; note?: string; distance_m: number | null; ascent_m: number | null };
   let link = "";

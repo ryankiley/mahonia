@@ -42,16 +42,16 @@ import { PRICE_MAX_CENTS } from "../../shared/money";
 import { carrierName } from "../../shared/people";
 import { type CatalogPickOwn, keptGearType, pickFromCatalog, withCatalogPick } from "../../shared/catalogMatch";
 import { CATALOG_CATEGORIES, normKey } from "../../shared/catalogQuality";
-import { decodePolyline, formatLatLon } from "../../shared/polyline";
+import { decodePolyline } from "../../shared/polyline";
 import { dayClimbsForRanges, parseProfile } from "../../shared/profile";
 import { MAX_DISTANCE_M } from "../../shared/trailDistance";
 import { enoughToSearch, SEARCH_QUERY_MAX } from "../../shared/searchText";
 import { dropHidden, sameText, tidyText } from "../../shared/tidyText";
 import { CLEARS_WITH_LINK, MAX_TRAIL_LABEL_LEN, MAX_TRAIL_URL_LEN, normalizeTrailUrl } from "../../shared/trailLink";
-import { dayLabel, dayTimeline, isWalk, nightKindOf, tripDayRanges, WALK_LABEL } from "../../shared/tripDay";
+import { dayLabel, dayTimeline, nightKindOf, tripDayRanges } from "../../shared/tripDay";
 import { parseAttributeCell } from "../../shared/catalogSpecs";
 import { variantYear } from "../../shared/modelYear";
-import { UNITS, type AccessScope, type Classification, type DayEntry, type Folder, type Item, type ListData, type ListSnapshot, type ListState, type NightKind, CLASSIFICATIONS, NIGHT_KINDS } from "../../shared/types";
+import { UNITS, type AccessScope, type Classification, type Folder, type Item, type ListData, type ListSnapshot, type ListState, type NightKind, CLASSIFICATIONS, NIGHT_KINDS } from "../../shared/types";
 import { OWNED_MAX, VAULT_NAME_MAX, VAULT_SHORT_MAX, VAULT_URL_MAX, type VaultEntry, type VaultItemOp } from "../../shared/vault";
 import { VAULT_KIT_PARTS_MAX, VAULT_KIT_QTY_MAX } from "../../shared/vaultKit";
 import { vaultFamilyOf } from "../../shared/vaultView";
@@ -64,6 +64,7 @@ import { catalogRowsById, modelYears, productVariants, recentChanges, searchCata
 import { sizeConflict } from "./catalogSizes";
 import { undoCatalogEdit, VERIFY_NOTES_MAX, VERIFY_QUOTE_MAX, VERIFY_SOURCES, VERIFY_URL_MAX, verifyCatalogItem, type VerifyIdentity } from "./catalogVerify";
 import { claimLists, claimedEditHash, listClaimedLists } from "./claimRepo";
+import { DAY_ROWS_SCHEMA, dayRowsFrom, describeDayRow, saysSomething } from "./mcpDayRows";
 import { useDb, type Db } from "./db";
 import { applyOpsByEditHash, createList, getByEditHash, getByShareCode, getTextByShareCode } from "./listRepo";
 import { trustedOrigin } from "./origin";
@@ -343,7 +344,7 @@ const MCP_TOOL_REGISTRY: RegisteredMcpTool[] = [
   {
     name: "get_list",
     title: "Read a list",
-    description: `A shared list by its share code or link, as data or as Markdown; or, with no share_code, the lists filed under the connector's account. Data, the default: title, unit, dates, trail, the itinerary's days, totals in grams, and every folder with its rows (brand, name, variant, quantity, weight of one unit in grams, classification, note, calories, who carries it; a row with items is a group, and a nested row without carried_by is carried by its parent's carrier); every row and folder carries the id edit_list takes. Markdown (format: "markdown"): one table per folder and a totals block, the text the site's own Markdown export produces. An edit link's address carries the share code too. A list too large to return whole comes back cut and says so: as data, in a truncated field (notes go first, then rows off the end, nested rows one by one); as Markdown, rows off the end of the tables and a line saying how many. The totals still count every row. With no share_code, which asks for a sign-in: each filed list's title, share code and share link, display unit, total weight in grams, and when it last changed, most recently changed first. A list is filed when it was made while signed in to Mahonia, added to the account from its sharing panel, or made by create_list with read-and-change access; one its owner only ever opened by its link isn't, and still reads from that link. ${PROVENANCE}`,
+    description: `A shared list by its share code or link, as data or as Markdown; or, with no share_code, the lists filed under the connector's account. Data, the default: title, unit, dates, trail, the itinerary's days and their rows, totals in grams, and every folder with its rows (brand, name, variant, quantity, weight of one unit in grams, classification, note, calories, who carries it; a row with items is a group, and a nested row without carried_by is carried by its parent's carrier); every row and folder carries the id edit_list takes. Markdown (format: "markdown"): one table per folder and a totals block, the text the site's own Markdown export produces. An edit link's address carries the share code too. A list too large to return whole comes back cut and says so: as data, in a truncated field (notes go first, then rows off the end, nested rows one by one); as Markdown, rows off the end of the tables and a line saying how many. The totals still count every row. With no share_code, which asks for a sign-in: each filed list's title, share code and share link, display unit, total weight in grams, and when it last changed, most recently changed first. A list is filed when it was made while signed in to Mahonia, added to the account from its sharing panel, or made by create_list with read-and-change access; one its owner only ever opened by its link isn't, and still reads from that link. ${PROVENANCE}`,
     inputSchema: {
       type: "object",
       properties: {
@@ -422,7 +423,7 @@ const MCP_TOOL_REGISTRY: RegisteredMcpTool[] = [
     name: "edit_list",
     title: "Change a list",
     description:
-      "Changes a list that already exists, all of it in one call. list sets the list's own title, display unit, trip dates, and trail (only the fields given; an empty string clears a date or the trail). days edits the itinerary by day number (get_list's Day N), as the Trip tab does. folders renames, reorders, reclassifies, or removes folders, named by id or current name; removing one removes its rows. add puts new rows on, into a folder by name (made when missing) or under a group by the parent row's id. update changes rows by the ids get_list gives: any field, null clearing one that can be cleared; a new folder, place, or group; a catalog_id to link or relink the row where it sits, null to unlink. remove takes rows off by id, a group's nested rows with it. The parts apply in that order as one change, and nothing is applied unless every part is valid: a row or folder named that isn't there fails the whole call. A name or weight changed on a catalog-linked row is kept as the owner's own. Takes the list's edit link, or its share code under a signed-in account that has filed it.",
+      "Changes a list that already exists, all of it in one call. list sets the list's own title, display unit, trip dates, and trail (only the fields given; an empty string clears a date or the trail). days edits the itinerary by day number (get_list's Day N), its rows too, as the Trip tab does. folders renames, reorders, reclassifies, or removes folders, named by id or current name; removing one removes its rows. add puts new rows on, into a folder by name (made when missing) or under a group by the parent row's id. update changes rows by the ids get_list gives: any field, null clearing one that can be cleared; a new folder, place, or group; a catalog_id to link or relink the row where it sits, null to unlink. remove takes rows off by id, a group's nested rows with it. The parts apply in that order as one change, and nothing is applied unless every part is valid: a row or folder named that isn't there fails the whole call. A name or weight changed on a catalog-linked row is kept as the owner's own. Takes the list's edit link, or its share code under a signed-in account that has filed it.",
     inputSchema: {
       type: "object",
       properties: {
@@ -457,6 +458,7 @@ const MCP_TOOL_REGISTRY: RegisteredMcpTool[] = [
               note: { type: ["string", "null"], maxLength: MAX_NOTE_LEN, description: "Shown under the day; an empty string or null clears it." },
               distance_km: { type: ["number", "null"], minimum: 0, maximum: MAX_DAY_DISTANCE_M / 1000, description: "Kilometres walked; 0 or null clears it." },
               ascent_m: { type: ["number", "null"], minimum: 0, maximum: MAX_DAY_ASCENT_M, description: "Metres climbed; left out, read off the route's profile when there is one. 0 or null clears it." },
+              rows: DAY_ROWS_SCHEMA,
               remove: { type: "boolean", description: "True to remove it: later days move up, and a dated trip's end date comes in a day." },
             },
             required: ["day"],
@@ -808,26 +810,9 @@ function describeDays(snap: ListSnapshot): Record<string, unknown>[] {
     ...(nightKindOf(d) ? { night: nightKindOf(d) } : {}),
     ...(d.rest ? { rest: true } : {}),
     ...(d.note ? { note: d.note } : {}),
-    // the day's places off the route, by name (TripDay.entries): read here, typed in the
-    // app; in the order the day has them, the day's walk among them (shared/tripDay), each
-    // led by its time on the place's own 24-hour clock when it has one. Each is what it is
-    // ("Breakfast"), then the place it's at ("at Hotel Saint Antoine"); one picked from
-    // the app's place search carries where that is, as a pin does, and one with a note says
-    // it after a colon. The walk says where it starts and ends where those were picked
-    ...(d.entries?.some((e) => !isWalk(e) || e.from || e.to)
-      ? {
-          places: dayTimeline(d.entries, d.id, !!distances[i]).map((e) => {
-            const named = isWalk(e) && e.label !== WALK_LABEL ? `${e.label} (the day's hike)` : e.label;
-            const coords = (p: { lat?: number; lon?: number }) =>
-              p.lat != null && p.lon != null ? ` (${formatLatLon({ lat: p.lat, lon: p.lon })})` : "";
-            const end = (word: string, p: DayEntry["from"]) => (p ? ` ${word} ${p.label}${coords(p)}` : "");
-            const name = isWalk(e) ? `${named}${end("from", e.from)}${end("to", e.to)}` : `${named}${e.place ? ` at ${e.place}` : ""}`;
-            const at = `${name}${coords(e)}`;
-            const when = e.time ? `${e.time}${e.until ? ` to ${e.until}` : ""} ` : "";
-            return `${when}${at}${e.note ? `: ${e.note}` : ""}${e.endNote ? `; at the trail end: ${e.endNote}` : ""}`;
-          }),
-        }
-      : {}),
+    // the day's rows, the hike among them where the day has it (shared/tripDay), in the
+    // shape edit_list takes back (mcpDayRows); none on a day with nothing but its hike
+    ...(d.entries?.some(saysSomething) ? { rows: dayTimeline(d.entries, d.id, !!distances[i]).map(describeDayRow) } : {}),
     distance_m: distances[i],
     ascent_m: d.ascentM ?? (distances[i] ? (climbs[i]?.ascentM ?? null) : null),
   }));
@@ -1922,7 +1907,7 @@ function planMeta(raw: unknown, { work, plan }: Work): string | null {
   return null;
 }
 
-const DAY_FIELDS = ["day", "title", "label", "night", "rest", "note", "distance_km", "ascent_m", "remove"];
+const DAY_FIELDS = ["day", "title", "label", "night", "rest", "note", "distance_km", "ascent_m", "rows", "remove"];
 
 /**
  * The `days` part: the itinerary, edited as the Trip tab edits it.
@@ -1944,7 +1929,8 @@ function planDays(entries: unknown[], { work, ops, plan }: Work): string | null 
   // what the list's days and dates are before, so a part that leaves them as they were
   // sends nothing: a retry of a call that landed shouldn't write the list again, or
   // tell its recent changes that an assistant edited the days
-  const before = JSON.stringify([work.days, work.startDate, work.endDate]);
+  // (key order aside: the store hands a day's rows back with their keys in its own order)
+  const before = stableJson([work.days, work.startDate, work.endDate]);
   const planned = ops.length;
   const dated = tripDays(work.startDate, work.endDate);
   const count = dated == null ? null : Math.min(MAX_DAYS, dated);
@@ -1996,7 +1982,12 @@ function planDays(entries: unknown[], { work, ops, plan }: Work): string | null 
       if (v !== null && (typeof v !== "number" || !(v >= 0) || v * toM > maxM)) return `A day's ${key} must be a number of ${unit}, 0 to ${(maxM / toM).toLocaleString("en-US")}, or 0 or null to clear it.`;
       patch[field] = v ? Math.round(v * toM) : "";
     }
-    if (!Object.keys(patch).length) return `Nothing to change on day ${n}: give it a label, night, rest, note, distance_km, or ascent_m, or remove: true.`;
+    if (e.rows !== undefined) {
+      const rows = dayRowsFrom(e.rows, stored[n - 1]?.entries, n);
+      if (typeof rows === "string") return rows;
+      patch.entries = rows;
+    }
+    if (!Object.keys(patch).length) return `Nothing to change on day ${n}: give it a title, label, night, rest, note, distance_km, ascent_m, or rows, or remove: true.`;
     changes.push({ index: n - 1, patch });
   }
 
@@ -2022,7 +2013,7 @@ function planDays(entries: unknown[], { work, ops, plan }: Work): string | null 
     const end = shiftIsoDate(work.endDate, -removed.length);
     plan({ t: "setMeta", patch: end < work.startDate ? { startDate: "", endDate: "" } : { endDate: end } });
   }
-  if (JSON.stringify([work.days, work.startDate, work.endDate]) === before) ops.splice(planned);
+  if (stableJson([work.days, work.startDate, work.endDate]) === before) ops.splice(planned);
   return null;
 }
 
