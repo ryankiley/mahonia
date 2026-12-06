@@ -204,8 +204,9 @@ describe("the endpoint's transport", () => {
     expect(Object.keys(create.properties.folders.items.properties)).toEqual(["name", "classification"]);
     // the whole listing of the six tools, as a client is handed it: 31,957 characters
     // without the second copy, 33,323 once edit_list took the itinerary's days, 35,160
-    // once it took each day's rows; the copy (about 1,100) would still put it past this
-    expect(JSON.stringify(MCP_TOOLS).length).toBeLessThan(35_500);
+    // once it took each day's rows, 35,560 once both list tools took gpx_url; the copy
+    // (about 1,100) would still put it past this
+    expect(JSON.stringify(MCP_TOOLS).length).toBeLessThan(36_000);
   });
 
   // The registry listing (server.json) is what directories read before they connect.

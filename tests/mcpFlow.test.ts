@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as schema from "../server/db/schema";
 import mcp from "../server/routes/mcp.post";
 import { accountUse } from "../server/utils/mcp";
@@ -7,7 +7,8 @@ import { CATALOG_DDL } from "../server/utils/catalog";
 import { LISTS_DDL, SNAPSHOTS_DDL, TRAIL_FAVICONS_DDL } from "../server/utils/db";
 import { createTestDb, type TestDb } from "./helpers/db";
 import { dbState } from "./helpers/dbMock";
-import { makeEvent, stubFetch } from "./helpers/http";
+import { getByShareCode } from "../server/utils/listRepo";
+import { imageResponse, makeEvent, stubFetch } from "./helpers/http";
 
 // The MCP tools end to end against a real (in-memory) database: an assistant makes a
 // list, adds to it, sets its trip, and reads it back the way a person would see it on
@@ -899,5 +900,99 @@ describe("the itinerary, day by day", () => {
     const past = await call("edit_list", { edit_link: trip, days: [{ day: 4, remove: true }] });
     expect(past.isError).toBe(true);
     expect(past.text).not.toContain("add days");
+  });
+});
+
+describe("a route from a link to its map file", () => {
+  // A public address by its number, so no lookup stands between the call and the stub.
+  const HOST = "https://93.184.216.34";
+  // four points due north up a valley, 0.01 degrees apart: three legs of about 1,112 m,
+  // climbing 300 m and dropping 100 on the last
+  const TRACK = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="test">
+  <metadata><name><![CDATA[Valley & ridge]]></name></metadata>
+  <wpt lat="45.815" lon="6.8"><name>Spring</name></wpt>
+  <trk><trkseg>
+    <trkpt lat="45.80" lon="6.8"><ele>1000</ele></trkpt>
+    <trkpt lat="45.81" lon="6.8"><ele>1150</ele></trkpt>
+    <trkpt lat="45.82" lon="6.8"><ele>1300</ele></trkpt>
+    <trkpt lat="45.83" lon="6.8"><ele>1200</ele></trkpt>
+  </trkseg></trk>
+</gpx>`;
+  const files: Record<string, Uint8Array> = {
+    "/valley.gpx": new TextEncoder().encode(TRACK),
+    "/page.html": new TextEncoder().encode("<!doctype html><html><body><p>Download the GPX<br></p></body></html>"),
+    "/pins.gpx": new TextEncoder().encode(`<gpx xmlns="http://www.topografix.com/GPX/1/1"><wpt lat="45.8" lon="6.8"/></gpx>`),
+    "/huge.gpx": new Uint8Array(10_000_001),
+  };
+  let fetched: string[] = [];
+  const stored = async (link: string) => {
+    const [row] = await db.select().from(schema.lists).where(eq(schema.lists.shareCode, link.split("/e/")[1]!.split("#")[0]!));
+    return row!;
+  };
+
+  beforeAll(() => {
+    fetched = stubFetch((url) => {
+      const bytes = files[new URL(url).pathname];
+      return bytes ? imageResponse(bytes, "application/gpx+xml") : null;
+    });
+  });
+  // the rest of the file's calls reach for nothing
+  afterAll(() => void stubFetch(() => null));
+
+  it("makes a list with the route a map file gives, as the Trip tab's import does", async () => {
+    const made = await call("create_list", { title: "Valley walk", gpx_url: `${HOST}/valley.gpx` });
+    expect(made.isError, made.text).toBe(false);
+    expect(fetched).toContain(`${HOST}/valley.gpx`);
+    const trail = (await call("get_list", { share_code: made.data.share_code })).data.trail as Record<string, number | boolean | null>;
+    expect(trail.distance_m).toBeGreaterThan(3_300);
+    expect(trail.distance_m).toBeLessThan(3_370);
+    expect(trail.ascent_m).toBeGreaterThan(0);
+    expect(trail.descent_m).toBeGreaterThan(0);
+    expect(trail.route).toBe(true);
+    // the owner's list holds the line and its two ends; the file's own pin is left out,
+    // as the import only offers it
+    const row = await stored(made.data.edit_link as string);
+    expect(row.routeGeometry).toBeTruthy();
+    expect(row.trailProfile).toMatch(/^\d+(,\d+)+$/);
+    expect((row.data as { waypoints?: { kind: string }[] }).waypoints?.map((w) => w.kind)).toEqual(["trailhead", "end"]);
+    // the share page shows the profile and the line, as it does for a file picked in the
+    // Trip tab
+    const shared = await getByShareCode(made.data.share_code as string);
+    expect(shared?.trailProfile).toBe(row.trailProfile);
+    expect(shared?.routeGeometry).toBe(row.routeGeometry);
+  });
+
+  it("gives a list it already made a route through edit_list, a distance sent with it standing", async () => {
+    const link = (await call("create_list", { title: "Later route" })).data.edit_link as string;
+    const r = await call("edit_list", { edit_link: link, list: { gpx_url: `${HOST}/valley.gpx`, trail_distance_km: 4 } });
+    expect(r.isError, r.text).toBe(false);
+    expect(r.data.trail).toMatchObject({ distance_m: 4_000, route: true });
+    const row = await stored(link);
+    expect(row.routeGeometry).toBeTruthy();
+    expect((row.data as { waypoints?: unknown[] }).waypoints).toHaveLength(2);
+    // the same file again keeps the pins where they are: the line didn't change
+    await call("edit_list", { edit_link: link, list: { gpx_url: `${HOST}/valley.gpx` } });
+    expect(((await stored(link)).data as { waypoints?: unknown[] }).waypoints).toHaveLength(2);
+  });
+
+  it.each([
+    ["a private address", "http://10.0.0.5/valley.gpx", "public"],
+    ["a file that doesn't come", `${HOST}/missing.gpx`, "Couldn't fetch"],
+    ["a file over the import's limit", `${HOST}/huge.gpx`, "10 MB"],
+    ["a page about a route", `${HOST}/page.html`, "No route could be read"],
+    ["a file of pins with no track", `${HOST}/pins.gpx`, "No route could be read"],
+  ])("refuses %s by name, and makes or changes nothing", async (_, url, says) => {
+    const before = (await db.select({ id: schema.lists.id }).from(schema.lists)).length;
+    const made = await call("create_list", { title: "Refused", gpx_url: url, items: [{ name: "Tent", weight_g: 900 }] });
+    expect(made.isError).toBe(true);
+    expect(made.text).toContain(says);
+    expect((await db.select({ id: schema.lists.id }).from(schema.lists)).length).toBe(before);
+
+    const link = (await call("create_list", { title: "Kept" })).data.edit_link as string;
+    const edited = await call("edit_list", { edit_link: link, list: { title: "Changed", gpx_url: url } });
+    expect(edited.isError).toBe(true);
+    expect(edited.text).toContain(says);
+    expect((await stored(link)).title).toBe("Kept");
   });
 });

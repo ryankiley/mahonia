@@ -130,8 +130,8 @@ useHead({
         </p>
         <p>
           Mahonia’s server also fetches a linked trail site’s icon (about once a month per site), a list you import
-          from LighterPack, and a connecting assistant’s public description of itself. None of these
-          requests carries anything about you.
+          from LighterPack, a map file an assistant gives a list by its link, and a connecting assistant’s
+          public description of itself. None of these requests carries anything about you.
         </p>
         <p>
           When you type into a trip day’s “Add a place”, Mahonia’s server sends what you’ve typed
