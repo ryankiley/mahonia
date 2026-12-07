@@ -82,7 +82,7 @@ const days = computed(() => {
   const n = Math.min(MAX_DAYS, dated || stored.value.length);
   return Array.from({ length: n }, (_, i) => stored.value[i] ?? null);
 });
-// the day picked under the map, for the map and the profile (DayKey)
+// the day picked under the map, for the map, the profile and the days below (DayKey)
 const focusDay = useDayFocus(() => days.value.length);
 
 /**
@@ -112,6 +112,10 @@ function addDay() {
 function removeDay(i: number) {
   const d = stored.value[i];
   if (d) c.removeDay(d.id);
+  // The picked day is the only one on show, so its bin is the only one there: gone, the
+  // day after it would slide into its place under the same chip, a second press away from
+  // going too. Back to all of them instead.
+  if (focusDay.value === i) focusDay.value = null;
   const start = props.snapshot.startDate;
   const end = props.snapshot.endDate;
   if (!start || !end) return;
@@ -946,8 +950,13 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
          spring (one grid track, hence the single inner wrapper) and folds away when
          removed, so "Add a day" and the day's delete move the days under them rather
          than dropping them a row in one frame (measured 2026-10-17). -->
+    <!-- A day picked in the chips above narrows the days to it, as the people chips narrow
+         the gear (Ryan, 2026-12-07: "Should the date chips also filter out the days in the
+         list below?"). Shown and hidden rather than dropped, so a folded day, a half-typed
+         place and the fold's own spring all stay theirs: the others fold away on the
+         spring a removed day leaves on, and unfold on it coming back. -->
     <TransitionGroup v-else name="dayin" tag="ol" class="plan__days tripday__days">
-      <li v-for="(d, i) in days" :key="dayKey(d, i)" class="plan__day" :data-plan-day="i" :class="{ 'is-drop-into': dropsLast(i) && !!collapsed[d?.id ?? ''] }">
+      <li v-for="(d, i) in days" v-show="focusDay == null || focusDay === i" :key="dayKey(d, i)" class="plan__day" :data-plan-day="i" :class="{ 'is-drop-into': dropsLast(i) && !!collapsed[d?.id ?? ''] }">
         <div class="plan__dayinner">
         <!-- The heading takes the FOLDER treatment — a day groups a stretch of the walk
              the way a folder groups gear, so it reads at the same level. Its NUMBER is
@@ -1460,8 +1469,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
     <!-- The ground no day has claimed: the grey tail on the chart above, which is real
          route and holds pins like any other stretch, dropped there by a tap on the map.
          It is also where pins land before an itinerary exists: on a fresh GPX no day has a
-         distance yet, so this IS the route, and it says so. -->
-    <div v-if="snapshot.routeGeometry && grouped.rest.length" class="plan__rest">
+         distance yet, so this IS the route, and it says so. No day's, so it goes while a
+         day is picked. -->
+    <div v-if="snapshot.routeGeometry && grouped.rest.length && focusDay == null" class="plan__rest">
       <h2 class="folder__name tripday__heading plan__restname">{{ restFromM > 0 ? "Rest of the route" : "The route" }}</h2>
       <div class="plan__wps tripday__list">
         <ol class="plan__wplist folder__items">
@@ -1479,8 +1489,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
     <!-- Adds a day to the CALENDAR, not a loose row beside it. The date range is the one
          place a trip's length is set, so this pushes the end date out by one rather than
          creating a day the dates don't know about. A list with no dates has no range to
-         extend, so it still gets a plain day. -->
-    <div class="plan__addwrap">
+         extend, so it still gets a plain day. Not while a day is picked: the new one
+         would arrive hidden, as the people chips take Add folder away while they narrow. -->
+    <div v-if="focusDay == null" class="plan__addwrap">
       <button type="button" class="addfolder__btn" @click="addDay">Add a day</button>
     </div>
   </section>

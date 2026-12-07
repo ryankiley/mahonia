@@ -315,3 +315,38 @@ describe("a shared day's times", () => {
     expect(days[0]!.findAll(".trip__when.trip__guess")).toHaveLength(0);
   });
 });
+
+// A day picked in the chips under the map narrows the days below to it, as on the editor's
+// Trip tab (planDayFocus) and as the people chips narrow the gear (Ryan, 2026-12-07:
+// "Should the date chips also filter out the days in the list below?").
+describe("a day picked under the share page's map", () => {
+  it("narrows the days to it, and All days brings them all back", async () => {
+    const list = blankList({
+      startDate: "2026-07-01",
+      endDate: "2026-07-03",
+      trailDistanceM: 8000,
+      routeGeometry: encodePolyline([{ lat: 45.9, lon: 6.8 }, { lat: 45.95, lon: 6.9 }]),
+      // a spring on the 2 km no day walks
+      waypoints: [{ id: "w1", kind: "water", alongM: 9000 }],
+      days: [
+        { id: "d1", sortOrder: 0, distanceM: 2000, label: "Les Houches" },
+        { id: "d2", sortOrder: 1, distanceM: 2000, label: "Rifugio Bonatti" },
+        { id: "d3", sortOrder: 2, distanceM: 2000, label: "Courmayeur" },
+      ],
+    });
+    const w = mountView(list);
+    await openTrip(w);
+    const chip = (label: string) => w.findAll(".daykey [role='radio']").find((c) => c.text().startsWith(label))!;
+    const shown = () => w.findAll(".trip__day").filter((d) => d.isVisible()).map((d) => d.get(".trip__night .trip__what").text());
+    expect(shown()).toEqual(["Camp: Les Houches", "Camp: Rifugio Bonatti", "Finish: Courmayeur"]);
+    expect(w.find(".trip__rest").exists()).toBe(true);
+
+    await chip("Day 2").trigger("click");
+    expect(shown()).toEqual(["Camp: Rifugio Bonatti"]);
+    expect(w.find(".trip__rest").exists()).toBe(false);
+
+    await chip("All days").trigger("click");
+    expect(shown()).toHaveLength(3);
+    expect(w.find(".trip__rest").exists()).toBe(true);
+  });
+});

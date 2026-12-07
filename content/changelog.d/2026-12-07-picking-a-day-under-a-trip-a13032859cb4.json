@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-07",
+  "changed": [
+    "Picking a day under a trip's map now shows only that day in the list below, on the Trip tab and on shared trips."
+  ],
+  "fixed": [
+    "Picking a day under a trip's map closes any pin card left open, instead of leaving it floating over a pin that faded away."
+  ]
+}
