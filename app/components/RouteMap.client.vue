@@ -733,7 +733,7 @@ function popupLine(cls: string, text: string): HTMLParagraphElement {
  */
 function placePopup(s: MapStop): HTMLElement {
   const root = document.createElement("div");
-  root.className = "routemap__wp";
+  root.className = "routemap__wp routemap__wp--read";
   const text = document.createElement("div");
   text.className = "routemap__wptext";
   text.append(popupLine("routemap__wptitle", s.label));
@@ -1073,6 +1073,7 @@ function pinPopup(w: { id: string; kind: string; alongM: number; label?: string 
   // A reader's card is a place's: the pin's name (its kind's, unnamed), what it is and
   // how far along, then where.
   if (props.readonly) {
+    root.classList.add("routemap__wp--read");
     const text = document.createElement("div");
     text.className = "routemap__wptext";
     text.append(popupLine("routemap__wptitle", w.label || meta.label));
@@ -1518,6 +1519,15 @@ onBeforeUnmount(() => {
   padding-inline: var(--space-2);
   overflow-wrap: anywhere;
   user-select: text;
+}
+/* A card to read stands its words as far in from the top and bottom as from the sides
+   (Ryan, 2026-12-07: "is the padding even?"). The card's 12 is measured to the line boxes,
+   and the ink sits inside them: the title's capitals start about 7 under its line's top,
+   the last line's baseline about 5 over its line's foot. With the sides at 20 to the
+   letters, the capitals stood 18.7 from the top and the last baseline 17 from the bottom.
+   These two put both at about 21. */
+.routemap__wp--read {
+  padding-block: var(--space-half) var(--space-1);
 }
 .routemap__wptitle {
   font-size: var(--text-base);
