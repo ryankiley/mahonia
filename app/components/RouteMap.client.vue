@@ -697,14 +697,21 @@ const NIGHTS = new Set<MapPlace["kind"]>(["stay", "hut", "camp"]);
  * standing (pinsToDot). One that gives way is a dot at its point, still pressed open like a
  * pin, and stands again once a zoom gives it room. Rerun on every redraw and every zoom,
  * since what overlaps is a matter of pixels.
+ *
+ * `zoom`: the zoom to read the pixels at. A zoom that animates passes where it's going, so a
+ * pin shrinks to its dot (or stands back up) while the map zooms rather than after it has
+ * landed (Ryan, 2026-12-07: "doesn't seem to animate when changing zoom right now"). Only
+ * the distances between pins count, so the world's pixels at that zoom serve as well as
+ * the screen's.
  */
-function declutter() {
+function declutter(zoom?: number) {
   if (!map) return;
   const m = map;
+  const z = zoom ?? m.getZoom();
   const marks = [...bounds, ...(finish ? [finish] : []), ...pins, ...placeMarks];
   const dots = pinsToDot(
     marks.map((mark) => {
-      const p = m.latLngToContainerPoint(mark.getLatLng());
+      const p = m.project(mark.getLatLng(), z);
       return { tier: tierOf.get(mark) ?? 0, x: p.x, y: p.y };
     }),
     PIN_PX,
@@ -1215,7 +1222,8 @@ async function draw() {
   map.on("moveend zoomend", () => {
     if (!framing) touched = true;
   });
-  map.on("zoomend", declutter);
+  map.on("zoomanim", (e: import("leaflet").ZoomAnimEvent) => declutter(e.zoom));
+  map.on("zoomend", () => declutter());
 
   // PLACING: a tap on the route drops a pin there. No mode to switch on first: "Add a
   // waypoint" used to arm one day's stretch and dim the rest, two presses and a dimmed map
@@ -1673,8 +1681,12 @@ onBeforeUnmount(() => {
   // the shadow is what lifts it off the sheet now that there is no ring; without one a
   // white drop on a pale contour is a hole rather than a pin
   box-shadow: var(--map-pin-shadow);
+  // translate, the corner and the fill too: they are how the drop becomes its dot (below)
   transition:
     scale var(--spring-step-dur) var(--spring-step),
+    translate var(--spring-step-dur) var(--spring-step),
+    border-radius var(--spring-step-dur) var(--spring-step),
+    background-color var(--spring-fade-dur) var(--spring-fade),
     box-shadow var(--spring-fade-dur) var(--spring-fade);
 }
 // A LIGHT DISC UNDER THE MARK, filling the drop's round head.
@@ -1692,6 +1704,7 @@ onBeforeUnmount(() => {
   inset: 14%;
   border-radius: var(--radius-round);
   background: var(--map-pin-seat);
+  transition: opacity var(--spring-fade-dur) var(--spring-fade);
 }
 // the drop is rotated, so the mark inside it has to be turned back or every glyph sits at
 // 45° — a tent pitched on its side.
@@ -1702,6 +1715,7 @@ onBeforeUnmount(() => {
 .routemap__pin i > svg {
   position: relative;
   rotate: 45deg;
+  transition: opacity var(--spring-fade-dur) var(--spring-fade);
 }
 // LIFTED: the hold registered and the pin is now following the route.
 // It has to be unmistakable — the whole risk of a press-and-hold is not knowing whether it
@@ -1714,6 +1728,10 @@ onBeforeUnmount(() => {
 @media (hover: hover) and (pointer: fine) {
   .routemap__pin:hover i {
     scale: 1.15;
+  }
+  /* a dot grows by the same step, from its own size */
+  .routemap__pin.is-dot:not(.is-lifted):hover i {
+    scale: calc(1.15 / 3);
   }
 }
 .routemap__pin.is-lifted i {
@@ -1764,23 +1782,24 @@ onBeforeUnmount(() => {
    stood on, in its glyph's hue, ringed in the map's ground so it reads on any contour. The
    drop's box stays where Leaflet put it, above the point, but lets presses through to the
    pin it gave way to, and only the dot takes one, opening what the pin would have. Picked
-   up, it stands as a pin again. The dot is a third of the drop, centred on the tip: half
-   the box down to the drop's middle, and √2/2 of it on to the tip (PIN_TIP_PX), less half
-   the dot. */
+   up, it stands as a pin again.
+   The dot IS the drop, transformed, so the change between them plays on the drop's own
+   transitions rather than swapping one shape for another (Ryan, 2026-12-07: "can we nicely
+   scale the dot to the drop pin design?"): a third of its size, its square corner rounded,
+   filled with the glyph's hue, and slid down by √2/2 of itself so its middle lands on the
+   tip (PIN_TIP_PX). The glyph and its seat fade as it shrinks. The ring is 6px so it is
+   2px at a third. */
 .routemap__pin.is-dot:not(.is-lifted) {
   pointer-events: none;
 }
 .routemap__pin.is-dot:not(.is-lifted) i {
-  position: absolute;
-  width: 33.333%;
-  height: 33.333%;
-  left: 33.333%;
-  top: calc(50% + 70.711% - 16.667%);
+  scale: calc(1 / 3);
+  translate: 0 70.711%;
   border-radius: var(--radius-round);
-  background: var(--pin);
+  background-color: var(--pin);
   box-shadow:
-    0 0 0 2px var(--map-background),
-    var(--map-pin-shadow);
+    var(--map-pin-shadow),
+    0 0 0 6px var(--map-background);
 }
 /* only a pin that takes presses at all: the finish, which takes none, mustn't start taking
    the taps meant for the route under it */
@@ -1789,7 +1808,7 @@ onBeforeUnmount(() => {
 }
 .routemap__pin.is-dot:not(.is-lifted) i::before,
 .routemap__pin.is-dot:not(.is-lifted) i > svg {
-  display: none;
+  opacity: 0;
 }
 
 /* THE CHART'S CURSOR, ON THE GROUND.

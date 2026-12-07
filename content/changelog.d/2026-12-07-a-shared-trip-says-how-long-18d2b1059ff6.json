@@ -2,13 +2,14 @@
   "date": "2026-12-07",
   "added": [
     "A shared trip says how long each day's walk takes.",
-    "A shared trip shows each row's time, a ~ before the guessed ones, and when each walk reaches its trail end."
+    "A shared trip shows each row's time, a ~ before the guessed ones, and when each walk reaches its trail end.",
+    "A shared list says whose pack its weight is once you narrow it to one person, as the editor does."
   ],
   "changed": [
     "A place several days of a trip name is one pin on the map, and its popup lists each day it's on.",
-    "Where pins crowd on a trip's map, the lesser ones shrink to dots, and each night stays a full pin.",
+    "Where pins crowd on a trip's map, the lesser ones shrink to dots as you zoom out and grow back as you zoom in; nights stay pins.",
     "Map popups lead with the place's name, then each day and what it is, then where it is.",
-    "A shared trip's Trip tab keeps the pack's weight but drops its breakdown and the \"The trip\" title.",
+    "A shared trip's Trip tab leads with how far the trip goes, in a unit the reader can switch, and drops the pack's breakdown and title.",
     "A row's grouping menu offers \"Move under the item above\" first."
   ],
   "fixed": [
