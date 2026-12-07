@@ -718,8 +718,14 @@ function declutter(zoom?: number) {
   );
   marks.forEach((mark, k) => {
     mark.getElement()?.classList.toggle("is-dot", dots[k]!);
-    // a dot sits under the pins it gave way to
-    mark.setZIndexOffset(dots[k] ? -1000 : 0);
+    // A dot sits under the pins it gave way to, but not from the middle of a zoom:
+    // setZIndexOffset re-places the marker at the zoom being LEFT, undoing the move to the
+    // new one that Leaflet has just started, so every pin held its old spot while the map
+    // zoomed under it and jumped when it landed (Ryan, 2026-12-07: "the items don't seem
+    // to track to the map when zooming"). The pass at zoomend stacks them, and only a
+    // marker whose stacking changes is touched.
+    const offset = dots[k] ? -1000 : 0;
+    if (zoom == null && (mark.options.zIndexOffset ?? 0) !== offset) mark.setZIndexOffset(offset);
   });
 }
 /** a place's glyph, or a walk end's, as their rows have them */
