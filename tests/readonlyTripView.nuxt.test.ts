@@ -13,7 +13,7 @@ import ReadonlyListView from "~/components/ReadonlyListView.vue";
 import { useReadonlyList } from "~/composables/useReadonlyList";
 import { IconHomeRoofDoor } from "~/icons/central";
 import { StairsGlyph } from "~/icons/mahonia";
-import type { ListSnapshot } from "~~/shared/types";
+import type { DayEntry, ListSnapshot } from "~~/shared/types";
 import { encodePolyline } from "~~/shared/polyline";
 import { blankList } from "./helpers/list";
 
@@ -77,7 +77,8 @@ describe("the share page's mode bar", () => {
 });
 
 describe("a shared day's figures", () => {
-  const hike = (day: DOMWrapper<Element>) => day.findAll(".trip__pins--day > .trip__row").find((r) => r.get(".trip__what").text() === "Hike")!;
+  // the walk's row: Trailhead, now that its trail end has a row of its own for when it's reached
+  const hike = (day: DOMWrapper<Element>) => day.findAll(".trip__pins--day > .trip__row").find((r) => r.get(".trip__what").text() === "Trailhead")!;
 
   it("wears the stairs on the climb the editor's hike row does", async () => {
     const days = await openTrip(mountView(withTrip()));
@@ -169,9 +170,15 @@ describe("a shared day's night", () => {
     const list = trip();
     list.days![1] = { ...list.days![1]!, entries: [{ id: "e1", label: "Bus from Les Houches" }, { id: "e2", label: "Bakery" }] };
     const days = await openTrip(mountView(list));
-    // the hike among them, before the bakery, as the day's evening starts there; the
-    // night after them all, as the editor lists it
-    expect(days[1]!.findAll(".trip__pins .trip__what").map((p) => p.text())).toEqual(["Bus from Les Houches", "Hike", "Bakery", "Hut: Rifugio Bonatti"]);
+    // the hike among them, its two ends, before the bakery, as the day's evening starts
+    // there; the night after them all, as the editor lists it
+    expect(days[1]!.findAll(".trip__pins .trip__what").map((p) => p.text())).toEqual([
+      "Bus from Les Houches",
+      "Trailhead",
+      "Trail end",
+      "Bakery",
+      "Hut: Rifugio Bonatti",
+    ]);
     expect(days[0]!.findAll(".trip__pins .trip__what").map((p) => p.text())).toEqual(["Hotel: Les Houches"]);
   });
 
@@ -188,8 +195,8 @@ describe("a shared day's night", () => {
       ],
     };
     const days = await openTrip(mountView(list));
-    const [hike, hotel, dinner, bakery] = days[1]!.findAll(".trip__pins .trip__row");
-    expect(hike!.get(".trip__what").text()).toBe("Hike");
+    const [hike, , hotel, dinner, bakery] = days[1]!.findAll(".trip__pins .trip__row");
+    expect(hike!.get(".trip__what").text()).toBe("Trailhead");
     expect(hotel!.get(".trip__what").text()).toBe("Hotel");
     const out = hotel!.get(".trip__sub a");
     expect(out.text()).toBe("Hotel Bouton d'Or");
@@ -198,7 +205,8 @@ describe("a shared day's night", () => {
     expect(dinner!.get(".trip__what").text()).toBe("Dinner");
     expect(dinner!.find("a").exists()).toBe(false);
     expect(dinner!.findAll(".trip__sub .trip__subpart").map((p) => p.text())).toEqual(["Le Serpolet", "7:00 PM"]);
-    expect(bakery!.find(".trip__sub").exists()).toBe(false);
+    // nothing but the time the editor guesses for it
+    expect(bakery!.findAll(".trip__sub .trip__subpart").map((p) => p.text())).toEqual(["About ~7:30 PM"]);
   });
 
   it("reads the hike's ends as two rows, Trailhead and Trail end, each with where it is", async () => {
@@ -211,6 +219,43 @@ describe("a shared day's night", () => {
     const rows = days[1]!.findAll(".trip__pins .trip__row");
     expect(rows.map((r) => r.get(".trip__what").text())).toEqual(["Trailhead", "Trail end", "Hut: Rifugio Bonatti"]);
     expect(rows[0]!.get(".trip__sub a").text()).toBe("Les Houches");
-    expect(rows[1]!.get(".trip__sub").text()).toBe("Les Contamines");
+    expect(rows[1]!.get(".trip__sub .trip__subpart").text()).toBe("Les Contamines");
+  });
+});
+
+// Ryan, 2026-12-07: "show all time on shared page". Every time the editor shows a day's
+// rows, the share page shows too: what was typed; for a row with none, the editor's guess
+// at it (shared/dayTimes guessDayTimes), in a quieter shade behind a "~"; and when the hike
+// reaches its trail end, worked out from the trailhead's time and the walking time.
+describe("a shared day's times", () => {
+  const day = (entries: DayEntry[]) => {
+    const list = withTrip();
+    list.days![0] = { ...list.days![0]!, entries };
+    return list;
+  };
+  /** each row's name and its time part, as read (the screen reader's words included) */
+  const times = (d: DOMWrapper<Element>) =>
+    d.findAll(".trip__pins .trip__row").map((r) => [r.get(".trip__what").text(), r.find(".trip__when").exists() ? r.get(".trip__when").text() : ""]);
+
+  it("guesses each untimed row's time as the editor does, and when the hike reaches its trail end", async () => {
+    const days = await openTrip(mountView(day([{ id: "b", label: "Breakfast" }, { id: "h", label: "Hotel", kind: "stay" }])));
+    expect(times(days[0]!)).toEqual([
+      ["Breakfast", "About ~7:00 AM"],
+      ["Trailhead", "About ~8:00 AM"],
+      ["Trail end", "Reached about ~11:00 to 11:30 AM"],
+      ["Hotel", "About ~3:00 PM"],
+    ]);
+    expect(days[0]!.findAll(".trip__when.trip__guess")).toHaveLength(4);
+  });
+
+  it("works the trail end out from a trailhead's typed time, and says a typed time plainly", async () => {
+    const days = await openTrip(mountView(day([{ id: "w", label: "Hike", kind: "walk", time: "07:30" }])));
+    expect(times(days[0]!)).toEqual([
+      ["Trailhead", "7:30 AM"],
+      ["Trail end", "Reached about 10:30 to 11:00 AM"],
+      // the night has no time, in the editor either
+      ["Camp", ""],
+    ]);
+    expect(days[0]!.findAll(".trip__when.trip__guess")).toHaveLength(0);
   });
 });

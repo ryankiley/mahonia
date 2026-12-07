@@ -5,13 +5,13 @@ import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { SvgIcon } from "~/utils/icon";
 import { nightKindMeta } from "~/utils/nightKinds";
 import { waypointKindMeta } from "~/utils/waypointKinds";
-import { dayDate, dayStay, dayTimeline, isWalk, nightKindOf, walkOf } from "~~/shared/tripDay";
+import { dayDate, dayStay, dayTimeline, isWalk, nightKindOf } from "~~/shared/tripDay";
 import { formatClockSpan } from "~~/shared/clockTime";
-import { formatHours } from "~~/shared/dayTimes";
+import { formatHours, guessDayTimes } from "~~/shared/dayTimes";
 import { walkerLoad } from "~~/shared/tripLoad";
 import { burnDownMg, walkingHours } from "~~/shared/tripPlan";
 import { clockIcon } from "~/utils/clockIcon";
-import { locatedPlaces, placeKindOf, placeOf, TRAIL_END, TRAILHEAD } from "~~/shared/places";
+import { locatedPlaces, placeKindOf, placeOf, TRAIL_END, trailEndIdOf, TRAILHEAD } from "~~/shared/places";
 import { HIKE_END_ICON, PLACE_KIND_META } from "~/utils/placeKinds";
 import {
   distanceFieldValue,
@@ -137,31 +137,54 @@ const hikeFacts = (i: number) => !!(dayFactLines.value[i]?.length || dayCarries.
 /** where the trail ends, as a height among the hike's facts: on a day whose night folded
  *  into its hotel's row, where the trail end has no row of its own to carry it */
 const endsAtFact = (i: number) => {
-  const walk = walkOf(days.value[i]);
-  return endsHere(i) && !(walk && listsTrailEnd(walk));
+  const walk = timelines.value[i]?.find(isWalk);
+  return endsHere(i) && !(walk && listsTrailEnd(walk, i));
 };
 /** the trail's end's height, said where the night's row folded into the hotel's */
 const endsHere = (i: number) => !!(nightFolded(i) && campHeights.value[i]);
+/** a part of a row's sub-line: its words, its class, what a screen reader hears before
+ *  them, and whether it's an estimate, which wears a "~" for the eye */
+type SubPart = { t: string; c: string; sr?: string; approx?: boolean };
+const isPart = (p: SubPart | null): p is SubPart => !!p;
+/**
+ * EVERY TIME THE EDITOR SHOWS (Ryan, 2026-12-07: "show all time on shared page"): each
+ * day's guesses by row id, the editor's dayGuesses (shared/dayTimes guessDayTimes), for a
+ * row with no time typed and for when the hike reaches its trail end. The same walking
+ * time as the editor's, so the same clock.
+ */
+const dayGuesses = computed(() => timelines.value.map((rows, i) => guessDayTimes(rows, dayHours.value[i])));
+/** a row's time: as typed, or the editor's guess at it, a step quieter behind its "~" */
+function timePart(e: DayEntry, i: number): SubPart | null {
+  if (e.time) return { t: formatClockSpan(e.time, e.until), c: "trip__when" };
+  const g = dayGuesses.value[i]?.get(e.id);
+  return g ? { t: formatClockSpan(g.time, g.until), c: "trip__when trip__guess", sr: "About ", approx: true } : null;
+}
+/** when the hike reaches its trail end, from the trailhead's time and the walking time: a
+ *  guess's shade while the trailhead's time is one too, as the editor's */
+function arrivalPart(walk: DayEntry, i: number): SubPart | null {
+  const g = dayGuesses.value[i]?.get(trailEndIdOf(walk.id));
+  if (!g) return null;
+  const guessed = !walk.time;
+  return { t: formatClockSpan(g.time, g.until), c: guessed ? "trip__when trip__guess" : "trip__when", sr: "Reached about ", approx: guessed };
+}
 /** a timeline row's sub-line after where it is (placeOf), part by part: its time, its
  *  note. The walk's figures are a block under it (hikeFacts). */
-function subParts(e: DayEntry): { t: string; c: string }[] {
-  return [
-    e.time ? { t: formatClockSpan(e.time, e.until), c: "trip__when" } : null,
-    e.note ? { t: e.note, c: "trip__placenote" } : null,
-  ].filter((p): p is { t: string; c: string } => !!p);
+function subParts(e: DayEntry, i: number): SubPart[] {
+  return [timePart(e, i), e.note ? { t: e.note, c: "trip__placenote" } : null].filter(isPart);
 }
 
-/** whether the hike's trail end has a row: a place or a note for it */
-const listsTrailEnd = (e: DayEntry) => !!(e.to || e.endNote);
+/** whether the hike's trail end has a row: a place, a note, or when it's reached */
+const listsTrailEnd = (e: DayEntry, i: number) => !!(e.to || e.endNote || arrivalPart(e, i));
 /** whether the hike has either end to list, so its row reads Trailhead */
-const listsEnds = (e: DayEntry) => !!e.from || listsTrailEnd(e);
-/** the trail end's sub-line after where it is, part by part, as a row's (subParts): its
- *  height where the night's row folded into the hotel's, its note */
-function endParts(e: DayEntry, i: number): { t: string; c: string; sr?: string }[] {
+const listsEnds = (e: DayEntry, i: number) => !!e.from || listsTrailEnd(e, i);
+/** the trail end's sub-line after where it is, part by part, as a row's (subParts): when
+ *  it's reached, its height where the night's row folded into the hotel's, its note */
+function endParts(e: DayEntry, i: number): SubPart[] {
   return [
+    arrivalPart(e, i),
     endsHere(i) ? { t: campHeights.value[i]!, c: "tripday__fig", sr: "Height " } : null,
     e.endNote ? { t: e.endNote, c: "trip__placenote" } : null,
-  ].filter((p): p is { t: string; c: string; sr?: string } => !!p);
+  ].filter(isPart);
 }
 
 /** a height's figure and its unit apart, the unit in the lesser ink, as the editor's */
@@ -280,21 +303,21 @@ const tripId = useId();
              its sub-line -->
         <ol v-if="listsDay(i)" class="trip__pins trip__pins--day tripday__list">
           <template v-for="e in timelines[i]" :key="e.id">
-            <li class="trip__row" :class="{ trip__onhike: isWalk(e) && listsTrailEnd(e) }">
+            <li class="trip__row" :class="{ trip__onhike: isWalk(e) && listsTrailEnd(e, i) }">
               <span class="trip__what">
                 <SvgIcon :icon="isWalk(e) ? HIKE_END_ICON.trailhead : PLACE_KIND_META[placeKindOf(e)].icon" class="trip__node" aria-hidden="true" />
                 <!-- its common name, as the editor's row reads it: the hike's Trailhead
                      where it has ends, its trail end a row of its own after its pins -->
-                <span>{{ isWalk(e) && listsEnds(e) ? TRAILHEAD : e.label }}</span>
+                <span>{{ isWalk(e) && listsEnds(e, i) ? TRAILHEAD : e.label }}</span>
               </span>
               <!-- the sub-line a shared gear row has (ReadonlyItemRow's .item__rosub): where
                    it is, first, upright in the gear type's voice and a way out to Google
                    Maps where it knows where it is, with the arrow every link out of the
                    page wears (Forecast's); then its time; then the note in the aside
                    voice. -->
-              <span v-if="placeOf(e) || subParts(e).length" class="trip__sub trip__parts">
+              <span v-if="placeOf(e) || subParts(e, i).length" class="trip__sub trip__parts">
                 <span v-if="placeOf(e)" class="trip__subpart"><TripPlaceAt :place="placeOf(e)!" /></span>
-                <span v-for="(part, k) in subParts(e)" :key="k" class="trip__subpart" :class="part.c"><PhoneText :text="part.t" /></span>
+                <span v-for="(part, k) in subParts(e, i)" :key="k" class="trip__subpart" :class="part.c"><span v-if="part.sr" class="visually-hidden">{{ part.sr }}</span><span v-if="part.approx" aria-hidden="true">~</span><PhoneText :text="part.t" /></span>
               </span>
               <!-- THE HIKE'S FIGURES AND GROUND, under its row and not at the top of the
                    day, as the editor's TWO QUIET LINES have them (Ryan, 2026-12-06:
@@ -353,7 +376,7 @@ const tripId = useId();
             </li>
             <!-- the pins on this day's stretch, in the order you pass them: on the walk -->
             <template v-if="isWalk(e)">
-              <li v-for="w in grouped.byDay[i]" :key="w.id" class="trip__row" :class="{ trip__onhike: listsTrailEnd(e) }">
+              <li v-for="w in grouped.byDay[i]" :key="w.id" class="trip__row" :class="{ trip__onhike: listsTrailEnd(e, i) }">
                 <span class="trip__what">
                   <SvgIcon
                     :icon="waypointKindMeta(w.kind).icon"
@@ -370,14 +393,14 @@ const tripId = useId();
               </li>
               <!-- the hike's trail end, its own row, and its height where the night's
                    row folded into the hotel's -->
-              <li v-if="listsTrailEnd(e)" class="trip__row trip__trailend">
+              <li v-if="listsTrailEnd(e, i)" class="trip__row trip__trailend">
                 <span class="trip__what">
                   <SvgIcon :icon="HIKE_END_ICON.trailend" class="trip__node" aria-hidden="true" />
                   <span>{{ TRAIL_END }}</span>
                 </span>
                 <span class="trip__sub trip__parts">
                   <span v-if="e.to" class="trip__subpart"><TripPlaceAt :place="e.to" /></span>
-                  <span v-for="(part, k) in endParts(e, i)" :key="k" class="trip__subpart" :class="part.c"><span v-if="part.sr" class="visually-hidden">{{ part.sr }}</span><PhoneText :text="part.t" /></span>
+                  <span v-for="(part, k) in endParts(e, i)" :key="k" class="trip__subpart" :class="part.c"><span v-if="part.sr" class="visually-hidden">{{ part.sr }}</span><span v-if="part.approx" aria-hidden="true">~</span><PhoneText :text="part.t" /></span>
                 </span>
               </li>
             </template>
@@ -651,6 +674,10 @@ const tripId = useId();
 .trip__when {
   color: var(--foreground-secondary);
   font-variant-numeric: tabular-nums;
+}
+/* a guessed time, a step quieter than one typed, as the editor's (.plan__guess) */
+.trip__guess {
+  color: var(--foreground-tertiary);
 }
 .trip__node {
   color: var(--foreground-tertiary);

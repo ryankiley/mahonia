@@ -1,7 +1,8 @@
 {
   "date": "2026-12-07",
   "added": [
-    "A shared trip says how long each day's walk takes."
+    "A shared trip says how long each day's walk takes.",
+    "A shared trip shows each row's time, a ~ before the guessed ones, and when each walk reaches its trail end."
   ],
   "changed": [
     "A place several days of a trip name is one pin on the map, and its popup lists each day it's on.",
