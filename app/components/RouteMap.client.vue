@@ -12,6 +12,7 @@ import type { NightKind } from "~~/shared/types";
 import type { TripDayRange } from "~~/shared/tripDay";
 import { useRouteMapGeometry } from "~/composables/useRouteMapGeometry";
 import { motionIsInstant } from "~/plugins/inputModality.client";
+import { pinsToDot } from "~/utils/mapDeclutter";
 
 // Where the route actually goes — the other half of the elevation profile's answer.
 //
@@ -127,6 +128,8 @@ let bounds: import("leaflet").Marker[] = [];
 // ONE marker, kept and moved rather than a list rebuilt — see renderTrace.
 let trace: import("leaflet").Marker | null = null;
 let finish: import("leaflet").Marker | null = null;
+/** Each pin's tier for declutter: 0 the trip's own marks, 1 a waypoint, 2 a place. */
+const tierOf = new WeakMap<import("leaflet").Marker, number>();
 let ro: ResizeObserver | null = null;
 // draw() reaches Leaflet through a lazy import. The panel can close, or the editor
 // move to another list, before that chunk arrives — and a map built then would sit
@@ -493,8 +496,10 @@ function renderBounds() {
         }),
       );
     el?.addEventListener("click", suppressPlaceOnce);
+    tierOf.set(marker, 0);
     bounds.push(marker);
   }
+  declutter();
 }
 
 /**
@@ -562,6 +567,8 @@ function renderFinish() {
     interactive: false,
     icon: pinIcon("end", " routemap__pin--dark"),
   }).addTo(map);
+  tierOf.set(finish, 0);
+  declutter();
 }
 
 /**
@@ -625,8 +632,10 @@ function renderPins() {
     });
     // the pin a tap just dropped: open, to be named on the spot (see the map's click)
     if (placedAt === w.alongM && !known.has(w.id)) marker.openPopup();
+    tierOf.set(marker, isRouteEnd(w) ? 0 : 1);
     return [marker];
   });
+  declutter();
 }
 
 /**
@@ -671,7 +680,38 @@ function renderPlaces() {
     // a press on it is about it, as a pin's is, and drops nothing on the route under it
     marker.getElement()?.addEventListener("click", suppressPlaceOnce);
     marker.bindPopup(() => placePopup(s), POPUP);
+    tierOf.set(marker, TRIP_MARKS.has(s.kind) ? 0 : 2);
     return marker;
+  });
+  declutter();
+}
+/** the places that are the trip's own marks, as a night and the hike's ends are */
+const TRIP_MARKS = new Set<MapPlace["kind"]>(["stay", "hut", "camp", "trailhead", "trailend"]);
+
+/**
+ * FEWER PINS WHERE THEY CROWD (Ryan, 2026-12-07, agreeing to: "always show nights and hike
+ * ends, then your waypoints, then places, and shrink a lower-priority pin to a dot when it
+ * would overlap another"). Zoomed out over a long walk, a town's hotel, bakery, bus stop and
+ * the spring outside it were drops stacked on one another. The trip's own marks always
+ * stand; a waypoint or a place that would land on a pin already standing shrinks to a dot at
+ * its point (pinsToDot), still pressed open like a pin, and stands again once a zoom gives it
+ * room. Rerun on every redraw and every zoom, since what overlaps is a matter of pixels.
+ */
+function declutter() {
+  if (!map) return;
+  const m = map;
+  const marks = [...bounds, ...(finish ? [finish] : []), ...pins, ...placeMarks];
+  const dots = pinsToDot(
+    marks.map((mark) => {
+      const p = m.latLngToContainerPoint(mark.getLatLng());
+      return { tier: tierOf.get(mark) ?? 0, x: p.x, y: p.y };
+    }),
+    PIN_PX,
+  );
+  marks.forEach((mark, k) => {
+    mark.getElement()?.classList.toggle("is-dot", dots[k]!);
+    // a dot sits under the pins it gave way to
+    mark.setZIndexOffset(dots[k] ? -1000 : 0);
   });
 }
 /** a place's glyph, or a walk end's, as their rows have them */
@@ -1173,6 +1213,7 @@ async function draw() {
   map.on("moveend zoomend", () => {
     if (!framing) touched = true;
   });
+  map.on("zoomend", declutter);
 
   // PLACING: a tap on the route drops a pin there. No mode to switch on first: "Add a
   // waypoint" used to arm one day's stretch and dim the rest, two presses and a dimmed map
@@ -1706,6 +1747,34 @@ onBeforeUnmount(() => {
 }
 .routemap__pin--dark i::before {
   background: var(--map-foreground-secondary);
+}
+
+/* A DOT WHERE A PIN GAVE WAY (declutter, in the script): the point the pin would have
+   stood on, in its glyph's hue, ringed in the map's ground so it reads on any contour. The
+   drop's box stays where Leaflet put it, above the point, but lets presses through to the
+   pin it gave way to, and only the dot takes one, opening what the pin would have. Picked
+   up, it stands as a pin again. The dot is a third of the drop, centred on the tip: half
+   the box down to the drop's middle, and √2/2 of it on to the tip (PIN_TIP_PX), less half
+   the dot. */
+.routemap__pin.is-dot:not(.is-lifted) {
+  pointer-events: none;
+}
+.routemap__pin.is-dot:not(.is-lifted) i {
+  pointer-events: auto;
+  position: absolute;
+  width: 33.333%;
+  height: 33.333%;
+  left: 33.333%;
+  top: calc(50% + 70.711% - 16.667%);
+  border-radius: var(--radius-round);
+  background: var(--pin);
+  box-shadow:
+    0 0 0 2px var(--map-background),
+    var(--map-pin-shadow);
+}
+.routemap__pin.is-dot:not(.is-lifted) i::before,
+.routemap__pin.is-dot:not(.is-lifted) i > svg {
+  display: none;
 }
 
 /* THE CHART'S CURSOR, ON THE GROUND.
