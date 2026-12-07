@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-06",
+  "changed": [
+    "A shared trip shows each hike's distance and climb under the hike, as the editor does."
+  ],
+  "fixed": [
+    "A trip's last day no longer lists where it ends a second time under its hotel."
+  ]
+}

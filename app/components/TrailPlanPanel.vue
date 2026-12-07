@@ -540,10 +540,12 @@ function addEntry(i: number, p: PickedPlace) {
 }
 /**
  * Each day whose night a place on it already names (shared/tripDay dayStay): it lists no
- * night row, since the hotel's row says where you sleep. Never the finish, which isn't a
- * night.
+ * night row, since the hotel's row says where you sleep. The finish's day too: its flag
+ * row under the hotel's said the same place again, with the route's end and its height,
+ * which the trail end's row already carries (Ryan, 2026-12-06: "I don't know where this
+ * came from either").
  */
-const nightFolded = computed(() => days.value.map((d, i) => !!dayEndRows.value[i] && !dayEndRows.value[i]!.finish && !!dayStay(d)));
+const nightFolded = computed(() => days.value.map((d, i) => !!dayEndRows.value[i] && !!dayStay(d)));
 /** A row's time as it reads, on the reader's clock: "4:30 PM", "8:00 to 8:20 AM". */
 const timeText = (e: Pick<DayEntry, "time" | "until">) => (e.time ? formatClockSpan(e.time, e.until) : "");
 /**

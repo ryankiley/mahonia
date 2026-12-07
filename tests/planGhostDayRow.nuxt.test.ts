@@ -210,6 +210,22 @@ describe("a day's end without a route", () => {
     expect(name(2).exists()).toBe(false);
   });
 
+  // the finish's own row said the hotel's place again under it (Ryan, 2026-12-06: "I
+  // don't know where this came from either"), so it folds into the hotel as any night does
+  it("lists no finish row on a finish day whose hotel has a row of its own", () => {
+    stored = [
+      { id: "d1", sortOrder: 0, distanceM: 8000 },
+      { id: "d2", sortOrder: 1, distanceM: 8000 },
+      { id: "d3", sortOrder: 2, distanceM: 8000, label: "Chamonix", entries: [{ id: "e1", label: "Hotel", place: "Chamonix", kind: "stay" }] },
+    ];
+    wrapper = mount(TrailPlanPanel, {
+      props: { snapshot: blankList({ startDate: "2026-07-01", endDate: "2026-07-03", days: stored }), personFilter: null },
+      attachTo: document.body,
+    });
+    expect(name(2).exists()).toBe(false);
+    expect(row(2).find('[aria-label="The finish"]').exists()).toBe(false);
+  });
+
   it("keeps a night already named on the last day after the finish", () => {
     stored = [
       { id: "d1", sortOrder: 0, distanceM: 8000 },
