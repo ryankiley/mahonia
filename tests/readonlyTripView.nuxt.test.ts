@@ -7,7 +7,7 @@
 // is what's checked (a test DOM lays nothing out). The climb wore an up-right arrow where
 // the editor's day row wears the stairs.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { enableAutoUnmount, flushPromises, mount, type DOMWrapper, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, h, ref } from "vue";
 import ReadonlyListView from "~/components/ReadonlyListView.vue";
 import { useReadonlyList } from "~/composables/useReadonlyList";
@@ -66,13 +66,24 @@ describe("the share page's mode bar", () => {
   });
 });
 
-describe("a shared day's climb", () => {
-  it("wears the stairs the editor's day row does", async () => {
+describe("a shared day's figures", () => {
+  const hike = (day: DOMWrapper<Element>) => day.findAll(".trip__pins--day > .trip__row").find((r) => r.get(".trip__what").text() === "Hike")!;
+
+  it("wears the stairs on the climb the editor's hike row does", async () => {
     const days = await openTrip(mountView(withTrip()));
-    const up = days[0]!.get(".trip__fig--up");
+    const up = hike(days[0]!).findAll(".trip__hikeline .trip__fact").find((f) => f.text().startsWith("Climb"))!;
     const stairs = (StairsGlyph[0]![1] as { d: string }).d;
     expect(up.get("svg path").attributes("d")).toBe(stairs);
     expect(up.text()).toBe("Climb 2,950 ft");
+  });
+
+  // as the editor has them (Ryan, 2026-12-06: "details like the hike info all being in
+  // the hike area")
+  it("says how far and how much it climbs under the hike's row, not at the top of the day", async () => {
+    const days = await openTrip(mountView(withTrip()));
+    expect(hike(days[0]!).findAll(".trip__hikeline .trip__fact").map((f) => f.text())).toEqual(["Distance 7.5 mi", "Climb 2,950 ft"]);
+    const top = days[0]!.findAll(":scope > :not(.trip__pins)").map((e) => e.text()).join(" ");
+    expect(top).not.toMatch(/Distance|Climb/);
   });
 });
 
@@ -102,8 +113,18 @@ describe("a shared day's night", () => {
 
   it("reads a day with no walking as one, in place of the figures", async () => {
     const days = await openTrip(mountView(trip()));
-    expect(days[0]!.findAll(".trip__fig").map((f) => f.text())).toEqual(["No walking"]);
-    expect(days[1]!.findAll(".trip__fig")[0]!.text()).not.toBe("No walking");
+    expect(days[0]!.findAll(".trip__facts .trip__fact").map((f) => f.text())).toEqual(["No walking"]);
+    expect(days[1]!.text()).not.toContain("No walking");
+  });
+
+  // the finish's row said the hotel's place again (Ryan, 2026-12-06: "I don't know where
+  // this came from either"), so it folds into the hotel's as any night does
+  it("lists no finish row on a last day whose hotel has a row of its own", async () => {
+    const list = trip();
+    list.days![2] = { ...list.days![2]!, entries: [{ id: "e1", label: "Hotel", place: "Courmayeur", kind: "stay" }] };
+    const days = await openTrip(mountView(list));
+    expect(days[2]!.find(".trip__night").exists()).toBe(false);
+    expect(days[2]!.findAll(".trip__pins .trip__what").map((p) => p.text())).toContain("Hotel");
   });
 
   it("reads a day the route doesn't reach, with nothing in it, as no walking too", async () => {
@@ -118,8 +139,8 @@ describe("a shared day's night", () => {
       ],
     });
     const days = await openTrip(mountView(list));
-    expect(days[0]!.findAll(".trip__fig").map((f) => f.text())).not.toContain("No walking");
-    expect(days[1]!.findAll(".trip__fig").map((f) => f.text())).toEqual(["No walking"]);
+    expect(days[0]!.text()).not.toContain("No walking");
+    expect(days[1]!.findAll(".trip__facts .trip__fact").map((f) => f.text())).toEqual(["No walking"]);
   });
 
   it("lists a day's places off the route by name, under the day", async () => {
@@ -145,7 +166,7 @@ describe("a shared day's night", () => {
     };
     const days = await openTrip(mountView(list));
     const [hike, hotel, dinner, bakery] = days[1]!.findAll(".trip__pins .trip__row");
-    expect(hike!.text()).toBe("Hike");
+    expect(hike!.get(".trip__what").text()).toBe("Hike");
     expect(hotel!.get(".trip__what").text()).toBe("Hotel");
     const out = hotel!.get(".trip__sub a");
     expect(out.text()).toBe("Hotel Bouton d'Or");
