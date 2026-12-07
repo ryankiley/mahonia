@@ -81,6 +81,8 @@ const days = computed(() => {
   const n = Math.min(MAX_DAYS, dated || stored.value.length);
   return Array.from({ length: n }, (_, i) => stored.value[i] ?? null);
 });
+// the day picked under the map, for the map and the profile (DayKey)
+const focusDay = useDayFocus(() => days.value.length);
 
 /**
  * One more day on the trip — by moving the END DATE, when there is one.
@@ -777,6 +779,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :ascent-m="snapshot.trailAscentM"
       :descent-m="snapshot.trailDescentM"
       :facts="false"
+      :focus-day="focusDay"
       @trace="traceM = $event"
     />
     <!-- Where that shape actually is. Directly under the profile, in the same day
@@ -798,6 +801,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :night-kinds="nightKinds"
       :places="mapPlaces"
       :distance-unit="distanceUnit"
+      :focus-day="focusDay"
       @place="(alongM) => c.addWaypoint(alongM)"
       @move="(m) => c.updateWaypoint(m.id, { alongM: m.alongM })"
       @boundary="onBoundary"
@@ -819,6 +823,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :walks-nowhere="(i) => walksNowhere(days[i] ?? null, i)"
       :unit="distanceUnit"
       :format="(m) => `${distanceValue(m)} ${distanceUnit}`"
+      :selected="focusDay"
+      @pick="focusDay = $event"
     />
     <!-- Empty state names what's missing rather than showing an empty table. -->
     <p v-if="!days.length" class="plan__note">

@@ -13,6 +13,7 @@ import type { TripDayRange } from "~~/shared/tripDay";
 import { useRouteMapGeometry } from "~/composables/useRouteMapGeometry";
 import { motionIsInstant } from "~/plugins/inputModality.client";
 import { pinsToDot } from "~/utils/mapDeclutter";
+import { daysAlong, inFocus } from "~/utils/mapFocus";
 
 // Where the route actually goes — the other half of the elevation profile's answer.
 //
@@ -82,6 +83,13 @@ const props = defineProps<{
    * rather than offering a field and a Remove.
    */
   readonly?: boolean;
+  /**
+   * The day picked in the chips under the map (DayKey), by index; null or absent for every
+   * day (Ryan, 2026-12-07: "have the map only show that one day"). The map frames that day,
+   * leaves the rest of the route as the grey ground line so the day still reads as part of
+   * the walk, and hides every other day's marks.
+   */
+  focusDay?: number | null;
 }>();
 
 const emit = defineEmits<{
@@ -130,13 +138,17 @@ let trace: import("leaflet").Marker | null = null;
 let finish: import("leaflet").Marker | null = null;
 /** Each pin's tier for declutter (pinsToDot): 0 a night, 1 a hike end, 2 a waypoint, 3 a place. */
 const tierOf = new WeakMap<import("leaflet").Marker, number>();
+/** the days each mark belongs to, by index, for the day picked under the map (applyFocus) */
+const dayOf = new WeakMap<import("leaflet").Marker, number[]>();
+/** each day's leg, casing and line, by the day's index, so a pick can fade the others */
+let legsOfDay = new Map<number, import("leaflet").Polyline[]>();
 let ro: ResizeObserver | null = null;
 // draw() reaches Leaflet through a lazy import. The panel can close, or the editor
 // move to another list, before that chunk arrives — and a map built then would sit
 // on a detached host with its observer and listeners nobody unmounts.
 let disposed = false;
 
-const { boundaries, cum, dayLegs, onLine, onTrail, points, routeLengthM } = useRouteMapGeometry({
+const { boundaries, cum, dayLegs, onLine, onTrail, points, ranges, routeLengthM } = useRouteMapGeometry({
   geometry: toRef(props, "geometry"),
   dayDistancesM: toRef(props, "dayDistancesM"),
   ranges: toRef(props, "ranges"),
@@ -175,24 +187,72 @@ let touched = false;
 /** Set while WE are moving the map, so our own framing doesn't read as a gesture. */
 let framing = false;
 
-/** Put the whole TRACK in view — not the legs, which would crop the ground no day claims. */
-function frame() {
+/**
+ * Put the whole TRACK in view — not the legs, which would crop the ground no day claims —
+ * or, with a day picked under the map, that day: its leg and its places near it, or its
+ * places alone on a day that walks nowhere (dayView).
+ *
+ * `animate`, for a pick: the map flies there rather than cutting, and a move of ours that
+ * lands later than this call still reads as ours (`settle`, below).
+ */
+function frame(animate = false) {
   if (!map || !L) return;
-  framing = true;
-  const all = points.value.map((p) => [p.lat, p.lon] as [number, number]);
-  // `animate: false` is what makes the flag above sufficient: the move happens inside this
-  // call and fires its events here, rather than landing after the flag is cleared.
-  if (all.length) {
-    const view = L.latLngBounds(all);
-    // A day's places too, the hotel in the valley below the night's col, but only those
-    // near the walk: the airport a trip flies home from would zoom the route down to a
-    // squiggle. Near is within a quarter of the track's own extent of it.
-    const near = view.pad(0.25);
-    for (const p of props.places ?? []) if (near.contains([p.lat, p.lon])) view.extend([p.lat, p.lon]);
-    map.fitBounds(view, { padding: [16, 16], animate: false });
+  const view = dayView() ?? trackView();
+  if (settle) map.off("moveend", settle);
+  settle = null;
+  if (!view) {
+    map.setView([0, 0], 2, { animate: false });
+    return;
   }
-  else map.setView([0, 0], 2, { animate: false });
+  // a day can be one hotel: a point, which unbounded would frame at the tiles' last zoom
+  const opts = { padding: [16, 16] as [number, number], maxZoom: props.focusDay == null ? undefined : 15 };
+  framing = true;
+  if (animate && !motionIsInstant()) {
+    // An animated move ends after this call returns, and its zoomend and moveend would
+    // read as the person's own: the flag holds until it lands. Our listener is added after
+    // the gesture one, so that one still sees the flag on the landing's moveend.
+    settle = () => {
+      framing = false;
+      if (settle) map?.off("moveend", settle);
+      settle = null;
+    };
+    map.on("moveend", settle);
+    map.flyToBounds(view, { ...opts, duration: 0.6 });
+    return;
+  }
+  // `animate: false` is what makes the flag sufficient: the move happens inside this call
+  // and fires its events here, rather than landing after the flag is cleared.
+  map.fitBounds(view, { ...opts, animate: false });
   framing = false;
+}
+/** the pending end of an animated frame (see frame) */
+let settle: (() => void) | null = null;
+
+function trackView() {
+  const all = points.value.map((p) => [p.lat, p.lon] as [number, number]);
+  if (!all.length || !L) return null;
+  const view = L.latLngBounds(all);
+  // A day's places too, the hotel in the valley below the night's col, but only those
+  // near the walk: the airport a trip flies home from would zoom the route down to a
+  // squiggle. Near is within a quarter of the track's own extent of it.
+  const near = view.pad(0.25);
+  for (const p of props.places ?? []) if (near.contains([p.lat, p.lon])) view.extend([p.lat, p.lon]);
+  return view;
+}
+
+/** The picked day's ground: its leg and the places of that day near it (half the leg's
+ *  extent, so the airport still stays out), or its places alone; null for no pick, or a
+ *  day with nothing to show, which keeps the whole track. */
+function dayView() {
+  const focus = props.focusDay;
+  if (focus == null || !L) return null;
+  const own = (props.places ?? []).filter((p) => p.day === focus + 1).map((p) => [p.lat, p.lon] as [number, number]);
+  const leg = dayLegs.value.find((l) => l.day === focus + 1);
+  if (!leg) return own.length ? L.latLngBounds(own) : null;
+  const view = L.latLngBounds(leg.points.map((p) => [p.lat, p.lon] as [number, number]));
+  const near = view.pad(0.5);
+  for (const at of own) if (near.contains(at)) view.extend(at);
+  return view;
 }
 
 /**
@@ -497,9 +557,11 @@ function renderBounds() {
       );
     el?.addEventListener("click", suppressPlaceOnce);
     tierOf.set(marker, 0);
+    // the night between two days: where one ends and the next starts
+    dayOf.set(marker, [b.index, b.index + 1]);
     bounds.push(marker);
   }
-  declutter();
+  applyFocus();
 }
 
 /**
@@ -568,7 +630,8 @@ function renderFinish() {
     icon: pinIcon("end", " routemap__pin--dark"),
   }).addTo(map);
   tierOf.set(finish, 1);
-  declutter();
+  dayOf.set(finish, daysAlong(ranges.value, props.finishM!));
+  applyFocus();
 }
 
 /**
@@ -633,9 +696,11 @@ function renderPins() {
     // the pin a tap just dropped: open, to be named on the spot (see the map's click)
     if (placedAt === w.alongM && !known.has(w.id)) marker.openPopup();
     tierOf.set(marker, isRouteEnd(w) ? 1 : 2);
+    // a pin's distance is the line's, the days' the trail's
+    dayOf.set(marker, daysAlong(ranges.value, onTrail(w.alongM)));
     return [marker];
   });
-  declutter();
+  applyFocus();
 }
 
 /**
@@ -681,12 +746,31 @@ function renderPlaces() {
     marker.getElement()?.addEventListener("click", suppressPlaceOnce);
     marker.bindPopup(() => placePopup(s), POPUP);
     tierOf.set(marker, NIGHTS.has(s.kind) ? 0 : s.kind === "trailhead" || s.kind === "trailend" ? 1 : 3);
+    // each day it's on, and a night's next day too, which starts from it
+    dayOf.set(marker, [...new Set(s.visits.flatMap((v) => (NIGHTS.has(v.kind) ? [v.day - 1, v.day] : [v.day - 1])))]);
     return marker;
   });
-  declutter();
+  applyFocus();
 }
 /** the places a night is spent at */
 const NIGHTS = new Set<MapPlace["kind"]>(["stay", "hut", "camp"]);
+
+/** every mark on the map but the chart's cursor, which follows the chart and no day */
+const allMarks = () => [...bounds, ...(finish ? [finish] : []), ...pins, ...placeMarks];
+
+/**
+ * THE DAY PICKED UNDER THE MAP (focusDay): the other days' marks go and their legs fade
+ * to the ground line under them, so the picked day is the one thing in colour and still
+ * sits in the walk it belongs to. Classes rather than a redraw, so both fade (see the
+ * CSS), and then the declutter again, since a hidden pin no longer crowds anything.
+ */
+function applyFocus() {
+  const focus = props.focusDay ?? null;
+  for (const mark of allMarks()) mark.getElement()?.classList.toggle("is-away", !inFocus(dayOf.get(mark) ?? [], focus));
+  for (const [index, lines] of legsOfDay)
+    for (const line of lines) (line.getElement() as SVGElement | null)?.classList.toggle("is-muted", focus != null && index !== focus);
+  declutter();
+}
 
 /**
  * FEWER PINS WHERE THEY CROWD (Ryan, 2026-12-07, agreeing to: "always show nights and hike
@@ -708,7 +792,8 @@ function declutter(zoom?: number) {
   if (!map) return;
   const m = map;
   const z = zoom ?? m.getZoom();
-  const marks = [...bounds, ...(finish ? [finish] : []), ...pins, ...placeMarks];
+  // only the marks the picked day keeps: a hidden pin crowds nothing
+  const marks = allMarks().filter((mark) => inFocus(dayOf.get(mark) ?? [], props.focusDay ?? null));
   const dots = pinsToDot(
     marks.map((mark) => {
       const p = m.project(mark.getLatLng(), z);
@@ -802,6 +887,9 @@ function renderLegs() {
   if (!map || !L) return;
   for (const line of legs) line.remove();
   legs = [];
+  legsOfDay = new Map();
+  const ofDay = (day: number, line: import("leaflet").Polyline) =>
+    legsOfDay.set(day - 1, [...(legsOfDay.get(day - 1) ?? []), line]);
   // The ground: casing under fill, the same two strokes a leg is made of, so the unclaimed
   // stretch reads as a leg that has no day rather than as a different kind of line. The
   // fill is interactive on a plan you can edit, for its pointer: a tap on any of the route,
@@ -844,17 +932,17 @@ function renderLegs() {
   // Done in oklab off the leg's own token, so it follows the palette rather than a second
   // list of nine colours that would drift the first time one of them changed.
   for (const leg of dayLegs.value) {
-    legs.push(
-      L!.polyline(
-        leg.points.map((p) => [p.lat, p.lon] as [number, number]),
-        {
-          weight: 7,
-          color: casingFor(leg.color),
-          interactive: false,
-          className: "routemap__casing",
-        },
-      ).addTo(map!),
-    );
+    const casing = L!.polyline(
+      leg.points.map((p) => [p.lat, p.lon] as [number, number]),
+      {
+        weight: 7,
+        color: casingFor(leg.color),
+        interactive: false,
+        className: "routemap__casing",
+      },
+    ).addTo(map!);
+    ofDay(leg.day, casing);
+    legs.push(casing);
   }
   for (const leg of dayLegs.value) {
     const line = L!.polyline(
@@ -875,8 +963,10 @@ function renderLegs() {
     const el = line.getElement() as SVGElement | null;
     if (el) el.style.stroke = fillFor(leg.color);
     else if (import.meta.dev) console.warn("[RouteMap] leg drawn before the map had a view");
+    ofDay(leg.day, line);
     legs.push(line);
   }
+  applyFocus();
 }
 
 /**
@@ -1306,6 +1396,17 @@ watch(placeKey, () => {
 watch([boundaries, () => props.nightKinds?.join("|")], renderBounds);
 
 watch(dayLegs, renderLegs);
+
+// A day picked under the map is a request to see it, so the view is ours again: the map
+// flies to it, or back out to the whole route.
+watch(
+  () => props.focusDay,
+  () => {
+    applyFocus();
+    touched = false;
+    frame(true);
+  },
+);
 
 // A route swapped for another (a new file imported while the plan is open) is a new view:
 // the pan and zoom were onto ground the new route may not touch, so the view is ours
@@ -1868,6 +1969,33 @@ onBeforeUnmount(() => {
 .routemap__casing {
   // it exists to be under the colour, never to be hit — a click belongs to the leg on top
   pointer-events: none;
+}
+// A DAY PICKED UNDER THE MAP (applyFocus): every other day's leg fades off the ground line
+// it was drawn over, and that grey line is what's left of it, so the picked day still sits
+// in the walk it belongs to. Faded, it takes no presses: its "Day N" tooltip would name a
+// day that isn't showing, and a tap there reaches the ground, which places a pin as before.
+.routemap__leg,
+.routemap__casing {
+  transition: opacity var(--spring-fade-dur) var(--spring-fade);
+}
+.routemap__leg.is-muted,
+.routemap__casing.is-muted {
+  opacity: 0;
+  pointer-events: none;
+}
+// ...and every other day's marks go with it: faded, then out of the way of presses once
+// they have gone (visibility waits out the fade). Coming back, they're pressable at once.
+.routemap__pin {
+  transition:
+    opacity var(--spring-fade-dur) var(--spring-fade),
+    visibility 0s;
+}
+.routemap__pin.is-away {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--spring-fade-dur) var(--spring-fade),
+    visibility 0s linear var(--spring-fade-dur);
 }
 
 // Leaflet's own chrome, brought into the app's language. Attribution stays legible on

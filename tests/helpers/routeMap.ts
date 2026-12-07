@@ -22,6 +22,7 @@ type MapProps = {
   dayDistancesM?: number[];
   waypoints?: { id: string; kind: string; alongM: number; label?: string }[];
   places?: MapPlace[];
+  focusDay?: number | null;
 };
 
 /**
