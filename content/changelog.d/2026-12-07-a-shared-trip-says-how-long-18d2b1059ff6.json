@@ -5,7 +5,7 @@
   ],
   "changed": [
     "A place several days of a trip name is one pin on the map, and its popup lists each day it's on.",
-    "Where pins crowd on a trip's map, waypoints and places shrink to dots, so nights and hike ends stay in view.",
+    "Where pins crowd on a trip's map, the lesser ones shrink to dots, and each night stays a full pin.",
     "Map popups lead with the place's name, then each day and what it is, then where it is.",
     "A shared trip's Trip tab keeps the pack's weight but drops its breakdown and the \"The trip\" title.",
     "A row's grouping menu offers \"Move under the item above\" first."

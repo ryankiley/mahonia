@@ -128,7 +128,7 @@ let bounds: import("leaflet").Marker[] = [];
 // ONE marker, kept and moved rather than a list rebuilt — see renderTrace.
 let trace: import("leaflet").Marker | null = null;
 let finish: import("leaflet").Marker | null = null;
-/** Each pin's tier for declutter: 0 the trip's own marks, 1 a waypoint, 2 a place. */
+/** Each pin's tier for declutter (pinsToDot): 0 a night, 1 a hike end, 2 a waypoint, 3 a place. */
 const tierOf = new WeakMap<import("leaflet").Marker, number>();
 let ro: ResizeObserver | null = null;
 // draw() reaches Leaflet through a lazy import. The panel can close, or the editor
@@ -567,7 +567,7 @@ function renderFinish() {
     interactive: false,
     icon: pinIcon("end", " routemap__pin--dark"),
   }).addTo(map);
-  tierOf.set(finish, 0);
+  tierOf.set(finish, 1);
   declutter();
 }
 
@@ -632,7 +632,7 @@ function renderPins() {
     });
     // the pin a tap just dropped: open, to be named on the spot (see the map's click)
     if (placedAt === w.alongM && !known.has(w.id)) marker.openPopup();
-    tierOf.set(marker, isRouteEnd(w) ? 0 : 1);
+    tierOf.set(marker, isRouteEnd(w) ? 1 : 2);
     return [marker];
   });
   declutter();
@@ -680,22 +680,23 @@ function renderPlaces() {
     // a press on it is about it, as a pin's is, and drops nothing on the route under it
     marker.getElement()?.addEventListener("click", suppressPlaceOnce);
     marker.bindPopup(() => placePopup(s), POPUP);
-    tierOf.set(marker, TRIP_MARKS.has(s.kind) ? 0 : 2);
+    tierOf.set(marker, NIGHTS.has(s.kind) ? 0 : s.kind === "trailhead" || s.kind === "trailend" ? 1 : 3);
     return marker;
   });
   declutter();
 }
-/** the places that are the trip's own marks, as a night and the hike's ends are */
-const TRIP_MARKS = new Set<MapPlace["kind"]>(["stay", "hut", "camp", "trailhead", "trailend"]);
+/** the places a night is spent at */
+const NIGHTS = new Set<MapPlace["kind"]>(["stay", "hut", "camp"]);
 
 /**
  * FEWER PINS WHERE THEY CROWD (Ryan, 2026-12-07, agreeing to: "always show nights and hike
  * ends, then your waypoints, then places, and shrink a lower-priority pin to a dot when it
  * would overlap another"). Zoomed out over a long walk, a town's hotel, bakery, bus stop and
- * the spring outside it were drops stacked on one another. The trip's own marks always
- * stand; a waypoint or a place that would land on a pin already standing shrinks to a dot at
- * its point (pinsToDot), still pressed open like a pin, and stands again once a zoom gives it
- * room. Rerun on every redraw and every zoom, since what overlaps is a matter of pixels.
+ * the spring outside it were drops stacked on one another. Nights always stand; a hike end
+ * gives way to a night it lands on ("night wins"), and a waypoint or a place to any pin
+ * standing (pinsToDot). One that gives way is a dot at its point, still pressed open like a
+ * pin, and stands again once a zoom gives it room. Rerun on every redraw and every zoom,
+ * since what overlaps is a matter of pixels.
  */
 function declutter() {
   if (!map) return;
@@ -1760,7 +1761,6 @@ onBeforeUnmount(() => {
   pointer-events: none;
 }
 .routemap__pin.is-dot:not(.is-lifted) i {
-  pointer-events: auto;
   position: absolute;
   width: 33.333%;
   height: 33.333%;
@@ -1771,6 +1771,11 @@ onBeforeUnmount(() => {
   box-shadow:
     0 0 0 2px var(--map-background),
     var(--map-pin-shadow);
+}
+/* only a pin that takes presses at all: the finish, which takes none, mustn't start taking
+   the taps meant for the route under it */
+.routemap__pin.leaflet-interactive.is-dot:not(.is-lifted) i {
+  pointer-events: auto;
 }
 .routemap__pin.is-dot:not(.is-lifted) i::before,
 .routemap__pin.is-dot:not(.is-lifted) i > svg {
