@@ -1364,8 +1364,14 @@ async function draw() {
   });
 
   resize();
-  ro = new ResizeObserver(() => {
+  ro = new ResizeObserver(([entry]) => {
     if (!map) return;
+    // PUT AWAY, NOT RESIZED: the editor keeps its Trip tab mounted and hides it, and a
+    // hidden map's box is 0×0. Framed to that, the route zoomed to nothing, every pin
+    // stood up from its dot, and the next look at the tab framed it back — the zoom, the
+    // tiles and seventeen pins shrinking to dots, replayed on every switch to Trip. The
+    // box it comes back to is the one it left, so there is nothing to do either way.
+    if (!entry?.contentRect.width || !entry.contentRect.height) return;
     resize();
     // A map framed at one height is cropped at another, and this one is inside a panel
     // that opens, a page that reflows and a window that resizes. invalidateSize alone

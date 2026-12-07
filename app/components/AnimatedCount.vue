@@ -4,10 +4,9 @@
      works for "4,723 g", "1.36 kg", "10.4 lb" alike. -->
 <template>
   <span
-    ref="el"
     class="acount"
     :class="{ 'is-animating': animating }"
-    :style="{ '--acount-len': Math.max(1, chars.length) }"
+    :style="{ '--acount-len': Math.max(1, chars.length), '--stagger-ch': `${STAGGER_CH_MS}ms` }"
   >
     <!-- screen readers get the value as one string; the per-char spans (a known
          AT-fragmentation trap) are hidden from them -->
@@ -39,7 +38,6 @@ import { motionIsInstant } from "~/plugins/inputModality.client";
 // those rules only covers the property being absent, not being unusable.
 const props = defineProps<{ value: string }>();
 
-const el = useTemplateRef<HTMLElement>("el");
 const animating = ref(false);
 const generation = ref(0);
 const chars = ref<string[]>([...props.value]);
@@ -61,9 +59,14 @@ const chars = ref<string[]>([...props.value]);
 const born = ref(chars.value.length);
 let runUntil = 0; // performance.now() at which the run playing now has landed
 
+// The per-character cascade step, its own slower cadence than the folders' --stagger. Set
+// from here onto the root (--stagger-ch) rather than read back off the stylesheet: a run
+// starts in the render that changed the figure, where the page's style is dirty, and a
+// getComputedStyle there made the browser restyle the whole editor in the middle of a
+// tab switch to learn a number that never changes.
+const STAGGER_CH_MS = 40;
 function runMs(): number {
-  const stagger = cssDurationMs(el.value && getComputedStyle(el.value).getPropertyValue("--stagger-ch"), 40);
-  return springCss("pop").duration + stagger * Math.max(0, chars.value.length - 1);
+  return springCss("pop").duration + STAGGER_CH_MS * Math.max(0, chars.value.length - 1);
 }
 function play() {
   born.value = chars.value.length;
@@ -83,10 +86,11 @@ watch(
     animating.value = false;
     chars.value = [...next];
     generation.value++;
-    nextTick(() => {
-      void el.value?.offsetHeight; // force reflow so the keyframe restarts
-      play();
-    });
+    // No reflow to restart the keyframe: the new generation's keys make every character a
+    // new node, and a node's animation starts from its first frame when it first gets one.
+    // The forced reflow that used to sit here laid the whole page out inside the click
+    // that switched tabs (12ms of style and 7ms of layout of ~7,000 elements, 2026-12-07).
+    nextTick(play);
   },
 );
 
@@ -99,7 +103,7 @@ onMounted(play);
   align-items: baseline;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  --stagger-ch: 40ms; /* per-digit cascade step (its own slower cadence vs the folder --stagger) */
+  /* --stagger-ch, the per-character step, is set on the element (STAGGER_CH_MS) */
 }
 .acount__ch {
   display: inline-block;

@@ -111,6 +111,15 @@ const dateLabel = computed(() =>
 // opened once, by somebody who did not make the list, and a preference remembered
 // from a different list would decide what they see before they have looked.
 const view = ref<"gear" | "trip">("gear");
+// The trip is loaded the first time it's opened and then KEPT, hidden, like the gear under
+// it, as the editor keeps its own Trip tab. Mounted per look, every switch to Trip built a
+// new map, fetched its tiles and drew the profile again, and every switch back remounted
+// each row of gear: a tab switch that hitched for a beat each way. Kept, a switch is a
+// change of what's displayed, and a day picked under the map is still picked on coming back.
+const tripOpened = ref(false);
+watch(view, (v) => {
+  if (v === "trip") tripOpened.value = true;
+});
 const VIEW_MODES = [
   { key: "gear", label: "Gear", icon: IconBackpack },
   { key: "trip", label: "Trip", icon: IconMap },
@@ -277,15 +286,15 @@ const figure = computed(() => {
       <TotalsBar v-show="view === 'gear'" :list="list" :totals="totals" :person-filter="personFilter ?? null" />
     </div>
     <!-- The trip: the route's profile, its map and every day on it, as the editor's Trip
-         tab reads them (ReadonlyTrip). Loaded when a reader opens it. -->
-    <LazyReadonlyTrip v-if="list && hasTrip && view === 'trip'" :list="list" />
+         tab reads them (ReadonlyTrip). Loaded when a reader first opens it, then kept. -->
+    <LazyReadonlyTrip v-if="list && hasTrip && tripOpened" v-show="view === 'trip'" :list="list" />
 
     <!-- whose half of the load — the editor's chips, readonly (no manage button).
          SSR'd like the rest of the page (the names are already in the rows below);
          the filter itself is client state that starts, and renders, as Everyone.
          The heading names the block for a first-time viewer — every other block on
          this page has one, and an unlabelled row of names doesn't say it filters. -->
-    <section v-if="view === 'gear' && people?.length" class="view__people">
+    <section v-if="people?.length" v-show="view === 'gear'" class="view__people">
       <p class="t-label">People</p>
       <PeopleBar
         :people="people"
@@ -299,7 +308,7 @@ const figure = computed(() => {
     <!-- a filter that matches nothing says so, with the same way back the editor offers -->
     <FilterEmpty v-if="view === 'gear' && filteredEmptyName" :name="filteredEmptyName" @clear="$emit('pick-person', null)" />
 
-    <div v-if="view === 'gear'" class="view__folders">
+    <div v-show="view === 'gear'" class="view__folders">
       <ReadonlyFolderSection v-for="f in shownFolders" :key="f.id" :folder="f" :items="itemsByFolder.get(f.id) ?? NO_ITEMS" />
       <section v-if="ungrouped.length">
         <h2 class="t-label view__ungrouped">Unfiled</h2>

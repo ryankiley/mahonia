@@ -1347,10 +1347,17 @@ function onCorrected(res: { status: string; itemName?: string }) {
       <div v-if="everPlan" :key="listKey" class="planreveal" data-view="plan">
         <!-- Whose walk it plans: the same chips as the gear view, sharing its selection.
              No Unassigned here (nobody walks with only the unclaimed rows; it plans as
-             Everyone, shared/tripLoad.ts), so that selection lights Everyone. -->
+             Everyone, shared/tripLoad.ts), so that selection lights Everyone.
+             The v-if is INSIDE the slot, never on it: a slot passed only sometimes makes
+             the slots dynamic, and Vue then re-renders the panel on every render of this
+             editor, twice a tab switch (the mode, then the beat ending), while it sits
+             hidden behind Gear or Packing. Each of those had its days' TransitionGroup
+             measure every day and force a restyle of the page: 30-40ms of a switch
+             (2026-12-07). Stable, the panel renders when what it reads changes. -->
         <LazyTrailPlanPanel :snapshot="snapshot" :person-filter="pf.selected.value">
-          <template v-if="people.length" #people>
+          <template #people>
             <PeopleBar
+              v-if="people.length"
               :people="people"
               :selected="pf.selected.value === UNASSIGNED ? null : pf.selected.value"
               :weights="chipWeights"
