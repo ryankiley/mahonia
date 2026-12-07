@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconArrowUpRight, IconDrop, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
+import { IconArrowUpRight, IconDotGrid2x3, IconDrop, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
 import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { clockIcon } from "~/utils/clockIcon";
 import { StairsGlyph } from "~/icons/mahonia";
@@ -12,7 +12,7 @@ import { estimateDay } from "~~/shared/tripPlan";
 import { carryHours } from "~~/shared/dryCarry";
 import { MAX_DAYS, MAX_LABEL_LEN, MAX_NOTE_LEN, type DayPatch } from "~~/shared/ops";
 import { shiftIsoDate } from "~~/shared/calendar";
-import { dayDate, dayLabel, dayStay, dayTimeline, isWalk, nightKindOf, placeByTime, tripDayRanges } from "~~/shared/tripDay";
+import { dayDate, dayLabel, dayStay, dayTimeline, isWalk, moveDayRow, nightKindOf, placeByTime, tripDayRanges } from "~~/shared/tripDay";
 import { formatClockSpan, parseClockSpan } from "~~/shared/clockTime";
 import { formatHours, guessDayTimes, newRowIndex } from "~~/shared/dayTimes";
 import { guessPlaceKind, locatedPlaces, placeKindOf, placeOf, TRAIL_END, trailEndIdOf, TRAILHEAD, type PickedPlace } from "~~/shared/places";
@@ -30,7 +30,8 @@ import {
   parseDistanceM,
 } from "~~/shared/trailDistance";
 import { tripDays } from "~~/shared/foodPlan";
-import { fitTextarea } from "~/composables/dom";
+import { fitTextarea, gripStep, refocusGrip } from "~/composables/dom";
+import { createPointerDrag } from "~/utils/pointerDrag";
 import { useTrailPlanRoute } from "~/composables/useTrailPlanRoute";
 import { useTripLoadModel } from "~/composables/useTripLoadModel";
 
@@ -639,6 +640,116 @@ function placeEntry(i: number, id: string, p: PickedPlace) {
 function removeEntry(i: number, id: string) {
   setEntries(i, rowsFor(i, id).filter((x) => x.id !== id));
 }
+
+// ---- a day's places, moved by hand ----
+// A grip on each place, dragged or stepped with the arrow keys, as a gear row's is (Ryan,
+// 2026-12-07: "in trip view I think I should be able to reorder items easily. same way as
+// gear packing view"). The hike, its trail end and the night are the day's own, so they
+// have no grip, as they have no bin; a place goes above or below the hike instead. A place
+// can be dragged to another day, as gear goes to another folder; the keys keep to its day,
+// as a gear row's do to its folder. A time stays on the row it's on: it says when, and the
+// drag only where (shared/tripDay moveDayRow).
+
+/**
+ * A day's rows as a move edits them: as they read, the walk where it stands, so a day
+ * reordered round a walk nobody had put anywhere keeps it there; or on a day that walks
+ * nowhere, what's stored, a hidden walk kept for the day it walks again (addEntry's rows).
+ */
+function editRows(i: number): DayEntry[] {
+  const stored = days.value[i]?.entries ?? [];
+  const shown = timelines.value[i] ?? [];
+  return stored.some(isWalk) && !shown.some(isWalk) ? stored : shown;
+}
+/** Row `id` of day `from` put before `beforeId` (null: last) on day `to`. */
+function moveRow(from: number, id: string, to: number, beforeId: string | null) {
+  const moved = moveDayRow(editRows(from), id, beforeId, to === from ? undefined : editRows(to));
+  if (!moved) return;
+  setEntries(from, moved.from);
+  if (moved.into) setEntries(to, moved.into);
+}
+/** The grip's keys: one row up or down among the rows the day shows. */
+function onRowGripKey(i: number, id: string, e: KeyboardEvent) {
+  const step = gripStep(e);
+  if (!step) return;
+  const shown = timelines.value[i] ?? [];
+  const k = shown.findIndex((x) => x.id === id);
+  if (k < 0 || !shown[k + step]) return;
+  moveRow(i, id, i, step < 0 ? shown[k - 1]!.id : (shown[k + 2]?.id ?? null));
+  refocusGrip(e);
+}
+
+/** Where a dragged place lands: on day `day`, before row `beforeId`, or last. It carries
+ *  the day the place left, since createPointerDrag resets the gesture before it commits. */
+interface RowDrop {
+  from: number;
+  day: number;
+  beforeId: string | null;
+}
+const rowDrop = shallowRef<RowDrop | null>(null);
+// the day the dragged place left, the row lifted off the page and where the pointer
+// picked it up: the gesture's own, kept off reactivity, the lift's offset written straight
+// onto the row as --drag-dy (useItemDnd's reason: a ref re-rendered the row a pointermove)
+let rowFrom = -1;
+let liftedRow: HTMLElement | null = null;
+let liftY = 0;
+/**
+ * The slot under the pointer: the day it's over and, among that day's rows, before the
+ * first whose middle is below it. The hike's row and the pins and trail end under it are
+ * one block, so a place goes above the hike or below its trail end, never between.
+ * A folded day takes it last.
+ */
+function rowDropAt(el: HTMLElement | null, y: number, dragId: string): RowDrop | null {
+  const dayEl = el?.closest<HTMLElement>("[data-plan-day]");
+  if (!dayEl) return null;
+  const from = rowFrom;
+  const day = Number(dayEl.dataset.planDay);
+  const list = dayEl.querySelector<HTMLElement>("[data-day-rows]");
+  if (!list) return { from, day, beforeId: null };
+  for (const row of list.querySelectorAll<HTMLElement>("[data-entry]")) {
+    const id = row.dataset.entry!;
+    if (id === dragId) continue;
+    const end = list.querySelector<HTMLElement>(`[data-entry-end="${CSS.escape(id)}"]`) ?? row;
+    if (y < (row.getBoundingClientRect().top + end.getBoundingClientRect().bottom) / 2) return { from, day, beforeId: id };
+  }
+  return { from, day, beforeId: null };
+}
+const rowDrag = createPointerDrag<RowDrop>({
+  copyable: () => false,
+  onStart(ev) {
+    liftY = ev.clientY;
+  },
+  track(ev, el, dragId) {
+    liftedRow?.style.setProperty("--drag-dy", `${ev.clientY - liftY}px`);
+    const next = rowDropAt(el, ev.clientY, dragId);
+    const cur = rowDrop.value;
+    if (cur?.day !== next?.day || cur?.beforeId !== next?.beforeId) rowDrop.value = next;
+  },
+  target: () => rowDrop.value,
+  commit(dragId, to) {
+    moveRow(to.from, dragId, to.day, to.beforeId);
+  },
+  onReset() {
+    liftedRow?.style.removeProperty("--drag-dy");
+    liftedRow = null;
+    rowDrop.value = null;
+    rowFrom = -1;
+  },
+});
+function startRowDrag(i: number, id: string, ev: PointerEvent) {
+  if (ev.button !== 0) return;
+  rowFrom = i;
+  liftedRow = (ev.currentTarget as HTMLElement).closest("li");
+  rowDrag.start(id, ev);
+}
+onBeforeUnmount(() => rowDrag.reset());
+/** the line over a row the dragged place will go before */
+const dropsBefore = (i: number, id: string) => rowDrop.value?.day === i && rowDrop.value.beforeId === id;
+/** the line under a day's last row, its trail end's where the hike is last, for a place
+ *  that will go last; or the folded day's heading */
+const dropsLast = (i: number) => rowDrop.value?.day === i && rowDrop.value.beforeId == null;
+const lastRowId = (i: number) => timelines.value[i]?.at(-1)?.id;
+/** the place being dragged, lifted off the page */
+const liftedRowId = computed(() => rowDrag.dragId.value);
 /** A place's kind, as picked: stored even when it's what the name already said, so a
  *  rename can't change it. */
 function kindEntry(i: number, id: string, kind: PlaceKind) {
@@ -836,7 +947,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
          removed, so "Add a day" and the day's delete move the days under them rather
          than dropping them a row in one frame (measured 2026-10-17). -->
     <TransitionGroup v-else name="dayin" tag="ol" class="plan__days tripday__days">
-      <li v-for="(d, i) in days" :key="dayKey(d, i)" class="plan__day">
+      <li v-for="(d, i) in days" :key="dayKey(d, i)" class="plan__day" :data-plan-day="i" :class="{ 'is-drop-into': dropsLast(i) && !!collapsed[d?.id ?? ''] }">
         <div class="plan__dayinner">
         <!-- The heading takes the FOLDER treatment — a day groups a stretch of the walk
              the way a folder groups gear, so it reads at the same level. Its NUMBER is
@@ -1012,7 +1123,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              is typed under "Add a place", the gear list's own add row: the link becomes the
              field you type into, and what's typed joins this list. -->
         <div class="plan__wps plan__wps--day tripday__list">
-          <ol class="plan__wplist plan__wplist--day folder__items">
+          <ol class="plan__wplist plan__wplist--day folder__items" data-day-rows>
             <!-- THE DAY IN THE ORDER IT HAPPENS (Ryan, 2026-12-06: "hike is after
                  breakfast or hotel", and Macs Adventure's dotted line down the day): its
                  places, and its walk as a row among them, with the pins it passes right
@@ -1023,7 +1134,13 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             <template v-for="e in timelines[i]" :key="e.id">
             <li
               class="wprow plan__entry"
-              :class="{ 'plan__entry--walk': isWalk(e) }"
+              :class="{
+                'plan__entry--walk': isWalk(e),
+                'is-dragging': liftedRowId === e.id,
+                'is-drop-before': dropsBefore(i, e.id),
+                'is-drop-after': !isWalk(e) && e.id === lastRowId(i) && dropsLast(i),
+              }"
+              :data-entry="e.id"
               @focusin="onPlaceFocusIn(e.id, $event)"
               @focusout="onPlaceFocusOut(e.id, $event)"
             >
@@ -1062,6 +1179,19 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 @click="removeEntry(i, e.id)"
               >
                 <SvgIcon :icon="IconTrashCan" />
+              </button>
+              <!-- dragged, or stepped with the arrow keys (a drag needs a pointer), as a gear
+                   row's grip is; the hike has none, as it has no bin -->
+              <button
+                v-if="!isWalk(e)"
+                type="button"
+                class="btn btn--icon btn--ghost grip wprow__grip foreground-quiet"
+                title="Drag to reorder"
+                :aria-label="`Reorder ${e.label || 'place'} on day ${i + 1}`"
+                @pointerdown="startRowDrag(i, e.id, $event)"
+                @keydown="onRowGripKey(i, e.id, $event)"
+              >
+                <SvgIcon :icon="IconDotGrid2x3" />
               </button>
               <!-- THE PLACE'S SUB-LINE, a gear row's (ItemRow's .item__subfields; Ryan,
                    2026-12-06: "be sure to match gear packing list design"): where it is,
@@ -1234,6 +1364,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                    there where the night's row folded into the hotel's and doesn't say it -->
               <li
                 class="wprow plan__entry plan__entry--trailend"
+                :class="{ 'is-drop-after': e.id === lastRowId(i) && dropsLast(i) }"
+                :data-entry-end="e.id"
                 @focusin="onPlaceFocusIn(trailEndIdOf(e.id), $event)"
                 @focusout="onPlaceFocusOut(trailEndIdOf(e.id), $event)"
               >
@@ -2012,6 +2144,75 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   .plan__wps--day > .plan__wpadd {
     margin-left: calc((var(--touch-target) + var(--icon)) / 2 + var(--space-2));
   }
+}
+/* A DAY WITH A PLACE HAS A GRIP COLUMN, after the bin, as a gear row's grip ends its row
+   (ItemRow). Only where there's a grip: a day of the hike and its pins alone keeps the
+   columns it had. After the rules above, which it overrides where both match. */
+.plan__wplist.plan__wplist--day:has(.wprow__grip) {
+  --wprow-cols:
+    var(--rail-w)
+    minmax(0, 1fr)
+    var(--wprow-kind)
+    auto
+    var(--wprow-btn)
+    var(--wprow-btn);
+  --wprow-areas: "rail name kind dist del grip";
+}
+@media (max-width: $bp-stack) {
+  .plan__wplist.plan__wplist--day:has(.wprow__grip) {
+    --wprow-cols:
+      var(--rail-w)
+      minmax(0, 1fr)
+      auto
+      var(--wprow-kind)
+      var(--wprow-btn)
+      var(--wprow-btn);
+    --wprow-areas: "rail name dist kind del grip";
+  }
+  .plan__wplist.plan__wplist--day:has(.wprow__grip):not(:has(.wprow__kind)) {
+    --wprow-cols:
+      var(--rail-w)
+      minmax(0, 1fr)
+      auto
+      var(--wprow-btn)
+      var(--wprow-btn);
+    --wprow-areas: "rail name dist del grip";
+  }
+}
+.wprow__grip {
+  grid-area: grip;
+}
+/* PICKED UP, a gear row's lift (ItemRow's .item-wrap.is-dragging): off the page, following
+   the pointer (--drag-dy, written by the drag), its own line and hairline left behind.
+   pointer-events:none so the drop's elementFromPoint sees the rows under it. */
+.plan__wplist--day > li.is-dragging {
+  z-index: var(--z-lifted);
+  pointer-events: none;
+  transform: translateY(var(--drag-dy, 0)) scale(1.01);
+  background: var(--background-secondary);
+  border-radius: var(--radius-2);
+  box-shadow:
+    0 0 0 1px var(--border-strong),
+    var(--shadow-pop);
+}
+.plan__wplist--day > li.is-dragging::before,
+.plan__wplist--day > li.is-dragging::after {
+  content: none;
+}
+/* where it will land: a line over the row it goes before, or under the day's last row
+   (its trail end's, where the hike is last). An inset shadow, since both of a row's
+   pseudo-elements already draw its line down the left and its hairline. */
+.plan__wplist--day > li.is-drop-before {
+  box-shadow: inset 0 var(--space-half) 0 var(--foreground-primary);
+}
+.plan__wplist--day > li.is-drop-after {
+  box-shadow: inset 0 calc(-1 * var(--space-half)) 0 var(--foreground-primary);
+}
+/* a folded day takes it last: its heading says so, as a gear row's nest target does */
+.plan__day.is-drop-into .folder__title {
+  box-shadow: inset 2px 0 0 var(--foreground-primary);
+  background: var(--background-secondary);
+  border-radius: var(--radius-1);
 }
 /* a row's sub-line starts at its name, past the time and the line */
 .plan__wplist--day .wprow__sub {

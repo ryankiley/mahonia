@@ -121,6 +121,34 @@ export function placeByTime(entries: readonly DayEntry[], id: string): DayEntry[
 }
 
 /**
+ * Row `id` moved by hand: before row `beforeId`, or last when that's null, among the same
+ * day's rows or, given `into`, another day's (Ryan, 2026-12-07: "reorder items easily. same
+ * way as gear packing view"). A time stays on the row, saying when; a drag only says where.
+ * The rows are a day's as they're edited, its walk among them. Null when nothing would
+ * change, and for a walk sent to another day: the walk is the day's own.
+ */
+export function moveDayRow(
+  rows: readonly DayEntry[],
+  id: string,
+  beforeId: string | null,
+  into?: readonly DayEntry[],
+): { from: DayEntry[]; into?: DayEntry[] } | null {
+  const moved = rows.find((e) => e.id === id);
+  if (!moved || beforeId === id || (into && isWalk(moved))) return null;
+  const rest = rows.filter((e) => e !== moved);
+  const insert = (list: readonly DayEntry[]): DayEntry[] | null => {
+    const at = beforeId == null ? list.length : list.findIndex((e) => e.id === beforeId);
+    return at < 0 ? null : [...list.slice(0, at), moved, ...list.slice(at)];
+  };
+  if (into) {
+    const next = insert(into);
+    return next && { from: rest, into: next };
+  }
+  const next = insert(rest);
+  return next && next.some((e, k) => e !== rows[k]) ? { from: next } : null;
+}
+
+/**
  * What kind of night a day ends in: as picked, or, never picked, the one its place to sleep
  * makes (SLEEP_KINDS), since a day that ends at the Hôtel de l'Arve doesn't end in a tent
  * (Ryan, 2026-12-06: "confused seeing hotel and campsites on this list") and one that ends
