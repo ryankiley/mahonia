@@ -1,0 +1,158 @@
+// A trip's day: the look the editor's TrailPlanPanel and the share page's ReadonlyTrip
+// must render identically. The two are separate components on purpose, as a folder's
+// are (atoms/folder.scss: the share page must not pull the editor's code), so what they
+// share lives here rather than as two scoped copies. The share page's copy had drifted
+// from the editor's in every gap of a day's head, its type and its glyphs (Ryan,
+// 2026-12-06: "so many things like padding are different for no reason").
+//
+// Each of the two @use's this file at the top of its own scoped style, rather than
+// main.scss taking it: neither view's days are on the first load, which the bundle
+// budget counts (scripts/bundle-budget.mjs), so the rules ride in with the views that
+// draw them. One source, compiled into each; a component's own rules after it win a tie.
+
+// the stack breakpoint, the variables-only module (no CSS of its own to emit twice)
+@use "../foundations/breakpoints" as b;
+
+/* THE DAYS, a folder's gap apart and no rule between them: a day is a folder-shaped thing,
+   its header the folder's. The editor sets --folder-gap to its own step; a read view
+   keeps the step tighter one its folders do (ReadonlyListView), having no add row to
+   end each day. */
+.tripday__days {
+  row-gap: var(--folder-gap, var(--space-6));
+}
+
+/* A DAY IS FOUR GROUPS, each a step further from the last than its own lines are from
+   each other: the heading (title and date), the note, the figures, then the list (Ryan,
+   2026-12-06: "title and subhead, then note, then data perhaps, then list items"). */
+
+/* A heading where a day's title isn't a field: the folder name's type (.folder__name,
+   worn beside this) in the box the name's <input> builds, a 33px line and 4px of padding
+   above and below, so it stands as tall as every day and folder header in the column.
+   It wraps where the field scrolls: a reader has no field to scroll. */
+.tripday__heading {
+  margin: 0;
+  padding-block: var(--space-1);
+  line-height: var(--leading-normal);
+  max-width: none;
+  white-space: normal;
+  overflow: visible;
+}
+/* the day's number and date, one quiet line under the title: the calendar's half of the
+   heading, so it sits tight under the other half, back up through the head's 4px and the
+   title box's own 4px, and the space opens after it */
+.tripday__date {
+  margin: calc(-1 * var(--space-2)) 0 0;
+  color: var(--foreground-tertiary);
+}
+/* The day's note, a step under the heading: --text-lead, a step over body and under the
+   heading (see the token), in the snug leading, since an 18px line at the body's 1.5
+   opens wide gaps between a note's lines. Its voice (italic, the lightest ink) is the
+   item note's, which each view gives it its own way. */
+.tripday__noteline {
+  margin-top: var(--space-3);
+  font-size: var(--text-lead);
+  line-height: var(--leading-snug);
+}
+
+/* THE DAY'S FIGURES, glyph-and-figure pairs, an item row's grammar at day scale: each
+   cell as wide as what it holds, one even gap between them, and every cell one input
+   tall, so a line holding the editor's fields stands no taller than a line without. */
+.tripday__data {
+  /* the note's group ends here; the cells' own --field-h air adds to it */
+  margin-top: var(--space-4);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: var(--space-5);
+}
+.tripday__cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--field-h);
+  color: var(--foreground-secondary);
+  /* the editor's row size: .field pins its inputs to a literal 1rem for the iOS zoom
+     rule, and the text beside them has to sit on the same line as those */
+  font-size: var(--text-base);
+}
+/* THE SECOND HALF OF A PAIR IN ONE CELL (the sunset after the sunrise): one fact read
+   twice, so it sits a hair from the first, far narrower than the gap between cells, and
+   the eye reads the two as one thing */
+.tripday__drop {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: var(--space-1);
+  white-space: nowrap;
+}
+@media (max-width: b.$bp-stack) {
+  /* A CELL TOO FULL FOR ITS LINE BREAKS BETWEEN ITS PARTS, NEVER INSIDE ONE: a pair in one
+     cell can run past half the row at 375px, and the line squeezed every part at once */
+  .tripday__cell {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .tripday__cell > * {
+    flex: none;
+  }
+  /* on its own line the second of a pair starts at the first's edge, glyph under glyph */
+  .tripday__cell > .tripday__drop {
+    margin-left: 0;
+  }
+}
+/* the day's forecast link, a cell among its figures: a word and its leaving arrow, the
+   arrow centred on the word and no taller than the line */
+.tripday__forecast {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-half);
+}
+/* a figure's glyph, a step back of the figure it marks */
+.tripday__gl {
+  flex: none;
+  color: var(--foreground-tertiary);
+}
+/* the descending stairs: the climb's glyph, mirrored */
+.tripday__gl--down {
+  transform: scaleX(-1);
+}
+/* a fact's figures, a step forward of its words: the line is scanned by its numbers */
+.tripday__fig {
+  color: var(--foreground-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* THE DAY'S LIST, the last group and the widest step: its first row's own padding adds
+   to it */
+.tripday__list {
+  margin-top: var(--space-5);
+}
+
+/* THE HIKE'S TWO LINES under its row, its figures and then its ground: glyph-and-figure
+   pairs along a line that wraps between pairs, never inside one, a step apart, and as
+   clear of the trailhead's sub-line above as of the chart below. Two classes deep: the
+   editor's lines are a row's sub-line too (.wprow__sub), whose own margin this outranks. */
+.tripday__list .tripday__hikefigs {
+  margin-top: var(--space-4);
+  color: var(--foreground-tertiary);
+}
+.tripday__hikeline {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-4);
+}
+/* every line the same height: a fact's glyph rides its first line, centred on it, so a
+   fact that wraps keeps its glyph at the top and the line box stays the text's */
+.tripday__hikepart {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+.tripday__hikepart > .tripday__gl {
+  margin-top: calc((1lh - var(--icon)) / 2);
+}
+.tripday__hikeline--figs .tripday__hikepart {
+  white-space: nowrap;
+}
