@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayStay, dayTimeline, defaultWalkIndex, nightKindOf, placeByTime, WALK_LABEL, walkIdOf } from "../shared/tripDay";
+import { dayStay, dayTimeline, defaultWalkIndex, moveDayRow, nightKindOf, placeByTime, WALK_LABEL, walkIdOf } from "../shared/tripDay";
 import type { DayEntry } from "../shared/types";
 
 // A trip day reads top to bottom in the order it happens: the taxi, the hike, the hotel
@@ -51,6 +51,46 @@ describe("a row given a time", () => {
 
   it("leaves an untimed row where it is", () => {
     expect(labels(placeByTime(day, "c"))).toEqual(labels(day));
+  });
+});
+
+// A row dragged to a new place among the day's rows, or to another day (Ryan, 2026-12-07:
+// "in trip view I think I should be able to reorder items easily. same way as gear packing
+// view"). The walk can be dragged past but never off its own day.
+describe("a row moved by hand", () => {
+  const day = [row("a", "Taxi", { time: "08:00" }), row("w", "Hike", { kind: "walk" }), row("b", "Hotel"), row("c", "Dinner")];
+
+  it("goes before the row it's dropped on, or last", () => {
+    expect(labels(moveDayRow(day, "c", "a")!.from)).toEqual(["Dinner", "Taxi", "Hike", "Hotel"]);
+    expect(labels(moveDayRow(day, "a", null)!.from)).toEqual(["Hike", "Hotel", "Dinner", "Taxi"]);
+    // past the hike, which stays where it stood
+    expect(labels(moveDayRow(day, "b", "w")!.from)).toEqual(["Taxi", "Hotel", "Hike", "Dinner"]);
+  });
+
+  it("keeps its time, which says when, not where", () => {
+    const moved = moveDayRow(day, "a", null)!.from;
+    expect(moved.at(-1)).toEqual(day[0]);
+  });
+
+  it("changes nothing dropped where it already stands", () => {
+    expect(moveDayRow(day, "b", "c")).toBeNull();
+    expect(moveDayRow(day, "b", "b")).toBeNull();
+    expect(moveDayRow(day, "c", null)).toBeNull();
+    expect(moveDayRow(day, "zz", "a")).toBeNull();
+  });
+
+  it("leaves one day for another, dropped among its rows or last", () => {
+    const next = [row("x", "Breakfast"), row("v", "Hike", { kind: "walk" })];
+    const moved = moveDayRow(day, "b", "v", next)!;
+    expect(labels(moved.from)).toEqual(["Taxi", "Hike", "Dinner"]);
+    expect(labels(moved.into!)).toEqual(["Breakfast", "Hotel", "Hike"]);
+    expect(labels(moveDayRow(day, "c", null, next)!.into!)).toEqual(["Breakfast", "Hike", "Dinner"]);
+    // onto an empty day
+    expect(labels(moveDayRow(day, "c", null, [])!.into!)).toEqual(["Dinner"]);
+  });
+
+  it("never takes a day's walk to another day", () => {
+    expect(moveDayRow(day, "w", null, [row("x", "Breakfast")])).toBeNull();
   });
 });
 
