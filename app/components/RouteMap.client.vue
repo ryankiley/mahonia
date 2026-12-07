@@ -198,7 +198,7 @@ let framing = false;
 function frame(animate = false) {
   if (!map || !L) return;
   const view = dayView() ?? trackView();
-  if (settle) map.off("moveend", settle);
+  if (settle) map.off("moveend", settle).off("move", redrawRoute);
   settle = null;
   if (!view) {
     map.setView([0, 0], 2, { animate: false });
@@ -213,10 +213,10 @@ function frame(animate = false) {
     // the gesture one, so that one still sees the flag on the landing's moveend.
     settle = () => {
       framing = false;
-      if (settle) map?.off("moveend", settle);
+      if (settle) map?.off("moveend", settle).off("move", redrawRoute);
       settle = null;
     };
-    map.on("moveend", settle);
+    map.on("moveend", settle).on("move", redrawRoute);
     map.flyToBounds(view, { ...opts, duration: 0.6 });
     return;
   }
@@ -227,6 +227,22 @@ function frame(animate = false) {
 }
 /** the pending end of an animated frame (see frame) */
 let settle: (() => void) | null = null;
+
+/**
+ * The route drawn afresh at the view of this frame of a fly of ours (frame). Between
+ * landings Leaflet's renderer doesn't redraw the route, it scales the one picture it drew
+ * last: flying from the whole trip into Day 2 blew the route up 7.9×, a 4px line 32px wide
+ * that snapped thin as it landed, and flying back out shrank it to an eighth and kept it
+ * cropped to Day 2's view, the rest of the trip arriving at once at the end (Ryan,
+ * 2026-12-07: "the map line doesn't scale soon enough"). `_reset` is the renderer's own
+ * step for a view reset, re-projecting every path to the current view; Leaflet has no
+ * public call for it, and firing `viewreset` would make the tile layer drop every tile.
+ * A few milliseconds a frame, for the half-second the fly lasts; a person's own zoom keeps
+ * Leaflet's scaled picture, a single level at a time.
+ */
+function redrawRoute() {
+  (map as unknown as { _renderer?: { _reset?: () => void } } | null)?._renderer?._reset?.();
+}
 
 function trackView() {
   const all = points.value.map((p) => [p.lat, p.lon] as [number, number]);
