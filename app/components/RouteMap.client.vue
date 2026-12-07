@@ -1414,10 +1414,14 @@ watch([boundaries, () => props.nightKinds?.join("|")], renderBounds);
 watch(dayLegs, renderLegs);
 
 // A day picked under the map is a request to see it, so the view is ours again: the map
-// flies to it, or back out to the whole route.
+// flies to it, or back out to the whole route. An open popup closes, on any pick: its
+// pin has mostly faded with the other days, and one the day keeps is flown past with no
+// room made for its card, which could land off the map's edge (Ryan, 2026-12-07). A name
+// half-typed in it isn't lost: the press on the chip left the field first, which saved it.
 watch(
   () => props.focusDay,
   () => {
+    map?.closePopup();
     applyFocus();
     touched = false;
     frame(true);

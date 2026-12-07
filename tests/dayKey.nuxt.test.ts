@@ -27,7 +27,7 @@ const chips = (w: ReturnType<typeof mountKey>) => w.findAll('[role="radio"]');
 describe("the day key's chips", () => {
   it("leads with All days, then each day with its colour and distance", () => {
     const w = mountKey();
-    expect(w.get('[role="radiogroup"]').attributes("aria-label")).toBe("Show on the map");
+    expect(w.get('[role="radiogroup"]').attributes("aria-label")).toBe("Filter by day");
     // the chip's parts, as the eye reads them with the chip's gap between
     const read = (c: DOMWrapper<Element>) =>
       c.findAll("span").map((s) => s.text()).filter(Boolean).join(" ");

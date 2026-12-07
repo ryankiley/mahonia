@@ -39,7 +39,7 @@ import { bySortOrder } from "~~/shared/weights";
 const props = defineProps<{ list: ListSnapshot }>();
 
 const days = computed(() => [...(props.list.days ?? [])].sort(bySortOrder));
-// the day picked under the map, for the map and the profile (DayKey)
+// the day picked under the map, for the map, the profile and the days below (DayKey)
 const focusDay = useDayFocus(() => days.value.length);
 const snapshot = toRef(props, "list");
 const distanceUnit = computed(() => resolveDistanceUnit(props.list.trailDistanceUnit));
@@ -250,7 +250,8 @@ const tripId = useId();
          The days stand a folder's gap apart with no rule between, as the editor's do
          (atoms/tripday.scss, the look the two views share). -->
     <ol v-if="days.length" class="trip__days tripday__days">
-      <li v-for="(d, i) in days" :key="d.id" class="trip__day">
+      <!-- a day picked in the chips above narrows the days to it, as on the editor's -->
+      <li v-for="(d, i) in days" v-show="focusDay == null || focusDay === i" :key="d.id" class="trip__day">
         <!-- THE EDITOR'S DAY, group for group (atoms/tripday.scss): the heading, a
              folder's header as the editor's is, the owner's title and then the number and
              date on a quiet line under it; the note; the day's own figures; then the list.
@@ -433,8 +434,8 @@ const tripId = useId();
       </li>
     </ol>
 
-    <!-- the ground no day has claimed, and the pins on it -->
-    <section v-if="list.routeGeometry && grouped.rest.length" class="trip__rest">
+    <!-- the ground no day has claimed, and the pins on it; no day's, so not while one is picked -->
+    <section v-if="list.routeGeometry && grouped.rest.length && focusDay == null" class="trip__rest">
       <h3 class="folder__name tripday__heading trip__restname">Rest of the route</h3>
       <ol class="trip__pins trip__pins--day trip__pins--norail tripday__list">
         <li v-for="w in grouped.rest" :key="w.id" class="trip__row">

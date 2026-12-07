@@ -99,5 +99,20 @@ describe("a day picked under the map", () => {
     await wrapper.setProps({ focusDay: null });
     await vi.waitFor(() => expect(root.querySelectorAll(".routemap__pin.is-away, .routemap__leg.is-muted")).toHaveLength(0), { interval: 25 });
   });
+
+  // Ryan, 2026-12-07: a popup left open over a pick pointed at a pin that had faded away, or
+  // was flown past the map's edge, since a pick reframes the map and the fly makes no room
+  // for it. So a pick closes it, even on a mark the picked day keeps.
+  it("closes an open popup, even one on a mark the day keeps", async () => {
+    const { wrapper, root } = await mountRouteMap({ ...TWO_DAYS, places: [HOTEL, BAKERY] }, { ready });
+    const bed = (IconBed[0]![1] as { d: string }).d;
+    const bakery = [...root.querySelectorAll<HTMLElement>(".routemap__pin--place")].find((p) => p.querySelector("path")!.getAttribute("d") !== bed)!;
+    bakery.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await vi.waitFor(() => expect(root.querySelector(".routemap__wp")).not.toBeNull(), { interval: 25 });
+
+    await wrapper.setProps({ focusDay: 0 });
+    expect(bakery.classList.contains("is-away")).toBe(false);
+    await vi.waitFor(() => expect(root.querySelector(".routemap__wp")).toBeNull(), { interval: 25 });
+  });
 });
 
