@@ -9,6 +9,7 @@
     "A place several days of a trip name is one pin on the map, and its popup lists each day it's on.",
     "Where pins crowd on a trip's map, the lesser ones shrink to dots as you zoom out and grow back as you zoom in; nights stay pins.",
     "Map popups lead with the place's name, then each day and what it is, then where it is.",
+    "A trip's map, opened full screen, runs to the window's edges with no margin or rounded corners.",
     "A shared trip's Trip tab leads with how far the trip goes, in a unit the reader can switch, and drops the pack's breakdown and title.",
     "A row's grouping menu offers \"Move under the item above\" first."
   ],

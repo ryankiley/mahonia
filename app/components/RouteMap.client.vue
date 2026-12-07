@@ -1457,11 +1457,32 @@ onBeforeUnmount(() => {
   position: fixed;
   inset: 0;
   z-index: var(--z-fullscreen);
-  padding: var(--space-3);
   background: var(--background-primary);
 }
-.routemap.is-expanded .routemap__canvas {
+/* EDGE TO EDGE: the map is the whole window, with no margin, no rule and no corner (Ryan,
+   2026-12-07: "yes make the map edge to edge"). A 12px band of page round a map you
+   opened to see more of was a frame around a picture that had asked for the wall. The
+   corners go too, so the clip lands square on the window's own (setExpanded ends at
+   `round 0px`). What still has to keep clear of the screen's edge is the controls, and
+   they take the safe-area insets below: viewport-fit=cover lets the tiles run under a
+   notch, never a button. */
+.routemap.is-expanded .routemap__canvas,
+.routemap.is-expanded .leaflet-container {
   height: auto;
+  border: 0;
+  border-radius: 0;
+}
+.routemap.is-expanded .leaflet-top {
+  top: env(safe-area-inset-top);
+}
+.routemap.is-expanded .leaflet-bottom {
+  bottom: env(safe-area-inset-bottom);
+}
+.routemap.is-expanded .leaflet-left {
+  left: env(safe-area-inset-left);
+}
+.routemap.is-expanded .leaflet-right {
+  right: env(safe-area-inset-right);
 }
 /* the caption is a footnote at strip size and a distraction at window size — the gesture
    it names still works, and by now you have used it */
@@ -1608,13 +1629,12 @@ onBeforeUnmount(() => {
   color: var(--map-foreground-secondary);
   box-shadow: var(--map-control-shadow);
 }
-// Expanded, the frame pads the map in from the window's edge, and the button is placed
-// against the frame: at the parked offset it hung off the map's corner, half over the
-// padding (measured: 4px above the map's top edge and 4px past its right). The padding
-// is added so it sits as far inside the map's corner as it does on the page.
+// Expanded, the map runs to the window's edge, so the button keeps the parked offset
+// from the map's corner plus whatever the screen keeps for itself there (a notch, the
+// status bar of an installed app), as Leaflet's corners do above.
 .routemap.is-expanded .routemap__expand {
-  top: calc(var(--space-3) + var(--space-2));
-  right: calc(var(--space-3) + var(--space-2));
+  top: calc(var(--space-2) + env(safe-area-inset-top));
+  right: calc(var(--space-2) + env(safe-area-inset-right));
 }
 // Pointer-gated — it paints (see the note on .btn:hover, controls.scss). The control
 // sits ON the map, so a latched grey square stayed visible over the tiles for the
