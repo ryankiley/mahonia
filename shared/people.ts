@@ -107,9 +107,27 @@ export function effectivePersonId(
   return item.personId ?? parent?.personId ?? undefined;
 }
 
-export function personName(people: Person[] | undefined, id: string | undefined): string | undefined {
+export function personName(people: readonly Person[] | undefined, id: string | undefined): string | undefined {
   if (!id) return undefined;
   return people?.find((p) => p.id === id)?.name;
+}
+
+/**
+ * What the page's big number is OF once it's narrowed to someone, as Headline's caption:
+ * nothing for everyone, "Unassigned gear", or a person's pack. A person's comes in two
+ * parts so Headline can clip the name and keep "’s pack" whole: a 60-character name
+ * clipped as one run lost the words that say whose figure it is. One reading for the
+ * editor and the share page, so the two figures say the same thing (Ryan, 2026-12-07:
+ * "the big number matches between editor and read only views").
+ */
+export function packCaption(
+  people: readonly Person[] | undefined,
+  selected: PersonSelection,
+): string | { name: string; suffix: string } | undefined {
+  if (!selected) return undefined;
+  if (selected === UNASSIGNED) return "Unassigned gear";
+  const name = personName(people, selected);
+  return name ? { name, suffix: "’s pack" } : undefined;
 }
 
 /**

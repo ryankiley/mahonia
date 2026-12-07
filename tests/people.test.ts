@@ -20,6 +20,7 @@ import {
   effectivePersonId,
   filterItemsForPerson,
   hasUnassignedTopLevel,
+  packCaption,
   personNameTaken,
   personSlot,
   selectItemsForPerson,
@@ -226,6 +227,15 @@ describe("filtering + per-person totals", () => {
     item({ id: "spoon", name: "Spoon", parentId: "kit", personId: "sam", unitWeightMg: 50, sortOrder: 1 }),
     item({ id: "tarp", name: "Tarp", unitWeightMg: 700, sortOrder: 2 }),
   ];
+
+  // what the big number is of once it's narrowed: the editor and the share page both read
+  // it here (Ryan, 2026-12-07: "the big number matches between editor and read only views")
+  it("packCaption names whose pack the figure is, and says nothing for everyone", () => {
+    expect(packCaption(crew(), null)).toBeUndefined();
+    expect(packCaption(crew(), "sam")).toEqual({ name: "Sam", suffix: "’s pack" });
+    expect(packCaption(crew(), UNASSIGNED)).toBe("Unassigned gear");
+    expect(packCaption(crew(), "gone")).toBeUndefined();
+  });
 
   it("effectivePersonId: own claim, else the parent's", () => {
     const kit = item({ id: "kit", personId: "alex" });

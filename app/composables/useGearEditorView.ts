@@ -1,7 +1,7 @@
 import type { Unit } from "~~/shared/types";
 import { tripHeadline } from "~~/shared/trailDistance";
 import { formatWeight, computeTotals, groupItemsByFolder, groupItemsByParent, ungroupedTopLevel, bySortOrder } from "~~/shared/weights";
-import { chipWeightLabels, filterItemsForPerson, hasUnassignedTopLevel, personName, personSlot, selectionGone, sortedPeople, UNASSIGNED } from "~~/shared/people";
+import { chipWeightLabels, filterItemsForPerson, hasUnassignedTopLevel, packCaption, personName, personSlot, selectionGone, sortedPeople, UNASSIGNED } from "~~/shared/people";
 import { countedForPacking } from "~~/shared/packing";
 import { variantShownIds } from "~~/shared/variantShown";
 
@@ -65,16 +65,11 @@ export function useGearEditorView({
     const items = filteredItems.value;
     return { list: { ...list, items }, totals: computeTotals({ folders: list.folders, items }) };
   });
-  // The headline's caption. A person's comes in two parts so Headline can clip the
-  // name and keep "’s pack" whole: a 60-character name clipped as one run lost the
-  // words that say whose figure it is.
-  const filterCaption = computed<string | { name: string; suffix: string } | undefined>(() => {
-    const selected = personFilter.selected.value;
-    if (!selected || mode.value === "plan") return undefined;
-    if (selected === UNASSIGNED) return "Unassigned gear";
-    const name = personName(snapshot.value?.people, selected);
-    return name ? { name, suffix: "’s pack" } : undefined;
-  });
+  // The headline's caption (packCaption), on the weight only: planning's figure is the
+  // trip's length, which is nobody's in particular.
+  const filterCaption = computed(() =>
+    mode.value === "plan" ? undefined : packCaption(snapshot.value?.people, personFilter.selected.value),
+  );
   const chipWeights = computed<Record<string, string> | undefined>(() => {
     const list = snapshot.value;
     if (!list || !totals.value?.hasWeights || !people.value.length) return undefined;

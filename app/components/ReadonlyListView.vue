@@ -4,11 +4,11 @@ import { datesIcon } from "~/utils/datesIcon";
 import { SvgIcon } from "~/utils/icon";
 import { parseTrailLink } from "~~/shared/trailLink";
 import { parseProfile } from "~~/shared/profile";
-import { formatDistance, resolveDistanceUnit } from "~~/shared/trailDistance";
-import type { PersonSelection } from "~~/shared/people";
+import { formatDistance, resolveDistanceUnit, tripHeadline, type DisplayDistanceUnit } from "~~/shared/trailDistance";
+import { packCaption, type PersonSelection } from "~~/shared/people";
 import type { Item, ListSnapshot, Person, Totals, Unit } from "~~/shared/types";
 import { variantShownIds } from "~~/shared/variantShown";
-import { groupItemsByFolder, groupItemsByParent } from "~~/shared/weights";
+import { formatWeight, groupItemsByFolder, groupItemsByParent } from "~~/shared/weights";
 import { READ_ROWS } from "./ReadonlyItemRow.vue";
 
 // The body of the read-only page (/s/[code]): the heading, the totals and the
@@ -37,7 +37,7 @@ const props = defineProps<{
   missing?: "gone" | "offline" | "failed";
 }>();
 
-defineEmits<{ "set-unit": [Unit]; "pick-person": [PersonSelection] }>();
+const emit = defineEmits<{ "set-unit": [Unit]; "set-distance-unit": [DisplayDistanceUnit]; "pick-person": [PersonSelection] }>();
 
 // the empty filter result gets a sentence (see the block below the folders) —
 // name resolvable only for a real person; the view-model's widen-watcher keeps
@@ -127,6 +127,37 @@ const profile = computed(() => parseProfile(props.list?.trailProfile));
 // Nothing to show is nothing to draw — a list with no days and no route keeps the shape
 // it had before any of this existed.
 const hasTrip = computed(() => days.value.length > 0 || profile.value.length > 0);
+
+// The page's one big number, as the editor draws it: what the pack weighs on the Gear tab,
+// how far the trip goes on the Trip tab (Ryan, 2026-12-07: "swap it and use our nice
+// number updating motion we already use"). One Headline for both, so a tab switch counts
+// from one figure to the other rather than mounting a second, and tripHeadline is the
+// editor's own reading of the length, so the two pages quote the same figure ("the big
+// number matches between editor and read only views"): a trip with no distance yet reads
+// 0 here as it does there, and a weight narrowed to one person says whose it is.
+const figure = computed(() => {
+  const list = props.list;
+  if (list && view.value === "trip") {
+    const trip = tripHeadline(list);
+    return {
+      value: trip.value,
+      unit: trip.unit as string,
+      options: DISTANCE_UNIT_OPTIONS,
+      label: "Distance unit",
+      caption: undefined,
+      pick: (u: string) => emit("set-distance-unit", u as DisplayDistanceUnit),
+    };
+  }
+  const unit = list?.displayUnit ?? "g";
+  return {
+    value: formatWeight(props.totals?.totalMg ?? 0, unit, { withUnit: false }),
+    unit: unit as string,
+    options: WEIGHT_UNIT_OPTIONS,
+    label: "Weight unit",
+    caption: packCaption(props.people, props.personFilter ?? null),
+    pick: (u: string) => emit("set-unit", u as Unit),
+  };
+});
 </script>
 
 <template>
@@ -229,16 +260,22 @@ const hasTrip = computed(() => days.value.length > 0 || profile.value.length > 0
       </p>
     </div>
 
-    <!-- the Trip tab keeps the weight and leaves what's in the pack to the Gear tab -->
-    <TotalsBar
-      :list="list"
-      :totals="totals"
-      :breakdown="view === 'gear'"
-      :person-filter="personFilter ?? null"
-      @set-unit="(u) => $emit('set-unit', u)"
-    />
-    <!-- The trip, between what it weighs and what's in it: the pack's total is the
-         list's headline fact, then the walk it was packed for, then the gear itself. -->
+    <!-- The big number (the weight, or on the Trip tab the trip's length), then what the
+         pack is made of, which is the Gear tab's alone (Ryan, 2026-12-07: "hide the
+         packing gear line on the trip tab"). v-show, so a tab switch doesn't rebuild it,
+         and the column's gap collapses with it. -->
+    <div class="view__figure">
+      <Headline
+        :value="figure.value"
+        :unit="figure.unit"
+        :options="figure.options"
+        :label="figure.label"
+        :trigger-label="`${figure.value} ${figure.unit}, change unit`"
+        :caption="figure.caption"
+        @pick="figure.pick"
+      />
+      <TotalsBar v-show="view === 'gear'" :list="list" :totals="totals" :person-filter="personFilter ?? null" />
+    </div>
     <!-- The trip: the route's profile, its map and every day on it, as the editor's Trip
          tab reads them (ReadonlyTrip). Loaded when a reader opens it. -->
     <LazyReadonlyTrip v-if="list && hasTrip && view === 'trip'" :list="list" />
@@ -294,6 +331,14 @@ const hasTrip = computed(() => days.value.length > 0 || profile.value.length > 0
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
+}
+/* the big number and the breakdown under it, at the editor's body gap (--body-gap), the
+   clearance a display-size figure's optical mass needs before the chips under it stop
+   reading as its caption */
+.view__figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
 }
 /* the title/head block and the quiet lines under it (who + edited, the offline line
    when the list is a copy, then route + dates), kept tight (--space-1) so the name and

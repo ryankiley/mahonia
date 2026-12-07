@@ -13,26 +13,35 @@ import ReadonlyListView from "~/components/ReadonlyListView.vue";
 import { useReadonlyList } from "~/composables/useReadonlyList";
 import { IconHomeRoofDoor } from "~/icons/central";
 import { StairsGlyph } from "~/icons/mahonia";
-import type { DayEntry, ListSnapshot } from "~~/shared/types";
+import type { DayEntry, ListSnapshot, Unit } from "~~/shared/types";
+import type { DisplayDistanceUnit } from "~~/shared/trailDistance";
+import type { PersonSelection } from "~~/shared/people";
 import { encodePolyline } from "~~/shared/polyline";
-import { blankList } from "./helpers/list";
+import { blankList, item } from "./helpers/list";
 
 enableAutoUnmount(afterEach);
 
-// the page's own wiring: the view-model's props, bound whole
+// the page's own wiring: the view-model's props, bound whole, and the reader's unit picks
 const mountView = (list: ListSnapshot) =>
   mount(
     defineComponent({
       setup: () => {
-        const { viewProps } = useReadonlyList(ref(list));
-        return () => h(ReadonlyListView, viewProps.value);
+        const { viewProps, unit, distanceUnit, personFilter } = useReadonlyList(ref(list));
+        return () =>
+          h(ReadonlyListView, {
+            ...viewProps.value,
+            "onSet-unit": (u: Unit) => (unit.value = u),
+            "onSet-distance-unit": (u: DisplayDistanceUnit) => (distanceUnit.value = u),
+            "onPick-person": (id: PersonSelection) => (personFilter.value = id),
+          });
       },
     }),
     { attachTo: document.body },
   );
 
-const withTrip = () =>
+const withTrip = (over: Partial<ListSnapshot> = {}) =>
   blankList({
+    ...over,
     startDate: "2026-07-01",
     endDate: "2026-07-02",
     days: [
@@ -66,13 +75,60 @@ describe("the share page's mode bar", () => {
   });
 
   // Ryan, 2026-12-07: "hide the packing gear line on the trip tab". What the pack is
-  // made of is the Gear tab's business; the Trip tab keeps only what it weighs.
-  it("leaves the pack's breakdown on the Gear tab, and keeps its weight on the Trip tab", async () => {
+  // made of is the Gear tab's business. Then, of the big number: "swap it and use our nice
+  // number updating motion we already use". The Trip tab's figure is the trip's length, as
+  // the editor's is, and it is the same figure as the Gear tab's weight, so a tab switch
+  // counts from one to the other instead of mounting a second number.
+  it("draws one figure: the pack's weight on the Gear tab, the trip's length on the Trip tab", async () => {
     const w = mountView(withTrip());
+    const figure = w.get(".headline").element;
+    const said = () => w.get(".headline .optmenu__btn").attributes("aria-label");
+    expect(said()).toBe("0 g, change unit");
     expect(w.get(".totals__breakdown").isVisible()).toBe(true);
+
     await openTrip(w);
+    // 12 km and 9 km of days, in the owner's unit (miles when the list names none)
+    expect(said()).toBe("13 mi, change unit");
+    expect(w.get(".headline").element).toBe(figure);
     expect(w.get(".totals__breakdown").isVisible()).toBe(false);
-    expect(w.get(".headline").isVisible()).toBe(true);
+
+    await w.findAll('[role="radio"]').find((b) => b.text().includes("Gear"))!.trigger("click");
+    expect(said()).toBe("0 g, change unit");
+    expect(w.get(".headline").element).toBe(figure);
+  });
+
+  // Ryan, 2026-12-07: "the big number matches between editor and read only views". The
+  // editor's Trip tab reads a trip with no distance yet as 0, and so does this one.
+  it("reads a trip whose days give no distance as the editor's Trip tab does", async () => {
+    const w = mountView(blankList({ days: [{ id: "d1", sortOrder: 0 }] }));
+    await openTrip(w);
+    expect(w.get(".headline .optmenu__btn").attributes("aria-label")).toBe("0 mi, change unit");
+  });
+
+  // ...and narrowed to one person, the weight says whose it is, as the editor's does
+  it("says whose pack the weight is once the reader narrows to someone", async () => {
+    const w = mountView(
+      withTrip({
+        people: [{ id: "sam", name: "Sam", sortOrder: 0 }],
+        items: [item({ id: "can", name: "Bear can", unitWeightMg: 1_000_000, personId: "sam" })],
+      }),
+    );
+    expect(w.find(".headline__caption").exists()).toBe(false);
+    await w.findAll('[role="radio"]').find((b) => b.text().includes("Sam"))!.trigger("click");
+    expect(w.get(".headline__caption").text()).toBe("Sam’s pack");
+    await openTrip(w);
+    expect(w.find(".headline__caption").exists()).toBe(false);
+  });
+
+  // the reader's pick, like the weight's: never saved, and every distance on the tab follows it
+  it("re-units the trip when the reader picks another distance unit", async () => {
+    const w = mountView(withTrip());
+    const days = await openTrip(w);
+    await w.get(".headline .optmenu__btn").trigger("click");
+    await [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((b) => b.textContent?.trim() === "km")!.click();
+    await flushPromises();
+    expect(w.get(".headline .optmenu__btn").attributes("aria-label")).toBe("21 km, change unit");
+    expect(days[0]!.text()).toContain("Distance 12.0 km");
   });
 });
 
