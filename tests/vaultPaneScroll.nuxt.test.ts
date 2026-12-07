@@ -154,7 +154,44 @@ describe("the vault sheet's touch guard", () => {
     const { pane } = await openPane();
     expect(swipe(pane.querySelector(".vp__head")!, -120, 2)).toBe(false);
   });
+
+  // The report (Ryan, 2026-12-07): on a phone the sheet "has a hard time" telling a
+  // scroll of its rows from a scroll of the page. A finger's first touchmove often
+  // carries no vertical travel yet (a sideways pixel), or a pixel the wrong way, and a
+  // move cancelled before the browser starts scrolling kills the scroll for the whole
+  // gesture. Read at the list's top as "down, toward nothing", that first move used to
+  // cost a swipe the rows could take, and the sheet opens at its top.
+  it("waits for a direction before it cancels anything on the rows", async () => {
+    const { list } = await openPane();
+    fakeScroll(list!, { scrollTop: 0, range: 800 });
+    expect(moves(list!, [500, 380])).toEqual([false, false]);
+  });
+
+  it("hands the rows a swipe that wobbles the wrong way first", async () => {
+    const { list } = await openPane();
+    fakeScroll(list!, { scrollTop: 0, range: 800 });
+    expect(moves(list!, [501, 498, 380])).toEqual([false, false, false]);
+  });
+
+  // what the first real travel decided holds for the rest of the finger's gesture
+  it("keeps swallowing a pull past the first row when the finger turns back", async () => {
+    const { list } = await openPane();
+    fakeScroll(list!, { scrollTop: 0, range: 800 });
+    expect(moves(list!, [520, 400])).toEqual([true, true]);
+  });
 });
+
+/** One finger down at y 500, then a touchmove at each y; whether the sheet cancelled each. */
+function moves(from: Element, ys: number[]): boolean[] {
+  const send = (type: string, y: number) => {
+    const ev = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, "touches", { value: [{ clientY: y } as Touch] });
+    from.dispatchEvent(ev);
+    return ev.defaultPrevented;
+  };
+  send("touchstart", 500);
+  return ys.map((y) => send("touchmove", y));
+}
 
 // A ROW BEING CARRIED IS NEVER A SCROLL. The report: dragging a row out of the phone
 // sheet died on the first move. The guard above hands a move to the browser whenever the

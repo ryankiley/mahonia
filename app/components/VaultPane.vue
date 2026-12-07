@@ -345,11 +345,39 @@ function onRowClick(entry: VaultEntry, ev: MouseEvent) {
 // the browser whenever the rows could still scroll that way, and a touch scroll steals
 // the pointer — pointercancel — so dragging a row out of the sheet died on its first
 // move unless the list happened to be at its end.
+//
+// On the rows, the direction is read off real travel, once, and holds for the finger's
+// whole gesture. A first touchmove often has no vertical travel yet (a sideways pixel)
+// or a pixel the wrong way, and a move cancelled before the browser starts scrolling
+// takes the scroll for the whole gesture with it. Read off that first move, a swipe up
+// at the list's top looked like a pull toward nothing and died, and the sheet opens at
+// its top (Ryan, 2026-12-07: it "has a hard time" telling the sheet's scroll from the
+// page's). DECIDE_PX sits well inside every browser's own slop, so the decision comes
+// before the browser has begun a scroll of its own.
 const listEl = useTemplateRef<HTMLElement>("listEl");
+const DECIDE_PX = 4;
 let touchStartY = 0;
+let sheetGesture: "rows" | "swallow" | null = null;
 
 function onSheetTouchStart(ev: TouchEvent) {
   touchStartY = ev.touches[0]?.clientY ?? 0;
+  sheetGesture = null;
+}
+
+function readSheetGesture(ev: TouchEvent): "rows" | "swallow" | null {
+  const list = listEl.value;
+  // Touch events retarget to wherever the gesture STARTED for its whole life, so
+  // this stays true of a drag that has since wandered off the rows — which is what
+  // a row being dragged out to a folder is.
+  if (!list || !(ev.target instanceof Node) || !list.contains(ev.target)) return "swallow";
+  const range = list.scrollHeight - list.clientHeight;
+  if (range <= 0.5) return "swallow"; // nothing to scroll, whichever way it goes
+  const dy = (ev.touches[0]?.clientY ?? 0) - touchStartY;
+  if (Math.abs(dy) < DECIDE_PX) return null; // no direction yet: cancel nothing
+  // travel left in the direction the finger is going: up the screen (dy < 0)
+  // scrolls toward the end of the list, down scrolls back toward its top
+  const room = dy < 0 ? range - list.scrollTop : list.scrollTop;
+  return room > 0.5 ? "rows" : "swallow";
 }
 
 function onSheetTouchMove(ev: TouchEvent) {
@@ -358,20 +386,10 @@ function onSheetTouchMove(ev: TouchEvent) {
     if (ev.cancelable) ev.preventDefault();
     return;
   }
-  const list = listEl.value;
-  // Touch events retarget to wherever the gesture STARTED for its whole life, so
-  // this stays true of a drag that has since wandered off the rows — which is what
-  // a row being dragged out to a folder is.
-  if (list && ev.target instanceof Node && list.contains(ev.target)) {
-    // travel left in the direction the finger is going: up the screen (dy < 0)
-    // scrolls toward the end of the list, down scrolls back toward its top
-    const dy = (ev.touches[0]?.clientY ?? 0) - touchStartY;
-    const room = dy < 0 ? list.scrollHeight - list.clientHeight - list.scrollTop : list.scrollTop;
-    if (room > 0.5) return; // the rows can take it — leave the scroll to the browser
-  }
+  sheetGesture ??= readSheetGesture(ev);
+  // "rows" leaves the scroll to the browser; overscroll-behavior stops it at the ends.
   // Once the browser has committed to a scroll the move stops being cancellable.
-  // The FIRST move of a gesture always is, and that's the one that decides.
-  if (ev.cancelable) ev.preventDefault();
+  if (sheetGesture === "swallow" && ev.cancelable) ev.preventDefault();
 }
 
 // ---- the sheet rides above the keyboard ------------------------------------

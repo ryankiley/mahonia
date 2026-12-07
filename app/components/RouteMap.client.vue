@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { IconArrowUpRight, IconExpand45, IconMinimize45 } from "~/icons/central";
 import { HIKE_END_ICON, PLACE_KIND_META } from "~/utils/placeKinds";
-import { mapsHref, type MapPlace } from "~~/shared/places";
+import { mapsHref, mapStops, type MapPlace, type MapStop } from "~~/shared/places";
 import { isLoneRouteEnd, isRouteEnd, MAX_LABEL_LEN } from "~~/shared/ops";
 import { formatLatLon, nearestAlongM, pointAlong, sliceAlong } from "~~/shared/polyline";
 import { SvgIcon, type IconNode } from "~/utils/icon";
@@ -12,6 +12,7 @@ import type { NightKind } from "~~/shared/types";
 import type { TripDayRange } from "~~/shared/tripDay";
 import { useRouteMapGeometry } from "~/composables/useRouteMapGeometry";
 import { motionIsInstant } from "~/plugins/inputModality.client";
+import { pinsToDot } from "~/utils/mapDeclutter";
 
 // Where the route actually goes — the other half of the elevation profile's answer.
 //
@@ -127,6 +128,8 @@ let bounds: import("leaflet").Marker[] = [];
 // ONE marker, kept and moved rather than a list rebuilt — see renderTrace.
 let trace: import("leaflet").Marker | null = null;
 let finish: import("leaflet").Marker | null = null;
+/** Each pin's tier for declutter (pinsToDot): 0 a night, 1 a hike end, 2 a waypoint, 3 a place. */
+const tierOf = new WeakMap<import("leaflet").Marker, number>();
 let ro: ResizeObserver | null = null;
 // draw() reaches Leaflet through a lazy import. The panel can close, or the editor
 // move to another list, before that chunk arrives — and a map built then would sit
@@ -493,8 +496,10 @@ function renderBounds() {
         }),
       );
     el?.addEventListener("click", suppressPlaceOnce);
+    tierOf.set(marker, 0);
     bounds.push(marker);
   }
+  declutter();
 }
 
 /**
@@ -562,6 +567,8 @@ function renderFinish() {
     interactive: false,
     icon: pinIcon("end", " routemap__pin--dark"),
   }).addTo(map);
+  tierOf.set(finish, 1);
+  declutter();
 }
 
 /**
@@ -625,8 +632,10 @@ function renderPins() {
     });
     // the pin a tap just dropped: open, to be named on the spot (see the map's click)
     if (placedAt === w.alongM && !known.has(w.id)) marker.openPopup();
+    tierOf.set(marker, isRouteEnd(w) ? 1 : 2);
     return [marker];
   });
+  declutter();
 }
 
 /**
@@ -661,40 +670,102 @@ const POPUP = {
 function renderPlaces() {
   if (!map || !L) return;
   for (const m of placeMarks) m.remove();
-  placeMarks = (props.places ?? []).map((p) => {
-    const marker = L!.marker([p.lat, p.lon], {
+  // ONE PIN A SPOT (mapStops): a hotel slept in, breakfasted at and sent a bag from on
+  // three days was seven drops on one coordinate, the top one hiding the rest
+  placeMarks = mapStops(props.places ?? []).map((s) => {
+    const marker = L!.marker([s.lat, s.lon], {
       keyboard: false,
-      icon: dropIcon("var(--map-foreground-primary)", placeGlyph(p.kind), " routemap__pin--place"),
+      icon: dropIcon("var(--map-foreground-primary)", placeGlyph(s.kind), " routemap__pin--place"),
     }).addTo(map!);
     // a press on it is about it, as a pin's is, and drops nothing on the route under it
     marker.getElement()?.addEventListener("click", suppressPlaceOnce);
-    marker.bindPopup(() => placePopup(p), POPUP);
+    marker.bindPopup(() => placePopup(s), POPUP);
+    tierOf.set(marker, NIGHTS.has(s.kind) ? 0 : s.kind === "trailhead" || s.kind === "trailend" ? 1 : 3);
     return marker;
+  });
+  declutter();
+}
+/** the places a night is spent at */
+const NIGHTS = new Set<MapPlace["kind"]>(["stay", "hut", "camp"]);
+
+/**
+ * FEWER PINS WHERE THEY CROWD (Ryan, 2026-12-07, agreeing to: "always show nights and hike
+ * ends, then your waypoints, then places, and shrink a lower-priority pin to a dot when it
+ * would overlap another"). Zoomed out over a long walk, a town's hotel, bakery, bus stop and
+ * the spring outside it were drops stacked on one another. Nights always stand; a hike end
+ * gives way to a night it lands on ("night wins"), and a waypoint or a place to any pin
+ * standing (pinsToDot). One that gives way is a dot at its point, still pressed open like a
+ * pin, and stands again once a zoom gives it room. Rerun on every redraw and every zoom,
+ * since what overlaps is a matter of pixels.
+ *
+ * `zoom`: the zoom to read the pixels at. A zoom that animates passes where it's going, so a
+ * pin shrinks to its dot (or stands back up) while the map zooms rather than after it has
+ * landed (Ryan, 2026-12-07: "doesn't seem to animate when changing zoom right now"). Only
+ * the distances between pins count, so the world's pixels at that zoom serve as well as
+ * the screen's.
+ */
+function declutter(zoom?: number) {
+  if (!map) return;
+  const m = map;
+  const z = zoom ?? m.getZoom();
+  const marks = [...bounds, ...(finish ? [finish] : []), ...pins, ...placeMarks];
+  const dots = pinsToDot(
+    marks.map((mark) => {
+      const p = m.project(mark.getLatLng(), z);
+      return { tier: tierOf.get(mark) ?? 0, x: p.x, y: p.y };
+    }),
+    PIN_PX,
+  );
+  marks.forEach((mark, k) => {
+    mark.getElement()?.classList.toggle("is-dot", dots[k]!);
+    // A dot sits under the pins it gave way to, but not from the middle of a zoom:
+    // setZIndexOffset re-places the marker at the zoom being LEFT, undoing the move to the
+    // new one that Leaflet has just started, so every pin held its old spot while the map
+    // zoomed under it and jumped when it landed (Ryan, 2026-12-07: "the items don't seem
+    // to track to the map when zooming"). The pass at zoomend stacks them, and only a
+    // marker whose stacking changes is touched.
+    const offset = dots[k] ? -1000 : 0;
+    if (zoom == null && (mark.options.zIndexOffset ?? 0) !== offset) mark.setZIndexOffset(offset);
   });
 }
 /** a place's glyph, or a walk end's, as their rows have them */
 function placeGlyph(kind: MapPlace["kind"]): IconNode {
   return kind === "trailhead" || kind === "trailend" ? HIKE_END_ICON[kind] : PLACE_KIND_META[kind].icon;
 }
-function placePopup(p: MapPlace): HTMLElement {
+/** a line of a popup's text, set as text: every one of them can hold what somebody typed */
+function popupLine(cls: string, text: string): HTMLParagraphElement {
+  const p = document.createElement("p");
+  p.className = cls;
+  p.textContent = text;
+  return p;
+}
+/**
+ * A place's card: its name, then every visit to it a line a day ("Day 9 · Check in,
+ * Luggage return"), a visit to a differently named place at the same spot saying where
+ * ("Dinner at BC7"), then where it is and the way out to Google Maps that its row has.
+ */
+function placePopup(s: MapStop): HTMLElement {
   const root = document.createElement("div");
-  root.className = "routemap__wp";
-  const head = document.createElement("p");
-  head.className = "well-label routemap__wphead";
-  // what it is on the day, then the day: "Breakfast · Day 2", the place's name under it
-  head.textContent = `${p.what} · Day ${p.day} · ${formatLatLon(p)}`;
-  const name = document.createElement("p");
-  name.className = "routemap__wpread";
-  name.textContent = p.label;
+  root.className = "routemap__wp routemap__wp--read";
+  const text = document.createElement("div");
+  text.className = "routemap__wptext";
+  text.append(popupLine("routemap__wptitle", s.label));
+  const days = new Map<number, string[]>();
+  for (const v of s.visits) {
+    const what = v.label === s.label ? v.what : `${v.what} at ${v.label}`;
+    days.set(v.day, [...(days.get(v.day) ?? []), what]);
+  }
+  for (const [day, whats] of days) text.append(popupLine("routemap__wpfact", `Day ${day} · ${whats.join(", ")}`));
+  text.append(popupLine("routemap__wpcoord", formatLatLon(s)));
   const out = document.createElement("a");
   out.className = "link routemap__wplink";
-  out.href = mapsHref(p);
+  out.href = mapsHref(s);
   out.target = "_blank";
   out.rel = "noopener noreferrer";
   out.textContent = "Open in Google Maps";
   // the arrow every link out wears; ours, not typed by anyone
   out.insertAdjacentHTML("beforeend", iconSvg(IconArrowUpRight));
-  root.append(head, name, out);
+  root.append(text, out);
   return root;
 }
 
@@ -1006,29 +1077,28 @@ function pinPopup(w: { id: string; kind: string; alongM: number; label?: string 
   const root = document.createElement("div");
   root.className = "routemap__wp";
 
-  const head = document.createElement("p");
-  head.className = "well-label routemap__wphead";
   const at = pointAlong(points.value, w.alongM, cum.value);
-  head.textContent = [
-    meta.label,
-    props.distanceUnit ? formatDistance(onTrail(w.alongM), props.distanceUnit) : "",
-    // the coordinate belongs here more than anywhere: this popup is what you have open
-    // when you are copying a spring's position into something else
-    at ? formatLatLon(at) : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const along = props.distanceUnit ? formatDistance(onTrail(w.alongM), props.distanceUnit) : "";
+  // the coordinate belongs here more than anywhere: this popup is what you have open
+  // when you are copying a spring's position into something else
+  const where = at ? formatLatLon(at) : "";
 
-  // A reader's popup names the pin, in the line a name field would hold, and stops.
+  // A reader's card is a place's: the pin's name (its kind's, unnamed), what it is and
+  // how far along, then where.
   if (props.readonly) {
-    if (w.label) {
-      const name = document.createElement("p");
-      name.className = "routemap__wpread";
-      name.textContent = w.label;
-      root.append(head, name);
-    } else root.append(head);
+    root.classList.add("routemap__wp--read");
+    const text = document.createElement("div");
+    text.className = "routemap__wptext";
+    text.append(popupLine("routemap__wptitle", w.label || meta.label));
+    const fact = [w.label ? meta.label : "", along].filter(Boolean).join(" · ");
+    if (fact) text.append(popupLine("routemap__wpfact", fact));
+    if (where) text.append(popupLine("routemap__wpcoord", where));
+    root.append(text);
     return root;
   }
+
+  // An editor's card is a form: the name field, under its label's line
+  const head = popupLine("well-label routemap__wphead", [meta.label, along, where].filter(Boolean).join(" · "));
 
   const input = document.createElement("input");
   // .well and .well--compact are the app's typing well (atoms/controls.scss): its ground,
@@ -1158,6 +1228,8 @@ async function draw() {
   map.on("moveend zoomend", () => {
     if (!framing) touched = true;
   });
+  map.on("zoomanim", (e: import("leaflet").ZoomAnimEvent) => declutter(e.zoom));
+  map.on("zoomend", () => declutter());
 
   // PLACING: a tap on the route drops a pin there. No mode to switch on first: "Add a
   // waypoint" used to arm one day's stretch and dim the rest, two presses and a dimmed map
@@ -1385,11 +1457,32 @@ onBeforeUnmount(() => {
   position: fixed;
   inset: 0;
   z-index: var(--z-fullscreen);
-  padding: var(--space-3);
   background: var(--background-primary);
 }
-.routemap.is-expanded .routemap__canvas {
+/* EDGE TO EDGE: the map is the whole window, with no margin, no rule and no corner (Ryan,
+   2026-12-07: "yes make the map edge to edge"). A 12px band of page round a map you
+   opened to see more of was a frame around a picture that had asked for the wall. The
+   corners go too, so the clip lands square on the window's own (setExpanded ends at
+   `round 0px`). What still has to keep clear of the screen's edge is the controls, and
+   they take the safe-area insets below: viewport-fit=cover lets the tiles run under a
+   notch, never a button. */
+.routemap.is-expanded .routemap__canvas,
+.routemap.is-expanded .leaflet-container {
   height: auto;
+  border: 0;
+  border-radius: 0;
+}
+.routemap.is-expanded .leaflet-top {
+  top: env(safe-area-inset-top);
+}
+.routemap.is-expanded .leaflet-bottom {
+  bottom: env(safe-area-inset-bottom);
+}
+.routemap.is-expanded .leaflet-left {
+  left: env(safe-area-inset-left);
+}
+.routemap.is-expanded .leaflet-right {
+  right: env(safe-area-inset-right);
 }
 /* the caption is a footnote at strip size and a distraction at window size — the gesture
    it names still works, and by now you have used it */
@@ -1448,18 +1541,48 @@ onBeforeUnmount(() => {
   width: 100%;
   border-radius: calc(var(--radius-4) - var(--space-3));
 }
-/* a reader's pin name: the field's words without the field */
-.routemap__wpread {
-  margin: 0;
+/* A CARD TO READ: a place's, or a reader's pin. Its name is the title, at an item name's
+   size and ink; what it is and when under it, a step back; where it is, a step further.
+   Every line stands one inset in from the card's padding, where an editor's card has the
+   words in its field and its Remove (the 20 the card's comment above describes). They sat
+   flush at 12 under a head line at 20, so the card read as two columns (Ryan, 2026-12-07:
+   "fix some of the popover text styling"). Selectable, every line: a name or a
+   coordinate is what gets copied out of here. */
+.routemap__wptext {
+  display: flex;
+  flex-direction: column;
+  padding-inline: var(--space-2);
   overflow-wrap: anywhere;
   user-select: text;
 }
-/* a place's way out to Google Maps, its arrow after it as on the place's row */
+/* A card to read stands its words as far in from the top and bottom as from the sides
+   (Ryan, 2026-12-07: "is the padding even?"). The card's 12 is measured to the line boxes,
+   and the ink sits inside them: the title's capitals start about 7 under its line's top,
+   the last line's baseline about 5 over its line's foot. With the sides at 20 to the
+   letters, the capitals stood 18.7 from the top and the last baseline 17 from the bottom.
+   These two put both at about 21. */
+.routemap__wp--read {
+  padding-block: var(--space-half) var(--space-1);
+}
+.routemap__wptitle {
+  font-size: var(--text-base);
+  color: var(--foreground-primary);
+}
+.routemap__wpfact {
+  color: var(--foreground-secondary);
+}
+.routemap__wpcoord {
+  color: var(--foreground-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+/* a place's way out to Google Maps, its arrow after it as on the place's row, on the
+   text's inset */
 .routemap__wplink {
   display: inline-flex;
   align-items: center;
   gap: var(--space-half);
   align-self: flex-start;
+  margin-inline-start: var(--space-2);
 }
 .routemap__wplink > svg {
   width: var(--icon-sm);
@@ -1506,13 +1629,12 @@ onBeforeUnmount(() => {
   color: var(--map-foreground-secondary);
   box-shadow: var(--map-control-shadow);
 }
-// Expanded, the frame pads the map in from the window's edge, and the button is placed
-// against the frame: at the parked offset it hung off the map's corner, half over the
-// padding (measured: 4px above the map's top edge and 4px past its right). The padding
-// is added so it sits as far inside the map's corner as it does on the page.
+// Expanded, the map runs to the window's edge, so the button keeps the parked offset
+// from the map's corner plus whatever the screen keeps for itself there (a notch, the
+// status bar of an installed app), as Leaflet's corners do above.
 .routemap.is-expanded .routemap__expand {
-  top: calc(var(--space-3) + var(--space-2));
-  right: calc(var(--space-3) + var(--space-2));
+  top: calc(var(--space-2) + env(safe-area-inset-top));
+  right: calc(var(--space-2) + env(safe-area-inset-right));
 }
 // Pointer-gated — it paints (see the note on .btn:hover, controls.scss). The control
 // sits ON the map, so a latched grey square stayed visible over the tiles for the
@@ -1585,8 +1707,12 @@ onBeforeUnmount(() => {
   // the shadow is what lifts it off the sheet now that there is no ring; without one a
   // white drop on a pale contour is a hole rather than a pin
   box-shadow: var(--map-pin-shadow);
+  // translate, the corner and the fill too: they are how the drop becomes its dot (below)
   transition:
     scale var(--spring-step-dur) var(--spring-step),
+    translate var(--spring-step-dur) var(--spring-step),
+    border-radius var(--spring-step-dur) var(--spring-step),
+    background-color var(--spring-fade-dur) var(--spring-fade),
     box-shadow var(--spring-fade-dur) var(--spring-fade);
 }
 // A LIGHT DISC UNDER THE MARK, filling the drop's round head.
@@ -1604,6 +1730,7 @@ onBeforeUnmount(() => {
   inset: 14%;
   border-radius: var(--radius-round);
   background: var(--map-pin-seat);
+  transition: opacity var(--spring-fade-dur) var(--spring-fade);
 }
 // the drop is rotated, so the mark inside it has to be turned back or every glyph sits at
 // 45° — a tent pitched on its side.
@@ -1614,6 +1741,7 @@ onBeforeUnmount(() => {
 .routemap__pin i > svg {
   position: relative;
   rotate: 45deg;
+  transition: opacity var(--spring-fade-dur) var(--spring-fade);
 }
 // LIFTED: the hold registered and the pin is now following the route.
 // It has to be unmistakable — the whole risk of a press-and-hold is not knowing whether it
@@ -1626,6 +1754,10 @@ onBeforeUnmount(() => {
 @media (hover: hover) and (pointer: fine) {
   .routemap__pin:hover i {
     scale: 1.15;
+  }
+  /* a dot grows by the same step, from its own size */
+  .routemap__pin.is-dot:not(.is-lifted):hover i {
+    scale: calc(1.15 / 3);
   }
 }
 .routemap__pin.is-lifted i {
@@ -1670,6 +1802,39 @@ onBeforeUnmount(() => {
 }
 .routemap__pin--dark i::before {
   background: var(--map-foreground-secondary);
+}
+
+/* A DOT WHERE A PIN GAVE WAY (declutter, in the script): the point the pin would have
+   stood on, in its glyph's hue, ringed in the map's ground so it reads on any contour. The
+   drop's box stays where Leaflet put it, above the point, but lets presses through to the
+   pin it gave way to, and only the dot takes one, opening what the pin would have. Picked
+   up, it stands as a pin again.
+   The dot IS the drop, transformed, so the change between them plays on the drop's own
+   transitions rather than swapping one shape for another (Ryan, 2026-12-07: "can we nicely
+   scale the dot to the drop pin design?"): a third of its size, its square corner rounded,
+   filled with the glyph's hue, and slid down by √2/2 of itself so its middle lands on the
+   tip (PIN_TIP_PX). The glyph and its seat fade as it shrinks. The ring is 6px so it is
+   2px at a third. */
+.routemap__pin.is-dot:not(.is-lifted) {
+  pointer-events: none;
+}
+.routemap__pin.is-dot:not(.is-lifted) i {
+  scale: calc(1 / 3);
+  translate: 0 70.711%;
+  border-radius: var(--radius-round);
+  background-color: var(--pin);
+  box-shadow:
+    var(--map-pin-shadow),
+    0 0 0 6px var(--map-background);
+}
+/* only a pin that takes presses at all: the finish, which takes none, mustn't start taking
+   the taps meant for the route under it */
+.routemap__pin.leaflet-interactive.is-dot:not(.is-lifted) i {
+  pointer-events: auto;
+}
+.routemap__pin.is-dot:not(.is-lifted) i::before,
+.routemap__pin.is-dot:not(.is-lifted) i > svg {
+  opacity: 0;
 }
 
 /* THE CHART'S CURSOR, ON THE GROUND.

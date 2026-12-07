@@ -1273,7 +1273,6 @@ function onCorrected(res: { status: string; itemName?: string }) {
       <TotalsBar
         :key="listKey"
         v-show="mode !== 'plan'" data-view="gear"
-        :headline="false"
         :list="view.list ?? snapshot"
         :totals="view.totals ?? totals"
         :person-filter="pf.selected.value"

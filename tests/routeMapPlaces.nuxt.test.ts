@@ -26,10 +26,10 @@ describe("a day's located places on the route map", () => {
     mark.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await vi.waitFor(() => expect(root.querySelector(".routemap__wp")).not.toBeNull(), { interval: 25 });
     const popup = root.querySelector<HTMLElement>(".routemap__wp")!;
-    // what it is on the day, its row's common name, then the day; the place's name under it
-    expect(popup.querySelector(".routemap__wphead")!.textContent).toBe("Hotel · Day 2 · 45.38000, -121.70000");
+    // the place's name as the title, then the day and what it is that day, then where
+    const lines = [...popup.querySelectorAll(".routemap__wptext > *")].map((l) => l.textContent);
     // a name somebody typed is text, never markup
-    expect(popup.querySelector(".routemap__wpread")!.textContent).toBe("Hotel <b>Bouton</b> d'Or");
+    expect(lines).toEqual(["Hotel <b>Bouton</b> d'Or", "Day 2 · Hotel", "45.38000, -121.70000"]);
     expect(popup.querySelector("b")).toBeNull();
     const out = popup.querySelector<HTMLAnchorElement>("a")!;
     expect(out.textContent).toBe("Open in Google Maps");
@@ -37,6 +37,25 @@ describe("a day's located places on the route map", () => {
     expect(out.target).toBe("_blank");
     // a press on a place is about the place: nothing is dropped on the route
     expect(wrapper.emitted("place")).toBeUndefined();
+  });
+
+  // Ryan, 2026-12-07: "hotel is only one map pin not 7". A place several days name is one
+  // pin, and its popup says each day it's on.
+  it("stands a place several days name as one pin, saying each day", async () => {
+    const again = { ...HOTEL, id: "e3", day: 3 };
+    const shuttle = { id: "e4", label: "Hotel stop", what: "Bus", lat: 45.3801, lon: -121.7, day: 3, kind: "transport" as const };
+    const { root } = await mountRouteMap(
+      { places: [HOTEL, again, shuttle] },
+      { ready: (map) => map.querySelectorAll(".routemap__pin--place").length > 0 },
+    );
+    expect(root.querySelectorAll(".routemap__pin--place")).toHaveLength(1);
+    // the bed, not the bus: a night outranks the ride that gets you there
+    const mark = root.querySelector<HTMLElement>(".routemap__pin--place")!;
+    expect(mark.querySelector("path")!.getAttribute("d")).toBe((IconBed[0]![1] as { d: string }).d);
+    mark.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await vi.waitFor(() => expect(root.querySelector(".routemap__wp")).not.toBeNull(), { interval: 25 });
+    const facts = [...root.querySelectorAll(".routemap__wpfact")].map((l) => l.textContent);
+    expect(facts).toEqual(["Day 2 · Hotel", "Day 3 · Hotel, Bus at Hotel stop"]);
   });
 
   it("follows the day's places as they're added, given a kind and removed", async () => {

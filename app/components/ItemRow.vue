@@ -836,9 +836,9 @@ function onKcal(e: Event) {
 // the glyph is a shape to aim at rather than the only thing naming the action.
 const nestActions = computed(() => {
   const acts: { label: string; icon: IconNode; run: () => void }[] = [];
-  // a nested row can't nest further, and a row that already HAS children uses its
-  // own ever-present "Add an item" instead
-  if (!props.nested && !isParent.value) acts.push({ label: "Add an item under this one", icon: IconListAdd, run: () => c.addChild(props.item.id) });
+  // The entries read top to bottom the way the rows do: the one about the row ABOVE
+  // comes first, then the one about what goes under this row (Ryan, 2026-12-07: "item
+  // above seems like topmost relational choice").
   // The glyphs go by the way the ARROW points, which is the way the row travels, and
   // not by their names, which say only which side the arrow sits on: IndentLeft's is on
   // the left pointing right, the push into an indent; IndentRight's is on the right
@@ -846,6 +846,9 @@ const nestActions = computed(() => {
   if (props.nested) acts.push({ label: "Move out of the group", icon: IconTextIndentRight, run: () => c.unnest(props.item.id) });
   else if (canIndent.value)
     acts.push({ label: "Move under the item above", icon: IconTextIndentLeft, run: () => c.nestItem(props.item.id, props.prevId!) });
+  // a nested row can't nest further, and a row that already HAS children uses its
+  // own ever-present "Add an item" instead
+  if (!props.nested && !isParent.value) acts.push({ label: "Add an item under this one", icon: IconListAdd, run: () => c.addChild(props.item.id) });
   return acts;
 });
 
@@ -2671,8 +2674,13 @@ function dismissFix() {
    has no hover, so a phone keeps its ⋯ and a touch laptop keeps every icon in view.
    Opacity, not visibility: the buttons stay in the tab order and the accessibility
    tree — Tab into a row and its icons appear — and the cluster keeps its track, so the
-   weights beside it never move. :focus-within also holds them while a row's own
-   popover is open. */
+   weights beside it never move.
+   A MENU OPEN ON THE ROW HOLDS THEM TOO, by its trigger's aria-expanded. :focus-within
+   was meant to, and doesn't for a mouse: every row trigger prevents mousedown so a
+   focused field keeps its focus, so a clicked trigger never takes it. And .item__nest is
+   the nest menu's ROOT, its open card inside it, so the pointer leaving the row faded
+   the card out along with its icon (Ryan, 2026-12-07: "if I mouse away it
+   disappears"). */
 @media (hover: hover) and (pointer: fine) {
   /* :not(.is-active) — a SAVED row's tick is state, not a control waiting to be used,
      and hiding it with the rest left nothing on a desktop row to say the item was in
@@ -2696,7 +2704,11 @@ function dismissFix() {
   .item-row:focus-within .item__vault-btn,
   .item-row:focus-within .item__nest,
   .item-row:focus-within .item__dup,
-  .item-row:focus-within .item__del {
+  .item-row:focus-within .item__del,
+  .item-row:has([aria-expanded="true"]) .item__vault-btn,
+  .item-row:has([aria-expanded="true"]) .item__nest,
+  .item-row:has([aria-expanded="true"]) .item__dup,
+  .item-row:has([aria-expanded="true"]) .item__del {
     opacity: 1;
   }
 }
@@ -2725,7 +2737,7 @@ function dismissFix() {
   .item__qtybtn {
     transition: opacity var(--spring-fade-dur) var(--spring-fade);
   }
-  .item-row:not(:hover):not(:focus-within) .item__qtybtn {
+  .item-row:not(:hover):not(:focus-within):not(:has([aria-expanded="true"])) .item__qtybtn {
     opacity: 0;
   }
 }

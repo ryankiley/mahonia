@@ -1,46 +1,26 @@
 <script setup lang="ts">
 import { counted } from "~~/shared/tidyText";
-import type { ListSnapshot, Totals, Unit } from "~~/shared/types";
+import type { ListSnapshot, Totals } from "~~/shared/types";
 import { carriedIsDistinct, formatKcal, formatWeight, totalsChips } from "~~/shared/weights";
 import { KCAL_PER_DAY_GENEROUS, KCAL_PER_DAY_LIGHT, foodHeadcount, foodPlan } from "~~/shared/foodPlan";
 import type { PersonSelection } from "~~/shared/people";
 
-const props = withDefaults(
-  defineProps<{
-    list: ListSnapshot;
-    totals: Totals;
-    /**
-     * Whether to draw the big figure.
-     *
-     * The editor turns it OFF, because it renders one Headline of its own above all three
-     * views — the same element whether you are looking at weight or distance, so the
-     * number changes without the figure unmounting and re-counting. The read views keep
-     * it, having no such switcher and only one number to show.
-     *
-     * Same shape as TrailProfile's `facts`: the composing page decides, because only it
-     * knows what else is on screen.
-     */
-    headline?: boolean;
-    /**
-     * The person chip the reader picked, null for everyone. `list` and `totals` arrive
-     * already narrowed to it, but food per day also needs to know whether they're the
-     * whole trip's (split across everyone on it) or one person's: foodHeadcount says
-     * which. Required, so a new caller can't forget it and divide one person's food by
-     * the whole group.
-     */
-    personFilter: PersonSelection;
-  }>(),
-  { headline: true },
-);
-
-const emit = defineEmits<{
-  "set-unit": [Unit];
+// What the pack is made of, under the page's big number: the classification chips, the
+// calorie figures and the category bar. The number itself is Headline, which each page
+// draws above this, so one figure can change between weight and distance without
+// unmounting (GearEditor, ReadonlyListView).
+const props = defineProps<{
+  list: ListSnapshot;
+  totals: Totals;
+  /**
+   * The person chip the reader picked, null for everyone. `list` and `totals` arrive
+   * already narrowed to it, but food per day also needs to know whether they're the
+   * whole trip's (split across everyone on it) or one person's: foodHeadcount says
+   * which. Required, so a new caller can't forget it and divide one person's food by
+   * the whole group.
+   */
+  personFilter: PersonSelection;
 }>();
-
-// The big figure, formatted once for the headline and for its trigger's accessible
-// name: the name carries the weight, because a label on a button replaces its contents
-// and "Weight unit" alone would leave the page's largest number unspoken.
-const totalDisplay = computed(() => formatWeight(props.totals.totalMg, props.list.displayUnit, { withUnit: false }));
 
 // the classification breakdown chips — which show (and when a lone "Base" is
 // noise) is a judgment about the data, shared with the social-card image via
@@ -102,26 +82,8 @@ const planTip = computed(() => {
 
 <template>
   <div class="totals">
-    <!-- no "Total" label: the big figure makes it implicit. the figure starts
-         zeroed (not a placeholder line) so nothing reflows when the first
-         weighted item lands — the number just counts up. -->
-    <!-- The figure, its unit and the picker behind them are Headline: the one the
-         editor draws above all three of its views, so the two can't drift. It stands
-         directly in .totals, with no row of its own: the breakdown below reads whether
-         it is the FIRST thing in here (its :first-child rule) to know whether a figure
-         sits above it. -->
-    <Headline
-      v-if="props.headline"
-      :value="totalDisplay"
-      :unit="list.displayUnit"
-      :options="WEIGHT_UNIT_OPTIONS"
-      label="Weight unit"
-      :trigger-label="`${totalDisplay} ${list.displayUnit}, change unit`"
-      @pick="(u) => emit('set-unit', u as Unit)"
-    />
-
     <!-- always rendered: the bar holds a blank rail at zero so it never reflows in.
-         the chips stay per-category — they pop in as each class first gains weight -->
+         the chips stay per-category — they pop in as each class first gains weight. -->
     <div class="totals__breakdown">
     <!-- one inner box: the breakdown folds as ONE grid track on a mode switch (below),
          and a track can only slide a single item -->
@@ -191,17 +153,13 @@ const planTip = computed(() => {
 
 <style scoped>
 .totals {
-  /* nothing on TOP: the big number sits directly above this in the editor, and the body's
-     own gap is the whole distance between them. The extra 8px here made "base" and "worn"
+  /* nothing on TOP: the big number sits directly above this, drawn by the page (the editor
+     and the share view alike), and the page's own gap is the whole distance between them. The extra 8px here made "base" and "worn"
      sit further from the figure than the elevation chart does in planning mode — the same
      number, two spacings. */
   padding-block: 0 var(--space-4);
 }
 .totals__breakdown {
-  /* one step up from --space-4 — the display-size figure above has a lot of optical
-     mass, so the breakdown needs more clearance than a body-copy gap to stop reading
-     as a caption hanging off the number */
-  margin-top: var(--space-5);
   display: grid;
   grid-template-rows: 1fr;
 }
@@ -222,14 +180,6 @@ const planTip = computed(() => {
    stands where it will rest from the first frame, and the track's edge is the only clip. */
 .totals__breakdowninner > * {
   flex-shrink: 0;
-}
-/* …but only when the figure is actually IN here. In the editor it isn't — it moved out to
-   the shared Headline — so this margin was clearance from something one level up that
-   already keeps its own distance, and the two stacked put "Base" a row below where
-   planning's figures sit under the identical number. With no figure the breakdown is
-   the first element in .totals, which is the test. */
-.totals__breakdown:first-child {
-  margin-top: 0;
 }
 
 .totals__chips {

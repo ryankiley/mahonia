@@ -6,6 +6,7 @@ import {
   sortedPeople,
   type PersonSelection,
 } from "~~/shared/people";
+import type { DisplayDistanceUnit } from "~~/shared/trailDistance";
 import type { ListSnapshot, Totals, Unit } from "~~/shared/types";
 import { bySortOrder, computeTotals, listSummaryBits, ungroupedTopLevel } from "~~/shared/weights";
 
@@ -18,6 +19,10 @@ export function useReadonlyList(snapshot: Ref<ListSnapshot | null>) {
   // regardless of the unit the owner happens to edit in. The viewer can still
   // toggle the unit locally (below); that choice is never persisted.
   const unit = ref<Unit>("g");
+  // The distance unit does start in the owner's (null until the reader picks one): the
+  // trip tab's distances always read in it, and grams have no counterpart there to
+  // start from. A pick is the reader's, like the weight's, and never persisted.
+  const distanceUnit = ref<DisplayDistanceUnit | null>(null);
   // Who the viewer is narrowed to (a friend opening the link taps themselves) — viewer
   // state like `unit`, so never persisted, and reset when the page moves on to a
   // different list under the same component instance.
@@ -57,11 +62,17 @@ export function useReadonlyList(snapshot: Ref<ListSnapshot | null>) {
       items: filteredItems.value,
     });
   });
-  // re-skin the snapshot with the viewer's unit + filter; readonly components read
-  // list.displayUnit and list.items, so this is the one place both choices apply
+  // re-skin the snapshot with the viewer's units + filter; readonly components read
+  // list.displayUnit, list.trailDistanceUnit and list.items, so this is the one place
+  // the choices apply
   const roList = computed(() =>
     snapshot.value
-      ? { ...snapshot.value, displayUnit: unit.value, items: visibleItems.value }
+      ? {
+          ...snapshot.value,
+          displayUnit: unit.value,
+          trailDistanceUnit: distanceUnit.value ?? snapshot.value.trailDistanceUnit,
+          items: visibleItems.value,
+        }
       : null,
   );
   // top-level ungrouped rows only — nested children render under their parent
@@ -78,8 +89,8 @@ export function useReadonlyList(snapshot: Ref<ListSnapshot | null>) {
     return roList.value.folders.filter((f) => withItems.has(f.id)).sort(bySortOrder);
   });
   // Everything ReadonlyListView takes, as ONE object the page `v-bind`s, so /s doesn't
-  // spell out nine props that can drift from the view's own. The two emits stay on the
-  // page: they write to `unit` and `personFilter` here.
+  // spell out nine props that can drift from the view's own. The three emits stay on the
+  // page: they write to `unit`, `distanceUnit` and `personFilter` here.
   const viewProps = computed(() => ({
     list: roList.value,
     totals: totals.value,
@@ -91,7 +102,7 @@ export function useReadonlyList(snapshot: Ref<ListSnapshot | null>) {
     chipWeights: chipWeights.value,
     contextOnlyIds: contextOnlyIds.value,
   }));
-  return { unit, fullTotals, personFilter, viewProps };
+  return { unit, distanceUnit, fullTotals, personFilter, viewProps };
 }
 
 // The share view's SEO summary and social card: the item/weight facts in the owner's

@@ -30,7 +30,7 @@ if (import.meta.server && missing.value === "failed") {
   if (import.meta.server && missing.value === "gone") setResponseStatus(useRequestEvent()!, 404);
 }
 
-const { unit, fullTotals, personFilter, viewProps } = useReadonlyList(snapshot);
+const { unit, distanceUnit, fullTotals, personFilter, viewProps } = useReadonlyList(snapshot);
 
 // Social unfurl (iMessage/Slack/etc.): the title + a short summary so a pasted share
 // link shows the list name, not a bare URL (useReadonlyListSeo);
@@ -66,6 +66,7 @@ useHead({
       :kept-at="keptAt"
       :missing="missing"
       @set-unit="(u) => (unit = u)"
+      @set-distance-unit="(u) => (distanceUnit = u)"
       @pick-person="(id) => (personFilter = id)"
     />
   </div>
