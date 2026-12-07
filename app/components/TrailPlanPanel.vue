@@ -849,7 +849,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
          spring (one grid track, hence the single inner wrapper) and folds away when
          removed, so "Add a day" and the day's delete move the days under them rather
          than dropping them a row in one frame (measured 2026-10-17). -->
-    <TransitionGroup v-else name="dayin" tag="ol" class="plan__days">
+    <TransitionGroup v-else name="dayin" tag="ol" class="plan__days tripday__days">
       <li v-for="(d, i) in days" :key="dayKey(d, i)" class="plan__day">
         <div class="plan__dayinner">
         <!-- The heading takes the FOLDER treatment — a day groups a stretch of the walk
@@ -901,7 +901,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             <SvgIcon :icon="IconTrashCan" />
           </button>
         </header>
-        <p class="plan__daydate">Day {{ i + 1 }}<template v-if="dayDates[i]"> · {{ dayDates[i] }}</template></p>
+        <p class="plan__daydate tripday__date">Day {{ i + 1 }}<template v-if="dayDates[i]"> · {{ dayDates[i] }}</template></p>
 
         <!-- Everything under the heading folds with the chevron on the shared .reveal
              device (atoms/controls.scss), one wrapper for all of it, rather than four
@@ -913,7 +913,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              under the item's: the same quiet italic caption, one line until it wraps, and
              Enter commits rather than opening a line, like every field in the editor. A
              ghost day becomes real on its first note, as on its first distance. -->
-        <div class="plan__daynoteline">
+        <div class="plan__daynoteline tripday__noteline">
           <textarea
             v-fit
             class="plan__daynote"
@@ -933,7 +933,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              what the whole day burns, walking and resting. How far, how long, the climb and
              the ground are the hike's, and sit under its row in the list (Ryan, 2026-12-06:
              "relevant data there instead of the day top"). -->
-        <div v-if="walksNowhere(d, i) || daySunTimes[i] || estimates[i] || dayForecasts[i]" class="plan__data">
+        <div v-if="walksNowhere(d, i) || daySunTimes[i] || estimates[i] || dayForecasts[i]" class="plan__data tripday__data">
           <!-- A DAY THAT WALKS NOWHERE SAYS SO, in words where its figures would be, the
                footsteps in the distance cell's place. Text, not a control that looks like
                one: it was a pill that filled when on, a toggle reading as a statement, and
@@ -947,7 +947,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             :aria-label="`No walking on day ${i + 1}. Add a distance`"
             @click="openWalking(i)"
           >
-            <SvgIcon :icon="IconFootsteps" class="plan__gl" aria-hidden="true" />
+            <SvgIcon :icon="IconFootsteps" class="tripday__gl" aria-hidden="true" />
             <span>No walking</span>
           </button>
           <template v-else>
@@ -961,7 +961,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                rather than a guess. -->
           <span
             v-if="daySunTimes[i]"
-            class="plan__cell plan__cell--light"
+            class="plan__cell tripday__cell plan__cell--light"
             :class="{ 'is-short': lightShort(i) }"
           >
             <Tooltip :text="lightTip(i)" preferred-placement="top">
@@ -974,25 +974,25 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                      each glyph before its time (Ryan, 2026-12-06: "sunrise and sunset icons
                      ... like we do for elevation and descent"). A polar day says what it is. -->
                 <template v-if="daySunTimes[i]!.rise">
-                  <SvgIcon :icon="IconSunriseArrowUp" class="plan__gl" aria-hidden="true" />
+                  <SvgIcon :icon="IconSunriseArrowUp" class="tripday__gl" aria-hidden="true" />
                   <span class="t-num">{{ daySunTimes[i]!.rise }}</span>
-                  <span class="plan__drop">
-                    <SvgIcon :icon="IconSunsetArrowDown" class="plan__gl" aria-hidden="true" />
+                  <span class="plan__drop tripday__drop">
+                    <SvgIcon :icon="IconSunsetArrowDown" class="tripday__gl" aria-hidden="true" />
                     <span class="t-num">{{ daySunTimes[i]!.set }}</span>
                   </span>
                 </template>
                 <template v-else>
-                  <SvgIcon :icon="IconSun" class="plan__gl" aria-hidden="true" />
+                  <SvgIcon :icon="IconSun" class="tripday__gl" aria-hidden="true" />
                   <span class="t-num">{{ daySunTimes[i]!.text }}</span>
                 </template>
               </button>
             </Tooltip>
           </span>
 
-          <span v-if="estimates[i]" class="plan__cell">
+          <span v-if="estimates[i]" class="plan__cell tripday__cell">
             <Tooltip :text="burnTip" preferred-placement="top">
               <button type="button" class="plan__est" :aria-label="`About ${formatKcal(roundKcal(estimates[i]!.totalKcal))} kcal burned`">
-                <SvgIcon :icon="IconFire2" class="plan__gl" aria-hidden="true" />
+                <SvgIcon :icon="IconFire2" class="tripday__gl" aria-hidden="true" />
                 <span class="t-num">~{{ formatKcal(roundKcal(estimates[i]!.totalKcal)) }} <span class="t-muted">kcal</span></span>
               </button>
             </Tooltip>
@@ -1004,9 +1004,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                inside the US, yr.no elsewhere. WORDS, not a weather glyph: a sun or a cloud
                would read as the day's weather. The arrow is the link's own mark; it leaves
                the app. -->
-          <span v-if="dayForecasts[i]" class="plan__cell">
+          <span v-if="dayForecasts[i]" class="plan__cell tripday__cell">
             <a
-              class="link plan__forecast"
+              class="link tripday__forecast"
               :href="dayForecasts[i]!.href"
               target="_blank"
               rel="noopener noreferrer"
@@ -1025,7 +1025,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              them. What isn't on the route (the dinner booking, the bus, the bakery in town)
              is typed under "Add a place", the gear list's own add row: the link becomes the
              field you type into, and what's typed joins this list. -->
-        <div class="plan__wps plan__wps--day">
+        <div class="plan__wps plan__wps--day tripday__list">
           <ol class="plan__wplist plan__wplist--day folder__items">
             <!-- THE DAY IN THE ORDER IT HAPPENS (Ryan, 2026-12-06: "hike is after
                  breakfast or hotel", and Macs Adventure's dotted line down the day): its
@@ -1153,16 +1153,16 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                    row's time is. A No-walking day opened to type a distance keeps the row
                    while focus moves through its fields (closeWalking). The worked-out
                    time is its own explanation's trigger, a button a keyboard can reach. -->
-              <div v-if="isWalk(e)" class="wprow__sub plan__hikefigs" @focusout="closeWalking(i, $event)">
-                <p class="plan__hikeline">
+              <div v-if="isWalk(e)" class="wprow__sub plan__hikefigs tripday__hikefigs" @focusout="closeWalking(i, $event)">
+                <p class="plan__hikeline tripday__hikeline tripday__hikeline--figs">
                   <!-- not where the day's chart is drawn under it, whose scale ends at the
                        same figure (Ryan, 2026-12-06: "remove this one since it's on the
                        graph"); typed, it stays, as the field it's set in -->
-                  <span v-if="!distanceOnChart(i)" class="plan__hikepart">
-                    <SvgIcon :icon="IconFootsteps" class="plan__gl" aria-hidden="true" />
+                  <span v-if="!distanceOnChart(i)" class="tripday__hikepart plan__hikepart">
+                    <SvgIcon :icon="IconFootsteps" class="tripday__gl" aria-hidden="true" />
                     <!-- placed by its ends, the day walks its stretch's length, not a figure
                          to type -->
-                    <span v-if="ranges[i]?.placed"><span class="visually-hidden">Distance </span><span class="plan__fig">{{ distanceValue(dayDistancesM[i]) }}</span></span>
+                    <span v-if="ranges[i]?.placed"><span class="visually-hidden">Distance </span><span class="plan__fig tripday__fig">{{ distanceValue(dayDistancesM[i]) }}</span></span>
                     <input
                       v-else
                       class="plan__time"
@@ -1176,20 +1176,20 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                     <span>{{ distanceUnit }}</span>
                   </span>
                   <!-- no `~` on this one: the RANGE is the hedge -->
-                  <span class="plan__hikepart">
+                  <span class="tripday__hikepart plan__hikepart">
                     <Tooltip v-if="estimates[i]" text="Walking time only, no breaks. Pace follows the gradient and the weight of your pack." preferred-placement="top">
                       <button type="button" class="plan__est" :aria-label="`Walking time ${formatHours(estimates[i]!.hours)}`">
-                        <SvgIcon :icon="clockIcon(estimates[i]!.hours)" class="plan__gl" aria-hidden="true" />
-                        <span class="plan__fig">{{ formatHours(estimates[i]!.hours) }}</span>
+                        <SvgIcon :icon="clockIcon(estimates[i]!.hours)" class="tripday__gl" aria-hidden="true" />
+                        <span class="plan__fig tripday__fig">{{ formatHours(estimates[i]!.hours) }}</span>
                       </button>
                     </Tooltip>
                     <template v-else>
-                      <SvgIcon :icon="clockIcon(undefined)" class="plan__gl" aria-hidden="true" />
-                      <span><span class="plan__fig">—</span> hr</span>
+                      <SvgIcon :icon="clockIcon(undefined)" class="tripday__gl" aria-hidden="true" />
+                      <span><span class="plan__fig tripday__fig">—</span> hr</span>
                     </template>
                   </span>
-                  <span class="plan__hikepart">
-                    <SvgIcon :icon="StairsGlyph" class="plan__gl" aria-hidden="true" />
+                  <span class="tripday__hikepart plan__hikepart">
+                    <SvgIcon :icon="StairsGlyph" class="tripday__gl" aria-hidden="true" />
                     <input
                       class="plan__time"
                       inputmode="decimal"
@@ -1201,19 +1201,19 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                     />
                     <span>{{ ascentUnit }}</span>
                   </span>
-                  <span v-if="descentFor(i) != null" class="plan__hikepart plan__descent">
-                    <SvgIcon :icon="StairsGlyph" class="plan__gl plan__gl--down" aria-hidden="true" />
-                    <span><span class="visually-hidden">Descent </span><span class="plan__fig">{{ ascentReadout(descentFor(i)) }}</span> {{ ascentUnit }}</span>
+                  <span v-if="descentFor(i) != null" class="tripday__hikepart plan__hikepart plan__descent">
+                    <SvgIcon :icon="StairsGlyph" class="tripday__gl tripday__gl--down" aria-hidden="true" />
+                    <span><span class="visually-hidden">Descent </span><span class="plan__fig tripday__fig">{{ ascentReadout(descentFor(i)) }}</span> {{ ascentUnit }}</span>
                   </span>
                 </p>
-                <p v-if="dayDistancesM[i] && (dayFactLines[i]?.length || dayCarries[i])" class="plan__facts">
-                  <span v-for="line in dayFactLines[i]" :key="line.key" class="plan__hikepart plan__fact">
-                    <SvgIcon :icon="line.icon" class="plan__gl" :class="{ 'plan__gl--down': line.down }" aria-hidden="true" />
-                    <span><template v-for="(part, pi) in line.parts" :key="pi"><span v-if="part.fig" class="plan__fig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span>
+                <p v-if="dayDistancesM[i] && (dayFactLines[i]?.length || dayCarries[i])" class="plan__facts tripday__hikeline">
+                  <span v-for="line in dayFactLines[i]" :key="line.key" class="tripday__hikepart plan__hikepart plan__fact">
+                    <SvgIcon :icon="line.icon" class="tripday__gl" :class="{ 'tripday__gl--down': line.down }" aria-hidden="true" />
+                    <span><template v-for="(part, pi) in line.parts" :key="pi"><span v-if="part.fig" class="plan__fig tripday__fig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span>
                   </span>
-                  <span v-if="dayCarries[i]" class="plan__hikepart plan__fact">
-                    <SvgIcon :icon="IconDrop" class="plan__gl" aria-hidden="true" />
-                    <span>Longest carry <span class="plan__fig">{{ formatDistance(dayCarries[i]!.carry.toM - dayCarries[i]!.carry.fromM, distanceUnit) }}</span><template v-if="dayCarries[i]!.hours != null">, <span class="plan__fig">{{ formatHours(dayCarries[i]!.hours!) }}</span></template>, from {{ carryFromLabel(dayCarries[i]!.carry, distanceUnit) }}</span>
+                  <span v-if="dayCarries[i]" class="tripday__hikepart plan__hikepart plan__fact">
+                    <SvgIcon :icon="IconDrop" class="tripday__gl" aria-hidden="true" />
+                    <span>Longest carry <span class="plan__fig tripday__fig">{{ formatDistance(dayCarries[i]!.carry.toM - dayCarries[i]!.carry.fromM, distanceUnit) }}</span><template v-if="dayCarries[i]!.hours != null">, <span class="plan__fig tripday__fig">{{ formatHours(dayCarries[i]!.hours!) }}</span></template>, from {{ carryFromLabel(dayCarries[i]!.carry, distanceUnit) }}</span>
                   </span>
                 </p>
                 <!-- THE DAY'S PROFILE, its stretch of the route's (Ryan, 2026-12-06: "put the
@@ -1264,7 +1264,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                   <!-- when it's reached, from the trailhead's time and the walking time, a
                        guess's quieter shade while the trailhead's is one too -->
                   <span v-if="arrivalText(i, e)" class="plan__subpart" :class="{ plan__guess: !e.time }"><span class="visually-hidden">Reached about </span>{{ arrivalText(i, e) }}</span>
-                  <span v-if="nightFolded[i] && campHeights[i]" class="plan__subpart"><span class="visually-hidden">Height </span><span class="plan__fig">{{ campHeights[i] }}</span></span>
+                  <span v-if="nightFolded[i] && campHeights[i]" class="plan__subpart"><span class="visually-hidden">Height </span><span class="plan__fig tripday__fig">{{ campHeights[i] }}</span></span>
                   <!-- its note, as any row's (Ryan, 2026-12-06: "trailhead and trail end can
                        take notes too"): there when it holds something, offered while the
                        row is being edited -->
@@ -1319,7 +1319,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               <!-- the delete column, left empty, so every other column still lines up -->
               <span class="wprow__del" aria-hidden="true" />
               <p v-if="campHeights[i]" class="wprow__sub">
-                <span class="plan__fig">{{ campHeights[i] }}</span>
+                <span class="plan__fig tripday__fig">{{ campHeights[i] }}</span>
               </p>
             </li>
           </ol>
@@ -1344,8 +1344,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
          It is also where pins land before an itinerary exists: on a fresh GPX no day has a
          distance yet, so this IS the route, and it says so. -->
     <div v-if="snapshot.routeGeometry && grouped.rest.length" class="plan__rest">
-      <h2 class="plan__restname">{{ restFromM > 0 ? "Rest of the route" : "The route" }}</h2>
-      <div class="plan__wps">
+      <h2 class="folder__name tripday__heading plan__restname">{{ restFromM > 0 ? "Rest of the route" : "The route" }}</h2>
+      <div class="plan__wps tripday__list">
         <ol class="plan__wplist folder__items">
           <WaypointRow
             v-for="w in grouped.rest"
@@ -1369,6 +1369,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 </template>
 
 <style scoped lang="scss">
+@use "~/assets/styles/atoms/tripday";
+
 .plan {
   display: flex;
   flex-direction: column;
@@ -1410,7 +1412,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   margin: calc(var(--folder-gap, var(--space-6)) - var(--space-4)) 0 0;
   display: flex;
   flex-direction: column;
-  gap: var(--folder-gap, var(--space-6));
+  /* the gap between days is the shared one, atoms/tripday.scss .tripday__days */
 }
 /* A day's arrival and departure: the <li> is a one-track grid around .plan__dayinner,
    so the TransitionGroup's enter/leave can run the track 0fr↔1fr on the step spring
@@ -1458,32 +1460,12 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
     opacity: 1;
   }
 }
-/* the day's number and date, one quiet line under the title: the calendar's half of
-   the heading, so it sits tight under the other half (into the title box's own
-   padding) and the space opens after it.
-
-   A DAY IS FOUR GROUPS, each a step further from the last than its own lines are from
-   each other: the heading (title and this line), the note, the data (figures, then
-   facts), then the list (pins, the night, entries). They stood 4, 8 and 12px apart with
-   the fields' own air between, so the note, the figures and the list ran together
-   (Ryan, 2026-12-06: "title and subhead, then note, then data perhaps, then list
-   items"). */
-.plan__daydate {
-  /* back up through the head's 4px and the title field's own 4px of padding */
-  margin: calc(-1 * var(--space-2)) 0 0;
-  color: var(--foreground-tertiary);
-}
-/* The heading over the ground no day claims, at a day title's size and box.
-   A folder's name is an <input>, which builds a 41px box out of a 33px line and 4px
-   of padding. This is a heading and would otherwise sit at 26px, 15px shorter than
-   every day and folder header in the same column. */
-.plan__restname {
-  padding-block: var(--space-1);
-  line-height: var(--leading-normal);
-  font-size: var(--text-title);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--tracking-tight);
-}
+/* A DAY IS FOUR GROUPS, the heading (title and date), the note, the figures and the
+   list, and the steps between them, the date's line, the note's type, the figures' cells
+   and the hike's two lines are the share page's too, so they live in one place:
+   atoms/tripday.scss. What stays here is about editing a day. The heading over the
+   ground no day claims wears the folder name's type in a day title's box there too
+   (.tripday__heading). */
 /* The day's note: the item note's caption voice, at day scale — the lightest foreground,
    italic, no box and no handle, one line until the text wraps. That is the shared caption
    field (atoms/item.scss, one rule with ItemRow's .item__note); its box in this column and
@@ -1495,9 +1477,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__daynoteline {
   display: flex;
   align-items: flex-start;
-  margin-top: var(--space-3);
-  font-size: var(--text-lead);
-  line-height: var(--leading-snug);
 }
 .plan__daynote {
   display: block;
@@ -1538,57 +1517,13 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
  * line holding the fields stood taller than the lines without, so the gaps between lines
  * differed for no reason the reader could see.
  */
-.plan__data {
-  /* the note's group ends here; the cells' own --field-h air adds to it */
-  margin-top: var(--space-4);
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  column-gap: var(--space-5);
-}
-.plan__cell {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-height: var(--field-h);
-  color: var(--foreground-secondary);
-  /* the editor's row size — .field pins its inputs to a literal 1rem for the iOS
-     zoom rule, and the text beside them has to sit on the same line as those */
-  font-size: var(--text-base);
-}
 /* The same wrapping line at every width: the light, the burn and the forecast, the
    forecast on the burn's line wherever there is room for it (Ryan, 2026-12-06: "back into
-   the row columns with kcal"). A phone's two fixed columns put it on a line of its own,
-   and three were too narrow for the light's pair. */
-@media (max-width: $bp-stack) {
-  /* A CELL TOO FULL FOR ITS COLUMN BREAKS BETWEEN ITS PARTS, NEVER INSIDE ONE. A pair
-     in one cell (the light's sunrise and sunset; the climb and descent were one, before
-     each took a line) can run a few px past half the row at 375px: the flex line squeezed
-     every part at once and the units broke mid-word ("4500 f / t", "6,180 / ft"). The
-     parts keep their width now, and the one that doesn't fit takes a line of its own. */
-  .plan__cell {
-    flex-wrap: wrap;
-    row-gap: 0;
-  }
-  .plan__cell > * {
-    flex: none;
-  }
-  /* on its own line the second of a pair starts at the first's edge, glyph under glyph */
-  .plan__cell > .plan__drop {
-    margin-left: 0;
-  }
-}
+   the row columns with kcal"). The line, its cells, a pair in one cell and how a cell
+   breaks on a phone are the share page's too: atoms/tripday.scss. */
 /* a unit never breaks from its figure, or in two, at any width */
-.plan__cell .t-muted,
-.plan__drop {
+.plan__cell .t-muted {
   white-space: nowrap;
-}
-/* the day's forecast link, a cell among the day's figures: a word and its leaving arrow,
-   the arrow centred on the word and no taller than the line */
-.plan__forecast {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-half);
 }
 /* The fold (.reveal) clips a day's body so it can slide, and it only needs to while it
    slides. At rest the body is its full height, so nothing it holds is cut, except what is
@@ -1624,12 +1559,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
     color: var(--foreground-primary);
   }
 }
-/* a fact's figures, a step forward of its words: the line is scanned by its numbers,
-   and with one size on the panel the foreground is what can say which they are */
-.plan__fig {
-  color: var(--foreground-secondary);
-  font-variant-numeric: tabular-nums;
-}
 /* An estimate that explains itself on hover or focus (the walking time, the light, the
    burn): the glyph and the figure are one control, laid out as the cell lays them out,
    in the cell's own foreground. `help`, as the (?) it replaces had. */
@@ -1640,15 +1569,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   color: inherit;
   cursor: help;
 }
-/* THE SECOND HALF OF A PAIR IN ONE CELL (the sunset after the sunrise): one fact read
-   twice, so it sits a HAIR from the first, far narrower than the gap between cells, and
-   the eye reads the two as one thing. --space-1 on top of the cell's own --space-1. */
-.plan__drop {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin-left: var(--space-1);
-}
 /* The light, when the walk runs past it: the figure and its sun step FORWARD to full
    foreground, from the row's figure ink. Not --danger: that token is spent on destruction
    alone (tokens.scss), and the chrome is monochrome by rule, so a caution here is the
@@ -1656,12 +1576,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    figures one at full strength is the thing the eye lands on, and the (?) beside it
    says why. */
 .plan__cell--light.is-short,
-.plan__cell--light.is-short .plan__gl {
+.plan__cell--light.is-short .tripday__gl {
   color: var(--foreground-primary);
-}
-.plan__gl {
-  flex: none;
-  color: var(--foreground-tertiary);
 }
 /* Units and other trailing small text take --foreground-tertiary, the lesser foreground.
  *
@@ -1676,10 +1592,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    its scope and not this panel's, so a plain scoped selector matches nothing */
 .plan__chips :deep(.t-muted) {
   color: var(--foreground-tertiary);
-}
-/* mirrored, not a second icon — see the template */
-.plan__gl--down {
-  transform: scaleX(-1);
 }
 /* Literally the "Add folder" treatment — same type, same foregrounds, same distance from the
    run of things above it. .editor__addfolder reaches --space-7 from a --space-4 parent
@@ -1708,10 +1620,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    same job. The rule line comes with it: the rows read as the day's contents rather than as
    a second block stuck to the bottom of it. */
 .plan__wps {
-  /* the list is the day's last group, the widest step: its first row's own padding adds
-     to it */
-  margin-top: var(--space-5);
-  /* NO gap and no padding of its own: the rows carry their own rhythm below, exactly as a
+  /* its step from the figures is the shared one (atoms/tripday.scss .tripday__list).
+     NO gap and no padding of its own: the rows carry their own rhythm below, exactly as a
      folder's items do. A gap here would sit on top of that and make every rule line float
      between two bands of space instead of dividing two rows. */
   display: flex;
@@ -1807,34 +1717,11 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__placesub:has(.placein__menu) {
   overflow: visible;
 }
-/* THE HIKE'S TWO LINES under its row, the figures and then the ground: glyph-and-figure
-   pairs along a line that wraps between pairs, never inside one, a step apart. */
-.plan__hikeline,
-.plan__facts {
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: var(--space-4);
-}
+/* THE HIKE'S TWO LINES under its row, the figures and then the ground, are the share
+   page's too: atoms/tripday.scss (.tripday__hikeline, .tripday__hikepart). */
 /* the day's own chart under its lines, shorter than the route's */
 .plan__dayprofile {
   margin: 0;
-}
-/* Every line the same height and the same distance from the next, the name's included:
-   no gap of their own, as a place's caption sits under its name (Ryan, 2026-12-06: "more
-   even between rows"). A fact's glyph rides its first line, centred on it, so a fact
-   that wraps keeps its glyph at the top and the line box stays the text's. */
-.plan__hikepart {
-  display: inline-flex;
-  align-items: flex-start;
-  gap: var(--space-1);
-}
-.plan__hikepart > .plan__gl {
-  margin-top: calc((1lh - var(--icon)) / 2);
-}
-.plan__hikeline .plan__hikepart {
-  white-space: nowrap;
 }
 /* A FIGURE TYPED INTO A ROW'S CAPTION, a row's time or the hike's distance and climb: a
    figure, upright in the figures' voice, in a field as wide as what it holds (`size` says
@@ -2083,12 +1970,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 /* THE HIKE'S TWO ENDS ARE ONE WALK, so no rule between them (Ryan, 2026-12-06: "no
    hairline over trail end pls"), and its figures sit between them with as much room
    above as below (Ryan, 2026-12-06: "equally padded between trail head and end"): the
-   two rows' paddings below, the same again above */
+   two rows' paddings below, the same again above (.tripday__hikefigs) */
 .plan__wplist--day > li.plan__entry--trailend::after {
   content: none;
-}
-.plan__wplist--day .plan__hikefigs {
-  margin-top: var(--space-4);
 }
 /* "Add a place" stands under the names, its rule with theirs */
 .plan__wps--day > .plan__wpadd {

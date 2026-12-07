@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconArrowUpRight, IconDrop, IconFootsteps, IconRacingFlag, IconSun } from "~/icons/central";
+import { IconArrowUpRight, IconDrop, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown } from "~/icons/central";
 import { StairsGlyph } from "~/icons/mahonia";
 import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { SvgIcon } from "~/utils/icon";
@@ -9,7 +9,16 @@ import { dayDate, dayStay, dayTimeline, isWalk, nightKindOf, walkOf } from "~~/s
 import { formatClockSpan } from "~~/shared/clockTime";
 import { locatedPlaces, placeKindOf, placeOf, TRAIL_END, TRAILHEAD } from "~~/shared/places";
 import { HIKE_END_ICON, PLACE_KIND_META } from "~/utils/placeKinds";
-import { formatDistance, formatDistancePadded, heightWithUnit, resolveDistanceUnit } from "~~/shared/trailDistance";
+import {
+  distanceFieldValue,
+  formatDistance,
+  formatDistancePadded,
+  heightStepFor,
+  heightUnitFor,
+  heightValue,
+  heightWithUnit,
+  resolveDistanceUnit,
+} from "~~/shared/trailDistance";
 import type { DayEntry, ListSnapshot } from "~~/shared/types";
 import { bySortOrder } from "~~/shared/weights";
 
@@ -84,9 +93,12 @@ const walksNowhere = (i: number) => {
 const timelines = computed(() => days.value.map((d, i) => dayTimeline(d.entries, d.id, walks(i))));
 /** a day with a walk to list: one that goes some way or climbs, its figures under its row */
 const walks = (i: number) => !walksNowhere(i) && (!!dayDistancesM.value[i] || climbFor(i) != null);
+/** a day whose night has a row, the list's last: one that names it or has a place on the
+ *  route, and whose hotel doesn't already say where you sleep (nightFolded) */
+const listsNight = (i: number) => !!(days.value[i]?.label || dayEnds.value[i]) && !nightFolded(i);
 /** a day whose list is worth showing: any row, the walk's included, since its figures are
- *  under it, or pins */
-const listsDay = (i: number) => !!grouped.value.byDay[i]?.length || !!timelines.value[i]?.length;
+ *  under it, pins, or its night */
+const listsDay = (i: number) => !!grouped.value.byDay[i]?.length || !!timelines.value[i]?.length || listsNight(i);
 /** a day whose hotel has a row of its own, so the night under the day's name would say
  *  where you sleep twice (the editor's nightFolded), the finish's day as any other */
 const nightFolded = (i: number) => !!dayStay(days.value[i]);
@@ -123,12 +135,16 @@ const listsEnds = (e: DayEntry) => !!e.from || listsTrailEnd(e);
  *  height where the night's row folded into the hotel's, its note */
 function endParts(e: DayEntry, i: number): { t: string; c: string; sr?: string }[] {
   return [
-    endsHere(i) ? { t: campHeights.value[i]!, c: "trip__ffig", sr: "Height " } : null,
+    endsHere(i) ? { t: campHeights.value[i]!, c: "tripday__fig", sr: "Height " } : null,
     e.endNote ? { t: e.endNote, c: "trip__placenote" } : null,
   ].filter((p): p is { t: string; c: string; sr?: string } => !!p);
 }
 
-const asHeight = (m: number) => heightWithUnit(m, distanceUnit.value);
+/** a height's figure and its unit apart, the unit in the lesser ink, as the editor's */
+const heightFig = (m: number) => heightValue(m, distanceUnit.value, heightStepFor(distanceUnit.value));
+const heightUnit = computed(() => heightUnitFor(distanceUnit.value));
+/** a distance's figure as the editor's hike line reads it (its distanceValue) */
+const distanceFig = (m: number) => distanceFieldValue(m, distanceUnit.value, { pad: true });
 const distanceAt = (m: number) => formatDistancePadded(m, distanceUnit.value);
 const tripId = useId();
 </script>
@@ -173,75 +189,70 @@ const tripId = useId();
       :format="(m) => formatDistance(m, distanceUnit)"
     />
 
-    <!-- ONE GRID for every day: the names, then where each place is along the route in a
-         column shared down the whole list (subgrids), so every distance ends where every
-         other does. -->
-    <ol v-if="days.length" class="trip__days">
+    <!-- ONE GRID for every day: where each place is along the route in a column shared
+         down the whole list (subgrids), so every distance ends where every other does.
+         The days stand a folder's gap apart with no rule between, as the editor's do
+         (atoms/tripday.scss, the look the two views share). -->
+    <ol v-if="days.length" class="trip__days tripday__days">
       <li v-for="(d, i) in days" :key="d.id" class="trip__day">
-        <!-- the editor's heading, as it reads there: the owner's title, then the number
-             and date on a quiet line under it. A day with no title is named by its
-             number, so the line under it is the date alone. -->
-        <!-- The forecast where the day ends rides on that line, after the date it is a
-             forecast for, as it does in the editor. -->
-        <span class="trip__name">
-          <span v-if="d.title"><span class="visually-hidden">Day {{ i + 1 }}: </span>{{ d.title }}</span>
-          <span v-else>Day {{ i + 1 }}</span>
-          <span v-if="d.title || dayDates[i] || dayForecasts[i]" class="trip__date">
-            {{ [d.title ? `Day ${i + 1}` : "", dayDates[i] ?? ""].filter(Boolean).join(" · ")
-            }}<template v-if="dayForecasts[i]">{{ d.title || dayDates[i] ? " · " : "" }}<a
-              class="link trip__forecast"
-              :href="dayForecasts[i]!.href"
-              target="_blank"
-              rel="noopener noreferrer"
-              :aria-label="`Forecast where day ${i + 1} ends, on ${dayForecasts[i]!.site}`"
-            >See forecast<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a></template>
-          </span>
-        </span>
+        <!-- THE EDITOR'S DAY, group for group (atoms/tripday.scss): the heading, a
+             folder's header as the editor's is, the owner's title and then the number and
+             date on a quiet line under it; the note; the day's own figures; then the list.
+             A day with no title is named by its number, so the line under it is the date
+             alone. -->
+        <header class="folder__head folder__head--plain">
+          <div class="folder__title">
+            <h3 v-if="d.title" class="folder__name tripday__heading"><span class="visually-hidden">Day {{ i + 1 }}: </span>{{ d.title }}</h3>
+            <h3 v-else class="folder__name tripday__heading">Day {{ i + 1 }}</h3>
+          </div>
+        </header>
+        <p v-if="d.title || dayDates[i]" class="tripday__date">{{ [d.title ? `Day ${i + 1}` : "", dayDates[i] ?? ""].filter(Boolean).join(" · ") }}</p>
+        <p v-if="d.note" class="tripday__noteline trip__note"><PhoneText :text="d.note" /></p>
 
-        <!-- where the day ends, under the name: the owner's name for it in its kind's
-             glyph (the flag on the day the walk finishes), and where that is on the
-             route. The kind is spoken, since the glyph isn't. Not on a day whose hotel
-             has a row of its own in the list below (nightFolded). -->
-        <span v-if="(d.label || dayEnds[i]) && !nightFolded(i)" class="trip__row trip__night">
-          <span class="trip__what">
-            <SvgIcon :icon="nightOf(i).icon" size="sm" aria-hidden="true" />
-            <span v-if="d.label"><span class="visually-hidden">{{ nightOf(i).label }}: </span>{{ d.label }}</span>
-            <span v-else class="trip__unnamed">{{ nightOf(i).label }}</span>
-          </span>
-          <span v-if="dayEnds[i]" class="trip__at">
-            <span class="trip__atdist">{{ distanceAt(dayEnds[i]!.alongM) }}</span>
-          </span>
-          <span v-if="campHeights[i]" class="trip__sub">
-            <span class="trip__ffig">{{ campHeights[i] }}</span>
-          </span>
-        </span>
-        <p v-if="d.note" class="trip__note"><PhoneText :text="d.note" /></p>
-
-        <!-- THE DAY'S OWN FIGURES, as the editor's (plan__data): a day off says so, in the
-             words its owner ticked, as does a day past the route's end with nothing in it;
-             any other has the light there is to walk in. How far, the climb and the ground
-             are the hike's, under its row in the list below (Ryan, 2026-12-06: "details
-             like the hike info all being in the hike area"). -->
-        <div v-if="walksNowhere(i) || daySunTimes[i]" class="trip__facts">
-          <p v-if="walksNowhere(i)" class="trip__fact">
-            <SvgIcon :icon="IconFootsteps" size="sm" aria-hidden="true" />
+        <!-- THE DAY'S OWN FIGURES, the editor's cells (plan__data): a day off says so, in
+             the words its owner ticked, as does a day past the route's end with nothing in
+             it; any other has the light there is to walk in, the sun coming up and going
+             down each before its time, and the forecast where the day ends. How far, the
+             climb and the ground are the hike's, under its row in the list below. The
+             editor's burn is the owner's own (their body weight), so it isn't here. -->
+        <div v-if="walksNowhere(i) || daySunTimes[i] || dayForecasts[i]" class="tripday__data">
+          <span v-if="walksNowhere(i)" class="tripday__cell">
+            <SvgIcon :icon="IconFootsteps" class="tripday__gl" aria-hidden="true" />
             <span>No walking</span>
-          </p>
-          <p v-else-if="daySunTimes[i]" class="trip__fact">
-            <SvgIcon :icon="IconSun" size="sm" aria-hidden="true" />
-            <span v-if="daySunTimes[i]!.rise">
-              Sunrise <span class="trip__ffig">{{ daySunTimes[i]!.rise }}</span>, sunset
-              <span class="trip__ffig">{{ daySunTimes[i]!.set }}</span>
+          </span>
+          <template v-else>
+            <span v-if="daySunTimes[i]" class="tripday__cell">
+              <template v-if="daySunTimes[i]!.rise">
+                <SvgIcon :icon="IconSunriseArrowUp" class="tripday__gl" aria-hidden="true" />
+                <span class="t-num"><span class="visually-hidden">Sunrise </span>{{ daySunTimes[i]!.rise }}</span>
+                <span class="tripday__drop">
+                  <SvgIcon :icon="IconSunsetArrowDown" class="tripday__gl" aria-hidden="true" />
+                  <span class="t-num"><span class="visually-hidden">Sunset </span>{{ daySunTimes[i]!.set }}</span>
+                </span>
+              </template>
+              <template v-else>
+                <SvgIcon :icon="IconSun" class="tripday__gl" aria-hidden="true" />
+                <span class="t-num">{{ daySunTimes[i]!.text }}</span>
+              </template>
             </span>
-            <span v-else>{{ daySunTimes[i]!.text }}</span>
-          </p>
+            <span v-if="dayForecasts[i]" class="tripday__cell">
+              <a
+                class="link tripday__forecast"
+                :href="dayForecasts[i]!.href"
+                target="_blank"
+                rel="noopener noreferrer"
+                :aria-label="`Forecast where day ${i + 1} ends, on ${dayForecasts[i]!.site}`"
+              >See forecast<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
+            </span>
+          </template>
         </div>
 
         <!-- THE DAY IN THE ORDER IT HAPPENS, as the editor lists it: the places on the
              day that aren't on the route (TripDay.entries), the walk among them with the
-             pins it passes right after it, each row's glyph on a dotted line down the
-             left, at a gear row's glyph size, and its time leading its sub-line -->
-        <ol v-if="listsDay(i)" class="trip__pins trip__pins--day">
+             pins it passes right after it, then the night it ends in, each row's glyph on
+             a dotted line down the left, at a gear row's glyph size, and its time leading
+             its sub-line -->
+        <ol v-if="listsDay(i)" class="trip__pins trip__pins--day tripday__list">
           <template v-for="e in timelines[i]" :key="e.id">
             <li class="trip__row" :class="{ trip__onhike: isWalk(e) && listsTrailEnd(e) }">
               <span class="trip__what">
@@ -255,8 +266,9 @@ const tripId = useId();
                    Maps where it knows where it is, with the arrow every link out of the
                    page wears (Forecast's); then its time; then the note in the aside
                    voice. -->
-              <span v-if="placeOf(e) || subParts(e).length" class="trip__sub">
-                <TripPlaceAt v-if="placeOf(e)" :place="placeOf(e)!" /><template v-for="(part, k) in subParts(e)" :key="k">{{ k || placeOf(e) ? " · " : "" }}<span :class="part.c"><PhoneText :text="part.t" /></span></template>
+              <span v-if="placeOf(e) || subParts(e).length" class="trip__sub trip__parts">
+                <span v-if="placeOf(e)" class="trip__subpart"><TripPlaceAt :place="placeOf(e)!" /></span>
+                <span v-for="(part, k) in subParts(e)" :key="k" class="trip__subpart" :class="part.c"><PhoneText :text="part.t" /></span>
               </span>
               <!-- THE HIKE'S FIGURES AND GROUND, under its row and not at the top of the
                    day, as the editor's TWO QUIET LINES have them (Ryan, 2026-12-06:
@@ -267,34 +279,34 @@ const tripId = useId();
                    stretch, the longest carry, and where the trail ends on a day whose
                    hotel has its own row. Each behind its glyph (Ryan, 2026-12-06: "I also
                    miss the icons we had"). -->
-              <div v-if="isWalk(e) && (hikeFigs(i) || hikeFacts(i))" class="trip__hikefigs">
-                <p v-if="hikeFigs(i)" class="trip__hikeline">
-                  <span v-if="dayDistancesM[i] && !distanceOnChart(i)" class="trip__fact">
-                    <SvgIcon :icon="IconFootsteps" size="sm" aria-hidden="true" />
-                    <span><span class="visually-hidden">Distance </span><span class="trip__ffig">{{ formatDistance(dayDistancesM[i]!, distanceUnit) }}</span></span>
+              <div v-if="isWalk(e) && (hikeFigs(i) || hikeFacts(i))" class="tripday__hikefigs trip__hikefigs">
+                <p v-if="hikeFigs(i)" class="tripday__hikeline tripday__hikeline--figs">
+                  <span v-if="dayDistancesM[i] && !distanceOnChart(i)" class="tripday__hikepart">
+                    <SvgIcon :icon="IconFootsteps" class="tripday__gl" aria-hidden="true" />
+                    <span><span class="visually-hidden">Distance </span><span class="tripday__fig">{{ distanceFig(dayDistancesM[i]!) }}</span> {{ distanceUnit }}</span>
                   </span>
                   <!-- `!= null`: a day that genuinely climbs nothing still has a climb to report -->
-                  <span v-if="climbFor(i) != null" class="trip__fact">
-                    <SvgIcon :icon="StairsGlyph" size="sm" aria-hidden="true" />
-                    <span><span class="visually-hidden">Climb </span><span class="trip__ffig">{{ asHeight(climbFor(i)!) }}</span></span>
+                  <span v-if="climbFor(i) != null" class="tripday__hikepart">
+                    <SvgIcon :icon="StairsGlyph" class="tripday__gl" aria-hidden="true" />
+                    <span><span class="visually-hidden">Climb </span><span class="tripday__fig">{{ heightFig(climbFor(i)!) }}</span> {{ heightUnit }}</span>
                   </span>
-                  <span v-if="descentFor(i) != null" class="trip__fact">
-                    <SvgIcon :icon="StairsGlyph" size="sm" class="trip__down" aria-hidden="true" />
-                    <span><span class="visually-hidden">Descent </span><span class="trip__ffig">{{ asHeight(descentFor(i)!) }}</span></span>
+                  <span v-if="descentFor(i) != null" class="tripday__hikepart">
+                    <SvgIcon :icon="StairsGlyph" class="tripday__gl tripday__gl--down" aria-hidden="true" />
+                    <span><span class="visually-hidden">Descent </span><span class="tripday__fig">{{ heightFig(descentFor(i)!) }}</span> {{ heightUnit }}</span>
                   </span>
                 </p>
-                <p v-if="hikeFacts(i)" class="trip__hikeline">
-                  <span v-for="line in dayFactLines[i]" :key="line.key" class="trip__fact">
-                    <SvgIcon :icon="line.icon" size="sm" :class="{ trip__down: line.down }" aria-hidden="true" />
-                    <span><template v-for="(part, pi) in line.parts" :key="pi"><span v-if="part.fig" class="trip__ffig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span>
+                <p v-if="hikeFacts(i)" class="tripday__hikeline">
+                  <span v-for="line in dayFactLines[i]" :key="line.key" class="tripday__hikepart">
+                    <SvgIcon :icon="line.icon" class="tripday__gl" :class="{ 'tripday__gl--down': line.down }" aria-hidden="true" />
+                    <span><template v-for="(part, pi) in line.parts" :key="pi"><span v-if="part.fig" class="tripday__fig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span>
                   </span>
-                  <span v-if="dayCarries[i]" class="trip__fact">
-                    <SvgIcon :icon="IconDrop" size="sm" aria-hidden="true" />
-                    <span>Longest carry <span class="trip__ffig">{{ formatDistance(dayCarries[i]!.toM - dayCarries[i]!.fromM, distanceUnit) }}</span>, from {{ carryFromLabel(dayCarries[i]!, distanceUnit) }}</span>
+                  <span v-if="dayCarries[i]" class="tripday__hikepart">
+                    <SvgIcon :icon="IconDrop" class="tripday__gl" aria-hidden="true" />
+                    <span>Longest carry <span class="tripday__fig">{{ formatDistance(dayCarries[i]!.toM - dayCarries[i]!.fromM, distanceUnit) }}</span>, from {{ carryFromLabel(dayCarries[i]!, distanceUnit) }}</span>
                   </span>
-                  <span v-if="endsAtFact(i)" class="trip__fact">
-                    <SvgIcon :icon="HIKE_END_ICON.trailend" size="sm" aria-hidden="true" />
-                    <span>Ends at <span class="trip__ffig">{{ campHeights[i] }}</span></span>
+                  <span v-if="endsAtFact(i)" class="tripday__hikepart">
+                    <SvgIcon :icon="HIKE_END_ICON.trailend" class="tripday__gl" aria-hidden="true" />
+                    <span>Ends at <span class="tripday__fig">{{ campHeights[i] }}</span></span>
                   </span>
                 </p>
               </div>
@@ -332,23 +344,41 @@ const tripId = useId();
                   <SvgIcon :icon="HIKE_END_ICON.trailend" class="trip__node" aria-hidden="true" />
                   <span>{{ TRAIL_END }}</span>
                 </span>
-                <span class="trip__sub">
-                  <TripPlaceAt v-if="e.to" :place="e.to" /><template v-for="(part, k) in endParts(e, i)" :key="k">{{ k || e.to ? " · " : "" }}<span :class="part.c"><span v-if="part.sr" class="visually-hidden">{{ part.sr }}</span><PhoneText :text="part.t" /></span></template>
+                <span class="trip__sub trip__parts">
+                  <span v-if="e.to" class="trip__subpart"><TripPlaceAt :place="e.to" /></span>
+                  <span v-for="(part, k) in endParts(e, i)" :key="k" class="trip__subpart" :class="part.c"><span v-if="part.sr" class="visually-hidden">{{ part.sr }}</span><PhoneText :text="part.t" /></span>
                 </span>
               </li>
             </template>
           </template>
+          <!-- WHERE THE DAY ENDS, the list's last row as it is the editor's: the owner's
+               name for it in its kind's glyph (the flag on the day the walk finishes), where
+               that is on the route, and its height. The kind is spoken, since the glyph
+               isn't. Not on a day whose hotel has a row of its own (nightFolded). -->
+          <li v-if="listsNight(i)" class="trip__row trip__night">
+            <span class="trip__what">
+              <SvgIcon :icon="nightOf(i).icon" class="trip__node" aria-hidden="true" />
+              <span v-if="d.label"><span class="visually-hidden">{{ nightOf(i).label }}: </span>{{ d.label }}</span>
+              <span v-else class="trip__unnamed">{{ nightOf(i).label }}</span>
+            </span>
+            <span v-if="dayEnds[i]" class="trip__at">
+              <span class="trip__atdist">{{ distanceAt(dayEnds[i]!.alongM) }}</span>
+            </span>
+            <span v-if="campHeights[i]" class="trip__sub">
+              <span class="tripday__fig">{{ campHeights[i] }}</span>
+            </span>
+          </li>
         </ol>
       </li>
     </ol>
 
     <!-- the ground no day has claimed, and the pins on it -->
     <section v-if="list.routeGeometry && grouped.rest.length" class="trip__rest">
-      <h3 class="trip__name">Rest of the route</h3>
-      <ol class="trip__pins">
+      <h3 class="folder__name tripday__heading trip__restname">Rest of the route</h3>
+      <ol class="trip__pins trip__pins--day trip__pins--norail tripday__list">
         <li v-for="w in grouped.rest" :key="w.id" class="trip__row">
           <span class="trip__what">
-            <SvgIcon :icon="waypointKindMeta(w.kind).icon" size="sm" :style="{ color: waypointKindMeta(w.kind).color }" aria-hidden="true" />
+            <SvgIcon :icon="waypointKindMeta(w.kind).icon" class="trip__node" :style="{ color: waypointKindMeta(w.kind).color }" aria-hidden="true" />
             <span v-if="w.label"><span class="visually-hidden">{{ waypointKindMeta(w.kind).label }}: </span>{{ w.label }}</span>
             <span v-else class="trip__unnamed">{{ waypointKindMeta(w.kind).label }}</span>
           </span>
@@ -362,6 +392,8 @@ const tripId = useId();
 </template>
 
 <style scoped lang="scss">
+@use "~/assets/styles/atoms/tripday";
+
 .trip {
   margin-top: var(--space-6);
   display: flex;
@@ -387,7 +419,9 @@ const tripId = useId();
    is a subgrid of this one, so the column is a column the whole way down. Without subgrid
    each day keeps its own columns, as the gear rows do. */
 .trip__days {
-  margin: var(--space-5) 0 0;
+  /* a folder's gap under the day key, the gap the days keep between them, as the
+     editor's itinerary starts a --folder-gap below its legend */
+  margin: var(--folder-gap, var(--space-6)) 0 0;
   display: grid;
   grid-template-columns: 1fr auto;
   column-gap: var(--space-4);
@@ -408,36 +442,19 @@ const tripId = useId();
     grid-template-columns: subgrid;
   }
 }
-/* a day is a row of the gear list's rhythm: padding inside, a hairline between */
+/* A DAY IS A FOLDER, as the editor's is: no rule between days and no padding of its
+   own (Ryan, 2026-12-06: "remove the hairlines between days in shared"), its groups
+   spaced by atoms/tripday.scss, the steps the editor's day takes. Each takes the whole
+   row of the day's subgrid. */
 .trip__day {
-  row-gap: var(--space-1);
-  padding-block: var(--space-3);
-  border-top: 1px solid var(--border-primary);
+  row-gap: 0;
 }
-.trip__name {
+.trip__day > * {
   grid-column: 1 / -1;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  font-size: inherit;
-  font-weight: var(--font-weight-semibold);
 }
-.trip__date {
-  color: var(--foreground-tertiary);
-  font-weight: var(--font-weight-regular);
-}
-.trip__what > svg,
-.trip__fact > svg {
+.trip__what > svg {
   flex: none;
   align-self: center;
-}
-.trip__fact > svg,
-.trip__night .trip__what > svg {
-  color: var(--foreground-tertiary);
-}
-/* the descending stairs: the climb's glyph, mirrored */
-.trip__down {
-  scale: -1 1;
 }
 
 /* A place on the route — the night, or a pin: its glyph and name in the name's column,
@@ -449,28 +466,66 @@ const tripId = useId();
   grid-template-columns: subgrid;
   align-items: baseline;
 }
+/* a row's name in the ink the editor's names are typed in */
 .trip__what {
   grid-column: 1;
   display: flex;
   align-items: baseline;
   gap: var(--space-1);
   min-width: 0;
-  color: var(--foreground-secondary);
+  color: var(--foreground-primary);
 }
 .trip__unnamed {
   color: var(--foreground-tertiary);
 }
 /* a line under a row, flush with its name past the glyph: a place's note, the night's
-   height (the editor's .wprow__sub) */
+   height (the editor's .wprow__sub). Set in by a margin, not padding, so a box that clips
+   (.trip__parts) clips at the name's edge. */
 .trip__sub {
   grid-column: 1 / -1;
-  padding-left: calc(var(--icon-sm) + var(--space-1));
+  margin-left: calc(var(--icon-sm) + var(--space-1));
   color: var(--foreground-tertiary);
 }
 /* a place's sub-line takes a shared gear row's two voices: where it is, an upright quiet
    label (TripPlaceAt), and the note, the italic aside */
 .trip__placenote {
   font-style: italic;
+}
+/* A ROW'S SUB-LINE IN PARTS, the editor's (TrailPlanPanel .plan__placesub): where it is,
+   its time, its note, each after the last where it fits and under it where it doesn't, a
+   dot between two on a shared line and none before one that starts a line (Ryan,
+   2026-12-06: "when on its own line can we omit the dot?"). The dot rides a strip on a
+   part's left that a negative margin gives back: between two parts on a shared line, and
+   hanging off this clipped box's left edge at the start of one. */
+.trip__parts {
+  --sub-sep: calc(2 * var(--space-1) + 0.35em);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  overflow: hidden;
+}
+.trip__subpart {
+  min-width: 0;
+}
+.trip__subpart:has(+ .trip__subpart) {
+  margin-right: var(--sub-sep);
+}
+.trip__subpart + .trip__subpart {
+  position: relative;
+  flex: 0 1 auto;
+  max-width: calc(100% + var(--sub-sep));
+  margin-left: calc(-1 * var(--sub-sep));
+  padding-left: var(--sub-sep);
+}
+.trip__subpart + .trip__subpart::before {
+  content: "·";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--sub-sep);
+  text-align: center;
+  font-style: normal;
+  color: var(--foreground-tertiary);
 }
 .trip__at {
   grid-column: 2 / -1;
@@ -481,41 +536,11 @@ const tripId = useId();
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* the day's note in the item note's voice, the editor's caption field's: the lightest
+   ink, italic (its size and its step from the heading: .tripday__noteline) */
 .trip__note {
-  grid-column: 1 / -1;
-  margin: 0;
   color: var(--foreground-tertiary);
   font-style: italic;
-}
-/* the facts run as the editor's do: glyph-and-phrase pairs along a line that wraps,
-   stacked on a phone */
-.trip__facts {
-  grid-column: 1 / -1;
-  margin-top: var(--space-1);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-5);
-}
-.trip__fact {
-  margin: 0;
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-1);
-  color: var(--foreground-tertiary);
-}
-.trip__ffig {
-  color: var(--foreground-secondary);
-  font-variant-numeric: tabular-nums;
-}
-.trip__forecast {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-half);
-}
-.trip__pins {
-  margin: var(--space-1) 0 0;
-  row-gap: var(--space-1);
 }
 /* A DAY'S TIMELINE, as the editor's (TrailPlanPanel's .plan__wplist--day): each row's
    glyph, at a gear row's size (Ryan, 2026-12-06: "timeline icons should match our icon
@@ -529,12 +554,17 @@ const tripId = useId();
   --name-x: calc(var(--rail-w) + var(--space-3));
   row-gap: 0;
 }
+/* the ground no day claims lists its pins as a day does, less the dotted line, as the
+   editor's rest of the route does */
+.trip__pins--norail > .trip__row::before {
+  content: none;
+}
 .trip__pins--day .trip__what {
   gap: calc(var(--name-x) - var(--icon));
 }
 .trip__pins--day .trip__sub,
 .trip__hikefigs {
-  padding-left: var(--name-x);
+  margin-left: var(--name-x);
 }
 /* the day's own chart under the hike's ground, shorter than the route's, its sub-lines' inset */
 .trip__dayprofile {
@@ -542,18 +572,10 @@ const tripId = useId();
   /* a margin, not padding: the readout over it is placed by the chart's own width */
   margin: 0 0 0 var(--name-x);
 }
-/* the hike's two lines, its figures and its ground, as clear of the trailhead's sub-line
-   as the editor's are (.plan__hikefigs), each ONE line that wraps between its facts at any
-   width, never inside one */
+/* the hike's two lines take the row's whole width; their steps and type are the
+   editor's (atoms/tripday.scss .tripday__hikefigs) */
 .trip__hikefigs {
   grid-column: 1 / -1;
-  margin-top: var(--space-4);
-}
-.trip__hikeline {
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: var(--space-4);
 }
 /* on the first line's middle, however many lines the name takes */
 .trip__pins--day .trip__what > .trip__node {
@@ -577,8 +599,10 @@ const tripId = useId();
   pointer-events: none;
 }
 /* the hike, from its trailhead's row through its pins to its trail end's: one walk, one
-   light wavy line, the editor's (tokens.scss --wave-mask) */
-.trip__pins--day > .trip__onhike::before {
+   light wavy line, the editor's (tokens.scss --wave-mask). As specific as the dotted
+   line's rule above, which it replaces: one class short, the dotted line's place and
+   border won, and the wave stood 3px right of the editor's with dots showing through it. */
+.trip__pins--day > .trip__onhike:not(:last-child)::before {
   left: calc(var(--icon) / 2 - var(--wave-w) / 2);
   width: var(--wave-w);
   border-left: 0;
@@ -607,14 +631,19 @@ const tripId = useId();
 .trip__node {
   color: var(--foreground-tertiary);
 }
+/* the ground no day claims, a day's gap under the last day and no rule, its heading a
+   step back of a day's, as the editor's (.plan__rest) */
 .trip__rest {
-  margin-top: var(--space-5);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--border-primary);
+  margin-top: var(--folder-gap, var(--space-6));
   display: grid;
   grid-template-columns: 1fr auto;
   column-gap: var(--space-4);
-  row-gap: var(--space-1);
+}
+.trip__rest > * {
+  grid-column: 1 / -1;
+}
+.trip__restname {
+  color: var(--foreground-tertiary);
 }
 
 /* under a thumb the editor's rail is as wide as its touch-sized buttons; the names here
@@ -640,9 +669,6 @@ const tripId = useId();
   .trip__at {
     grid-column: 1 / -1;
     justify-self: start;
-  }
-  .trip__facts {
-    flex-direction: column;
   }
 }
 </style>

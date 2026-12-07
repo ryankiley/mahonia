@@ -71,7 +71,7 @@ describe("a shared day's figures", () => {
 
   it("wears the stairs on the climb the editor's hike row does", async () => {
     const days = await openTrip(mountView(withTrip()));
-    const up = hike(days[0]!).findAll(".trip__hikeline .trip__fact").find((f) => f.text().startsWith("Climb"))!;
+    const up = hike(days[0]!).findAll(".tripday__hikeline--figs .tripday__hikepart").find((f) => f.text().startsWith("Climb"))!;
     const stairs = (StairsGlyph[0]![1] as { d: string }).d;
     expect(up.get("svg path").attributes("d")).toBe(stairs);
     expect(up.text()).toBe("Climb 2,950 ft");
@@ -81,7 +81,7 @@ describe("a shared day's figures", () => {
   // the hike area")
   it("says how far and how much it climbs under the hike's row, not at the top of the day", async () => {
     const days = await openTrip(mountView(withTrip()));
-    expect(hike(days[0]!).findAll(".trip__hikeline .trip__fact").map((f) => f.text())).toEqual(["Distance 7.5 mi", "Climb 2,950 ft"]);
+    expect(hike(days[0]!).findAll(".tripday__hikeline--figs .tripday__hikepart").map((f) => f.text())).toEqual(["Distance 7.46 mi", "Climb 2,950 ft"]);
     const top = days[0]!.findAll(":scope > :not(.trip__pins)").map((e) => e.text()).join(" ");
     expect(top).not.toMatch(/Distance|Climb/);
   });
@@ -113,7 +113,7 @@ describe("a shared day's night", () => {
 
   it("reads a day with no walking as one, in place of the figures", async () => {
     const days = await openTrip(mountView(trip()));
-    expect(days[0]!.findAll(".trip__facts .trip__fact").map((f) => f.text())).toEqual(["No walking"]);
+    expect(days[0]!.findAll(".tripday__data .tripday__cell").map((f) => f.text())).toEqual(["No walking"]);
     expect(days[1]!.text()).not.toContain("No walking");
   });
 
@@ -140,16 +140,17 @@ describe("a shared day's night", () => {
     });
     const days = await openTrip(mountView(list));
     expect(days[0]!.text()).not.toContain("No walking");
-    expect(days[1]!.findAll(".trip__facts .trip__fact").map((f) => f.text())).toEqual(["No walking"]);
+    expect(days[1]!.findAll(".tripday__data .tripday__cell").map((f) => f.text())).toEqual(["No walking"]);
   });
 
-  it("lists a day's places off the route by name, under the day", async () => {
+  it("lists a day's places off the route by name, under the day, and the night it ends in last", async () => {
     const list = trip();
     list.days![1] = { ...list.days![1]!, entries: [{ id: "e1", label: "Bus from Les Houches" }, { id: "e2", label: "Bakery" }] };
     const days = await openTrip(mountView(list));
-    // the hike among them, before the bakery, as the day's evening starts there
-    expect(days[1]!.findAll(".trip__pins .trip__what").map((p) => p.text())).toEqual(["Bus from Les Houches", "Hike", "Bakery"]);
-    expect(days[0]!.find(".trip__pins").exists()).toBe(false);
+    // the hike among them, before the bakery, as the day's evening starts there; the
+    // night after them all, as the editor lists it
+    expect(days[1]!.findAll(".trip__pins .trip__what").map((p) => p.text())).toEqual(["Bus from Les Houches", "Hike", "Bakery", "Hut: Rifugio Bonatti"]);
+    expect(days[0]!.findAll(".trip__pins .trip__what").map((p) => p.text())).toEqual(["Hotel: Les Houches"]);
   });
 
   // each row its common name, then where it is (Ryan, 2026-12-06: "common name of row,
@@ -174,7 +175,7 @@ describe("a shared day's night", () => {
     // typed by name, it's just its name, before its time
     expect(dinner!.get(".trip__what").text()).toBe("Dinner");
     expect(dinner!.find("a").exists()).toBe(false);
-    expect(dinner!.get(".trip__sub").text()).toBe("Le Serpolet · 7:00 PM");
+    expect(dinner!.findAll(".trip__sub .trip__subpart").map((p) => p.text())).toEqual(["Le Serpolet", "7:00 PM"]);
     expect(bakery!.find(".trip__sub").exists()).toBe(false);
   });
 
@@ -186,7 +187,7 @@ describe("a shared day's night", () => {
     };
     const days = await openTrip(mountView(list));
     const rows = days[1]!.findAll(".trip__pins .trip__row");
-    expect(rows.map((r) => r.get(".trip__what").text())).toEqual(["Trailhead", "Trail end"]);
+    expect(rows.map((r) => r.get(".trip__what").text())).toEqual(["Trailhead", "Trail end", "Hut: Rifugio Bonatti"]);
     expect(rows[0]!.get(".trip__sub a").text()).toBe("Les Houches");
     expect(rows[1]!.get(".trip__sub").text()).toBe("Les Contamines");
   });
