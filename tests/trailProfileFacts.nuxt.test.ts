@@ -56,3 +56,18 @@ describe("the cursor", () => {
     expect(w.get(".tprofile__read").text()).toContain("1,030 m");
   });
 });
+
+// The day chips under the map pick a day for the profile too: its own stretch keeps its
+// colour and the rest of the route steps back (Ryan, 2026-12-07).
+describe("a day picked under the map, on the profile", () => {
+  it("fades every stretch but the picked day's, and none while no day is picked", async () => {
+    const w = mount(TrailProfile, {
+      props: { profile, dayDistancesM: [2000, 3000], distanceUnit: "km", totalDistanceM: 5000, focusDay: 1 },
+    });
+    const ridges = w.findAll(".tprofile__ridge");
+    expect(ridges.map((r) => r.classes().includes("is-muted"))).toEqual([true, false]);
+    await w.setProps({ focusDay: null });
+    expect(w.findAll(".tprofile__ridge.is-muted, .tprofile__fill.is-muted")).toHaveLength(0);
+  });
+});
+

@@ -39,6 +39,8 @@ import { bySortOrder } from "~~/shared/weights";
 const props = defineProps<{ list: ListSnapshot }>();
 
 const days = computed(() => [...(props.list.days ?? [])].sort(bySortOrder));
+// the day picked under the map, for the map and the profile (DayKey)
+const focusDay = useDayFocus(() => days.value.length);
 const snapshot = toRef(props, "list");
 const distanceUnit = computed(() => resolveDistanceUnit(props.list.trailDistanceUnit));
 
@@ -210,6 +212,7 @@ const tripId = useId();
       :total-distance-m="routeM"
       :ascent-m="list.trailAscentM"
       :descent-m="list.trailDescentM"
+      :focus-day="focusDay"
       @trace="traceM = $event"
     />
     <LazyRouteMap
@@ -225,8 +228,10 @@ const tripId = useId();
       :night-kinds="nightKinds"
       :places="mapPlaces"
       :distance-unit="distanceUnit"
+      :focus-day="focusDay"
     />
-    <!-- the day colours, keyed, as the editor keys them under its map -->
+    <!-- the day colours, keyed, as the editor keys them under its map, and the chips that
+         put the map on one day -->
     <DayKey
       v-if="list.routeGeometry && days.length"
       class="trip__key"
@@ -236,6 +241,8 @@ const tripId = useId();
       :walks-nowhere="walksNowhere"
       :unit="distanceUnit"
       :format="(m) => formatDistance(m, distanceUnit)"
+      :selected="focusDay"
+      @pick="focusDay = $event"
     />
 
     <!-- ONE GRID for every day: where each place is along the route in a column shared

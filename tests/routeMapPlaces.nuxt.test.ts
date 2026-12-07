@@ -72,3 +72,32 @@ describe("a day's located places on the route map", () => {
     await vi.waitFor(() => expect(root.querySelectorAll(".routemap__pin--place")).toHaveLength(0), { interval: 25 });
   });
 });
+
+// The day chips under the map (Ryan, 2026-12-07: "have the map only show that one day"):
+// a picked day keeps its own leg and marks, and the rest of the route is left as the
+// ground line, so the day still reads as part of the walk.
+describe("a day picked under the map", () => {
+  const TWO_DAYS = { dayDistancesM: [700, 800] };
+  const BAKERY = { id: "e2", label: "Bakery", what: "Breakfast", lat: 45.376, lon: -121.69, day: 1, kind: "food" as const };
+  const ready = (map: HTMLElement) => map.querySelectorAll(".routemap__pin--place").length === 2 && map.querySelectorAll(".routemap__leg").length === 2;
+
+  it("hides the other days' marks and fades their legs to the ground", async () => {
+    const { root } = await mountRouteMap({ ...TWO_DAYS, places: [HOTEL, BAKERY], focusDay: 0 }, { ready });
+    // told apart by glyph: the hotel (day 2) wears the bed, the bakery (day 1) doesn't
+    const bed = (IconBed[0]![1] as { d: string }).d;
+    const places = [...root.querySelectorAll<HTMLElement>(".routemap__pin--place")];
+    const hotel = places.find((p) => p.querySelector("path")!.getAttribute("d") === bed)!;
+    const bakery = places.find((p) => p !== hotel)!;
+    expect(bakery.classList.contains("is-away")).toBe(false);
+    expect(hotel.classList.contains("is-away")).toBe(true);
+    expect(root.querySelectorAll(".routemap__leg.is-muted")).toHaveLength(1);
+  });
+
+  it("shows everything again once the pick is cleared", async () => {
+    const { wrapper, root } = await mountRouteMap({ ...TWO_DAYS, places: [HOTEL, BAKERY], focusDay: 1 }, { ready });
+    expect(root.querySelectorAll(".routemap__pin.is-away")).toHaveLength(1);
+    await wrapper.setProps({ focusDay: null });
+    await vi.waitFor(() => expect(root.querySelectorAll(".routemap__pin.is-away, .routemap__leg.is-muted")).toHaveLength(0), { interval: 25 });
+  });
+});
+

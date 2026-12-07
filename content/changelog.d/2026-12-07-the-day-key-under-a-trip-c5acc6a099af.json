@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-07",
+  "added": [
+    "The day key under a trip's map is a row of chips: pick a day to put the map and the elevation profile on it alone."
+  ]
+}

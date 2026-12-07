@@ -75,5 +75,5 @@ export function useRouteMapGeometry({ geometry, dayDistancesM, ranges: placedRan
     return out;
   });
 
-  return { boundaries, cum, dayLegs, onLine, onTrail, points, routeLengthM };
+  return { boundaries, cum, dayLegs, onLine, onTrail, points, ranges, routeLengthM };
 }

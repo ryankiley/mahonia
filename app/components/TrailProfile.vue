@@ -66,6 +66,12 @@ const props = withDefaults(defineProps<{
   /** where on the route a one-day chart starts, so its cursor says where on the route it
    *  is: the trace is the route's distance, not the chart's */
   fromM?: number;
+  /**
+   * The day picked under the map (DayKey), by index: its stretch keeps its colour and every
+   * other day's steps back to the grey of ground nobody walks, as the map leaves them
+   * (Ryan, 2026-12-07: "have the map only show that one day"). Null or absent: every day.
+   */
+  focusDay?: number | null;
 }>(), { facts: true });
 
 /**
@@ -152,6 +158,10 @@ const daySpans = computed(() => {
   if (claimed < total) spans.push({ index: -1, xa: toX(claimed), xb: VB_W });
   return spans;
 });
+
+/** Whether day `index`'s stretch steps back for the day picked under the map. Ground no day
+ *  walks (-1) is grey already. */
+const muted = (index: number) => props.focusDay != null && index !== -1 && index !== props.focusDay;
 
 /** One colour per day, from the palette built so consecutive picks sit far apart. Shared
  *  with the route map, so a day is the same colour on both marks. */
@@ -296,15 +306,15 @@ const dayRuns = computed(() => {
 const gradeFills = computed(() => {
   if (props.profile.length < 2 || !(props.totalDistanceM > 0)) return [];
   const n = props.profile.length - 1;
-  const spans = daySpans.value.map((_, i) => inset(i, DAY_GAP_PX / 2));
-  const out: { fill: string; band: GradeBand; key: number }[] = [];
+  const spans = daySpans.value.map((d, i) => ({ ...inset(i, DAY_GAP_PX / 2), day: d.index }));
+  const out: { fill: string; band: GradeBand; key: number; day: number }[] = [];
   for (const r of gradeRuns(props.profile, props.totalDistanceM)) {
     const ra = (r.from / n) * VB_W;
     const rb = (r.to / n) * VB_W;
     for (const s of spans) {
       const xa = Math.max(ra, s.xa);
       const xb = Math.min(rb, s.xb);
-      if (xb > xa) out.push({ fill: fillPath(stretch(xa, xb)), band: r.band, key: out.length });
+      if (xb > xa) out.push({ fill: fillPath(stretch(xa, xb)), band: r.band, key: out.length, day: s.day });
     }
   }
   return out;
@@ -530,7 +540,7 @@ const id = useId();
         :key="`g${g.key}`"
         :d="g.fill"
         class="tprofile__fill"
-        :class="`is-${g.band}`"
+        :class="[`is-${g.band}`, { 'is-muted': muted(g.day) }]"
       />
       <!-- vector-effect is MANDATORY here: with preserveAspectRatio="none" the stroke
            scales anisotropically, giving a fat horizontal ridge and a hairline vertical
@@ -541,6 +551,7 @@ const id = useId();
         :d="s.ridge"
         :stroke="s.color"
         class="tprofile__ridge"
+        :class="{ 'is-muted': muted(s.index) }"
         fill="none"
         vector-effect="non-scaling-stroke"
       />
@@ -871,5 +882,19 @@ const id = useId();
   stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
+  transition: stroke var(--spring-fade-dur) var(--spring-fade);
+}
+/* A DAY PICKED UNDER THE MAP (focusDay): every other day's ridge takes the grey of ground
+   no day walks, the map's ground line in this chart's own token, and its shading fades,
+   so the picked stretch is the one thing in colour. fill-opacity, not opacity: a band's
+   own opacity is its severity, and this multiplies with it rather than replacing it. */
+.tprofile__ridge.is-muted {
+  stroke: var(--foreground-tertiary);
+}
+.tprofile__fill {
+  transition: fill-opacity var(--spring-fade-dur) var(--spring-fade);
+}
+.tprofile__fill.is-muted {
+  fill-opacity: 0.35;
 }
 </style>

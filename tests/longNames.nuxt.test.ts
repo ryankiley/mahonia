@@ -59,7 +59,7 @@ describe("the people chips", () => {
 
   it("puts each name in its own box and the whole name in the chip's title", () => {
     const w = mount(PeopleBar, { props: { people, selected: null, showUnassigned: true } });
-    const chips = w.findAll(".pplbar__chip");
+    const chips = w.findAll(".filterchip");
     expect(chips.map((c) => c.get(".pplbar__name").text())).toEqual(["Everyone", LONG, "Jo", "Unassigned"]);
     expect(chips[1]!.attributes("title")).toBe(LONG);
     expect(chips[2]!.attributes("title")).toBe("Jo");
@@ -72,9 +72,9 @@ describe("the people chips", () => {
     const w = mount(PeopleBar, {
       props: { people, selected: "p1", weights: { p1: "4.2 kg", [UNASSIGNED]: "1 kg" } },
     });
-    const chip = w.findAll(".pplbar__chip")[1]!;
+    const chip = w.findAll(".filterchip")[1]!;
     expect(chip.get(".pplbar__name").text()).toBe(LONG);
-    expect(chip.get(".pplbar__wt").text()).toBe("4.2 kg");
-    expect(chip.get(".pplbar__name").element.contains(chip.get(".pplbar__wt").element)).toBe(false);
+    expect(chip.get(".filterchip__fig").text()).toBe("4.2 kg");
+    expect(chip.get(".pplbar__name").element.contains(chip.get(".filterchip__fig").element)).toBe(false);
   });
 });
