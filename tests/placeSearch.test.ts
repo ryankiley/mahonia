@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import handler from "../server/api/places.get";
 import { photonUrl, readPhoton, searchPlaces } from "../server/utils/placeSearch";
-import { biasPoint, guessPlaceKind, locatedPlaces, mapsHref, placeKindOf } from "../shared/places";
+import { biasPoint, guessPlaceKind, locatedPlaces, mapsHref, mapStops, placeKindOf, type MapPlace } from "../shared/places";
 import { jsonResponse, makeEvent, stubFetch } from "./helpers/http";
 
 // A trip day's "Add a place" search: Photon's GeoJSON read into the menu's rows, and the
@@ -199,6 +199,44 @@ describe("locatedPlaces", () => {
       { id: "v.from", label: "A", what: "Trailhead", lat: 45.8, lon: 6.7, day: 2, kind: "trailhead" },
       { id: "v.to", label: "B", what: "Trail end", lat: 45.7, lon: 6.9, day: 2, kind: "trailend" },
     ]);
+  });
+});
+
+describe("mapStops", () => {
+  const at = (id: string, day: number, what: string, label: string, lat: number, lon: number, kind: MapPlace["kind"]): MapPlace => ({ id, day, what, label, lat, lon, kind });
+
+  it("draws a place visited on several rows and days as one stop, named and drawn by where you sleep", () => {
+    const places = [
+      at("a", 9, "Check in", "Hôtel de l’Arve", 45.92587, 6.87102, "stay"),
+      at("b", 9, "Dinner", "Chamonix", 45.9231, 6.87, "food"),
+      at("c", 10, "Breakfast", "Hôtel de l’Arve", 45.92587, 6.87102, "food"),
+      at("d", 10, "Luggage transfer", "Hôtel de l’Arve", 45.92587, 6.87102, "luggage"),
+    ];
+    const stops = mapStops(places);
+    expect(stops.map((s) => [s.label, s.kind, s.visits.map((v) => v.id)])).toEqual([
+      ["Hôtel de l’Arve", "stay", ["a", "c", "d"]],
+      ["Chamonix", "food", ["b"]],
+    ]);
+  });
+
+  it("takes in a place a few metres off, and its name, glyph and position are the leading place's", () => {
+    // Les Chapieux: the day's trail end, the shuttle 20 m off outside the refuge, the bus
+    const stops = mapStops([
+      at("s", 3, "Shuttle", "Refuge de la Nova", 45.69661, 6.73381, "transport"),
+      at("e", 3, "Trail end", "Les Chapieux", 45.69668, 6.73358, "trailend"),
+      at("b", 4, "Bus", "Les Chapieux", 45.69668, 6.73358, "transport"),
+    ]);
+    expect(stops).toHaveLength(1);
+    expect(stops[0]).toMatchObject({ label: "Les Chapieux", kind: "trailend", lat: 45.69668, lon: 6.73358 });
+    expect(stops[0]!.visits.map((v) => v.id)).toEqual(["s", "e", "b"]);
+  });
+
+  it("keeps two places apart that only share a street, a trail's end and the hotel up it", () => {
+    const stops = mapStops([
+      at("e", 4, "Trail end", "Courmayeur", 45.78742, 6.97306, "trailend"),
+      at("h", 4, "Check in", "Cresta et Duc", 45.78837, 6.97238, "stay"),
+    ]);
+    expect(stops).toHaveLength(2);
   });
 });
 

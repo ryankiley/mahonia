@@ -12,6 +12,7 @@ import {
   restingKcal,
   toblerSpeedMs,
   TRAIL_FACTOR,
+  walkingHours,
   walkingVo2,
 } from "../shared/tripPlan";
 
@@ -415,5 +416,18 @@ describe("dayEnds", () => {
   it("ends nowhere for a day with no distance", () => {
     const dayDistancesM = [0];
     expect(dayEnd({ index: 0, ranges: ranges(dayDistancesM), dayDistancesM, hasRest: false })).toBeNull();
+  });
+});
+
+describe("walkingHours", () => {
+  // the share page's walking time, which mustn't need the owner's body weight
+  it("is estimateDay's hours, whatever the walker weighs", () => {
+    const day = { distanceM: 14_200, ascentM: 840, descentM: 600, loadKg: 14 };
+    expect(walkingHours(day)).toBeCloseTo(estimateDay({ ...day, bodyKg: 70 })!.hours, 9);
+    expect(walkingHours(day)).toBeCloseTo(estimateDay({ ...day, bodyKg: 95 })!.hours, 9);
+  });
+
+  it("declines a day nobody described", () => {
+    expect(walkingHours({ distanceM: 0, ascentM: 0 })).toBeNull();
   });
 });

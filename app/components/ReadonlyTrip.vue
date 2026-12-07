@@ -7,6 +7,10 @@ import { nightKindMeta } from "~/utils/nightKinds";
 import { waypointKindMeta } from "~/utils/waypointKinds";
 import { dayDate, dayStay, dayTimeline, isWalk, nightKindOf, walkOf } from "~~/shared/tripDay";
 import { formatClockSpan } from "~~/shared/clockTime";
+import { formatHours } from "~~/shared/dayTimes";
+import { walkerLoad } from "~~/shared/tripLoad";
+import { burnDownMg, walkingHours } from "~~/shared/tripPlan";
+import { clockIcon } from "~/utils/clockIcon";
 import { locatedPlaces, placeKindOf, placeOf, TRAIL_END, TRAILHEAD } from "~~/shared/places";
 import { HIKE_END_ICON, PLACE_KIND_META } from "~/utils/placeKinds";
 import {
@@ -68,6 +72,26 @@ const { dayForecasts, daySunTimes } = useRouteReadings({
 const nightOf = (i: number) =>
   i === finishIndex.value ? { label: "Finish", icon: IconRacingFlag } : nightKindMeta(nightKindOf(days.value[i]));
 const nightKinds = computed(() => days.value.map(nightKindOf));
+/**
+ * How long each day walks, the editor's figure: its pace is the gradient's and the pack's,
+ * the pack the list's carried weight eaten down day by day (the editor's packMg, on its
+ * Everyone view). Not its calories, which are the owner's body weight's, and that stays
+ * theirs (bodyWeightPrivacy).
+ */
+const dayHours = computed(() => {
+  const load = walkerLoad(props.list, null);
+  const packMg = burnDownMg(load.carriedMg, load.burnableMg, days.value.length);
+  return days.value.map((_, i) =>
+    dayDistancesM.value[i]
+      ? walkingHours({
+          distanceM: dayDistancesM.value[i]!,
+          ascentM: climbFor(i) ?? 0,
+          descentM: descentFor(i),
+          loadKg: (packMg[i] ?? 0) / 1e6,
+        })
+      : null,
+  );
+});
 /** each day's places that know where they are, for the map's stars */
 const mapPlaces = computed(() => locatedPlaces(days.value));
 /** each day's date, "Monday, July 6", or null on a list with no dates */
@@ -106,7 +130,7 @@ const nightFolded = (i: number) => !!dayStay(days.value[i]);
  *  (the editor's distanceOnChart): placed by its ends, so the line doesn't say it again */
 const distanceOnChart = (i: number) => !!(ranges.value[i]?.placed && dayProfiles.value[i]);
 /** whether the hike's first line, its figures, has one to show */
-const hikeFigs = (i: number) => (!!dayDistancesM.value[i] && !distanceOnChart(i)) || climbFor(i) != null || descentFor(i) != null;
+const hikeFigs = (i: number) => (!!dayDistancesM.value[i] && !distanceOnChart(i)) || !!dayHours.value[i] || climbFor(i) != null || descentFor(i) != null;
 /** whether the hike's row has facts to carry: what the ground is like, the longest carry,
  *  where the trail ends on a day whose night folded into its hotel's row */
 const hikeFacts = (i: number) => !!(dayFactLines.value[i]?.length || dayCarries.value[i] || endsAtFact(i));
@@ -151,7 +175,9 @@ const tripId = useId();
 
 <template>
   <section class="trip" :aria-labelledby="tripId">
-    <h2 :id="tripId" class="trip__h">The trip</h2>
+    <!-- the page's outline keeps it (a screen reader's heading list); the eye doesn't
+         need it, with the tab just picked saying Trip (Ryan, 2026-12-07: "delete this title") -->
+    <h2 :id="tripId" class="visually-hidden">The trip</h2>
     <TrailProfile
       v-if="profile.length && days.length"
       :profile="profile"
@@ -285,6 +311,11 @@ const tripId = useId();
                     <SvgIcon :icon="IconFootsteps" class="tripday__gl" aria-hidden="true" />
                     <span><span class="visually-hidden">Distance </span><span class="tripday__fig">{{ distanceFig(dayDistancesM[i]!) }}</span> {{ distanceUnit }}</span>
                   </span>
+                  <!-- the editor's walking time, its glyph the clock its band reads -->
+                  <span v-if="dayHours[i]" class="tripday__hikepart">
+                    <SvgIcon :icon="clockIcon(dayHours[i]!)" class="tripday__gl" aria-hidden="true" />
+                    <span><span class="visually-hidden">Walking time </span><span class="tripday__fig">{{ formatHours(dayHours[i]!) }}</span></span>
+                  </span>
                   <!-- `!= null`: a day that genuinely climbs nothing still has a climb to report -->
                   <span v-if="climbFor(i) != null" class="tripday__hikepart">
                     <SvgIcon :icon="StairsGlyph" class="tripday__gl" aria-hidden="true" />
@@ -398,13 +429,6 @@ const tripId = useId();
   margin-top: var(--space-6);
   display: flex;
   flex-direction: column;
-}
-.trip__h {
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-base);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--tracking-tight);
-  color: var(--foreground-tertiary);
 }
 /* the map stands the editor's block gap (.plan) clear of the profile's figures above it */
 .trip > :deep(.routemap) {

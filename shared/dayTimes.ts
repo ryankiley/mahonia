@@ -23,6 +23,27 @@ export function hourBand(h: number): [number, number] {
   return [lo, lo + 0.5];
 }
 
+/**
+ * "4–4.5 hr" — a BAND, because that is what the model actually knows.
+ *
+ * It used to say "4 h 11". Those minutes were arithmetic, not information: the estimate is
+ * good to about ±20%, so quoting one claimed a precision nothing behind it has, and a
+ * figure that precise gets quoted back as a fact. The calories beside it have always
+ * rounded to the nearest hundred for exactly this reason; the clock was the holdout.
+ *
+ * A half-hour band containing the estimate, which is also the unit people plan in — you
+ * leave at eight and expect to be in camp by one, not by 12:11.
+ *
+ * Under an hour it reads in minutes, because "0–0.5 hr" is not how anyone says twenty
+ * minutes.
+ */
+export function formatHours(h: number): string {
+  const [lo, hi] = hourBand(h);
+  if (hi <= 1) return `${lo * 60}–${hi * 60} min`;
+  const n = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
+  return `${n(lo)}–${n(hi)} hr`;
+}
+
 const STEP = 30;
 const DAY = 24 * 60;
 /** a day with nothing to hang it off starts here */

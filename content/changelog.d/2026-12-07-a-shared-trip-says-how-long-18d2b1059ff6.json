@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-07",
+  "added": [
+    "A shared trip says how long each day's walk takes."
+  ],
+  "changed": [
+    "A place several days of a trip name is one pin on the map, and its popup lists each day it's on.",
+    "Map popups lead with the place's name, then each day and what it is, then where it is.",
+    "A shared trip's Trip tab keeps the pack's weight but drops its breakdown and the \"The trip\" title.",
+    "A row's grouping menu offers \"Move under the item above\" first."
+  ],
+  "fixed": [
+    "A row's buttons stay in view while its menu is open, instead of fading when the pointer leaves the row.",
+    "On a phone, a swipe on My Gear's rows no longer stalls at the top of the list."
+  ]
+}

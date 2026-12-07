@@ -22,6 +22,12 @@ const props = withDefaults(
      */
     headline?: boolean;
     /**
+     * Whether to draw what the pack is made of: the chips and the folder bar. The share
+     * page's Trip tab turns it off and keeps only the weight; what's in the pack is the
+     * Gear tab's (Ryan, 2026-12-07: "hide the packing gear line on the trip tab").
+     */
+    breakdown?: boolean;
+    /**
      * The person chip the reader picked, null for everyone. `list` and `totals` arrive
      * already narrowed to it, but food per day also needs to know whether they're the
      * whole trip's (split across everyone on it) or one person's: foodHeadcount says
@@ -30,7 +36,7 @@ const props = withDefaults(
      */
     personFilter: PersonSelection;
   }>(),
-  { headline: true },
+  { headline: true, breakdown: true },
 );
 
 const emit = defineEmits<{
@@ -121,8 +127,9 @@ const planTip = computed(() => {
     />
 
     <!-- always rendered: the bar holds a blank rail at zero so it never reflows in.
-         the chips stay per-category — they pop in as each class first gains weight -->
-    <div class="totals__breakdown">
+         the chips stay per-category — they pop in as each class first gains weight.
+         v-show, so a tab switch doesn't rebuild it. -->
+    <div v-show="props.breakdown" class="totals__breakdown">
     <!-- one inner box: the breakdown folds as ONE grid track on a mode switch (below),
          and a track can only slide a single item -->
     <div class="totals__breakdowninner">

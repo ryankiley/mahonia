@@ -260,6 +260,19 @@ export interface DayEstimate {
 }
 
 /**
+ * One day's walking time alone, the hours estimateDay gives, which ask nothing of the
+ * walker's body: the pace is the gradient's and the pack's. So a share link can say how
+ * long a day walks without the body weight its calories would give away (Ryan,
+ * 2026-12-07: "time is omitted from the read only view of trip... add it back").
+ */
+export function walkingHours(opts: { distanceM: number; ascentM: number; descentM?: number; loadKg?: number }): number | null {
+  const legs = dayLegs(opts.distanceM, opts.ascentM, opts.descentM);
+  if (!legs.length) return null;
+  const loadKg = Math.max(0, opts.loadKg ?? 0);
+  return legs.reduce((h, leg) => h + leg.distanceM / toblerSpeedMs(leg.slope, loadKg) / 3600, 0);
+}
+
+/**
  * Estimate one day. `loadKg` is the pack at the MIDDLE of the day (see burnDownMg) — the
  * caller works that out from the burn-down, because only it knows what has been eaten.
  * The start-of-day figure is the over-read burnDownMg's midpoint exists to avoid.

@@ -162,6 +162,76 @@ export interface MapPlace extends LatLon {
   kind: PlaceKind | "trailhead" | "trailend";
 }
 
+/**
+ * Places this close are one spot on the map: a hotel and its own restaurant, the stop
+ * outside a refuge. On the TMB the hotel and its restaurant (BC7) stand 25 m apart and the
+ * refuge's shuttle stop 20 m from the hamlet, while the nearest two that are different
+ * places, a trail's end and the hotel up its street in Courmayeur, stand 120 m apart.
+ */
+export const SAME_SPOT_M = 40;
+
+/** One pin on the map for every place standing at one spot, and every visit to it. */
+export interface MapStop extends LatLon {
+  /** the first visit's id, a stable key */
+  id: string;
+  /** the leading visit's place name, and its kind for the glyph (see STOP_RANK) */
+  label: string;
+  kind: MapPlace["kind"];
+  /** every place here, in day order */
+  visits: MapPlace[];
+}
+
+/**
+ * Which visit names a stop and draws its glyph: where you sleep, then where a walk starts
+ * or ends, then how you arrive and travel, then what you do there. A hotel you check in
+ * to, breakfast at and send your bag from is a bed on the map, not a fork or a suitcase.
+ * A tie goes to the earlier visit.
+ */
+const STOP_RANK: Record<MapPlace["kind"], number> = {
+  stay: 0,
+  hut: 0,
+  camp: 0,
+  trailhead: 1,
+  trailend: 1,
+  departure: 2,
+  arrival: 2,
+  train: 3,
+  lift: 3,
+  transport: 3,
+  place: 4,
+  shop: 5,
+  food: 5,
+  luggage: 6,
+};
+
+/** metres between two points this close, flat-earth: plenty at the scale of a street */
+function metresApart(a: LatLon, b: LatLon): number {
+  const y = (b.lat - a.lat) * 111_320;
+  const x = (b.lon - a.lon) * 111_320 * Math.cos((a.lat * Math.PI) / 180);
+  return Math.hypot(x, y);
+}
+
+/**
+ * The map's place pins: every located place gathered into the spot it stands at (Ryan,
+ * 2026-12-07: "hotel is only one map pin not 7"). A hotel used on five days was five
+ * drops on one coordinate, and the topmost hid the rest. Each place joins the first stop
+ * within SAME_SPOT_M of that stop's first place, so a run of places a few metres apart
+ * can't chain into one pin across a town.
+ */
+export function mapStops(places: readonly MapPlace[]): MapStop[] {
+  const stops: MapStop[] = [];
+  for (const p of places) {
+    const near = stops.find((s) => metresApart(s.visits[0]!, p) <= SAME_SPOT_M);
+    if (near) near.visits.push(p);
+    else stops.push({ id: p.id, label: p.label, kind: p.kind, lat: p.lat, lon: p.lon, visits: [p] });
+  }
+  for (const s of stops) {
+    const lead = s.visits.reduce((a, b) => (STOP_RANK[b.kind] < STOP_RANK[a.kind] ? b : a));
+    Object.assign(s, { label: lead.label, kind: lead.kind, lat: lead.lat, lon: lead.lon });
+  }
+  return stops;
+}
+
 /** Every day's places that know where they are, in day order: the map's stars, and the
  *  ends of each day's walk where they were picked. A place typed by name alone has nowhere
  *  to stand on it. */

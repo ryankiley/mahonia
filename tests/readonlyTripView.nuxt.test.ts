@@ -64,6 +64,16 @@ describe("the share page's mode bar", () => {
     expect(w.find('[role="radiogroup"]').exists()).toBe(false);
     expect(w.get("main.view").classes()).not.toContain("has-modes");
   });
+
+  // Ryan, 2026-12-07: "hide the packing gear line on the trip tab". What the pack is
+  // made of is the Gear tab's business; the Trip tab keeps only what it weighs.
+  it("leaves the pack's breakdown on the Gear tab, and keeps its weight on the Trip tab", async () => {
+    const w = mountView(withTrip());
+    expect(w.get(".totals__breakdown").isVisible()).toBe(true);
+    await openTrip(w);
+    expect(w.get(".totals__breakdown").isVisible()).toBe(false);
+    expect(w.get(".headline").isVisible()).toBe(true);
+  });
 });
 
 describe("a shared day's figures", () => {
@@ -79,11 +89,23 @@ describe("a shared day's figures", () => {
 
   // as the editor has them (Ryan, 2026-12-06: "details like the hike info all being in
   // the hike area")
-  it("says how far and how much it climbs under the hike's row, not at the top of the day", async () => {
+  it("says how far, how long and how much it climbs under the hike's row, not at the top of the day", async () => {
     const days = await openTrip(mountView(withTrip()));
-    expect(hike(days[0]!).findAll(".tripday__hikeline--figs .tripday__hikepart").map((f) => f.text())).toEqual(["Distance 7.46 mi", "Climb 2,950 ft"]);
+    expect(hike(days[0]!).findAll(".tripday__hikeline--figs .tripday__hikepart").map((f) => f.text())).toEqual([
+      "Distance 7.46 mi",
+      "Walking time 3–3.5 hr",
+      "Climb 2,950 ft",
+    ]);
     const top = days[0]!.findAll(":scope > :not(.trip__pins)").map((e) => e.text()).join(" ");
-    expect(top).not.toMatch(/Distance|Climb/);
+    expect(top).not.toMatch(/Distance|Climb|Walking/);
+  });
+
+  // the walking time is the pack's and the gradient's, so the reader gets it; the calories
+  // beside it in the editor would give away the owner's body weight, so they stay there
+  it("says how long the day walks, and never what it burns", async () => {
+    const days = await openTrip(mountView(withTrip()));
+    expect(days[0]!.text()).toContain("3–3.5 hr");
+    expect(days[0]!.text()).not.toMatch(/kcal/);
   });
 });
 

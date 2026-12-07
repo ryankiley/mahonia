@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { IconArrowUpRight, IconExpand45, IconMinimize45 } from "~/icons/central";
 import { HIKE_END_ICON, PLACE_KIND_META } from "~/utils/placeKinds";
-import { mapsHref, type MapPlace } from "~~/shared/places";
+import { mapsHref, mapStops, type MapPlace, type MapStop } from "~~/shared/places";
 import { isLoneRouteEnd, isRouteEnd, MAX_LABEL_LEN } from "~~/shared/ops";
 import { formatLatLon, nearestAlongM, pointAlong, sliceAlong } from "~~/shared/polyline";
 import { SvgIcon, type IconNode } from "~/utils/icon";
@@ -661,14 +661,16 @@ const POPUP = {
 function renderPlaces() {
   if (!map || !L) return;
   for (const m of placeMarks) m.remove();
-  placeMarks = (props.places ?? []).map((p) => {
-    const marker = L!.marker([p.lat, p.lon], {
+  // ONE PIN A SPOT (mapStops): a hotel slept in, breakfasted at and sent a bag from on
+  // three days was seven drops on one coordinate, the top one hiding the rest
+  placeMarks = mapStops(props.places ?? []).map((s) => {
+    const marker = L!.marker([s.lat, s.lon], {
       keyboard: false,
-      icon: dropIcon("var(--map-foreground-primary)", placeGlyph(p.kind), " routemap__pin--place"),
+      icon: dropIcon("var(--map-foreground-primary)", placeGlyph(s.kind), " routemap__pin--place"),
     }).addTo(map!);
     // a press on it is about it, as a pin's is, and drops nothing on the route under it
     marker.getElement()?.addEventListener("click", suppressPlaceOnce);
-    marker.bindPopup(() => placePopup(p), POPUP);
+    marker.bindPopup(() => placePopup(s), POPUP);
     return marker;
   });
 }
@@ -676,25 +678,40 @@ function renderPlaces() {
 function placeGlyph(kind: MapPlace["kind"]): IconNode {
   return kind === "trailhead" || kind === "trailend" ? HIKE_END_ICON[kind] : PLACE_KIND_META[kind].icon;
 }
-function placePopup(p: MapPlace): HTMLElement {
+/** a line of a popup's text, set as text: every one of them can hold what somebody typed */
+function popupLine(cls: string, text: string): HTMLParagraphElement {
+  const p = document.createElement("p");
+  p.className = cls;
+  p.textContent = text;
+  return p;
+}
+/**
+ * A place's card: its name, then every visit to it a line a day ("Day 9 · Check in,
+ * Luggage return"), a visit to a differently named place at the same spot saying where
+ * ("Dinner at BC7"), then where it is and the way out to Google Maps that its row has.
+ */
+function placePopup(s: MapStop): HTMLElement {
   const root = document.createElement("div");
   root.className = "routemap__wp";
-  const head = document.createElement("p");
-  head.className = "well-label routemap__wphead";
-  // what it is on the day, then the day: "Breakfast · Day 2", the place's name under it
-  head.textContent = `${p.what} · Day ${p.day} · ${formatLatLon(p)}`;
-  const name = document.createElement("p");
-  name.className = "routemap__wpread";
-  name.textContent = p.label;
+  const text = document.createElement("div");
+  text.className = "routemap__wptext";
+  text.append(popupLine("routemap__wptitle", s.label));
+  const days = new Map<number, string[]>();
+  for (const v of s.visits) {
+    const what = v.label === s.label ? v.what : `${v.what} at ${v.label}`;
+    days.set(v.day, [...(days.get(v.day) ?? []), what]);
+  }
+  for (const [day, whats] of days) text.append(popupLine("routemap__wpfact", `Day ${day} · ${whats.join(", ")}`));
+  text.append(popupLine("routemap__wpcoord", formatLatLon(s)));
   const out = document.createElement("a");
   out.className = "link routemap__wplink";
-  out.href = mapsHref(p);
+  out.href = mapsHref(s);
   out.target = "_blank";
   out.rel = "noopener noreferrer";
   out.textContent = "Open in Google Maps";
   // the arrow every link out wears; ours, not typed by anyone
   out.insertAdjacentHTML("beforeend", iconSvg(IconArrowUpRight));
-  root.append(head, name, out);
+  root.append(text, out);
   return root;
 }
 
@@ -1006,29 +1023,27 @@ function pinPopup(w: { id: string; kind: string; alongM: number; label?: string 
   const root = document.createElement("div");
   root.className = "routemap__wp";
 
-  const head = document.createElement("p");
-  head.className = "well-label routemap__wphead";
   const at = pointAlong(points.value, w.alongM, cum.value);
-  head.textContent = [
-    meta.label,
-    props.distanceUnit ? formatDistance(onTrail(w.alongM), props.distanceUnit) : "",
-    // the coordinate belongs here more than anywhere: this popup is what you have open
-    // when you are copying a spring's position into something else
-    at ? formatLatLon(at) : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const along = props.distanceUnit ? formatDistance(onTrail(w.alongM), props.distanceUnit) : "";
+  // the coordinate belongs here more than anywhere: this popup is what you have open
+  // when you are copying a spring's position into something else
+  const where = at ? formatLatLon(at) : "";
 
-  // A reader's popup names the pin, in the line a name field would hold, and stops.
+  // A reader's card is a place's: the pin's name (its kind's, unnamed), what it is and
+  // how far along, then where.
   if (props.readonly) {
-    if (w.label) {
-      const name = document.createElement("p");
-      name.className = "routemap__wpread";
-      name.textContent = w.label;
-      root.append(head, name);
-    } else root.append(head);
+    const text = document.createElement("div");
+    text.className = "routemap__wptext";
+    text.append(popupLine("routemap__wptitle", w.label || meta.label));
+    const fact = [w.label ? meta.label : "", along].filter(Boolean).join(" · ");
+    if (fact) text.append(popupLine("routemap__wpfact", fact));
+    if (where) text.append(popupLine("routemap__wpcoord", where));
+    root.append(text);
     return root;
   }
+
+  // An editor's card is a form: the name field, under its label's line
+  const head = popupLine("well-label routemap__wphead", [meta.label, along, where].filter(Boolean).join(" · "));
 
   const input = document.createElement("input");
   // .well and .well--compact are the app's typing well (atoms/controls.scss): its ground,
@@ -1448,18 +1463,39 @@ onBeforeUnmount(() => {
   width: 100%;
   border-radius: calc(var(--radius-4) - var(--space-3));
 }
-/* a reader's pin name: the field's words without the field */
-.routemap__wpread {
-  margin: 0;
+/* A CARD TO READ: a place's, or a reader's pin. Its name is the title, at an item name's
+   size and ink; what it is and when under it, a step back; where it is, a step further.
+   Every line stands one inset in from the card's padding, where an editor's card has the
+   words in its field and its Remove (the 20 the card's comment above describes). They sat
+   flush at 12 under a head line at 20, so the card read as two columns (Ryan, 2026-12-07:
+   "fix some of the popover text styling"). Selectable, every line: a name or a
+   coordinate is what gets copied out of here. */
+.routemap__wptext {
+  display: flex;
+  flex-direction: column;
+  padding-inline: var(--space-2);
   overflow-wrap: anywhere;
   user-select: text;
 }
-/* a place's way out to Google Maps, its arrow after it as on the place's row */
+.routemap__wptitle {
+  font-size: var(--text-base);
+  color: var(--foreground-primary);
+}
+.routemap__wpfact {
+  color: var(--foreground-secondary);
+}
+.routemap__wpcoord {
+  color: var(--foreground-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+/* a place's way out to Google Maps, its arrow after it as on the place's row, on the
+   text's inset */
 .routemap__wplink {
   display: inline-flex;
   align-items: center;
   gap: var(--space-half);
   align-self: flex-start;
+  margin-inline-start: var(--space-2);
 }
 .routemap__wplink > svg {
   width: var(--icon-sm);

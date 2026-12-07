@@ -229,7 +229,14 @@ const hasTrip = computed(() => days.value.length > 0 || profile.value.length > 0
       </p>
     </div>
 
-    <TotalsBar :list="list" :totals="totals" :person-filter="personFilter ?? null" @set-unit="(u) => $emit('set-unit', u)" />
+    <!-- the Trip tab keeps the weight and leaves what's in the pack to the Gear tab -->
+    <TotalsBar
+      :list="list"
+      :totals="totals"
+      :breakdown="view === 'gear'"
+      :person-filter="personFilter ?? null"
+      @set-unit="(u) => $emit('set-unit', u)"
+    />
     <!-- The trip, between what it weighs and what's in it: the pack's total is the
          list's headline fact, then the walk it was packed for, then the gear itself. -->
     <!-- The trip: the route's profile, its map and every day on it, as the editor's Trip
