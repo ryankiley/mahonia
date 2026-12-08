@@ -2,5 +2,8 @@
   "date": "2026-12-07",
   "added": [
     "Holding a dragged row near the top or bottom of the screen scrolls the page, so it can be carried past what's in view."
+  ],
+  "fixed": [
+    "Letting go of a trip's place between two days now drops it on the last day it was over, instead of putting it back."
   ]
 }
