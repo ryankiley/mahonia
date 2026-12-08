@@ -34,7 +34,7 @@ describe("on a list that follows one trail", () => {
   const days: (TripDay | null)[] = [
     day("d1", { distanceM: 1_000 }),
     day("d2", { distanceM: 400, entries: [walk("w2", { from: at(0, 0.012, "Les Houches"), to: at(0, 0.03, "Refuge") })] }),
-    day("d3", { distanceM: 800, ascentM: 120, entries: [{ id: "p", label: "Hotel", kind: "hotel" }] }),
+    day("d3", { distanceM: 800, ascentM: 120, entries: [{ id: "p", label: "Hotel", kind: "stay" }] }),
     day("d4", { rest: true }),
     null,
     day("d6", { distanceM: 1_900 }),
