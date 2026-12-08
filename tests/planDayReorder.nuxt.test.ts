@@ -58,3 +58,45 @@ describe("a day's places, reordered", () => {
     expect(updateDay).not.toHaveBeenCalled();
   });
 });
+
+// The drag's slot within a day needs layout (every rect here is 0, so a day's slot reads as
+// its last), but WHICH day a release lands on doesn't: that is elementFromPoint's hit, which
+// is stubbed, the way pointerDrag.nuxt.test.ts does it.
+describe("a day's place, dragged", () => {
+  const twoDays = (): ListSnapshot =>
+    blankList({
+      days: [
+        { id: "d1", sortOrder: 0, distanceM: 12_000, entries: [{ id: "a", label: "Taxi" }] },
+        { id: "d2", sortOrder: 1, distanceM: 9_000, entries: [{ id: "c", label: "Lake hut" }] },
+      ],
+    });
+  const realHit = document.elementFromPoint;
+  let hit: Element | null = null;
+  beforeEach(() => {
+    hit = null;
+    document.elementFromPoint = (() => hit) as typeof document.elementFromPoint;
+  });
+  afterEach(() => {
+    document.elementFromPoint = realHit;
+  });
+  const at = (type: string, clientY: number) =>
+    new PointerEvent(type, { pointerId: 1, button: 0, clientX: 10, clientY, bubbles: true });
+
+  // A place held at the screen's edge rides the page scrolling under it, so the gap between
+  // two days passes under a still finger, and letting go there used to drop nothing: the
+  // place went back where it came from. Over a gap it keeps the last day it was over, as a
+  // gear row keeps its folder.
+  it("keeps the last day it was over when let go between two days", () => {
+    const w = mount(TrailPlanPanel, { props: { snapshot: twoDays(), personFilter: null }, attachTo: document.body });
+    w.get('[aria-label="Reorder Taxi on day 1"]').element.dispatchEvent(at("pointerdown", 300));
+    hit = w.get('[data-plan-day="1"]').element;
+    window.dispatchEvent(at("pointermove", 320));
+    hit = null; // between the days
+    window.dispatchEvent(at("pointermove", 340));
+    window.dispatchEvent(at("pointerup", 340));
+
+    expect(updateDay).toHaveBeenCalledWith("d2", expect.anything());
+    const into = updateDay.mock.calls.find(([id]) => id === "d2")![1] as { entries: DayEntry[] };
+    expect(into.entries.map((e) => e.label)).toContain("Taxi");
+  });
+});

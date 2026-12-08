@@ -9,6 +9,7 @@
 // caller's pending target in onReset destroyed the payload commit was about to use.
 // target() is therefore read first, deliberately.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { edgeScroll } from "~/utils/dragEdgeScroll";
 import { createPointerDrag, lockTextSelection } from "~/utils/pointerDrag";
 import { createPressArm } from "~/utils/pressArm";
 
@@ -237,6 +238,149 @@ describe("createPointerDrag", () => {
     } finally {
       set.mockRestore();
     }
+  });
+});
+
+// Holding a dragged row near the top or bottom of the screen scrolls the page under it,
+// so a row can be carried further than one screenful. The rule, as a pure function of
+// where the pointer is, the band of screen the list shows in, and the pickup point.
+describe("edgeScroll", () => {
+  // a phone: the topbar ends at 56, the screen at 856, so each edge zone is 120px deep
+  const band = { top: 56, bottom: 856 };
+
+  it("leaves the page alone away from the edges", () => {
+    expect(edgeScroll(456, band, null).speed).toBe(0);
+    expect(edgeScroll(176, band, null).speed).toBe(0);
+    expect(edgeScroll(736, band, null).speed).toBe(0);
+  });
+
+  it("scrolls down near the bottom, faster the closer to the edge", () => {
+    const shallow = edgeScroll(760, band, null).speed;
+    const deep = edgeScroll(830, band, null).speed;
+    expect(shallow).toBeGreaterThan(0);
+    expect(deep).toBeGreaterThan(shallow);
+    // at the edge, and past it (a mouse can leave the window), it's flat out
+    expect(edgeScroll(856, band, null).speed).toBe(edgeScroll(2000, band, null).speed);
+  });
+
+  it("scrolls up near the top, the same way", () => {
+    const shallow = edgeScroll(150, band, null).speed;
+    const deep = edgeScroll(70, band, null).speed;
+    expect(shallow).toBeLessThan(0);
+    expect(deep).toBeLessThan(shallow);
+    // over the topbar is past the edge
+    expect(edgeScroll(20, band, null).speed).toBe(-edgeScroll(2000, band, null).speed);
+  });
+
+  // A row lifted in the bottom strip of the screen, to be carried UP, must not set the
+  // page scrolling down the moment it's picked up.
+  it("doesn't scroll at a pickup inside an edge zone, only past it toward the edge", () => {
+    const pick = 800;
+    expect(edgeScroll(800, band, pick).speed).toBe(0);
+    expect(edgeScroll(780, band, pick).speed).toBe(0); // heading away from the edge
+    expect(edgeScroll(820, band, pick).speed).toBeGreaterThan(0); // toward it
+    // the hold lasts until the pointer leaves the zone, then the zone is whole again
+    expect(edgeScroll(780, band, pick).hold).toBe(pick);
+    const away = edgeScroll(456, band, pick);
+    expect(away.hold).toBeNull();
+    expect(edgeScroll(780, band, away.hold).speed).toBeGreaterThan(0);
+  });
+
+  // The My Gear sheet floats over the bottom of a phone's list, and a drag out of it
+  // starts there: below the band, so not a pickup the band's edge should defer to.
+  it("ignores a pickup outside the band", () => {
+    expect(edgeScroll(780, band, 900).speed).toBeGreaterThan(0);
+  });
+
+  it("splits a band too short for two zones between its edges", () => {
+    const short = { top: 56, bottom: 136 };
+    expect(edgeScroll(96, short, null).speed).toBe(0);
+    expect(edgeScroll(60, short, null).speed).toBeLessThan(0);
+    expect(edgeScroll(130, short, null).speed).toBeGreaterThan(0);
+  });
+});
+
+describe("createPointerDrag's edge scroll", () => {
+  let scrollY = 0;
+  let frames: FrameRequestCallback[] = [];
+  let now = 0;
+  const scrollBy = vi.fn((_x: number, y: number) => void (scrollY += y));
+  /** Run the frame the scaffold asked for, 16ms after the last. */
+  const tick = () => {
+    const due = frames;
+    frames = [];
+    now += 16;
+    for (const f of due) f(now);
+  };
+
+  beforeEach(() => {
+    scrollY = 0;
+    frames = [];
+    now = 0;
+    scrollBy.mockClear();
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((f) => frames.push(f));
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => void (frames = []));
+    vi.spyOn(window, "scrollBy").mockImplementation(scrollBy as never);
+    vi.spyOn(window, "scrollY", "get").mockImplementation(() => scrollY);
+    vi.spyOn(window, "innerHeight", "get").mockReturnValue(800);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  /** The list, [top, bottom] on the page: on screen, it moves up as the page scrolls. */
+  function list(top: number, bottom: number) {
+    const el = surface("editor__body", top, bottom);
+    el.getBoundingClientRect = (() => ({ top: top - scrollY, bottom: bottom - scrollY })) as never;
+  }
+
+  it("scrolls the page while the pointer is held at the bottom, and re-reads the drop under it", async () => {
+    list(0, 5000);
+    const { drag, calls } = harness();
+
+    drag.start("row-1", down());
+    await vi.dynamicImportSettled(); // the edge scroll is its own chunk, fetched by the drag
+    window.dispatchEvent(move(790));
+    const tracked = calls.tracked.length;
+    tick();
+    tick();
+    tick();
+
+    expect(scrollY).toBeGreaterThan(0);
+    // the pointer didn't move, the page did: the drop target is re-read under it
+    expect(calls.tracked.length).toBeGreaterThan(tracked);
+
+    window.dispatchEvent(up());
+    const at = scrollY;
+    tick();
+    expect(scrollY).toBe(at);
+    expect(frames).toEqual([]);
+  });
+
+  it("stops once the list's end is on screen", async () => {
+    // the list ends 20px below the screen: that much to scroll, and no more
+    list(0, 820);
+    const { drag } = harness();
+
+    drag.start("row-1", down());
+    await vi.dynamicImportSettled(); // the edge scroll is its own chunk, fetched by the drag
+    window.dispatchEvent(move(795));
+    for (let i = 0; i < 30; i++) tick();
+
+    expect(scrollY).toBe(20);
+    expect(frames).toEqual([]);
+    drag.reset();
+  });
+
+  it("doesn't scroll back past the list's start", async () => {
+    list(0, 5000);
+    const { drag } = harness();
+
+    drag.start("row-1", down());
+    await vi.dynamicImportSettled(); // the edge scroll is its own chunk, fetched by the drag
+    window.dispatchEvent(move(5));
+    tick();
+
+    expect(scrollBy).not.toHaveBeenCalled();
+    drag.reset();
   });
 });
 

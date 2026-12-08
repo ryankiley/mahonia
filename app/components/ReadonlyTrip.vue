@@ -469,17 +469,20 @@ const tripId = useId();
   margin-top: var(--space-3);
 }
 
-/* THE COLUMNS. The list is the grid: the name takes what's left, and where a place is
-   along the route the width of the widest on ANY day. Every day and every row inside it
-   is a subgrid of this one, so the column is a column the whole way down. Without subgrid
-   each day keeps its own columns, as the gear rows do. */
+/* THE COLUMNS. A day is the grid: the name takes what's left, and where a place is
+   along the route the width of the widest in that day. Every row inside a day is a
+   subgrid of it, so the column is a column the whole way down the day. Not down the
+   whole trip, as it was while each day was a subgrid of the list: a day that is skipped
+   off screen (below) is contained, and a contained box can't lend its tracks to a
+   parent's. Nothing moved for it: what stands in the column is set against its right
+   edge, which is every day's. Without subgrid each row keeps its own columns, as the
+   gear rows do. */
 .trip__days {
   /* a folder's gap under the day key, the gap the days keep between them, as the
      editor's itinerary starts a --folder-gap below its legend */
   margin: var(--folder-gap, var(--space-6)) 0 0;
   display: grid;
-  grid-template-columns: 1fr auto;
-  column-gap: var(--space-4);
+  grid-template-columns: 1fr;
 }
 .trip__day,
 .trip__pins,
@@ -491,7 +494,6 @@ const tripId = useId();
   align-items: baseline;
 }
 @supports (grid-template-columns: subgrid) {
-  .trip__day,
   .trip__pins,
   .trip__pins > .trip__row {
     grid-template-columns: subgrid;
@@ -500,9 +502,25 @@ const tripId = useId();
 /* A DAY IS A FOLDER, as the editor's is: no rule between days and no padding of its
    own (Ryan, 2026-12-06: "remove the hairlines between days in shared"), its groups
    spaced by atoms/tripday.scss, the steps the editor's day takes. Each takes the whole
-   row of the day's subgrid. */
+   row of the day's grid. */
 .trip__day {
   row-gap: 0;
+  /* A DAY OFF SCREEN IS NOT RENDERED, as the editor's isn't (TrailPlanPanel's
+     .plan__day). The days are four fifths of this view and every one but the first
+     starts below the map: opening Trip laid all twelve of a twelve-day walk out inside
+     the press, 125ms of style and layout in WebKit against 25 with the ones off screen
+     skipped. A day that has been drawn keeps its size, one that hasn't is guessed at a
+     typical day's, and the page's height settles as they come into view. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto calc(830 * var(--px));
+  /* Paint containment comes with it and clips at this box's padding edge, so the box
+     reaches past what a day hangs outside it and pads the same amount back, the
+     editor's answer, and the layout does not move: a link's focus ring at either end
+     of a line, and above the heading. */
+  --day-bleed: var(--space-4);
+  --day-bleed-block: var(--space-1);
+  padding: var(--day-bleed-block) var(--day-bleed);
+  margin: calc(-1 * var(--day-bleed-block)) calc(-1 * var(--day-bleed));
 }
 .trip__day > * {
   grid-column: 1 / -1;
@@ -718,7 +736,7 @@ const tripId = useId();
   .trip__pins--day {
     --name-x: calc(var(--rail-w) + var(--space-2));
   }
-  .trip__days,
+  .trip__day,
   .trip__rest {
     grid-template-columns: 1fr;
   }

@@ -7,7 +7,7 @@ import type { Folder, Item, ListSnapshot } from "~~/shared/types";
 // name input's `disabled`, the packing grid) — and while the ItemRows themselves
 // bail out of that re-render, the folder still paid for re-creating 154 child
 // vnodes, 14 folders' worth, ~50ms a switch. Nothing in HERE renders anything
-// mode-shaped (the checklist↔edit swap is CSS off the editor body's data-mode;
+// mode-shaped (the checklist↔edit swap is CSS off the editor body's data-face;
 // atoms/item.scss), so this component's props are identical before and after a
 // switch and Vue skips its subtree entirely. A switch now re-renders fourteen
 // headers and zero rows.
@@ -94,7 +94,7 @@ const isAppendTarget = computed(
   <div class="folder__items">
     <!-- prev-id is the DISPLAY-order predecessor (items is already in this
          folder's sort order) — it drives each row's indent affordance -->
-    <!-- No :packed — the row swap is CSS off the editor body's data-mode (see
+    <!-- No :packed — the row swap is CSS off the editor body's data-face (see
          atoms/item.scss). As a prop it made every mode switch re-render every
          row; without it the rows bail out of re-renders entirely. -->
     <!-- `is-new` is a STRING, not a class object: a fresh object per render would

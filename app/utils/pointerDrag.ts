@@ -115,11 +115,18 @@ export function createPointerDrag<T>(hooks: PointerDragHooks<T>) {
     paintCursor();
   }
 
-  function onMove(ev: PointerEvent) {
-    if (!dragId.value || ev.pointerId !== activePointer) return;
-    // movement is the ONLY thing that disarms the latch (see copyKey) — it re-reads
-    // the live state, so carrying on after letting go of Alt cancels the copy
-    setCopy(copyable && ev.altKey);
+  // ---- the edge scroll ----
+  // Held near the top or bottom of the screen, a drag scrolls the page under it, so a
+  // row can be carried further than one screenful. That lives in utils/dragEdgeScroll,
+  // its own chunk, which the first drag fetches (it says why); a gesture that starts
+  // before it lands joins in at its next move. `gesture` tells a late arrival whether
+  // the drag that asked for it is still the one in flight.
+  let edge: { move: (ev: PointerEvent, el: HTMLElement | null) => void; stop: () => void } | null = null;
+  let gesture = 0;
+
+  // One pass of the pointer over the page: what it's over, whether that is outside the
+  // surface, and the caller's drop target. From a move, and from an edge-scroll frame.
+  function follow(ev: PointerEvent): HTMLElement | null {
     const el = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
     // Cancel only on a VERTICAL escape — dragging up over the sticky top bar or down
     // past the footer. A sideways drag into the horizontal page margin is still a
@@ -130,7 +137,25 @@ export function createPointerDrag<T>(hooks: PointerDragHooks<T>) {
       const b = surface.getBoundingClientRect();
       outside = ev.clientY < b.top || ev.clientY > b.bottom;
     }
-    hooks.track(ev, el, dragId.value);
+    hooks.track(ev, el, dragId.value!);
+    return el;
+  }
+
+  function onMove(ev: PointerEvent) {
+    if (!dragId.value || ev.pointerId !== activePointer) return;
+    // movement is the ONLY thing that disarms the latch (see copyKey) — it re-reads
+    // the live state, so carrying on after letting go of Alt cancels the copy
+    setCopy(copyable && ev.altKey);
+    // two statements, not edge?.move(ev, follow(ev)): an optional call skips its
+    // arguments too, and the drop is tracked whether or not the edge scroll has landed
+    const el = follow(ev);
+    edge?.move(ev, el);
+  }
+
+  function stopScroll() {
+    gesture++;
+    edge?.stop();
+    edge = null;
   }
 
   function detach() {
@@ -163,6 +188,7 @@ export function createPointerDrag<T>(hooks: PointerDragHooks<T>) {
   // (re-entrant drag start, interrupted gesture, list dispose).
   function reset() {
     detach();
+    stopScroll();
     lockTextSelection(false);
     if (typeof document !== "undefined") {
       if (capturedId !== -1) {
@@ -222,6 +248,14 @@ export function createPointerDrag<T>(hooks: PointerDragHooks<T>) {
     }
     dragId.value = id;
     outside = false;
+    const mine = gesture;
+    const pickupY = ev.clientY;
+    import("~/utils/dragEdgeScroll")
+      .then(({ createEdgeScroll }) => {
+        if (mine === gesture && dragId.value) edge = createEdgeScroll(pickupY, follow);
+      })
+      // offline with the chunk never fetched: the drag still works, the page just stays put
+      .catch(() => {});
     copyable = hooks.copyable?.(id) ?? true;
     copyKey.value = copyable && ev.altKey;
     paintCursor();

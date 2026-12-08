@@ -692,7 +692,9 @@ interface RowDrop {
 const rowDrop = shallowRef<RowDrop | null>(null);
 // the day the dragged place left, the row lifted off the page and where the pointer
 // picked it up: the gesture's own, kept off reactivity, the lift's offset written straight
-// onto the row as --drag-dy (useItemDnd's reason: a ref re-rendered the row a pointermove)
+// onto the row as --drag-dy (useItemDnd's reason: a ref re-rendered the row a pointermove).
+// The pickup is on the page, not the screen: held at the screen's edge the drag scrolls
+// the page under it, and the row's slot moves with the page while the finger stays put.
 let rowFrom = -1;
 let liftedRow: HTMLElement | null = null;
 let liftY = 0;
@@ -720,13 +722,17 @@ function rowDropAt(el: HTMLElement | null, y: number, dragId: string): RowDrop |
 const rowDrag = createPointerDrag<RowDrop>({
   copyable: () => false,
   onStart(ev) {
-    liftY = ev.clientY;
+    liftY = ev.clientY + window.scrollY;
   },
   track(ev, el, dragId) {
-    liftedRow?.style.setProperty("--drag-dy", `${ev.clientY - liftY}px`);
+    liftedRow?.style.setProperty("--drag-dy", `${ev.clientY + window.scrollY - liftY}px`);
     const next = rowDropAt(el, ev.clientY, dragId);
+    // Between two days (or off them) the last slot stands, as a gear row keeps its folder
+    // over a gap: held at the screen's edge the page scrolls gaps under a still finger, and
+    // letting go in one dropped nothing. Escape, or a drag off the top or bottom, still cancels.
+    if (!next) return;
     const cur = rowDrop.value;
-    if (cur?.day !== next?.day || cur?.beforeId !== next?.beforeId) rowDrop.value = next;
+    if (cur?.day !== next.day || cur?.beforeId !== next.beforeId) rowDrop.value = next;
   },
   target: () => rowDrop.value,
   commit(dragId, to) {
@@ -1547,17 +1553,65 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    so the TransitionGroup's enter/leave can run the track 0fr↔1fr on the step spring
    (height:auto doesn't animate in Safari) while the day fades. The clip exists only
    while the track moves — the body holds tooltips that an always-on clip would cut.
-   The list's gap goes with it (margin-top on the step spring, not on the first day,
-   which has no gap above): a 0fr flex child still pays the gap otherwise. */
+   The list's gap goes with it (a margin on the step spring, below): a 0fr flex child
+   still pays the gap otherwise. */
 .plan__day {
   display: grid;
   grid-template-rows: 1fr;
+  /* A DAY OFF SCREEN IS NOT RENDERED, as a gear row off screen isn't (atoms/item.scss).
+     The days are nine tenths of the panel, 4,100 of its 4,600 elements on a twelve-day
+     walk, and every one of them starts below the map: arriving at Trip styled and laid
+     them all out inside the press that switched (24ms of a first frame, 96ms on a phone
+     a quarter as fast), for a screen that shows none of them. A day that has been drawn
+     keeps its size, one that hasn't is guessed at a typical day's, and the page's
+     height settles as they come into view. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto calc(900 * var(--px));
+  /* Paint containment comes with it and clips at this box's padding edge, so the box
+     reaches past what a day hangs outside it and pads the same amount back, the gear
+     row's answer for its grip (atoms/item.scss), and the layout does not move. Measured:
+     a row's kind button stands 6px into the left gutter (12px on a phone) and its focus
+     ring 10px (16px), a ring on the right 4px, one at the top 1px. The page's gutter is
+     --space-4, so the reach stops at the screen's edge on a phone. Lifting containment
+     for a focused control instead, as the gear rows do, is not free here: a day's
+     contents are placed on the pixel grid from the day's own corner while it is
+     contained, so every lift and return moved some of its rows by a device pixel, on
+     each Tab. */
+  --day-bleed: var(--space-4);
+  --day-bleed-block: var(--space-1);
+  padding: var(--day-bleed-block) var(--day-bleed);
+  margin: calc(-1 * var(--day-bleed-block)) calc(-1 * var(--day-bleed));
+}
+/* …and where no reach is enough, a day gives the clip up. One holding a menu (the kinds,
+   a place's suggestions, all .popover) keeps the rest of its containment: that, not the
+   clip, is what places a day's contents on the pixel grid from the day's own corner, and
+   dropping it moved some of the day's rows by a device pixel as the suggestions opened
+   under a place being typed, and back as they closed. Contained, a day is a stacking
+   context, as each day after it is, so it steps above them for as long as the menu is
+   there, and stays under the top bar. (Not a day whose row is being dragged: the next
+   rule's.) */
+.plan__day:has(.popover):not(:has(.is-dragging)) {
+  content-visibility: visible;
+  contain: layout style;
+  position: relative;
+  z-index: 1;
+}
+/* A day holding the row a drag has lifted drops all of it, as a gear row does: the row
+   travels to other days over everything on the page, the top bar included, which a day
+   that is a stacking context can't let it do. So does a day folding in or out, which
+   runs its track from a height a skipped day doesn't have. */
+.plan__day:has(.is-dragging),
+.plan__day.dayin-enter-active,
+.plan__day.dayin-leave-active {
+  content-visibility: visible;
+  contain: none;
 }
 .dayin-enter-active,
 .dayin-leave-active {
   transition:
     grid-template-rows var(--spring-step-dur) var(--spring-step),
     margin-top var(--spring-step-dur) var(--spring-step),
+    margin-bottom var(--spring-step-dur) var(--spring-step),
     opacity var(--spring-fade-dur) var(--spring-fade);
 }
 .dayin-enter-active > *,
@@ -1570,9 +1624,19 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   grid-template-rows: 0fr;
   opacity: 0;
 }
+/* (the gap, and the day's own reach above it: its padding stays while the track folds) */
 .dayin-enter-from:not(:first-child),
 .dayin-leave-to:not(:first-child) {
-  margin-top: calc(-1 * var(--folder-gap, var(--space-6)));
+  margin-top: calc(-1 * var(--folder-gap, var(--space-6)) - var(--day-bleed-block));
+}
+/* The first day has no gap above it to give up, but the one under it it still pays: that
+   gap is the next day's, and the next day isn't first until this one is gone. So a day
+   chip that narrowed the list to any day but the first ended with that day jumping the
+   gap's 48px up as the folded days left the flow, and coming back began with it jumping
+   down. The first day gives up the gap under it instead. */
+.dayin-enter-from:first-child,
+.dayin-leave-to:first-child {
+  margin-bottom: calc(-1 * var(--folder-gap, var(--space-6)) - var(--day-bleed-block));
 }
 /* (a day is a folder-shaped thing, and its header IS the folder's: the atom's grid,
    title and chevron, in its plain form, .folder__head--plain, since a day has no item

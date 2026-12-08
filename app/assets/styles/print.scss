@@ -111,8 +111,11 @@
   // this a printed/PDF'd list would drop every nested child and show only the
   // group's summary row. Un-collapse the grid + release the child clip.
   // every row renders on paper, whether or not it was on screen (atoms/item.scss
-  // skips the layout of rows off screen)
-  .item-wrap {
+  // skips the layout of rows off screen), and every day of a trip (TrailPlanPanel
+  // and ReadonlyTrip skip their days the same way)
+  .item-wrap,
+  .plan__day,
+  .trip__day {
     content-visibility: visible !important;
   }
   .nestcollapse {
