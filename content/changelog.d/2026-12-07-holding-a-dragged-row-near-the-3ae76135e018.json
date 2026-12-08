@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-07",
+  "added": [
+    "Holding a dragged row near the top or bottom of the screen scrolls the page, so it can be carried past what's in view."
+  ]
+}

@@ -73,6 +73,10 @@ function create() {
   // move — an imperative style write, not a ref: only the row's own CSS transform
   // consumes it, and routing it through reactivity re-rendered the whole dragged row
   // per pointermove just to deliver a number to a style attribute.
+  //
+  // startY is on the PAGE (clientY + scrollY), and so is every reading against it: a
+  // drag held at the screen's edge scrolls the page under it (pointerDrag), and the
+  // row's own slot moves up the screen with the page while the finger stays put.
   let dragEl: HTMLElement | null = null;
   let startY = 0;
   let startX = 0;
@@ -135,7 +139,7 @@ function create() {
     // Alt held over a vault drag promised a copy the drop would never perform.
     copyable: (id) => id !== INSERT_SOURCE,
     track(ev, el, dragId) {
-      dragEl?.style.setProperty("--drag-dy", `${ev.clientY - startY}px`);
+      dragEl?.style.setProperty("--drag-dy", `${ev.clientY + window.scrollY - startY}px`);
 
       // ---- inserting from outside: no row to reorder, so no nesting and no sibling
       // flow. Land it at a top-level slot in whatever folder is under the pointer. ----
@@ -190,7 +194,7 @@ function create() {
       // re-nesting a row and carrying it a long way down are two gestures rather than
       // one: the lead across has to still be there at the release. The drop indicator
       // says which of the two you are in, the whole way.
-      const dy = ev.clientY - startY;
+      const dy = ev.clientY + window.scrollY - startY;
       // Structure edits stand down under a person filter, in BOTH directions. Nesting
       // in makes the row inherit a carrier and vanish from the very view being worked
       // in; un-nesting drops the carrier it had inherited, for the same disappearing
@@ -271,7 +275,7 @@ function create() {
           : useGearList().moveItem(id, t.folderId, t.beforeId, t.parentId),
     onStart(ev) {
       drop.value = null;
-      startY = ev.clientY;
+      startY = ev.clientY + window.scrollY;
       startX = ev.clientX;
       // an inserting drag has no row in the list to lift; a reorder starts on the
       // row's own grip, so the wrap is always an ancestor of the press target

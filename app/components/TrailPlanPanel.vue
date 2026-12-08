@@ -692,7 +692,9 @@ interface RowDrop {
 const rowDrop = shallowRef<RowDrop | null>(null);
 // the day the dragged place left, the row lifted off the page and where the pointer
 // picked it up: the gesture's own, kept off reactivity, the lift's offset written straight
-// onto the row as --drag-dy (useItemDnd's reason: a ref re-rendered the row a pointermove)
+// onto the row as --drag-dy (useItemDnd's reason: a ref re-rendered the row a pointermove).
+// The pickup is on the page, not the screen: held at the screen's edge the drag scrolls
+// the page under it, and the row's slot moves with the page while the finger stays put.
 let rowFrom = -1;
 let liftedRow: HTMLElement | null = null;
 let liftY = 0;
@@ -720,10 +722,10 @@ function rowDropAt(el: HTMLElement | null, y: number, dragId: string): RowDrop |
 const rowDrag = createPointerDrag<RowDrop>({
   copyable: () => false,
   onStart(ev) {
-    liftY = ev.clientY;
+    liftY = ev.clientY + window.scrollY;
   },
   track(ev, el, dragId) {
-    liftedRow?.style.setProperty("--drag-dy", `${ev.clientY - liftY}px`);
+    liftedRow?.style.setProperty("--drag-dy", `${ev.clientY + window.scrollY - liftY}px`);
     const next = rowDropAt(el, ev.clientY, dragId);
     const cur = rowDrop.value;
     if (cur?.day !== next?.day || cur?.beforeId !== next?.beforeId) rowDrop.value = next;
