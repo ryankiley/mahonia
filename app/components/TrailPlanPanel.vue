@@ -727,8 +727,12 @@ const rowDrag = createPointerDrag<RowDrop>({
   track(ev, el, dragId) {
     liftedRow?.style.setProperty("--drag-dy", `${ev.clientY + window.scrollY - liftY}px`);
     const next = rowDropAt(el, ev.clientY, dragId);
+    // Between two days (or off them) the last slot stands, as a gear row keeps its folder
+    // over a gap: held at the screen's edge the page scrolls gaps under a still finger, and
+    // letting go in one dropped nothing. Escape, or a drag off the top or bottom, still cancels.
+    if (!next) return;
     const cur = rowDrop.value;
-    if (cur?.day !== next?.day || cur?.beforeId !== next?.beforeId) rowDrop.value = next;
+    if (cur?.day !== next.day || cur?.beforeId !== next.beforeId) rowDrop.value = next;
   },
   target: () => rowDrop.value,
   commit(dragId, to) {
