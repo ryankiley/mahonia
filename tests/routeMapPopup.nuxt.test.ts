@@ -3,22 +3,25 @@
 // route, and only a new route would put one back. A list holding two of either (a copy
 // made while duplicates doubled them) can remove the spare, down to the one the route has.
 //
-// Mounted because the popup is DOM that Leaflet builds on a click of the marker, so the
-// thing to press is a real marker on a real map.
+// Mounted because the popup is DOM that the map builds on a click of the marker, so the
+// thing to press is a real marker on a (fake) map.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { enableAutoUnmount } from "@vue/test-utils";
 import { mountRouteMap } from "./helpers/routeMap";
+import { resetFake } from "./helpers/fakeMapKit";
 
+vi.mock("~/utils/mapKit", () => import("./helpers/fakeMapKit"));
 enableAutoUnmount(afterEach);
+afterEach(resetFake);
 
 /** Mount a map holding one pin of each kind given (ids "pin0", "pin1", … all on one
  *  spot, as doubled ends are), press the first, and hand back its popup. */
 async function openFirstPopup(...kinds: string[]) {
   const { wrapper, root } = await mountRouteMap(
     { waypoints: kinds.map((kind, i) => ({ id: `pin${i}`, kind, alongM: 400 })) },
-    { ready: (map) => map.querySelectorAll(".leaflet-marker-icon").length === kinds.length },
+    { ready: (map) => map.querySelectorAll(".routemap__pin").length === kinds.length },
   );
-  root.querySelector(".leaflet-marker-icon")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  root.querySelector(".routemap__pin")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   await vi.waitFor(() => expect(root.querySelector(".routemap__wp")).not.toBeNull(), { interval: 25 });
   const popup = root.querySelector<HTMLElement>(".routemap__wp")!;
   return { wrapper, popup, remove: () => popup.querySelector<HTMLButtonElement>("button") };
@@ -28,6 +31,9 @@ describe("a pin's popup on the route map", () => {
   it("removes a pin somebody placed", async () => {
     const { wrapper, popup, remove } = await openFirstPopup("water");
     expect(popup.querySelector("input")).not.toBeNull();
+    // the press was the pin's: the map under it placed nothing, and didn't close what it opened
+    expect(wrapper.emitted("place")).toBeUndefined();
+    expect(popup.isConnected).toBe(true);
     expect(remove()?.textContent).toBe("Remove");
     remove()!.click();
     expect(wrapper.emitted("remove")).toEqual([["pin0"]]);

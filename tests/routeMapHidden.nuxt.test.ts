@@ -11,14 +11,17 @@ import { enableAutoUnmount, mount } from "@vue/test-utils";
 import RouteMap from "~/components/RouteMap.client.vue";
 import { encodePolyline } from "~~/shared/polyline";
 import { WALK } from "./helpers/routeMap";
+import { mapIn, resetFake } from "./helpers/fakeMapKit";
 
+vi.mock("~/utils/mapKit", () => import("./helpers/fakeMapKit"));
 enableAutoUnmount(afterEach);
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  resetFake();
 });
 
-/** The map's box, as the browser would size it: what Leaflet reads and what the observer reports. */
+/** The map's box, as the browser would size it: what the map reads and what the observer reports. */
 let box = { width: 990, height: 318 };
 let report: (() => void) | undefined;
 
@@ -37,14 +40,14 @@ async function mountMap() {
       disconnect() {}
     },
   );
-  // two waypoints sixty metres apart: at the route's framing the second gives way to a dot
+  // two waypoints twenty metres apart: at the route's framing the second gives way to a dot
   const wrapper = mount(RouteMap, {
     props: {
       geometry: encodePolyline(WALK),
       dayDistancesM: [],
       waypoints: [
         { id: "a", kind: "water", alongM: 600 },
-        { id: "b", kind: "water", alongM: 660 },
+        { id: "b", kind: "water", alongM: 620 },
       ],
     },
     attachTo: document.body,
@@ -53,8 +56,12 @@ async function mountMap() {
   await vi.waitFor(() => expect(root.querySelectorAll(".routemap__pin")).toHaveLength(2), { interval: 25 });
   return {
     dots: () => root.querySelectorAll(".routemap__pin.is-dot").length,
-    // where the pins stand on the map's layer, which a new zoom or centre moves
-    view: () => [...root.querySelectorAll<HTMLElement>(".routemap__pin")].map((pin) => `${pin.style.left},${pin.style.top}`).join(" "),
+    // the map's camera, which a new framing moves
+    view: () => {
+      const m = mapIn(root)!;
+      const c = m.getCenter();
+      return `${c.lng},${c.lat},${m.getZoom()}`;
+    },
   };
 }
 

@@ -11,6 +11,7 @@ export {
   cumulativeM,
   decodePolyline,
   encodePolyline,
+  haversineM,
   isLoop,
   type LatLon,
   LOOP_CLOSE_M,
@@ -222,24 +223,28 @@ export function lineToTrail(lineM: number, trailM: number | undefined): number {
  * so a loop's first morning starts at its start, and `afterM` (where the walk starts, for
  * where it ends) is what sends the last afternoon to its finish. Within that pass, the
  * nearest point.
+ *
+ * `untilM` closes the stretch at the other end, for a search inside one day's ground: where
+ * a phone says you are, on the day the date or the picked chip says you're walking.
  */
 export function snapAlong(
   points: readonly LatLon[],
   at: LatLon,
   cum?: Cum,
   afterM = 0,
+  untilM = Infinity,
 ): { alongM: number; offM: number } | null {
   if (points.length < 2) return null;
   cum ??= cumulativeM(points);
   const seg: { alongM: number; distM: number }[] = [];
   let nearest = Infinity;
   for (let i = 0; i < points.length - 1; i++) {
-    if (cum[i + 1]! <= afterM) {
+    if (cum[i + 1]! <= afterM || cum[i]! >= untilM) {
       seg.push({ alongM: -1, distM: Infinity });
       continue;
     }
     const { distM, t } = perpM(at, points[i]!, points[i + 1]!);
-    seg.push({ alongM: Math.max(afterM, cum[i]! + (cum[i + 1]! - cum[i]!) * t), distM });
+    seg.push({ alongM: Math.min(untilM, Math.max(afterM, cum[i]! + (cum[i + 1]! - cum[i]!) * t)), distM });
     nearest = Math.min(nearest, distM);
   }
   if (!Number.isFinite(nearest)) return null;

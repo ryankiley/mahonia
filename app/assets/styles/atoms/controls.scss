@@ -522,11 +522,11 @@ input[type="search"]::-webkit-search-decoration {
 // .popover, because rows and folder bodies lift their clips for any .popover inside
 // them (atoms/item.scss, atoms/folder.scss) and a popover inside a dialog steps its
 // tone up (below). A map pin's popup card takes it by selector too: the card is
-// Leaflet's own element, which no class of ours reaches, and two classes deep the rule
-// outranks the corner, ground and shadow leaflet.css gives it (one class, loaded later).
+// MapLibre's own element, which no class of ours reaches, and two classes deep the rule
+// outranks the corner, ground and shadow maplibre-gl.css gives it (one class, loaded later).
 .popover,
 .dlg,
-.routemap .leaflet-popup-content-wrapper {
+.routemap .maplibregl-popup-content {
   outline: 1px solid transparent;
   border-radius: var(--radius-4);
   background: var(--surface-1);

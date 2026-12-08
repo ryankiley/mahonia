@@ -22,6 +22,7 @@
 // that path. Import FROM profile.ts freely; never make profile.ts import from here.
 import { bpmOf, fitRoute, isFit } from "./fit";
 import { segmentAt, validLatLon } from "./polyline";
+import { haversineM } from "./routeCodec";
 import { CLIMB_SAMPLE_M, filledElevations, PROFILE_SAMPLES, totalClimb } from "./profile";
 import type { WaypointKind } from "./types";
 
@@ -46,8 +47,6 @@ export interface GpxStats {
 /** Refuse rather than block the main thread for seconds on a huge track. */
 export const MAX_GPX_BYTES = 10_000_000;
 
-const EARTH_R_M = 6_371_008.8;
-const rad = (deg: number) => (deg * Math.PI) / 180;
 
 /**
  * XML attributes and element text have a dangerous coercion edge: `Number(null)`
@@ -61,15 +60,9 @@ function finiteTextNumber(raw: string | null | undefined): number {
   return Number.isFinite(n) ? n : Number.NaN;
 }
 
-/** Great-circle distance between two points, in metres. */
-export function haversineM(a: TrackPoint, b: TrackPoint): number {
-  const dLat = rad(b.lat - a.lat);
-  const dLon = rad(b.lon - a.lon);
-  const s =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
-  return 2 * EARTH_R_M * Math.asin(Math.min(1, Math.sqrt(s)));
-}
+// The great-circle distance lives beside the route's flat one (shared/routeCodec), where the
+// map's position readout reaches it without this file's readers; re-exported for the old way in.
+export { haversineM };
 
 /**
  * Track points out of a parsed GPX document, in file order.

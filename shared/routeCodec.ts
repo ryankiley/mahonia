@@ -154,6 +154,21 @@ export function normalizeRouteGeometry(raw: unknown): string | undefined {
  *  against. */
 export const M_PER_DEG = 111_320;
 
+const EARTH_R_M = 6_371_008.8;
+const rad = (deg: number) => (deg * Math.PI) / 180;
+
+/** Great-circle distance between two points, in metres: a track's length as the file
+ *  reader measures it, and how far a phone is from a route on another continent, where
+ *  approxM's flat earth is off by a sixth. */
+export function haversineM(a: LatLon, b: LatLon): number {
+  const dLat = rad(b.lat - a.lat);
+  const dLon = rad(b.lon - a.lon);
+  const s =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * EARTH_R_M * Math.asin(Math.min(1, Math.sqrt(s)));
+}
+
 /** Metres between two points — the flat-earth approximation, which is exact enough at the
  *  scale a simplification tolerance cares about and far cheaper than haversine per candidate. */
 export function approxM(a: LatLon, b: LatLon): number {

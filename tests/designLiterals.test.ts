@@ -122,6 +122,12 @@ describe("design literals", () => {
           value: "calc(10 * var(--px))",
           why: "the map's attribution: a licence line, legible and under every step of the scale",
         },
+        {
+          file: "app/components/RouteMap.client.vue",
+          prop: "font-size",
+          value: "calc(11 * var(--px))",
+          why: "a pin's name on the map, at the size a phone's own map names its points, under the scale",
+        },
       ],
     );
     expect(found).toEqual([]);
@@ -162,8 +168,14 @@ describe("design literals", () => {
         {
           file: "app/components/RouteMap.client.vue",
           prop: "z-index",
-          value: "500",
-          why: "Leaflet's own pane scale, inside the map's stacking context: its controls sit at 800-1000",
+          value: "3",
+          why: "you, over the pins (declutter orders them 1 and 2), inside the map's own stacking context",
+        },
+        {
+          file: "app/components/RouteMap.client.vue",
+          prop: "z-index",
+          value: "4",
+          why: "a pin's open card, over every mark on the map (the pins 1 and 2, you 3)",
         },
       ],
     );

@@ -83,6 +83,12 @@ export const PWA_OPTIONS: Partial<ModuleOptions> = {
     // precache the client shell (hashed JS/CSS/fonts) so it boots from cache; "/" and
     // "/_shell" come in through additionalManifestEntries above
     globPatterns: ["**/*.{js,css,woff2}"],
+    // ...but not the trip map's renderer (MapLibre, its stylesheet and its worker, ~380 KB
+    // brotli): precached, every visitor's install would download it for a map most never
+    // open. It is kept on the device the first time a map loads it instead (the
+    // "map-renderer" rule below). The first entry is Workbox's own default, which a list
+    // here replaces.
+    globIgnores: ["**/node_modules/**/*", "**/_nuxt/maplibre*"],
     // Disable the plugin's default catch-all navigation fallback: it binds to a
     // non-precached "/" (the auto-precache of the fallback only runs in dev, not
     // the prod build), so it would throw on every navigation. The `/e` route
@@ -129,6 +135,20 @@ export const PWA_OPTIONS: Partial<ModuleOptions> = {
         // No networkTimeoutSeconds: Workbox accepts it only on NetworkFirst, which
         // would store the page — the copy this rule exists not to keep.
         options: { precacheFallback: { fallbackURL: "/_shell" } },
+      },
+      // THE TRIP MAP'S RENDERER, kept the first time a map loads it, and served from the
+      // device after: a walker who opened their map once online can open it on the trail
+      // without a signal, the route and their position drawn on plain ground (RouteMap's
+      // "bare"). Cache first, because the files are named by their content (nuxt.config's
+      // `maplibre` group): a name only changes when MapLibre does, so a copy is never stale,
+      // and a deploy that didn't touch MapLibre asks for the very files already kept. Six:
+      // its three files, at two versions across an upgrade. A RegExp rather than a function:
+      // Workbox matches one only against this origin's URLs unless it matches from the
+      // start, so the map's hosts can never be answered from here.
+      {
+        urlPattern: /\/_nuxt\/maplibre[.-][\w.-]+\.(?:m?js|css)$/,
+        handler: "CacheFirst",
+        options: { cacheName: "map-renderer", expiration: { maxEntries: 6 } },
       },
       // NO RULE FOR /api/edit/mutate, and no worker-side queue of writes. The editor
       // already keeps every edit the server hasn't acknowledged in IndexedDB and sends

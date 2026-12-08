@@ -1,0 +1,34 @@
+{
+  "date": "2026-12-07",
+  "added": [
+    "Pins on the trip map wear their names beside them, moving to the other side or hiding where they'd cover something.",
+    "Zoomed or panned away from a trip's route, the map's location button turns into one that brings the route back into view.",
+    "The trip map's credits fold away into an (i) a moment after it opens, and open again from it.",
+    "The trip map turns with two fingers or a drag round its compass, and a press on the compass turns it back to north."
+  ],
+  "changed": [
+    "Map pins are coloured by kind of place, and the trip map's land, water and routes have new colours, by day and by night.",
+    "The trip map no longer shows a day's name as you hover over its route.",
+    "Pins on the trip map are small round markers, and the one you open or drag rises into a full pin.",
+    "Buses, trains, lifts and planes wear square pins on the trip map.",
+    "A trip's route runs under the map's place names, so the villages it passes stay readable.",
+    "The trip map's buttons are smaller and see-through, over a blur of the map.",
+    "Opening the trip map full screen grows the map, its route and its buttons out of the page, and closing reverses it.",
+    "A pin's card on the trip map eases in as it opens.",
+    "The cursor over the trip map is an arrow, and a hand over the route and pins, which a click acts on.",
+    "A place's card on the trip map leaves out its coordinates, and its Open in Google Maps link stands out brighter.",
+    "The start of a trip's route wears the hiking boot on the map, as the day's hike does in its row.",
+    "A press on a pin's name on the trip map opens its card, as a press on the pin does."
+  ],
+  "fixed": [
+    "A pin's card on the trip map no longer slips under the pins beside it.",
+    "Roads on the night map no longer show little spikes on sharp bends at some zoom levels.",
+    "Town names on the trip map no longer print across the names of your pins.",
+    "Picking a day frames it clear of the trip map's buttons, with room for its pins' names.",
+    "A pin's name on the trip map turns to its other side rather than running off the map or under its buttons.",
+    "A note about your location on the trip map steps up out of the way when the map's credits are open.",
+    "A pin's card on the trip map opens whole on the map, clear of the note about your location and the map's credits.",
+    "The trip map opens with your route in its middle, rather than pushed up by the credits that fold away a moment later.",
+    "Pins' names along the foot of the trip map show again once its credits have folded away."
+  ]
+}

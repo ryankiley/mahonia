@@ -1,12 +1,17 @@
 // Mounting the route map for a suite: a short walk to draw, the ResizeObserver happy-dom
-// lacks, and the wait for Leaflet. draw() is async (a nextTick, then `await
-// import("leaflet")`, then the layers), so nothing is on the map when mount returns.
+// lacks, and the wait for the map. draw() is async (a nextTick, then the kit, then the style,
+// then the route's layers once the style loads), so nothing is on the map when mount returns.
+//
+// A suite that mounts it mocks the kit, since there is no WebGL here (fakeMapKit.ts):
+//   vi.mock("~/utils/mapKit", () => import("./helpers/fakeMapKit"));
 
 import { expect, vi } from "vitest";
 import { mount, type VueWrapper } from "@vue/test-utils";
 import RouteMap from "~/components/RouteMap.client.vue";
 import { encodePolyline } from "~~/shared/polyline";
 import type { MapPlace } from "~~/shared/places";
+import type { Here } from "~/composables/useHere";
+import { mapIn } from "./fakeMapKit";
 
 type Point = { lat: number; lon: number };
 
@@ -23,6 +28,7 @@ type MapProps = {
   waypoints?: { id: string; kind: string; alongM: number; label?: string }[];
   places?: MapPlace[];
   focusDay?: number | null;
+  here?: Here | null;
 };
 
 /**
@@ -33,7 +39,7 @@ export async function mountRouteMap(
   props: MapProps = {},
   {
     points = WALK,
-    ready = (root: HTMLElement) => root.querySelector(".leaflet-overlay-pane path") !== null,
+    ready = (root: HTMLElement) => mapIn(root)?.getLayer("route-ground") != null,
   }: { points?: Point[]; ready?: (root: HTMLElement) => boolean } = {},
 ): Promise<{ wrapper: VueWrapper; root: HTMLElement }> {
   // draw() watches the host's box; happy-dom has no ResizeObserver to hand it

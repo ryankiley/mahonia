@@ -92,8 +92,31 @@ describe("the shared read view offline", () => {
   });
 
   it("keeps no copy of a list in the worker, as a page or as data", () => {
+    // the one thing it keeps at runtime is the map's renderer, files of our own
     const keeping = rules.filter((r) => r.handler !== "NetworkOnly" || r.options?.cacheName);
-    expect(keeping.map((r) => String(r.urlPattern))).toEqual([]);
+    expect(keeping.map((r) => r.options?.cacheName)).toEqual(["map-renderer"]);
+    const keeps = keeping[0]!.urlPattern as RegExp;
+    for (const path of ["/e/abc123", "/s/abc123", "/s/abc123.md", "/api/s/abc123", "/api/edit/mutate", "/e/_payload.json", "/gear"])
+      expect(keeps.test(new URL(path, "https://mahonia.app").href), path).toBe(false);
+  });
+});
+
+// The trip map's renderer: ~380 KB brotli that only a map uses. Not downloaded on install
+// for everybody, and kept once a map has loaded it, so the map opens on the trail.
+describe("the map's renderer offline", () => {
+  const rule = rules.find((r) => r.options?.cacheName === "map-renderer")!;
+  const keeps = (path: string) => (rule.urlPattern as RegExp).test(new URL(path, "https://mahonia.app").href);
+
+  it("isn't precached, so nobody downloads it for a map they never open", () => {
+    expect(PWA_OPTIONS.generateSW?.globIgnores).toEqual(["**/node_modules/**/*", "**/_nuxt/maplibre*"]);
+  });
+
+  it("is kept the first time a map loads it, and served from the device after", () => {
+    expect(rule.handler).toBe("CacheFirst");
+    for (const file of ["maplibre.xLdL1SJK.js", "maplibre.qvkd0SPb.css", "maplibre-gl-worker.BIfDCW5g.mjs"])
+      expect(keeps(`/_nuxt/${file}`), file).toBe(true);
+    // and nothing else of the app's: the rest is precached, and kept by the build that names it
+    for (const file of ["vendor.ikPym2b_.js", "RouteMap.Cj14UBIx.css", "D4eZ4pVS.js"]) expect(keeps(`/_nuxt/${file}`), file).toBe(false);
   });
 });
 

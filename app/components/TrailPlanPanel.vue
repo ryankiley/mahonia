@@ -243,6 +243,7 @@ const {
   ranges,
   restFromM,
   routeFinishM,
+  routeM,
   routePoints,
   traceAt,
   traceM,
@@ -252,6 +253,19 @@ const {
   stored,
   days,
   controller: c,
+});
+
+// "Show my location": where the phone is, and where that puts you in the plan. Kept on
+// this device and nowhere else (app/composables/useHere).
+const { here, toggle: toggleHere } = useHere({
+  snapshot: toRef(props, "snapshot"),
+  days,
+  routePoints,
+  ranges,
+  profile,
+  routeM,
+  unit: distanceUnit,
+  focusDay,
 });
 
 // ---- what the day is like, read off the profile (useTrailPlanRoute's facts) ----
@@ -901,15 +915,16 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :descent-m="snapshot.trailDescentM"
       :facts="false"
       :focus-day="focusDay"
+      :here-m="here.fix?.kind === 'on' ? here.fix.alongM : null"
       @trace="traceM = $event"
     />
     <!-- Where that shape actually is. Directly under the profile, in the same day
          colours, so the two marks read as one answer rather than two charts.
 
-         `Lazy` + `v-if` is the whole cost control: Leaflet and its stylesheet are a
-         separate ~45 KB chunk that is only REQUESTED when a list has a route. A packing
-         list with no GPX never downloads a byte of it, which is the right default for a
-         feature secondary to the actual job here. -->
+         `Lazy` + `v-if` is the whole cost control: the map, and MapLibre behind it (~380 KB
+         brotli with its worker, utils/mapKit.ts), are only REQUESTED when a list has a route.
+         A packing list with no GPX never downloads a byte of it, which is the right default
+         for a feature secondary to the actual job here. -->
     <LazyRouteMap
       v-if="snapshot.routeGeometry"
       :geometry="snapshot.routeGeometry"
@@ -923,6 +938,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :places="mapPlaces"
       :distance-unit="distanceUnit"
       :focus-day="focusDay"
+      :here="here"
+      @locate="toggleHere"
       @place="(alongM) => c.addWaypoint(alongM)"
       @move="(m) => c.updateWaypoint(m.id, { alongM: m.alongM })"
       @boundary="onBoundary"

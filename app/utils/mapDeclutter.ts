@@ -38,3 +38,77 @@ export function pinsToDot(marks: readonly MapMark[], reachPx: number): boolean[]
   }
   return dot;
 }
+
+/** A pin's drawn shape, for knowing what its name would cover: the disc's width, how far its
+ *  centre stands above the tip (0 for a marker centred on its spot), the gap from the disc to the
+ *  name beside it, and a dot's size. */
+export interface PinShape {
+  disc: number;
+  rise: number;
+  gap: number;
+  dot: number;
+}
+
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+/** The map a name has to stay on: its size, and what floats over it (its buttons, its credit). */
+export interface NameFrame {
+  w: number;
+  h: number;
+  keepOut?: readonly Box[];
+}
+const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** Which side of its pin a name stands on, or none where neither side has room. */
+export type NameSide = "right" | "left" | null;
+
+/**
+ * Which pins wear their name beside them, and on which side: as a phone's own map names its
+ * points, to the right of the icon and level with it, or to its left where the right is taken
+ * (Ryan, 2026-12-08: "don't [they] put the label off of the icon, too?"). The name is the least
+ * of what a pin draws, so it gives way to everything: a pin that stands, a dot, and a name
+ * already placed. The pins' own order decides whose name goes down first, as it decides which
+ * pins stand (pinsToDot), so on a crowded street the night keeps its name and the bakery beside
+ * it loses one. A pin shrunk to its dot has no name, and nor does a mark without one (`name`
+ * unset) or one not yet measured.
+ *
+ * Given the map's `frame`, a name also stays on it and out from under its buttons, turning to the
+ * pin's other side at the map's right edge rather than running off it (Ryan, 2026-12-08: "fit
+ * won't always fit names inside").
+ */
+export function namesToShow(
+  marks: readonly (MapMark & { name?: { w: number; h: number } })[],
+  dots: readonly boolean[],
+  pin: PinShape,
+  frame?: NameFrame,
+): NameSide[] {
+  const drawn: Box[] = marks.map((m, i) =>
+    dots[i]
+      ? { x: m.x - pin.dot / 2, y: m.y - pin.dot / 2, w: pin.dot, h: pin.dot }
+      : // from the disc's top down to its tip, or to its foot where it stands on no point
+        { x: m.x - pin.disc / 2, y: m.y - pin.rise - pin.disc / 2, w: pin.disc, h: Math.max(pin.rise, pin.disc / 2) + pin.disc / 2 },
+  );
+  const order = marks.map((_, i) => i).sort((a, b) => marks[a]!.tier - marks[b]!.tier || a - b);
+  const placed: Box[] = [];
+  const side: NameSide[] = marks.map(() => null);
+  const onMap = (box: Box) =>
+    !frame || (box.x >= 0 && box.y >= 0 && box.x + box.w <= frame.w && box.y + box.h <= frame.h && !frame.keepOut?.some((k) => overlaps(box, k)));
+  const clear = (box: Box) => onMap(box) && !drawn.some((d) => overlaps(box, d)) && !placed.some((p) => overlaps(box, p));
+  for (const i of order) {
+    const m = marks[i]!;
+    if (dots[i] || !m.name?.w) continue;
+    const { w, h } = m.name;
+    const y = m.y - pin.rise - h / 2;
+    const right = { x: m.x + pin.disc / 2 + pin.gap, y, w, h };
+    const left = { x: m.x - pin.disc / 2 - pin.gap - w, y, w, h };
+    const box = clear(right) ? right : clear(left) ? left : null;
+    if (!box) continue;
+    placed.push(box);
+    side[i] = box === right ? "right" : "left";
+  }
+  return side;
+}

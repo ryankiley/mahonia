@@ -1,6 +1,7 @@
 import { IconDirection1, IconDrop, IconRacingFlag } from "../icons/central";
-import { TentGlyph } from "../icons/mahonia";
+import { HikingBootGlyph, TentGlyph } from "../icons/mahonia";
 import type { IconNode } from "./icon";
+import { PIN_HUES, type PinHue } from "./pinHues";
 import type { WaypointKind } from "~~/shared/types";
 
 /**
@@ -13,31 +14,27 @@ import type { WaypointKind } from "~~/shared/types";
  * It lives in `app/` rather than `shared/` on purpose: the icons are path data the
  * browser draws, and `shared/` is code the server runs too.
  *
- * COLOUR: water, camp and landmark are CONTENT, so they take category hues. The route's
- * own two ends are properties of the route rather than categories of thing, so they take
- * foreground and differ by their glyph — which also stops five pins exhausting the palette.
- * All five avoid red, amber and orange: the elevation profile spends exactly those on
- * grade severity, and a waypoint will appear on that chart eventually.
+ * COLOUR: water, camp and landmark are CONTENT, so they take a pin family's colour (utils/
+ * pinHues), as a phone's own map colours a fountain, a campsite and a landmark; the row's glyph
+ * wears the pin's foot. The route's own two ends are properties of the route rather than
+ * categories of thing, so they take ink and differ by their glyph — which also stops five pins
+ * exhausting the palette. All five avoid red, amber and orange: the elevation profile spends
+ * exactly those on grade severity, and a waypoint will appear on that chart eventually.
  */
-export const WAYPOINT_KIND_META: Record<WaypointKind, { label: string; icon: IconNode; color: string }> = {
-  water: { label: "Water", icon: IconDrop, color: "var(--category-water)" },
-  camp: { label: "Camp", icon: TentGlyph, color: "var(--category-shelter)" },
+export const WAYPOINT_KIND_META: Record<WaypointKind, { label: string; icon: IconNode; hue: PinHue; color: string }> = {
+  water: { label: "Water", icon: IconDrop, hue: "water", color: PIN_HUES.water.base },
+  camp: { label: "Camp", icon: TentGlyph, hue: "outdoors", color: PIN_HUES.outdoors.base },
   // A SIGNPOST, not a map pin. Location01 is the "you are here" marker every map draws —
   // inside a pin on a map it says the same thing twice, and says nothing about what is
   // actually there. A signpost is a thing you pass on a walk.
-  landmark: { label: "Landmark", icon: IconDirection1, color: "var(--category-clothing)" },
-  // BOTH ENDS WEAR THE SAME CHEQUERED FLAG, and that is deliberate rather than lazy.
-  //
-  // They were two flags differing only in the number of folds, which asked a reader to tell
-  // a start from a finish by counting pennants on a 17px glyph. What actually separates
-  // them is where they sit — one at zero, one at the far end — and the row beside each says
-  // which in words. A chequered flag reads as "an end of the route" at either end.
-  //
-  // It also settles the LOOP, where the start and the finish are one coordinate: the map
-  // draws the finish over the trailhead there (see RouteMap's finishM), and two marks with
-  // the same glyph overlap invisibly instead of looking like a rendering fault.
-  trailhead: { label: "Trailhead", icon: IconRacingFlag, color: "var(--foreground-primary)" },
-  end: { label: "End", icon: IconRacingFlag, color: "var(--foreground-primary)" },
+  landmark: { label: "Landmark", icon: IconDirection1, hue: "landmark", color: PIN_HUES.landmark.base },
+  // EACH END WEARS ITS ROW'S GLYPH (Ryan, 2026-12-08: "make sure map icons match the row
+  // icons"): the start the boot the hike's row wears from its trailhead (HIKE_END_ICON), the
+  // finish the chequered flag of the finish's row. They had both worn the flag, which no row
+  // beside the start did. A loop's start and finish are one coordinate, and the map draws only
+  // the start there (RouteMap's renderFinish).
+  trailhead: { label: "Trailhead", icon: HikingBootGlyph, hue: "ink", color: "var(--foreground-primary)" },
+  end: { label: "End", icon: IconRacingFlag, hue: "ink", color: "var(--foreground-primary)" },
 };
 
 /** Anything unrecognised reads as a landmark, so a pin always has a glyph and a name. */

@@ -22,7 +22,7 @@ useHead({
     <main id="main-content" tabindex="-1" class="wrap page">
       <div class="prose">
         <h1 class="t-title">Legal</h1>
-        <p class="t-muted">Last updated December 6, 2026</p>
+        <p class="t-muted">Last updated December 8, 2026</p>
         <p>
           How Mahonia handles your data, and the terms for using it. Jump to
           <a href="#privacy">Privacy</a> or <a href="#terms">Terms</a>.
@@ -62,6 +62,13 @@ useHead({
           at where the line begins before you share the link.
         </p>
         <p>
+          <strong>Your location</strong> is asked for only when you press Show my location on a
+          trip’s map, and your browser asks your permission first. It puts you on the map and says
+          where you are on the route, and it stays <strong>on this device only</strong>: it’s never
+          sent to the server or saved, so it can’t appear on a read-only link or in a JSON backup.
+          Press the button again, or leave the map, and it’s gone.
+        </p>
+        <p>
           <strong>My Gear</strong>, your saved gear, is the one part that needs an account. It holds names,
           brands, and weights, plus any prices, product links, and calories. It belongs to you rather
           than to a browser, so signing in on another device brings it with you, and clearing this one
@@ -93,9 +100,9 @@ useHead({
           passkey you add. There are no passwords: you sign
           in with a passkey or with a link sent to that address. Connecting an assistant stores
           a one-way record of its access, which can’t be used to sign in. Mahonia never asks for your real
-          name, payment details, or location, and a display name is shown only if you set one. The
-          one thing it asks about you (optionally, for trip planning) is your body weight, and
-          that never leaves your device; see above.
+          name or payment details, and a display name is shown only if you set one. The two things
+          it can ask about you never leave your device: your body weight (optionally, for trip
+          planning), and where you are, when you press Show my location; see above.
         </p>
 
         <h3>What you type can improve the shared catalog</h3>
@@ -122,11 +129,14 @@ useHead({
           becomes a public issue carrying only what was in the box when you sent it.
         </p>
         <p>
-          When a list has a route, the Trip tab draws it on
-          a topographic map, and those map images come from <strong>OpenTopoMap</strong>, a
-          volunteer project built on OpenStreetMap data. Loading an image tells that server roughly which part of the map is on screen and that the request came from mahonia.app, never which list you’re
-          looking at, because the browser is told to send the site’s address and nothing further.
-          It’s the only thing your browser loads from anyone else.
+          When a list has a route, the Trip tab draws it on a topographic map that your browser
+          puts together from two free, open services: <strong>OpenFreeMap</strong>, which serves
+          the map itself from OpenStreetMap data, and <strong>Mapterhorn</strong>, which serves the
+          heights its contours and shading are drawn from. Asking for them tells those servers
+          roughly which part of the map is on screen (with Show my location on, often the area
+          you’re in) and that the request came from mahonia.app, never which list you’re looking
+          at or the route on it: your browser draws the route over the map, and never sends it.
+          They’re the only things your browser loads from anyone else.
         </p>
         <p>
           Mahonia’s server also fetches a linked trail site’s icon (about once a month per site), a list you import
@@ -182,13 +192,12 @@ useHead({
           <li>No passwords, no advertising. Lists need no account at all.</li>
           <li>No selling your data and no cross-site tracking.</li>
           <li>
-            No advertising cookies, tracking pixels, or third-party trackers. The map tiles above
-            are the only thing loaded from another company, and they’re pictures of terrain, not
-            trackers.
+            No advertising cookies, tracking pixels, or third-party trackers. The map above is the
+            only thing loaded from anyone else, and it’s terrain and place names, not a tracker.
           </li>
           <li>
-            No asking where you are. The map shows your route, never you; there’s no “find me”
-            button, and Mahonia never requests location permission.
+            No tracking where you are. The map shows you only while Show my location is on, and only
+            on your screen; your location is never recorded or sent anywhere.
           </li>
         </ul>
 

@@ -73,8 +73,8 @@ body. A fix that is only CSS or a class gets no vitest test: its proof is the lo
 Browser pane, before and after, and the PR says what was looked at. Fail-first applies to
 logic. The exceptions are the whole-tree lints with named exceptions (designTokens,
 designLiterals, printStyles, prose-dashes, bodyWeightPrivacy) and the canaries for things
-that can't execute (tidyText's regex syntax, localList's import graph, the map tiles' licence
-terms in csp, the share surfaces' noindex in crawlerText).
+that can't execute (tidyText's regex syntax, localList's import graph, the share surfaces'
+noindex in crawlerText).
 
 ## Catalog conventions are enforced, not described
 
