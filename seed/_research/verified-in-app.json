@@ -445,6 +445,7 @@
       "brand": "Mountain Hardwear",
       "name": "Ghoul 20F",
       "variant": "Long",
+      "attributes": {"temp_f": 20},
       "category_hint": "sleep",
       "common_name": "Sleeping bag",
       "weight_value": 697.4,
@@ -456,6 +457,7 @@
     {
       "brand": "Arc'teryx",
       "name": "Alpha SL 30 Backpack",
+      "attributes": {"volume_l": 30},
       "category_hint": "pack",
       "common_name": "Backpack",
       "weight_value": 444,
