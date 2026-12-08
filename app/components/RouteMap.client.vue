@@ -2284,7 +2284,7 @@ watch([scheme, heights], restyle);
 watch(
   () => props.focusDay,
   () => {
-    map?.closePopup();
+    closePopup();
     applyFocus();
     touched = false;
     frame(true);

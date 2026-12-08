@@ -149,7 +149,7 @@ describe("a day picked under the map", () => {
   it("closes an open popup, even one on a mark the day keeps", async () => {
     const { wrapper, root } = await mountRouteMap({ ...TWO_DAYS, places: [HOTEL, BAKERY] }, { ready });
     const bed = (IconBed[0]![1] as { d: string }).d;
-    const bakery = [...root.querySelectorAll<HTMLElement>(".routemap__pin--place")].find((p) => p.querySelector("path")!.getAttribute("d") !== bed)!;
+    const bakery = [...root.querySelectorAll<HTMLElement>(".routemap__pin--place")].find((p) => glyphOf(p) !== bed)!;
     bakery.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await vi.waitFor(() => expect(root.querySelector(".routemap__wp")).not.toBeNull(), { interval: 25 });
 
