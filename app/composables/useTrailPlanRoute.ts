@@ -1,11 +1,12 @@
 import type { DayPatch } from "~~/shared/ops";
 import { dayColorSequence } from "~~/shared/categories";
-import { dayEnds as endsForDays, lastOwnedDayIndex, nextOwnedDay, shownHeightM } from "~~/shared/tripPlan";
-import { sameRanges, tripDayRanges, type TripDayRange } from "~~/shared/tripDay";
+import { dayEnds as endsForDays, lastOwnedDayIndex, nextOwnedDay } from "~~/shared/tripPlan";
+import { sameRanges, type TripDayRange } from "~~/shared/tripDay";
 import { cumulativeM, decodePolyline, lineToTrail } from "~~/shared/polyline";
-import { dayFactsForRanges } from "~~/shared/dayFacts";
 import { dryCarries, longestCarryForDay } from "~~/shared/dryCarry";
-import { dayClimbsForRanges, parseProfile, profileStretch } from "~~/shared/profile";
+import { dayRangesOf, hikeStretches, isPerHike, trailLines, type TrailLine } from "~~/shared/hikes";
+import { daySum, hikeReadings, type DayProfileStretch, type HikeReading } from "~~/shared/hikeReadings";
+import { parseProfile } from "~~/shared/profile";
 import { routeLengthM } from "~~/shared/trailDistance";
 import type { ListSnapshot, TripDay, Waypoint } from "~~/shared/types";
 import type { ComputedRef, Ref } from "vue";
@@ -18,13 +19,7 @@ import type { ComputedRef, Ref } from "vue";
  * days a dragged boundary updates. Keeping it here makes that state independently
  * readable and keeps the panel responsible for laying the answer out.
  */
-/** a day's stretch of the route's profile, for the chart on its hike (DayProfile): the
- *  heights, where along the route it starts, and its length, as the one cut the chart takes */
-export interface DayProfileStretch {
-  profile: number[];
-  fromM: number;
-  lengthsM: [number];
-}
+export type { DayProfileStretch };
 
 interface TrailPlanRouteController {
   updateDay: (id: string, patch: DayPatch) => void;
@@ -36,19 +31,32 @@ interface TrailPlanRouteInput {
   days: Readonly<ComputedRef<(TripDay | null)[]>>;
   /** absent on a share link, whose reader moves nothing: onBoundary does nothing then */
   controller?: TrailPlanRouteController;
+  /** a day's row key, which names its untouched walk (walkIdOf): the editor's, whose
+   *  unstored days have no id of their own; the day's id otherwise */
+  keyOf?: (d: TripDay | null, i: number) => string;
 }
 
-export function useTrailPlanRoute({ snapshot, stored, days, controller }: TrailPlanRouteInput) {
-  // Each day's stretch: between its walk's two ends where both were picked, and otherwise
-  // on from the day before for its typed distance (shared/tripDay tripDayRanges). A blank
-  // day owns no ground. The neutral tail is deliberately left unassigned until someone
-  // gives it a distance, rather than inventing an even allocation.
-  const routePoints = computed(() => decodePolyline(snapshot.value.routeGeometry ?? ""));
-  // A row's name, note or time changes its day's entries, which this reads for the walk's
-  // ends, and moves no day's ground: the same stretches keep the same array, so the map's
-  // day lines, the profile and every reading off them don't redraw for it.
+export function useTrailPlanRoute({ snapshot, stored, days, controller, keyOf }: TrailPlanRouteInput) {
+  // A trip of several trails sets the list's own route aside (shared/hikes): its hikes
+  // walk their own, and nothing is drawn or measured along the other.
+  const perHike = computed(() => isPerHike(snapshot.value));
+  const routePoints = computed(() => (perHike.value ? [] : decodePolyline(snapshot.value.routeGeometry ?? "")));
+  /** the list's own trail's length, on a list that follows one */
+  const trailM = computed(() => (perHike.value ? undefined : snapshot.value.trailDistanceM));
+  const routeLines = computed(() => trailLines(snapshot.value.routes));
+  // Each hike's stretch (shared/hikes hikeStretches). On a one-trail list, between its
+  // walk's two ends where both were picked, and otherwise on from the one before for its
+  // typed distance: a blank day owns no ground, and the neutral tail is deliberately left
+  // unassigned until someone gives it a distance, rather than inventing an even allocation.
+  const stretches = computed(() =>
+    hikeStretches(days.value, { main: routePoints.value, trailM: trailM.value, routes: routeLines.value }, keyOf),
+  );
+  // Each day's stretch of a one-trail list's route, its hikes' together. A row's name,
+  // note or time changes its day's entries, which the stretches read for the walk's ends,
+  // and moves no day's ground: the same stretches keep the same array, so the map's day
+  // lines, the profile and every reading off them don't redraw for it.
   const ranges = computed<TripDayRange[]>((was) => {
-    const next = tripDayRanges(days.value, routePoints.value, snapshot.value.trailDistanceM);
+    const next = dayRangesOf(stretches.value, days.value.length);
     return was && sameRanges(was, next) ? was : next;
   });
   /**
@@ -58,22 +66,51 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller }: TrailP
    * Every comparison of a pin with a day goes through this.
    */
   const scale = computed(() =>
-    lineToTrail(routePoints.value.length > 1 ? cumulativeM(routePoints.value).at(-1)! : 0, snapshot.value.trailDistanceM),
+    lineToTrail(routePoints.value.length > 1 ? cumulativeM(routePoints.value).at(-1)! : 0, trailM.value),
   );
   const onTrail = (alongM: number) => alongM * scale.value;
-  /** how far each day walks: its stretch's length where its ends placed it, else typed */
-  const dayDistancesM = computed(() =>
-    ranges.value.map((r, i) => (r.placed ? r.toM - r.fromM : (days.value[i]?.distanceM ?? 0))),
+  // ---- each hike, and each day as its hikes together ----
+  // The editor's Trip tab and the share page's Trip view say a day the same way, so both
+  // read it from here rather than each working it out and drifting apart.
+  const profile = computed(() => (perHike.value ? [] : parseProfile(snapshot.value.trailProfile)));
+  /** the list's own trail, on a list that follows one */
+  const mainLine = computed((): TrailLine | undefined =>
+    perHike.value
+      ? undefined
+      : { points: routePoints.value, trailM: trailM.value, profile: profile.value, ascentM: snapshot.value.trailAscentM },
   );
+  /**
+   * What each hike is like, read off the trail it walks (shared/hikeReadings): how far,
+   * what it climbs and drops, the facts of its ground and its stretch of the chart. A
+   * climb is READ OFF the profile rather than typed: the route already knows it, so asking
+   * twice is asking for a disagreement. A typed value still wins, and a derived one says
+   * nothing until the hike has a distance to take its share of the route by (shownHeightM).
+   */
+  const hikes = computed(() => hikeReadings(days.value, stretches.value, { main: mainLine.value, routes: routeLines.value }));
+  /** each day's hikes' readings, in the order they happen */
+  const dayHikes = computed(() => {
+    const out: HikeReading[][] = days.value.map(() => []);
+    stretches.value.forEach((s, k) => out[s.day]!.push(hikes.value[k]!));
+    return out;
+  });
+  /** a hike's reading, by its walk's id as the day's rows give it */
+  const hikeOf = (walkId: string): HikeReading | undefined => {
+    const k = stretches.value.findIndex((s) => s.walkId === walkId);
+    return k < 0 ? undefined : hikes.value[k];
+  };
+  /** how far each day walks, its hikes together: a stretch's length where its ends placed
+   *  it, else the distance typed */
+  const dayDistancesM = computed(() => dayHikes.value.map((hs) => daySum(hs, "distanceM") ?? 0));
   const dayColors = computed(() => dayColorSequence(days.value.length));
 
   const restFromM = computed(() => ranges.value.at(-1)?.toM ?? 0);
-  const hasRest = computed(() => (snapshot.value.trailDistanceM ?? 0) > restFromM.value + 1);
+  const hasRest = computed(() => (trailM.value ?? 0) > restFromM.value + 1);
 
-  // A waypoint's chainage is its order. There is no independent sort order to
-  // maintain or allow to drift from the line it describes.
+  // The pins on the list's own route, in order: a hike's are on its own trail
+  // (Waypoint.routeId). A waypoint's chainage is its order. There is no independent sort
+  // order to maintain or allow to drift from the line it describes.
   const waypoints = computed(() =>
-    [...(snapshot.value.waypoints ?? [])].sort((a, b) => a.alongM - b.alongM),
+    perHike.value ? [] : (snapshot.value.waypoints ?? []).filter((w) => !w.routeId).sort((a, b) => a.alongM - b.alongM),
   );
 
   /** Waypoints grouped by the day stretch that contains them (or unclaimed ground). */
@@ -145,42 +182,19 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller }: TrailP
     dayEnds.value.find((end) => end?.kind === "finish")?.alongM ?? null,
   );
 
-  // ---- what each day's ground is like ----
-  // The editor's Trip tab and the share page's Trip view say a day the same way, so both
-  // read it from here rather than each working it out and drifting apart.
-  const profile = computed(() => parseProfile(snapshot.value.trailProfile));
   /** the route's length, or the days' together when they walk further than it */
-  const routeM = computed(() => routeLengthM(snapshot.value.trailDistanceM, dayDistancesM.value));
-  /** each day's stretch of the profile and how long it is, for the chart on its hike row;
-   *  null on a day with no ground on it */
-  const dayProfiles = computed(() =>
-    ranges.value.map((r): DayProfileStretch | null => {
-      const stretch = profileStretch(profile.value, routeM.value, r.fromM, r.toM);
-      return stretch.length ? { profile: stretch, fromM: r.fromM, lengthsM: [Math.min(r.toM, routeM.value) - r.fromM] } : null;
-    }),
-  );
-  /**
-   * Each day's climb and descent, READ OFF the profile rather than typed: the route already
-   * knows them, so asking twice is asking for a disagreement. A typed value still wins
-   * (the day's ascentM is the override, as the trail's own distance is), and a derived one
-   * says nothing until the day has a distance to take its share of the route by: without
-   * that, a blank day read "0 ft", a measurement of flat ground where there is only an
-   * unanswered question (shownHeightM).
-   */
-  const climbs = computed(() =>
-    dayClimbsForRanges(profile.value, ranges.value, snapshot.value.trailDistanceM, snapshot.value.trailAscentM),
-  );
-  const climbFor = (i: number) =>
-    shownHeightM(days.value[i]?.ascentM, dayDistancesM.value[i] || undefined, climbs.value[i]?.ascentM);
-  // Nothing in the app writes TripDay.descentM, so without the derived figure every day fell
-  // back to "descends what it climbs", which is wrong on a route that ends lower than it starts.
-  const descentFor = (i: number) =>
-    shownHeightM(days.value[i]?.descentM, dayDistancesM.value[i] || undefined, climbs.value[i]?.descentM);
+  const routeM = computed(() => routeLengthM(trailM.value, dayDistancesM.value));
+  /** each day's stretch of the profile, for the chart on its hike row: its one hike's,
+   *  null on a day with no ground on it or more than one hike to chart */
+  const dayProfiles = computed(() => dayHikes.value.map((hs) => (hs.length === 1 ? hs[0]!.profile : null)));
+  // Each day's climb and descent, its hikes' together. Nothing in the app writes
+  // TripDay.descentM, so without the derived figure every day fell back to "descends what
+  // it climbs", which is wrong on a route that ends lower than it starts.
+  const climbFor = (i: number) => daySum(dayHikes.value[i] ?? [], "ascentM");
+  const descentFor = (i: number) => daySum(dayHikes.value[i] ?? [], "descentM");
   /** the camp's altitude, the high point, the longest climb and the steepest stretch
-   *  (shared/dayFacts), null on a day with no ground */
-  const facts = computed(() =>
-    dayFactsForRanges(profile.value, snapshot.value.trailDistanceM, ranges.value, snapshot.value.trailAscentM),
-  );
+   *  (shared/dayFacts) of where each day's walking ends, null on a day with no ground */
+  const facts = computed(() => dayHikes.value.map((hs) => hs.at(-1)?.facts ?? null));
   /**
    * The day the walk finishes, for its facts line and its night row: with a profile, the
    * facts line's finish (finishDayIndex, none while route lies past the last day); without
@@ -198,6 +212,10 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller }: TrailP
 
   return {
     climbFor,
+    dayHikes,
+    hikeOf,
+    perHike,
+    stretches,
     dayCarries,
     descentFor,
     facts,

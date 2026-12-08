@@ -9,7 +9,7 @@ import { dayDate, dayStay, dayTimeline, isWalk, nightKindOf } from "~~/shared/tr
 import { formatClockSpan } from "~~/shared/clockTime";
 import { formatHours, guessDayTimes } from "~~/shared/dayTimes";
 import { walkerLoad } from "~~/shared/tripLoad";
-import { burnDownMg, walkingHours } from "~~/shared/tripPlan";
+import { burnDownMg, hikesWalkingHours } from "~~/shared/tripPlan";
 import { clockIcon } from "~/utils/clockIcon";
 import { locatedPlaces, placeKindOf, placeOf, TRAIL_END, trailEndIdOf, TRAILHEAD } from "~~/shared/places";
 import { HIKE_END_ICON, PLACE_KIND_META } from "~/utils/placeKinds";
@@ -49,6 +49,7 @@ const {
   dayCarries,
   dayColors,
   dayDistancesM,
+  dayHikes,
   dayEnds,
   dayProfiles,
   descentFor,
@@ -96,16 +97,7 @@ const nightKinds = computed(() => days.value.map(nightKindOf));
 const dayHours = computed(() => {
   const load = walkerLoad(props.list, null);
   const packMg = burnDownMg(load.carriedMg, load.burnableMg, days.value.length);
-  return days.value.map((_, i) =>
-    dayDistancesM.value[i]
-      ? walkingHours({
-          distanceM: dayDistancesM.value[i]!,
-          ascentM: climbFor(i) ?? 0,
-          descentM: descentFor(i),
-          loadKg: (packMg[i] ?? 0) / 1e6,
-        })
-      : null,
-  );
+  return dayHikes.value.map((hs, i) => hikesWalkingHours(hs, (packMg[i] ?? 0) / 1e6));
 });
 /** each day's places that know where they are, for the map's stars */
 const mapPlaces = computed(() => locatedPlaces(days.value));

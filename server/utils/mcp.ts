@@ -43,12 +43,14 @@ import { carrierName } from "../../shared/people";
 import { type CatalogPickOwn, keptGearType, pickFromCatalog, withCatalogPick } from "../../shared/catalogMatch";
 import { CATALOG_CATEGORIES, normKey } from "../../shared/catalogQuality";
 import { decodePolyline } from "../../shared/polyline";
-import { dayClimbsForRanges, parseProfile } from "../../shared/profile";
+import { parseProfile } from "../../shared/profile";
 import { MAX_DISTANCE_M } from "../../shared/trailDistance";
 import { enoughToSearch, SEARCH_QUERY_MAX } from "../../shared/searchText";
 import { dropHidden, sameText, tidyText } from "../../shared/tidyText";
 import { CLEARS_WITH_LINK, MAX_TRAIL_LABEL_LEN, MAX_TRAIL_URL_LEN, normalizeTrailUrl } from "../../shared/trailLink";
-import { dayLabel, dayTimeline, nightKindOf, tripDayRanges } from "../../shared/tripDay";
+import { dayLabel, dayTimeline, nightKindOf } from "../../shared/tripDay";
+import { hikeStretches, isPerHike, trailLines } from "../../shared/hikes";
+import { daySum, hikeReadings, type HikeReading } from "../../shared/hikeReadings";
 import { parseAttributeCell } from "../../shared/catalogSpecs";
 import { variantYear } from "../../shared/modelYear";
 import { UNITS, type AccessScope, type Classification, type Folder, type Item, type ListData, type ListSnapshot, type ListState, type NightKind, CLASSIFICATIONS, NIGHT_KINDS } from "../../shared/types";
@@ -805,14 +807,25 @@ function describeDays(snap: ListSnapshot): Record<string, unknown>[] {
   const dated = tripDays(snap.startDate, snap.endDate);
   const days = [...(snap.days ?? [])].sort(bySortOrder).slice(0, dated == null ? MAX_DAYS : Math.min(MAX_DAYS, dated));
   if (!days.length) return [];
-  // each day's stretch of the route, as the Trip tab and the share page lay it: between
-  // its hike's two ends where both were picked, else on from the day before by its
-  // distance (shared/tripDay tripDayRanges)
-  const ranges = tripDayRanges(days, decodePolyline(snap.routeGeometry ?? ""), snap.trailDistanceM);
-  const distances = ranges.map((r, i) => (r.placed ? Math.round(r.toM - r.fromM) : (days[i]!.distanceM ?? null)));
-  // a day's climb is typed, or read off the route's profile over that stretch
-  // (shared/profile dayClimbsForRanges); null only when neither can say
-  const climbs = dayClimbsForRanges(parseProfile(snap.trailProfile), ranges, snap.trailDistanceM, snap.trailAscentM);
+  // each hike's stretch and figures, as the Trip tab and the share page read them
+  // (shared/hikes, shared/hikeReadings): on a list that follows one trail, between its two
+  // ends where both were picked, else on from the one before by its distance; on a trip of
+  // several, along its own. A climb is typed, or read off the trail over that stretch;
+  // null only when neither can say. A day's figures are its hikes' together.
+  const routes = trailLines(snap.routes);
+  const main = isPerHike(snap) ? [] : decodePolyline(snap.routeGeometry ?? "");
+  const stretches = hikeStretches(days, { main, trailM: snap.trailDistanceM, routes });
+  const line = isPerHike(snap)
+    ? undefined
+    : { points: main, trailM: snap.trailDistanceM, profile: parseProfile(snap.trailProfile), ascentM: snap.trailAscentM };
+  const readings = hikeReadings(days, stretches, { main: line, routes });
+  const byDay: HikeReading[][] = days.map(() => []);
+  stretches.forEach((s, k) => byDay[s.day]!.push(readings[k]!));
+  const figure = (i: number, k: "distanceM" | "ascentM") => {
+    const v = daySum(byDay[i]!, k);
+    return v == null ? null : Math.round(v);
+  };
+  const distances = days.map((_, i) => figure(i, "distanceM"));
   return days.map((d, i) => ({
     day: dayLabel(i, snap.startDate),
     ...(d.title ? { title: d.title } : {}),
@@ -826,7 +839,7 @@ function describeDays(snap: ListSnapshot): Record<string, unknown>[] {
     // shape edit_list takes back (mcpDayRows); none on a day with nothing but its hike
     ...(d.entries?.some(saysSomething) ? { rows: dayTimeline(d.entries, d.id, !!distances[i]).map(describeDayRow) } : {}),
     distance_m: distances[i],
-    ascent_m: d.ascentM ?? (distances[i] ? (climbs[i]?.ascentM ?? null) : null),
+    ascent_m: figure(i, "ascentM"),
   }));
 }
 
