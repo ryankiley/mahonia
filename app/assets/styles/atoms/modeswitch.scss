@@ -99,8 +99,6 @@
 .editor__body[data-mode="pack"] .totals__breakdowninner {
   opacity: 0;
   transition: opacity var(--spring-fade-dur) var(--spring-fade);
-}
-.editor__body[data-mode="pack"] .totals__breakdown > * {
   overflow: hidden;
 }
 /* Opening, nothing clips it. Its parts stand at rest from the first frame (TotalsBar:
@@ -109,7 +107,7 @@
    list. Clipped to the track, the last line of the legend faded in with its feet cut
    off. What the clip also did was keep an unseen breakdown from taking the pointer over
    the list's first rows while it waits, and that is all that is kept. */
-.editor__body.is-rowswitching:not([data-mode="pack"]) .totals__breakdown > * {
+.editor__body.is-rowswitching:not([data-mode="pack"]) .totals__breakdowninner {
   pointer-events: none;
 }
 
@@ -156,7 +154,7 @@
     opacity var(--spring-fade-dur) var(--spring-fade),
     visibility 0s linear var(--mode-end);
 }
-.editor__body[data-mode="pack"] .folder__add > * {
+.editor__body[data-mode="pack"] .folder__add > :where(.folder__addbtn) {
   padding-block: 0; /* the button's own 12px, or the fold stops there */
 }
 
@@ -174,9 +172,8 @@
 
 // ── Gear ↔ Trip: a crossfade ─────────────────────────────────────────────────
 /* The plan's hidden state is display:none — it leaves layout, paint, the a11y tree and
-   the body's flex gap exactly as unmounting did — and display rides the transition as
-   a discrete property. Both gates carry !important (the #210 lesson): a mode gate on a
-   latched element competes with every later layout rule on it. */
+   the body's flex gap exactly as unmounting did. Both gates carry !important (the #210
+   lesson): a mode gate on a latched element competes with every later layout rule on it. */
 .planreveal {
   display: none !important;
 }
@@ -184,28 +181,37 @@
    that arrives — the plan, or the Gear blocks (v-show) — is in the flow on its final
    pixels from the first frame and fades in on --t-view-in; the view that leaves is
    pinned where it stood, fades over --mode-slot (--t-out) and drops out of the flow
-   at the end of it. The display transition rides v-show's inline change. The
-   destination state's list is the one a transition runs on: arriving lands on the
-   base rule, leaving on the mode rule. */
+   at the end of it. The pin is also what keeps it displayed for that long: display
+   used to ride a transition here (allow-discrete), and starting one restyles every
+   element under the view that leaves, which is the whole plan. The destination
+   state's list is the one a transition runs on: arriving lands on the base rule,
+   leaving on the mode rule.
+   EVERY RULE NAMES ITS SUBJECT. A selector that ends in a bare `*` under a state on
+   .editor__body (`[data-mode] .x > *`, `.is-rowswitching .x > *`) gives the browser
+   nothing to look for, so it restyles everything under the body whenever that state
+   changes: the beat ending cost 9-13ms that way, for a class three rules read. Hence
+   :where(.plan), which names the child and weighs nothing. */
 .editor__body[data-mode="plan"] .planreveal {
   display: grid !important;
-}
-.editor__body:not([data-mode="plan"]) .planreveal {
-  transition: display var(--mode-slot) allow-discrete;
 }
 .planreveal > * {
   transition: opacity var(--t-view-in);
 }
-.editor__body:not([data-mode="plan"]) .planreveal > * {
+.editor__body:not([data-mode="plan"]) .planreveal > :where(.plan) {
   opacity: 0;
   transition: opacity var(--t-out);
 }
-.editor__folders, .totals, .pplbar, .editor__addfolder {
+.editor__folders, .editor__ungrouped, .filterempty, .totals, .pplbar, .editor__addfolder {
   transition: opacity var(--t-view-in);
 }
 /* the gear view's chips only: the plan's own (TrailPlanPanel's people slot) arrive
    with the plan, inside .planreveal */
-.editor__body[data-mode="plan"] :is(.editor__folders, .totals, .pplbar:not(.planreveal *)),
+.editor__body[data-mode="plan"] :is(.editor__folders, .editor__ungrouped, .filterempty, .totals, .pplbar:not(.planreveal *)) {
+  opacity: 0;
+  transition: opacity var(--t-out);
+}
+/* the add-folder row leaves for Packing too, a switch with no pin to hold it, so its
+   display still rides its own fade: one button, nothing under it to restyle */
 .editor__body:not([data-mode="edit"]) .editor__addfolder {
   opacity: 0;
   transition:
@@ -215,10 +221,10 @@
 /* the arriving view starts transparent on a real switch only (the beat); a page
    LOADED in a mode mounts at rest, as it always did */
 @starting-style {
-  .editor__body.is-rowswitching[data-mode="plan"] .planreveal > * {
+  .editor__body.is-rowswitching[data-mode="plan"] .planreveal > :where(.plan) {
     opacity: 0;
   }
-  .editor__body.is-rowswitching:not([data-mode="plan"]) :is(.editor__folders, .totals, .pplbar),
+  .editor__body.is-rowswitching:not([data-mode="plan"]) :is(.editor__folders, .editor__ungrouped, .filterempty, .totals, .pplbar),
   .editor__body.is-rowswitching[data-mode="edit"] .editor__addfolder {
     opacity: 0;
   }

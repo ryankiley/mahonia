@@ -1,7 +1,7 @@
 {
   "date": "2026-12-07",
   "changed": [
-    "Switching between Gear and Trip is quicker, and a shared list's Trip view keeps the day you picked."
+    "Switching between Gear, Packing and Trip is quicker, and a shared list's Trip view keeps the day you picked."
   ],
   "fixed": [
     "The trip map's pins no longer shrink into dots each time the Trip tab opens."

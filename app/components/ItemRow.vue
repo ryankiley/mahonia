@@ -2372,10 +2372,14 @@ function dismissFix() {
 }
 /* the pop when the stepper moves the number — the shared `num-pop` keyframe
    (main.scss), the one the big total takes when it changes. blur(0) at rest, never
-   `none`: the filter context has to persist between runs or WebKit drops it. */
-.item__qtyfield {
-  filter: blur(0);
-  transform: translateZ(0);
+   `none`: the filter context has to persist between runs or WebKit drops it. Asked for
+   in WebKit only, like .btn--icon's pin (atoms/controls.scss has why): elsewhere the
+   field is a standing layer per row that nothing needs between pops. */
+@supports (font: -apple-system-body) {
+  .item__qtyfield {
+    filter: blur(0);
+    transform: translateZ(0);
+  }
 }
 .item__qtyfield.is-popping {
   animation: num-pop var(--spring-pop-dur) var(--spring-pop) both;

@@ -111,15 +111,28 @@
   min-height: var(--icon-btn);
   width: var(--icon-btn);
   padding: 0;
-  /* Pin a standing compositing layer. :active animates opacity (a compositor
-     property), so WebKit promotes the button for the press transition and demotes
-     it at rest — re-rasterising the glyph at its fractional flex x, a ~1px jitter
-     per press/release (seen on the read-view ⋯; same class as the mode-toggle fix).
-     A static translateZ(0) holds one layer through and after the run; will-change
-     would be droppable since the button's own transform never animates. Icon-only
-     buttons, no text → no glyph-blur cost. Chromium keeps layers warm, so the
-     preview can't reproduce it. See concepts/webkit-relayers-on-animation-boundaries. */
-  transform: translateZ(0);
+}
+/* Pin a standing compositing layer, IN WEBKIT ONLY. :active animates opacity (a
+   compositor property), so WebKit promotes the button for the press transition and
+   demotes it at rest — re-rasterising the glyph at its fractional flex x, a ~1px jitter
+   per press/release (seen on the read-view ⋯; same class as the mode-toggle fix).
+   A static translateZ(0) holds one layer through and after the run; will-change
+   would be droppable since the button's own transform never animates. Icon-only
+   buttons, no text → no glyph-blur cost. See
+   concepts/webkit-relayers-on-animation-boundaries.
+
+   Chromium never had the jitter (it keeps such layers warm) and it PAYS for the pin:
+   a layer per icon button is some 140 on a screen of rows, every later row becomes a
+   layer of its own for overlapping them, and Chromium sorts its whole layer list again
+   on each frame that anything on the page animates. Switching between Gear and Trip
+   spent 160–180 ms doing that, 7 ms a frame, against 50–60 ms without the pin (Ryan,
+   2026-12-07: "I've noticed some lag"). So the pin is asked for by engine:
+   `font: -apple-system-body` is a value only WebKit accepts (atoms/item.scss has the
+   same query, the other way round). */
+@supports (font: -apple-system-body) {
+  .btn--icon {
+    transform: translateZ(0);
+  }
 }
 // icon buttons: no fill on hover — the icon just darkens (via the colour rules
 // on .btn--ghost / the per-button colour), which is enough

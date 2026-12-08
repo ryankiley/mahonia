@@ -161,8 +161,8 @@ const {
 
 // THE TRIP SWITCH IS A CROSSFADE, both ways. The view that leaves is pinned where it
 // stands — position:absolute at its own box, out of the flow — for the first slot of
-// the switch while it fades (its CSS: opacity over --mode-slot, display:none at the
-// end of it), so the view that arrives sits on its final pixels from the first frame,
+// the switch while it fades (its CSS: opacity over --mode-slot; gone when the pin lets
+// go, below), so the view that arrives sits on its final pixels from the first frame,
 // transparent, and fades in on --t-view-in. Nothing slides and nothing is pushed: the
 // plan used to collapse in the flow and the folders under it had to wait 540ms for
 // its tail (Ryan, 2026-10-17: "should the gear page content fade on when navigating
@@ -173,7 +173,13 @@ const {
 // the token so the two can't drift. A switch with no motion (the keyboard, reduced
 // motion) pins nothing: the leaving view is gone in the same frame, so there is
 // nothing to hold in place and no wait to time.
-const PIN_PROPS = ["position", "top", "left", "width", "margin", "box-sizing", "pointer-events"] as const;
+// Only what places the box, and nothing its contents inherit. The pin also set
+// pointer-events: none, and an inherited property written on the root of a view restyles
+// every element in the view: about 4,500 for the plan, 10ms inside the press that
+// switches, and the same again 170ms later to take it off a view that was leaving
+// anyway. For that sixth of a second the fading view takes a press rather than the
+// transparent one arriving under it, which is the one you can still see.
+const PIN_PROPS = ["position", "top", "left", "width", "margin", "box-sizing"] as const;
 let unpin: (() => void) | undefined;
 watch(mode, (m, prev) => {
   if (m !== "plan" && prev !== "plan") return;
@@ -186,8 +192,8 @@ watch(mode, (m, prev) => {
   // 148px high the first time)
   const pinned = [...body.querySelectorAll<HTMLElement>(`[data-view="${prev === "plan" ? "plan" : "gear"}"]`)]
     .filter((el) => el.getClientRects().length)
-    .map((el) => ({ el, r: el.getBoundingClientRect() }))
-    .map(({ el, r }) => {
+    .map((el) => ({ el, r: el.getBoundingClientRect(), display: getComputedStyle(el).display }))
+    .map(({ el, r, display }) => {
       const before = PIN_PROPS.map((k) => [k, el.style.getPropertyValue(k)] as const);
       el.style.setProperty("position", "absolute");
       el.style.setProperty("top", `${r.top - b.top}px`);
@@ -195,13 +201,35 @@ watch(mode, (m, prev) => {
       el.style.setProperty("width", `${r.width}px`);
       el.style.setProperty("margin", "0");
       el.style.setProperty("box-sizing", "border-box");
-      el.style.setProperty("pointer-events", "none");
-      return { el, before };
+      return { el, before, display, shown: undefined as readonly [value: string, priority: string] | undefined };
     });
+  // ...AND HELD ON SCREEN, by the pin and not by a transition on display. The render
+  // this watcher runs ahead of hides the leaving view (v-show's inline none, or the
+  // plan's mode gate), and what kept it showing through its fade was `transition:
+  // display … allow-discrete`. A browser starts that transition by restyling every
+  // element under the one leaving, then styles them all again when it ends: for the
+  // plan about 4,800 elements, 10ms inside the press that switches, to keep showing
+  // what was already on screen. So once that render has landed the pin writes the
+  // display the view had back over it, in the same task and so before any frame or
+  // style pass sees the none, and lets go of it with the box: gone in one step, which
+  // costs nothing. What v-show wrote is kept and put back, so the views it hides stay
+  // hidden and one that has since been shown again isn't.
+  let held = true;
+  nextTick(() => {
+    if (!held) return;
+    for (const p of pinned) {
+      p.shown = [p.el.style.getPropertyValue("display"), p.el.style.getPropertyPriority("display")];
+      p.el.style.setProperty("display", p.display, "important");
+    }
+  });
   const timer = setTimeout(() => unpin?.(), springCss("fade").duration / 2 + 20);
   unpin = () => {
+    held = false;
     clearTimeout(timer);
-    for (const { el, before } of pinned) for (const [k, v] of before) v ? el.style.setProperty(k, v) : el.style.removeProperty(k);
+    for (const { el, before, shown } of pinned) {
+      for (const [k, v] of before) v ? el.style.setProperty(k, v) : el.style.removeProperty(k);
+      if (shown) shown[0] ? el.style.setProperty("display", shown[0], shown[1]) : el.style.removeProperty("display");
+    }
     unpin = undefined;
   };
 });
@@ -228,14 +256,9 @@ let rowFolds: Animation[] = [];
 watch(mode, (m, prev) => {
   const body = editorRef.value?.querySelector<HTMLElement>(".editor__body");
   const swap = (m === "pack" && prev === "edit") || (m === "edit" && prev === "pack");
-  const vh = window.innerHeight;
-  // in-flight heights are read BEFORE the cancel, so a reversal starts where it's drawn
-  const rows = body && swap && !motionIsInstant()
-    ? [...body.querySelectorAll<HTMLElement>(".item-wrap")].flatMap((el) => {
-        const r = el.getBoundingClientRect();
-        return r.height && r.bottom > 0 && r.top < vh ? [{ el, from: r.height }] : [];
-      })
-    : [];
+  // in-flight heights are read BEFORE the cancel, so a reversal starts where it's drawn.
+  // rowsOnScreen leaves the rows inside an off-screen group unasked (utils/rowsOnScreen.ts).
+  const rows = body && swap && !motionIsInstant() ? rowsOnScreen([...body.querySelectorAll<HTMLElement>(".item-wrap")], window.innerHeight) : [];
   for (const a of rowFolds) a.cancel();
   rowFolds = [];
   if (!body || !rows.length) return;
