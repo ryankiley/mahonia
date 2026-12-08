@@ -60,6 +60,11 @@ export function springTiming(sp: Spring, v = 0, px = 100): { duration: number; e
  * transition on the same beat: the token's sampled linear() easing and its duration,
  * read off :root. The fallback is the token's own value, for a read that fails.
  *
+ * The duration is the *-len token, not the *-dur a rule writes: *-dur is zeroed on :root
+ * while motion is off (the keyboard, reduced motion: atoms/modality.scss), and whether to
+ * move at all is motionIsInstant()'s question, asked by the caller. This answers how
+ * long the spring is.
+ *
  * READ ONCE. The tokens are set on :root by the stylesheet and nothing rewrites them, and
  * the callers ask in the middle of a change: a mode switch asks six times (the beat's
  * length, the pin, the row folds, the headline's count) with the whole editor's style
@@ -73,7 +78,7 @@ export function springCss(name: SpringName): { easing: string; duration: number 
   if (known) return known;
   const cs = typeof document === "undefined" ? null : getComputedStyle(document.documentElement);
   const easing = cs?.getPropertyValue(`--spring-${name}`).trim();
-  const duration = cssDurationMs(cs?.getPropertyValue(`--spring-${name}-dur`), 0);
+  const duration = cssDurationMs(cs?.getPropertyValue(`--spring-${name}-len`), 0);
   const found = { easing: easing || "ease-out", duration: duration || SPRINGS[name][0] * 1.5 };
   if (easing && duration) read.set(name, found);
   return found;

@@ -1,5 +1,5 @@
 // A spring's duration, read back off the stylesheet. The token is written in
-// milliseconds (`--spring-step-dur: 390ms`) and that is what a dev build serves, but a
+// milliseconds (`--spring-step-len: 390ms`) and that is what a dev build serves, but a
 // production build's minifier rewrites it to the shorter `.39s` — and a bare parseFloat
 // then read 0.39 as milliseconds: truthy, so the fallback never fired and every
 // JS-timed spring (a row's fold, the mode switch's row heights, the map's close) ran in
@@ -55,13 +55,13 @@ describe("springCss — the stylesheet's spring, read once", () => {
     const asked = page(tokens);
     expect(springCss("step")).toEqual({ easing: "ease-out", duration: 390 });
     tokens["--spring-step"] = " linear(0, 1) ";
-    tokens["--spring-step-dur"] = ".4s";
+    tokens["--spring-step-len"] = ".4s";
     expect(springCss("step")).toEqual({ easing: "linear(0, 1)", duration: 400 });
     expect(asked).toHaveBeenCalledTimes(2);
   });
 
   it("reads a spring it has found no further times", () => {
-    const asked = page({ "--spring-pop": "linear(0, 1.02, 1)", "--spring-pop-dur": "570ms" });
+    const asked = page({ "--spring-pop": "linear(0, 1.02, 1)", "--spring-pop-len": "570ms" });
     const first = springCss("pop");
     expect(first).toEqual({ easing: "linear(0, 1.02, 1)", duration: 570 });
     expect(springCss("pop")).toEqual(first);

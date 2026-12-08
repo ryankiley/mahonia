@@ -389,10 +389,17 @@
 // view in at --mode-in, ~0.35s) would otherwise hold its starting state, invisible,
 // for the length of a delay whose motion no longer plays, and then snap — Gear ↔ Trip
 // showed an empty editor for that long.
+// By the tokens, and by name for the few things no token reaches: the same two lists as
+// the keyboard's rule, and atoms/modality.scss says why it is no longer a rule on
+// `*, *::before, *::after`. 0.01ms where that one says zero, so a transition still
+// starts and still fires its end event (plugins/transitionEnds counts on a real end
+// reporting a length). The shake goes here too; from the keyboard it is kept.
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  :root {
+    @include modality.lengths(0.01ms);
+    --spring-shake-dur: 0.01ms;
+  }
+  @include modality.beyond-the-tokens {
     animation-duration: 0.01ms !important;
     animation-delay: 0ms !important;
     transition-duration: 0.01ms !important;

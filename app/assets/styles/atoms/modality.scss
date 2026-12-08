@@ -11,25 +11,67 @@
 // the end of a fold) would still wait out a beat it no longer animates.
 // Script that runs its own Web Animation or times a wait asks motionIsInstant().
 //
+// BY THE TOKENS, NOT BY A RULE ON EVERYTHING. Every move in the app takes its length
+// from the motion table (tokens.scss; tests/designLiterals holds it to that), and every
+// delay is a sum of those lengths or a multiple of --stagger. So the lengths are what
+// is zeroed, in one place, and everything built from them follows. This used to be
+// `*, *::before, *::after { transition-duration: 0s !important; … }`, and WebKit
+// resolved every style on the page three to four times slower for as long as that rule
+// applied: a rule whose subject is every pseudo-element has it work out two pseudo
+// styles for each element on every restyle (300ms against 80 for a 190-row list,
+// measured 2026-12-08; Chromium never cared). Don't bring it back, in either file.
+//
+// ON :root, WHERE THE TOKENS ARE, and not on body or anything else below it. WebKit
+// copies what an element declares for itself into every descendant that declares a
+// custom property of its own, when there are five to eight of them, and six on body
+// made a custom property changing above a long list (--vault-span, each frame the
+// vault's divider is dragged) cost 260ms against 160. A value set on :root is one more
+// entry in the table everything already shares. Script that needs a spring's true
+// length reads *-len, which nothing here touches (springCss, utils/spring.ts).
+//
 // EXCEPT A NO. The shake (main.scss, .is-shaking) is not the result of a key shown
 // sooner: it is the whole of the answer, and at zero length it is no answer at all. It
 // is also set off by a key more often than not, since an address is typed and then sent
 // with Enter, or with Go on a phone's keyboard, where this rule left it silent on the
-// commonest path there is. Reduced motion still flattens it (main.scss).
+// commonest path there is. So its length (--spring-shake-dur) is not in the list
+// below. Reduced motion still flattens it (main.scss).
 // And the weight bar, which says why where it is made (CategoryBar.vue).
+@mixin lengths($none) {
+  --spring-fade-dur: #{$none};
+  --spring-step-dur: #{$none};
+  --spring-move-dur: #{$none};
+  --spring-pop-dur: #{$none};
+  --spring-track-dur: #{$none};
+  --stagger: 0s; /* a delay, so nothing at all in either mode */
+}
+
+// WHAT NO TOKEN REACHES, by name. Each takes a time from somewhere the table isn't:
+//   .acount__ch              the total's per-character cascade, a delay set on the
+//                            element from script (AnimatedCount, --stagger-ch)
+//   .spin-save__ring-fill    the save ring on /trail-spin, whose length is the
+//                            encoder's report beat, set inline
+//   .maplibregl-marker       MapLibre's own stylesheet: a marker fades when the ground
+//                            comes between it and the eye, in literal seconds. The pins
+//                            fade on the table's time (RouteMap); this is for the dots,
+//                            and it waits for terrain, since nothing covers one on a
+//                            flat map.
+// (The map's camera and its lines are moved by script, which asks motionIsInstant.)
+// A new one goes in this list. It is three classes on purpose: the rule it replaced
+// matched everything, and that was the cost.
+@mixin beyond-the-tokens {
+  .acount__ch,
+  .spin-save__ring-fill,
+  .maplibregl-marker {
+    @content;
+  }
+}
+
 :root[data-input="keyboard"] {
-  *,
-  *::before,
-  *::after {
+  @include lengths(0s);
+  @include beyond-the-tokens {
     transition-duration: 0s !important;
     transition-delay: 0s !important;
     animation-duration: 0s !important;
     animation-delay: 0s !important;
-  }
-}
-// Inside no-preference, or this rule's weight would beat that kill-switch too.
-@media (prefers-reduced-motion: no-preference) {
-  :root[data-input="keyboard"] .is-shaking {
-    animation-duration: var(--spring-shake-dur) !important;
   }
 }
