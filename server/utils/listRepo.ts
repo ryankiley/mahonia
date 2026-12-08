@@ -6,7 +6,7 @@ import { sweepWindow, toIso } from "./time";
 import { createError } from "h3";
 import { and, desc, eq, inArray, isNotNull, isNull, lt, lte, ne, notInArray, sql, type SQL } from "drizzle-orm";
 import { listClaims, listSnapshots, lists, type ListRow, users } from "../db/schema";
-import { applyOps, isOpObject, MAX_DAYS, MAX_FOLDERS, MAX_ITEMS, MAX_PEOPLE, MAX_WAYPOINTS, normalizeDay, normalizeFolder, normalizeItem, normalizeMetaFields, normalizePerson, normalizeWaypoint, tidyStoredList, type Op, MAX_TITLE_LEN, MAX_DESCRIPTION_LEN } from "../../shared/ops";
+import { applyOps, isOpObject, MAX_DAYS, MAX_FOLDERS, MAX_ITEMS, MAX_PEOPLE, MAX_ROUTES, MAX_WAYPOINTS, normalizeDay, normalizeFolder, normalizeItem, normalizeMetaFields, normalizePerson, normalizeRoute, normalizeWaypoint, tidyStoredList, type Op, MAX_TITLE_LEN, MAX_DESCRIPTION_LEN } from "../../shared/ops";
 import { UNASSIGNED, uniquifyPersonNames } from "../../shared/people";
 import { freshOps, type StampedOp } from "../../shared/opStamp";
 import { bySortOrder, computeTotals } from "../../shared/weights";
@@ -96,6 +96,12 @@ function normalizeListData(raw?: Partial<ListData>): ListData {
   // importer gives folders.
   const days = [...firstById(raw?.days, MAX_DAYS, normalizeDay).values()];
   days.sort(bySortOrder).forEach((d, i) => (d.sortOrder = i));
+  // A trip's trails: dedupe and cap, and the one reference the itinerary holds healed in
+  // bulk, as the reducer heals it per op (ops healDayRoutes): a walk keeps its figures and
+  // loses a trail the list doesn't have, and a pin on one is no pin (below).
+  const routeIds = firstById(raw?.routes, MAX_ROUTES, normalizeRoute);
+  const routes = [...routeIds.values()];
+  for (const d of days) for (const e of d.entries ?? []) if (e.routeId && !routeIds.has(e.routeId)) delete e.routeId;
   // Waypoints, same dedupe and cap. WITHOUT this a snapshot restore drops every one of
   // them — the reconstructed data goes through here on its way to the row, and anything
   // this function doesn't carry simply isn't written.
@@ -103,7 +109,9 @@ function normalizeListData(raw?: Partial<ListData>): ListData {
   // No sortOrder to renumber: a waypoint's place on the route IS its order. Sorted by
   // alongM so the stored order matches the walk, and normalizeWaypoint returns null for
   // anything that isn't a placed pin, which is dropped rather than repaired.
-  const waypoints = [...firstById(raw?.waypoints, MAX_WAYPOINTS, normalizeWaypoint).values()];
+  const waypoints = [...firstById(raw?.waypoints, MAX_WAYPOINTS, normalizeWaypoint).values()].filter(
+    (w) => !w.routeId || routeIds.has(w.routeId),
+  );
   waypoints.sort((a, b) => a.alongM - b.alongM);
   // People: dedupe + cap like folders, renumbered like days — and then the one
   // referential invariant items hold against them, re-applied in bulk exactly as
@@ -122,7 +130,7 @@ function normalizeListData(raw?: Partial<ListData>): ListData {
   // dropping one would unassign the rows they carry
   uniquifyPersonNames(people);
   for (const it of items) if (it.personId && !personIds.has(it.personId)) it.personId = undefined;
-  return { folders, items, days, waypoints, people };
+  return { folders, items, days, waypoints, people, routes };
 }
 
 // The row's META columns as both the wire snapshot and the reducer state carry
@@ -194,6 +202,8 @@ export function rowToSnapshot(row: ListRow): ListSnapshot {
     // call when they import one.
     waypoints: data.waypoints ?? [],
     routeGeometry: row.routeGeometry ?? undefined,
+    // A trip's own trails, one per hike, ride with the list's route for the same reason
+    routes: data.routes ?? [],
     // ISO string for the wire; the driver hands back a Date (neon/PGlite) or, in
     // some paths, an already-serialized string — normalize both.
     updatedAt: row.updatedAt ? toIso(row.updatedAt) : undefined,
@@ -329,6 +339,8 @@ function rowToState(row: ListRow): ListState {
     days: structuredClone(data.days ?? []),
     waypoints: structuredClone(data.waypoints ?? []),
     people: structuredClone(data.people ?? []),
+    // without it the reducer's state has no routes, and the write after any edit stores none
+    routes: structuredClone(data.routes ?? []),
   });
 }
 
@@ -638,7 +650,7 @@ export async function restoreSnapshotByEditHash(
   // gates as create/setMeta before they can re-enter a live row.
   const data = normalizeListData(s);
   const meta = normalizeListMeta(s);
-  if (routeRefused(s, meta)) data.waypoints = [];
+  if (routeRefused(s, meta)) data.waypoints = (data.waypoints ?? []).filter((w) => w.routeId);
   const totals = computeTotals(data);
 
   // CAS like the mutate path: re-read + version-guard so a concurrent edit can't
@@ -944,7 +956,7 @@ export async function createList(
   const meta = { ...tidied, title: tidied.title || "Untitled list" };
   const { title, trailUrl } = meta;
   const data = normalizeListData(init?.data);
-  if (routeRefused(init, meta)) data.waypoints = [];
+  if (routeRefused(init, meta)) data.waypoints = (data.waypoints ?? []).filter((w) => w.routeId);
   const totals = computeTotals(data);
 
   // Retry on slug/share_code unique collision (regenerated each attempt).

@@ -217,7 +217,7 @@ describe("normalizeDay", () => {
     ]);
   });
 
-  it("keeps one hike a day, with nothing a place has: no position", () => {
+  it("keeps a hike with nothing a place has: no position", () => {
     const got = normalizeDay(
       day({
         entries: [
@@ -227,8 +227,10 @@ describe("normalizeDay", () => {
         ],
       }),
     ).entries;
+    // a park day walks twice (tests/hikeRoutes.test.ts has the rest)
     expect(got).toEqual([
       { id: "w", label: "Ladder route", kind: "walk", time: "08:30" },
+      { id: "x", label: "Hike", kind: "walk" },
       { id: "l", label: "Luggage transfer", kind: "luggage" },
     ]);
   });

@@ -268,6 +268,52 @@ export const fixtures: Fixture[] = [
     { t: "setMeta", patch: { routeGeometry: "" } },
   ]),
 
+  // A trip of several hikes, each on its own trail (ListData.routes), one rule a row left
+  // standing: a route kept and renamed, one whose new file dropped its pins, one removed
+  // with its walk kept and its pin gone, two refused, a pin on a missing trail refused,
+  // and a day of two walks whose figures moved onto the first.
+  fixture("routes-per-hike", [
+    { t: "addRoute", route: { id: "r1", name: "  Angels Landing ", geometry: openRoute, distanceM: 2500, ascentM: 450 } },
+    { t: "updateRoute", id: "r1", patch: { name: "Angels Landing via West Rim" } },
+    // no line, or no length, is no route; an id taken is a route already there
+    { t: "addRoute", route: { id: "bad", geometry: "", distanceM: 4000 } },
+    { t: "addRoute", route: { id: "r1", geometry: loopRoute, distanceM: 1800 } },
+    { t: "addWaypoint", waypoint: { id: "w1", kind: "water", alongM: 900, routeId: "r1" } },
+    { t: "addWaypoint", waypoint: { id: "w-ghost", kind: "camp", alongM: 100, routeId: "ghost" } },
+    // a new file on a hike is a new trail: its pins go, its name stays
+    { t: "addRoute", route: { id: "r2", name: "Navajo Loop", geometry: openRoute, distanceM: 2200 } },
+    { t: "addWaypoint", waypoint: { id: "w2", kind: "landmark", alongM: 300, routeId: "r2" } },
+    { t: "updateRoute", id: "r2", patch: { geometry: loopRoute, distanceM: 2100, ascentM: 160 } },
+    // removing a trail keeps the walks on it and drops its pins
+    { t: "addRoute", route: { id: "r3", geometry: openRoute, distanceM: 3000 } },
+    { t: "addWaypoint", waypoint: { id: "w3", kind: "water", alongM: 500, routeId: "r3" } },
+    {
+      t: "addDay",
+      day: {
+        id: "d1",
+        sortOrder: 0,
+        distanceM: 9000,
+        ascentM: 600,
+        entries: [
+          { id: "h1", label: "Delicate Arch", kind: "walk", routeId: "r3" },
+          { id: "h2", label: "Devils Garden", kind: "walk", routeId: "ghost", distanceM: 12500 },
+        ],
+      },
+    },
+    { t: "removeRoute", id: "r3" },
+    // a one-walk day keeps its figures; a second walk patched in moves them onto the first
+    { t: "addDay", day: { id: "d2", sortOrder: 1, distanceM: 8000, entries: [{ id: "h3", label: "Hike", kind: "walk", routeId: "r1" }] } },
+    {
+      t: "updateDay",
+      id: "d2",
+      patch: { entries: [{ id: "h3", label: "Hike", kind: "walk", routeId: "r1" }, { id: "h4", label: "Narrows", kind: "walk", routeId: "r2" }] },
+    },
+    // the list's own trail replaces only its own pins, never a hike's
+    { t: "setMeta", patch: { routeGeometry: openRoute } },
+    { t: "addWaypoint", waypoint: { id: "w4", kind: "water", alongM: 700 } },
+    { t: "setMeta", patch: { routeGeometry: loopRoute } },
+  ]),
+
   fixture("merge-safety", [
     { t: "addItem", item: { id: "i1", folderId: null, name: "First", unitWeightMg: 1000, qty: 1, classification: null, sortOrder: 0 } },
     { t: "addItem", item: { id: "i1", folderId: null, name: "Duplicate ignored", unitWeightMg: 9000, qty: 9, classification: null, sortOrder: 1 } },

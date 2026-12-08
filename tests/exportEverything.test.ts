@@ -103,6 +103,7 @@ describe("the takeout's shape", () => {
     days: [{ id: "d1", sortOrder: 0, distanceM: 1_500 }],
     waypoints: [{ id: "w1", kind: "water", alongM: 500, label: "Spring" }],
     people: [{ id: "p1", name: "Sam", colorKey: "shelter", sortOrder: 0 }],
+    routes: [],
     ...over,
   });
   const gear = {

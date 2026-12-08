@@ -11,9 +11,9 @@
 // Body weight is the one deliberate omission, and it is deliberate in both directions:
 // see tests/bodyWeightPrivacy.test.ts.
 
-import type { Folder, Item, ListData, ListMeta, Person, TripDay, Waypoint } from "../types";
+import type { DayEntry, Folder, Item, ListData, ListMeta, Person, Route, TripDay, Waypoint } from "../types";
 import { pickListMeta } from "../types";
-import { MAX_DAYS, MAX_FOLDERS, MAX_ITEMS, MAX_PEOPLE, MAX_WAYPOINTS, normalizeDay, normalizeFolder, normalizeItem, normalizePerson, normalizeWaypoint } from "../ops";
+import { MAX_DAYS, MAX_FOLDERS, MAX_ITEMS, MAX_PEOPLE, MAX_ROUTES, MAX_WAYPOINTS, normalizeDay, normalizeFolder, normalizeItem, normalizePerson, normalizeRoute, normalizeWaypoint } from "../ops";
 import { uid } from "../id";
 import { colorKeyForName, usedColorKeys } from "../categories";
 import { isRecord } from "../record";
@@ -24,8 +24,8 @@ import { bySortOrder } from "../weights";
  *  is deliberately absent — it's a per-host cache the server rebuilds, not part of the
  *  list the owner authored. The account takeout wraps this same object per list. */
 export function listBackupObject(list: ListMeta & ListData): Record<string, unknown> {
-  const { folders, items, days, waypoints, people } = list;
-  return { ...pickListMeta(list), folders, items, days, waypoints, people };
+  const { folders, items, days, waypoints, people, routes } = list;
+  return { ...pickListMeta(list), folders, items, days, waypoints, people, routes };
 }
 
 export function listToJson(list: ListMeta & ListData): string {
@@ -134,9 +134,30 @@ export function jsonToListImport(text: string): JsonImport | null {
     return { ...it, id, folderId, parentId, personId, sortOrder };
   });
 
-  // Days: re-minted ids and renumbered order, like folders. Nothing points at a day, so
-  // there is no reference map to rebuild — but a backup written before days existed has
-  // no array here at all, which is why this coerces rather than assuming one.
+  // A trip's trails, re-minted and re-validated like the rest, and the one reference map the
+  // itinerary keeps: walks and pins name a trail by its id (TripDay.entries' routeId,
+  // Waypoint.routeId). A reference the file doesn't back loses its trail, and a pin
+  // measured along a trail that isn't there is no pin.
+  const routeIdMap = new Map<string, string>();
+  const routes: Route[] = [];
+  for (const r of (Array.isArray(raw.routes) ? raw.routes : []).filter(isRecord)) {
+    const route = normalizeRoute(r as unknown as Route);
+    if (!route || routeIdMap.has(route.id) || routes.length >= MAX_ROUTES) continue;
+    routeIdMap.set(route.id, uid());
+    routes.push({ ...route, id: routeIdMap.get(route.id)! });
+  }
+  /** a reference re-pointed at its trail's new id; null when the file has no such trail */
+  const onRoute = <T extends { routeId?: string }>(x: T): T | null => {
+    if (!x.routeId) return x;
+    const to = routeIdMap.get(x.routeId);
+    return to ? { ...x, routeId: to } : null;
+  };
+  const offRoute = (e: DayEntry): DayEntry => {
+    const out = { ...e };
+    delete out.routeId;
+    return out;
+  };
+
   // Waypoints, same treatment as days: re-minted ids, re-validated rather than trusted.
   // No sortOrder to renumber — route order is the only order — so they sort by alongM,
   // and normalizeWaypoint drops anything that isn't a placed pin. The route's own two
@@ -146,10 +167,16 @@ export function jsonToListImport(text: string): JsonImport | null {
     .slice(0, MAX_WAYPOINTS)
     .map((w) => normalizeWaypoint(w as unknown as Waypoint))
     .filter((w): w is Waypoint => w != null)
-    .map((w) => ({ ...w, id: uid() }))
+    .map((w) => onRoute({ ...w, id: uid() }))
+    .filter((w): w is Waypoint => w != null)
     .sort((a, b) => a.alongM - b.alongM);
 
-  const days = remintOrdered<TripDay>(raw.days, MAX_DAYS, normalizeDay);
+  // Days: re-minted ids and renumbered order, like folders. Nothing points at a day, so
+  // there is no reference map to rebuild — but a backup written before days existed has
+  // no array here at all, which is why this coerces rather than assuming one.
+  const days = remintOrdered<TripDay>(raw.days, MAX_DAYS, normalizeDay).map((d) =>
+    d.entries ? { ...d, entries: d.entries.map((e) => onRoute(e) ?? offRoute(e)) } : d,
+  );
 
   // The meta goes through as the file has it: the create's normalizeListMeta validates
   // every field, typeof included (a javascript: trail link, a half-typed date, a unit
@@ -163,6 +190,6 @@ export function jsonToListImport(text: string): JsonImport | null {
     ...meta,
     title: blank(raw.title),
     description: blank(raw.description),
-    data: { folders, items, days, waypoints, people },
+    data: { folders, items, days, waypoints, people, routes },
   };
 }
