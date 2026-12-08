@@ -1,14 +1,14 @@
-// The inline route map gives one finger back to the page on a phone.
+// A finger on the route map is the map's, as on a phone's own map: one pans it, inline or
+// expanded (Ryan, 2026-12-08: "On mobile I can't pan the map without two fingers"). It was the
+// page's while the map sat in the page, so a swipe down the page could cross its strip.
 //
-// A map that pans under one finger takes every swipe down the page that crosses its 320px
-// strip: the terrain moves, and the page stops scrolling under your thumb. So while the map
-// sits in the page its gestures are cooperative (MapLibre's own handler): one finger scrolls
-// the page and two pan and pinch the map, and a wheel scrolls the page unless ⌘ or Ctrl is
-// held. Expanded, the map IS the page, and every gesture is the map's. A mouse drags it
-// either way: a drag is how a mouse pans, and it takes no scroll from anyone.
+// A wheel is the page's while the map is inline, so a page scrolled past it doesn't stop to
+// zoom it: it zooms the map only with ⌘ or Ctrl held, which is also how a trackpad reports a
+// pinch. Expanded, the map IS the page, and the wheel zooms it. A mouse drags the map either
+// way: a drag is how a mouse pans, and it takes no scroll from anyone.
 //
 // What's read here is the handlers' state on the (fake) map, which is what MapLibre decides
-// who a finger belongs to by.
+// who a gesture belongs to by.
 //
 // Also pinned: the close's wait. It re-parks the map after the clip's slide, which under
 // reduced motion or from the keyboard (Escape) is no slide at all — and the map used to sit
@@ -51,6 +51,15 @@ async function open() {
   return {
     wrapper,
     oneFingerPans: () => !map.cooperativeGestures.isEnabled(),
+    /** whether a wheel over the map, with these keys held, is the map's: set as it passes the
+     *  frame on its way down, before MapLibre's own handler on the canvas reads it */
+    wheelZooms: (keys: { metaKey?: boolean; ctrlKey?: boolean } = {}) => {
+      const wheel = new WheelEvent("wheel", { bubbles: true });
+      // happy-dom's WheelEvent drops the keys it's given, so they're put on the event itself
+      for (const [key, held] of Object.entries(keys)) Object.defineProperty(wheel, key, { value: held });
+      root.querySelector(".maplibregl-canvas-container")!.dispatchEvent(wheel);
+      return map.scrollZoom.isEnabled();
+    },
     dragPans: () => map.dragPan.isEnabled(),
     // the figure carries the state classes (see the template); the mount's root element
     // is a wrapper around it, so it's found rather than assumed
@@ -60,23 +69,29 @@ async function open() {
 }
 const escape = () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 
-describe("one finger on the route map", () => {
-  it("belongs to the page while the map is inline", async () => {
+describe("a gesture on the route map", () => {
+  it("pans the map under one finger, inline and expanded", async () => {
     matching.add("(pointer: coarse)");
     const m = await open();
-    expect(m.oneFingerPans()).toBe(false);
-  });
-
-  it("pans the map once it's expanded, and goes back to the page when it shrinks", async () => {
-    matching.add("(pointer: coarse)");
-    const m = await open();
+    expect(m.oneFingerPans()).toBe(true);
     await m.expand();
     expect(m.expanded()).toBe(true);
     expect(m.oneFingerPans()).toBe(true);
+  });
+
+  it("leaves a wheel to the page while the map is inline, unless ⌘ or Ctrl is held", async () => {
+    const m = await open();
+    expect(m.wheelZooms()).toBe(false);
+    expect(m.wheelZooms({ metaKey: true })).toBe(true);
+    // a trackpad's pinch
+    expect(m.wheelZooms({ ctrlKey: true })).toBe(true);
+    expect(m.wheelZooms()).toBe(false);
+    await m.expand();
+    expect(m.wheelZooms()).toBe(true);
     document.documentElement.dataset.input = "keyboard";
     escape();
     await vi.waitFor(() => expect(m.expanded()).toBe(false));
-    expect(m.oneFingerPans()).toBe(false);
+    expect(m.wheelZooms()).toBe(false);
   });
 
   it("drags the map everywhere with a mouse, as it always has", async () => {
