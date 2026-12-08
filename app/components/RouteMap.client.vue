@@ -2568,12 +2568,20 @@ onBeforeUnmount(() => {
    Fixing the figure instead pulled it out of flow and the whole page reflowed around it —
    see .routemap__parked. Fixed rather than the Fullscreen API; see `expanded`. The
    z-index sits above the page and below nothing else the app puts up, because while
-   this is open it IS the page. */
+   this is open it IS the page.
+
+   NO GROUND, on the frame or on the box the map fills (.routemap__canvas, below). iOS Safari
+   paints its status bar and toolbar solid in the colour of whatever fixed layer reaches the
+   edge of its window, and keeps that colour after the layer has gone, until the page reloads
+   (Ryan, 2026-12-08: the map opening turned the bottom bar opaque). The box's grey was that
+   colour: open the map once, and a grey band sat under the toolbar over the page from then
+   on. A map's canvas is no colour Safari reads, so with nothing solid behind it the bars stay
+   glass. Under the toolbar is the page, not the map: Safari cuts a fixed layer off where its
+   toolbar starts, however far down the layer is set to run (measured, iOS 27). */
 .routemap.is-expanded .routemap__frame {
   position: fixed;
   inset: 0;
   z-index: var(--z-fullscreen);
-  background: var(--background-primary);
 }
 /* EDGE TO EDGE: the map is the whole window, with no margin, no rule and no corner (Ryan,
    2026-12-07: "yes make the map edge to edge"). A 12px band of page round a map you
@@ -2586,6 +2594,8 @@ onBeforeUnmount(() => {
   height: auto;
   border: 0;
   border-radius: 0;
+  // the ground a map shows before its first tiles, and the colour Safari's bars took (above)
+  background: none;
 }
 /* the caption is a footnote at strip size and a distraction at window size */
 .routemap.is-expanded .routemap__note {
