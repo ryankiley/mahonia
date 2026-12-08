@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-07",
+  "fixed": [
+    "The route on the trip map runs over the buildings and roads it passes, rather than under them."
+  ]
+}

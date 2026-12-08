@@ -6,7 +6,7 @@
 // before its roads, and a splice at Liberty's ids put the relief over the dark map's roads.
 import { describe, expect, it } from "vitest";
 import type { LayerSpecification, StyleSpecification } from "maplibre-gl";
-import { anchors, bareStyle, contourThresholds, topoStyle } from "~/utils/topoStyle";
+import { anchors, bareStyle, contourThresholds, routeUnder, topoStyle } from "~/utils/topoStyle";
 
 type L = [id: string, type: LayerSpecification["type"], sourceLayer?: string];
 const style = (layers: L[]): StyleSpecification => ({
@@ -95,6 +95,16 @@ describe.each([
 
   it("names the peaks under the place names", () => {
     expect(around(out, "topo-peak")[1]).toBe(placeFirst);
+  });
+
+  // Ryan, 2026-12-08: "map draws under buildings". Both styles put a label below their ground
+  // (Liberty's one-way arrows, Dark's water names), and a route under the first label went
+  // under every building and road above it.
+  it("lays the route over every road, trail and building, under the labels", () => {
+    const under = ids(out).indexOf(routeUnder(out.layers)!);
+    expect(out.layers[under]!.type).toBe("symbol");
+    for (const id of ["building", lastRoad, "topo-trail"]) expect(ids(out).indexOf(id)).toBeLessThan(under);
+    expect(ids(out).slice(under).filter((id) => id === labelBefore || id === placeFirst)).toEqual([labelBefore, placeFirst]);
   });
 
   it("keeps every layer the style had, in its order", () => {
@@ -245,6 +255,10 @@ describe("anchors on a style missing a kind", () => {
   it("puts everything somewhere real rather than at -1", () => {
     const at = anchors([{ id: "background", type: "background" }]);
     for (const i of Object.values(at)) expect(i).toBeGreaterThanOrEqual(0);
+  });
+
+  it("draws the route on top where there's no label over the ground", () => {
+    expect(routeUnder([{ id: "background", type: "background" }])).toBeUndefined();
   });
 });
 
