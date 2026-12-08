@@ -8,7 +8,7 @@ import type { Directive } from "vue";
 import type { DayEntry, HikeEnd, ListSnapshot, NightKind, PlaceKind, TripDay } from "~~/shared/types";
 import { uid as newId } from "~~/shared/id";
 import type { PersonSelection } from "~~/shared/people";
-import { estimateDay } from "~~/shared/tripPlan";
+import { estimateHikes } from "~~/shared/tripPlan";
 import { carryHours } from "~~/shared/dryCarry";
 import { MAX_DAYS, MAX_LABEL_LEN, MAX_NOTE_LEN, type DayPatch } from "~~/shared/ops";
 import { shiftIsoDate } from "~~/shared/calendar";
@@ -195,18 +195,9 @@ const carriedTip = computed(() => {
 // Everything here is MODELLED, and the `~` in the template says so on every figure. The
 // mark isn't decoration: it survives copy-paste and the text exporters, where a colour or
 // a tooltip would not, and a number that loses its mark gets quoted back as a fact.
+// A day of several hikes walks each on its own ground and rests once (estimateHikes).
 const estimates = computed(() =>
-  days.value.map((_, i) =>
-    dayDistancesM.value[i]
-      ? estimateDay({
-          distanceM: dayDistancesM.value[i]!,
-          ascentM: climbFor(i) ?? 0,
-          descentM: descentFor(i),
-          bodyKg: bodyG.value / 1000,
-          loadKg: (packMg.value[i] ?? 0) / 1e6,
-        })
-      : null,
-  ),
+  dayHikes.value.map((hs, i) => estimateHikes(hs, { bodyKg: bodyG.value / 1000, loadKg: (packMg.value[i] ?? 0) / 1e6 })),
 );
 // Rounded to the nearest 100. The model admits ±20%; a figure ending in 7 would claim a
 // precision it does not have.
@@ -229,6 +220,7 @@ const tripHours = computed(() => estimates.value.reduce((s, e) => s + (e?.hours 
 const {
   climbFor,
   dayCarries: carryOf,
+  dayHikes,
   dayColors,
   dayDistancesM,
   dayEnds,
@@ -253,6 +245,7 @@ const {
   stored,
   days,
   controller: c,
+  keyOf: dayKey,
 });
 
 // "Show my location": where the phone is, and where that puts you in the plan. Kept on

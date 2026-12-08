@@ -272,6 +272,20 @@ export function walkingHours(opts: { distanceM: number; ascentM: number; descent
   return legs.reduce((h, leg) => h + leg.distanceM / toblerSpeedMs(leg.slope, loadKg) / 3600, 0);
 }
 
+/** walkingHours for a day of several hikes (shared/hikes), added up; null when no hike
+ *  has a distance. A day of one hike is walkingHours' exactly. */
+export function hikesWalkingHours(
+  hikes: readonly { distanceM?: number; ascentM?: number; descentM?: number }[],
+  loadKg?: number,
+): number | null {
+  let hours: number | null = null;
+  for (const h of hikes) {
+    const w = h.distanceM ? walkingHours({ distanceM: h.distanceM, ascentM: h.ascentM ?? 0, descentM: h.descentM, loadKg }) : null;
+    if (w != null) hours = (hours ?? 0) + w;
+  }
+  return hours;
+}
+
 /**
  * Estimate one day. `loadKg` is the pack at the MIDDLE of the day (see burnDownMg) — the
  * caller works that out from the burn-down, because only it knows what has been eaten.
@@ -314,6 +328,31 @@ export function estimateDay(opts: {
     restingKcal: resting,
     totalKcal: walking + resting,
   };
+}
+
+/**
+ * Estimate a day of several hikes (shared/hikes): each hike's walking hours and calories
+ * on its own ground, added up, and the day's rest counted once, over the hours none of
+ * them is walked. Summing each hike's estimateDay would rest the day once per hike. A day
+ * of one hike is estimateDay's exactly; null when no hike has a distance.
+ */
+export function estimateHikes(
+  hikes: readonly { distanceM?: number; ascentM?: number; descentM?: number }[],
+  opts: { bodyKg: number; loadKg?: number },
+): DayEstimate | null {
+  let hours = 0;
+  let walking = 0;
+  let any = false;
+  for (const h of hikes) {
+    const e = h.distanceM ? estimateDay({ distanceM: h.distanceM, ascentM: h.ascentM ?? 0, descentM: h.descentM, ...opts }) : null;
+    if (!e) continue;
+    any = true;
+    hours += e.hours;
+    walking += e.walkingKcal;
+  }
+  if (!any) return null;
+  const resting = restingKcal(opts.bodyKg, 24 - hours);
+  return { hours, walkingKcal: walking, restingKcal: resting, totalKcal: walking + resting };
 }
 
 /**

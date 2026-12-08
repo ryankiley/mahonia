@@ -130,3 +130,34 @@ describe("useTrailPlanRoute", () => {
     expect(plan.dayEnds.value[1]).toEqual({ kind: "camp", alongM: 2_500 });
   });
 });
+
+// A trip of several trails (ListData.routes) sets the list's own aside: its hikes walk
+// their own, and a day is its hikes together (shared/hikes, shared/hikeReadings).
+describe("useTrailPlanRoute on a trip of several trails", () => {
+  const zion = encodePolyline([
+    { lat: 37.259, lon: -112.951 },
+    { lat: 37.269, lon: -112.947 },
+  ]);
+  const days: TripDay[] = [
+    {
+      id: "d1",
+      sortOrder: 0,
+      entries: [
+        { id: "angels", label: "Angels Landing", kind: "walk", routeId: "r1" },
+        { id: "riverside", label: "Riverside Walk", kind: "walk", distanceM: 3_500 },
+      ],
+    },
+  ];
+
+  it("reads each hike off its own trail, and the day as both", () => {
+    const { live, plan } = open(days);
+    live.value = { ...live.value, routes: [{ id: "r1", geometry: zion, distanceM: 8_700, ascentM: 450 }] };
+    expect(plan.hikeOf("angels")?.distanceM).toBe(8_700);
+    expect(plan.hikeOf("riverside")?.distanceM).toBe(3_500);
+    expect(plan.dayDistancesM.value).toEqual([12_200]);
+    // the list's own trail, its pins and its tail are set aside
+    expect(plan.routePoints.value).toEqual([]);
+    expect(plan.waypoints.value).toEqual([]);
+    expect(plan.hasRest.value).toBe(false);
+  });
+});
