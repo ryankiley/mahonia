@@ -1767,17 +1767,18 @@ const frameEl = useTemplateRef<HTMLElement>("frameEl");
 const parkedH = ref(0);
 
 /**
- * WHO A GESTURE BELONGS TO, the page or the map — and inline, it's the page's.
+ * WHO A GESTURE BELONGS TO, the page or the map.
  *
- * An inline map is something everybody scrolls past on the way down to the days. So while it
- * sits in the page, MapLibre's cooperative gestures are on: one finger on a phone scrolls the
- * page (two pinch and pan the map), and a wheel scrolls the page unless ⌘ or Ctrl is held,
- * which is also how a trackpad reports a pinch. A mouse drags the map as it always has: a
- * drag is the only way a mouse pans, and it takes no scroll from anyone. Expanded, the map IS
- * the page, and every gesture is the map's.
+ * A finger is the map's, inline or expanded: one pans it and two pinch and turn it, as on a
+ * phone's own map (Ryan, 2026-12-08: "On mobile I can't pan the map without two fingers"). It
+ * was the page's while the map sat in the page (MapLibre's cooperative gestures), so a swipe
+ * down to the days could cross the map's strip; now a swipe that starts on the map moves it.
  *
- * MapLibre would say so over the map each time ("Use two fingers to move the map"); the CSS
- * keeps that quiet, as the old map was, since a scroll past a map isn't a mistake.
+ * A wheel is the page's while the map is inline, so a page scrolled with a wheel, or two
+ * fingers on a trackpad, doesn't stop to zoom the map it passes: it zooms only with ⌘ or Ctrl
+ * held, which is also how a trackpad reports a pinch (onWheel). Expanded, the map IS the page,
+ * and the wheel zooms it. A mouse drags the map either way: a drag is the only way a mouse
+ * pans, and it takes no scroll from anyone.
  *
  * Every place that hands the map its gestures goes through here, so a pin's lift (which
  * stills the map while it moves) can't leave the map without its drag, or give it one back
@@ -1786,8 +1787,14 @@ const parkedH = ref(0);
 function syncGestures() {
   if (!map || lift) return;
   map.dragPan.enable();
-  if (expanded.value) map.cooperativeGestures.disable();
-  else map.cooperativeGestures.enable();
+  map.scrollZoom.enable();
+}
+/** A wheel over the inline map, the map's only with ⌘ or Ctrl held. Set as it passes the frame
+ *  on its way down (a capture), before MapLibre's own handler on the canvas reads it. */
+function onWheel(e: WheelEvent) {
+  if (!map || expanded.value) return;
+  if (e.ctrlKey || e.metaKey) map.scrollZoom.enable();
+  else map.scrollZoom.disable();
 }
 /**
  * The animated clip, as its four insets and its corner (the --clip-* properties, registered in
@@ -2112,8 +2119,6 @@ async function draw() {
       minZoom: 1,
       // the credit is ours (the template): what the ground's licences ask for and no more
       attributionControl: false,
-      // who a gesture belongs to: see syncGestures
-      cooperativeGestures: !expanded.value,
       // it turns (the compass, turnNorth), and never tilts: a walking map is read from above
       pitchWithRotate: false,
       touchPitch: false,
@@ -2349,6 +2354,7 @@ onBeforeUnmount(() => {
       :class="{ 'is-clipped': clip, 'is-clip-start': clipStart }"
       :style="clip ?? undefined"
       @transitionend="onFloatMoved"
+      @wheel.capture="onWheel"
     >
       <div ref="host" class="routemap__canvas" />
       <template v-if="drawn">
@@ -3120,13 +3126,6 @@ onBeforeUnmount(() => {
   }
 }
 
-// MapLibre's own say over the map ("Use two fingers to move the map", "Use ⌘ + scroll to zoom
-// the map"), every time a page scroll crossed it. A scroll past a map is the page doing what a
-// page does, not a mistake to be told about; two fingers and ⌘ are found by doing them, as
-// tapping the route is.
-.routemap .maplibregl-cooperative-gesture-screen {
-  display: none;
-}
 .routemap .maplibregl-map {
   font: inherit;
 }

@@ -42,7 +42,7 @@ export const altKeyLabel = (): string => (isMac() ? "⌥" : "Alt");
  *
  * One spelling for the three places in the editor that had each written the media query
  * out: the ⋯ menu (no shortcuts row), the focus scroll (wait for the keyboard) and the
- * route map (one finger scrolls the page). The list switcher keeps its own read: it
+ * route map (how far a tap on its route reaches). The list switcher keeps its own read: it
  * also loads without the editor, and this file ships in the editor's chunk.
  */
 export const coarsePointer = (): boolean =>

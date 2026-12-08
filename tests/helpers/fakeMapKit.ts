@@ -125,6 +125,7 @@ export class FakeMap extends Evented {
   dragPan: Handler;
   cooperativeGestures: Handler;
   touchZoomRotate = new Handler(true);
+  scrollZoom = new Handler(true);
   keyboard = new Handler(true);
 
   constructor(options: Record<string, unknown>) {
