@@ -349,6 +349,22 @@ export function anchors(layers: readonly LayerSpecification[]) {
 }
 
 /**
+ * The label the route is drawn under: the first one over everything the style draws on the
+ * ground, its roads, bridges and buildings and our trails, so the route covers them and every
+ * name covers it. Not merely the style's first label: Dark names its water before it draws a
+ * building, and Liberty arrows its one-way streets under its bridges, and a route laid under
+ * either went under every building and road above it (Ryan, 2026-12-08: "map draws under
+ * buildings"). Undefined, the top, on a style with no label over its ground.
+ */
+export function routeUnder(layers: readonly LayerSpecification[]): string | undefined {
+  let ground = -1;
+  layers.forEach((l, i) => {
+    if (isRoadLine(l) || sourceLayer(l) === "building") ground = i;
+  });
+  return layers.find((l, i) => i > ground && l.type === "symbol")?.id;
+}
+
+/**
  * OpenFreeMap's style, made a walking map: relief, contours with their heights, every path and
  * track, and the peaks named with their heights, in the trip's unit and the device's scheme.
  * A new style; the one passed in is left as it was, so it can be cached and built again.

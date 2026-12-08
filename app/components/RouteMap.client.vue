@@ -39,7 +39,7 @@ import { motionIsInstant } from "~/plugins/inputModality.client";
 import { namesToShow, pinsToDot, type Box } from "~/utils/mapDeclutter";
 import { daysAlong, inFocus } from "~/utils/mapFocus";
 import { loadMapKit, type MapKit } from "~/utils/mapKit";
-import { bareStyle, topoStyle, type MapScheme } from "~/utils/topoStyle";
+import { bareStyle, routeUnder, topoStyle, type MapScheme } from "~/utils/topoStyle";
 import { boxHas, boxOf, boxWith, circleRing, padBox, screenAt, type LngLatBox } from "~/utils/mapGeo";
 import { resolveColour } from "~/utils/cssColour";
 import { spring, springAt, springCss } from "~/utils/spring";
@@ -1468,10 +1468,10 @@ function stroke(id: string, src: string, color: string, width: number, day?: num
  * two strokes a leg is made of, so the unclaimed stretch reads as a leg that has no day rather
  * than as a different kind of line.
  *
- * Over the ground and its roads and UNDER ITS NAMES (namesFrom), as a phone's own map draws a
- * route (Ryan, 2026-12-08: "should we allow names to draw over the map line?"). It was over
- * them all, as the loudest mark here, and cut through the name of every village the walk
- * passes; the names' halos keep both readable. The circle round you over the route, faint
+ * Over the ground, its roads and its buildings, and UNDER ITS NAMES (namesFrom), as a phone's
+ * own map draws a route (Ryan, 2026-12-08: "should we allow names to draw over the map line?").
+ * It was over them all, as the loudest mark here, and cut through the name of every village the
+ * walk passes; the names' halos keep both readable. The circle round you over the route, faint
  * enough to read it through.
  */
 function addOurLayers() {
@@ -2061,10 +2061,10 @@ async function groundFor(s: MapScheme): Promise<StyleSpecification> {
   namesFrom = undefined;
   if (!base) return bareStyle(paint("var(--map-bare)"));
   const style = topoStyle(base, { scheme: s, heights: heights.value, demTiles: kit!.demTiles, contourTiles: kit!.contourTiles(heights.value) });
-  namesFrom = style.layers.find((l) => l.type === "symbol")?.id;
+  namesFrom = routeUnder(style.layers);
   return style;
 }
-/** The ground's lowest layer of names, which the route is drawn under (addOurLayers). */
+/** The label the route is drawn under, over the ground's roads and buildings (routeUnder, addOurLayers). */
 let namesFrom: string | undefined;
 
 /**
