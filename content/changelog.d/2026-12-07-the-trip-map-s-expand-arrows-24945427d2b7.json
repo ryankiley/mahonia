@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-07",
+  "changed": [
+    "The trip map's expand arrows turn to point in as the map grows, and back out as it shrinks."
+  ],
+  "fixed": [
+    "The trip map no longer jumps as it opens to the window or snaps after it settles back into the page."
+  ]
+}

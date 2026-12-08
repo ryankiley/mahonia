@@ -20,7 +20,6 @@ import {
   IconMinusMedium,
   IconPlusMedium,
 } from "~/icons/central";
-import { ShrinkSimpleGlyph } from "~/icons/mahonia";
 import { HIKE_END_ICON, PLACE_KIND_META } from "~/utils/placeKinds";
 import { mapsHref, mapStops, type MapPlace, type MapStop } from "~~/shared/places";
 import { isLoneRouteEnd, isRouteEnd, MAX_LABEL_LEN } from "~~/shared/ops";
@@ -1761,6 +1760,14 @@ function onDialClick() {
  * Escape working.
  */
 const expanded = ref(false);
+/** Which way the last press went: open from the moment the map starts to grow, closed from the
+ *  moment it starts back, where `expanded` (the layout) stays open until the map has landed in
+ *  the page. The expand button follows this, so its arrows turn as the map does, not after. */
+const headedOpen = ref(false);
+/** How many expands or closes are carrying the map between the page and the window. While one
+ *  is, the camera is its own, and the resizes it causes are no reader's to re-frame for (the
+ *  ResizeObserver in draw). */
+let reshaping = 0;
 /** The frame's element, so the animation can measure where the map actually is. */
 const frameEl = useTemplateRef<HTMLElement>("frameEl");
 /** The hole the frame leaves in the page while it is fixed, so nothing below it jumps. */
@@ -1890,8 +1897,21 @@ function springEase(ms: number): (t: number) => number {
  * never distorts and the route never slides; it is the same picture, more of it.
  */
 async function setExpanded(on: boolean) {
-  if (on === expanded.value || !frameEl.value) return;
-  const from = frameEl.value.getBoundingClientRect();
+  // a second press while the map is still going back is the same press
+  if (on === expanded.value || on === headedOpen.value || !frameEl.value) return;
+  headedOpen.value = on;
+  reshaping++;
+  try {
+    await reshape(on, frameEl.value);
+    // the observer reports the size this left the map at in the frame after, and that report
+    // is still this move's
+    await twoFrames();
+  } finally {
+    reshaping--;
+  }
+}
+async function reshape(on: boolean, frameBox: HTMLElement) {
+  const from = frameBox.getBoundingClientRect();
   const ms = moveMs();
 
   if (on) {
@@ -2186,8 +2206,11 @@ async function draw() {
     // A map framed at one height is cropped at another, and this one is inside a panel
     // that opens, a page that reflows and a window that resizes. A resize keeps the centre
     // and the zoom, so the route quietly loses its ends — re-frame while the view is still
-    // ours.
-    if (!touched) frame();
+    // ours. Not while the map is opening or closing: that move already knows where its
+    // camera is going (setExpanded), and a re-frame here jumped the picture to its end on the
+    // first frame of an open and snapped it again once a close had landed (Ryan, 2026-12-08:
+    // "make sure the map fully resizes smoothly. Especially when settling from expanded").
+    if (!touched && !reshaping) frame();
   });
   ro.observe(mapHost);
 }
@@ -2408,12 +2431,13 @@ onBeforeUnmount(() => {
           <button
             type="button"
             class="routemap__expand"
-            :aria-pressed="expanded"
-            :aria-label="expanded ? 'Shrink the map back into the page' : 'Expand the map to fill the window'"
-            :title="expanded ? 'Shrink the map' : 'Expand the map'"
-            @click="setExpanded(!expanded)"
+            :class="{ 'is-in': headedOpen }"
+            :aria-pressed="headedOpen"
+            :aria-label="headedOpen ? 'Shrink the map back into the page' : 'Expand the map to fill the window'"
+            :title="headedOpen ? 'Shrink the map' : 'Expand the map'"
+            @click="setExpanded(!headedOpen)"
           >
-            <SvgIcon :icon="expanded ? ShrinkSimpleGlyph : IconExpandSimple" aria-hidden="true" />
+            <SvgIcon :icon="IconExpandSimple" aria-hidden="true" />
           </button>
           <!-- Under the expand button, the corner's other control. Pressed, it asks the browser
                where the phone is, and pressed again it forgets (app/composables/useHere). With
@@ -2906,6 +2930,27 @@ onBeforeUnmount(() => {
   svg {
     opacity: var(--opacity-disabled);
   }
+}
+// THE ARROWS TURN, rather than one glyph swapped for another (Ryan, 2026-12-08: "improve the map
+// expand arrows changing state between expanded and collapsed"). Shrinking's corners are
+// expanding's, each turned half round on its own middle, so each corner spins in place, pointing
+// out and then in, on the clip's own beat and curve as the map grows or goes back. Turned by the
+// press (headedOpen), so a close turns them as the map starts back, not when it lands.
+.routemap__expand path {
+  transform-box: view-box;
+  transition: transform var(--spring-move-dur) var(--spring-move);
+
+  // ExpandSimple's two corners, in its own 24-unit box: the lower left's middle, then the upper
+  // right's
+  &:first-child {
+    transform-origin: 8px 16px;
+  }
+  &:last-child {
+    transform-origin: 16px 8px;
+  }
+}
+.routemap__expand.is-in path {
+  transform: rotate(180deg);
 }
 // The location button and the one that frames the route take turns in one place, and the
 // glyph arriving grows in, so the swap reads as the button changing rather than a jump.
