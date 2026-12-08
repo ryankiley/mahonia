@@ -2762,11 +2762,11 @@
       "attributes_unpublished": ["size"],
       "category_hint": "clothing",
       "common_name": "hiking boots",
-      "weight_value": 570,
-      "weight_unit": "g",
+      "weight_value": 29.6,
+      "weight_unit": "oz",
       "weight_source": "manufacturer",
-      "source_url": "https://arcteryx.com/us/en/shop/womens/vertex-alp-boot-0501",
-      "quote": "Weight 285g / 10oz (per shoe; pair = 570 g)"
+      "source_url": "https://www.rei.com/product/C07015/arcteryx-vertex-alp-hiking-boots-womens",
+      "quote": "Weight (Pair) 1 lb. 13.6 oz."
     },
     {
       "brand": "Arc'teryx",
