@@ -4,7 +4,7 @@
 // That distinction is the whole point of this file. As a prop (`packed`), every mode
 // switch re-rendered all ~150 ItemRows — each one diffing an ~80-node subtree to change,
 // in the end, one thing: which of its two row faces is displayed. The switch is now
-// CSS-driven (a data-mode attribute on the editor body; see atoms/item.scss), and the
+// CSS-driven (a data-face attribute on the editor body; see atoms/item.scss), and the
 // rows subscribe to nothing that changes per switch:
 //
 //   · event handlers (a blur guard, say) read `mode.value` at call time — handler reads
@@ -22,6 +22,9 @@ import { springCss } from "../utils/spring";
 
 export type EditorMode = "edit" | "pack" | "plan";
 export const MODE_ORDER: EditorMode[] = ["edit", "pack", "plan"];
+/** The two views a list has: the gear, which Gear and Packing show in two faces, and the plan. */
+export type EditorView = "gear" | "plan";
+export const viewOf = (m: EditorMode): EditorView => (m === "plan" ? "plan" : "gear");
 // Unlike the other gear.*.v1 preferences this one is genuinely new behaviour: mode used
 // to reset on reload. Planning is somewhere you WORK across sittings, so it stays put.
 const MODE_KEY = "gear.mode.v1";
@@ -59,6 +62,26 @@ function create() {
   const everPacked = ref(mode.value === "pack");
   const everPlan = ref(mode.value === "plan");
 
+  // WHICH FACE THE GEAR WEARS: the mode, except in Trip, where it stays what it last
+  // was. The rows' faces, the pack bar, the totals' fold and the folders' add rows are
+  // all keyed on this one (the body's data-face), not on the mode, because Trip shows
+  // none of them: keyed on the mode, leaving Packing for Trip turned every row on
+  // screen to its edit face inside the view that was fading out (restyled and laid out
+  // for a sixth of a second of fade, and seen), and a list opened in Packing, which has
+  // no edit faces yet, lost its rows outright. A page opened in Trip has no last face,
+  // and takes the edit one.
+  const face = ref<Exclude<EditorMode, "plan">>(mode.value === "pack" ? "pack" : "edit");
+
+  // WHICH VIEW IS ON SCREEN, the gear or the plan: the mode's own, half a fade late. A
+  // switch to or from Trip is a crossfade through the page's background, and the fade is
+  // a cover's, not the views' (atoms/modeswitch.scss): it comes down over the view that
+  // leaves, the views change places under it, and it lifts off the one that arrives. So
+  // the views swap when the cover is opaque, --mode-slot after the press, and until then
+  // the one that leaves is the one shown. A switch with no motion swaps at once, and one
+  // taken back while the cover is still coming down never swaps at all.
+  const shown = ref<EditorView>(viewOf(mode.value));
+  let swapTimer: ReturnType<typeof setTimeout> | undefined;
+
   // True for a beat after each switch. The CSS fade (atoms/item.scss) is gated on this
   // so it plays exactly when the old <Transition> enter played — on a mode switch — and
   // not when a row APPEARS for any other reason (a newly added item, the latch's
@@ -70,6 +93,7 @@ function create() {
 
   watch(mode, (m) => {
     remember(MODE_KEY, m);
+    if (m !== "plan") face.value = m;
     if (m === "edit") everEdit.value = true;
     else if (m === "pack") {
       everPacked.value = true;
@@ -79,15 +103,19 @@ function create() {
       tally("trip_opened");
     }
     clearTimeout(switchTimer);
+    clearTimeout(swapTimer);
+    const to = viewOf(m);
     if (motionIsInstant()) {
+      shown.value = to;
       switching.value = false;
       return;
     }
+    if (to !== shown.value) swapTimer = setTimeout(() => (shown.value = to), springCss("fade").duration / 2);
     switching.value = true;
     switchTimer = setTimeout(() => (switching.value = false), switchMs());
   });
 
-  return { mode, everEdit, everPacked, everPlan, switching };
+  return { mode, face, shown, everEdit, everPacked, everPlan, switching };
 }
 
 export function useEditorMode() {

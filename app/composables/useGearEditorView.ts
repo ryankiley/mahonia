@@ -22,8 +22,10 @@ export function useGearEditorView({
   const controller = useGearList();
   const snapshot = controller.snapshot;
   const totals = controller.totals;
-  const { mode, everPlan, switching: modeSwitching } = useEditorMode();
-  const packed = computed(() => mode.value === "pack");
+  const { mode, face, shown, everPlan, switching: modeSwitching } = useEditorMode();
+  // the face, not the mode: a folder's heading keeps its packing form through Trip, with
+  // its rows (useEditorMode), and no folder re-renders for a switch to or from Trip
+  const packed = computed(() => face.value === "pack");
 
   const ungrouped = computed(() =>
     snapshot.value ? ungroupedTopLevel(snapshot.value.items) : [],
@@ -127,6 +129,7 @@ export function useGearEditorView({
     clearChecks,
     emptyFilterName,
     everPlan,
+    face,
     filteredItems,
     filterCaption,
     hasUnassigned,
@@ -141,6 +144,7 @@ export function useGearEditorView({
     personFilter,
     personFilterAttr,
     personSlotById,
+    shown,
     sortedFolders,
     ungrouped,
     variantShown,
