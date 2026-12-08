@@ -4,10 +4,12 @@
 // is one CSS pass and mounts nothing. Editor-scoped by .editor__body: the share views
 // render none of it.
 //
-// TWO ATTRIBUTES. data-mode is the view that shows: edit, pack or plan. data-face is how
-// the gear looks when it does, edit or pack: the mode, held through Trip (useEditorMode).
-// Everything Gear ↔ Packing swaps is keyed on the face, so a switch to or from Trip
-// changes none of it: the view that leaves fades as it stood, and comes back as it left.
+// THREE ATTRIBUTES. data-mode is the mode picked: edit, pack or plan. data-face is how
+// the gear looks, edit or pack: the mode, held through Trip (useEditorMode). Everything
+// Gear ↔ Packing swaps is keyed on the face, so a switch to or from Trip changes none of
+// it: the view that leaves fades as it stood, and comes back as it left. data-shown is
+// the view on screen, gear or plan: the mode's own, half a fade late, because the views
+// change places under the crossfade's cover (below).
 //
 // ONE SEQUENCE, both directions, in four transition values every rule here reads:
 //   --t-out   what leaves fades at once, over half the fade's beat
@@ -24,8 +26,8 @@
 // The destination state's transition list is the one that runs: arriving lands on a
 // rule's base state, leaving on its mode state, which is why each state carries its own.
 // Gear ↔ Packing is a swap of slots (the totals breakdown for the pack bar, the rows'
-// heights and add rows folding); Gear ↔ Trip is a crossfade, the leaving view pinned
-// where it stands by GearEditor's script while it fades.
+// heights and add rows folding); Gear ↔ Trip is a crossfade through the page, a cover
+// over the views while they change places.
 // A switch made from the keyboard runs none of it: atoms/modality.scss zeroes every
 // duration and delay, and useEditorMode raises no beat.
 .editor__body {
@@ -37,19 +39,21 @@
   /* Gear ↔ Trip has no slot to wait out, so the view that arrives keeps the shorter
      wait it has always had (half a fade, half a step) and the fade spring */
   --t-view-in: var(--spring-fade-dur) var(--spring-fade) calc(var(--spring-fade-dur) / 2 + var(--spring-step-dur) / 2);
+  /* the same wait counted from the views' swap, which is --mode-slot after the press:
+     what the cover lifts on */
+  --t-uncover: var(--spring-fade-dur) var(--spring-fade) calc(var(--spring-step-dur) / 2);
   --t-out: var(--mode-slot) var(--spring-fade);
-  position: relative; /* the Trip crossfade pins the leaving view at its own box */
 }
 
 // ── Gear ↔ Packing: the pack bar ─────────────────────────────────────────────
-/* the bar's slide (its layout is GearEditor's), and its part in the Trip crossfade
-   below: open, it arrives from Trip with the rest of the gear view */
+/* the bar's slide (its layout is GearEditor's). To and from Trip it is one more block
+   of the gear view: its slot is the face's and doesn't move, and it goes under the
+   cover with the rest. */
 .packbar-reveal {
   transition:
     grid-template-rows var(--t-slot),
     margin-top var(--t-slot),
-    visibility 0s linear 0s,
-    opacity var(--t-view-in);
+    visibility 0s linear 0s;
 }
 /* Collapsed, the bar pulls the body's own gap back in as well: it mounts the moment
    the list has its first item (v-if on the data), and a 0-height flex child still
@@ -178,63 +182,81 @@
    jumping a line in one frame. */
 
 // ── Gear ↔ Trip: a crossfade ─────────────────────────────────────────────────
-/* The plan's hidden state is display:none — it leaves layout, paint, the a11y tree and
-   the body's flex gap exactly as unmounting did. Both gates carry !important (the #210
-   lesson): a mode gate on a latched element competes with every later layout rule on it. */
+/* THE VIEW THAT ISN'T ON SCREEN is display: none, keyed on the body's data-shown: out
+   of layout, paint, find-in-page, the tab order and the accessibility tree in every
+   engine. Its boxes are built again each time it comes back (80ms for a 190-row list
+   in WebKit, 35 for a 12-day plan, a few in Chromium), and that is spent where the
+   cover below is opaque, in a frame nobody sees.
+   Skipping it instead (content-visibility: hidden keeps the boxes: 10ms and 5 to come
+   back) was tried and is not enough on its own: WebKit lets Tab walk into what it
+   skips, onto fields nobody can see. The inert that takes then restyles everything
+   under the view, 100ms and more in WebKit, and four times that while the keyboard or
+   reduced motion has every duration zeroed (the universal rules in atoms/modality.scss
+   and main.scss cost WebKit that much on any restyle).
+   !important like every gate in this file (the #210 lesson): a state gate on a
+   latched element competes with every later layout rule on it. */
 .planreveal {
+  display: grid;
+}
+.editor__body[data-shown="plan"] [data-view="gear"],
+.editor__body:not([data-shown="plan"]) [data-view="plan"] {
   display: none !important;
 }
-/* THE TRIP SWITCH IS A CROSSFADE (the pin in the script's watch on mode). The view
-   that arrives — the plan, or the Gear blocks (v-show) — is in the flow on its final
-   pixels from the first frame and fades in on --t-view-in; the view that leaves is
-   pinned where it stood, fades over --mode-slot (--t-out) and drops out of the flow
-   at the end of it. The pin is also what keeps it displayed for that long: display
-   used to ride a transition here (allow-discrete), and starting one restyles every
-   element under the view that leaves, which is the whole plan. The destination
-   state's list is the one a transition runs on: arriving lands on the base rule,
-   leaving on the mode rule.
-   EVERY RULE NAMES ITS SUBJECT. A selector that ends in a bare `*` under a state on
-   .editor__body (`[data-mode] .x > *`, `.is-rowswitching .x > *`) gives the browser
-   nothing to look for, so it restyles everything under the body whenever that state
-   changes: the beat ending cost 9-13ms that way, for a class three rules read. Hence
-   :where(.plan), which names the child and weighs nothing. */
-.editor__body[data-mode="plan"] .planreveal {
-  display: grid !important;
-}
-.planreveal > * {
-  transition: opacity var(--t-view-in);
-}
-.editor__body:not([data-mode="plan"]) .planreveal > :where(.plan) {
+/* THE TRIP SWITCH IS A CROSSFADE THROUGH THE PAGE, AND THE FADE IS A COVER'S. A sheet
+   the colour of the page lies over the views' box (GearEditor's .editor__views), clear
+   at rest. A switch to or from Trip brings it down over the view that leaves (--t-out);
+   --mode-slot after the press it is opaque and the views change places under it
+   (data-shown catches up with data-mode, useEditorMode's timer); then it lifts off the
+   view that arrives (--t-uncover), which has stood on its final pixels since the swap.
+   What reaches the eye is what a view fading on its own opacity gave, on the same
+   springs and the same beats, and the page's one heavy frame, the views changing
+   places, falls where the screen is blank anyway.
+   Why not the views' own opacity: to blend a view the browser paints all of it into a
+   layer of its own, and WebKit paints the whole list for that, top to bottom, when
+   the fade starts and again when it ends: 100ms and more each on a 190-row list
+   (measured 2026-12-07), in the middle of the motion. The cover has nothing in it, so
+   it blends for free in every engine.
+   While it comes down it takes the pointer: a press in that sixth of a second used to
+   land on the view that was leaving, and tick a row you could no longer see.
+   It reaches past the box by what a view hangs outside it: a row's grip and a day's
+   kind button in the gutter (--space-4, the page's own, so on a phone it stops at the
+   screen's edge), a focus ring above and below. One below the top bar, so everything
+   in a view is under it and the bar is not. */
+.editor__views::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--space-1)) calc(-1 * var(--space-4));
+  z-index: calc(var(--z-topbar) - 1);
+  background: var(--background-primary);
   opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--t-uncover);
+}
+.editor__body[data-mode="plan"]:not([data-shown="plan"]) .editor__views::after,
+.editor__body:not([data-mode="plan"])[data-shown="plan"] .editor__views::after {
+  opacity: 1;
+  pointer-events: auto;
   transition: opacity var(--t-out);
 }
-.editor__folders, .editor__ungrouped, .filterempty, .totals, .pplbar, .editor__addfolder {
+
+// ── Gear ↔ Packing: the add-folder row ───────────────────────────────────────
+/* Edit-face furniture with no slot of its own, so it fades where it stands and its
+   display rides the fade: one button, nothing under it to restyle. Keyed on the face,
+   so to and from Trip it is one more block of the gear view, under the cover with the
+   rest. */
+.editor__addfolder {
   transition: opacity var(--t-view-in);
 }
-/* the gear view's chips only: the plan's own (TrailPlanPanel's people slot) arrive
-   with the plan, inside .planreveal. The pack bar is in the list as one more block of
-   the view: its own slot and text are the face's and don't move here, so the whole bar
-   fades where it stands (its own transition list, above, carries the way back in). */
-.editor__body[data-mode="plan"] :is(.editor__folders, .editor__ungrouped, .filterempty, .totals, .pplbar:not(.planreveal *), .packbar-reveal) {
-  opacity: 0;
-  transition: opacity var(--t-out);
-}
-/* the add-folder row leaves for Packing too, a switch with no pin to hold it, so its
-   display still rides its own fade: one button, nothing under it to restyle */
-.editor__body:not([data-mode="edit"]) .editor__addfolder {
+.editor__body[data-face="pack"] .editor__addfolder {
   opacity: 0;
   transition:
     opacity var(--t-out),
     display var(--mode-slot) allow-discrete;
 }
-/* the arriving view starts transparent on a real switch only (the beat); a page
-   LOADED in a mode mounts at rest, as it always did */
+/* it starts transparent on a real switch only (the beat); a page LOADED in Gear mounts
+   at rest, as it always did */
 @starting-style {
-  .editor__body.is-rowswitching[data-mode="plan"] .planreveal > :where(.plan) {
-    opacity: 0;
-  }
-  .editor__body.is-rowswitching:not([data-mode="plan"]) :is(.editor__folders, .editor__ungrouped, .filterempty, .totals, .pplbar, .packbar-reveal),
-  .editor__body.is-rowswitching[data-mode="edit"] .editor__addfolder {
+  .editor__body.is-rowswitching[data-face="edit"] .editor__addfolder {
     opacity: 0;
   }
 }

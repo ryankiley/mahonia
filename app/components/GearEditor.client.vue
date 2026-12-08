@@ -154,87 +154,22 @@ const {
   personFilter: pf,
   personFilterAttr,
   personSlotById,
+  shown,
   sortedFolders,
   ungrouped,
   variantShown,
   view,
 } = useGearEditorView({ flash, askConfirm });
 
-// THE TRIP SWITCH IS A CROSSFADE, both ways. The view that leaves is pinned where it
-// stands — position:absolute at its own box, out of the flow — for the first slot of
-// the switch while it fades (its CSS: opacity over --mode-slot; gone when the pin lets
-// go, below), so the view that arrives sits on its final pixels from the first frame,
-// transparent, and fades in on --t-view-in. Nothing slides and nothing is pushed: the
-// plan used to collapse in the flow and the folders under it had to wait 540ms for
-// its tail (Ryan, 2026-10-17: "should the gear page content fade on when navigating
-// back?"). Read in the watcher, before the render that flips data-mode and the
-// v-shows, so the rects are the old layout's. Restored property by property: v-show
-// writes display on these same elements in between, and a saved cssText would put
-// the hidden ones back. The pin lasts --mode-slot (half the fade's beat), read off
-// the token so the two can't drift. A switch with no motion (the keyboard, reduced
-// motion) pins nothing: the leaving view is gone in the same frame, so there is
-// nothing to hold in place and no wait to time.
-// Only what places the box, and nothing its contents inherit. The pin also set
-// pointer-events: none, and an inherited property written on the root of a view restyles
-// every element in the view: about 4,500 for the plan, 10ms inside the press that
-// switches, and the same again 170ms later to take it off a view that was leaving
-// anyway. For that sixth of a second the fading view takes a press rather than the
-// transparent one arriving under it, which is the one you can still see.
-const PIN_PROPS = ["position", "top", "left", "width", "margin", "box-sizing"] as const;
-let unpin: (() => void) | undefined;
-watch(mode, (m, prev) => {
-  if (m !== "plan" && prev !== "plan") return;
-  unpin?.(); // a switch caught mid-pin: the last one's leaving view may be this one's arrival
-  const body = editorRef.value?.querySelector<HTMLElement>(".editor__body");
-  if (!body || motionIsInstant()) return;
-  const b = body.getBoundingClientRect();
-  // every rect BEFORE any style: pinning one block out of the flow moves the ones
-  // below it, and a rect read after that is the collapsed layout's (the folders went
-  // 148px high the first time)
-  const pinned = [...body.querySelectorAll<HTMLElement>(`[data-view="${prev === "plan" ? "plan" : "gear"}"]`)]
-    .filter((el) => el.getClientRects().length)
-    .map((el) => ({ el, r: el.getBoundingClientRect(), display: getComputedStyle(el).display }))
-    .map(({ el, r, display }) => {
-      const before = PIN_PROPS.map((k) => [k, el.style.getPropertyValue(k)] as const);
-      el.style.setProperty("position", "absolute");
-      el.style.setProperty("top", `${r.top - b.top}px`);
-      el.style.setProperty("left", `${r.left - b.left}px`);
-      el.style.setProperty("width", `${r.width}px`);
-      el.style.setProperty("margin", "0");
-      el.style.setProperty("box-sizing", "border-box");
-      return { el, before, display, shown: undefined as readonly [value: string, priority: string] | undefined };
-    });
-  // ...AND HELD ON SCREEN, by the pin and not by a transition on display. The render
-  // this watcher runs ahead of hides the leaving view (v-show's inline none, or the
-  // plan's mode gate), and what kept it showing through its fade was `transition:
-  // display … allow-discrete`. A browser starts that transition by restyling every
-  // element under the one leaving, then styles them all again when it ends: for the
-  // plan about 4,800 elements, 10ms inside the press that switches, to keep showing
-  // what was already on screen. So once that render has landed the pin writes the
-  // display the view had back over it, in the same task and so before any frame or
-  // style pass sees the none, and lets go of it with the box: gone in one step, which
-  // costs nothing. What v-show wrote is kept and put back, so the views it hides stay
-  // hidden and one that has since been shown again isn't.
-  let held = true;
-  nextTick(() => {
-    if (!held) return;
-    for (const p of pinned) {
-      p.shown = [p.el.style.getPropertyValue("display"), p.el.style.getPropertyPriority("display")];
-      p.el.style.setProperty("display", p.display, "important");
-    }
-  });
-  const timer = setTimeout(() => unpin?.(), springCss("fade").duration / 2 + 20);
-  unpin = () => {
-    held = false;
-    clearTimeout(timer);
-    for (const { el, before, shown } of pinned) {
-      for (const [k, v] of before) v ? el.style.setProperty(k, v) : el.style.removeProperty(k);
-      if (shown) shown[0] ? el.style.setProperty("display", shown[0], shown[1]) : el.style.removeProperty("display");
-    }
-    unpin = undefined;
-  };
-});
-onBeforeUnmount(() => unpin?.());
+// THE TRIP SWITCH IS A CROSSFADE, both ways, and nothing here runs it. The view on screen
+// is state (useEditorMode's `shown`, the mode's own view half a fade late) and the fade
+// is a cover's, in CSS (atoms/modeswitch.scss): it comes down over the view that leaves,
+// the views change places under it, and it lifts off the one that arrives, already on
+// its final pixels. A script here used to lift the leaving view out of the flow at its
+// own box while each view faded on its own opacity. An opacity on a view has the
+// browser paint the whole view into a layer of its own to blend it, and in WebKit that
+// is the entire list, top to bottom: 100ms or more to start a fade and again to end
+// one on a 190-row list, where a cover the colour of the page costs nothing.
 
 // GEAR ↔ PACKING: THE ROWS' HEIGHT. Each row swaps faces in one frame (atoms/item.scss),
 // and its two faces aren't always one height — the edit face has the note on a line of
@@ -244,7 +179,7 @@ onBeforeUnmount(() => unpin?.());
 // height before the render that flips data-face, read it again after, and ease every
 // one that changed from the old to the new on --t-slot's timing (the move spring, after
 // --mode-slot, half the fade's beat; atoms/modeswitch.scss), read off the same tokens
-// as the pin above, with the pack bar and the add rows. The row clips its own overflow
+// as the slots' own, with the pack bar and the add rows. The row clips its own overflow
 // already (its content-visibility brings paint containment), so the face that is
 // taller than the row for now is cut at the row's edge, not drawn over the next. Rows
 // off screen keep a remembered size and are skipped. A switch caught mid-fold starts
@@ -253,7 +188,21 @@ onBeforeUnmount(() => unpin?.());
 // track — because the thing that changes is how much room the row takes, and only a
 // height says that to the rows under it; it rides frames the slots above are already
 // laying out.
+// THE FACE THAT ARRIVES FADES IN, on the rows that are on screen and no others. The fade
+// is CSS (atoms/item.scss) and the rows it plays on are marked here, data-entering, for
+// as long as it runs. It used to be gated on the switch's beat alone, which started an
+// animation on every row of the list, and again on a return from Trip, where the rows
+// arrive under the crossfade's cover and need no fade of their own. A browser pays for
+// an animation on a row it will never draw: in WebKit about half a millisecond each to
+// style and a layer each to start, 190ms on a 190-row list, for the dozen on screen.
 let rowFolds: Animation[] = [];
+let entering: HTMLElement[] = [];
+let enteringTimer: ReturnType<typeof setTimeout> | undefined;
+function clearEntering() {
+  clearTimeout(enteringTimer);
+  for (const el of entering) el.removeAttribute("data-entering");
+  entering = [];
+}
 watch(mode, (m, prev) => {
   const body = editorRef.value?.querySelector<HTMLElement>(".editor__body");
   const swap = (m === "pack" && prev === "edit") || (m === "edit" && prev === "pack");
@@ -262,7 +211,13 @@ watch(mode, (m, prev) => {
   const rows = body && swap && !motionIsInstant() ? rowsOnScreen([...body.querySelectorAll<HTMLElement>(".item-wrap")], window.innerHeight) : [];
   for (const a of rowFolds) a.cancel();
   rowFolds = [];
+  clearEntering();
   if (!body || !rows.length) return;
+  // marked before the render that swaps the faces, so the face is styled with its fade
+  // the moment it is displayed, which is what starts it
+  entering = rows.map(({ el }) => el);
+  for (const el of entering) el.setAttribute("data-entering", "");
+  enteringTimer = setTimeout(clearEntering, springCss("fade").duration + 50);
   nextTick(() => {
     const delay = springCss("fade").duration / 2;
     const { duration, easing } = springCss("move");
@@ -273,7 +228,10 @@ watch(mode, (m, prev) => {
     });
   });
 });
-onBeforeUnmount(() => rowFolds.forEach((a) => a.cancel()));
+onBeforeUnmount(() => {
+  rowFolds.forEach((a) => a.cancel());
+  clearEntering();
+});
 
 // THE FOLDERS' ENTRANCE, once per list opened. The container mounts fresh for every list
 // (keyed on listKey, and the body is v-if'd on the snapshot), so its mount IS the list
@@ -541,7 +499,6 @@ watch(listKey, () => {
   shareOpen.value = false;
   peopleOpen.value = false;
   pf.clear();
-  unpin?.();
   editedHere = false;
 });
 // Drive load off the reactive hash so back/forward + same-route nav between two
@@ -1253,6 +1210,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
       :class="{ 'is-rowswitching': modeSwitching, 'has-people': people.length > 0 }"
       :data-mode="mode"
       :data-face="face"
+      :data-shown="shown"
       :data-filter-person="personFilterAttr"
     >
       <!-- One list for all rows; its vocabulary loads only on field focus. Memoized on
@@ -1289,160 +1247,159 @@ function onCorrected(res: { status: string; itemName?: string }) {
         :caption="filterCaption"
         @pick="headline.pick"
       />
-      <!-- v-show, not v-if: presence is constant, visibility follows the mode — so
-           leaving planning doesn't rebuild the bar (it's stateless, but its remount rode
-           every plan exit's flush). display:none skips it in layout and the a11y tree
-           exactly as absence did, and the flex gap collapses with it. -->
-      <!-- view.*: while narrowed to one person the chips, the bar and the category
-           legend all describe that person's pack. The `??` never runs — see the
-           `view` computed — it only narrows the type for the template. -->
-      <TotalsBar
-        :key="listKey"
-        v-show="mode !== 'plan'" data-view="gear"
-        :list="view.list ?? snapshot"
-        :totals="view.totals ?? totals"
-        :person-filter="pf.selected.value"
-      />
-      <!-- The ⋯ menu's "Add to My Gear…": this list's gear that My Gear doesn't hold,
-           ticked, to take out what isn't yours. Lazy AND gated: its chunk waits for the
-           first open (see vaultPickerEverOpened). -->
-      <LazyVaultPickerModal
-        v-if="vaultPickerEverOpened"
-        :caps="vaultPicker"
-        :unit="snapshot.displayUnit"
-        @confirm="addListGear"
-        @cancel="c.cancelVaultPicker()"
-      />
+      <!-- THE VIEWS, in a box of their own: the gear's blocks and the plan, one view on
+           screen at a time. Which one is the body's data-shown (useEditorMode); the one
+           that isn't stays mounted and is display: none (atoms/modeswitch.scss). The box
+           is what the Trip crossfade's cover covers, so the headline above it stays put
+           through a switch. -->
+      <div class="editor__views">
+        <!-- view.*: while narrowed to one person the chips, the bar and the category
+             legend all describe that person's pack. The `??` never runs — see the
+             `view` computed — it only narrows the type for the template. -->
+        <TotalsBar
+          :key="listKey"
+          data-view="gear"
+          :list="view.list ?? snapshot"
+          :totals="view.totals ?? totals"
+          :person-filter="pf.selected.value"
+        />
+        <!-- The ⋯ menu's "Add to My Gear…": this list's gear that My Gear doesn't hold,
+             ticked, to take out what isn't yours. Lazy AND gated: its chunk waits for the
+             first open (see vaultPickerEverOpened). -->
+        <LazyVaultPickerModal
+          v-if="vaultPickerEverOpened"
+          :caps="vaultPicker"
+          :unit="snapshot.displayUnit"
+          @confirm="addListGear"
+          @cancel="c.cancelVaultPicker()"
+        />
 
-      <!-- WHO. The chips narrow the list to one person's load — in the gear view
-           and the packing view alike, so it sits above the packbar. Planning has its
-           own, under the plan's figures, sharing this selection (the panel's people
-           slot below). Rendered only once the list names anyone (ListHead's
-           "Add people" affordance is the way in before that). -->
-      <PeopleBar
-        v-if="people.length"
-        :key="listKey"
-        v-show="mode !== 'plan'" data-view="gear"
-        :people="people"
-        :selected="pf.selected.value"
-        :show-unassigned="hasUnassigned"
-        :weights="chipWeights"
-        @pick="(id) => (pf.selected.value = id)"
-      />
-      <!-- a filter that matches nothing says so, instead of standing every folder
-           down into a silent blank page — the ListMenu empty-state voice -->
-      <FilterEmpty v-if="emptyFilterName" :key="listKey" v-show="mode !== 'plan'" data-view="gear" :name="emptyFilterName" @clear="pf.clear()" />
-      <!-- Lazy like the vault picker: most lists never name anyone, and the manager
-           has no business in their first paint. v-if — state resets per open. -->
-      <LazyPeopleModal v-if="peopleOpen" @close="peopleOpen = false" />
+        <!-- WHO. The chips narrow the list to one person's load — in the gear view
+             and the packing view alike, so it sits above the packbar. Planning has its
+             own, under the plan's figures, sharing this selection (the panel's people
+             slot below). Rendered only once the list names anyone (ListHead's
+             "Add people" affordance is the way in before that). -->
+        <PeopleBar
+          v-if="people.length"
+          :key="listKey"
+          data-view="gear"
+          :people="people"
+          :selected="pf.selected.value"
+          :show-unassigned="hasUnassigned"
+          :weights="chipWeights"
+          @pick="(id) => (pf.selected.value = id)"
+        />
+        <!-- a filter that matches nothing says so, instead of standing every folder
+             down into a silent blank page — the ListMenu empty-state voice -->
+        <FilterEmpty v-if="emptyFilterName" :key="listKey" data-view="gear" :name="emptyFilterName" @clear="pf.clear()" />
+        <!-- Lazy like the vault picker: most lists never name anyone, and the manager
+             has no business in their first paint. v-if — state resets per open. -->
+        <LazyPeopleModal v-if="peopleOpen" @close="peopleOpen = false" />
 
-      <!-- packing progress: slides+fades in on entering packing (grid-rows 1fr↔0fr,
-           the shared reveal recipe) so the folders below ease down instead of jumping.
-           The slide is keyed on data-face in CSS (same shape as the folder collapse),
-           NOT a <Transition> — a Vue Transition's LEAVE forces a synchronous reflow
-           mid-patch, and on a mode switch that reflow lands on a tree the data-face
-           flip just dirtied wholesale: it was the entire remaining packing→gear stall
-           (~45ms on a 150-row list) after the rows and folder chrome stopped
-           re-rendering. The browser now runs the same slide at frame time for free.
-           v-if only on the DATA condition (an empty list has no bar in any mode).
-           To and from Trip it is one more block of the gear view (v-show, data-view):
-           pinned and faded with the rest, and back open on its final pixels. It used to
-           stay in the flow above the plan and close its slot there, so from Packing the
-           plan arrived a bar's height low and rode the slot up while it faded in, all
-           4,600 elements of it laid out and painted every frame of the ride. -->
-      <div v-if="packProgress.total" :key="listKey" v-show="mode !== 'plan'" data-view="gear" class="packbar-reveal">
-        <div class="packbar">
-          <span class="t-num" aria-live="polite">{{ packProgress.done }} of {{ packProgress.total }} packed</span>
-          <button
-            v-if="anyPacked"
-            type="button"
-            class="btn btn--quiet packbar__clear"
-            @click="clearChecks"
-          >Clear checks</button>
+        <!-- packing progress: slides+fades in on entering packing (grid-rows 1fr↔0fr,
+             the shared reveal recipe) so the folders below ease down instead of jumping.
+             The slide is keyed on data-face in CSS (same shape as the folder collapse),
+             NOT a <Transition> — a Vue Transition's LEAVE forces a synchronous reflow
+             mid-patch, and on a mode switch that reflow lands on a tree the data-face
+             flip just dirtied wholesale: it was the entire remaining packing→gear stall
+             (~45ms on a 150-row list) after the rows and folder chrome stopped
+             re-rendering. The browser now runs the same slide at frame time for free.
+             v-if only on the DATA condition (an empty list has no bar in any mode).
+             To and from Trip it is one more block of the gear view (data-view): under
+             the cover with the rest, and back open on its final pixels. It used to
+             stay in the flow above the plan and close its slot there, so from Packing the
+             plan arrived a bar's height low and rode the slot up while it faded in, all
+             4,600 elements of it laid out and painted every frame of the ride. -->
+        <div v-if="packProgress.total" :key="listKey" data-view="gear" class="packbar-reveal">
+          <div class="packbar">
+            <span class="t-num" aria-live="polite">{{ packProgress.done }} of {{ packProgress.total }} packed</span>
+            <button
+              v-if="anyPacked"
+              type="button"
+              class="btn btn--quiet packbar__clear"
+              @click="clearChecks"
+            >Clear checks</button>
+          </div>
         </div>
+
+        <!-- The plan. Lazy on purpose: the panel pulls in the trip model, and planning is a
+             mode most visits never enter — it has no business on the editor's first load.
+             The everPlan latch keeps that laziness while ending the rebuild: the panel
+             mounts on the FIRST entry into planning and then stays, and every switch after
+             that only changes which view the body shows (a Vue Transition's leave forces a
+             synchronous reflow mid-patch, and unmounting rebuilt the whole panel per
+             visit). Staying mounted is also what lets the route map keep its pan and zoom
+             across switches. -->
+        <div v-if="everPlan" :key="listKey" class="planreveal" data-view="plan">
+          <!-- Whose walk it plans: the same chips as the gear view, sharing its selection.
+               No Unassigned here (nobody walks with only the unclaimed rows; it plans as
+               Everyone, shared/tripLoad.ts), so that selection lights Everyone.
+               The v-if is INSIDE the slot, never on it: a slot passed only sometimes makes
+               the slots dynamic, and Vue then re-renders the panel on every render of this
+               editor, twice a tab switch (the mode, then the beat ending), while it sits
+               hidden behind Gear or Packing. Each of those had its days' TransitionGroup
+               measure every day and force a restyle of the page: 30-40ms of a switch
+               (2026-12-07). Stable, the panel renders when what it reads changes. -->
+          <LazyTrailPlanPanel :snapshot="snapshot" :person-filter="pf.selected.value">
+            <template #people>
+              <PeopleBar
+                v-if="people.length"
+                :people="people"
+                :selected="pf.selected.value === UNASSIGNED ? null : pf.selected.value"
+                :weights="chipWeights"
+                @pick="(id) => (pf.selected.value = id)"
+              />
+            </template>
+          </LazyTrailPlanPanel>
+        </div>
+
+        <!-- The gear stands down while you plan. Planning asks a different question of the
+             same list — how the trip breaks into days and what the pack weighs on each — and
+             the answer is above; the rows underneath would just be a long scroll between you
+             and it. Same move packing mode makes, which swaps the rows rather than adding to
+             them.
+             Hidden, not unmounted: hiding is what the design wants, and unmounting was
+             what it quietly cost — coming back from planning rebuilt every row (the same
+             half-second stall the row swap had, for the same reason; see ItemRow's
+             two-Transition comment). How it is hidden is the views' box's, above. -->
+        <!-- foldersRef: the folders' entrance plays once, when this mounts — a list opened
+             (the cascade, script + styles below) -->
+        <div :key="listKey" ref="foldersRef" data-view="gear" class="editor__folders">
+          <FolderSection
+            v-for="f in sortedFolders"
+            :key="f.id"
+            :list="snapshot"
+            :folder="f"
+            :items="itemsByFolder.get(f.id) ?? NO_ITEMS"
+            :packed="packed"
+          />
+        </div>
+        <!-- same split as the folders above: presence follows the DATA (v-if — most lists
+             have no ungrouped rows and shouldn't carry the section), visibility follows
+             the MODE (data-view — so leaving planning doesn't rebuild these rows either) -->
+        <section v-if="ungrouped.length" :key="listKey" data-view="gear" class="panel editor__ungrouped">
+          <p class="t-label">Unfiled</p>
+          <!-- prev-id follows this section's render order, so the indent affordance
+               points at the row actually shown above -->
+          <ItemRow
+            v-for="(it, i) in ungrouped"
+            :key="it.id"
+            :list="snapshot"
+            :item="it"
+            :prev-id="ungrouped[i - 1]?.id ?? null"
+          />
+        </section>
+
+        <!-- "Add folder" becomes an inline text field on tap and creates the folder once
+             you commit — the AddFolder control My Gear shares.
+             v-show on the FACE: presence is constant, a switch mounts nothing, and it
+             is edit-face furniture, so it keeps its place through Trip with the rest of
+             the gear view rather than dropping out the frame Trip is pressed. (A
+             half-typed folder name can't leak
+             across modes — any pointer or Tab out of the input commits it via blur
+             before the mode can change.) -->
+        <AddFolder :key="listKey" v-show="face === 'edit'" data-view="gear" class="editor__addfolder" @add="(name) => c.addFolder(name)" />
       </div>
-
-      <!-- The plan. Lazy on purpose: the panel pulls in the trip model, and planning is a
-           mode most visits never enter — it has no business on the editor's first load.
-           The everPlan latch keeps that laziness while ending the rebuild: the panel
-           mounts on the FIRST entry into planning and then stays, and every switch after
-           that is the data-mode CSS reveal below — the same move the rows and the pack
-           bar make, for the same reason (a Vue Transition's leave forces a synchronous
-           reflow mid-patch, and unmounting rebuilt the whole panel per visit). Staying
-           mounted is also what lets the route map keep its pan and zoom across switches.
-
-           Its OWN reveal, not the pack bar's, though the slide is the same. That recipe
-           clips its child permanently, which is right for a one-line bar and wrong here:
-           the elevation chart's hover readout is positioned above the chart's own box, so
-           a standing clip cut the reading off. This one clips only while it moves. -->
-      <div v-if="everPlan" :key="listKey" class="planreveal" data-view="plan">
-        <!-- Whose walk it plans: the same chips as the gear view, sharing its selection.
-             No Unassigned here (nobody walks with only the unclaimed rows; it plans as
-             Everyone, shared/tripLoad.ts), so that selection lights Everyone.
-             The v-if is INSIDE the slot, never on it: a slot passed only sometimes makes
-             the slots dynamic, and Vue then re-renders the panel on every render of this
-             editor, twice a tab switch (the mode, then the beat ending), while it sits
-             hidden behind Gear or Packing. Each of those had its days' TransitionGroup
-             measure every day and force a restyle of the page: 30-40ms of a switch
-             (2026-12-07). Stable, the panel renders when what it reads changes. -->
-        <LazyTrailPlanPanel :snapshot="snapshot" :person-filter="pf.selected.value">
-          <template #people>
-            <PeopleBar
-              v-if="people.length"
-              :people="people"
-              :selected="pf.selected.value === UNASSIGNED ? null : pf.selected.value"
-              :weights="chipWeights"
-              @pick="(id) => (pf.selected.value = id)"
-            />
-          </template>
-        </LazyTrailPlanPanel>
-      </div>
-
-      <!-- The gear stands down while you plan. Planning asks a different question of the
-           same list — how the trip breaks into days and what the pack weighs on each — and
-           the answer is above; the rows underneath would just be a long scroll between you
-           and it. Same move packing mode makes, which swaps the rows rather than adding to
-           them.
-           v-show, not v-if: hiding is what the design wants, and unmounting was what it
-           quietly cost — coming back from planning rebuilt every row (the same
-           half-second stall the row swap had, for the same reason; see ItemRow's
-           two-Transition comment). display:none takes the rows out of layout, paint
-           and the accessibility tree exactly as absence did. -->
-      <!-- foldersRef: the folders' entrance plays once, when this mounts — a list opened
-           (the cascade, script + styles below) -->
-      <div v-show="mode !== 'plan'" :key="listKey" ref="foldersRef" data-view="gear" class="editor__folders">
-        <FolderSection
-          v-for="f in sortedFolders"
-          :key="f.id"
-          :list="snapshot"
-          :folder="f"
-          :items="itemsByFolder.get(f.id) ?? NO_ITEMS"
-          :packed="packed"
-        />
-      </div>
-      <!-- same split as the folders above: presence follows the DATA (v-if — most lists
-           have no ungrouped rows and shouldn't carry the section), visibility follows
-           the MODE (v-show — so leaving planning doesn't rebuild these rows either) -->
-      <section v-if="ungrouped.length" :key="listKey" v-show="mode !== 'plan'" data-view="gear" class="panel editor__ungrouped">
-        <p class="t-label">Unfiled</p>
-        <!-- prev-id follows this section's render order, so the indent affordance
-             points at the row actually shown above -->
-        <ItemRow
-          v-for="(it, i) in ungrouped"
-          :key="it.id"
-          :list="snapshot"
-          :item="it"
-          :prev-id="ungrouped[i - 1]?.id ?? null"
-        />
-      </section>
-
-      <!-- "Add folder" becomes an inline text field on tap and creates the folder once
-           you commit — the AddFolder control My Gear shares.
-           v-show, matching the folder chrome: presence is constant, visibility follows
-           the mode, and a switch mounts nothing. (A half-typed folder name can't leak
-           across modes — any pointer or Tab out of the input commits it via blur
-           before the mode can change.) -->
-      <AddFolder :key="listKey" v-show="mode === 'edit'" data-view="gear" class="editor__addfolder" @add="(name) => c.addFolder(name)" />
     </main>
 
     <main v-else-if="status === 'missing'" id="main-content" tabindex="-1" class="wrap editor__missing">
@@ -1744,6 +1701,14 @@ function onCorrected(res: { status: string; itemName?: string }) {
      that the sync line no longer sits in this column. Moves the editor toward the air
      the read views already give the same seam (.view is a --space-6 column). */
   gap: var(--body-gap);
+}
+/* The views' box carries the body's column on: the same gap between its blocks, and the
+   corner the Trip crossfade's cover is placed from (atoms/modeswitch.scss). */
+.editor__views {
+  display: flex;
+  flex-direction: column;
+  gap: var(--body-gap);
+  position: relative;
 }
 /* the first-run pointer moved out of the column and onto the list switcher it
    points at — it lives in ListMenu now, tethered to that control */

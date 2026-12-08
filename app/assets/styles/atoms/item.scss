@@ -70,16 +70,16 @@
    did (opacity from 0, 0.9 × the fade spring's beat; the leaving face is dropped
    instantly, so the two never stack). An ANIMATION, not a transition — display can't
    transition, but flipping display:none→grid restarts an animation, which is
-   precisely the hook wanted here. Gated on .is-rowswitching (the beat useEditorMode
-   holds up for the length of each switch) so the fade plays on mode switches only — not on
-   initial load, not when the latch first mounts a face, not when a new item's row
-   appears. The edit face fades on a switch INTO Gear only ([data-mode="edit"], not
-   "anything but packing"): on a switch into Trip the rows are inside the view that is
-   fading out (modeswitch.scss), and a fade of their own restarted each row from
-   reduced-motion → the global duration kill-switch makes it instant.
+   precisely the hook wanted here. On the rows GearEditor marks for the length of a
+   Gear ↔ Packing switch, data-entering: the ones on screen. Not on initial load, not
+   when the latch first mounts a face, not when a new item's row appears, not on a
+   return from Trip (the whole view arrives under the crossfade's cover), and not on a
+   row nobody can see: gated on the switch's beat alone this started an animation on
+   every row of the list, 190ms of a switch in WebKit on a 190-row list.
+   reduced-motion → no row is marked.
    The frame is the shared `fade-in` (main.scss). */
-.editor__body.is-rowswitching[data-mode="pack"] .item--check,
-.editor__body.is-rowswitching[data-mode="edit"] .item-row:not(.item--check) {
+.editor__body[data-face="pack"] .item-wrap[data-entering] .item--check,
+.editor__body[data-face="edit"] .item-wrap[data-entering] .item-row:not(.item--check) {
   animation: fade-in calc(var(--spring-fade-dur) * 0.9) var(--spring-fade);
 }
 

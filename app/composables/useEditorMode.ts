@@ -22,6 +22,9 @@ import { springCss } from "../utils/spring";
 
 export type EditorMode = "edit" | "pack" | "plan";
 export const MODE_ORDER: EditorMode[] = ["edit", "pack", "plan"];
+/** The two views a list has: the gear, which Gear and Packing show in two faces, and the plan. */
+export type EditorView = "gear" | "plan";
+export const viewOf = (m: EditorMode): EditorView => (m === "plan" ? "plan" : "gear");
 // Unlike the other gear.*.v1 preferences this one is genuinely new behaviour: mode used
 // to reset on reload. Planning is somewhere you WORK across sittings, so it stays put.
 const MODE_KEY = "gear.mode.v1";
@@ -69,6 +72,16 @@ function create() {
   // and takes the edit one.
   const face = ref<Exclude<EditorMode, "plan">>(mode.value === "pack" ? "pack" : "edit");
 
+  // WHICH VIEW IS ON SCREEN, the gear or the plan: the mode's own, half a fade late. A
+  // switch to or from Trip is a crossfade through the page's background, and the fade is
+  // a cover's, not the views' (atoms/modeswitch.scss): it comes down over the view that
+  // leaves, the views change places under it, and it lifts off the one that arrives. So
+  // the views swap when the cover is opaque, --mode-slot after the press, and until then
+  // the one that leaves is the one shown. A switch with no motion swaps at once, and one
+  // taken back while the cover is still coming down never swaps at all.
+  const shown = ref<EditorView>(viewOf(mode.value));
+  let swapTimer: ReturnType<typeof setTimeout> | undefined;
+
   // True for a beat after each switch. The CSS fade (atoms/item.scss) is gated on this
   // so it plays exactly when the old <Transition> enter played — on a mode switch — and
   // not when a row APPEARS for any other reason (a newly added item, the latch's
@@ -90,15 +103,19 @@ function create() {
       tally("trip_opened");
     }
     clearTimeout(switchTimer);
+    clearTimeout(swapTimer);
+    const to = viewOf(m);
     if (motionIsInstant()) {
+      shown.value = to;
       switching.value = false;
       return;
     }
+    if (to !== shown.value) swapTimer = setTimeout(() => (shown.value = to), springCss("fade").duration / 2);
     switching.value = true;
     switchTimer = setTimeout(() => (switching.value = false), switchMs());
   });
 
-  return { mode, face, everEdit, everPacked, everPlan, switching };
+  return { mode, face, shown, everEdit, everPacked, everPlan, switching };
 }
 
 export function useEditorMode() {

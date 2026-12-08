@@ -112,9 +112,10 @@
   // group's summary row. Un-collapse the grid + release the child clip.
   // every row renders on paper, whether or not it was on screen (atoms/item.scss
   // skips the layout of rows off screen), and every day of a trip (TrailPlanPanel
-  // skips its days the same way)
+  // and ReadonlyTrip skip their days the same way)
   .item-wrap,
-  .plan__day {
+  .plan__day,
+  .trip__day {
     content-visibility: visible !important;
   }
   .nestcollapse {
