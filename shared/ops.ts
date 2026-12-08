@@ -10,7 +10,7 @@ import { parseProfile } from "./profileCodec";
 import { tidyProse, tidyText } from "./tidyText";
 import { boundedRound, normalizeDistanceUnit, normalizeTrailAscentM, normalizeTrailDistanceM } from "./trailDistance";
 import { MAX_URL_LEN, normalizeTrailLabel, normalizeTrailUrl, safeUrl } from "./trailLink";
-import type { Classification, DayEntry, Folder, HikeEnd, Item, ListMeta, ListMetaKey, ListSnapshot, ListState, NightKind, Person, TripDay, Unit, Waypoint } from "./types";
+import type { Classification, DayEntry, Folder, HikeEnd, Item, ListMeta, ListMetaKey, ListSnapshot, ListState, NightKind, Person, Route, TripDay, Unit, Waypoint } from "./types";
 import { CLASSIFICATIONS, DAY_WALK, PLACE_KINDS, UNITS, WAYPOINT_KINDS } from "./types";
 import { MAX_PERSON_NAME_LEN, personNameTaken, UNASSIGNED } from "./people";
 import { isLatLon, storedCoord } from "./coord";
@@ -74,6 +74,11 @@ export type Op =
   | { t: "addPerson"; person: Person }
   | { t: "updatePerson"; id: string; patch: Partial<Person> }
   | { t: "removePerson"; id: string }
+  // A trip of several hikes' trails (ListData.routes), following the waypoint ops. A
+  // route's position in the list says nothing, so there's no order to patch.
+  | { t: "addRoute"; route: Route }
+  | { t: "updateRoute"; id: string; patch: Partial<Route> }
+  | { t: "removeRoute"; id: string }
   | {
       t: "setMeta";
       patch: Partial<{
@@ -247,6 +252,12 @@ export const MAX_WAYPOINTS = 100;
 // single list, and small enough that the per-person CSS filter can enumerate every
 // slot statically (see atoms/item.scss) — raise one, raise the other.
 export const MAX_PEOPLE = 12;
+// A park trip's trails, a file each: three weeks of two hikes a day fits, and every one is
+// up to MAX_GEOMETRY_LEN on every autosave's echo, so the bound is on the write's size too.
+export const MAX_ROUTES = 20;
+// Walks on one day: Delicate Arch at sunrise and Devils Garden after lunch, and room to
+// spare. A bound on the day's rows, like MAX_DAY_ENTRIES, which they count toward.
+export const MAX_HIKES_A_DAY = 4;
 // A day's bounds are NOT the route's. 100 km is longer than any single day on foot, and
 // 10,000 m of climb is more than Everest from the sea — generous for a real day, and far
 // enough below a float that misbehaves to keep the jsonb honest.
@@ -739,7 +750,7 @@ function cleanNote(raw: unknown): string | undefined {
 
 /** A raw day → its stored form. Same contract as normalizeFolder/normalizeItem. */
 export function normalizeDay(raw: TripDay): TripDay {
-  return {
+  const d: TripDay = {
     id: String(raw.id).slice(0, MAX_ID_LEN),
     sortOrder: Number(raw.sortOrder) || 0,
     label: cleanLabel(raw.label),
@@ -752,6 +763,8 @@ export function normalizeDay(raw: TripDay): TripDay {
     night: storedNight(raw.night),
     entries: cleanEntries(raw.entries),
   };
+  foldDayFigures(d);
+  return d;
 }
 
 /** A day's entries as stored: each a string id and a named label (a blank one is
@@ -768,9 +781,9 @@ function cleanEntries(raw: unknown): DayEntry[] | undefined {
     if (!id || !label || seen.has(id)) continue;
     seen.add(id);
     const { place: rawPlace, lat, lon, note: rawNote, kind, time, until, from: rawFrom, to: rawTo, endNote: rawEndNote } = (e ?? {}) as DayEntry;
-    // one walk a day: it is the day's walking, not a kind of place there can be several of
+    // a few walks a day at most: a park day's two hikes, not a list of them
     const walk = kind === DAY_WALK;
-    if (walk && out.some((x) => x.kind === DAY_WALK)) continue;
+    if (walk && out.filter((x) => x.kind === DAY_WALK).length >= MAX_HIKES_A_DAY) continue;
     const note = cleanNote(rawNote);
     const place = cleanLabel(rawPlace);
     const at = isClock(time) ? time : undefined;
@@ -790,10 +803,72 @@ function cleanEntries(raw: unknown): DayEntry[] | undefined {
       ...(from ? { from } : {}),
       ...(to ? { to } : {}),
       ...(endNote ? { endNote } : {}),
+      ...(walk ? walkFields(e as DayEntry) : {}),
     });
   }
   return out.length ? out : undefined;
 }
+
+/** What only a walk keeps: the trail it follows on a trip of several, and its own typed
+ *  figures (DayEntry.routeId and the metres after it). */
+function walkFields(e: DayEntry): Partial<DayEntry> {
+  const routeId = refId(e.routeId);
+  const out: Partial<DayEntry> = routeId ? { routeId } : {};
+  for (const [k, max] of WALK_FIGURES) {
+    const v = boundedRound(e[k], 1, max);
+    if (v != null) out[k] = v;
+  }
+  return out;
+}
+const WALK_FIGURES = [["distanceM", MAX_DAY_DISTANCE_M], ["ascentM", MAX_DAY_ASCENT_M], ["descentM", MAX_DAY_ASCENT_M]] as const;
+
+/**
+ * A day of more than one walk keeps no figures of its own: they were its one walk's, and
+ * go onto the first walk, which keeps any it has (DayEntry.distanceM says why). Run after
+ * every write of a day, here and on every client alike, so a day patched by a client that
+ * knows nothing of a second walk lands in the same state.
+ */
+function foldDayFigures(d: TripDay): void {
+  const first = d.entries?.find((e) => e.kind === DAY_WALK);
+  if (!first || d.entries!.filter((e) => e.kind === DAY_WALK).length < 2) return;
+  for (const [k] of WALK_FIGURES) {
+    if (d[k] == null) continue;
+    first[k] ??= d[k];
+    d[k] = undefined;
+  }
+}
+
+/** A walk's trail that this list doesn't have, removed by an edit it raced, is no trail:
+ *  the walk stays, with its typed figures (healPersonId's reasoning). */
+function healDayRoutes(state: ListState, d: TripDay): void {
+  for (const e of d.entries ?? []) if (e.routeId && !state.routes?.some((r) => r.id === e.routeId)) delete e.routeId;
+}
+
+/**
+ * A route from the wire, or null when it isn't one: no line, or no length, is no route.
+ * Each field through the gate its twin on the list's own route takes (setMeta, META_RULES),
+ * so the two can never hold different things.
+ */
+export function normalizeRoute(raw: Route): Route | null {
+  const geometry = normalizeRouteGeometry(raw?.geometry);
+  const distanceM = normalizeTrailDistanceM(raw?.distanceM);
+  const id = refId(raw?.id);
+  if (!geometry || !distanceM || !id) return null;
+  const profile = parseProfile(raw.profile ?? "");
+  return {
+    id,
+    ...(cleanLabel(raw.name) ? { name: cleanLabel(raw.name) } : {}),
+    geometry,
+    ...(profile.length ? { profile: profile.join(",") } : {}),
+    distanceM,
+    ...routeClimb(raw),
+  };
+}
+const routeClimb = (raw: Partial<Route>) => {
+  const ascentM = normalizeTrailAscentM(raw.ascentM);
+  const descentM = normalizeTrailAscentM(raw.descentM);
+  return { ...(ascentM ? { ascentM } : {}), ...(descentM ? { descentM } : {}) };
+};
 
 /** One end of a walk as stored: a named place, with where it is only as a whole one. */
 function cleanHikeEnd(raw: unknown): HikeEnd | undefined {
@@ -836,6 +911,7 @@ export function normalizeWaypoint(raw: Waypoint): Waypoint | null {
     id: raw.id.slice(0, MAX_ID_LEN),
     kind: WAYPOINT_KINDS.includes(raw.kind) ? raw.kind : "landmark",
     alongM,
+    ...(refId(raw.routeId) ? { routeId: refId(raw.routeId) } : {}),
     label: cleanLabel(raw.label),
     note: cleanNote(raw.note),
   };
@@ -980,13 +1056,19 @@ function applyOp(state: ListState, op: Op): void {
       // that read the new empty array in between kept it empty (the editor's first day on a
       // new list showed only at the second click)
       if (canAdd(state.days, op.day, MAX_DAYS)) {
+        const d = normalizeDay(op.day);
+        healDayRoutes(state, d);
         state.days ??= [];
-        state.days.push(normalizeDay(op.day));
+        state.days.push(d);
       }
       break;
     case "updateDay": {
       const d = state.days?.find((x) => x.id === op.id);
-      if (d) Object.assign(d, cleanDayPatch(op.patch || {}));
+      if (d) {
+        Object.assign(d, cleanDayPatch(op.patch || {}));
+        healDayRoutes(state, d);
+        foldDayFigures(d);
+      }
       break;
     }
     case "removeDay":
@@ -997,8 +1079,9 @@ function applyOp(state: ListState, op: Op): void {
       break;
     case "addWaypoint": {
       const wp = normalizeWaypoint(op.waypoint);
-      // assigned first, as addDay's days are
-      if (canAdd(state.waypoints, wp, MAX_WAYPOINTS)) {
+      // assigned first, as addDay's days are; a pin on a route this list doesn't have is
+      // on no route, so it's no pin (normalizeWaypoint's reasoning)
+      if (canAdd(state.waypoints, wp, MAX_WAYPOINTS) && (!wp.routeId || state.routes?.some((r) => r.id === wp.routeId))) {
         state.waypoints ??= [];
         state.waypoints.push(wp);
       }
@@ -1046,6 +1129,41 @@ function applyOp(state: ListState, op: Op): void {
       }
       break;
     }
+    case "addRoute": {
+      const r = normalizeRoute(op.route);
+      if (canAdd(state.routes, r, MAX_ROUTES)) {
+        state.routes ??= [];
+        state.routes.push(r);
+      }
+      break;
+    }
+    case "updateRoute": {
+      const r = state.routes?.find((x) => x.id === op.id);
+      if (!r) break;
+      const p = op.patch || {};
+      if ("name" in p) {
+        const name = cleanLabel(p.name);
+        if (name) r.name = name;
+        else delete r.name;
+      }
+      // a new file is a new trail: its line, length, climb and shape all at once, or none
+      // of them, and its pins go as the list's own route's do (setMeta has why)
+      const next = typeof p.geometry === "string" ? normalizeRoute({ ...p, id: r.id } as Route) : null;
+      if (next && next.geometry !== r.geometry) {
+        const name = r.name;
+        for (const k of Object.keys(r) as (keyof Route)[]) delete r[k];
+        Object.assign(r, next, name && !next.name ? { name } : {});
+        if (state.waypoints) state.waypoints = state.waypoints.filter((w) => w.routeId !== r.id);
+      }
+      break;
+    }
+    case "removeRoute":
+      // Cascade like removePerson: the walks stay, with their typed figures, and only the
+      // trail goes; its pins go with it, being distances along a line that's gone.
+      if (state.routes) state.routes = state.routes.filter((r) => r.id !== op.id);
+      for (const d of state.days ?? []) for (const e of d.entries ?? []) if (e.routeId === op.id) delete e.routeId;
+      if (state.waypoints) state.waypoints = state.waypoints.filter((w) => w.routeId !== op.id);
+      break;
     case "removePerson":
       // Cascade like removeFolder — but the ITEMS SURVIVE, shedding only the
       // assignment: a person leaving the trip doesn't take the tent off the list,
@@ -1099,7 +1217,10 @@ function applyOp(state: ListState, op: Op): void {
         // geometry. And in the reducer rather than at the call sites, because there are
         // three of those already (import, clear the link, remove the trail) and the next
         // one to be added is the one that would forget.
-        if (geo !== state.routeGeometry) state.waypoints = seedRouteEnds(geo ?? "");
+        // Only its own pins: a pin on one of a trip's hikes (Waypoint.routeId) is on a line
+        // this doesn't change.
+        if (geo !== state.routeGeometry)
+          state.waypoints = [...(state.waypoints ?? []).filter((w) => w.routeId), ...seedRouteEnds(geo ?? "")];
         setOrClear(state, "routeGeometry", geo);
       }
       break;

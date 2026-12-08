@@ -115,6 +115,7 @@ export function summarizeOps(ops: readonly Op[], before?: SummaryBefore): string
   const foldersAdded = new Tally(folderNames), foldersRemoved = new Tally(folderNames);
   const daysAdded = new Tally(), daysRemoved = new Tally(), daysEdited = new Tally();
   const wpsAdded = new Tally(), wpsRemoved = new Tally(), wpsEdited = new Tally();
+  const routesAdded = new Tally(), routesRemoved = new Tally(), routesEdited = new Tally();
   const personNames: string[] = [];
   const peopleAdded = new Tally(personNames), peopleRemoved = new Tally(personNames);
   const peopleEdited = new Tally();
@@ -172,6 +173,15 @@ export function summarizeOps(ops: readonly Op[], before?: SummaryBefore): string
         break;
       case "updateWaypoint":
         wpsEdited.add();
+        break;
+      case "addRoute":
+        routesAdded.add();
+        break;
+      case "removeRoute":
+        routesRemoved.add();
+        break;
+      case "updateRoute":
+        routesEdited.add();
         break;
       case "addPerson":
         peopleAdded.add(op.person?.name);
@@ -281,6 +291,11 @@ export function summarizeOps(ops: readonly Op[], before?: SummaryBefore): string
   if (daysAdded.n && !daysRemoved.n) return `Added ${plural(daysAdded.n, "day")}`;
   if (daysRemoved.n) return `Removed ${plural(daysRemoved.n, "day")}`;
   if (daysEdited.n) return `Edited ${plural(daysEdited.n, "day")}`;
+  // A hike's trail, on a trip of several, is the day's ground: beside the days, above the
+  // pins measured along it.
+  if (routesAdded.n && !routesRemoved.n) return `Added ${plural(routesAdded.n, "trail")}`;
+  if (routesRemoved.n) return `Removed ${plural(routesRemoved.n, "trail")}`;
+  if (routesEdited.n) return `Edited ${plural(routesEdited.n, "trail")}`;
   // Below the days, because a recovery point is most often reached for after losing gear
   // or an itinerary; a moved pin is the smaller thing to have lost.
   if (wpsAdded.n && !wpsRemoved.n) return `Added ${plural(wpsAdded.n, "waypoint")}`;

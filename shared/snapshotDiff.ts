@@ -11,7 +11,7 @@
 // value), so the diff can never silently lose a change.
 
 import { normalizeDistanceUnit } from "./trailDistance";
-import type { Folder, Item, ListData, ListMetaKey, ListState, Person, TripDay, Waypoint } from "./types";
+import type { Folder, Item, ListData, ListMetaKey, ListState, Person, Route, TripDay, Waypoint } from "./types";
 import { ENTITY_KEYS, LIST_META_KEYS, stateData } from "./types";
 
 export interface ListDiff {
@@ -26,6 +26,8 @@ export interface ListDiff {
   waypointsDel?: string[];
   peopleUpsert?: Person[];
   peopleDel?: string[];
+  routesUpsert?: Route[];
+  routesDel?: string[];
 }
 
 /** A full snapshot payload (the legacy/anchor form — meta + reducer content). */

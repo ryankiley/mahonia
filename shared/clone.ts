@@ -1,5 +1,5 @@
 import { uid } from "./id";
-import type { Folder, Item, ListSnapshot, Person, TripDay, Waypoint } from "./types";
+import type { Folder, Item, ListSnapshot, Person, Route, TripDay, Waypoint } from "./types";
 
 /**
  * The payload for an independent copy of a list: fresh ids everywhere (so the
@@ -9,8 +9,8 @@ import type { Folder, Item, ListSnapshot, Person, TripDay, Waypoint } from "./ty
  * list" and the read views' "Duplicate this list" so the two can't drift.
  */
 export function cloneListData(
-  src: Pick<ListSnapshot, "folders" | "items" | "days" | "waypoints" | "people">,
-): { folders: Folder[]; items: Item[]; days: TripDay[]; waypoints: Waypoint[]; people: Person[] } {
+  src: Pick<ListSnapshot, "folders" | "items" | "days" | "waypoints" | "people" | "routes">,
+): { folders: Folder[]; items: Item[]; days: TripDay[]; waypoints: Waypoint[]; people: Person[]; routes: Route[] } {
   const idMap = new Map<string, string>();
   const folders = src.folders.map((f) => {
     const nid = uid();
@@ -53,13 +53,30 @@ export function cloneListData(
   // what happened, so unlike `packed` there is nothing here to reset. Fresh ids all the
   // same: the copy must share nothing with its source. Nothing references a day, so
   // there is no map to keep.
-  const days = (src.days ?? []).map((d) => ({ ...d, id: uid() }));
+  // A trip's trails (ListData.routes) are pointed at by its walks and its pins, so theirs
+  // is the one map the plan keeps: a reference with nowhere to go loses its trail, as a
+  // dangling assignee loses its person.
+  const routeIdMap = new Map<string, string>();
+  const routes = (src.routes ?? []).map((r) => {
+    const nid = uid();
+    routeIdMap.set(r.id, nid);
+    return { ...r, id: nid };
+  });
+  const onRoute = <T extends { routeId?: string }>(x: T): T => {
+    if (!x.routeId) return x;
+    const { routeId, ...rest } = x;
+    const to = routeIdMap.get(routeId);
+    return (to ? { ...rest, routeId: to } : rest) as T;
+  };
+  const days = (src.days ?? []).map((d) => ({ ...d, id: uid(), ...(d.entries ? { entries: d.entries.map(onRoute) } : {}) }));
   // Waypoints likewise, and for the same reason: they belong to the plan. Fresh ids, the
   // route's two ends included, and no map — nothing references a waypoint either.
   //
   // The route geometry they are measured along is meta, so it is not this function's to
   // copy: the caller sends it beside this payload (pickListMeta), and the copy's pins
   // land on the same route their distances were measured along.
-  const waypoints = (src.waypoints ?? []).map((w) => ({ ...w, id: uid() }));
-  return { folders, items, days, waypoints, people };
+  const waypoints = (src.waypoints ?? [])
+    .filter((w) => !w.routeId || routeIdMap.has(w.routeId))
+    .map((w) => onRoute({ ...w, id: uid() }));
+  return { folders, items, days, waypoints, people, routes };
 }

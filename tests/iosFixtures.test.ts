@@ -22,6 +22,9 @@ const OP_KINDS: Record<Op["t"], true> = {
   addPerson: true,
   updatePerson: true,
   removePerson: true,
+  addRoute: true,
+  updateRoute: true,
+  removeRoute: true,
   setMeta: true,
 };
 

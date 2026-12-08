@@ -230,6 +230,23 @@ export interface DayEntry {
    *  walk's own row): "Bus back at 5:10" (Ryan, 2026-12-06: "trailhead and trail end can
    *  take notes too") */
   endNote?: string;
+  /**
+   * The trail this walk follows, on a trip of several: one of ListData.routes, by id. A
+   * park trip walks Angels Landing on day 2 and the Navajo Loop on day 4, each read off its
+   * own map file (Ryan, 2026-12-08: "a multiple national park trip where you do multiple
+   * hikes in multiple parks"). Absent on a list that follows one trail, whose walks are
+   * cut from the list's own route as they always were (shared/hikes).
+   */
+  routeId?: string;
+  /**
+   * The walk's own typed figures, in metres: TripDay's, for a day that walks more than
+   * once. A day of one walk keeps them on the day, as every list before this did; the
+   * second walk takes them onto the first (ops foldDayFigures), so a figure never belongs
+   * to two walks at once (shared/hikes typedOf reads them).
+   */
+  distanceM?: number;
+  ascentM?: number;
+  descentM?: number;
 }
 
 /** One end of a day's walk: its name, and where it is on the earth when it was picked from
@@ -301,6 +318,9 @@ export interface Waypoint {
   kind: WaypointKind;
   /** metres from the start of the route. THE position, not an annotation on one. */
   alongM: number;
+  /** the route it's on, one of ListData.routes, on a trip of several; absent, the
+   *  list's own route */
+  routeId?: string;
   /** the owner's own name — "spring, 40m off trail on the left" */
   label?: string;
   note?: string;
@@ -335,6 +355,38 @@ export interface ListData {
    * always one edit away.
    */
   people?: Person[];
+  /**
+   * The trails of a trip of several, one per hike or per stretch a few hikes share: a
+   * national-park trip's Angels Landing, Navajo Loop and Delicate Arch, each read off its
+   * own map file. OPTIONAL and `?? []`-coerced everywhere, like `days`.
+   *
+   * A list that has any is a trip of several hikes, and its own route (ListMeta's
+   * routeGeometry and the rest) is set aside: the two are never read together, so a hike
+   * with no file can't be drawn along whichever trail was imported first
+   * (shared/hikes isPerHike). Entities rather than fields of the walk they belong
+   * to, because a day is sent whole on every edit (DayPatch) and a route is the one heavy
+   * thing on a list: kept apart, it travels only when it changes.
+   *
+   * Public, like the list's own route: a share link draws the same map.
+   */
+  routes?: Route[];
+}
+
+/** One trail of a trip of several (ListData.routes), read off a map file as the list's own
+ *  route is (ListMeta.routeGeometry and the fields beside it say what each holds). */
+export interface Route {
+  id: string; // client-generated, like TripDay
+  /** what the file called it, or the owner: "Angels Landing" */
+  name?: string;
+  /** the line, as an encoded polyline, bounded as the list's own is (shared/polyline) */
+  geometry: string;
+  /** elevations in metres, comma-joined, evenly spaced by distance (shared/gpx) */
+  profile?: string;
+  /** the trail's length at full track resolution, which the simplified line measures short
+   *  of (shared/polyline lineToTrail) */
+  distanceM: number;
+  ascentM?: number;
+  descentM?: number;
 }
 
 export interface ListMeta {
@@ -447,7 +499,7 @@ export function pickListMeta<T extends Partial<ListMeta>>(src: T): Pick<T, ListM
  * write (waypoints once were). The check below is the half `satisfies` can't make: it
  * fails to compile until a new ListData key is listed.
  */
-export const ENTITY_KEYS = ["folders", "items", "days", "waypoints", "people"] as const satisfies readonly (keyof ListData)[];
+export const ENTITY_KEYS = ["folders", "items", "days", "waypoints", "people", "routes"] as const satisfies readonly (keyof ListData)[];
 export type EntityKey = (typeof ENTITY_KEYS)[number];
 const _entityKeysAreExhaustive: Exclude<keyof ListData, EntityKey> extends never ? true : never = true;
 void _entityKeysAreExhaustive;
