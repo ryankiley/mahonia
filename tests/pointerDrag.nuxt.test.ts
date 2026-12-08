@@ -9,7 +9,8 @@
 // caller's pending target in onReset destroyed the payload commit was about to use.
 // target() is therefore read first, deliberately.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPointerDrag, edgeScroll, lockTextSelection } from "~/utils/pointerDrag";
+import { edgeScroll } from "~/utils/dragEdgeScroll";
+import { createPointerDrag, lockTextSelection } from "~/utils/pointerDrag";
 import { createPressArm } from "~/utils/pressArm";
 
 // happy-dom has no layout, so elementFromPoint returns null and getBoundingClientRect
@@ -331,11 +332,12 @@ describe("createPointerDrag's edge scroll", () => {
     el.getBoundingClientRect = (() => ({ top: top - scrollY, bottom: bottom - scrollY })) as never;
   }
 
-  it("scrolls the page while the pointer is held at the bottom, and re-reads the drop under it", () => {
+  it("scrolls the page while the pointer is held at the bottom, and re-reads the drop under it", async () => {
     list(0, 5000);
     const { drag, calls } = harness();
 
     drag.start("row-1", down());
+    await vi.dynamicImportSettled(); // the edge scroll is its own chunk, fetched by the drag
     window.dispatchEvent(move(790));
     const tracked = calls.tracked.length;
     tick();
@@ -353,12 +355,13 @@ describe("createPointerDrag's edge scroll", () => {
     expect(frames).toEqual([]);
   });
 
-  it("stops once the list's end is on screen", () => {
+  it("stops once the list's end is on screen", async () => {
     // the list ends 20px below the screen: that much to scroll, and no more
     list(0, 820);
     const { drag } = harness();
 
     drag.start("row-1", down());
+    await vi.dynamicImportSettled(); // the edge scroll is its own chunk, fetched by the drag
     window.dispatchEvent(move(795));
     for (let i = 0; i < 30; i++) tick();
 
@@ -367,11 +370,12 @@ describe("createPointerDrag's edge scroll", () => {
     drag.reset();
   });
 
-  it("doesn't scroll back past the list's start", () => {
+  it("doesn't scroll back past the list's start", async () => {
     list(0, 5000);
     const { drag } = harness();
 
     drag.start("row-1", down());
+    await vi.dynamicImportSettled(); // the edge scroll is its own chunk, fetched by the drag
     window.dispatchEvent(move(5));
     tick();
 
