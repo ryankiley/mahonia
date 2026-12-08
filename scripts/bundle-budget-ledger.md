@@ -328,6 +328,15 @@ composes, into useVaultUnfold beside the pane; and the kit arithmetic, limits an
 builder into shared/vaultKit, which only the lazy surfaces and the server import.
 MAX_CHUNK unmoved at 53.2 against 72.
 
+175 → 177 for the vector trip map (2026-12-08): 175.3 measured against 175, main at 174.7,
+so the map work costs the first load 0.6 KB. Its chunks are lazy, so what reaches every page
+is its palette: the pins' colours by kind, its buttons, compass, location dot and route, for
+both schemes, are design tokens in the global stylesheet, 52 of them, 0.8 KB brotli in all
+(some were main's already). The five registered clip
+properties beside them cost 13 bytes. Moving the palette into the map's own stylesheet would
+buy the 0.6 back at the price of tokens living outside tokens.scss; 177 keeps 1.7 KB of
+headroom instead.
+
 ## Total (every built file — the backstop)
 
 TOTAL of every built file, the backstop. Deliberately slack: its job is to catch
