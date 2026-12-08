@@ -684,7 +684,8 @@ describe("writing", () => {
     Object.assign(REPLAY_WAIT, { totalMs: 2_000, stepMs: 5 });
     const { upstashAtomic } = await vi.importActual<typeof import("../server/utils/rateLimit")>("../server/utils/rateLimit");
     const upstash = upstashKv();
-    limiter.store = { ...upstash, atomic: upstashAtomic(upstash.redis) };
+    const atomic = upstashAtomic(upstash.redis);
+    limiter.store = { ...upstash, atomic };
     try {
       repo.getByEditHash.mockResolvedValue(snap());
       repo.applyOpsByEditHash.mockImplementation(async () => {
@@ -706,8 +707,12 @@ describe("writing", () => {
       const forkArgs = { edit_link: EDIT_LINK, add: [{ name: "Fork" }] };
       const first = call("edit_list", forkArgs);
       await vi.waitFor(() => expect(repo.applyOpsByEditHash).toHaveBeenCalledTimes(2));
+      // Both waiting on the claim: each has tried the SET NX and found it taken. Waited for
+      // rather than given a fixed 20 ms, which a slow runner overran: a retry that came late
+      // found the other's answer already in the window, and was told it was a repeat.
+      const claim = vi.spyOn(atomic, "claim");
       const retries = Promise.all([call("edit_list", forkArgs), call("edit_list", forkArgs)]);
-      await new Promise((resolve) => setTimeout(resolve, 20)); // both waiting on the claim
+      await vi.waitFor(() => expect(claim).toHaveBeenCalledTimes(2), { interval: 1 });
       failFirst(new Error("connection reset"));
       expect(toolText(await first).isError).toBe(true);
       const answers = (await retries).map(toolText);
