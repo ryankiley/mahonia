@@ -60,10 +60,23 @@ const {
   ranges,
   routeFinishM,
   routeM,
+  routePoints,
   traceAt,
   traceM,
   waypoints,
 } = useTrailPlanRoute({ snapshot, stored: days, days });
+// "Show my location", for a reader walking the trip from its share link: the phone's
+// position, on this device only (app/composables/useHere)
+const { here, toggle: toggleHere } = useHere({
+  snapshot,
+  days,
+  routePoints,
+  ranges,
+  profile,
+  routeM,
+  unit: distanceUnit,
+  focusDay,
+});
 const { dayForecasts, daySunTimes } = useRouteReadings({
   geometry: () => props.list.routeGeometry,
   ranges: () => ranges.value,
@@ -213,6 +226,7 @@ const tripId = useId();
       :ascent-m="list.trailAscentM"
       :descent-m="list.trailDescentM"
       :focus-day="focusDay"
+      :here-m="here.fix?.kind === 'on' ? here.fix.alongM : null"
       @trace="traceM = $event"
     />
     <LazyRouteMap
@@ -229,6 +243,8 @@ const tripId = useId();
       :places="mapPlaces"
       :distance-unit="distanceUnit"
       :focus-day="focusDay"
+      :here="here"
+      @locate="toggleHere"
     />
     <!-- the day colours, keyed, as the editor keys them under its map, and the chips that
          put the map on one day -->

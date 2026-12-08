@@ -10,6 +10,9 @@
 //   LARGEST CHUNK what a heavy dependency fails, wherever it lands. A lazy chunk
 //                 never touches first load, so this is the only line that sees one.
 //
+// And one named exception to the second line, held to lines of its own: the trip map's
+// renderer (MAP_CHUNKS, below).
+//
 // What a PR costs is not this script's job to argue. CI posts every PR's delta against
 // main, by source (scripts/bundle-delta.mjs), and that comment is the record. The
 // tripwire and the total backstop that used to sit beside the cap were re-anchored by
@@ -34,9 +37,23 @@ import { kb } from "./bundleReport.mjs";
 // Lazy; the account and My Gear machinery goes behind a signed-in check; an icon
 // sprite as a static asset.
 const FIRST_LOAD_CAP_KB = 175;
-// Leaflet is 36 KB and the framework chunk 54. MapLibre GL ships as one ~200 KB chunk
-// and was ruled out on this line. It has never moved, and shouldn't for a dependency.
+// The framework chunk is 54. It has never moved, and shouldn't for a dependency.
 const MAX_CHUNK_BUDGET_KB = 72;
+// THE ONE EXCEPTION, by name: the trip map, drawn on the phone by MapLibre GL from vector
+// tiles (2026-12-07). MapLibre was ruled out on the line above while the map was Leaflet's
+// 36 KB over raster tiles; what changed is that the map became the thing a walker opens on the
+// trail, and a raster one was soft on every phone and light only. It ships as one chunk with
+// its contour plugin (nuxt.config's `maplibre` group) and a worker it starts, ~250 and ~122 KB
+// brotli measured, and both are lazy: they load on the first map's mount (utils/mapKit.ts), so
+// nobody making a packing list downloads either. Each is held to its own ceiling, a few KB over
+// what it measured, so a MapLibre upgrade that grows it is a decision rather than a drift.
+// Anything else that crosses 72 KB still fails, and so does either of these growing past its
+// line. The weighing is in the wiki: projects/mahonia/route-map-basemap-2026-08-06.
+const MAP_CHUNKS = [
+  { name: "MapLibre and its contour plugin", file: /^maplibre\.[\w-]+\.js$/, capKb: 260 },
+  { name: "MapLibre's worker", file: /^maplibre-gl-worker\.[\w-]+\.mjs$/, capKb: 130 },
+];
+const mapChunk = (f) => MAP_CHUNKS.find((c) => c.file.test(f));
 
 // First build output that exists: node-server / static generate, or the Vercel
 // preset. One root for both the chunks and the page firstLoadAssets reads, so the
@@ -90,7 +107,8 @@ function firstLoadAssets() {
   return assets;
 }
 
-const files = readdirSync(dir).filter((f) => /\.(js|css)$/.test(f));
+// .mjs too: MapLibre's worker is one, emitted as an asset rather than a chunk
+const files = readdirSync(dir).filter((f) => /\.(m?js|css)$/.test(f));
 const firstLoad = firstLoadAssets();
 let totalRaw = 0;
 let totalBr = 0;
@@ -109,7 +127,8 @@ rows.sort((a, b) => b.br - a.br);
 
 const firstBr = rows.filter((r) => r.first).reduce((n, r) => n + r.br, 0);
 const firstBrKb = firstBr / 1024;
-const maxChunk = rows[0] ?? { f: "—", br: 0 };
+// the largest chunk the 72 KB line holds: every one but the map's, which have lines of their own
+const maxChunk = rows.find((r) => !mapChunk(r.f)) ?? { f: "—", br: 0 };
 const maxChunkBrKb = maxChunk.br / 1024;
 
 /**
@@ -279,6 +298,10 @@ console.log(`  total brotli : ${kb(totalBr)} KB`);
 console.log(
   `  largest chunk: ${kb(maxChunk.br)} KB brotli — ${maxChunk.f}  (budget ${MAX_CHUNK_BUDGET_KB} KB)`,
 );
+for (const r of rows) {
+  const c = mapChunk(r.f);
+  if (c) console.log(`  the map      : ${kb(r.br)} KB brotli — ${r.f}  (its own line, ${c.capKb} KB)`);
+}
 if (reportPath) console.log(`  report       : ${reportPath}`);
 console.log("");
 
@@ -306,6 +329,11 @@ if (maxChunkBrKb > MAX_CHUNK_BUDGET_KB)
   failures.push(
     `largest chunk ${kb(maxChunk.br)} KB > ${MAX_CHUNK_BUDGET_KB} KB budget (${maxChunk.f})`,
   );
+for (const r of rows) {
+  const c = mapChunk(r.f);
+  if (c && r.br / 1024 > c.capKb)
+    failures.push(`${c.name}, ${kb(r.br)} KB, is over its ${c.capKb} KB line (${r.f}). See MAP_CHUNKS for why it has one`);
+}
 
 if (failures.length) {
   console.error("✗ Over budget:");

@@ -104,10 +104,12 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
    states, each a tint of the foreground laid over whatever is under it, so they read on
    any surface. --surface-* floats over the page, and --border-* is the hairlines.
 
-   THE COLOUR TOKENS are every token that is a light-dark() pair, or is mixed from one. One
-   block, included twice: in :root below, where the page takes them, and in .scheme-light
-   (after :root), for a part of the page that keeps the light scheme whatever the page is in.
-   Twice because of how production builds them; see .scheme-light. */
+   THE COLOUR TOKENS are every token that is a light-dark() pair, or is mixed from one, in one
+   block. It was included twice, here and in a .scheme-light island that kept the route map
+   light over a raster that had no dark style; the map follows the scheme now (2026-12-07).
+   An island like that needs the tokens declared again on it, not just `color-scheme`: the
+   production build switches light-dark() where a token is declared (wiki: concepts/
+   lightningcss-light-dark-needs-a-stylesheet-color-scheme). */
 @mixin colour-tokens {
   /* ---- surfaces: pure black & white, no off-whites.
      main background is true #fff / #000; raised surfaces use a hair of NEUTRAL grey
@@ -372,24 +374,84 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
 
   @include colour-tokens;
 
-  /* ---- map overlay — topographic tiles stay light in both colour schemes, so marks
-     drawn over them need a fixed-light palette. These are roles, not a second app theme. ---- */
-  --map-background: #ffffff;
-  --map-background-muted: #f4f4f4;
-  --map-background-translucent: #ffffffcc;
-  --map-foreground-primary: #111111;
-  --map-foreground-secondary: #333333;
-  --map-foreground-tertiary: #555555;
-  --map-bare: oklch(0.95 0.01 250);
-  --map-route-ground: #767676;
-  --map-unassigned: #9a9a9a;
-  --map-control-hover: #0000000d;
-  --map-control-selected: #00000014;
-  --map-control-shadow: 0 1px 4px #0000001f;
-  --map-pin-seat: #ececec;
-  --map-pin-shadow: -1px 1px 3px #00000059;
-  --map-pin-shadow-lifted: -2px 2px 8px #0000008c;
+  /* ---- map overlay — the roles of what's drawn over the trip map's ground (RouteMap). The
+     ground follows the device's scheme (utils/topoStyle), so each has a value for both: a
+     light map's white bars and drops, a dark map's near-black ones. Roles, not a second app
+     theme: a pin's drop is the map's ground, not the page's. ---- */
+  --map-background: light-dark(#ffffff, #1f1f1f);
+  --map-foreground-primary: light-dark(#111111, #f2f2f2);
+  --map-foreground-secondary: light-dark(#333333, #cfcfcf);
+  --map-foreground-tertiary: light-dark(#555555, #a8a8a8);
+  /* the ground when the map's own couldn't be had: plain, so the route still reads on it */
+  --map-bare: light-dark(oklch(0.95 0.01 250), oklch(0.24 0.01 250));
+  --map-route-ground: light-dark(#8f8f8f, #9a9a9a);
+  --map-unassigned: light-dark(#9a9a9a, #6f6f6f);
+  --map-control-hover: light-dark(#0000000d, #ffffff14);
+  --map-control-selected: light-dark(#00000014, #ffffff1f);
+  /* THE MAP'S CONTROLS, in the glass a phone's own map floats its controls in, read off its
+     buttons in both schemes (2026-12-08; Ryan: "make the colour of these match"): white at 80%
+     by day and black at 60% by night over a blur of the ground (the bar's backdrop-filter),
+     glyphs in black or white at 56%, which reads grey on the glass rather than as ink. A grey
+     hairline parts two buttons by day and nothing by night, and two soft shadows, one drawn a
+     little up, float it in both. */
+  --map-control-ground: light-dark(#ffffffcc, #00000099);
+  --map-control-glyph: light-dark(#0000008f, #ffffff8f);
+  --map-control-divider: light-dark(#ededed, transparent);
+  --map-control-shadow: 0 -2px 20px #0000001a, 0 0 12px #0000001a;
+  /* The compass on that glass (RouteMap's turnNorth), read off a phone's own map's in both
+     schemes: its ticks in black or white at 12%, east, south and west at 64%, and north's mark
+     in the system red, a shade lighter by night. */
+  --map-compass-tick: light-dark(#0000001f, #ffffff1f);
+  --map-compass-mark: light-dark(#000000a3, #ffffffa3);
+  --map-compass-north: light-dark(#ff3b30, #ff453a);
+  /* A PIN: a disc in a rim of the day's white or the night's navy, under a white glyph by day
+     and a near-black one by night, in the colour a phone's own map gives its kind of place,
+     measured off that map's icons at 3x (2026-12-07). Each family a top and a foot, the disc's
+     gradient running between them; by night the same hues, a little dimmer and greyer. A family
+     is a kind of PLACE, not one kind: a hotel and a hut are both somewhere to sleep
+     (utils/pinHues). Ink is the itinerary's own marks, the night camps and the route's ends. */
+  --map-pin-rim: light-dark(#ffffff, #232935);
+  --map-pin-glyph: light-dark(#ffffff, #23272f);
+  --map-pin-lodging-top: light-dark(oklch(0.723 0.167 306.4), oklch(0.684 0.14 305.7));
+  --map-pin-lodging: light-dark(oklch(0.54 0.195 301.5), oklch(0.488 0.122 304));
+  --map-pin-food-top: light-dark(oklch(0.794 0.151 63.2), oklch(0.763 0.122 57.9));
+  --map-pin-food: light-dark(oklch(0.704 0.186 46), oklch(0.624 0.153 44));
+  --map-pin-shop-top: light-dark(oklch(0.885 0.165 95.7), oklch(0.88 0.112 96.3));
+  --map-pin-shop: light-dark(oklch(0.74 0.14 71.5), oklch(0.635 0.118 74.7));
+  --map-pin-outdoors-top: light-dark(oklch(0.787 0.188 145.3), oklch(0.84 0.15 148));
+  --map-pin-outdoors: light-dark(oklch(0.635 0.17 147.5), oklch(0.594 0.124 146.8));
+  --map-pin-water-top: light-dark(oklch(0.814 0.134 213.1), oklch(0.798 0.103 223.2));
+  --map-pin-water: light-dark(oklch(0.665 0.116 215.3), oklch(0.539 0.097 226.5));
+  --map-pin-transit-top: light-dark(oklch(0.708 0.15 252.9), oklch(0.72 0.135 252.7));
+  --map-pin-transit: light-dark(oklch(0.546 0.207 260.9), oklch(0.525 0.161 259.2));
+  --map-pin-landmark-top: light-dark(oklch(0.711 0.123 268.2), oklch(0.715 0.111 277.4));
+  --map-pin-landmark: light-dark(oklch(0.572 0.141 271.1), oklch(0.547 0.117 278.4));
+  --map-pin-service-top: light-dark(oklch(0.75 0.018 260), oklch(0.85 0.018 260));
+  --map-pin-service: light-dark(oklch(0.565 0.021 260), oklch(0.56 0.022 260));
+  --map-pin-ink-top: light-dark(#4a4a4a, #ffffff);
+  --map-pin-ink: light-dark(#141414, #e8e8e8);
+  /* A PIN'S NAME beside it, in its family's ink: measured off that map's own point labels at 3x
+     (2026-12-08), darker than the disc by day and lighter by night. The halo under it is
+     a hard stroke of this, at the strength .routemap__pinname gives it in each scheme. */
+  --map-pin-lodging-name: light-dark(#6648b6, #c290f6);
+  --map-pin-food-name: light-dark(#ae470e, #faae6d);
+  --map-pin-shop-name: light-dark(#8f6901, #f6df73);
+  --map-pin-outdoors-name: light-dark(#1f823d, #7de08c);
+  --map-pin-water-name: light-dark(#0583a7, #88c8d6);
+  --map-pin-transit-name: light-dark(#2a65c5, #6fb3ff);
+  --map-pin-landmark-name: light-dark(#4b65b9, #b3c0ff);
+  --map-pin-service-name: light-dark(#5a5e70, #b5bcc2);
+  --map-pin-ink-name: light-dark(#1f1f1f, #ededed);
+  --map-pin-name-halo: light-dark(#ffffff, #000000);
+  --map-pin-shadow: 0 1.5px 3px light-dark(#00000052, #00000073);
+  --map-pin-shadow-lifted: 0 4px 10px light-dark(#00000066, #000000a6);
   --map-trace-shadow: 0 1px 3px #00000059;
+  /* where the phone is: the blue every map draws it in, so it's read before it's learned.
+     Water's is greener (225 against 258). The pins for getting about wear a blue near it,
+     as a phone's own map colours them, but as a balloon: only you are a ringed dot */
+  --map-here: oklch(0.57 0.2 258);
+  --map-here-halo: oklch(0.57 0.2 258 / 0.12);
+  --map-here-halo-edge: oklch(0.57 0.2 258 / 0.35);
 
   /* ---- type: ONE family — the platform system UI font (SF Pro on Apple,
      Segoe UI on Windows, Roboto on Android), with robust fallbacks ---- */
@@ -894,22 +956,6 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
   /* category sparkline (the one data-viz mark — CategoryBar) */
   --bar-h: calc(6 * var(--px));
   --bar-seg-min: calc(3 * var(--px));
-}
-
-/* A PART OF THE PAGE THAT STAYS LIGHT in both schemes: the route map (RouteMap), whose
-   basemap has no dark style and is treated as a picture of ground. `color-scheme: light`
-   alone does that in development, where light-dark() is served as written and resolves on
-   each element. It does NOT in production: the build (LightningCSS, for Safari 16) rewrites
-   each light-dark() token into a pair of variables switched by `color-scheme`, and a custom
-   property's var()s resolve where the property is DECLARED, which for these is :root. So
-   under a light island in a dark page every token kept its dark value: the map's pin card,
-   its text and its frame all went dark over a light map, on mahonia.app only. Declaring the
-   colour tokens again here makes them resolve on this element, under its own scheme, in
-   both builds. Colours written straight into a rule (a light-dark() in a `background`)
-   follow the switch already; only the :root tokens needed this. */
-.scheme-light {
-  color-scheme: light;
-  @include colour-tokens;
 }
 
 /* THE 1920px ANCHOR. Past it the root font-size grows with the viewport (16/1920 =

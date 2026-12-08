@@ -66,6 +66,35 @@
   initial-value: 0px;
 }
 
+// The trip map's window onto itself while it opens to the window and closes back into the
+// page (RouteMap's setExpanded): its four insets and its corner. Registered so they transition
+// as lengths, and inherited, so the bars over the map ride the same edges as the clip.
+@property --clip-t {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --clip-r {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --clip-b {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --clip-l {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --clip-round {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 // Global layout helpers
 .wrap {
   width: 100%;

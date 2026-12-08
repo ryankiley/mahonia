@@ -2,6 +2,7 @@ import { IconAirplaneDown, IconAirplaneUp, IconBed, IconBus, IconFlag1, IconFork
 import { CableCarGlyph, HikingBootGlyph, SuitcaseGlyph } from "../icons/mahonia";
 import type { IconNode } from "./icon";
 import { NIGHT_KIND_META } from "./nightKinds";
+import type { PinHue } from "./pinHues";
 import { placeKindOf } from "~~/shared/places";
 import { PLACE_KINDS, type DayEntry, type PlaceKind } from "~~/shared/types";
 
@@ -12,23 +13,26 @@ import { PLACE_KINDS, type DayEntry, type PlaceKind } from "~~/shared/types";
  * do with central's set only"), all but the cable car, which Central doesn't draw and a
  * mountain trip rides several of (Ryan, 2026-12-06: "make me a cable car icon"), and the
  * suitcase, which the vendored set doesn't hold: both are Mahonia's own, on Central's grid. A place of no kind keeps the map's star.
+ *
+ * Its pin's colour is its family's (utils/pinHues): somewhere to sleep, to eat, to shop, a way
+ * of getting about, and a plain place of interest in a landmark's colour, as the star is.
  */
-export const PLACE_KIND_META: Record<PlaceKind, { label: string; icon: IconNode }> = {
-  place: { label: "Place", icon: IconStar },
-  stay: { label: "Stay", icon: IconBed },
+export const PLACE_KIND_META: Record<PlaceKind, { label: string; icon: IconNode; hue: PinHue }> = {
+  place: { label: "Place", icon: IconStar, hue: "landmark" },
+  stay: { label: "Stay", icon: IconBed, hue: "lodging" },
   // a hut's and a camp's glyphs are their nights', the house and the tent
-  hut: { label: "Hut", icon: NIGHT_KIND_META.hut.icon },
-  camp: { label: "Campsite", icon: NIGHT_KIND_META.camp.icon },
-  food: { label: "Food", icon: IconForkKnife },
-  transport: { label: "Transport", icon: IconBus },
-  train: { label: "Train", icon: IconTrainFrontView },
-  lift: { label: "Cable car", icon: CableCarGlyph },
+  hut: { label: "Hut", icon: NIGHT_KIND_META.hut.icon, hue: "lodging" },
+  camp: { label: "Campsite", icon: NIGHT_KIND_META.camp.icon, hue: "outdoors" },
+  food: { label: "Food", icon: IconForkKnife, hue: "food" },
+  transport: { label: "Transport", icon: IconBus, hue: "transit" },
+  train: { label: "Train", icon: IconTrainFrontView, hue: "transit" },
+  lift: { label: "Cable car", icon: CableCarGlyph, hue: "transit" },
   // a plane taking off and one landing, over the ground line (Ryan, 2026-12-06: "I like
   // the arrival and departure airplane icons")
-  departure: { label: "Departure", icon: IconAirplaneUp },
-  arrival: { label: "Arrival", icon: IconAirplaneDown },
-  luggage: { label: "Luggage", icon: SuitcaseGlyph },
-  shop: { label: "Shop", icon: IconShoppingBag1 },
+  departure: { label: "Departure", icon: IconAirplaneUp, hue: "transit" },
+  arrival: { label: "Arrival", icon: IconAirplaneDown, hue: "transit" },
+  luggage: { label: "Luggage", icon: SuitcaseGlyph, hue: "service" },
+  shop: { label: "Shop", icon: IconShoppingBag1, hue: "shop" },
 };
 
 /** the menu on a place's row: every kind, the plain place first */

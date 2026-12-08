@@ -1,19 +1,48 @@
 <script setup lang="ts">
-import { IconArrowUpRight, IconExpand45, IconMinimize45 } from "~/icons/central";
+import type { FeatureCollection } from "geojson";
+import type {
+  GeoJSONSource,
+  LayerSpecification,
+  LngLatLike,
+  Map as GlMap,
+  MapLayerMouseEvent,
+  MapMouseEvent,
+  Marker,
+  Popup,
+  StyleSpecification,
+} from "maplibre-gl";
+import {
+  IconArrowUpRight,
+  IconCompassPointer,
+  IconExpandSimple,
+  IconInfoSimple,
+  IconMap,
+  IconMinusMedium,
+  IconPlusMedium,
+} from "~/icons/central";
+import { ShrinkSimpleGlyph } from "~/icons/mahonia";
 import { HIKE_END_ICON, PLACE_KIND_META } from "~/utils/placeKinds";
 import { mapsHref, mapStops, type MapPlace, type MapStop } from "~~/shared/places";
 import { isLoneRouteEnd, isRouteEnd, MAX_LABEL_LEN } from "~~/shared/ops";
 import { formatLatLon, nearestAlongM, pointAlong, sliceAlong } from "~~/shared/polyline";
 import { SvgIcon, type IconNode } from "~/utils/icon";
-import { formatDistance, type DisplayDistanceUnit } from "~~/shared/trailDistance";
+import { formatDistance, heightUnitFor, type DisplayDistanceUnit } from "~~/shared/trailDistance";
 import { waypointKindMeta } from "~/utils/waypointKinds";
+import { PIN_HUES, type PinHue } from "~/utils/pinHues";
+import { routeStrokes } from "~/utils/routeInk";
 import { nightKindMeta } from "~/utils/nightKinds";
 import type { NightKind } from "~~/shared/types";
 import type { TripDayRange } from "~~/shared/tripDay";
 import { useRouteMapGeometry } from "~/composables/useRouteMapGeometry";
+import type { Here } from "~/composables/useHere";
 import { motionIsInstant } from "~/plugins/inputModality.client";
-import { pinsToDot } from "~/utils/mapDeclutter";
+import { namesToShow, pinsToDot, type Box } from "~/utils/mapDeclutter";
 import { daysAlong, inFocus } from "~/utils/mapFocus";
+import { loadMapKit, type MapKit } from "~/utils/mapKit";
+import { bareStyle, topoStyle, type MapScheme } from "~/utils/topoStyle";
+import { boxHas, boxOf, boxWith, circleRing, padBox, screenAt, type LngLatBox } from "~/utils/mapGeo";
+import { resolveColour } from "~/utils/cssColour";
+import { spring, springAt, springCss } from "~/utils/spring";
 
 // Where the route actually goes — the other half of the elevation profile's answer.
 //
@@ -21,17 +50,22 @@ import { daysAlong, inFocus } from "~/utils/mapFocus";
 // the same drawing twice: one line per day, in the same colours, so reading "day 2 is the
 // climb" off the chart and finding day 2 on the map is one glance rather than two.
 //
-// THIS COMPONENT IS THE APP'S ONLY THIRD-PARTY REQUEST. Everything else the site serves,
-// it serves itself. That is a property worth naming, because it's the thing this file
-// spends: the CSP gains exactly one host, in `img-src`, because raster tiles are <img>.
-// `connect-src` stays 'self', so nothing here can fetch, and `script-src` stays 'self',
-// so Leaflet is bundled rather than linked — a CDN <script> could read `location.hash`,
-// where a list's edit token lives. See nuxt.config.ts and tests/csp.test.ts.
+// A TOPOGRAPHIC MAP DRAWN ON THE PHONE (MapLibre, from vector tiles), in the device's light
+// or dark mode: crisp at any screen density, zoomed smoothly rather than a whole step at a
+// time. Its ground is utils/topoStyle's, from two free hosts, OpenFreeMap and Mapterhorn, which
+// are the only things this component fetches from anyone else: `connect-src` names those two
+// and nothing more, and `script-src` stays 'self', so MapLibre is bundled rather than linked — a
+// CDN <script> could read `location.hash`, where a list's edit token lives. See
+// config/security.ts and tests/csp.test.ts.
 //
-// `.client` and dynamically imported: Leaflet touches `window` at module scope, and the
-// ~45 KB belongs in its own chunk. Someone making a packing list should never pay for a
-// map they didn't open — the parent renders this only when a route exists, so no GPX
-// means the chunk is never even requested.
+// `.client`, and everything MapLibre is loaded on mount (utils/mapKit): it needs a browser, and
+// its ~375 KB belong to the people who open a map. The parent renders this only when a route
+// exists, so no GPX means none of it is ever requested.
+//
+// What's ours and what's MapLibre's: the route, its ground and the circle round you are lines
+// and a fill MapLibre draws, in colours read off the app's tokens (paint, below). Everything you
+// press, the pins, the nights, the places, the trace and you, are elements of ours that MapLibre
+// only moves (Marker), so they keep the app's own CSS, glyphs and gestures.
 const props = defineProps<{
   /** the stored encoded polyline — this component is only mounted when there is one */
   geometry: string;
@@ -48,7 +82,8 @@ const props = defineProps<{
   trailM?: number;
   /** the pins on this route */
   waypoints?: { id: string; kind: string; alongM: number; label?: string }[];
-  /** how a pin's distance reads in its popup — the reader's own choice, not the file's */
+  /** how a pin's distance reads in its popup — the reader's own choice, not the file's — and
+   *  so the heights on the map: feet on a trip in miles */
   distanceUnit?: DisplayDistanceUnit;
   /**
    * Where the elevation chart's cursor is, as a distance along this route. Null when
@@ -90,9 +125,17 @@ const props = defineProps<{
    * the walk, and hides every other day's marks.
    */
   focusDay?: number | null;
+  /**
+   * Where the phone is, once "Show my location" is pressed (app/composables/useHere): the
+   * button's state, the fix and the line to read. The page holds it, since the profile and
+   * the day chips answer it too; this draws the dot and says the line. Absent, no button.
+   */
+  here?: Here | null;
 }>();
 
 const emit = defineEmits<{
+  /** the location button pressed: on, or off again */
+  locate: [];
   /** a tap on the route: drop a pin here, at this many metres along it */
   place: [alongM: number];
   /** a pin dropped somewhere new, as one op at the end of the gesture */
@@ -110,42 +153,57 @@ const emit = defineEmits<{
 }>();
 
 const host = useTemplateRef<HTMLElement>("host");
-const failed = ref(false);
-// Read synchronously, at setup, NOT inside draw(): draw() awaits the Leaflet import, and
-// a Nuxt composable called after an await has lost the instance context — it returned an
-// empty config, which silently produced `undefined/{z}/{x}/{y}.png` and 404'd every tile.
-const tileOrigin = useRuntimeConfig().public.tileOrigin;
-// Open the connection to the tile host while Leaflet is still downloading: DNS and
-// TLS to a third-party origin are a couple of hundred milliseconds the first tile
-// otherwise waits on, and the chunk fetch below is exactly the time to spend them.
-// No `crossorigin`: tiles load as plain <img>, and only a non-CORS connection is
-// reused for those.
-useHead({ link: [{ rel: "preconnect", href: tileOrigin }] });
-/** Leaflet's own types, but only inside the lazy chunk — the module is never statically
- *  imported, so `typeof import()` keeps the types without pulling the code into the entry. */
-type Leaflet = typeof import("leaflet");
-let L: Leaflet | null = null;
-let map: import("leaflet").Map | null = null;
-let tiles: import("leaflet").TileLayer | null = null;
-let legs: import("leaflet").Polyline[] = [];
-let pins: import("leaflet").Marker[] = [];
-let placeMarks: import("leaflet").Marker[] = [];
+/**
+ * How much of the map there is. "ground": all of it. "bare": the map's own ground couldn't be
+ * had (offline, or the provider down), so the route is drawn on plain ground, which is the
+ * honest failure: the geometry is ours, only the ground is theirs. "unloaded": MapLibre itself
+ * didn't arrive, which offline means this device has never opened a map (config/pwa.ts keeps it
+ * from the first open on). "none": this browser can't draw one at all, no WebGL.
+ */
+const shown = ref<"ground" | "bare" | "unloaded" | "none">("ground");
+/** a map is up, on its own ground or on plain */
+const drawn = computed(() => shown.value === "ground" || shown.value === "bare");
+// Read synchronously, at setup, NOT inside draw(): draw() awaits the kit, and a Nuxt
+// composable called after an await has lost the instance context and returns an empty config.
+const config = useRuntimeConfig().public;
+const origins = { style: config.mapStyleOrigin, elevation: config.mapElevationOrigin };
+// Open the connections to both hosts while MapLibre is still downloading: DNS and TLS to a
+// third-party origin are a couple of hundred milliseconds the style and the first tiles
+// otherwise wait on. `crossorigin`: MapLibre fetches with CORS, and only a CORS connection is
+// reused for that.
+useHead({
+  link: [
+    { rel: "preconnect", href: origins.style, crossorigin: "anonymous" },
+    { rel: "preconnect", href: origins.elevation, crossorigin: "anonymous" },
+  ],
+});
+
+let kit: MapKit | null = null;
+let map: GlMap | null = null;
+/** the route's layers are on the map's current style (addOurLayers); a style swap takes them */
+let styled = false;
+let pins: Marker[] = [];
+/** the waypoints' pins by id, to rename one in place (nameTag) */
+const pinById = new Map<string, Marker>();
+let placeMarks: Marker[] = [];
 /** The ids those markers were drawn for, so a redraw can tell which pin is new. */
 let pinIds: string[] = [];
-let bounds: import("leaflet").Marker[] = [];
+let bounds: Marker[] = [];
 // ONE marker, kept and moved rather than a list rebuilt — see renderTrace.
-let trace: import("leaflet").Marker | null = null;
-let finish: import("leaflet").Marker | null = null;
+let trace: Marker | null = null;
+/** you; kept and moved, as the trace is. The circle of the phone's doubt is a layer (HALO). */
+let me: Marker | null = null;
+let finish: Marker | null = null;
 /** Each pin's tier for declutter (pinsToDot): 0 a night, 1 a hike end, 2 a waypoint, 3 a place. */
-const tierOf = new WeakMap<import("leaflet").Marker, number>();
+const tierOf = new WeakMap<Marker, number>();
 /** the days each mark belongs to, by index, for the day picked under the map (applyFocus) */
-const dayOf = new WeakMap<import("leaflet").Marker, number[]>();
-/** each day's leg, casing and line, by the day's index, so a pick can fade the others */
-let legsOfDay = new Map<number, import("leaflet").Polyline[]>();
+const dayOf = new WeakMap<Marker, number[]>();
+/** the days whose legs are drawn, by index, each its own pair of layers so a pick can fade it */
+let legDays: number[] = [];
 let ro: ResizeObserver | null = null;
-// draw() reaches Leaflet through a lazy import. The panel can close, or the editor
-// move to another list, before that chunk arrives — and a map built then would sit
-// on a detached host with its observer and listeners nobody unmounts.
+// draw() reaches MapLibre through a lazy load. The panel can close, or the editor move to
+// another list, before it arrives — and a map built then would sit on a detached host with
+// its observer and listeners nobody unmounts.
 let disposed = false;
 
 const { boundaries, cum, dayLegs, onLine, onTrail, points, ranges, routeLengthM } = useRouteMapGeometry({
@@ -155,26 +213,31 @@ const { boundaries, cum, dayLegs, onLine, onTrail, points, ranges, routeLengthM 
   trailM: toRef(props, "trailM"),
 });
 
-/**
- * A leg's casing: its own colour, taken down toward black.
- *
- * `color-mix` in oklab rather than a hand-picked second palette — oklab is perceptually
- * even, so one mix ratio darkens every hue by the same apparent amount instead of turning
- * the yellows muddy and leaving the blues untouched. And it reads the leg's token, so a
- * change to the day palette carries here for free.
- */
-const casingFor = (color: string) => `color-mix(in oklab, ${color} 45%, var(--map-foreground-primary))`;
+/** what the contours and the peaks are measured in: the trip's own system */
+const heights = computed(() => heightUnitFor(props.distanceUnit ?? "km"));
 
 /**
- * The leg's own fill: the same hue, LIFTED.
- *
- * The two strokes have to be told apart at 4px against a sheet with its own colours in it,
- * and a casing only slightly darker than its fill reads as one soft-edged line rather than
- * a line with an edge. Taking the inside up as the outside goes down opens the gap from
- * both directions, so the route keeps a crisp edge without the casing going so black that
- * the day's colour stops being legible in it.
+ * The device's light or dark mode, which the map follows: its ground, and every mark on it
+ * through the --map-* tokens. The app has no theme switch of its own; the device is the theme.
  */
-const fillFor = (color: string) => `color-mix(in oklab, ${color} 82%, var(--map-background))`;
+const scheme = ref<MapScheme>("light");
+let schemeQuery: MediaQueryList | null = null;
+const readScheme = () => (scheme.value = schemeQuery?.matches ? "dark" : "light");
+
+/**
+ * A colour as the map can draw it: a token or a mix of them, resolved where the map's tokens
+ * resolve (utils/cssColour). MapLibre parses colours itself and knows nothing of var() or
+ * color-mix(), and the route has to wear the app's own palette all the same.
+ */
+const paint = (css: string) => (frameEl.value ? resolveColour(frameEl.value, css) : css);
+
+/**
+ * A leg's two strokes, its line and the edge under it, from its day's colour: by day an edge
+ * darker than the line, by night the line deepened and its edge lighter, as a phone's own map
+ * draws a route (utils/routeInk). The day's token, resolved where the map's tokens resolve, so
+ * a change to the day palette carries here for free.
+ */
+const strokesOf = (color: string) => routeStrokes(paint(color), scheme.value);
 
 /**
  * Whether the person looking at this has moved the map themselves.
@@ -182,155 +245,372 @@ const fillFor = (color: string) => `color-mix(in oklab, ${color} 82%, var(--map-
  * Until they have, the view is ours to manage and the whole route should stay in frame.
  * The moment they pan or zoom, it is theirs and we stop touching it — re-framing under
  * somebody who has just zoomed in on a col is the rudest thing a map can do.
+ *
+ * Told apart by the move's own event: every move this file makes carries OURS (MapLibre hands
+ * a camera call's last argument to the events it fires), and every other move — a drag, a
+ * pinch, the +/− buttons, a keyboard arrow — doesn't. Watching the outcome rather than the
+ * input is what makes that list complete without enumerating it.
  */
 let touched = false;
-/** Set while WE are moving the map, so our own framing doesn't read as a gesture. */
-let framing = false;
+const OURS = { ours: true };
+/** An animated move of ours still under way (frame, showHere), until it lands. */
+let flying = false;
+
+/** The map's deepest zoom: past it the vector tiles are only stretched. */
+const MAX_ZOOM = 17;
+/** a picked day, or you, framed no closer than a valley: a day can be one hotel, a point */
+const NEAR_ZOOM = 14;
+/** a fly's length, as the old raster map's was */
+const FLY_MS = 600;
 
 /**
  * Put the whole TRACK in view — not the legs, which would crop the ground no day claims —
  * or, with a day picked under the map, that day: its leg and its places near it, or its
  * places alone on a day that walks nowhere (dayView).
  *
- * `animate`, for a pick: the map flies there rather than cutting, and a move of ours that
- * lands later than this call still reads as ours (`settle`, below).
+ * `animate`, for a pick: the map flies there rather than cutting. A map the reader has turned
+ * stays turned: the fit is made at its bearing (fitTo).
  */
 function frame(animate = false) {
-  if (!map || !L) return;
+  if (!map) return;
   const view = dayView() ?? trackView();
-  if (settle) map.off("moveend", settle).off("move", redrawRoute);
-  settle = null;
   if (!view) {
-    map.setView([0, 0], 2, { animate: false });
+    map.jumpTo({ center: [0, 0], zoom: 1 }, OURS);
     return;
   }
-  // a day can be one hotel: a point, which unbounded would frame at the tiles' last zoom
-  const opts = { padding: [16, 16] as [number, number], maxZoom: props.focusDay == null ? undefined : 15 };
-  framing = true;
+  const maxZoom = props.focusDay == null ? MAX_ZOOM : NEAR_ZOOM;
+  const cam = fitTo(view, clearPadding(view, 16, maxZoom), maxZoom);
+  if (!cam) return;
   if (animate && !motionIsInstant()) {
-    // An animated move ends after this call returns, and its zoomend and moveend would
-    // read as the person's own: the flag holds until it lands. Our listener is added after
-    // the gesture one, so that one still sees the flag on the landing's moveend.
-    settle = () => {
-      framing = false;
-      if (settle) map?.off("moveend", settle).off("move", redrawRoute);
-      settle = null;
-    };
-    map.on("moveend", settle).on("move", redrawRoute);
-    map.flyToBounds(view, { ...opts, duration: 0.6 });
+    flying = true;
+    map.flyTo({ ...cam, duration: FLY_MS }, OURS);
     return;
   }
-  // `animate: false` is what makes the flag sufficient: the move happens inside this call
-  // and fires its events here, rather than landing after the flag is cleared.
-  map.fitBounds(view, { ...opts, animate: false });
-  framing = false;
+  map.jumpTo(cam, OURS);
 }
-/** the pending end of an animated frame (see frame) */
-let settle: (() => void) | null = null;
 
 /**
- * The route drawn afresh at the view of this frame of a fly of ours (frame). Between
- * landings Leaflet's renderer doesn't redraw the route, it scales the one picture it drew
- * last: flying from the whole trip into Day 2 blew the route up 7.9×, a 4px line 32px wide
- * that snapped thin as it landed, and flying back out shrank it to an eighth and kept it
- * cropped to Day 2's view, the rest of the trip arriving at once at the end (Ryan,
- * 2026-12-07: "the map line doesn't scale soon enough"). `_reset` is the renderer's own
- * step for a view reset, re-projecting every path to the current view; Leaflet has no
- * public call for it, and firing `viewreset` would make the tile layer drop every tile.
- * A few milliseconds a frame, for the half-second the fly lasts; a person's own zoom keeps
- * Leaflet's scaled picture, a single level at a time.
+ * How far in from the map's edges a fit puts what it frames: `m` all round, and at the foot
+ * clear of the location line while it shows, which sits along the bottom in the middle.
+ * Without it, the day the first fix flies to could put the blue dot and the day's last pin
+ * under the line about them. A pin stands above its point, so only its dot has to clear it.
+ * Measured rather than known, as the line wraps to two on a narrow phone.
  */
-function redrawRoute() {
-  (map as unknown as { _renderer?: { _reset?: () => void } } | null)?._renderer?._reset?.();
+function fitPadding(m: number) {
+  const under = readoutHeight();
+  return { top: m, right: m, bottom: under ? Math.max(m, under + DOT_PX) : m, left: m };
+}
+/** how far up from the map's foot the location line reaches, or 0 with none showing */
+function readoutHeight(): number {
+  const line = floating(".routemap__here")[0];
+  return map && line ? map.getContainer().clientHeight - line.y : 0;
 }
 
-function trackView() {
-  const all = points.value.map((p) => [p.lat, p.lon] as [number, number]);
-  if (!all.length || !L) return null;
-  const view = L.latLngBounds(all);
+type Pad = { top: number; right: number; bottom: number; left: number };
+const NO_PAD: Pad = { top: 0, right: 0, bottom: 0, left: 0 };
+const addPad = (a: Pad, b: Pad): Pad => ({ top: a.top + b.top, right: a.right + b.right, bottom: a.bottom + b.bottom, left: a.left + b.left });
+type Fit = NonNullable<ReturnType<GlMap["cameraForBounds"]>>;
+/** The camera that frames `view` inside `padding`, facing the way the map faces now. MapLibre's
+ *  own turns a fit back to north unless it's told the bearing, so every fit is made here. */
+function fitTo(view: LngLatBox, padding: Pad, maxZoom: number): Fit | undefined {
+  return map?.cameraForBounds(view, { padding, maxZoom, bearing: map.getBearing() });
+}
+
+/**
+ * CLEAR OF THE MAP'S BUTTONS (Ryan, 2026-12-08: "clicking on some things like day 4 don't avoid
+ * the map controls"). Padded the same all round, a fit put a day's far end under the zoom bar,
+ * the bar and compass, or the credit's (i), which stand in three of the map's corners. Each
+ * corner's can be cleared from the side, keeping what's framed out of the strip beside the map's
+ * edge there, or from above or below, keeping it level with none of it; of the ways to clear all
+ * three the fit takes the one that frames the view largest, so a tall day stands between the bars
+ * and a wide one under them. Then room for the pins' names (nameSpill). `outer` is a box inside
+ * the map the fit is for (the page's map, as an expanded one closes into it).
+ */
+function clearPadding(view: LngLatBox, m: number, maxZoom: number, outer: Pad = NO_PAD): Pad {
+  const base = fitPadding(m);
+  if (!map) return addPad(base, outer);
+  const corners = cornersTaken();
+  let best: { pad: Pad; cam: Fit } | null = null;
+  // every way of clearing each corner, from the side (bit off) or from its end (bit on); all from
+  // the side first, which keeps a view centred when every way fits it as large
+  for (let ways = 0; ways < 1 << corners.length; ways++) {
+    const pad = { ...base };
+    corners.forEach((c, i) => {
+      const fromEnd = (ways >> i) & 1;
+      if (!fromEnd) pad[c.side] = Math.max(pad[c.side], c.across + m);
+      else pad[c.end] = Math.max(pad[c.end], c.along + m);
+    });
+    const cam = fitTo(view, addPad(pad, outer), maxZoom);
+    if (cam?.zoom != null && (!best || cam.zoom > best.cam.zoom! + 1e-6)) best = { pad, cam };
+  }
+  let pad = addPad(best?.pad ?? base, outer);
+  let cam = best?.cam ?? fitTo(view, pad, maxZoom);
+  // A refit for the names moves the pins in. Twice what spills over: where the other way across
+  // sets the zoom, more padding on one side only slides the view by half of it. A third catches
+  // whatever the zoom left over.
+  for (let i = 0; cam && i < 3; i++) {
+    const more = nameSpill(view, cam, outer);
+    if (!more) break;
+    const next = addPad(pad, addPad(more, more));
+    // a name longer than the map leaves no fit at all, and then it goes without its name
+    const nextCam = fitTo(view, next, maxZoom);
+    if (nextCam?.zoom == null) break;
+    [pad, cam] = [next, nextCam];
+  }
+  return pad;
+}
+/** What floats over the map's corners, as how far it reaches in from the side (`across`) and from
+ *  the top or the foot (`along`): the zoom bar, the bar with the compass under it, the credit's
+ *  (i). The (i), not the credit open beside it: the credit opens as the map does and folds away a
+ *  moment later, and the first fit kept a band of empty map under the route for it after (Ryan,
+ *  2026-12-08: "inital map doesn't feel like the content is centered"). */
+type Corner = { side: "left" | "right"; end: "top" | "bottom"; across: number; along: number };
+function cornersTaken(): Corner[] {
+  const host = map?.getContainer();
+  if (!host) return [];
+  const corners: Corner[] = [];
+  const take = (sel: string, side: Corner["side"], end: Corner["end"]) => {
+    const bs = floating(sel);
+    if (!bs.length) return;
+    const across = Math.max(...bs.map((b) => (side === "left" ? b.x + b.w : host.clientWidth - b.x)));
+    const along = Math.max(...bs.map((b) => (end === "top" ? b.y + b.h : host.clientHeight - b.y)));
+    if (across > 0 && along > 0) corners.push({ side, end, across, along });
+  };
+  take(".routemap__zoom", "left", "top");
+  take(".routemap__controls, .routemap__compass", "right", "top");
+  take(".routemap__credit-toggle", "right", "bottom");
+  return corners;
+}
+/** What floats over the map: the bars along its top, and the credit and the location line along
+ *  its foot. A fit clears them, a name keeps out from under them, a card opens clear of them. */
+const BARS = ".routemap__zoom, .routemap__controls, .routemap__compass";
+const FOOT = ".routemap__attribution, .routemap__here";
+/** the boxes of what matches `sel` and shows (the compass folds away facing north on a phone), in
+ *  the map's own pixels from its top left */
+function floating(sel: string): Box[] {
+  const at = map?.getContainer().getBoundingClientRect();
+  if (!at || !frameEl.value) return [];
+  return [...frameEl.value.querySelectorAll<HTMLElement>(sel)]
+    .filter((el) => el.checkVisibility?.({ visibilityProperty: true }) ?? true)
+    .map((el) => inMap(el.getBoundingClientRect(), at))
+    .filter((b) => b.w > 0 && b.h > 0);
+}
+/** a box on the page, in the map's own pixels */
+function inMap(r: DOMRect, at = map!.getContainer().getBoundingClientRect()): Box {
+  return { x: r.left - at.left, y: r.top - at.top, w: r.width, h: r.height };
+}
+
+/**
+ * ROOM FOR THE NAMES (Ryan, 2026-12-08: "fit won't always fit names inside"). A fit frames the
+ * pins' points, and a name stands beside its pin, so the day's last hotel landed at the map's edge
+ * with its name off it. Where neither side of a pin has room for its name on the map as `cam`
+ * would frame it, the fit is padded by what the nearer side lacks. Worked out where the camera
+ * would put each pin, without moving it (screenAt). Null when every name has a side.
+ */
+const NAME_EDGE_PX = 4;
+function nameSpill(view: LngLatBox, cam: Fit, outer: Pad): Pad | null {
+  if (!map || !cam.center || cam.zoom == null) return null;
+  const host = map.getContainer();
+  if (!host.clientWidth) return null;
+  const size = { w: host.clientWidth, h: host.clientHeight };
+  const at = { at: atOf(cam.center), zoom: cam.zoom, bearing: cam.bearing ?? 0 };
+  const lo = outer.left + NAME_EDGE_PX;
+  const hi = size.w - outer.right - NAME_EDGE_PX;
+  const top = outer.top + NAME_EDGE_PX;
+  const foot = size.h - outer.bottom - NAME_EDGE_PX;
+  const more = { ...NO_PAD };
+  for (const mark of allMarks()) {
+    const ll = mark.getLngLat();
+    const p = { lat: ll.lat, lon: ll.lng };
+    const name = nameBox(mark);
+    if (!name?.w || !inFocus(dayOf.get(mark) ?? [], props.focusDay ?? null) || !boxHas(view, p)) continue;
+    const { x, y } = screenAt(at, p, size);
+    const right = Math.max(0, x + NAME_REACH_PX + name.w - hi);
+    const left = Math.max(0, lo - (x - NAME_REACH_PX - name.w));
+    if (right > 0 && left > 0) {
+      if (right <= left) more.right = Math.max(more.right, right);
+      else more.left = Math.max(more.left, left);
+    }
+    more.top = Math.max(more.top, top - (y - name.h / 2));
+    more.bottom = Math.max(more.bottom, y + name.h / 2 - foot);
+  }
+  return more.top || more.right || more.bottom || more.left ? more : null;
+}
+/** a camera's centre, in the app's own `lon` */
+function atOf(c: LngLatLike): { lat: number; lon: number } {
+  if (Array.isArray(c)) return { lon: c[0], lat: c[1] };
+  return "lng" in c ? { lon: c.lng, lat: c.lat } : { lon: c.lon, lat: c.lat };
+}
+
+function trackView(): LngLatBox | null {
+  let view = boxOf(points.value);
+  if (!view) return null;
   // A day's places too, the hotel in the valley below the night's col, but only those
   // near the walk: the airport a trip flies home from would zoom the route down to a
   // squiggle. Near is within a quarter of the track's own extent of it.
-  const near = view.pad(0.25);
-  for (const p of props.places ?? []) if (near.contains([p.lat, p.lon])) view.extend([p.lat, p.lon]);
+  const near = padBox(view, 0.25);
+  for (const p of props.places ?? []) if (boxHas(near, p)) view = boxWith(view, p);
   return view;
 }
 
 /** The picked day's ground: its leg and the places of that day near it (half the leg's
  *  extent, so the airport still stays out), or its places alone; null for no pick, or a
  *  day with nothing to show, which keeps the whole track. */
-function dayView() {
+function dayView(): LngLatBox | null {
   const focus = props.focusDay;
-  if (focus == null || !L) return null;
-  const own = (props.places ?? []).filter((p) => p.day === focus + 1).map((p) => [p.lat, p.lon] as [number, number]);
+  if (focus == null) return null;
+  const own = (props.places ?? []).filter((p) => p.day === focus + 1);
   const leg = dayLegs.value.find((l) => l.day === focus + 1);
-  if (!leg) return own.length ? L.latLngBounds(own) : null;
-  const view = L.latLngBounds(leg.points.map((p) => [p.lat, p.lon] as [number, number]));
-  const near = view.pad(0.5);
-  for (const at of own) if (near.contains(at)) view.extend(at);
+  if (!leg) return boxOf(own);
+  let view = boxOf(leg.points);
+  if (!view) return boxOf(own);
+  const near = padBox(view, 0.5);
+  for (const at of own) if (boxHas(near, at)) view = boxWith(view, at);
   return view;
 }
 
 /**
- * Tell the map its box changed, as OUR move. invalidateSize pans to hold the centre, and
- * when the centre shifts it fires `moveend` synchronously, in this call — which the
- * gesture listener read as the person's. So every resize the code itself made marked the
- * view theirs: expanding never re-fit the route, and the ResizeObserver's re-frame never
- * ran for a real resize. Leaflet's own window-resize handler is off (`trackResize`) for
- * the same reason, its moveend landing 200 ms later where no flag could cover it; the
- * observer below sees every size the map's box takes, window resizes included.
+ * LOST: the reader has moved the map so far off what it frames, the route or the picked day,
+ * that they'd have to hunt for it: none of its line in sight, or zoomed out until it is a
+ * squiggle (Ryan, 2026-12-08: "if we zoom out too far maybe the icon to locate needs to be a
+ * map icon to fix the map into view again?"). Then the location button gives its place to one
+ * that frames it again (reframe), and comes back once it has.
  */
+const lost = ref(false);
+/** zoomed out this many levels from its frame, the route is a quarter of the size it was */
+const LOST_ZOOMS = 2;
+function checkLost() {
+  const view = map && touched ? (dayView() ?? trackView()) : null;
+  if (!map || !view) return void (lost.value = false);
+  const maxZoom = props.focusDay == null ? MAX_ZOOM : NEAR_ZOOM;
+  const fit = fitTo(view, clearPadding(view, 16, maxZoom), maxZoom);
+  const leg = props.focusDay == null ? null : dayLegs.value.find((l) => l.day === props.focusDay! + 1);
+  const bounds = map.getBounds();
+  const inSight = (leg?.points ?? points.value).some((p) => bounds.contains([p.lon, p.lat]));
+  lost.value = !inSight || (fit?.zoom != null && map.getZoom() < fit.zoom - LOST_ZOOMS);
+}
+function reframe(e: MouseEvent) {
+  const keyed = document.activeElement === e.currentTarget;
+  touched = false;
+  lost.value = false;
+  frame(true);
+  // the location button takes its place under the pointer, and under the keyboard's focus
+  if (keyed) void nextTick(() => frameEl.value?.querySelector<HTMLElement>(".routemap__locate")?.focus());
+}
+
+/** Tell the map its box changed, as OUR move: holding the centre is a move nobody made. */
 function resize() {
-  if (!map) return;
-  framing = true;
-  map.invalidateSize();
-  framing = false;
+  map?.resize(OURS);
 }
 
 /**
- * The drop. Big enough to hold a legible glyph, small enough not to bury the terrain.
- *
- * 22px was sized for a coloured disc, where the fill did the finding and the glyph was a
- * detail you read once you had found it. Inverting that — white drop, coloured mark — put
- * the whole job on the glyph, and a 13px mark on a sheet of contour lines and place names
- * is not a mark, it is a smudge. 30 gives the symbol room to be a droplet or a tent rather
- * than a dark blob, which is the entire reason for drawing one.
- *
- * Not larger: two pins a few hundred metres apart have to stay two pins, and a route on a
- * 320px map is only a few centimetres of switchbacks.
+ * THE PIN'S SHAPE, measured off a reference map's own pin at 3× (Ryan, 2026-12-07: "really
+ * measure and replicate their map pin. even the 'point' of it has a small rounding"), in that
+ * pin's own points with the disc's centre at 0,0. A disc in a rim, the rim running on below it
+ * into a short point whose sides curve in and whose tip is rounded, and under that a ringed dot
+ * on the exact spot. The point's two sides are cubics fitted to the measured outline row by
+ * row, to within a fifth of a device pixel.
  */
-const PIN_PX = 30;
+const BALLOON = {
+  /** the disc's outer radius, and its rim */
+  r: 29.833,
+  rim: 3,
+  /** how far below the centre the point's rounded tip reaches */
+  tip: 35.933,
+  /** the outline: the disc, then down the right side to the tip, round it, and back up */
+  path:
+    "M9.341 28.333C5.225 29.69 2.683 31.074 0.699 35.481A0.767 0.767 0 0 1 -0.699 35.481" +
+    "C-2.683 31.074 -5.225 29.69 -9.341 28.333A29.833 29.833 0 1 1 9.341 28.333Z",
+  /** the glyph's 24-unit box, centred on the disc */
+  glyph: 36,
+  /** the dot: its centre below the disc's, its radius and its ring */
+  pointY: 41,
+  pointR: 3.667,
+  ring: 1.333,
+};
+/**
+ * The SQUARE HEAD, for getting about: a phone's own map draws an airport as a rounded square
+ * where its other points are round (Ryan, 2026-12-08: "[it] seems to use shape for things like
+ * airports. we should too"), and here every way of getting about wears one, bus, train, lift
+ * and plane, so the shape says "a way on" before the glyph says which. The same width as the
+ * disc, its fill's corner 27% of its side as measured off that map at 3x, the rim round it as
+ * wide as the disc's, and the same point under it, its sides starting from the flat foot and
+ * its tip where the disc's is, so the pin stands on its point exactly as a round one does.
+ */
+const SQUARE = (() => {
+  const { r, rim } = BALLOON;
+  const inner = r - rim;
+  const k = 0.27 * 2 * inner;
+  const K = k + rim;
+  const n = (v: number) => Number(v.toFixed(3));
+  return {
+    /** the fill's corner radius */
+    corner: n(k),
+    path:
+      `M9.341 ${r}C5.225 30.922 2.683 32.033 0.699 35.481A0.767 0.767 0 0 1 -0.699 35.481` +
+      `C-2.683 32.033 -5.225 30.922 -9.341 ${r}L${n(-r + K)} ${r}A${n(K)} ${n(K)} 0 0 1 ${-r} ${n(r - K)}` +
+      `L${-r} ${n(-r + K)}A${n(K)} ${n(K)} 0 0 1 ${n(-r + K)} ${-r}L${n(r - K)} ${-r}` +
+      `A${n(K)} ${n(K)} 0 0 1 ${r} ${n(-r + K)}L${r} ${n(r - K)}A${n(K)} ${n(K)} 0 0 1 ${n(r - K)} ${r}Z`,
+  };
+})();
+/**
+ * TWO SIZES, as a phone's own map draws its places (Ryan, 2026-12-08, of matching its sizes:
+ * "Match it exactly"). At rest a place is a MARKER, a round badge centred on its spot, its
+ * glyph inside; the one picked (its card open) or picked up (dragged) rises into the BALLOON,
+ * the drop pin with its point on the spot. That map never stands a field of balloons: they
+ * are its way of saying "this one".
+ *
+ * The balloon's disc, across: 60, as that map draws it.
+ */
+const PIN_PX = 60;
+const PIN_SCALE = PIN_PX / (2 * BALLOON.r);
+/**
+ * The marker, measured off that map's search results at 3x (2026-12-08): a 19.7 disc in a
+ * 1.3 rim, so 22.3 across, its glyph's box 14. The same family colours, top to foot.
+ */
+const MARK = { px: 22.333, rim: 1.333, glyph: 14 };
+/** the disc and its point, the gap under it, and the dot */
+const BALLOON_PX = (BALLOON.r + BALLOON.tip) * PIN_SCALE;
+const PIN_GAP_PX = (BALLOON.pointY - BALLOON.pointR - BALLOON.tip) * PIN_SCALE;
+const POINT_PX = 2 * BALLOON.pointR * PIN_SCALE;
+/** A marker given way to a pin (declutter) folds to a dot this big. */
+const DOT_PX = 10;
+/** The pin's whole box: the disc and its point, the gap, the dot. */
+const PIN_BOX_PX = BALLOON_PX + PIN_GAP_PX + POINT_PX;
 /** The traced dot. Smaller than a pin: it is a reading, not a thing somebody placed. */
 const TRACE_PX = 12;
+/** You. Bigger than the trace, which is a reading of the chart, and drawn as every map
+ *  draws a phone's position, so it needs no key. */
+const ME_PX = 16;
 /**
- * How far down the box the drop's POINT actually falls.
- *
- * The teardrop is a square turned 45° (see the CSS), so what reads as its tip is the
- * bottom corner of that rotation — half the box down, plus half the rotated diagonal.
- * On a 30px box that is 36.2, not 30: the drop hangs 6px BELOW the bottom edge of its
- * own icon box, because a rotated square does not fit inside the square it started as.
- *
- * Anchoring at PIN_PX, the box's bottom edge, therefore put every pin's point six pixels
- * below the metre of route it marks — tens of metres at the zoom you place one at, and
- * the exact opposite of what the anchor comments claim.
+ * How far down the box the pin's POINT falls: the middle of the balloon's dot, not the box's
+ * bottom edge, which would put every balloon half a dot below the metre of route it marks. The
+ * marker is centred there. Also how far a raised balloon stands above its point, which its card
+ * keeps clear of.
  */
-const PIN_TIP_PX = PIN_PX / 2 + (PIN_PX * Math.SQRT2) / 2;
+const PIN_TIP_PX = (BALLOON.r + BALLOON.pointY) * PIN_SCALE;
+/** From a marker to its name beside it (nameTag): 5, as measured off that map. */
+const NAME_GAP_PX = 5;
+/** how far a name's near edge stands from its pin's middle: half the disc and the gap */
+const NAME_REACH_PX = MARK.px / 2 + NAME_GAP_PX;
+/** What a marker covers, for whether a name fits beside it (namesToShow): centred on its spot. */
+const PIN_SHAPE = { disc: MARK.px, rise: 0, gap: NAME_GAP_PX, dot: DOT_PX };
 const PIN_GLYPH_PX = 17;
 const PIN_GLYPH_STROKE = 2;
 /**
- * A glyph as an SVG STRING.
- *
- * Leaflet's divIcon takes HTML, not a component, so the glyph can't be rendered by
- * <SvgIcon> the way it is everywhere else in the app — it has to be serialised. The
- * icon data is a plain `[tag, attrs][]` array (app/utils/icon.ts), which is why this is a
- * dozen lines rather than a dependency.
+ * A glyph as an SVG STRING, for a pin built as DOM rather than by <SvgIcon>: the icon data is
+ * a plain `[tag, attrs][]` array (app/utils/icon.ts), which is why this is a dozen lines
+ * rather than a dependency.
  *
  * The stroke width is set once on the <svg>, as <SvgIcon> does, and the paths inherit a
  * weight chosen for the size they're actually drawn at; a part that carries its own (a
  * filled dot's hairline) keeps it.
  */
 function iconSvg(icon: IconNode): string {
-  const body = icon
+  return `<svg viewBox="0 0 24 24" width="${PIN_GLYPH_PX}" height="${PIN_GLYPH_PX}" fill="none" stroke-width="${PIN_GLYPH_STROKE}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconParts(icon)}</svg>`;
+}
+function iconParts(icon: IconNode): string {
+  return icon
     .map(([tag, attrs]) => {
       const a = Object.entries(attrs)
         .map(([k, v]) => `${k}="${String(v).replace(/[<>&"]/g, "")}"`)
@@ -338,54 +618,157 @@ function iconSvg(icon: IconNode): string {
       return `<${tag} ${a}/>`;
     })
     .join("");
-  return `<svg viewBox="0 0 24 24" width="${PIN_GLYPH_PX}" height="${PIN_GLYPH_PX}" fill="none" stroke-width="${PIN_GLYPH_STROKE}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 }
 
 /**
- * The drop every pin on the map wears: a waypoint, a day boundary and the finish alike,
- * so the three can't be cut to different sizes or anchored at different points.
+ * The pin every mark on the map wears: a waypoint, a day boundary, the finish and a place
+ * alike, so none can be cut to a different size or anchored at a different point.
  *
  * The GLYPH inside the disc, not a bare dot. Colours alone asked the reader to hold a
  * legend in their head that the map has nowhere to print; a droplet says "water" without
  * one, and it still says it to somebody who can't separate the blue from the violet. The
- * kind's hue rides in as --pin, which the inverted pins (the CSS's --dark) ignore.
+ * kind's family fills the disc and its dot.
  *
- * Anchored at THE TIP, not the centre and not the box's bottom edge. The drop's point is
- * the claim: it lands on the metre of route the pin stores, and the body of the mark sits
- * above it out of the way of the line it is pointing at. See PIN_TIP_PX for why the tip
- * is not simply the bottom of the icon box.
+ * INVERTED (the `--dark` variant): the itinerary's own marks, and the route's two ends, wear
+ * ink whatever their kind. A disc in a kind's colour says "one of the things you will pass":
+ * water, a landmark. A camp is where the plan puts you and the ends are where the route begins
+ * and stops, statements the ROUTE makes rather than categories of thing, and ink says so at a
+ * glance. A DAY BOUNDARY wears exactly this (renderBounds): a tent, because that is what the end
+ * of a day is, and the same disc, hover, lift and grab as a waypoint; on the map it IS one. (A
+ * place, off the route, wears its own kind's family: renderPlaces.)
  */
-function pinIcon(kind: string, variant = "", icon?: IconNode) {
+function pinEl(kind: string, variant = "", icon?: IconNode, name?: string): HTMLElement {
   const meta = waypointKindMeta(kind);
-  return dropIcon(meta.color, icon ?? meta.icon, variant);
+  return dropEl(variant.includes("routemap__pin--dark") ? "ink" : meta.hue, icon ?? meta.icon, variant, name);
 }
-/** The drop itself, in a glyph and a hue: pinIcon's, and a place's (renderPlaces). */
-function dropIcon(color: string, icon: IconNode, variant = "") {
-  return L!.divIcon({
-    className: `routemap__pin${variant}`,
-    html: `<i style="--pin:${color}">${iconSvg(icon)}</i>`,
-    iconSize: [PIN_PX, PIN_PX],
-    iconAnchor: [PIN_PX / 2, PIN_TIP_PX],
-    // a popup opens from the top of the drop, not its tip, or its card sat over the very
-    // pin it was about (Ryan, 2026-12-06: "can you not cover the map icon when popover
-    // arrives")
-    popupAnchor: [0, -PIN_TIP_PX],
-  });
+/** Each pin's own gradient needs its own id: an SVG id is the document's, and a second pin's
+ *  `url(#…)` would otherwise paint with the first pin's colours. */
+let pinSeq = 0;
+/**
+ * The pin itself, in a glyph and a family: pinEl's, and a place's (renderPlaces). The BALLOON is
+ * the <i>, one SVG drawn in BALLOON's own units: the outline in the rim's colour, the disc's fill
+ * over it as a gradient from its family's top down to its foot, and the glyph; the dot under it
+ * is the <b>, in the foot's colour. The MARKER is the .routemap__pinmark, centred on the spot: a rim, the same
+ * gradient in a disc, the glyph. Which one shows is the CSS's (is-open, is-lifted). Getting
+ * about wears a rounded square in both (SQUARE). Its name, if it has one, beside it (nameTag).
+ */
+function dropEl(hue: PinHue, icon: IconNode, variant = "", name?: string): HTMLElement {
+  const el = document.createElement("div");
+  el.className = `routemap__pin${variant}`;
+  el.style.width = `${PIN_PX}px`;
+  el.style.height = `${PIN_BOX_PX}px`;
+  el.style.setProperty("--pin-top", PIN_HUES[hue].top);
+  el.style.setProperty("--pin-bottom", PIN_HUES[hue].base);
+  el.style.setProperty("--pin-name", PIN_HUES[hue].name);
+  el.style.setProperty("--pin-balloon", `${BALLOON_PX}px`);
+  el.style.setProperty("--pin-point-px", `${POINT_PX}px`);
+  el.style.setProperty("--pin-ring", `${BALLOON.ring * PIN_SCALE}px`);
+  el.style.setProperty("--pin-tip", `${PIN_TIP_PX}px`);
+  el.style.setProperty("--pin-mark", `${MARK.px}px`);
+  el.style.setProperty("--pin-fold", String(MARK.px / PIN_PX));
+  el.style.setProperty("--pin-dot-scale", String(DOT_PX / MARK.px));
+  el.style.setProperty("--pin-name-gap", `${NAME_GAP_PX}px`);
+  const { r, rim, tip, glyph: g } = BALLOON;
+  const id = `routemap-pin-${++pinSeq}`;
+  const square = hue === "transit";
+  el.innerHTML =
+    `<i><svg viewBox="${-r} ${-r} ${2 * r} ${r + tip}" aria-hidden="true">` +
+    `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">` +
+    `<stop offset="0" style="stop-color:var(--pin-top)"/><stop offset="1" style="stop-color:var(--pin-bottom)"/>` +
+    `</linearGradient></defs>` +
+    `<path d="${square ? SQUARE.path : BALLOON.path}" style="fill:var(--map-pin-rim)"/>` +
+    (square
+      ? `<rect x="${rim - r}" y="${rim - r}" width="${2 * (r - rim)}" height="${2 * (r - rim)}" rx="${SQUARE.corner}" fill="url(#${id})"/>`
+      : `<circle r="${r - rim}" fill="url(#${id})"/>`) +
+    `<svg x="${-g / 2}" y="${-g / 2}" width="${g}" height="${g}" viewBox="0 0 24 24" fill="none" stroke-width="${PIN_GLYPH_STROKE}" stroke-linecap="round" stroke-linejoin="round">${iconParts(icon)}</svg>` +
+    `</svg></i><b></b>` +
+    markEl(id, square, icon);
+  nameTag(el, name);
+  return el;
+}
+/** The marker, in MARK's own pixels: the rim, the family's gradient over it, and the glyph. */
+function markEl(id: string, square: boolean, icon: IconNode): string {
+  const { px, rim, glyph: g } = MARK;
+  const h = px / 2;
+  const fill = h - rim;
+  const shape = (half: number, extra: string) =>
+    square
+      ? `<rect x="${-half}" y="${-half}" width="${2 * half}" height="${2 * half}" rx="${0.27 * 2 * fill + (half - fill)}" ${extra}/>`
+      : `<circle r="${half}" ${extra}/>`;
+  return (
+    `<span class="routemap__pinmark"><svg viewBox="${-h} ${-h} ${px} ${px}" aria-hidden="true">` +
+    `<defs><linearGradient id="${id}m" x1="0" y1="0" x2="0" y2="1">` +
+    `<stop offset="0" style="stop-color:var(--pin-top)"/><stop offset="1" style="stop-color:var(--pin-bottom)"/>` +
+    `</linearGradient></defs>` +
+    shape(h, `style="fill:var(--map-pin-rim)"`) +
+    shape(fill, `fill="url(#${id}m)"`) +
+    `<svg x="${-g / 2}" y="${-g / 2}" width="${g}" height="${g}" viewBox="0 0 24 24" fill="none" stroke-width="${PIN_GLYPH_STROKE}" stroke-linecap="round" stroke-linejoin="round">${iconParts(icon)}</svg>` +
+    `</svg></span>`
+  );
+}
+/**
+ * A PIN'S NAME, beside it: to the right of its disc and level with it, in its family's colour
+ * over a halo of the ground, as a phone's own map names its points (Ryan, 2026-12-08: "don't
+ * [they] put the label off of the icon, too?"). Only a name somebody gave it: a waypoint left
+ * unnamed is said by its glyph, and a night by its tent. It gives way to every pin, dot and
+ * name it would cover (declutter, namesToShow), and to the pin's own dot.
+ *
+ * Text, never html: a name is typed by whoever holds the list's link (see pressable).
+ */
+function nameTag(el: HTMLElement, name: string | undefined) {
+  let tag = el.querySelector<HTMLElement>(".routemap__pinname");
+  if (!name?.trim()) return tag?.remove();
+  if (!tag) {
+    tag = document.createElement("span");
+    tag.className = "routemap__pinname";
+    tag.setAttribute("aria-hidden", "true");
+    el.append(tag);
+  }
+  if (tag.textContent === name) return;
+  tag.textContent = name;
+  // the halo is the same words drawn under them (the CSS), read from here: still text
+  tag.dataset.name = name;
+  nameSize.delete(tag);
+}
+/** a name's size, read once it is on the map; its words change only through nameTag */
+const nameSize = new WeakMap<HTMLElement, { w: number; h: number }>();
+function nameBox(mark: Marker): { w: number; h: number } | undefined {
+  const tag = mark.getElement().querySelector<HTMLElement>(".routemap__pinname");
+  if (!tag) return undefined;
+  let size = nameSize.get(tag);
+  if (!size) {
+    size = { w: tag.offsetWidth, h: tag.offsetHeight };
+    if (size.w) nameSize.set(tag, size);
+  }
+  return size;
+}
+/**
+ * A pin on the map, anchored at ITS POINT: the marker's middle at rest, the balloon's dot when
+ * raised. The point is the claim: it lands on the metre of route the pin stores, and a raised
+ * balloon floats above it out of the way of the line it is marking (PIN_TIP_PX).
+ */
+function addDrop(el: HTMLElement, at: { lat: number; lon: number }): Marker {
+  return new kit!.gl.Marker({ element: el, anchor: "bottom", offset: [0, PIN_BOX_PX - PIN_TIP_PX] })
+    .setLngLat([at.lon, at.lat])
+    .addTo(map!);
+}
+/** A round mark centred on its point: the trace, and you. Takes no presses (see the CSS). */
+function addDot(className: string, px: number, at: { lat: number; lon: number }): Marker {
+  const el = document.createElement("div");
+  el.className = className;
+  el.style.width = el.style.height = `${px}px`;
+  return new kit!.gl.Marker({ element: el }).setLngLat([at.lon, at.lat]).addTo(map!);
 }
 
 /**
  * MOVING A PIN: press and hold, then slide.
  *
- * Not a plain drag, and not Leaflet's own `draggable` marker option, because this map is
- * also a pan surface: a plain drag beginning on a 22px disc is far more often somebody
- * moving the MAP than somebody moving the pin, and getting that wrong silently relocates a
- * water source. The hold is the statement of intent — the same gesture that means "pick
- * this up" everywhere else on a touchscreen.
- *
- * Leaflet's handler couldn't do it anyway: its Marker.Drag binds on mousedown, so enabling
- * it once a hold has already elapsed picks up nothing, and the person would have to let go
- * and start again. Doing the move here also buys the thing that makes it feel right — the
- * pin follows the ROUTE, not the finger.
+ * Not a plain drag, and not MapLibre's own `draggable` marker, because this map is also a pan
+ * surface: a plain drag beginning on a 30px drop is far more often somebody moving the MAP than
+ * somebody moving the pin, and getting that wrong silently relocates a water source. The hold
+ * is the statement of intent — the same gesture that means "pick this up" everywhere else on a
+ * touchscreen. Doing the move here also buys the thing that makes it feel right — the pin
+ * follows the ROUTE, not the finger.
  */
 /** How long a press has to hold still before the pin lifts. */
 const LIFT_MS = 400;
@@ -396,7 +779,7 @@ const LIFT_WINDOW_M = 3000;
 
 type Lift = {
   el: HTMLElement;
-  marker: import("leaflet").Marker;
+  marker: Marker;
   alongM: number;
   /** the stretch of route this thing is allowed to occupy */
   minM: number;
@@ -406,15 +789,13 @@ type Lift = {
 };
 let lift: Lift | null = null;
 // The pre-lift hold's window listeners, so an unmount mid-press can release them —
-// map.remove() unbinds only what Leaflet itself attached.
+// map.remove() unbinds only what MapLibre itself attached.
 let stopGrab: (() => void) | undefined;
 /**
- * Set through any gesture that was ABOUT AN EXISTING PIN, so the click it generates can't
- * also place a new one. Two of them do this: the pointerup that ends a move, and the click
- * that opens a pin's popup. Both leave a click behind them, and both had already said what
- * they meant.
+ * Set through the click that ends a move, so it can't also open the pin's popup or place a
+ * pin on the route under it: the gesture had already said what it meant.
  */
-let suppressPlace = false;
+let suppressClick = false;
 /**
  * How far from the line a tap can land and still be ON it, in screen pixels: a fingertip
  * under a thumb, a cursor's slop under a mouse. Wider than the 4px stroke because nobody
@@ -428,9 +809,9 @@ const TAP_REACH_PX = () => (coarsePointer() ? 24 : 12);
  */
 let openPlacedAt: number | null = null;
 /** Suppress through the end of this event turn — long enough for the click that follows. */
-function suppressPlaceOnce() {
-  suppressPlace = true;
-  setTimeout(() => (suppressPlace = false), 0);
+function suppressClickOnce() {
+  suppressClick = true;
+  setTimeout(() => (suppressClick = false), 0);
 }
 
 function onGrab(e: PointerEvent, spec: Omit<Lift, "el">) {
@@ -442,7 +823,7 @@ function onGrab(e: PointerEvent, spec: Omit<Lift, "el">) {
 
   // On the WINDOW rather than the pin, and deliberately not captured yet: a pan that
   // happens to start on a pin has to keep working, and capturing here would take the
-  // moves away from Leaflet before we know which gesture this is.
+  // moves away from MapLibre before we know which gesture this is.
   const watch = (m: PointerEvent) => {
     if (Math.hypot(m.clientX - x0, m.clientY - y0) > LIFT_SLOP_PX) stop();
   };
@@ -468,8 +849,9 @@ function beginLift(el: HTMLElement, spec: Omit<Lift, "el">, pointerId: number) {
   if (!map) return;
   lift = { ...spec, el };
   el.classList.add("is-lifted");
+  queueDeclutter();
   // the map must hold still while the pin moves, or both travel at once
-  map.dragging.disable();
+  map.dragPan.disable();
   try {
     el.setPointerCapture(pointerId);
   } catch {
@@ -493,7 +875,8 @@ function beginLift(el: HTMLElement, spec: Omit<Lift, "el">, pointerId: number) {
 function onLiftMove(e: PointerEvent) {
   if (!lift || !map) return;
   e.preventDefault();
-  const p = map.mouseEventToLatLng(e as unknown as MouseEvent);
+  const box = map.getContainer().getBoundingClientRect();
+  const p = map.unproject([e.clientX - box.left, e.clientY - box.top]);
   // ONLY THE STRETCH NEAR WHERE THE PIN ALREADY IS, and on a loop this is the whole
   // difference between a drag and a teleport. "Nearest point on the route" is genuinely
   // ambiguous at a loop's seam — the first mile and the last one are the same ground — so
@@ -514,7 +897,7 @@ function onLiftMove(e: PointerEvent) {
   const at = pointAlong(points.value, alongM, cum.value);
   if (!at) return;
   lift.alongM = alongM;
-  lift.marker.setLatLng([at.lat, at.lon]);
+  lift.marker.setLngLat([at.lon, at.lat]);
 }
 
 function resetLift(commit: boolean) {
@@ -523,13 +906,13 @@ function resetLift(commit: boolean) {
   window.removeEventListener("pointermove", onLiftMove);
   window.removeEventListener("pointerup", endLift);
   window.removeEventListener("pointercancel", endLift);
-  // back to whatever panning the map has where it is — NOT simply on: an inline map on a
-  // phone has none (see panByDrag), and a pin hold must not hand it one
-  syncDragging();
+  // the map pans again, as far as it does where it is (syncGestures)
+  syncGestures();
   if (!l) return;
   l.el.classList.remove("is-lifted");
+  queueDeclutter();
   if (!commit) return;
-  suppressPlaceOnce();
+  suppressClickOnce();
   // ONE op for the whole gesture, committed on the drop — the codebase's own rule for
   // anything continuous. Live commits would be a hundred ops and a hundred autosaves for
   // one drag, and every one of them a separate undo.
@@ -539,31 +922,42 @@ function endLift() {
   resetLift(true);
 }
 
+/**
+ * A mark you press: it opens what it is (`popup`), and takes the press for itself. MapLibre
+ * hears a click that reaches the map as a click ON the map, which would drop a second pin
+ * under the one you asked about and close the popup it had just opened.
+ */
+function pressable(marker: Marker, popup: () => HTMLElement) {
+  const el = marker.getElement();
+  el.classList.add("is-pressable");
+  el.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (suppressClick) return;
+    openPopup(marker, popup());
+  });
+}
+
 /** The day-boundary handles. Same lift gesture as a pin, a different thing to commit. */
 function renderBounds() {
-  if (!map || !L) return;
+  if (!map || !kit) return;
   for (const m of bounds) m.remove();
   bounds = [];
   const line = points.value;
   for (const b of boundaries.value) {
     const at = pointAlong(line, b.alongM, cum.value);
     if (!at) continue;
-    const marker = L.marker([at.lat, at.lon], {
-      keyboard: false,
-      // THE SAME DROP AS A WAYPOINT, because on the map it is one: the end of a day is
-      // a camp, and a reader shouldn't have to know which of these the itinerary drew
-      // and which somebody placed. It takes the inverted pin's recipe wholesale (see
-      // the CSS) — the itinerary talking, in foreground rather than a category's hue.
-      // in the night's own glyph: a tent, a hut or a bed
-      icon: pinIcon("camp", " routemap__pin--dark", nightKindMeta(props.nightKinds?.[b.index]).icon),
-    }).addTo(map);
-    // No tooltip, for the same reason the waypoints lost theirs: it named what the tent
-    // already says and covered the ground around the thing being pointed at. Which day it
-    // ends is in the row below, beside the distance and the coordinate.
+    // THE SAME DROP AS A WAYPOINT, because on the map it is one: the end of a day is a camp,
+    // and a reader shouldn't have to know which of these the itinerary drew and which
+    // somebody placed. It takes the inverted pin's recipe wholesale (see the CSS) — the
+    // itinerary talking, in foreground rather than a category's hue — in the night's own
+    // glyph: a tent, a hut or a bed. No popup and no tooltip: which day it ends is in the
+    // row below, beside the distance and the coordinate.
+    const marker = addDrop(pinEl("camp", " routemap__pin--dark", nightKindMeta(props.nightKinds?.[b.index]).icon), at);
     const el = marker.getElement();
-    if (!props.readonly)
-      el?.addEventListener("pointerdown", (e) =>
-        onGrab(e as PointerEvent, {
+    if (!props.readonly) {
+      el.classList.add("is-pressable");
+      el.addEventListener("pointerdown", (e) =>
+        onGrab(e, {
           marker,
           alongM: b.alongM,
           minM: b.minM,
@@ -571,7 +965,9 @@ function renderBounds() {
           commit: (alongM) => emit("boundary", { index: b.index, alongM: Math.round(onTrail(alongM)) }),
         }),
       );
-    el?.addEventListener("click", suppressPlaceOnce);
+      // a press on a night is about the night, and drops nothing on the route under it
+      el.addEventListener("click", (e) => e.stopPropagation());
+    }
     tierOf.set(marker, 0);
     // the night between two days: where one ends and the next starts
     dayOf.set(marker, [b.index, b.index + 1]);
@@ -586,16 +982,15 @@ function renderBounds() {
  * MOVED, not rebuilt. Every other mark here is torn down and re-added when its data
  * changes, which is fine for things that change when you edit them — this one changes on
  * every pointermove, and re-creating a marker sixty times a second thrashes the DOM and
- * makes the dot flicker. setLatLng moves the element that is already there.
+ * makes the dot flicker. setLngLat moves the element that is already there.
  *
- * interactive: false is load-bearing rather than tidy. This dot sits ON the route line,
- * which is the tap target for placing a pin, and it follows a pointer that is somewhere
- * else entirely — over the chart. An interactive marker here would swallow taps meant for
- * the route at whatever spot the reader last hovered, which is a bug nobody would connect
- * back to the chart.
+ * It takes no presses (the CSS), and that is load-bearing rather than tidy. This dot sits ON
+ * the route line, which is the tap target for placing a pin, and it follows a pointer that is
+ * somewhere else entirely — over the chart. A dot that took presses would swallow taps meant
+ * for the route at whatever spot the reader last hovered.
  */
 function renderTrace() {
-  if (!map || !L) return;
+  if (!map || !kit) return;
   const traceM = props.traceAt?.() ?? null;
   const at = traceM == null ? null : pointAlong(points.value, onLine(traceM), cum.value);
   if (!at) {
@@ -603,36 +998,93 @@ function renderTrace() {
     trace = null;
     return;
   }
-  if (trace) {
-    trace.setLatLng([at.lat, at.lon]);
+  if (trace) trace.setLngLat([at.lon, at.lat]);
+  else trace = addDot("routemap__trace", TRACE_PX, at);
+}
+
+/** The circle of the phone's doubt, drawn as ground: it grows and shrinks with the zoom. */
+const HALO = "here-halo";
+const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
+const source = (id: string) => map?.getSource<GeoJSONSource>(id);
+
+/**
+ * You on the map, where the phone says, with its circle of doubt: on the route or off it,
+ * the dot is where you are, never snapped to the line. The profile is the one that puts you
+ * on the route, at the distance the readout counts from.
+ *
+ * Moved, not rebuilt, as the trace is: a phone reports every second or so as you walk. Not
+ * drawn when you're far away: a dot in Portland on a map of the Alps is off the edge, and
+ * the line above the map says so instead. It takes no presses, for the trace's reason.
+ */
+function renderHere() {
+  if (!map || !kit) return;
+  const f = props.here?.fix;
+  if (!f || f.kind === "far") {
+    me?.remove();
+    me = null;
+    source(HALO)?.setData(EMPTY);
     return;
   }
-  trace = L.marker([at.lat, at.lon], {
-    keyboard: false,
-    interactive: false,
-    icon: L.divIcon({
-      className: "routemap__trace",
-      html: "",
-      iconSize: [TRACE_PX, TRACE_PX],
-      // its CENTRE, unlike a pin's tip — this is a dot marking a point, not a drop
-      // hanging above one
-      iconAnchor: [TRACE_PX / 2, TRACE_PX / 2],
-    }),
-  }).addTo(map);
+  if (me) me.setLngLat([f.lon, f.lat]);
+  else {
+    me = addDot("routemap__me", ME_PX, f);
+  }
+  source(HALO)?.setData({
+    type: "FeatureCollection",
+    features: [{ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [circleRing(f, f.accuracyM)] } }],
+  });
+}
+
+/** in the map's view and not under the readout */
+function inSight(at: { lat: number; lon: number }): boolean {
+  if (!map) return false;
+  const { x, y } = map.project([at.lon, at.lat]);
+  const { clientWidth: w, clientHeight: h } = map.getContainer();
+  return x >= 0 && x <= w && y >= 0 && y <= h - readoutHeight();
+}
+
+/**
+ * Bring you into view on the first fix after the button is pressed that isn't far away,
+ * and never again: from there the map is the walker's to move.
+ *
+ * Far away, nothing moves (the line says how far). On the route, the page has put the map
+ * on your day (useHere), whose frame takes in its leg and you on it, so there is only
+ * something to do when no day walks that ground, or when the map was already on that day
+ * and has been moved off you, or has you under the readout. Near it, the view takes in you
+ * and the nearest point of the route, so you can see which way it is.
+ */
+function showHere() {
+  const f = props.here?.fix;
+  if (!map || !f || f.kind === "far") return;
+  if (f.kind === "on" && f.day != null && (flying || inSight(f))) return;
+  let view: LngLatBox = [
+    [f.lon, f.lat],
+    [f.lon, f.lat],
+  ];
+  const on = f.kind === "near" ? pointAlong(points.value, f.lineM, cum.value) : null;
+  if (on) view = boxWith(view, on);
+  // the view is the walker's from here, so a resize keeps it rather than framing the route
+  touched = true;
+  const cam = fitTo(view, clearPadding(view, 48, NEAR_ZOOM), NEAR_ZOOM);
+  if (!cam) return;
+  if (motionIsInstant()) map.jumpTo(cam, OURS);
+  else {
+    flying = true;
+    map.flyTo({ ...cam, duration: FLY_MS }, OURS);
+  }
 }
 
 /** The finish, wearing the same chequered flag its row does. Not draggable: nobody put it
  *  there, the itinerary did, and it moves when the days do. */
 function renderFinish() {
-  if (!map || !L) return;
+  if (!map || !kit) return;
   finish?.remove();
   finish = null;
   const at = props.finishM == null ? null : pointAlong(points.value, onLine(props.finishM), cum.value);
   if (!at) return;
   // ON A LOOP THERE IS ONE MARK, not two on one spot. The finish of a loop IS its
-  // trailhead — the same coordinate — and that pin is already standing there wearing the
-  // same chequered flag, so a second marker adds a click target and a redraw and nothing a
-  // reader can see.
+  // trailhead — the same coordinate — and that pin is already standing there, so a second
+  // marker would only stack a flag on the boot.
   //
   // Read off seedRouteEnds' own answer rather than re-deciding it: that function is the one
   // place that judges whether a route closes, and it records the verdict by seeding a start
@@ -640,11 +1092,7 @@ function renderFinish() {
   // thresholds eventually disagree.
   const wps = props.waypoints ?? [];
   if (wps.some((w) => w.kind === "trailhead") && !wps.some((w) => w.kind === "end")) return;
-  finish = L.marker([at.lat, at.lon], {
-    keyboard: false,
-    interactive: false,
-    icon: pinIcon("end", " routemap__pin--dark"),
-  }).addTo(map);
+  finish = addDrop(pinEl("end", " routemap__pin--dark"), at);
   tierOf.set(finish, 1);
   dayOf.set(finish, daysAlong(ranges.value, props.finishM!));
   applyFocus();
@@ -656,13 +1104,14 @@ function renderFinish() {
  * A waypoint stores only a DISTANCE, so its position is walked out of the polyline here —
  * which is the whole reason no coordinate is ever stored for one.
  *
- * The label goes on with textContent, never into the divIcon's html. That html is set as
+ * The label goes on with textContent, never into the drop's html. That html is set as
  * innerHTML, and a label is text somebody typed on a list anyone with the link can open.
  */
 function renderPins() {
-  if (!map || !L) return;
+  if (!map || !kit) return;
   const known = new Set(pinIds);
   for (const m of pins) m.remove();
+  pinById.clear();
   const line = points.value;
   const placedAt = openPlacedAt;
   openPlacedAt = null;
@@ -670,23 +1119,21 @@ function renderPins() {
   pins = (props.waypoints ?? []).flatMap((w) => {
     const at = pointAlong(line, w.alongM, cum.value);
     if (!at) return [];
-    const marker = L!.marker([at.lat, at.lon], {
-      keyboard: false,
-      // The route's own two ends invert — see the CSS. They are not a category of thing
-      // found along the walk, they are where it starts and stops, and a solid mark says
-      // that without needing a fifth hue.
-      icon: pinIcon(w.kind, isRouteEnd(w) ? " routemap__pin--dark" : ""),
-    }).addTo(map!);
+    // The route's own two ends invert — see the CSS. They are not a category of thing
+    // found along the walk, they are where it starts and stops, and a solid mark says
+    // that without needing a fifth hue.
+    const marker = addDrop(pinEl(w.kind, isRouteEnd(w) ? " routemap__pin--dark" : "", undefined, w.label), at);
+    pinById.set(w.id, marker);
+    keyPin(marker.getElement(), `pin:${w.id}`);
     // NO TOOLTIP. It said what the pin's own glyph already says and what its row says
-    // again, and it did so by covering the terrain around the thing you were pointing at —
-    // on a map, the label was worth less than the ground it hid. Hovering grows the drop
-    // instead (see the CSS): enough to answer "am I on it", which is the only question a
-    // hover on a 30px target actually has. The popup on CLICK still carries the name, the
-    // distance and the coordinate, for when you want them.
-    const el = marker.getElement();
+    // again, and it did so by covering the terrain around the thing you were pointing at.
+    // Hovering grows the drop instead (see the CSS): enough to answer "am I on it", which is
+    // the only question a hover on a 30px target actually has. A name the pin was given
+    // stands beside it (nameTag), where it fits; the popup on CLICK carries the name, the
+    // distance and the coordinate.
     if (!props.readonly)
-      el?.addEventListener("pointerdown", (e) =>
-        onGrab(e as PointerEvent, {
+      marker.getElement().addEventListener("pointerdown", (e) =>
+        onGrab(e, {
           marker,
           alongM: w.alongM,
           minM: 0,
@@ -694,23 +1141,12 @@ function renderPins() {
           commit: (alongM) => emit("move", { id: w.id, alongM }),
         }),
       );
-    // A click on a pin is about THAT pin: it opens the popup. Leaflet still lets it reach
-    // the map, which would drop a SECOND pin underneath the one you asked about. Not
-    // disableClickPropagation — that would take the click the popup needs too.
-    el?.addEventListener("click", suppressPlaceOnce);
     // The popup is built per OPEN, not once here: it has to show the pin's current name and
     // distance, and both change under it — a pin dragged to a new mile, or renamed in its
     // row, would otherwise open a popup still describing where it used to be.
-    // No close button, as no popover in the app has one: a press on the map, Escape, or
-    // Enter in the name closes it. 220 is the head line's width at its longest, so the
-    // card doesn't change size from one pin to the next.
-    marker.bindPopup(() => pinPopup(w), POPUP);
-    marker.on("popupopen", () => {
-      // a popup you have to click into before typing is a popup that wasted the tap
-      (marker.getPopup()?.getElement()?.querySelector("input") as HTMLInputElement | null)?.focus();
-    });
-    // the pin a tap just dropped: open, to be named on the spot (see the map's click)
-    if (placedAt === w.alongM && !known.has(w.id)) marker.openPopup();
+    pressable(marker, () => pinPopup(w));
+    // the pin a tap just dropped: open, to be named on the spot (see onMapClick)
+    if (placedAt === w.alongM && !known.has(w.id)) openPopup(marker, pinPopup(w));
     tierOf.set(marker, isRouteEnd(w) ? 1 : 2);
     // a pin's distance is the line's, the days' the trail's
     dayOf.set(marker, daysAlong(ranges.value, onTrail(w.alongM)));
@@ -720,18 +1156,103 @@ function renderPins() {
 }
 
 /**
- * Every popup's options. Panned into view clear of the map's own buttons: Leaflet's pan
- * keeps a popup inside the map, not out from under the zoom buttons at its top left or
- * the expand button at its top right, and a place near the frame's corner opened with
- * its first letters under the +/− (2026-12-06). 52 is a button's 34 and its margin, and
- * then some.
+ * The one popup open, if any. No close button, as no popover in the app has one: a press on
+ * the map, Escape, or Enter in the name closes it.
  */
-const POPUP = {
-  closeButton: false,
-  autoPan: true,
-  autoPanPaddingTopLeft: [52, 52] as [number, number],
-  minWidth: 220,
-};
+let popup: Popup | null = null;
+/** what each pin is, so the one a popup is open on stays raised when its marks are redrawn */
+const pinWho = new WeakMap<HTMLElement, string>();
+let raisedKey: string | null = null;
+/**
+ * The pin a popup is open on RISES into its balloon (is-open; the CSS), as a phone's own map
+ * raises the place it is telling you about, and settles back into a marker when it closes.
+ */
+function raise(el: HTMLElement | null) {
+  for (const up of frameEl.value?.querySelectorAll(".routemap__pin.is-open") ?? []) if (up !== el) up.classList.remove("is-open");
+  el?.classList.add("is-open");
+  raisedKey = el ? (pinWho.get(el) ?? null) : null;
+  queueDeclutter();
+}
+/** a pin just drawn: named, and raised again if its popup is open */
+function keyPin(el: HTMLElement, key: string) {
+  pinWho.set(el, key);
+  if (popup && key === raisedKey) el.classList.add("is-open");
+}
+/**
+ * Where a popup's tip goes from the point it's about, by the side MapLibre opens it on: above
+ * the raised balloon rather than on its tip, or its card sat over the very pin it was about (Ryan,
+ * 2026-12-06: "can you not cover the map icon when popover arrives"), and under its dot when the
+ * card opens below.
+ */
+const POPUP_OFFSET = {
+  center: [0, -PIN_TIP_PX / 2],
+  top: [0, POINT_PX / 2],
+  "top-left": [0, POINT_PX / 2],
+  "top-right": [0, POINT_PX / 2],
+  bottom: [0, -PIN_TIP_PX],
+  "bottom-left": [0, -PIN_TIP_PX],
+  "bottom-right": [0, -PIN_TIP_PX],
+  left: [PIN_PX / 2, -PIN_TIP_PX / 2],
+  right: [-PIN_PX / 2, -PIN_TIP_PX / 2],
+} satisfies Record<string, [number, number]>;
+/** 220 is the head line's width at its longest, so the card doesn't change size from one pin
+ *  to the next. */
+const POPUP_MIN_PX = 220;
+
+function openPopup(marker: Marker, content: HTMLElement) {
+  if (!map || !kit) return;
+  closePopup();
+  content.style.minWidth = `${POPUP_MIN_PX}px`;
+  const p = new kit.gl.Popup({
+    closeButton: false,
+    closeOnClick: true,
+    offset: POPUP_OFFSET,
+    maxWidth: "none",
+    focusAfterOpen: false,
+    className: "routemap__popup",
+  })
+    .setLngLat(marker.getLngLat())
+    .setDOMContent(content)
+    .addTo(map);
+  popup = p;
+  raise(marker.getElement());
+  p.on("close", () => {
+    if (popup !== p) return;
+    popup = null;
+    raise(null);
+  });
+  keepClear(p);
+  // a popup you have to click into before typing is a popup that wasted the tap
+  content.querySelector("input")?.focus({ preventScroll: true });
+}
+function closePopup() {
+  const p = popup;
+  popup = null;
+  p?.remove();
+  if (p) raise(null);
+}
+/**
+ * Clear of what floats over the map. MapLibre keeps a popup inside the map, not clear of the
+ * zoom bar at its top left or the bar at its top right, and a place near the frame's corner
+ * opened with its first letters under the +/− (2026-12-06); at the foot, a card opened over the
+ * line about your location (Ryan, 2026-12-08: "some map pin popovers openings collide with
+ * 'location isn't allowed' message"); and on a map too short for a card above its pin or below
+ * it, the card hung off the map's foot, its way out to Google Maps cut off. So the map pans the
+ * card down by however far it reaches up into the bars, or else up by however far it reaches down
+ * into the line, the credit or past the foot, as far as the bars leave it room.
+ */
+const CLEAR_PX = 8;
+function keepClear(p: Popup) {
+  const rect = p.getElement()?.getBoundingClientRect();
+  if (!map || !rect) return;
+  const card = inMap(rect);
+  const across = (b: Box) => card.x < b.x + b.w && card.x + card.w > b.x;
+  const top = Math.max(card.y < 0 ? CLEAR_PX : 0, ...floating(BARS).filter(across).map((b) => b.y + b.h + CLEAR_PX));
+  const h = map.getContainer().clientHeight;
+  const foot = Math.min(card.y + card.h > h ? h - CLEAR_PX : Infinity, ...floating(FOOT).filter(across).map((b) => b.y - CLEAR_PX));
+  const by = card.y < top ? card.y - top : Math.max(0, Math.min(card.y + card.h - foot, card.y - top));
+  if (by) map.panBy([0, by], { animate: !motionIsInstant() }, OURS);
+}
 
 /**
  * A day's places that know where they are (Ryan, 2026-12-06: "show located places on the
@@ -749,18 +1270,14 @@ const POPUP = {
  * has. The name goes in with textContent, as a pin's does.
  */
 function renderPlaces() {
-  if (!map || !L) return;
+  if (!map || !kit) return;
   for (const m of placeMarks) m.remove();
   // ONE PIN A SPOT (mapStops): a hotel slept in, breakfasted at and sent a bag from on
   // three days was seven drops on one coordinate, the top one hiding the rest
   placeMarks = mapStops(props.places ?? []).map((s) => {
-    const marker = L!.marker([s.lat, s.lon], {
-      keyboard: false,
-      icon: dropIcon("var(--map-foreground-primary)", placeGlyph(s.kind), " routemap__pin--place"),
-    }).addTo(map!);
-    // a press on it is about it, as a pin's is, and drops nothing on the route under it
-    marker.getElement()?.addEventListener("click", suppressPlaceOnce);
-    marker.bindPopup(() => placePopup(s), POPUP);
+    const marker = addDrop(dropEl(placeHue(s.kind), placeGlyph(s.kind), " routemap__pin--place", s.label), s);
+    keyPin(marker.getElement(), `place:${s.lat},${s.lon}`);
+    pressable(marker, () => placePopup(s));
     tierOf.set(marker, NIGHTS.has(s.kind) ? 0 : s.kind === "trailhead" || s.kind === "trailend" ? 1 : 3);
     // each day it's on, and a night's next day too, which starts from it
     dayOf.set(marker, [...new Set(s.visits.flatMap((v) => (NIGHTS.has(v.kind) ? [v.day - 1, v.day] : [v.day - 1])))]);
@@ -777,14 +1294,18 @@ const allMarks = () => [...bounds, ...(finish ? [finish] : []), ...pins, ...plac
 /**
  * THE DAY PICKED UNDER THE MAP (focusDay): the other days' marks go and their legs fade
  * to the ground line under them, so the picked day is the one thing in colour and still
- * sits in the walk it belongs to. Classes rather than a redraw, so both fade (see the
- * CSS), and then the declutter again, since a hidden pin no longer crowds anything.
+ * sits in the walk it belongs to. A class on each mark and an opacity on each leg, so both
+ * fade (the CSS, and legPaint's transition), and then the declutter again, since a hidden
+ * pin no longer crowds anything.
  */
 function applyFocus() {
   const focus = props.focusDay ?? null;
-  for (const mark of allMarks()) mark.getElement()?.classList.toggle("is-away", !inFocus(dayOf.get(mark) ?? [], focus));
-  for (const [index, lines] of legsOfDay)
-    for (const line of lines) (line.getElement() as SVGElement | null)?.classList.toggle("is-muted", focus != null && index !== focus);
+  for (const mark of allMarks()) mark.getElement().classList.toggle("is-away", !inFocus(dayOf.get(mark) ?? [], focus));
+  if (map && styled)
+    for (const day of legDays) {
+      const shown = focus == null || day === focus ? 1 : 0;
+      for (const id of [legId(day), casingId(day)]) if (map.getLayer(id)) map.setPaintProperty(id, "line-opacity", shown);
+    }
   declutter();
 }
 
@@ -795,43 +1316,75 @@ function applyFocus() {
  * the spring outside it were drops stacked on one another. Nights always stand; a hike end
  * gives way to a night it lands on ("night wins"), and a waypoint or a place to any pin
  * standing (pinsToDot). One that gives way is a dot at its point, still pressed open like a
- * pin, and stands again once a zoom gives it room. Rerun on every redraw and every zoom,
- * since what overlaps is a matter of pixels.
- *
- * `zoom`: the zoom to read the pixels at. A zoom that animates passes where it's going, so a
- * pin shrinks to its dot (or stands back up) while the map zooms rather than after it has
- * landed (Ryan, 2026-12-07: "doesn't seem to animate when changing zoom right now"). Only
- * the distances between pins count, so the world's pixels at that zoom serve as well as
- * the screen's.
+ * pin, and stands again once a zoom gives it room. Rerun on every redraw and on every frame
+ * of a zoom, so a pin shrinks to its dot (or stands back up) while the map zooms rather than
+ * after it has landed (Ryan, 2026-12-07: "doesn't seem to animate when changing zoom").
  */
-function declutter(zoom?: number) {
+function declutter() {
   if (!map) return;
   const m = map;
-  const z = zoom ?? m.getZoom();
   // only the marks the picked day keeps: a hidden pin crowds nothing
   const marks = allMarks().filter((mark) => inFocus(dayOf.get(mark) ?? [], props.focusDay ?? null));
-  const dots = pinsToDot(
-    marks.map((mark) => {
-      const p = m.project(mark.getLatLng(), z);
-      return { tier: tierOf.get(mark) ?? 0, x: p.x, y: p.y };
-    }),
-    PIN_PX,
+  const at = marks.map((mark) => {
+    const p = m.project(mark.getLngLat());
+    return { tier: tierOf.get(mark) ?? 0, x: p.x, y: p.y };
+  });
+  const dots = pinsToDot(at, MARK.px);
+  // and then the names, which give way to every pin left standing and every dot
+  const host = m.getContainer();
+  const names = marks.map((mark, k) => (dots[k] ? undefined : nameBox(mark)));
+  const named = namesToShow(
+    at.map((a, k) => ({ ...a, name: names[k] })),
+    dots,
+    PIN_SHAPE,
+    // on the map and out from under its buttons, read before anything below writes; a map not
+    // laid out yet has no edges to keep to
+    host.clientWidth ? { w: host.clientWidth, h: host.clientHeight, keepOut: floating(`${BARS}, ${FOOT}`) } : undefined,
   );
+  const rooms: Room[] = [];
   marks.forEach((mark, k) => {
-    mark.getElement()?.classList.toggle("is-dot", dots[k]!);
-    // A dot sits under the pins it gave way to, but not from the middle of a zoom:
-    // setZIndexOffset re-places the marker at the zoom being LEFT, undoing the move to the
-    // new one that Leaflet has just started, so every pin held its old spot while the map
-    // zoomed under it and jumped when it landed (Ryan, 2026-12-07: "the items don't seem
-    // to track to the map when zooming"). The pass at zoomend stacks them, and only a
-    // marker whose stacking changes is touched.
-    const offset = dots[k] ? -1000 : 0;
-    if (zoom == null && (mark.options.zIndexOffset ?? 0) !== offset) mark.setZIndexOffset(offset);
+    const el = mark.getElement();
+    el.classList.toggle("is-dot", dots[k]!);
+    const tag = el.querySelector(".routemap__pinname");
+    tag?.classList.toggle("is-crowded", !named[k]);
+    tag?.classList.toggle("is-left", named[k] === "left");
+    // a dot sits under the pins it gave way to, and a raised balloon over all of them
+    el.style.zIndex = el.matches(".is-open, .is-lifted") ? "3" : dots[k] ? "1" : "2";
+    const at = mark.getLngLat();
+    const px = dots[k] ? DOT_PX : MARK.px;
+    rooms.push({ at, w: px, h: px });
+    const name = names[k];
+    if (name && named[k]) rooms.push({ at, ...name, side: named[k] });
+  });
+  renderRoom(rooms);
+}
+/**
+ * The names keep out from under what floats over the map (floating), so they're laid out again
+ * once any of it has moved: the credit folding to its (i) a moment after the map opens, which had
+ * left the names along the map's foot hidden under a credit no longer there; the compass fading
+ * out at north; the location line stepping up over the open credit. Not a pin's own name fading,
+ * or the declutter that faded it would only run again.
+ */
+function onFloatMoved(e: Event) {
+  if ((e.target as Element).closest?.(`${BARS}, ${FOOT}`)) queueDeclutter();
+}
+/** one declutter a frame, however many zoom events the frame had */
+let declutterFrame = 0;
+function queueDeclutter() {
+  if (declutterFrame) return;
+  declutterFrame = requestAnimationFrame(() => {
+    declutterFrame = 0;
+    declutter();
   });
 }
+
 /** a place's glyph, or a walk end's, as their rows have them */
 function placeGlyph(kind: MapPlace["kind"]): IconNode {
   return kind === "trailhead" || kind === "trailend" ? HIKE_END_ICON[kind] : PLACE_KIND_META[kind].icon;
+}
+/** a place's pin family, or a walk end's: the trail's green, as a phone's map colours a trail */
+function placeHue(kind: MapPlace["kind"]): PinHue {
+  return kind === "trailhead" || kind === "trailend" ? "outdoors" : PLACE_KIND_META[kind].hue;
 }
 /** a line of a popup's text, set as text: every one of them can hold what somebody typed */
 function popupLine(cls: string, text: string): HTMLParagraphElement {
@@ -843,7 +1396,8 @@ function popupLine(cls: string, text: string): HTMLParagraphElement {
 /**
  * A place's card: its name, then every visit to it a line a day ("Day 9 · Check in,
  * Luggage return"), a visit to a differently named place at the same spot saying where
- * ("Dinner at BC7"), then where it is and the way out to Google Maps that its row has.
+ * ("Dinner at BC7"), then the way out to Google Maps that its row has. No coordinate (Ryan,
+ * 2026-12-08: "remove lat long"): the way out is where a place's position is wanted.
  */
 function placePopup(s: MapStop): HTMLElement {
   const root = document.createElement("div");
@@ -857,7 +1411,6 @@ function placePopup(s: MapStop): HTMLElement {
     days.set(v.day, [...(days.get(v.day) ?? []), what]);
   }
   for (const [day, whats] of days) text.append(popupLine("routemap__wpfact", `Day ${day} · ${whats.join(", ")}`));
-  text.append(popupLine("routemap__wpcoord", formatLatLon(s)));
   const out = document.createElement("a");
   out.className = "link routemap__wplink";
   out.href = mapsHref(s);
@@ -871,151 +1424,326 @@ function placePopup(s: MapStop): HTMLElement {
 }
 
 /**
- * The ground no day has claimed: the fixed-light map ground token.
+ * The ground no day has claimed, in its own map token.
  *
  * The route is drawn in full BEFORE any day colours it — see renderLegs — and the stretch
  * outside the itinerary wears this. Grey rather than a category colour, for the reason the
  * elevation chart gives its unassigned tail the same token: it is precisely the part of
- * the route that has no day to belong to yet. It has its own map token because the
- * basemap stays light in both themes and a dark-theme --foreground-tertiary would fade
- * into it.
+ * the route that has no day to belong to yet.
  */
 const GROUND = "var(--map-route-ground)";
+/** the ground's one line, and the days' lines (each feature's `day` its index) */
+const ROUTE = "route";
+const LEGS = "route-legs";
+const legId = (day: number) => `route-leg-${day}`;
+const casingId = (day: number) => `route-leg-casing-${day}`;
+
+/** a stroke of the route: round at its joins and ends, as a line drawn by hand is */
+function stroke(id: string, src: string, color: string, width: number, day?: number): LayerSpecification {
+  return {
+    id,
+    type: "line",
+    source: src,
+    ...(day == null ? {} : { filter: ["==", ["get", "day"], day] }),
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": color,
+      "line-width": width,
+      // a picked day's others fade off rather than vanish (applyFocus)
+      "line-opacity-transition": { duration: motionIsInstant() ? 0 : springCss("fade").duration, delay: 0 },
+    },
+  };
+}
+
+/**
+ * The route's sources and its ground, put on the map's style whenever one loads: at first,
+ * and again after a change of scheme or unit swaps the style and everything on it.
+ *
+ * THE WHOLE TRACK, FIRST, as ground. The legs are cut from the itinerary, so a route with no
+ * days planned yet had no legs — and the map drew nothing but its two end pins on a sheet of
+ * contours. A file imported a minute ago, the one moment a person most wants to see where the
+ * line goes, was the moment the map had the least to show. The ground is one line of the full
+ * geometry in the neutral above; each day's leg then lands exactly over its stretch of it
+ * (renderLegs), so what stays visible is what nobody has claimed. Casing under fill, the same
+ * two strokes a leg is made of, so the unclaimed stretch reads as a leg that has no day rather
+ * than as a different kind of line.
+ *
+ * Over the ground and its roads and UNDER ITS NAMES (namesFrom), as a phone's own map draws a
+ * route (Ryan, 2026-12-08: "should we allow names to draw over the map line?"). It was over
+ * them all, as the loudest mark here, and cut through the name of every village the walk
+ * passes; the names' halos keep both readable. The circle round you over the route, faint
+ * enough to read it through.
+ */
+function addOurLayers() {
+  if (!map) return;
+  map.addSource(ROUTE, { type: "geojson", data: EMPTY });
+  map.addSource(LEGS, { type: "geojson", data: EMPTY });
+  map.addSource(HALO, { type: "geojson", data: EMPTY });
+  const ground = strokesOf(GROUND);
+  map.addLayer(stroke("route-ground-casing", ROUTE, ground.edge, 7), namesFrom);
+  map.addLayer(stroke("route-ground", ROUTE, ground.line, 4), namesFrom);
+  map.addLayer({ id: "here-halo", type: "fill", source: HALO, paint: { "fill-color": paint("var(--map-here-halo)") } }, namesFrom);
+  map.addLayer(
+    {
+      id: "here-halo-edge",
+      type: "line",
+      source: HALO,
+      paint: { "line-color": paint("var(--map-here-halo-edge)"), "line-width": 1 },
+    },
+    namesFrom,
+  );
+  // last, so it is the top of the style, whose labels are placed first (renderRoom)
+  map.addSource(ROOM, { type: "geojson", data: EMPTY });
+  map.addLayer({
+    id: ROOM,
+    type: "symbol",
+    source: ROOM,
+    layout: {
+      "icon-image": ["get", "img"],
+      "icon-anchor": ["get", "anchor"],
+      "icon-offset": ["get", "offset"],
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": false,
+      "icon-rotation-alignment": "viewport",
+      "icon-pitch-alignment": "viewport",
+    },
+  });
+  roomKey = "";
+  styled = true;
+  legDays = [];
+  renderLegs();
+  renderHere();
+  declutter();
+}
+
+/**
+ * ROOM FOR OUR MARKS AMONG THE MAP'S OWN NAMES (Ryan, 2026-12-08, of a hotel's name across a
+ * town's: "some unfortunate collisions"). The pins and their names are DOM over the map, and the
+ * map's labels can't see them, so a town's name printed straight through a hotel's. So each pin
+ * standing, each dot and each name shown keeps a box of its size at its place in an invisible
+ * layer at the top of the style: MapLibre places the labels of the top layer first and fits the
+ * rest around them, so the ground's names give way to ours, as a phone's own map's do to its pins.
+ * The boxes are blank images of their size (one per size, made as needed), and the layer is only
+ * rewritten when one of them changes, not on every frame of a zoom.
+ */
+const ROOM = "pin-room";
+type Room = { at: { lng: number; lat: number }; w: number; h: number; side?: "left" | "right" };
+let roomKey = "";
+function renderRoom(rooms: Room[]) {
+  if (!map || !styled) return;
+  const size = (r: Room) => [Math.max(1, Math.ceil(r.w)), Math.max(1, Math.ceil(r.h))] as const;
+  const key = rooms.map((r) => `${r.at.lng},${r.at.lat},${size(r).join("x")},${r.side ?? ""}`).join(";");
+  if (key === roomKey) return;
+  roomKey = key;
+  const m = map;
+  const features = rooms.map((r) => {
+    const [w, h] = size(r);
+    const img = `room-${w}x${h}`;
+    if (!m.hasImage(img)) m.addImage(img, { width: w, height: h, data: new Uint8Array(w * h * 4) });
+    // a name's box stands off the pin's middle by half the pin and the gap, on its side
+    const dir = r.side === "right" ? 1 : r.side === "left" ? -1 : 0;
+    return {
+      type: "Feature" as const,
+      properties: { img, anchor: (["right", "center", "left"] as const)[dir + 1], offset: [dir * NAME_REACH_PX, 0] },
+      geometry: { type: "Point" as const, coordinates: [r.at.lng, r.at.lat] },
+    };
+  });
+  source(ROOM)?.setData({ type: "FeatureCollection", features });
+}
 
 /**
  * Draw (or redraw) the route: the whole track as ground, then one coloured line per day
- * over it.
+ * over it, each its own pair of layers (casing, then line) so a picked day can fade the rest.
  *
- * THE WHOLE TRACK, FIRST. The legs are cut from the itinerary, so a route with no days
- * planned yet had no legs — and this map drew nothing but its two end pins on a sheet of
- * contours. A file imported a minute ago, the one moment a person most wants to see where
- * the line goes, was the moment the map had the least to show. The same held for the
- * ground past the last planned day: the chart shows it as an uncoloured ridge, and the
- * boundary handles are described as bounding a day against it, but nothing here drew it.
- * The ground is one line of the full geometry in the neutral above; each day's leg then
- * lands exactly over its stretch of it, so what stays visible is what nobody has claimed.
+ * The CASING first, so every coloured leg is drawn on top of it.
  *
- * Leaflet's default renderer is SVG, which is why the route can wear the app's own tokens
- * at all: every leg is a real <path> in the DOM. Its Canvas renderer would be pixels no
- * custom property can reach, and per-day colouring is the whole point of drawing it here.
+ * Standard cartography, and here it is load-bearing rather than decorative: the ground under
+ * the route has its own contours, streams and paths, and the route has to stay findable exactly
+ * where the map is most detailed, which is the ground you most wanted to look at.
+ *
+ * THE DAY'S OWN COLOUR, AT ANOTHER VALUE, not white. White separated the route from the
+ * sheet and cost the day its edge: the leg read as a coloured line laid inside a white
+ * one, two marks where there is one thing. The same hue at another value keeps the whole
+ * stroke belonging to its day, and it separates just as well, because what a contour line
+ * needs distinguishing from is a VALUE, not a colour: darker by day, lighter by night, on
+ * the mid-grey night ground where a dark edge reads as a shadow (strokesOf).
  */
 function renderLegs() {
-  if (!map || !L) return;
-  for (const line of legs) line.remove();
-  legs = [];
-  legsOfDay = new Map();
-  const ofDay = (day: number, line: import("leaflet").Polyline) =>
-    legsOfDay.set(day - 1, [...(legsOfDay.get(day - 1) ?? []), line]);
-  // The ground: casing under fill, the same two strokes a leg is made of, so the unclaimed
-  // stretch reads as a leg that has no day rather than as a different kind of line. The
-  // fill is interactive on a plan you can edit, for its pointer: a tap on any of the route,
-  // claimed or not, drops a pin (see the map's click), and the ground has to say so the way
-  // a leg does. It carries no tooltip, because it has no day to name. The click itself
-  // still reaches the map, which places it.
-  const track = points.value.map((p) => [p.lat, p.lon] as [number, number]);
-  if (track.length >= 2) {
-    const casing = L.polyline(track, {
-      weight: 7,
-      color: casingFor(GROUND),
-      interactive: false,
-      className: "routemap__casing",
-    }).addTo(map);
-    const ground = L.polyline(track, {
-      weight: 4,
-      interactive: !props.readonly,
-      className: "routemap__ground",
-    }).addTo(map);
-    // inline style, as the legs' own fill is set below — the one place a colour function
-    // is known to land on a Leaflet path in every engine
-    const el = ground.getElement() as SVGElement | null;
-    if (el) el.style.stroke = fillFor(GROUND);
-    legs.push(casing, ground);
-  }
-  // The CASING first, so every coloured leg is drawn on top of it.
-  //
-  // Standard cartography, and here it is load-bearing rather than decorative: the basemap
-  // is a topographic sheet with its own contours, streams and paths, and it draws paths in
-  // MAGENTA — within a few degrees of the hue day 2 wears. Without a casing the route
-  // stops being findable exactly where the map is most detailed, which is the ground you
-  // most wanted to look at.
-  //
-  // A DARKER SHADE OF THE DAY'S OWN COLOUR, not white. White separated the route from the
-  // sheet and cost the day its edge: the leg read as a coloured line laid inside a white
-  // one, two marks where there is one thing. Darkening the same hue keeps the whole stroke
-  // belonging to its day — the edge is the day, in shadow — and it separates just as well,
-  // because what a contour line needs distinguishing from is a VALUE, not a colour.
-  //
-  // Done in oklab off the leg's own token, so it follows the palette rather than a second
-  // list of nine colours that would drift the first time one of them changed.
-  for (const leg of dayLegs.value) {
-    const casing = L!.polyline(
-      leg.points.map((p) => [p.lat, p.lon] as [number, number]),
-      {
-        weight: 7,
-        color: casingFor(leg.color),
-        interactive: false,
-        className: "routemap__casing",
-      },
-    ).addTo(map!);
-    ofDay(leg.day, casing);
-    legs.push(casing);
-  }
-  for (const leg of dayLegs.value) {
-    const line = L!.polyline(
-      leg.points.map((p) => [p.lat, p.lon] as [number, number]),
-      {
-        weight: 4,
-        className: "routemap__leg",
-      },
-    ).addTo(map!);
-    line.bindTooltip(`Day ${leg.day}`, { direction: "top", sticky: true });
-    // Leaflet sets stroke as a PRESENTATION ATTRIBUTE, and no browser resolves `var()`
-    // in one — so the token has to land as inline style instead, where custom properties
-    // do work. Same value, one layer up the cascade.
-    //
-    // Requires the map to already have a view; see draw(). Without one the element
-    // doesn't exist yet and the day's colour goes nowhere, which looks like a palette
-    // bug rather than an ordering one — so say so out loud rather than drawing it wrong.
-    const el = line.getElement() as SVGElement | null;
-    if (el) el.style.stroke = fillFor(leg.color);
-    else if (import.meta.dev) console.warn("[RouteMap] leg drawn before the map had a view");
-    ofDay(leg.day, line);
-    legs.push(line);
-  }
+  if (!map || !styled) return;
+  const m = map;
+  const track = points.value.map((p) => [p.lon, p.lat]);
+  source(ROUTE)?.setData({
+    type: "FeatureCollection",
+    features: track.length >= 2 ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: track } }] : [],
+  });
+  for (const day of legDays) for (const id of [legId(day), casingId(day)]) if (m.getLayer(id)) m.removeLayer(id);
+  const legs = dayLegs.value;
+  source(LEGS)?.setData({
+    type: "FeatureCollection",
+    features: legs.map((l) => ({
+      type: "Feature",
+      properties: { day: l.day - 1 },
+      geometry: { type: "LineString", coordinates: l.points.map((p) => [p.lon, p.lat]) },
+    })),
+  });
+  legDays = legs.map((l) => l.day - 1);
+  // under the circle round you, over the ground
+  const ink = legs.map((l) => strokesOf(l.color));
+  legs.forEach((l, i) => m.addLayer(stroke(casingId(l.day - 1), LEGS, ink[i]!.edge, 7, l.day - 1), "here-halo"));
+  legs.forEach((l, i) => m.addLayer(stroke(legId(l.day - 1), LEGS, ink[i]!.line, 4, l.day - 1), "here-halo"));
   applyFocus();
 }
 
 /**
- * Zoom on ⌘/Ctrl + wheel — and, for free, on a trackpad pinch.
- *
- * The pinch is not a separate gesture to handle: macOS and Windows both report a trackpad
- * pinch as a wheel event with `ctrlKey` set, which is the very convention this gate is
- * built on. So one rule covers "hold the key and scroll" on a mouse and "pinch" on a
- * trackpad, and the caption only has to explain the one that needs explaining.
- *
- * `preventDefault` is what stops the BROWSER zooming the whole page out from under the
- * map on that same event — which is why the listener has to be non-passive.
+ * THE CREDIT, open as the map first shows and then folded to an (i) that opens it again
+ * (Ryan, 2026-12-07, of the full line: "can any of these be hidden more"). OpenStreetMap's
+ * attribution guidelines allow exactly this: the credit may collapse on the reader's first
+ * interaction with the map, or five seconds after it appears, as long as an (i) keeps it a
+ * tap away. It is also what MapLibre's own credit does on a map this narrow, which is how
+ * OpenFreeMap's and Mapterhorn's own examples show theirs. Five seconds of the map ON
+ * SCREEN, not since it was drawn: the inline map can draw below the fold, and a credit that
+ * folded before anyone saw it would have been shown to no one.
  */
-let wheelAcc = 0;
-/** Roughly one zoom step per mouse notch, and a pinch that answers within a few frames. */
-const WHEEL_PER_ZOOM = 60;
-/** A wheel reporting LINES rather than pixels; about a line of text. */
-const LINE_PX = 16;
+const creditOpen = ref(true);
+const creditId = useId();
+const CREDIT_MS = 5000;
+let creditTimer: ReturnType<typeof setTimeout> | undefined;
+let creditSeen: IntersectionObserver | undefined;
+function foldCreditOnceSeen(el: HTMLElement) {
+  if (typeof IntersectionObserver === "undefined") return;
+  creditSeen = new IntersectionObserver(
+    (entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      creditSeen?.disconnect();
+      creditTimer = setTimeout(() => (creditOpen.value = false), CREDIT_MS);
+    },
+    { threshold: 0.5 },
+  );
+  creditSeen.observe(el);
+}
 
-function onWheel(e: WheelEvent) {
+/**
+ * The route's own pointer, on a plan you can edit: a tap on any of it, claimed or not, drops a
+ * pin (onMapClick), and it has to say so. Nothing else: a day's name used to follow the mouse
+ * along its leg ("Day 2"), and went (Ryan, 2026-12-08: "seems like we can delete the day
+ * hover"); the day's colour is the chips' under the map, and it said nothing on a phone.
+ */
+function onHover(e: MapMouseEvent) {
+  if (!map || !styled || props.readonly || coarsePointer()) return;
+  const focus = props.focusDay ?? null;
+  const shownDays = legDays.filter((d) => focus == null || d === focus);
+  const layers = [...shownDays.map(legId), "route-ground"].filter((id) => map!.getLayer(id));
+  const { x, y } = e.point;
+  const hits = layers.length
+    ? map.queryRenderedFeatures(
+        [
+          [x - 4, y - 4],
+          [x + 4, y + 4],
+        ],
+        { layers },
+      )
+    : [];
+  map.getCanvas().style.cursor = hits.length ? "pointer" : "";
+}
+
+/**
+ * PLACING: a tap on the route drops a pin there. No mode to switch on first: "Add a
+ * waypoint" used to arm one day's stretch and dim the rest, two presses and a dimmed map
+ * for what is one gesture on the thing itself (Ryan, 2026-12-06: "I should be able to just
+ * do it directly on the map"). A pin's day is read off where it sits, so a tap needs no
+ * day to belong to.
+ *
+ * Bound to the map rather than to the route's layers, because a 4px stroke is a poor target
+ * on a phone: the tap is projected onto the line, and it counts if it landed within a
+ * fingertip of it (TAP_REACH_PX). Anywhere further off is a tap on the terrain, which places
+ * nothing. A drag never reaches here (MapLibre makes no click of a pan), a press on a mark
+ * stops at the mark (pressable), and a mis-tap costs one press: the new pin opens its popup,
+ * Remove and all.
+ */
+function onMapClick(e: MapLayerMouseEvent | MapMouseEvent) {
+  if (props.readonly || suppressClick || !map) return;
+  // `lon`, not MapLibre's `lng` — the app's own LatLon shape
+  const at = nearestAlongM(points.value, { lat: e.lngLat.lat, lon: e.lngLat.lng }, cum.value);
+  const on = pointAlong(points.value, at, cum.value);
+  if (!on) return;
+  const p = map.project([on.lon, on.lat]);
+  if (Math.hypot(p.x - e.point.x, p.y - e.point.y) > TAP_REACH_PX()) return;
+  openPlacedAt = Math.round(at);
+  emit("place", openPlacedAt);
+}
+
+/** The +/− at the top left, ours (MapLibre's own control is its icons in its dress), and
+ *  which of them has anywhere left to go. */
+const zoomRoom = ref({ in: true, out: true });
+function syncZoom() {
   if (!map) return;
-  // No modifier: the page scrolls, as it would over any other part of the page. This is
-  // the whole reason the gate exists — a map that ate the scroll would trap the reader.
-  if (!e.ctrlKey && !e.metaKey) return;
-  e.preventDefault();
-  wheelAcc += -e.deltaY * (e.deltaMode === 1 ? LINE_PX : 1);
-  const steps = Math.trunc(wheelAcc / WHEEL_PER_ZOOM);
-  if (!steps) return;
-  // keep the remainder, so a slow pinch accumulates instead of being rounded away
-  wheelAcc -= steps * WHEEL_PER_ZOOM;
-  // AROUND THE POINTER, not the centre: you zoom towards the col you are looking at, and
-  // re-centring on every step would walk the thing you're aiming at off the screen.
-  map.setZoomAround(map.mouseEventToContainerPoint(e), map.getZoom() + steps);
+  const z = map.getZoom();
+  zoomRoom.value = { in: z < map.getMaxZoom() - 0.01, out: z > map.getMinZoom() + 0.01 };
+}
+/** a press of + or −: a move of the reader's, so the view is theirs from here */
+function zoomBy(step: 1 | -1) {
+  if (!map) return;
+  const opts = { animate: !motionIsInstant() };
+  if (step > 0) map.zoomIn(opts);
+  else map.zoomOut(opts);
+}
+
+/**
+ * THE COMPASS, under the bar at the top right (Ryan, 2026-12-08: "can the user rotate the map
+ * view? if not, we need to allow this"). The map turns with two fingers, a right-button or ⌘/Ctrl
+ * drag, Shift and the arrow keys, or a drag round the compass's own dial; the dial turns with it,
+ * its red mark on north, and the letter in its middle says which way is up. A press turns the
+ * map back to north. Turned, it shows everywhere; facing north, only where a pointer can find
+ * it by dragging it (the CSS), as a phone's own map keeps it out of the way until the map turns.
+ */
+const bearing = ref(0);
+/** which way is up, as a letter: the nearest of the four */
+const facing = computed(() => (["N", "E", "S", "W"] as const)[(((Math.round(bearing.value / 90) % 4) + 4) % 4)]!);
+const FACING_NAME = { N: "north", E: "east", S: "south", W: "west" } as const;
+/** facing north, give or take what a finger can't help */
+const north = computed(() => Math.abs(bearing.value) < 0.5);
+/** a bearing this close to north is north, as MapLibre snaps a drag (its bearingSnap) */
+const NORTH_SNAP = 7;
+function turnNorth() {
+  if (!map) return;
+  const ms = moveMs();
+  if (ms <= 0) return void map.jumpTo({ bearing: 0 });
+  map.easeTo({ bearing: 0, duration: ms, easing: springEase(ms) });
+}
+/** A drag round the dial turns the map with it; a press that never turns it is a press. */
+let dialDragged = false;
+function onDialDown(e: PointerEvent) {
+  if (!map || e.button !== 0) return;
+  const el = e.currentTarget as HTMLElement;
+  const r = el.getBoundingClientRect();
+  const cx = r.left + r.width / 2;
+  const cy = r.top + r.height / 2;
+  const angle = (ev: PointerEvent) => (Math.atan2(ev.clientX - cx, cy - ev.clientY) * 180) / Math.PI;
+  const from = angle(e);
+  const start = map.getBearing();
+  dialDragged = false;
+  el.setPointerCapture(e.pointerId);
+  const move = (ev: PointerEvent) => {
+    const by = (((angle(ev) - from + 540) % 360) + 360) % 360 - 180;
+    if (!dialDragged && Math.abs(by) < 3) return;
+    dialDragged = true;
+    // the dial follows the pointer round, and the map turns the other way under it
+    map?.setBearing(start - by);
+  };
+  const up = () => {
+    el.removeEventListener("pointermove", move);
+    el.removeEventListener("pointerup", up);
+    el.removeEventListener("pointercancel", up);
+    const b = map?.getBearing() ?? 0;
+    if (dialDragged && Math.abs(b) < NORTH_SNAP) turnNorth();
+  };
+  el.addEventListener("pointermove", move);
+  el.addEventListener("pointerup", up);
+  el.addEventListener("pointercancel", up);
+}
+function onDialClick() {
+  if (dialDragged) return void (dialDragged = false);
+  turnNorth();
 }
 
 /**
@@ -1039,38 +1767,41 @@ const frameEl = useTemplateRef<HTMLElement>("frameEl");
 const parkedH = ref(0);
 
 /**
- * Whether one finger pans the map — and on a phone, inline, it doesn't.
+ * WHO A GESTURE BELONGS TO, the page or the map — and inline, it's the page's.
  *
- * Leaflet's drag handler sets `touch-action: none` on the whole map, so a swipe that
- * crossed the 320px strip on its way down the page panned the terrain instead, and the
- * page stopped scrolling under your thumb for the height of a map you weren't using.
- * `touch-action: none` belongs only on something nobody needs to scroll past, and an
- * inline map is something everybody scrolls past on the way down to the days. So on a
- * coarse pointer it leaves one finger to the page (Leaflet's touch-zoom alone gives the
- * container `pan-x pan-y`): two fingers still pinch, and pan as they pinch, and a pin's
- * press-and-hold is its own handler. Expanded,
- * the map IS the page and one finger pans it again. A mouse drags it everywhere, as it
- * always has — a drag is the only way a mouse pans, and no wheel scroll is taken by it.
+ * An inline map is something everybody scrolls past on the way down to the days. So while it
+ * sits in the page, MapLibre's cooperative gestures are on: one finger on a phone scrolls the
+ * page (two pinch and pan the map), and a wheel scrolls the page unless ⌘ or Ctrl is held,
+ * which is also how a trackpad reports a pinch. A mouse drags the map as it always has: a
+ * drag is the only way a mouse pans, and it takes no scroll from anyone. Expanded, the map IS
+ * the page, and every gesture is the map's.
  *
- * Every place that turns dragging on goes through syncDragging, so nothing hands an
- * inline phone map its drag back by accident (a pin's lift turns it off and on again).
- * (coarsePointer is utils/platform's, the one test for a touch-first device.)
+ * MapLibre would say so over the map each time ("Use two fingers to move the map"); the CSS
+ * keeps that quiet, as the old map was, since a scroll past a map isn't a mistake.
+ *
+ * Every place that hands the map its gestures goes through here, so a pin's lift (which
+ * stills the map while it moves) can't leave the map without its drag, or give it one back
+ * while the pin is still moving.
  */
-function panByDrag(): boolean {
-  return expanded.value || !coarsePointer();
-}
-function syncDragging() {
-  // mid-lift the map holds still for the pin; the lift's own end calls this again
+function syncGestures() {
   if (!map || lift) return;
-  if (panByDrag()) map.dragging.enable();
-  else map.dragging.disable();
+  map.dragPan.enable();
+  if (expanded.value) map.cooperativeGestures.disable();
+  else map.cooperativeGestures.enable();
 }
-/** The animated clip. Null once a transition has settled, so nothing is clipped at rest. */
-const clip = ref<string | null>(null);
+/**
+ * The animated clip, as its four insets and its corner (the --clip-* properties, registered in
+ * main.scss so they move as lengths). Null at rest, so nothing is clipped. The bars over the
+ * map read the same insets, so they ride the window's edges as it opens and closes (Ryan,
+ * 2026-12-08: "make sure zoom controls and expand contract etc move with the expand collapse
+ * animation"), where they had jumped to the window's corners and waited for it to arrive.
+ */
+const clip = ref<Record<string, string> | null>(null);
+/** the clip's first frame, put where the map stands with no transition, so it starts there */
+const clipStart = ref(false);
 
-// On the WINDOW, not the figure: Leaflet moves focus around inside its own container and
-// a keydown on the map's SVG doesn't reliably reach an ancestor handler. Escape has to
-// work wherever the focus happens to be, because it is the way out.
+// On the WINDOW, not the figure: Escape has to work wherever the focus happens to be, the
+// map's own canvas included, because it is the way out.
 function onKeydown(e: KeyboardEvent) {
   if (e.key === "Escape") setExpanded(false);
 }
@@ -1079,26 +1810,74 @@ function onKeydown(e: KeyboardEvent) {
 const twoFrames = () =>
   new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
 
-/** Where a given box sits, written as the clip that would reveal exactly it. */
-function insetOf(r: DOMRect): string {
-  const t = Math.round(r.top);
+/** Where a given box sits, written as the clip that would reveal exactly it; none, the whole
+ *  window, square. */
+function insetOf(r?: DOMRect): Record<string, string> {
+  if (!r) return { "--clip-t": "0px", "--clip-r": "0px", "--clip-b": "0px", "--clip-l": "0px", "--clip-round": "0px" };
   // clientWidth, not innerWidth: the expanded frame is fixed to the LAYOUT viewport,
   // and innerWidth also counts a classic scrollbar's column (Windows, Linux) — the
   // clip then started 15px short of the parked map's right edge.
-  const right = Math.round(document.documentElement.clientWidth - r.right);
-  const b = Math.round(window.innerHeight - r.bottom);
-  const l = Math.round(r.left);
-  return `inset(${t}px ${right}px ${b}px ${l}px round var(--radius-2))`;
+  return {
+    "--clip-t": `${Math.round(r.top)}px`,
+    "--clip-r": `${Math.round(document.documentElement.clientWidth - r.right)}px`,
+    "--clip-b": `${Math.round(window.innerHeight - r.bottom)}px`,
+    "--clip-l": `${Math.round(r.left)}px`,
+    "--clip-round": "var(--routemap-corner)",
+  };
+}
+
+/**
+ * THE PICTURE MOVES WITH ITS WINDOW. The map is full size the moment it opens, so on its own the
+ * route jumped on the first frame to where the whole window frames it, inside a window still the
+ * size of the page's map (Ryan, 2026-12-08: "the continuity of the map between collapsed and
+ * expanded could use some work"). So the camera first stands the picture exactly where it stood
+ * in the page, then glides to where it is going on the clip's own spring, and closing runs the
+ * same the other way.
+ */
+type Camera = { center: LngLatLike; zoom: number };
+/** a window point (the middle of a box on the page) as the map's own, inside its border */
+function mapPoint(x: number, y: number): [number, number] {
+  const host = map!.getContainer();
+  const r = host.getBoundingClientRect();
+  return [x - r.left - host.clientLeft, y - r.top - host.clientTop];
+}
+/** the camera that puts `c` at the window point x, y rather than in the map's middle */
+function cameraAt(c: Camera, x: number, y: number): Camera {
+  const m = map!;
+  const host = m.getContainer();
+  m.jumpTo(c, OURS);
+  const [px, py] = mapPoint(x, y);
+  return { center: m.unproject([host.clientWidth - px, host.clientHeight - py]), zoom: c.zoom };
+}
+/** the route framed (or the picked day), as frame() would, inside a box `outer` in from the
+ *  map's edges (the page's map, as a closing map lands in it) */
+function fitCamera(outer: Pad = NO_PAD): Camera | null {
+  const view = dayView() ?? trackView();
+  const maxZoom = props.focusDay == null ? MAX_ZOOM : NEAR_ZOOM;
+  const cam = view ? fitTo(view, clearPadding(view, 16, maxZoom, outer), maxZoom) : undefined;
+  return cam?.center && cam.zoom != null ? { center: cam.center, zoom: cam.zoom } : null;
+}
+/** a camera move on the clip's beat and curve */
+function glide(to: Camera, ms: number) {
+  if (!map) return;
+  if (ms <= 0) return void map.jumpTo(to, OURS);
+  flying = true;
+  map.easeTo({ ...to, duration: ms, easing: springEase(ms) }, OURS);
+}
+/** the move spring as an easing over `ms` for MapLibre's camera, run in JS (utils/spring) */
+function springEase(ms: number): (t: number) => number {
+  const sp = spring("move");
+  return (t) => (t >= 1 ? 1 : 1 + springAt((t * ms) / 1000, sp, -1, 0));
 }
 
 /**
  * Open and close, as the map GROWING OUT OF ITS OWN PLACE on the page.
  *
  * Animated with a clip, not with width and height, and that is what makes it affordable:
- * the frame jumps to full size in one step, so Leaflet is told its new size exactly once,
+ * the frame jumps to full size in one step, so the map is told its new size exactly once,
  * and what moves is only the window we see it through. Animating the box instead would
  * mean re-measuring the map every frame — a burst of tile requests for a quarter-second of
- * motion, at a tile server we are a guest of.
+ * motion, at tile servers we are a guest of.
  *
  * It also just reads better. The map is revealed rather than stretched, so the terrain
  * never distorts and the route never slides; it is the same picture, more of it.
@@ -1106,46 +1885,83 @@ function insetOf(r: DOMRect): string {
 async function setExpanded(on: boolean) {
   if (on === expanded.value || !frameEl.value) return;
   const from = frameEl.value.getBoundingClientRect();
+  const ms = moveMs();
 
   if (on) {
     parkedH.value = Math.round(from.height);
+    // where the picture stands in the page: its middle on the ground, and on the page
+    const host = map?.getContainer();
+    const hr = host?.getBoundingClientRect();
+    const was =
+      map && host && hr
+        ? {
+            cam: { center: map.getCenter(), zoom: map.getZoom() },
+            x: hr.left + host.clientLeft + host.clientWidth / 2,
+            y: hr.top + host.clientTop + host.clientHeight / 2,
+          }
+        : null;
     // The page lock is CSS: `html:has(.routemap.is-expanded)` (foundations/reset.scss)
     // holds the viewport still for exactly as long as the class is on.
     window.addEventListener("keydown", onKeydown);
     expanded.value = true;
-    syncDragging(); // a finger pans the map now that the map is the page
+    syncGestures(); // the map's gestures now that the map is the page
     await nextTick();
     // full size FIRST, and told about it once
     resize();
-    // Re-frame only while the view is still ours. Someone who has zoomed into a col wants
-    // that col bigger, not the whole route back.
-    if (!touched) frame();
+    // Where the picture is going, measured with the window open: the route framed while the view
+    // is still ours, and once it is the reader's (someone who has zoomed into a col wants that col
+    // bigger, not the whole route back), their own view brought to the window's middle.
+    const to = touched ? (was?.cam ?? null) : fitCamera();
+    // ...from where it stood in the page, and the window there with it
+    if (was && to) map!.jumpTo(cameraAt(was.cam, was.x, was.y), OURS);
+    else if (!touched) frame();
+    clipStart.value = true;
     clip.value = insetOf(from);
     await twoFrames();
-    clip.value = "inset(0px round 0px)";
+    clipStart.value = false;
+    clip.value = insetOf();
+    if (was && to) glide(to, ms);
     return;
   }
 
   // CLOSING: the target is where the placeholder is standing NOW, not where the map was
   // when it opened. The page can be scrolled while the map is over it, and animating back
   // to a remembered rectangle would fly off to somewhere the map isn't. With no beat to
-  // wait out (closeMs is 0) there's no slide to aim either: the map just goes back.
-  const ms = closeMs();
-  if (ms > 0) {
-    const back = parkedEl.value?.getBoundingClientRect();
-    clip.value = back ? insetOf(back) : "inset(0px round 0px)";
+  // wait out (moveMs is 0) there's no slide to aim either: the map just goes back.
+  const back = ms > 0 ? parkedEl.value?.getBoundingClientRect() : undefined;
+  let settle: Camera | null = null;
+  if (back) {
+    const bx = back.left + back.width / 2;
+    const by = back.top + back.height / 2;
+    // The picture goes into the page's map as it will stand there: the route framed in it while
+    // the view is ours, or what the reader has in the window's middle carried to its middle. A
+    // page's map partly off the window has no frame to fit, and only closes.
+    const inWindow = back.top >= 0 && back.left >= 0 && back.bottom <= window.innerHeight && back.right <= document.documentElement.clientWidth;
+    if (map && inWindow) {
+      const W = document.documentElement.clientWidth;
+      const H = window.innerHeight;
+      const now = { center: map.getCenter(), zoom: map.getZoom() };
+      const to = touched
+        ? cameraAt(now, bx, by)
+        : fitCamera({ top: back.top, right: W - back.right, bottom: H - back.bottom, left: back.left });
+      if (to) glide(to, ms);
+    }
+    clip.value = insetOf(back);
     await new Promise<void>((r) => setTimeout(r, ms));
+    // where the window closed onto, on the ground: the parked map's middle
+    if (map && inWindow) settle = { center: map.unproject(mapPoint(bx, by)), zoom: map.getZoom() };
   }
   expanded.value = false;
-  syncDragging(); // back in the page, where a phone's finger scrolls the page
+  syncGestures(); // back in the page, where a finger and a wheel are the page's
   clip.value = null;
   window.removeEventListener("keydown", onKeydown);
   await nextTick();
   resize();
-  if (!touched) frame();
+  if (settle) map!.jumpTo(settle, OURS);
+  else if (!touched) frame();
 }
 
-/** How long the close waits for the clip to slide home before re-parking the map: the
+/** How long the clip slides, and so how long the close waits before re-parking the map: the
  *  clip's beat, read off the token the CSS below runs on (--spring-move-dur), so a retune
  *  can't leave this waiting the wrong length and re-parking the map mid-slide. Falls back
  *  to the token's value if the read fails (SSR, a test).
@@ -1156,14 +1972,10 @@ async function setExpanded(on: boolean) {
  *  cleared by pointer input) answers at once rather than leaving the map parked over the
  *  page for 630ms after you asked it to go. A transitionend would have missed the first
  *  case, where the transition never runs and so never ends. */
-function closeMs(): number {
+function moveMs(): number {
   return motionIsInstant() ? 0 : springCss("move").duration;
 }
 const parkedEl = useTemplateRef<HTMLElement>("parkedEl");
-
-onBeforeUnmount(() => {
-  window.removeEventListener("keydown", onKeydown);
-});
 
 /**
  * One pin's own controls, for when the rows are out of reach.
@@ -1173,10 +1985,9 @@ onBeforeUnmount(() => {
  * describes it means finding the right day first. Clicking the thing itself is the shorter
  * question, and it is the one everybody tries.
  *
- * Built as DOM rather than markup because Leaflet's popup takes an element or an HTML
- * STRING, and a waypoint's name is text somebody typed — `textContent` and `input.value`
- * can't be anything but text, where a template string is one missed escape from being
- * markup on a page anyone with the link can open.
+ * Built as DOM rather than markup because a waypoint's name is text somebody typed —
+ * `textContent` and `input.value` can't be anything but text, where a template string is
+ * one missed escape from being markup on a page anyone with the link can open.
  */
 function pinPopup(w: { id: string; kind: string; alongM: number; label?: string }): HTMLElement {
   const meta = waypointKindMeta(w.kind);
@@ -1185,12 +1996,8 @@ function pinPopup(w: { id: string; kind: string; alongM: number; label?: string 
 
   const at = pointAlong(points.value, w.alongM, cum.value);
   const along = props.distanceUnit ? formatDistance(onTrail(w.alongM), props.distanceUnit) : "";
-  // the coordinate belongs here more than anywhere: this popup is what you have open
-  // when you are copying a spring's position into something else
-  const where = at ? formatLatLon(at) : "";
-
-  // A reader's card is a place's: the pin's name (its kind's, unnamed), what it is and
-  // how far along, then where.
+  // A reader's card is a place's: the pin's name (its kind's, unnamed), then what it is and
+  // how far along. No coordinate, as a place's card has none (placePopup).
   if (props.readonly) {
     root.classList.add("routemap__wp--read");
     const text = document.createElement("div");
@@ -1198,12 +2005,14 @@ function pinPopup(w: { id: string; kind: string; alongM: number; label?: string 
     text.append(popupLine("routemap__wptitle", w.label || meta.label));
     const fact = [w.label ? meta.label : "", along].filter(Boolean).join(" · ");
     if (fact) text.append(popupLine("routemap__wpfact", fact));
-    if (where) text.append(popupLine("routemap__wpcoord", where));
     root.append(text);
     return root;
   }
 
-  // An editor's card is a form: the name field, under its label's line
+  // An editor's card is a form: the name field, under its label's line. The coordinate stays
+  // on that line: the editor's card is what you have open when you are copying a spring's
+  // position into something else
+  const where = at ? formatLatLon(at) : "";
   const head = popupLine("well-label routemap__wphead", [meta.label, along, where].filter(Boolean).join(" · "));
 
   const input = document.createElement("input");
@@ -1218,12 +2027,12 @@ function pinPopup(w: { id: string; kind: string; alongM: number; label?: string 
   // on change, like every other name field in the app — never per keystroke, so a
   // half-typed word is not an op
   input.addEventListener("change", () => emit("rename", { id: w.id, label: input.value.trim() }));
-  // Leaflet treats keys as map shortcuts; typing must not reach it, or a name containing
-  // "-" starts zooming out. Stopping them stops its own Escape too, so both ways out are
-  // answered here: with the close button gone they are the keyboard's only ones.
+  // The map treats keys as shortcuts; typing must not reach it, or a name containing "-"
+  // starts zooming out. Stopping them stops every other key's meaning too, so both ways out
+  // are answered here: with no close button they are the keyboard's only ones.
   input.addEventListener("keydown", (e) => {
     e.stopPropagation();
-    if (e.key === "Enter" || e.key === "Escape") map?.closePopup();
+    if (e.key === "Enter" || e.key === "Escape") closePopup();
   });
 
   root.append(head, input);
@@ -1237,89 +2046,118 @@ function pinPopup(w: { id: string; kind: string; alongM: number; label?: string 
   del.className = "routemap__wpdel";
   del.textContent = "Remove";
   del.addEventListener("click", () => {
-    map?.closePopup();
+    closePopup();
     emit("remove", w.id);
   });
   root.append(del);
   return root;
 }
 
+/** The map's ground for the scheme: OpenFreeMap's style made a topographic one, or plain
+ *  ground when it couldn't be had, with the route drawn either way. */
+async function groundFor(s: MapScheme): Promise<StyleSpecification> {
+  const base = await kit!.baseStyle(s);
+  shown.value = base ? "ground" : "bare";
+  namesFrom = undefined;
+  if (!base) return bareStyle(paint("var(--map-bare)"));
+  const style = topoStyle(base, { scheme: s, heights: heights.value, demTiles: kit!.demTiles, contourTiles: kit!.contourTiles(heights.value) });
+  namesFrom = style.layers.find((l) => l.type === "symbol")?.id;
+  return style;
+}
+/** The ground's lowest layer of names, which the route is drawn under (addOurLayers). */
+let namesFrom: string | undefined;
+
+/**
+ * The tiles not coming, once the style did: offline after the style was cached, or the
+ * provider having a bad day. A few misses of the map's own tiles, not one (a single tile can
+ * fail and the next arrive), and not the contours' (Mapterhorn is finer in some countries
+ * than others, and a missing patch of contours is still a map).
+ */
+let misses = 0;
+function onMapError(e: object) {
+  // a tile's failure carries the source it was for; MapLibre's type for the event doesn't say so
+  if ((e as { sourceId?: string }).sourceId !== "openmaptiles" || shown.value !== "ground") return;
+  if (++misses >= 4) shown.value = "bare";
+}
+
 async function draw() {
   const mapHost = host.value;
   if (!mapHost) return;
-  // Leaflet reads the container's size at construction. TrailPlanPanel lives behind a
-  // v-if, so on the tick this mounts the element can still be zero-height — and a Leaflet
-  // map built at zero height stays a grey box forever, since it never re-measures on its
-  // own. nextTick, then invalidateSize, then watch the box for good.
+  // MapLibre reads the container's size at construction. TrailPlanPanel lives behind a
+  // v-if, so on the tick this mounts the element can still be zero-height. nextTick, then
+  // resize, then watch the box for good.
   await nextTick();
   if (disposed || host.value !== mapHost) return;
 
-  const [leaflet] = await Promise.all([import("leaflet"), import("leaflet/dist/leaflet.css")]);
-  // the two awaits above are where an unmount can slip in; past this line the map is real
+  schemeQuery = window.matchMedia?.("(prefers-color-scheme: dark)") ?? null;
+  readScheme();
+  schemeQuery?.addEventListener?.("change", readScheme);
+
+  try {
+    kit = await loadMapKit(origins);
+  } catch {
+    if (!disposed) shown.value = "unloaded";
+    return;
+  }
   if (disposed || host.value !== mapHost) return;
-  L = leaflet.default ?? (leaflet as unknown as Leaflet);
-
-  map = L.map(mapHost, {
-    // The map is inside a scrolling page. Wheel-zoom here would eat the page scroll every
-    // time the cursor crossed it, so zooming is the buttons or a deliberate ctrl/⌘ + wheel
-    // — which is `onWheel` below, because Leaflet's own handler has no modifier gate: it
-    // is all scrolls or none. Off here, ours there.
-    scrollWheelZoom: false,
-    // …and one-finger panning is the same trap on a phone. See panByDrag.
-    dragging: panByDrag(),
-    zoomControl: true,
-    attributionControl: true,
-    // the ResizeObserver below covers every resize, as one of ours (see resize())
-    trackResize: false,
+  let style: StyleSpecification;
+  try {
+    style = await groundFor(scheme.value);
+    // the two awaits above are where an unmount can slip in; past this line the map is real
+    if (disposed || host.value !== mapHost) return;
+    map = new kit.gl.Map({
+      container: mapHost,
+      style,
+      maxZoom: MAX_ZOOM,
+      minZoom: 1,
+      // the credit is ours (the template): what the ground's licences ask for and no more
+      attributionControl: false,
+      // who a gesture belongs to: see syncGestures
+      cooperativeGestures: !expanded.value,
+      // it turns (the compass, turnNorth), and never tilts: a walking map is read from above
+      pitchWithRotate: false,
+      touchPitch: false,
+      maxPitch: 0,
+      // the ResizeObserver below sees every size the map's box takes, as one of ours
+      trackResize: false,
+    });
+  } catch {
+    // No WebGL: nothing can be drawn here, and the caption says so rather than leaving a grey box
+    if (!disposed) shown.value = "none";
+    return;
+  }
+  const m = map;
+  // the dial follows the map round, and the pins' names look again, as a turn moves them past
+  // one another
+  m.on("rotate", () => {
+    bearing.value = m.getBearing();
+    queueDeclutter();
   });
+  // whenever a style loads, at first and after every swap: the route's layers go back on it
+  m.on("style.load", addOurLayers);
+  m.on("error", onMapError);
+  m.on("moveend", (e) => {
+    if ((e as { ours?: boolean }).ours) flying = false;
+    else touched = true;
+    checkLost();
+  });
+  m.on("zoom", queueDeclutter);
+  m.on("zoomend", syncZoom);
+  m.on("click", onMapClick);
+  m.on("mousemove", onHover);
+  m.on("movestart", (e) => {
+    // the reader's own pan or zoom folds the credit (creditOpen); ours don't
+    if (!(e as { ours?: boolean }).ours) creditOpen.value = false;
+  });
+  // and so does a tap on the map
+  m.on("click", () => (creditOpen.value = false));
+  if (frameEl.value) foldCreditOnceSeen(frameEl.value);
 
-  // The caption under the map promised this and nothing delivered it: with Leaflet's
-  // handler off, holding ⌘ did the same as not holding it, which is nothing.
-  mapHost.addEventListener("wheel", onWheel, { passive: false });
-
-  // A VIEW BEFORE ANY LAYER. Leaflet's Map.addLayer returns early while `_loaded` is
-  // false, deferring onAdd — so a layer added before the view exists has no DOM element
-  // yet, and reading it back gets nothing. That failed silently: the route drew, in
-  // Leaflet's default blue, because the per-day colours had nowhere to land.
-  //
   // Days don't have to cover the whole route, so this frames the TRACK rather than the
   // legs — fitting to the legs would crop the ground nobody has planned yet.
   frame();
+  syncZoom();
 
-  // A walking map: contours, every stream, named glaciers and spurs, and the trails
-  // themselves. See TILE_ORIGIN in nuxt.config.ts for the eight that were compared.
-  //
-  // NOTE THE AXIS ORDER: {z}/{x}/{y}, the OSM convention. ArcGIS services — including the
-  // documented fallback — number tiles {z}/{y}/{x} instead, and swapped they still return
-  // 200s, just tiles of somewhere else entirely.
-  tiles = L.tileLayer(`${tileOrigin}/{z}/{x}/{y}.png`, {
-    // The site sends `Referrer-Policy: no-referrer`, and this provider's usage policy
-    // requires a valid Referer — an <img> never sends `Origin` either, so without this the
-    // tiles are refused or we are silently in breach. "origin" sends `https://mahonia.app/`
-    // and nothing more: no path, so no share code.
-    referrerPolicy: "origin",
-    // OpenTopoMap's own ceiling, and the cheapest way to stay a light user of free
-    // community infrastructure — most tiles in a session come from zooming in, not panning.
-    maxZoom: 17,
-    // A licence requirement, not decoration. It must never be styled away.
-    attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, ' +
-      '&copy; <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)',
-  });
-
-  // If the tiles don't come — offline, or the provider having a bad day — drop them and
-  // keep drawing. The geometry is ours; only the basemap is theirs, so the honest failure
-  // is a route on plain ground rather than a blank rectangle or a grid of broken images.
-  let misses = 0;
-  tiles.on("tileerror", () => {
-    if (++misses < 4 || !map || !tiles) return;
-    map.removeLayer(tiles);
-    tiles = null;
-    failed.value = true;
-  });
-  tiles.addTo(map);
-
-  renderLegs();
   renderPins();
   renderPlaces();
   // AFTER the pins, so a pin standing on the route's last metre can't cover the flag
@@ -1327,41 +2165,8 @@ async function draw() {
   // in case the pointer was already on the chart while the map was still loading
   renderTrace();
   renderBounds();
-
-  // Any move that wasn't ours is theirs — drag, wheel, the +/− buttons, a keyboard arrow.
-  // Watching the outcome rather than the input is what makes that list complete without
-  // enumerating it.
-  map.on("moveend zoomend", () => {
-    if (!framing) touched = true;
-  });
-  map.on("zoomanim", (e: import("leaflet").ZoomAnimEvent) => declutter(e.zoom));
-  map.on("zoomend", () => declutter());
-
-  // PLACING: a tap on the route drops a pin there. No mode to switch on first: "Add a
-  // waypoint" used to arm one day's stretch and dim the rest, two presses and a dimmed map
-  // for what is one gesture on the thing itself (Ryan, 2026-12-06: "I should be able to just
-  // do it directly on the map"). A pin's day is read off where it sits, so a tap needs no
-  // day to belong to.
-  //
-  // Bound to the map rather than to the legs, because a 4px stroke is a poor target on a
-  // phone: the tap is projected onto the line, and it counts if it landed within a
-  // fingertip of it (TAP_REACH_PX). Anywhere further off is a tap on the terrain, which
-  // places nothing. A drag never reaches here (Leaflet swallows the click that ends a pan),
-  // and a mis-tap costs one press: the new pin opens its popup, Remove and all.
-  map.on("click", (e: { latlng: { lat: number; lng: number }; containerPoint: { x: number; y: number } }) => {
-    if (props.readonly) return;
-    // The pointerup that finishes a move, and the click that opens a pin or a night, leave a
-    // click here too, and each had already said what it meant.
-    if (suppressPlace) return;
-    // `lon`, not Leaflet's `lng` — the app's own LatLon shape
-    const at = nearestAlongM(points.value, { lat: e.latlng.lat, lon: e.latlng.lng }, cum.value);
-    const on = pointAlong(points.value, at, cum.value);
-    if (!on || !map) return;
-    const p = map.latLngToContainerPoint([on.lat, on.lon]);
-    if (Math.hypot(p.x - e.containerPoint.x, p.y - e.containerPoint.y) > TAP_REACH_PX()) return;
-    openPlacedAt = Math.round(at);
-    emit("place", openPlacedAt);
-  });
+  // and in case the phone answered first
+  renderHere();
 
   resize();
   ro = new ResizeObserver(([entry]) => {
@@ -1374,12 +2179,23 @@ async function draw() {
     if (!entry?.contentRect.width || !entry.contentRect.height) return;
     resize();
     // A map framed at one height is cropped at another, and this one is inside a panel
-    // that opens, a page that reflows and a window that resizes. invalidateSize alone
-    // keeps the centre and the zoom, so the route quietly loses its ends — re-frame while
-    // the view is still ours.
+    // that opens, a page that reflows and a window that resizes. A resize keeps the centre
+    // and the zoom, so the route quietly loses its ends — re-frame while the view is still
+    // ours.
     if (!touched) frame();
   });
   ro.observe(mapHost);
+}
+
+/** The ground again in a new scheme or unit: the style swapped whole, the route put back on
+ *  it as it loads (addOurLayers), and the marks' colours following the tokens by themselves. */
+async function restyle() {
+  if (!map || !kit) return;
+  const style = await groundFor(scheme.value);
+  if (!map) return;
+  styled = false;
+  misses = 0;
+  map.setStyle(style, { diff: false });
 }
 
 onMounted(draw);
@@ -1389,6 +2205,27 @@ onMounted(draw);
 // that belongs to the person looking at it.
 watch(() => props.traceAt?.(), renderTrace);
 watch(() => props.finishM, renderFinish);
+watch(() => props.here?.fix, renderHere);
+// A line about where you are lands at the map's foot, where the open credit runs: it folds
+// the credit to its (i), as any other press on the map does (the locate button was one).
+watch(
+  () => props.here?.message,
+  (message) => {
+    if (message) creditOpen.value = false;
+    // and the names keep out from under the line, wherever it now reaches (onFloatMoved), and a
+    // card open as it arrives steps up off it (keepClear)
+    queueDeclutter();
+    void nextTick(() => popup && keepClear(popup));
+  },
+);
+// the first fix since the button was pressed that isn't a continent away: from none to
+// one. A rough first answer from the network can land far off; the next is the real one.
+watch(
+  () => props.here?.fix != null && props.here.fix.kind !== "far",
+  (found, was) => {
+    if (found && !was) showHere();
+  },
+);
 // The finish redraws with them: whether it draws at all is read off the pins (a loop has
 // a trailhead and no end), and redrawn after them it stays on top of any pin at its spot.
 //
@@ -1400,7 +2237,23 @@ watch(() => props.finishM, renderFinish);
 // word nothing on the map shows. The popup reads `w.label` live when it opens, so a
 // rename needs no redraw at all — and a kind or a move changes this key and gets one.
 const pinKey = computed(() => (props.waypoints ?? []).map((w) => `${w.id}:${w.kind}:${w.alongM}`).join("|"));
-watch(pinKey, () => { renderPins(); renderFinish(); });
+watch(pinKey, () => {
+  renderPins();
+  renderFinish();
+});
+// A pin renamed: its name beside it changes in place, and the declutter looks again, since a
+// longer name may no longer fit. Not in pinKey, which would rebuild every marker, the open
+// popup's included, for one word.
+watch(
+  () => (props.waypoints ?? []).map((w) => `${w.id}:${w.label ?? ""}`).join("|"),
+  () => {
+    for (const w of props.waypoints ?? []) {
+      const marker = pinById.get(w.id);
+      if (marker) nameTag(marker.getElement(), w.label);
+    }
+    declutter();
+  },
+);
 
 // A place added, moved by a new pick, renamed, given a kind or removed. Its name is in the
 // key, unlike a pin's, because the popup's name is read when the marker is made, and so is
@@ -1418,6 +2271,10 @@ watch(placeKey, () => {
 watch([boundaries, () => props.nightKinds?.join("|")], renderBounds);
 
 watch(dayLegs, renderLegs);
+
+// The device turning dark at sunset, or the trip read in other units: the same map, its
+// ground drawn again.
+watch([scheme, heights], restyle);
 
 // A day picked under the map is a request to see it, so the view is ours again: the map
 // flies to it, or back out to the whole route. An open popup closes, on any pick: its
@@ -1447,41 +2304,37 @@ watch(
 
 onBeforeUnmount(() => {
   disposed = true;
+  window.removeEventListener("keydown", onKeydown);
+  schemeQuery?.removeEventListener?.("change", readScheme);
   // a press or a lift still in progress ends here without committing: unmounting is
   // a cancel, not a drop, and the list may already be a different one
   stopGrab?.();
   resetLift(false);
   ro?.disconnect();
-  // ours, not Leaflet's — map.remove() only unbinds what Leaflet itself attached
-  host.value?.removeEventListener("wheel", onWheel);
+  creditSeen?.disconnect();
+  clearTimeout(creditTimer);
+  if (declutterFrame) cancelAnimationFrame(declutterFrame);
+  closePopup();
   map?.remove();
   map = null;
-  legs = [];
   pins = [];
   bounds = [];
+  placeMarks = [];
+  me = trace = finish = null;
 });
 </script>
 
 <template>
   <!--
-    THE STATE CLASSES GO ON THE FIGURE, NEVER ON THE MAP CONTAINER — and this is not a
-    style preference, it is the only shape that works.
-
-    Vue patches a `:class` binding by writing the element's whole class attribute from
-    what the template declares. Leaflet, meanwhile, adds SEVEN classes of its own to the
-    container it initialises (`leaflet-container`, `leaflet-touch`, `leaflet-retina`, the
-    grab and zoom ones) and its entire stylesheet is scoped under them. So a `:class` on
-    that same element is fine until the moment it changes — at which point Vue rewrites
-    the attribute, Leaflet's classes vanish, and every rule that positions the panes goes
-    with them. The panes collapse to zero width, the reset's `max-width: 100%` then
-    resolves against nothing, and the tiles and the route measure 0px wide.
-
-    Which looked exactly like the map disappearing the instant a class on it changed.
+    THE STATE CLASSES GO ON THE FIGURE, NEVER ON THE MAP CONTAINER. Vue patches a `:class`
+    binding by writing the element's whole class attribute from what the template declares,
+    and MapLibre adds classes of its own to the container it initialises (`maplibregl-map`,
+    the touch and gesture ones) with its stylesheet scoped under them. A `:class` on that same
+    element would wipe them the moment it changed.
   -->
-  <!-- scheme-light: the map and everything on it stay light in both themes (see .routemap) -->
   <figure
-    class="routemap scheme-light"
-    :class="{ 'is-bare': failed, 'is-expanded': expanded, 'is-readonly': readonly }"
+    class="routemap"
+    :class="{ 'is-bare': shown === 'bare', 'is-expanded': expanded, 'is-readonly': readonly, 'is-night': scheme === 'dark', 'is-credit-open': creditOpen }"
   >
     <!-- The frame is what anything floating over the map is positioned against. It has to
          be its own element: the FIGURE also contains the caption below, so a control
@@ -1490,68 +2343,161 @@ onBeforeUnmount(() => {
          jumps up the moment the map opens and drops back when it closes, which is the
          one motion the animation is trying not to have. -->
     <div v-if="expanded" class="routemap__parked" ref="parkedEl" :style="{ height: `${parkedH}px` }" aria-hidden="true" />
-    <div ref="frameEl" class="routemap__frame" :style="clip ? { clipPath: clip } : undefined">
+    <div
+      ref="frameEl"
+      class="routemap__frame"
+      :class="{ 'is-clipped': clip, 'is-clip-start': clipStart }"
+      :style="clip ?? undefined"
+      @transitionend="onFloatMoved"
+    >
       <div ref="host" class="routemap__canvas" />
-      <!-- TOP RIGHT, and the corner is not a free choice: Leaflet's zoom sits top left and
-           its ATTRIBUTION sits bottom right. That attribution is a licence requirement —
-           OpenStreetMap's data credit and OpenTopoMap's own — so it is the one thing on
-           this map that must never be covered. Bottom left is the only other corner and
-           it reads as an afterthought. -->
-      <button
-        type="button"
-        class="routemap__expand"
-        :aria-pressed="expanded"
-        :aria-label="expanded ? 'Shrink the map back into the page' : 'Expand the map to fill the window'"
-        :title="expanded ? 'Shrink the map' : 'Expand the map'"
-        @click="setExpanded(!expanded)"
-      >
-        <SvgIcon
-          :icon="expanded ? IconMinimize45 : IconExpand45"
-          aria-hidden="true"
-        />
-      </button>
+      <template v-if="drawn">
+        <!-- TOP LEFT, the zoom: + over −, in the bars' one dress (the CSS). -->
+        <div class="routemap__zoom">
+          <button type="button" aria-label="Zoom in" title="Zoom in" :disabled="!zoomRoom.in" @click="zoomBy(1)">
+            <SvgIcon :icon="IconPlusMedium" aria-hidden="true" />
+          </button>
+          <button type="button" aria-label="Zoom out" title="Zoom out" :disabled="!zoomRoom.out" @click="zoomBy(-1)">
+            <SvgIcon :icon="IconMinusMedium" aria-hidden="true" />
+          </button>
+        </div>
+        <!-- THE CREDIT, bottom right, and the corner is not a free choice: it is a licence
+             requirement — OpenStreetMap's data, OpenMapTiles' schema, OpenFreeMap's tiles and
+             Mapterhorn's elevation — so it is the one thing on this map that must never be
+             covered. Open at first, then folded to its (i) (creditOpen says when). Every name
+             links to its terms. The breaks fall inside the tags: Vue drops whitespace between
+             two elements when it holds a line break, so a name ending one line ran into the
+             next ("OpenFreeMap© OpenMapTiles"). -->
+        <div class="routemap__attribution" :class="{ 'is-open': creditOpen }">
+          <!-- Folded, the line is still there at no width, so it can slide open and shut: out of
+               reach of a tab and of a screen reader while it is (inert, aria-hidden). -->
+          <p :id="creditId" class="routemap__credit" :aria-hidden="!creditOpen" :inert="!creditOpen">
+            <span class="routemap__credit-text"
+              ><span
+                ><a href="https://openfreemap.org" target="_blank" rel="noopener noreferrer"
+                >OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener noreferrer"
+                >© OpenMapTiles</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer"
+                >© OpenStreetMap</a> | <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener noreferrer"
+                >© Mapterhorn</a></span
+              ></span
+            >
+          </p>
+          <button
+            type="button"
+            class="routemap__credit-toggle"
+            :aria-expanded="creditOpen"
+            :aria-controls="creditId"
+            aria-label="Map credits"
+            title="Map credits"
+            @click="creditOpen = !creditOpen"
+          >
+            <SvgIcon :icon="IconInfoSimple" size="xs" aria-hidden="true" />
+          </button>
+        </div>
+      </template>
+      <!-- TOP RIGHT: the expand button, and under it the location button. One bar, as the
+           zoom is in the other corner, and the compass under the bar. -->
+      <div class="routemap__right">
+        <div class="routemap__controls">
+          <button
+            type="button"
+            class="routemap__expand"
+            :aria-pressed="expanded"
+            :aria-label="expanded ? 'Shrink the map back into the page' : 'Expand the map to fill the window'"
+            :title="expanded ? 'Shrink the map' : 'Expand the map'"
+            @click="setExpanded(!expanded)"
+          >
+            <SvgIcon :icon="expanded ? ShrinkSimpleGlyph : IconExpandSimple" aria-hidden="true" />
+          </button>
+          <!-- Under the expand button, the corner's other control. Pressed, it asks the browser
+               where the phone is, and pressed again it forgets (app/composables/useHere). With
+               the route lost off the map (checkLost), it frames the route again instead. -->
+          <button
+            v-if="lost"
+            type="button"
+            class="routemap__reframe"
+            :aria-label="focusDay == null ? 'Show the whole route' : 'Show the day'"
+            :title="focusDay == null ? 'Show the whole route' : 'Show the day'"
+            @click="reframe"
+          >
+            <SvgIcon :icon="IconMap" aria-hidden="true" />
+          </button>
+          <button
+            v-else-if="here"
+            type="button"
+            class="routemap__locate"
+            :aria-pressed="here.state === 'on' || here.state === 'asking'"
+            :aria-label="here.state === 'on' || here.state === 'asking' ? 'Stop showing where you are' : 'Show where you are on the map'"
+            :title="here.state === 'on' || here.state === 'asking' ? 'Hide my location' : 'Show my location'"
+            @click="emit('locate')"
+          >
+            <SvgIcon :icon="IconCompassPointer" aria-hidden="true" />
+          </button>
+        </div>
+        <button
+          v-if="drawn"
+          type="button"
+          class="routemap__compass"
+          :class="{ 'is-north': north }"
+          :aria-label="`Facing ${FACING_NAME[facing]}. Turn the map to face north`"
+          title="Face north"
+          @pointerdown="onDialDown"
+          @click="onDialClick"
+        >
+          <svg class="routemap__dial" viewBox="-24 -24 48 48" aria-hidden="true" :style="{ rotate: `${-bearing}deg` }">
+            <!-- a tick every sixteenth of the way round but north's, which wears the red mark;
+                 east, south and west longer and darker -->
+            <line
+              v-for="k in 15"
+              :key="k"
+              :class="{ 'is-cardinal': k % 4 === 0 }"
+              x1="0"
+              :y1="k % 4 === 0 ? -15.5 : -16.5"
+              x2="0"
+              y2="-20"
+              :transform="`rotate(${k * 22.5})`"
+            />
+            <path class="routemap__north" d="M0 -20.6 L2.7 -15.6 Q0 -16.2 -2.7 -15.6 Z" />
+          </svg>
+          <span class="routemap__facing" aria-hidden="true">{{ facing }}</span>
+        </button>
+      </div>
+      <!-- What the position means for the plan, over the map rather than under it, so it
+           stays in sight with the map filling the window, which is how it's read on a
+           phone on the trail. At the foot, in the middle, clear of the credit's corner. -->
+      <p v-if="here?.message" class="routemap__here" role="status">{{ here.message }}</p>
     </div>
     <!-- The FAILURE, and only that: it is the reason the picture above looks wrong, and it
          has to arrive unasked. The gestures sat here behind a (?) and went (Ryan,
          2026-12-06: "remove this"); tapping the route and holding a pin are found by
          doing them. -->
-    <figcaption v-if="failed" class="routemap__note">Map tiles couldn’t load. The route is still drawn.</figcaption>
+    <figcaption v-if="shown === 'bare'" class="routemap__note">Map tiles couldn’t load. The route is still drawn.</figcaption>
+    <figcaption v-else-if="shown === 'unloaded'" class="routemap__note">The map couldn’t load. It needs a connection the first time it opens.</figcaption>
+    <figcaption v-else-if="shown === 'none'" class="routemap__note">This browser couldn’t draw the map.</figcaption>
   </figure>
 </template>
 
 <style lang="scss">
-// NOT scoped: Leaflet builds its own DOM (panes, controls, the SVG the route is drawn
-// into), and scoped styles can't reach elements Vue didn't render.
+// NOT scoped: MapLibre builds its own DOM (the canvas, the markers' wrappers, the popups), and
+// scoped styles can't reach elements Vue didn't render.
 
-// THE MAP: the one place on the site where the theme does NOT flip.
-//
-// No free provider ships a dark topographic style, because hillshading and natural
-// terrain colour depend on a light surface — so the basemap is light in both themes and
-// the honest thing is to treat it as a PICTURE of ground, the way a photograph isn't
-// dark-moded either. (Never `filter: invert()`; terrain goes radioactive.)
-//
-// Which inverts the token rule for everything drawn on top: `--foreground-primary` is
-// near-white in dark mode and would vanish here, and the category hues lighten enough
-// to wash out. So the figure carries `scheme-light` (foundations/tokens.scss), which puts
-// everything below it in the light scheme and declares the colour tokens again there, so
-// they take their light values in the production build too. A bare `color-scheme: light`
-// here did that in development only: in production every token kept the page's scheme,
-// and for a dark-mode visitor the pin card, its text and the frame went dark over the
-// light map (2026-11-28). This is the single thing most likely to look right in
-// development and break for every dark-mode user.
+// THE MAP FOLLOWS THE THEME. Its ground is drawn in the device's light or dark mode
+// (utils/topoStyle), so everything drawn over it — the pins, the cards, the bars — takes the
+// page's own tokens, and the --map-* roles (foundations/tokens.scss) have a value for each
+// scheme. Until the vector map (2026-12-07) the ground was a raster that stayed light, and the
+// figure carried `scheme-light` to hold every mark over it light too.
 
 .routemap__canvas {
   height: calc(320 * var(--px));
   width: 100%;
-  // --radius-2, the same softening the app's other large surfaces take. Leaflet's own
-  // container needs it too (below): the tile pane is transformed, and a transformed
-  // descendant is not reliably clipped by an ancestor's rounded corners.
-  border-radius: var(--radius-2);
+  // Concentric with the bars in its corners (--routemap-corner, below), so the map's
+  // edge runs round them at one distance.
+  border-radius: var(--routemap-corner);
   border: 1px solid var(--border-strong);
   overflow: hidden;
   background: var(--background-secondary);
-  // Leaflet's panes stack on z-index 400+; keep the whole thing under the app's own
-  // popovers and dialogs rather than letting a tile pane sit over a menu.
+  // Its own stacking context, under the app's own popovers and dialogs, and under the bars
+  // drawn over it (z-index 1, below), whatever MapLibre stacks inside it.
   z-index: 0;
   isolation: isolate;
   // the frame is a flex row (below) and the map is the whole of it
@@ -1561,18 +2507,31 @@ onBeforeUnmount(() => {
 // the anchor for anything drawn OVER the map — never the figure, which is taller
 .routemap__frame {
   position: relative;
-  // A STACKING CONTEXT OF ITS OWN. The expand button and Leaflet's controls carry
-  // z-indexes in the hundreds, to order themselves over the tiles, and with nothing to
-  // contain them they were ordered against the whole page: scrolled up under the sticky
-  // top bar (z-index 10), the expand button drew on top of it. Isolated, those numbers
-  // settle the map's own layers and the frame is one layer to everything outside it.
-  // (Expanded, the frame takes its own z-index below, which still stands.)
+  // A STACKING CONTEXT OF ITS OWN, so the bars' z-index orders them over the map and not
+  // against the whole page: scrolled up under the sticky top bar, the expand button once drew
+  // on top of it. Isolated, the frame is one layer to everything outside it. (Expanded, the
+  // frame takes its own z-index below, which still stands.)
   isolation: isolate;
   display: flex;
-  // The clip is what animates. See setExpanded: the frame is full size from the first
-  // frame, so Leaflet is measured once and only the window onto it moves.
-  // (reduced-motion is handled by the global duration kill-switch, main.scss)
-  transition: clip-path var(--spring-move-dur) var(--spring-move);
+}
+// The clip is what animates, as its insets and corner (the --clip-* lengths). See setExpanded:
+// the frame is full size from the first frame, so the map is measured once and only the window
+// onto it moves; the bars ride the same insets (below). Only while it is open or closing: back in
+// the page the insets go to nothing at once. (reduced-motion is handled by the global duration
+// kill-switch, main.scss)
+.routemap.is-expanded .routemap__frame {
+  transition:
+    --clip-t var(--spring-move-dur) var(--spring-move),
+    --clip-r var(--spring-move-dur) var(--spring-move),
+    --clip-b var(--spring-move-dur) var(--spring-move),
+    --clip-l var(--spring-move-dur) var(--spring-move),
+    --clip-round var(--spring-move-dur) var(--spring-move);
+}
+.routemap .routemap__frame.is-clip-start {
+  transition: none;
+}
+.routemap__frame.is-clipped {
+  clip-path: inset(var(--clip-t) var(--clip-r) var(--clip-b) var(--clip-l) round var(--clip-round));
 }
 
 /* EXPANDED: the FRAME takes the window, and the figure stays exactly where it was.
@@ -1591,64 +2550,116 @@ onBeforeUnmount(() => {
    opened to see more of was a frame around a picture that had asked for the wall. The
    corners go too, so the clip lands square on the window's own (setExpanded ends at
    `round 0px`). What still has to keep clear of the screen's edge is the controls, and
-   they take the safe-area insets below: viewport-fit=cover lets the tiles run under a
+   they take the safe-area insets below: viewport-fit=cover lets the ground run under a
    notch, never a button. */
-.routemap.is-expanded .routemap__canvas,
-.routemap.is-expanded .leaflet-container {
+.routemap.is-expanded .routemap__canvas {
   height: auto;
   border: 0;
   border-radius: 0;
 }
-.routemap.is-expanded .leaflet-top {
-  top: env(safe-area-inset-top);
-}
-.routemap.is-expanded .leaflet-bottom {
-  bottom: env(safe-area-inset-bottom);
-}
-.routemap.is-expanded .leaflet-left {
-  left: env(safe-area-inset-left);
-}
-.routemap.is-expanded .leaflet-right {
-  right: env(safe-area-inset-right);
-}
-/* the caption is a footnote at strip size and a distraction at window size — the gesture
-   it names still works, and by now you have used it */
+/* the caption is a footnote at strip size and a distraction at window size */
 .routemap.is-expanded .routemap__note {
   display: none;
 }
 
-/* A PIN'S POPUP, drawn as the app's own popover and not as Leaflet's.
-   It was Leaflet's card with our three controls inside it, and none of its measures were
-   ours: a 12px corner beside the menus' 20, a 40%-black drop shadow, text at 1.083em of
-   the page's, 1.3em of margin above and below every <p> (which is the empty band the head
-   line sat in), a 1px-bordered box for a field under the reset's focus ring, and an ×
-   in Tahoma. The card's corner, ground, shadow and forced-colors edge are the popover
-   recipe's (.popover in atoms/controls.scss lists this card beside .dlg); the rest is
-   restated here from the tokens the other popovers read.
-   LIGHT IN BOTH THEMES, like every mark on the map (the basemap doesn't have a dark
-   one), and that takes nothing here: the popup is inside the figure, which is
-   `scheme-light`, so the card, the well and the red are simply their light values. No
-   --map-* twin of each is needed. */
-.routemap .leaflet-popup-content-wrapper {
+/* A PIN'S POPUP, drawn as the app's own popover and not as MapLibre's. The card's corner,
+   ground, shadow and forced-colors edge are the popover recipe's (.popover in
+   atoms/controls.scss lists this card beside .dlg); the rest is restated here from the tokens
+   the other popovers read. In the device's scheme, like everything over the map.
+
+   OVER EVERY MARK. MapLibre puts the card in among the pins, unordered, and the pins carry a
+   z-index (declutter's 1 and 2, you at 3), so any pin near the card drew across it (Ryan,
+   2026-12-08: "also seeing some z order collisions"). The card you opened is what you're
+   reading: it goes over them all. */
+.routemap .maplibregl-popup {
+  /* toward its pin: under the card when it opens above (the default), and so on round */
+  --pop-from: 0 4px;
+  --pop-origin: 50% 100%;
+
+  z-index: 4;
+  transition: opacity var(--spring-fade-dur) var(--spring-fade);
+}
+.routemap .maplibregl-popup-anchor-bottom-left {
+  --pop-origin: 0 100%;
+}
+.routemap .maplibregl-popup-anchor-bottom-right {
+  --pop-origin: 100% 100%;
+}
+.routemap .maplibregl-popup-anchor-top {
+  --pop-from: 0 -4px;
+  --pop-origin: 50% 0;
+}
+.routemap .maplibregl-popup-anchor-top-left {
+  --pop-from: 0 -4px;
+  --pop-origin: 0 0;
+}
+.routemap .maplibregl-popup-anchor-top-right {
+  --pop-from: 0 -4px;
+  --pop-origin: 100% 0;
+}
+.routemap .maplibregl-popup-anchor-left {
+  --pop-from: -4px 0;
+  --pop-origin: 0 50%;
+}
+.routemap .maplibregl-popup-anchor-right {
+  --pop-from: 4px 0;
+  --pop-origin: 100% 50%;
+}
+/* IT ARRIVES as every popover in the app does, the menu family's entrance (atoms/controls.scss):
+   a quick fade, and a short rise out of the pin on the pop spring, growing a touch from the
+   edge that faces it (Ryan, 2026-12-08: "can the map popovers use a nice entrance motion?").
+   MapLibre places the card with a transform of its own on .maplibregl-popup, so the move rides
+   on the card and its point inside it, in `translate` and `scale`, which compose with a
+   transform where a second transform would replace it. The card scales from the edge its point
+   hangs off, so the point, which only rises, stays on it. A starting style rather than Vue's
+   <Transition>, since MapLibre inserts the card itself. No exit: MapLibre takes a closed card
+   out at once. */
+.routemap .maplibregl-popup :is(.maplibregl-popup-content, .maplibregl-popup-tip) {
+  transition:
+    translate var(--spring-pop-dur) var(--spring-pop),
+    scale var(--spring-pop-dur) var(--spring-pop);
+}
+.routemap .maplibregl-popup-content {
+  transform-origin: var(--pop-origin);
+}
+@starting-style {
+  .routemap .maplibregl-popup {
+    opacity: 0;
+  }
+  .routemap .maplibregl-popup :is(.maplibregl-popup-content, .maplibregl-popup-tip) {
+    translate: var(--pop-from);
+  }
+  .routemap .maplibregl-popup-content {
+    scale: 0.98;
+  }
+}
+.routemap .maplibregl-popup-content {
   /* the card's padding: its fields stand 12 in and its words 20, as the trail panel's
-     do (ListHead), the 8 between them being each control's own inset. PADDING here and
-     not a margin on the content, where Leaflet puts it: with nothing between the two
-     boxes a child's margin collapses through its parent and lands outside the card. */
+     do (ListHead), the 8 between them being each control's own inset */
   padding: var(--space-3);
   color: var(--foreground-primary);
-}
-.routemap .leaflet-popup-tip {
-  background: var(--surface-1);
-  box-shadow: var(--shadow-soft);
-}
-.routemap .leaflet-popup-content {
-  margin: 0;
   font-size: var(--text-chrome);
   line-height: var(--leading-normal);
 
   p {
     margin: 0;
   }
+}
+/* the card's point, in the card's ground on whichever side MapLibre opened it */
+.routemap .maplibregl-popup-tip {
+  border-color: transparent;
+}
+.routemap :is(.maplibregl-popup-anchor-top, .maplibregl-popup-anchor-top-left, .maplibregl-popup-anchor-top-right) .maplibregl-popup-tip {
+  border-bottom-color: var(--surface-1);
+}
+.routemap :is(.maplibregl-popup-anchor-bottom, .maplibregl-popup-anchor-bottom-left, .maplibregl-popup-anchor-bottom-right) .maplibregl-popup-tip {
+  border-top-color: var(--surface-1);
+}
+.routemap .maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: var(--surface-1);
+}
+.routemap .maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: var(--surface-1);
 }
 .routemap__wp {
   display: flex;
@@ -1669,7 +2680,7 @@ onBeforeUnmount(() => {
   border-radius: calc(var(--radius-4) - var(--space-3));
 }
 /* A CARD TO READ: a place's, or a reader's pin. Its name is the title, at an item name's
-   size and ink; what it is and when under it, a step back; where it is, a step further.
+   size and ink; what it is and when under it, a step back.
    Every line stands one inset in from the card's padding, where an editor's card has the
    words in its field and its Remove (the 20 the card's comment above describes). They sat
    flush at 12 under a head line at 20, so the card read as two columns (Ryan, 2026-12-07:
@@ -1698,13 +2709,11 @@ onBeforeUnmount(() => {
 .routemap__wpfact {
   color: var(--foreground-secondary);
 }
-.routemap__wpcoord {
-  color: var(--foreground-tertiary);
-  font-variant-numeric: tabular-nums;
-}
 /* a place's way out to Google Maps, its arrow after it as on the place's row, on the
-   text's inset */
+   text's inset. In the title's ink, brighter than the lines it follows (Ryan, 2026-12-08:
+   "this should use the brighter tone"): the one thing on the card that does something. */
 .routemap__wplink {
+  color: var(--foreground-primary);
   display: inline-flex;
   align-items: center;
   gap: var(--space-half);
@@ -1737,53 +2746,411 @@ onBeforeUnmount(() => {
   }
 }
 
-/* see the template for why this corner */
-.routemap__expand {
-  position: absolute;
-  right: var(--space-2);
-  top: var(--space-2);
-  z-index: 500;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--control-compact);
-  height: var(--control-compact);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-1);
-  // Leaflet's own controls are white-on-map in both themes because the basemap stays
-  // light; this matches them rather than the app's dark chrome.
-  background: var(--map-background);
-  color: var(--map-foreground-secondary);
-  box-shadow: var(--map-control-shadow);
+/* THE CONTROLS: the zoom bar top left, ours top right (the template says why that corner),
+   and the line at the foot (Ryan, 2026-12-07, on his phone: "Alignment of objects in the
+   map look bad"). They share ONE INSET from the map's edge, ONE BUTTON SIZE and ONE DRESS,
+   and both corners are a bar of buttons, as a phone's own map groups the controls in its
+   corner. */
+.routemap {
+  // A button: 36 for a mouse, as a phone's own map sizes its controls on a desktop (Ryan,
+  // 2026-12-08: "make these [its] width, too?"), and a finger's on touch (below), its size on a
+  // phone. It was the compact 32 and then the page's 40 (Ryan, 2026-12-07: "map controls seem a
+  // little small in size").
+  --routemap-button: calc(36 * var(--px));
+  // every control's distance from the map's edge
+  --routemap-inset: var(--space-2);
+  // a bar's width, and one row's height: its buttons fill it, with no border of its own
+  --routemap-bar: var(--routemap-button);
+  // A bar's corner, and the line's: a rounded square, not a pill (Ryan, 2026-12-07: "the
+  // shape of B but filled", of the frosted-glass mockup at 14).
+  --routemap-radius: var(--radius-3);
+  // the credit's chip, as tall as its (i) is wide: the corner the line at the foot keeps clear of
+  --routemap-credit-h: calc(20 * var(--px));
+  // THE MAP'S CORNER, CONCENTRIC WITH THE BARS' (Ryan, 2026-12-07: "can the map shape be
+  // concentric around the buttons?"). A bar's corner plus its distance from the map's
+  // outer edge, the inset and the canvas's 1px rule, so the two curves share a centre and
+  // the gap between them is the same all the way round. A constant and not the sum with
+  // --routemap-edge, which goes to 0 expanded: the clip that opens the map (insetOf) is
+  // drawn with this corner on the expanded frame, and has to start on the parked map's.
+  --routemap-corner: calc(var(--routemap-radius) + var(--routemap-inset) + 1px);
+  // The map's own 1px rule (.routemap__canvas). The bars are placed on the frame outside it,
+  // so they add it to stand an inset in from the map's inner edge. Expanded, the rule goes,
+  // and so does this.
+  --routemap-edge: 1px;
 }
-// Expanded, the map runs to the window's edge, so the button keeps the parked offset
-// from the map's corner plus whatever the screen keeps for itself there (a notch, the
-// status bar of an installed app), as Leaflet's corners do above.
-.routemap.is-expanded .routemap__expand {
-  top: calc(var(--space-2) + env(safe-area-inset-top));
-  right: calc(var(--space-2) + env(safe-area-inset-right));
-}
-// Pointer-gated — it paints (see the note on .btn:hover, controls.scss). The control
-// sits ON the map, so a latched grey square stayed visible over the tiles for the
-// whole time you then spent panning around.
-@media (hover: hover) and (pointer: fine) {
-  .routemap__expand:hover {
-    background: var(--map-background-muted);
-  }
+.routemap.is-expanded {
+  --routemap-edge: 0px;
 }
 // A finger's size on touch, as every icon button is (--touch-target): at 32px the one
-// control that gets you to a map you can pan was the smallest target on it. Zoom's +/−
-// are Leaflet's own and stay its size.
+// control that gets you to a map you can pan was the smallest target on it.
 @media (pointer: coarse) {
-  .routemap__expand {
-    width: var(--touch-target);
-    height: var(--touch-target);
+  .routemap {
+    --routemap-button: var(--touch-target);
   }
 }
 
-// tiles gone: plain ground, so the line is still readable
-.routemap.is-bare .routemap__canvas {
-  background: var(--map-bare);
+// THE GLASS everything floating on the map is made of, over the ground and blurring it, in a
+// phone's own map's colours (the --map-control tokens): the bars, the compass, the location line
+// and the credit, one material.
+.routemap__controls,
+.routemap__zoom,
+.routemap__compass,
+.routemap__here,
+.routemap__attribution {
+  background: var(--map-control-ground);
+  -webkit-backdrop-filter: blur(15px);
+  backdrop-filter: blur(15px);
+}
+// THE BARS, the zoom and ours in one shape, and the compass, lifted off the map by a shadow. No
+// border, and the transparent outline is the popover recipe's, for forced colours, which strip
+// the shadow and repaint an outline (.popover, atoms/controls.scss).
+.routemap__controls,
+.routemap__zoom,
+.routemap__compass {
+  outline: 1px solid transparent;
+  box-shadow: var(--map-control-shadow);
+}
+.routemap__controls,
+.routemap__zoom {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--routemap-radius);
+}
+// The corners they stand in: the zoom alone at the top left, and at the top right the bar with
+// the compass under it, a phone's own map's gap apart. The column between them is the map's,
+// so it takes no presses.
+.routemap__right,
+.routemap__zoom {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--routemap-edge) + var(--routemap-inset));
+}
+.routemap__right {
+  right: calc(var(--routemap-edge) + var(--routemap-inset));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: calc(10 * var(--px));
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+  }
+}
+.routemap__zoom {
+  left: calc(var(--routemap-edge) + var(--routemap-inset));
+}
+// Expanded, the map runs to the window's edge, so a bar keeps its inset from the map's
+// corner plus whatever the screen keeps for itself there (a notch, the status bar of an
+// installed app). While the map opens and closes it keeps its inset from the clip's edge
+// instead (--clip-*, setExpanded), so it travels with the window.
+.routemap.is-expanded :is(.routemap__right, .routemap__zoom) {
+  top: max(var(--clip-t) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-top));
+}
+.routemap.is-expanded .routemap__right {
+  right: max(var(--clip-r) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-right));
+}
+.routemap.is-expanded .routemap__zoom {
+  left: max(var(--clip-l) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-left));
+}
+
+:is(.routemap__controls, .routemap__zoom) > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--routemap-button);
+  height: var(--routemap-button);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--map-control-glyph);
+  // the hover's ground fades in and out, as a .btn's does (atoms/controls.scss)
+  transition: background var(--spring-fade-dur) var(--spring-fade);
+}
+// A hairline between the buttons of one bar, held in from the bar's sides (Ryan, 2026-12-07:
+// "make the hairline between the buttons not go full width"): it parts two buttons inside one
+// bar, rather than cutting the bar in two. Drawn over the lower button's top edge, so it takes
+// no height and the glyphs stay centred in their squares.
+:is(.routemap__controls, .routemap__zoom) > button + button {
+  position: relative;
+
+  &::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    // 4: at 8 and then 6 it read short of the glyphs it parts (Ryan, 2026-12-07: "4px inset")
+    inset-inline: var(--space-1);
+    border-top: 1px solid var(--map-control-divider);
+  }
+}
+// the bar's corners, so a hovered button's ground stays inside them
+:is(.routemap__controls, .routemap__zoom) > :first-child {
+  border-top-left-radius: var(--routemap-radius);
+  border-top-right-radius: var(--routemap-radius);
+}
+:is(.routemap__controls, .routemap__zoom) > :last-child {
+  border-bottom-left-radius: var(--routemap-radius);
+  border-bottom-right-radius: var(--routemap-radius);
+}
+// zoomed all the way in or out, the button there's no more of is faded
+.routemap__zoom > button:disabled {
+  cursor: default;
+
+  svg {
+    opacity: var(--opacity-disabled);
+  }
+}
+// The location button and the one that frames the route take turns in one place, and the
+// glyph arriving grows in, so the swap reads as the button changing rather than a jump.
+:is(.routemap__locate, .routemap__reframe) svg {
+  transition:
+    scale var(--spring-pop-dur) var(--spring-pop),
+    opacity var(--spring-fade-dur) var(--spring-fade);
+
+  @starting-style {
+    scale: 0.6;
+    opacity: 0;
+  }
+}
+// on, the location button wears the dot's blue, as a map's does while it's showing you
+.routemap__locate[aria-pressed="true"] {
+  color: var(--map-here);
+}
+// Pointer-gated — it paints (see the note on .btn:hover, controls.scss). The control
+// sits ON the map, so a latched grey square stayed visible over the ground for the
+// whole time you then spent panning around.
+@media (hover: hover) and (pointer: fine) {
+  :is(.routemap__controls, .routemap__zoom) > button:not(:disabled):hover {
+    background: var(--map-control-hover);
+  }
+}
+
+// THE COMPASS (turnNorth): a round button the bars' size and glass, its dial a ring of ticks with
+// north's red mark, turned so the mark stays on north, and the letter for the way up upright in
+// its middle. Facing north it folds away on a phone, where two fingers turn the map; where a
+// pointer can drag its dial round it stays, as the one sign the map turns at all.
+.routemap__compass {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--routemap-button);
+  height: var(--routemap-button);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-round);
+  color: var(--map-control-glyph);
+  touch-action: none;
+  transition:
+    opacity var(--spring-fade-dur) var(--spring-fade),
+    scale var(--spring-pop-dur) var(--spring-pop),
+    visibility 0s;
+
+  // hidden once it has faded, and shown at once
+  &.is-north {
+    opacity: 0;
+    scale: 0.6;
+    visibility: hidden;
+    transition-delay: 0s, 0s, var(--spring-fade-dur);
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .routemap__compass.is-north {
+    opacity: 1;
+    scale: 1;
+    visibility: visible;
+  }
+}
+.routemap__dial {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+
+  line {
+    stroke: var(--map-compass-tick);
+    stroke-width: 1;
+    stroke-linecap: round;
+  }
+  .is-cardinal {
+    stroke: var(--map-compass-mark);
+    stroke-width: 1.2;
+  }
+}
+.routemap__north {
+  fill: var(--map-compass-north);
+  stroke: var(--map-compass-north);
+  stroke-width: 0.6;
+  stroke-linejoin: round;
+}
+.routemap__facing {
+  font-size: var(--text-chrome);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--leading-none);
+}
+
+// THE LINE: where the position puts you in the plan. At the foot of the map, in the middle
+// (Ryan, 2026-12-08: "I think we should put these on the bottom center"): across the top it
+// sat between the two bars and pressed against both, a third control where the reader looks
+// for the map. It keeps clear of the credit's (i) in the corner by as much on the other side,
+// so it stays centred; a long line wraps to a second. In the credit's dress rather than the
+// bars' (Ryan, 2026-12-08: "use smaller styles for this, like you did for the `i` contents"):
+// a small line on the credit's pill, as tall as the (i) beside it, a note on the map and not
+// a control. The open credit runs along the same foot, so a line arriving folds it (here).
+//
+// As wide as its words and centred in that run, not the run's whole width (Ryan,
+// 2026-12-07, of a desktop map with the line stretched 1,600px from bar to bar: "Why so
+// wide"). On a phone the words fill the run anyway, so nothing changes there. Both
+// offsets set, a fit-content width and auto margins is how an absolute box centres.
+.routemap__here {
+  --routemap-here-clear: calc(2 * var(--routemap-inset) + var(--routemap-credit-h));
+
+  position: absolute;
+  z-index: 1;
+  bottom: calc(var(--routemap-edge) + var(--routemap-inset));
+  left: calc(var(--routemap-edge) + var(--routemap-here-clear));
+  right: calc(var(--routemap-edge) + var(--routemap-here-clear));
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  min-height: var(--routemap-credit-h);
+  margin: 0 auto;
+  padding: var(--space-half) var(--space-2);
+  outline: 1px solid transparent;
+  border-radius: calc(var(--routemap-credit-h) / 2);
+  color: var(--map-foreground-primary);
+  font-size: var(--text-micro);
+  line-height: var(--leading-snug);
+  text-wrap: pretty;
+  transition: translate calc(var(--spring-step-dur) * 0.6) var(--spring-step);
+}
+// Over the credit while it's open (Ryan, 2026-12-08: "'location isn't allowed' and other notifs
+// shouldn't collide with the `i` button expanded"): the open names run along the map's foot, where
+// this line stands, so it steps up a chip's height and comes back down as they fold, on the
+// credit's own beat.
+.routemap.is-credit-open .routemap__here {
+  translate: 0 calc(-1 * (var(--routemap-credit-h) + var(--space-1)));
+  transition-duration: var(--spring-step-dur);
+}
+.routemap.is-expanded .routemap__here {
+  bottom: max(var(--clip-b) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-bottom));
+  left: max(var(--clip-l) + var(--routemap-here-clear), var(--routemap-here-clear) + env(safe-area-inset-left));
+  right: max(var(--clip-r) + var(--routemap-here-clear), var(--routemap-here-clear) + env(safe-area-inset-right));
+}
+
+// The credit, as a chip one inset in from its corner as the bars are from theirs, and
+// round, so it sits inside the map's rounded corner rather than under it. Its (i) holds the
+// corner: open, the names run to its left in the same chip; folded, the (i) is the chip.
+.routemap__attribution {
+  position: absolute;
+  z-index: 1;
+  right: calc(var(--routemap-edge) + var(--routemap-inset));
+  bottom: calc(var(--routemap-edge) + var(--routemap-inset));
+  display: flex;
+  align-items: center;
+  max-width: calc(100% - 2 * var(--routemap-inset));
+  border-radius: var(--radius-pill);
+  color: var(--map-foreground-secondary);
+}
+.routemap.is-expanded .routemap__attribution {
+  right: max(var(--clip-r) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-right));
+  bottom: max(var(--clip-b) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-bottom));
+}
+// THE FOLD, and the way back out of it: the line closes up into its (i) and opens out of it
+// again, rather than vanishing and appearing (Ryan, 2026-12-08: "add a collapse and reveal
+// animation"). A grid track going from its words' width to none (1fr to 0fr, the reveal
+// family's way, atoms/controls.scss, turned on its side), with the chip anchored at its right.
+// The words hold still against the (i) and the chip's left edge wipes across them: they first
+// rode in with the edge, sliding into the (i) as it closed (Ryan: "looks odd to me. a bit slow
+// too"). Open on the step spring, shut quicker, as every exit in the app is.
+.routemap__credit {
+  display: grid;
+  grid-template-columns: 1fr;
+  margin: 0;
+  font-size: calc(10 * var(--px));
+  line-height: var(--leading-normal);
+  transition: grid-template-columns var(--spring-step-dur) var(--spring-step);
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+}
+.routemap__attribution:not(.is-open) .routemap__credit {
+  grid-template-columns: 0fr;
+  transition: grid-template-columns calc(var(--spring-step-dur) * 0.6) var(--spring-step);
+}
+// One line, clipped as its track closes. Pushed to the track's end (the words in a span of their
+// own, or flex would drop the spaces between the links), so what a narrowing track clips is the
+// words' START, the side the edge is coming from. The gap before them is part of
+// the words (not padding, which a closed track can't take back).
+.routemap__credit-text {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+
+  &::before {
+    content: "";
+    flex: none;
+    width: var(--space-2);
+  }
+}
+.routemap__credit-toggle {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--routemap-credit-h);
+  height: var(--routemap-credit-h);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  // the bars' glyph tone, as it sits in their glass
+  color: var(--map-control-glyph);
+
+  // a finger's target around a 20px chip, without the chip growing
+  &::after {
+    content: "";
+    position: absolute;
+    inset: calc((var(--routemap-credit-h) - var(--touch-target)) / 2);
+  }
+}
+
+// MapLibre's own say over the map ("Use two fingers to move the map", "Use ⌘ + scroll to zoom
+// the map"), every time a page scroll crossed it. A scroll past a map is the page doing what a
+// page does, not a mistake to be told about; two fingers and ⌘ are found by doing them, as
+// tapping the route is.
+.routemap .maplibregl-cooperative-gesture-screen {
+  display: none;
+}
+.routemap .maplibregl-map {
+  font: inherit;
+}
+// THE ARROW OVER THE GROUND, even mid-drag, as a phone's own map has on a desktop, and the hand
+// only over what a click does something to: the route, where it drops a pin (onHover), and a pin,
+// which opens (Ryan, 2026-12-08: "hovering over the map seems to be confused if grabber or
+// pointer"). MapLibre's grab hand over the whole ground made the route's hand and the pins' read as
+// the cursor flickering between two hands, and a held pin is the one thing that grabs.
+.routemap .maplibregl-canvas-container.maplibregl-interactive,
+.routemap .maplibregl-canvas-container.maplibregl-interactive:active {
+  cursor: default;
+}
+
+// You: the blue dot in a ring of the map's ground, as every map draws a phone. The circle of
+// its doubt round it is a layer of the map's own (here-halo), faint enough to read the
+// contours through.
+.routemap__me {
+  z-index: 3;
+  border-radius: var(--radius-round);
+  background: var(--map-here);
+  box-shadow:
+    0 0 0 3px var(--map-background),
+    var(--map-trace-shadow);
+  pointer-events: none;
 }
 
 /* …and it does want the smaller step — the design call #289 left open when it removed
@@ -1791,190 +3158,229 @@ onBeforeUnmount(() => {
    invalid and the caption had always rendered at the inherited --text-base).
    --text-chrome, not --text-micro: this is a caption under a figure, the register a
    popover's own text is set in (the pin popup's, above) — where --text-micro is for a
-   label sitting above a field, as that popup's head line is. The only text it ever holds is the tile-failure line, and reporting
-   that the basemap didn't load at the same size as an item name overstates it; the
-   route is still drawn, which is the whole point of the sentence. */
+   label sitting above a field, as that popup's head line is. The only text it ever holds is
+   a failure line, and reporting that the map didn't load at the same size as an item name
+   overstates it. */
 .routemap__note {
   margin-top: var(--space-1);
   font-size: var(--text-chrome);
   color: var(--foreground-tertiary);
 }
 
-// A TEARDROP, solid, with a shadow — and none of that is decoration.
+// TWO SIZES, drawn to a phone's own map's measure (Ryan, 2026-12-07: "really measure and
+// replicate their map pin"; 2026-12-08, of its sizes: "Match it exactly"). At rest a MARKER, the
+// family's disc in its rim, centred on its spot; the pin whose card is open, or that is picked up,
+// RISES into the BALLOON, a disc on a short point over a ringed dot on the same spot (BALLOON's
+// shape). The box is the balloon's, standing on that spot (addDrop anchors there), and takes no
+// presses itself: only what shows does.
 //
-// The disc-with-a-white-ring said "a thing is near here". A teardrop has a POINT, and the
-// point is the answer: it lands on the metre of route the pin actually stores, where a
-// circle only ever centred on it. That is why the anchor below moved to the tip.
+// COLOUR FIRST, THEN THE GLYPH. A filled disc is found by its colour from across the map and
+// read by its glyph once found. The rim, the map's own white by day and a night navy by night,
+// parts it from the lines under it, and a shadow lifts it off the sheet.
 //
-// Solid rather than outlined, because the ring was doing the job a shadow does better. A
-// 2px white halo separates a mark from the contour lines under it and nothing more; a
-// shadow lifts it off the sheet, so the pin reads as sitting ON the terrain rather than
-// being drawn into it. On a topographic basemap already full of thin coloured lines, that
-// difference is what makes a pin findable without hunting.
-.routemap__pin i {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  // WHITE, with the colour in the GLYPH.
-  //
-  // The other way round — a solid category hue with a white mark punched out — made the
-  // pin a colour first and a thing second, and on a topographic sheet already carrying
-  // magenta paths and green woodland that is one more coloured blob to sort out. A white
-  // drop is the same shape on every ground, so what you actually read is the symbol: a
-  // droplet means water before you have decided which blue it was. The hue is still there,
-  // in the mark, doing the job of telling two water sources from two camps at a glance.
-  background: var(--map-background);
-  color: var(--pin);
-  position: relative;
-  // round everywhere except the bottom-left, which the rotation below swings to the
-  // bottom — one corner left square is the whole teardrop
-  border-radius: 50% 50% 50% 0;
-  rotate: -45deg;
-  // the shadow is what lifts it off the sheet now that there is no ring; without one a
-  // white drop on a pale contour is a hole rather than a pin
-  box-shadow: var(--map-pin-shadow);
-  // translate, the corner and the fill too: they are how the drop becomes its dot (below)
-  transition:
-    scale var(--spring-step-dur) var(--spring-step),
-    translate var(--spring-step-dur) var(--spring-step),
-    border-radius var(--spring-step-dur) var(--spring-step),
-    background-color var(--spring-fade-dur) var(--spring-fade),
-    box-shadow var(--spring-fade-dur) var(--spring-fade);
-}
-// A LIGHT DISC UNDER THE MARK, filling the drop's round head.
-//
-// The white drop reads as one flat shape against pale ground — a contour sheet has plenty
-// of near-white in it — and the glyph floats in the middle of it with nothing holding it.
-// A quiet disc gives the mark a seat: it separates the symbol from the drop's own edge, and
-// it puts a second tone in the pin so the head reads as round rather than as a blob with a
-// point on it. Light enough that the white rim survives all the way round.
-//
-// No counter-rotation: a circle is the one shape the drop's -45° cannot disturb.
-.routemap__pin i::before {
-  content: "";
-  position: absolute;
-  inset: 14%;
-  border-radius: var(--radius-round);
-  background: var(--map-pin-seat);
-  transition: opacity var(--spring-fade-dur) var(--spring-fade);
-}
-// the drop is rotated, so the mark inside it has to be turned back or every glyph sits at
-// 45° — a tent pitched on its side.
-//
-// `position: relative` is not cosmetic: the disc above is absolutely positioned, and a
-// positioned element paints over a static sibling whatever the source order says. Without
-// this the seat covers the mark it was meant to sit under.
-.routemap__pin i > svg {
-  position: relative;
-  rotate: 45deg;
-  transition: opacity var(--spring-fade-dur) var(--spring-fade);
-}
-// LIFTED: the hold registered and the pin is now following the route.
-// It has to be unmistakable — the whole risk of a press-and-hold is not knowing whether it
-// took, and a pin that moves without ever looking picked up reads as a bug.
-// HOVER: the drop grows a little. The whole job is answering "am I on it" before you
-// press, which is the only thing a hover on a 30px target is asked. Smaller than the
-// lifted state below, so picking one up still reads as a further step and not as more of
-// the same. Pointer-gated: a tap fakes a hover that stays, and a pin left swollen after
-// you tapped it reads as picked up when it isn't.
-@media (hover: hover) and (pointer: fine) {
-  .routemap__pin:hover i {
-    scale: 1.15;
-  }
-  /* a dot grows by the same step, from its own size */
-  .routemap__pin.is-dot:not(.is-lifted):hover i {
-    scale: calc(1.15 / 3);
-  }
-}
-.routemap__pin.is-lifted i {
-  scale: 1.35;
-  box-shadow: var(--map-pin-shadow-lifted);
-}
+// EACH KIND OF PLACE IN ITS FAMILY'S COLOURS (utils/pinHues; dropEl sets them), a top and a
+// foot measured off that map's own icons, under a white glyph by day and a near-black one by
+// night, which is how that map keeps a glyph legible on its lighter hues.
 .routemap__pin {
-  // Leaflet's divIcon ships a white box with a border; both are cleared or every pin
-  // renders inside a little card.
-  background: none;
-  border: 0;
-  cursor: grab;
-  // BROWSER scrolling only — Leaflet pans with its own JS handlers, so a drag that starts
-  // on a pin still moves the map. What this stops is the page scrolling out from under a
-  // hold, which would make the gesture impossible on a phone.
+  // a press opens its card, so the hand that says a click does something (see the map's arrow)
+  cursor: pointer;
+  pointer-events: none;
+  // BROWSER scrolling only — MapLibre pans with its own handlers, so a drag that starts on
+  // a pin still moves the map. What this stops is the page scrolling out from under a hold,
+  // which would make the gesture impossible on a phone.
   touch-action: none;
 }
-.routemap__pin.is-lifted {
-  cursor: grabbing;
+.routemap__pin i,
+.routemap__pin b,
+.routemap__pinmark {
+  position: absolute;
+  color: var(--map-pin-glyph);
+  filter: drop-shadow(var(--map-pin-shadow));
 }
-/* a reader's pins open their popup and move nothing, and a place moves for nobody */
-.routemap.is-readonly .routemap__pin,
-.routemap__pin--place {
-  cursor: pointer;
+.routemap__pin i > svg,
+.routemap__pinmark > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
+// THE MARKER. It shrinks to a dot and grows back on the step spring, its glyph going with it, so
+// a zoom out plays the same fold a zoom in does, backwards (Ryan, 2026-12-08: "they don't seem
+// to do that animation in reverse zooming out?"; the disc used to fade out on the quicker fade
+// before its shrink could be seen).
+.routemap__pinmark {
+  top: var(--pin-tip);
+  left: 50%;
+  width: var(--pin-mark);
+  height: var(--pin-mark);
+  translate: -50% -50%;
+  transition:
+    scale var(--spring-step-dur) var(--spring-step),
+    opacity var(--spring-fade-dur) var(--spring-fade);
 
-/* INVERTED: the itinerary's own marks, and the route's two ends.
-   A white drop with a coloured glyph says "one of the things you will pass" — water, a
-   landmark, a kind of place. These are not that. A camp is where the plan puts you and the
-   ends are where the route begins and stops, and both are statements the ROUTE makes rather
-   than categories of thing. Solid foreground says so at a glance and needs no further
-   hue, which matters on a sheet already carrying magenta paths and green woodland.
-   The seat inverts with it — a step OFF the drop rather than a fixed grey, so the head
-   still reads as round instead of as a black blob with a point on it.
-   A DAY BOUNDARY wears exactly this (renderBounds gives it these two classes): a tent, because that is what the end of a day is, and
-   the same drop, seat, hover, lift and grab as a waypoint — on the map it IS one, and a
-   reader shouldn't have to know which of these the itinerary drew and which somebody
-   placed. It used to carry a byte-for-byte copy of the recipe under its own name. */
-.routemap__pin--dark i {
-  background: var(--map-foreground-primary);
-  color: var(--map-background);
-}
-.routemap__pin--dark i::before {
-  background: var(--map-foreground-secondary);
-}
+  svg svg {
+    transition: opacity var(--spring-step-dur) var(--spring-step);
+  }
 
-/* A DOT WHERE A PIN GAVE WAY (declutter, in the script): the point the pin would have
-   stood on, in its glyph's hue, ringed in the map's ground so it reads on any contour. The
-   drop's box stays where Leaflet put it, above the point, but lets presses through to the
-   pin it gave way to, and only the dot takes one, opening what the pin would have. Picked
-   up, it stands as a pin again.
-   The dot IS the drop, transformed, so the change between them plays on the drop's own
-   transitions rather than swapping one shape for another (Ryan, 2026-12-07: "can we nicely
-   scale the dot to the drop pin design?"): a third of its size, its square corner rounded,
-   filled with the glyph's hue, and slid down by √2/2 of itself so its middle lands on the
-   tip (PIN_TIP_PX). The glyph and its seat fade as it shrinks. The ring is 6px so it is
-   2px at a third. */
-.routemap__pin.is-dot:not(.is-lifted) {
-  pointer-events: none;
+  // a finger's target round the mark, without the mark growing
+  &::after {
+    content: "";
+    position: absolute;
+    inset: calc(-5 * var(--px));
+    border-radius: var(--radius-round);
+  }
 }
-.routemap__pin.is-dot:not(.is-lifted) i {
-  scale: calc(1 / 3);
-  translate: 0 70.711%;
-  border-radius: var(--radius-round);
-  background-color: var(--pin);
-  box-shadow:
-    var(--map-pin-shadow),
-    0 0 0 6px var(--map-background);
-}
-/* only a pin that takes presses at all: the finish, which takes none, mustn't start taking
-   the taps meant for the route under it */
-.routemap__pin.leaflet-interactive.is-dot:not(.is-lifted) i {
+.routemap__pin.is-pressable .routemap__pinmark {
   pointer-events: auto;
 }
-.routemap__pin.is-dot:not(.is-lifted) i::before,
-.routemap__pin.is-dot:not(.is-lifted) i > svg {
+// A finger's, on touch, as every control on the map is (--touch-target): the marker is drawn at
+// that map's own size on a phone, and its target grows instead.
+@media (pointer: coarse) {
+  .routemap__pinmark::after {
+    inset: calc((var(--pin-mark) - var(--touch-target)) / 2);
+  }
+}
+// THE BALLOON, folded away into the marker: from its spot, to the marker's size.
+.routemap__pin i {
+  inset: 0 0 auto;
+  height: var(--pin-balloon);
+  transform-origin: 50% var(--pin-tip);
+  scale: var(--pin-fold);
   opacity: 0;
+  transition:
+    scale var(--spring-step-dur) var(--spring-step),
+    opacity var(--spring-fade-dur) var(--spring-fade),
+    filter var(--spring-fade-dur) var(--spring-fade);
+}
+.routemap__pin b {
+  top: var(--pin-tip);
+  left: 50%;
+  box-sizing: border-box;
+  width: var(--pin-point-px);
+  height: var(--pin-point-px);
+  translate: -50% -50%;
+  border: var(--pin-ring) solid var(--map-pin-rim);
+  border-radius: var(--radius-round);
+  background: var(--pin-bottom);
+  scale: 0;
+  transition: scale var(--spring-step-dur) var(--spring-step);
+}
+// RAISED: the balloon grows up out of the marker, and the dot comes up under its point.
+.routemap__pin:is(.is-open, .is-lifted) {
+  i {
+    scale: 1;
+    opacity: 1;
+  }
+  b {
+    scale: 1;
+  }
+  .routemap__pinmark {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+.routemap__pin.is-pressable:is(.is-open, .is-lifted) :is(i, b) {
+  pointer-events: auto;
+}
+// HOVER: the marker grows a little. The whole job is answering "am I on it" before you press,
+// which is the only thing a hover on a pin is asked. Pointer-gated: a tap fakes a hover that
+// stays, and a pin left swollen after you tapped it reads as picked up when it isn't.
+@media (hover: hover) and (pointer: fine) {
+  .routemap__pin.is-pressable:hover .routemap__pinmark {
+    scale: 1.15;
+  }
+}
+// LIFTED: the hold registered and the pin is now following the route. It has to be
+// unmistakable — the whole risk of a press-and-hold is not knowing whether it took — so the
+// balloon stands up off the sheet on a deeper shadow.
+.routemap__pin.is-lifted {
+  cursor: grabbing;
+
+  i {
+    filter: drop-shadow(var(--map-pin-shadow-lifted));
+  }
+}
+
+/* A DOT WHERE A PIN GAVE WAY (declutter, in the script): the marker folds down to a dot in its
+   family's colours and its rim, so it reads on any contour, its glyph fading as it goes, and
+   unfolds again when a zoom gives it room (Ryan, 2026-12-07: "can we nicely scale the dot to the
+   drop pin design?"). It still opens what the pin would, and its smaller self takes the press:
+   the rest of its old round lets presses through to the pin it gave way to. */
+.routemap__pin.is-dot:not(.is-open, .is-lifted) .routemap__pinmark {
+  scale: var(--pin-dot-scale);
+
+  svg svg {
+    opacity: 0;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .routemap__pin.is-pressable.is-dot:not(.is-open, .is-lifted):hover .routemap__pinmark {
+    scale: calc(var(--pin-dot-scale) * 1.15);
+  }
+}
+
+/* A PIN'S NAME (nameTag, in the script), as a phone's own map writes the names of its points,
+   measured off it at 3x (2026-12-08; Ryan: "use [its] colours and drop shadows and styles
+   exact"): beside the icon and level with its middle, right of it or left where the right is
+   taken (is-left), a few words a line, ranged toward the icon. Small and heavy, in the
+   family's own ink, darker than the disc by day and lighter by night (--pin-name). Under it a
+   HALO, a hard 2px stroke and not a blur: white at 60% by day, black at 40% by night, over
+   whatever ground it lands on. The stroke is the same words drawn again underneath (::before,
+   from data-name) and faded as one layer, since a translucent stroke drawn letter by letter
+   darkens wherever two letters' strokes meet. Where it would cover something it fades out
+   (is-crowded), and it goes with its pin to a dot. */
+.routemap__pinname {
+  position: absolute;
+  top: var(--pin-tip);
+  left: calc(50% + var(--pin-mark) / 2 + var(--pin-name-gap));
+  width: max-content;
+  max-width: calc(110 * var(--px));
+  translate: 0 -50%;
+  color: var(--pin-name);
+  font-size: calc(11 * var(--px));
+  font-weight: var(--font-weight-semibold);
+  line-height: calc(12 * var(--px));
+  text-wrap: balance;
+  pointer-events: none;
+  transition: opacity var(--spring-fade-dur) var(--spring-fade);
+
+  &::before {
+    content: attr(data-name);
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    color: var(--map-pin-name-halo);
+    -webkit-text-stroke: calc(4 * var(--px)) var(--map-pin-name-halo);
+    opacity: 0.6;
+  }
+}
+.routemap.is-night .routemap__pinname::before {
+  opacity: 0.4;
+}
+.routemap__pinname.is-left {
+  left: auto;
+  right: calc(50% + var(--pin-mark) / 2 + var(--pin-name-gap));
+  text-align: right;
+}
+.routemap__pinname.is-crowded,
+.routemap__pin.is-dot .routemap__pinname,
+.routemap__pin:is(.is-open, .is-lifted) .routemap__pinname {
+  opacity: 0;
+}
+// A press on a name is a press on its pin, which opens the card (Ryan, 2026-12-08: "clicking on
+// the names of places on map should open their popover too"): the name is inside the pin, so the
+// pin's own click hears it. Only a name showing: one faded out takes nothing from the map under it.
+.routemap__pin.is-pressable:not(.is-dot, .is-open, .is-lifted) .routemap__pinname:not(.is-crowded) {
+  pointer-events: auto;
 }
 
 /* THE CHART'S CURSOR, ON THE GROUND.
    The same mark the profile draws at the same moment — foreground with a background ring
    — because it IS the same mark: one reading shown twice, once on the shape and once on
-   the place. Made of the light-theme values rather than tokens, like everything else
-   drawn over this basemap, which stays light in both themes.
+   the place. It takes no presses: it sits on the route, which a tap places a pin on.
    No transition. It follows a pointer, and easing a dot toward where the finger already is
    reads as lag rather than as polish. */
 .routemap__trace {
-  /* Leaflet's divIcon ships a white ground and a grey border — cleared here as it is for
-     the pins, or the dot renders inside a little card. */
-  border: 0;
   border-radius: var(--radius-round);
   background: var(--map-foreground-primary);
   /* the ring separates it from the day colour it sits on; the shadow lifts it off the
@@ -1982,41 +3388,19 @@ onBeforeUnmount(() => {
   box-shadow:
     0 0 0 2px var(--map-background),
     var(--map-trace-shadow);
+  pointer-events: none;
 }
 
-.routemap__leg,
-.routemap__ground,
-.routemap__casing {
-  // the day's colour arrives as inline style (see renderLegs); this is the shape of the mark
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.routemap__casing {
-  // it exists to be under the colour, never to be hit — a click belongs to the leg on top
-  pointer-events: none;
-}
-// A DAY PICKED UNDER THE MAP (applyFocus): every other day's leg fades off the ground line
-// it was drawn over, and that grey line is what's left of it, so the picked day still sits
-// in the walk it belongs to. Faded, it takes no presses: its "Day N" tooltip would name a
-// day that isn't showing, and a tap there reaches the ground, which places a pin as before.
-.routemap__leg,
-.routemap__casing {
-  transition: opacity var(--spring-fade-dur) var(--spring-fade);
-}
-.routemap__leg.is-muted,
-.routemap__casing.is-muted {
-  opacity: 0;
-  pointer-events: none;
-}
-// ...and every other day's marks go with it: faded, then out of the way of presses once
-// they have gone (visibility waits out the fade). Coming back, they're pressable at once.
-.routemap__pin {
+// A DAY PICKED UNDER THE MAP (applyFocus): every other day's marks go, faded, then out of
+// the way of presses once they have gone (visibility waits out the fade). Coming back,
+// they're pressable at once. Two classes, to outrank MapLibre's own fade on a marker (its
+// stylesheet loads after this one).
+.routemap .routemap__pin {
   transition:
     opacity var(--spring-fade-dur) var(--spring-fade),
     visibility 0s;
 }
-.routemap__pin.is-away {
+.routemap .routemap__pin.is-away {
   opacity: 0;
   visibility: hidden;
   transition:
@@ -2024,34 +3408,8 @@ onBeforeUnmount(() => {
     visibility 0s linear var(--spring-fade-dur);
 }
 
-// Leaflet's own chrome, brought into the app's language. Attribution stays legible on
-// purpose — it's a licence term, so it may be quiet but never hidden.
-.routemap .leaflet-container {
-  font: inherit;
-  background: var(--background-secondary);
-  border-radius: var(--radius-2);
-}
-
-.routemap .leaflet-control-attribution {
-  font-size: calc(10 * var(--px));
-  background: var(--map-background-translucent);
-
-  a {
-    color: inherit;
-  }
-}
-
-.routemap .leaflet-bar {
-  border: 1px solid var(--border-strong);
-  box-shadow: none;
-
-  a {
-    color: var(--foreground-secondary);
-  }
-}
-
 @media print {
-  // A map is the one mark here that can't survive losing its raster, and a page of grey
+  // A map is the one mark here that can't survive losing its canvas, and a page of grey
   // boxes is worse than a page without them.
   .routemap {
     display: none;

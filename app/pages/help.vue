@@ -184,6 +184,11 @@ useHead({
             calories, and a link to the forecast. Marking water on the route adds the day’s longest dry carry.
           </li>
           <li>
+            On the trail, the arrow on the map shows where you are: the day you’re on, how far
+            you’ve come, and how far and how high it is to the day’s end. Off the route, it says how
+            far away it is. Your location stays on this device.
+          </li>
+          <li>
             “Add people” in the ⋯ menu names who’s coming, up to 12. Each person’s load is the items
             marked as theirs, worn things included.
           </li>

@@ -72,6 +72,13 @@ const props = withDefaults(defineProps<{
    * (Ryan, 2026-12-07: "have the map only show that one day"). Null or absent: every day.
    */
   focusDay?: number | null;
+  /**
+   * Where you are on the route, in its metres, once the map's "Show my location" has put
+   * you on it (app/composables/useHere): the chart marks the spot in the map dot's blue,
+   * so the climb still ahead reads off the ridge past it. Null off the route or with the
+   * button off.
+   */
+  hereM?: number | null;
 }>(), { facts: true });
 
 /**
@@ -207,7 +214,10 @@ watch(
     if (!el || typeof ResizeObserver === "undefined") return;
     sizer = new ResizeObserver(([entry]) => {
       const w = entry?.contentRect.width ?? 0;
+      const h = entry?.contentRect.height ?? 0;
       if (w > 0) widthPx.value = w;
+      // the dot that marks you is drawn with no pointer over the chart to measure it by
+      if (w > 0 && h > 0) aspect.value = w / h;
     });
     sizer.observe(el);
   },
@@ -500,6 +510,16 @@ const hover = computed(() => {
   };
 });
 
+/** Where you are, on the chart: the hereM prop's point on the ridge, or null when it's
+ *  off this chart (a day's chart, and you on another day). */
+const you = computed(() => {
+  if (props.hereM == null || props.profile.length < 2 || !(props.totalDistanceM > 0)) return null;
+  const along = props.hereM - (props.fromM ?? 0);
+  if (along < 0 || along > props.totalDistanceM) return null;
+  const at = (along / props.totalDistanceM) * (props.profile.length - 1);
+  return { x: x(at), ele: heightAt(props.profile, at) };
+});
+
 // Fired from a WATCHER, not written into the readout above: the parent is being told the
 // pointer moved, which is an event, and `hover` is a computed that must stay free of side
 // effects or it fires again for every reader that touches it. Watching the distance alone
@@ -560,6 +580,25 @@ const id = useId();
            paints over it and the page never changes colour. Both marks now stop where the
            day stops (see dayRuns and gradeFills), so the boundary is a hole in the drawing
            rather than a stroke standing in for one. -->
+      <!-- YOU, under the cursor's marks so a scrub still reads over it: a rule and a dot in
+           the map dot's blue, the dot counter-scaled to a circle as the cursor's is. -->
+      <line
+        v-if="you"
+        :x1="you.x"
+        :x2="you.x"
+        y1="0"
+        :y2="VB_H"
+        class="tprofile__you-line"
+        vector-effect="non-scaling-stroke"
+      />
+      <ellipse
+        v-if="you"
+        :cx="you.x"
+        :cy="y(you.ele)"
+        :rx="DOT_R * (VB_W / VB_H) / aspect"
+        :ry="DOT_R"
+        class="tprofile__you"
+      />
       <!-- THE DOT FIRST, THE LINE OVER IT. The dot wears a paper-coloured casing so it
            reads against the ridge it sits on, and painted last that casing rubbed out the
            length of dotted line it covered — the cursor appeared to stop dead a few pixels
@@ -839,6 +878,17 @@ const id = useId();
   stroke: var(--background-primary);
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
+}
+/* you: the map dot's blue, so the two marks read as one place */
+.tprofile__you {
+  fill: var(--map-here);
+  stroke: var(--background-primary);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.tprofile__you-line {
+  stroke: var(--map-here);
+  stroke-width: 1.5;
 }
 /* Solid, not a gradient.
  *

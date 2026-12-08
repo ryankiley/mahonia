@@ -18,7 +18,7 @@ interface RouteMapGeometryInput {
 /**
  * Pure route geometry for the interactive map.
  *
- * Leaflet should only consume already-derived lines and draggable boundaries. This
+ * The map should only consume already-derived lines and draggable boundaries. This
  * composable owns the route's length, colour allocation, and day-boundary constraints;
  * it does not know about map instances, markers, DOM, or pointer gestures.
  */

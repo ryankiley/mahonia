@@ -1,15 +1,18 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 
-// The one external host, the CSP built from it, and the headers every route
+// The map's two external hosts, the CSP built from them, and the headers every route
 // carries — all in config/security.ts, with the reasoning that goes with them.
 // Imported rather than inlined so tests/csp.test.ts can read the real values
 // instead of regexing them out of this file.
-import { SECURITY_HEADERS, TILE_ORIGIN } from "./config/security";
+import { MAP_ELEVATION_ORIGIN, MAP_STYLE_ORIGIN, SECURITY_HEADERS } from "./config/security";
 import { PWA_OPTIONS, dropUnusedPwaRuntime } from "./config/pwa";
 // The canonical origin, single-sourced — the server reads the same constant to
 // decide what host a sign-in link may point at (server/utils/origin.ts), so the
 // social card and that decision can't drift onto different domains.
 import { CANONICAL_ORIGIN } from "./shared/site";
+
+/** The client chunks that keep their group's name in their file name (see $client below). */
+const NAMED_CHUNKS = new Set(["vendor", "maplibre"]);
 
 // The page title and description, each also the social card's. KEEP IN STEP WITH
 // public/manifest.webmanifest, which repeats the title as `name` and the description
@@ -42,9 +45,10 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       offline: process.env.NUXT_PUBLIC_OFFLINE !== "false",
-      // The map reads its host from here rather than hardcoding it, so the tile URL
-      // and the CSP that permits it can never drift apart — one constant feeds both.
-      tileOrigin: TILE_ORIGIN,
+      // The map reads its hosts from here rather than hardcoding them, so its URLs and
+      // the CSP that permits them can never drift apart — one constant feeds both.
+      mapStyleOrigin: MAP_STYLE_ORIGIN,
+      mapElevationOrigin: MAP_ELEVATION_ORIGIN,
     },
   },
 
@@ -145,12 +149,13 @@ export default defineNuxtConfig({
       __VUE_OPTIONS_API__: false,
     },
     // NOTE ON LICENSE BANNERS, so the next person doesn't retry what didn't
-    // work. Leaflet ships its BSD-2 copyright in a `/* @preserve */` banner, and
-    // the build strips it — grep .output/public after a build and "Agafonkin"
-    // appears zero times while Leaflet's code is plainly there. Setting
-    // `esbuild: { legalComments: "eof" }` here does NOT bring it back (tried,
-    // rebuilt, still absent): Vite's esbuild option governs the source transform,
-    // not the minify pass that drops it. The notice requirement is met by
+    // work. The build strips the licence banners libraries ship with: grep
+    // .output/public after a build and MapLibre's `@license` is gone from the chunk
+    // that draws the map while its code is plainly there, as Leaflet's
+    // `/* @preserve */` banner went before it. Setting `esbuild: { legalComments:
+    // "eof" }` here does NOT bring them back (tried on Leaflet's, rebuilt, still
+    // absent): Vite's esbuild option governs the source transform, not the minify
+    // pass that drops it. The notice requirement is met by
     // public/licenses.txt instead, which is deterministic and covers every
     // bundled library rather than only the ones that happen to carry a banner.
     // The shared SCSS breakpoint vars, prepended to every SFC `lang="scss"` style
@@ -198,6 +203,11 @@ export default defineNuxtConfig({
     // (39 → 14 scripts) and 158.4 → 148.2 KB brotli; every route lost ~26 files and
     // ~10 KB. The largest chunk is now `boot` (52.9 KB) rather than Leaflet.
     //
+    // And one group off the boot path: `maplibre`, the trip map's renderer and its contour
+    // plugin, loaded together on the first map's mount (app/utils/mapKit.ts). Named so the
+    // budget can hold it to a line of its own, and the only chunk it may be: the cost of a
+    // map drawn on the phone, paid by the people who open one (scripts/bundle-budget.mjs).
+    //
     // TRIED AND DROPPED: a third, entries-aware group merging the small chunks the
     // editor shares with the read views (rolldown's entriesAwareMergeThreshold).
     // It merged toward the wrong neighbours — the editor lost 4 files while /about
@@ -216,7 +226,7 @@ export default defineNuxtConfig({
             // hash-only name; the `_nuxt/` prefix is Nuxt's own buildAssetsDir
             // default, restated here because a file-name option replaces it whole.
             chunkFileNames: (chunk: { name: string }) =>
-              chunk.name === "vendor" ? "_nuxt/vendor.[hash].js" : "_nuxt/[hash].js",
+              NAMED_CHUNKS.has(chunk.name) ? `_nuxt/${chunk.name}.[hash].js` : "_nuxt/[hash].js",
             // The hidden maps (BUNDLE_MAPS) carry no source text: bundle-budget's
             // attribution reads only `sources` and `mappings`, and `sourcesContent`
             // was 82 % of 4.5 MB of maps nobody opens. Inert when maps are off.
@@ -231,6 +241,7 @@ export default defineNuxtConfig({
                   priority: 2,
                 },
                 { name: "boot", tags: ["$initial"], priority: 1 },
+                { name: "maplibre", test: /node_modules\/maplibre-(?:gl|contour)\//, priority: 3 },
               ],
             },
           },

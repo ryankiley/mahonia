@@ -582,3 +582,13 @@ Since the boot-graph merge the largest chunk is the framework runtime (`vendor`,
 chunk that every page needs before it can render anything, which is exactly what the
 cap is NOT for. Unchanged at 72: a heavy map library still fails it, and the vendor
 chunk only moves on a dependency bump.
+
+2026-12-07: the line stays at 72, and MapLibre is taken anyway, by name. The trip map moved
+whole to MapLibre GL 6.21 drawing vector tiles, because a walker reads it on the trail, at a
+phone's density and in either scheme, and the raster under Leaflet was soft on every phone and
+light only. Measured: 250.3 KB brotli for MapLibre with maplibre-contour (nuxt.config's
+`maplibre` group) and 121.9 for its worker (an .mjs asset, now counted). Each is held to a line
+of its own, 260 and 130 (`MAP_CHUNKS`), and every other chunk is still held to 72, so this is
+an exception with a name rather than the budget moved to fit a dependency. Both load on the
+first map's mount, never on the editor's first load: 174.6, main 174.7. Leaflet's 36.5 is gone.
+The weighing is in the wiki: projects/mahonia/route-map-basemap-2026-08-06.

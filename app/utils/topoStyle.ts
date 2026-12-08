@@ -1,0 +1,475 @@
+// The trip map's ground: a topographic map drawn on the phone from vector data, in the
+// device's own light or dark mode.
+//
+// Three free, keyless sources, none of which asks for an account or forbids commercial use:
+//   - OpenFreeMap: OpenStreetMap as vector tiles, with its Liberty (light) and Dark styles;
+//   - Mapterhorn: elevation tiles, shaded here into the terrain's relief;
+//   - the same elevation, traced into contour lines in the browser (maplibre-contour).
+// The styles are OpenFreeMap's, fetched as they are, recoloured to one measured palette a scheme
+// (PALETTE), and given what a walking map needs that a street map leaves out: relief, contours,
+// every footpath, and the peaks with their heights.
+//
+// PLACED BY WHAT A LAYER DRAWS, NEVER BY ITS ID. The two styles share almost no layer ids
+// (Liberty has 111 layers, Dark 47, and Dark draws its water before its land), and the first
+// version of this spliced at Liberty's ids: on the dark map every lookup came back -1, and
+// `splice(-1, …)` put the relief, the contours and the trails just under the top layer, over
+// the roads and the labels (2026-12-07). So each addition is anchored on the kind of layer it
+// belongs beside (anchors, below), which both styles have, and which a restyle upstream keeps.
+
+import type {
+  ExpressionSpecification,
+  LayerSpecification,
+  StyleSpecification,
+} from "maplibre-gl";
+
+export type MapScheme = "light" | "dark";
+/** what the contours and the peaks are measured in: the trip's own system */
+export type HeightUnit = "m" | "ft";
+
+/** OpenFreeMap's style for a scheme. */
+export const baseStyleUrl = (origin: string, scheme: MapScheme) =>
+  `${origin}/styles/${scheme === "dark" ? "dark" : "liberty"}`;
+
+/** Mapterhorn's elevation tiles: Terrarium-encoded WebP, 512 px. */
+export const demTilesUrl = (origin: string) => `${origin}/{z}/{x}/{y}.webp`;
+
+/**
+ * The deepest zoom the elevation is asked for. Mapterhorn is 30 m everywhere and finer only in
+ * some countries, so past this the tiles are stretched rather than asked for where there are none.
+ */
+export const DEM_MAXZOOM = 12;
+
+/**
+ * The contour interval at each zoom, minor and major, in the trip's own unit (MapLibre's zoom,
+ * which is one less than the old raster map's at the same scale). Metres as on an Alpine sheet;
+ * feet as on a US one, the 40-foot interval with every fifth line an index line at day zoom.
+ */
+export function contourThresholds(unit: HeightUnit): Record<number, [number, number]> {
+  return unit === "ft"
+    ? { 10: [400, 2000], 11: [200, 1000], 12: [80, 400], 13: [40, 200], 14: [20, 100] }
+    : { 10: [100, 500], 11: [50, 250], 12: [20, 100], 13: [20, 100], 14: [10, 50] };
+}
+
+/** Feet in a metre, for the contour plugin's multiplier: the elevation comes in metres. */
+export const FEET_PER_METRE = 1 / 0.3048;
+
+/** The land classes OpenMapTiles sorts its landcover into, each coloured here. */
+const LAND_CLASSES = ["wood", "grass", "wetland", "farmland", "sand", "rock", "ice"] as const;
+type LandClass = (typeof LAND_CLASSES)[number];
+
+interface Palette {
+  /** land nobody has mapped: in the Alps, mostly high pasture and bare ground */
+  ground: string;
+  land: Record<LandClass, string>;
+  /** a town's ground, and its shops and works */
+  town: string;
+  builtUp: string;
+  building: string;
+  buildingEdge: string;
+  water: string;
+  waterway: string;
+  waterText: string;
+  roads: {
+    motorway: string;
+    motorwayCasing: string;
+    major: string;
+    majorCasing: string;
+    minor: string;
+    minorCasing: string;
+    /** a road drawn as one line, below the zoom it gets an outline */
+    distant: string;
+    rail: string;
+  };
+  text: string;
+  roadText: string;
+  halo: string;
+  boundary: string;
+  /** the shading, its exaggeration from a whole trip's zoom (8) to a day's (12): a range's
+   *  worth of relief in one screen reads heavier than a valley's, so it eases in */
+  relief: { shadow: string; highlight: string; exaggeration: [far: number, near: number] };
+  contour: string;
+  contourMinorOpacity: number;
+  contourMajorOpacity: number;
+  trail: string;
+  peak: string;
+}
+
+/**
+ * THE MAP'S COLOURS, by day and by night, taken from a phone's own map of the same ground
+ * (Ryan, 2026-12-07: "try to style the maps and their colours onto our map ... comprehensive
+ * pass"). Measured at iPhone density over the Mont Blanc massif at three scales and over three
+ * of its villages close in: each land class's colour is the median of that map's pixels over
+ * the ground this one maps as that class, and the rest (water, towns, buildings, roads) read off
+ * the villages. By day a soft green for woods and meadows, cream for rock and scree, near-white
+ * ice; by night a deep teal, an olive grey, a steel blue, and towns in slate. Nothing it draws
+ * is far from mid-grey at night, which is what lets the relief read over it.
+ *
+ * Then brightened where ours read duller than that map's on screen (Ryan, 2026-12-08: "do you
+ * think any of our colours look duller"), measured as the same medians off both maps at its two
+ * wider scales: the fills had matched, but our relief and contours sit over them and took back a
+ * third of their chroma by night and a step of lightness by day. So the greens carry more
+ * chroma than measured, the night's bare ground leans to its meadows' teal where it had gone
+ * grey (its rock stays the olive grey that map draws rock in), and the day's relief is lighter.
+ *
+ * The additions a walking map needs (relief, contours, trails, peaks) are ours, in colours
+ * that sit on that ground: that map draws no contours and few paths.
+ */
+const PALETTE: Record<MapScheme, Palette> = {
+  light: {
+    ground: "#e8eec8",
+    land: {
+      wood: "#c5e8aa",
+      grass: "#d0ecb6",
+      wetland: "#cfe9c0",
+      farmland: "#e3eecb",
+      sand: "#f6efd6",
+      rock: "#f5f1df",
+      ice: "#f6f7f8",
+    },
+    town: "#f4f0e8",
+    builtUp: "#f9efdb",
+    building: "#e8e7df",
+    buildingEdge: "#d9d8cf",
+    water: "#8dd6f4",
+    waterway: "#7ccbf0",
+    waterText: "#2f80c0",
+    roads: {
+      motorway: "#b8bfcc",
+      motorwayCasing: "#ffffff",
+      major: "#ffffff",
+      majorCasing: "#d3cec4",
+      minor: "#ffffff",
+      minorCasing: "#dedad2",
+      distant: "#b8bfcc",
+      rail: "#bdbdbd",
+    },
+    text: "#1f1f1f",
+    roadText: "#5e5e5e",
+    halo: "#ffffff",
+    boundary: "#9a9a9a",
+    relief: { shadow: "#6e6650", highlight: "#ffffff", exaggeration: [0.1, 0.2] },
+    contour: "#b9a17f",
+    contourMinorOpacity: 0.18,
+    contourMajorOpacity: 0.32,
+    trail: "#5b3d22",
+    peak: "#6f5d50",
+  },
+  dark: {
+    ground: "#3c6458",
+    land: {
+      wood: "#02615e",
+      grass: "#0c625d",
+      wetland: "#185f5e",
+      farmland: "#365f58",
+      sand: "#666858",
+      rock: "#5b6658",
+      ice: "#4e749f",
+    },
+    town: "#344c64",
+    builtUp: "#3f4b69",
+    building: "#4c6484",
+    buildingEdge: "#5b7394",
+    water: "#1c3478",
+    waterway: "#2a46a0",
+    waterText: "#9cb6ee",
+    roads: {
+      motorway: "#c5cad5",
+      motorwayCasing: "#262b34",
+      major: "#2a3039",
+      majorCasing: "#46526a",
+      minor: "#2c323b",
+      minorCasing: "#4f5b70",
+      distant: "#7d8797",
+      rail: "#8d96a6",
+    },
+    text: "#ededed",
+    roadText: "#cdd2da",
+    halo: "#000000a6",
+    boundary: "#9aa3ad",
+    relief: { shadow: "#0f1a17", highlight: "#ffffff2e", exaggeration: [0.18, 0.3] },
+    contour: "#dde5d2",
+    contourMinorOpacity: 0.1,
+    contourMajorOpacity: 0.2,
+    trail: "#efe2c8",
+    peak: "#e6dbd2",
+  },
+};
+
+/** The font every OpenFreeMap style serves. */
+const FONT = ["Noto Sans Regular"];
+
+export interface TopoOptions {
+  scheme: MapScheme;
+  heights: HeightUnit;
+  /** the elevation tiles (demTilesUrl) */
+  demTiles: string;
+  /** the contour tiles, as the contour plugin's protocol names them */
+  contourTiles: string;
+}
+
+/** The layer kinds the additions are anchored on, as their source-layers name them. */
+const LAND = new Set(["landcover", "landuse", "park"]);
+const sourceLayer = (l: LayerSpecification) => ("source-layer" in l ? l["source-layer"] : undefined);
+const isRoadLine = (l: LayerSpecification) => sourceLayer(l) === "transportation" && l.type !== "symbol";
+
+type Paint = Record<string, unknown>;
+const paintOf = (l: LayerSpecification) => ("paint" in l ? ((l.paint ?? {}) as Paint) : {});
+/** whether a layer's filter names any of these classes */
+const names = (l: LayerSpecification, ...classes: string[]) => {
+  const f = JSON.stringify("filter" in l ? (l.filter ?? null) : null);
+  return classes.some((c) => f.includes(`"${c}"`));
+};
+const repaint = (l: LayerSpecification, paint: Paint) => ({ ...l, paint: { ...paintOf(l), ...paint } }) as LayerSpecification;
+const hide = (l: LayerSpecification) => ({ ...l, layout: { ...("layout" in l ? l.layout : {}), visibility: "none" } }) as LayerSpecification;
+/**
+ * A line ROUND AT ITS BENDS. Dark draws its road casings with mitred joins, and a mitre on a
+ * hairpin is a spike out past the road, there at one zoom and gone at the next as the bend's
+ * angle crosses the mitre's limit (Ryan, 2026-12-08: "i see little spikes at some zoom
+ * levels"); the rest of both styles' lines took the same mitre by default. Round, as the route
+ * is drawn over them.
+ */
+const roundJoin = (l: LayerSpecification) =>
+  ({ ...l, layout: { ...("layout" in l ? l.layout : {}), "line-join": "round" } }) as LayerSpecification;
+
+/**
+ * A road line's colour: by its class, and its outline (both styles name a road's outline
+ * layer `…casing`, the one thing here read off an id: a style that stopped would draw its
+ * outlines in the road's own colour, wider, and nothing worse). A line the style draws in its
+ * own ground colour is a gap cut in another (Dark's dashed railway), and stays the ground.
+ */
+function roadColour(l: LayerSpecification, r: Palette["roads"]): string {
+  const casing = /casing/.test(l.id);
+  if (names(l, "rail", "transit")) return r.rail;
+  if (l.maxzoom !== undefined && l.maxzoom <= 11) return r.distant;
+  if (names(l, "motorway")) return casing ? r.motorwayCasing : r.motorway;
+  if (names(l, "trunk", "primary", "secondary", "tertiary")) return casing ? r.majorCasing : r.major;
+  return casing ? r.minorCasing : r.minor;
+}
+
+/**
+ * One of the style's own layers, in PALETTE's colours: matched by what it draws (its source
+ * layer, its type, the classes its filter names), as the anchors are, never by its id. Its
+ * landcover and its protected areas are hidden rather than recoloured: topo-land draws the land
+ * (landOf), and neither map we're matching shades a nature reserve over the ground it covers.
+ * A layer this doesn't know keeps the style's colours.
+ */
+function restyle(l: LayerSpecification, p: Palette, baseGround: unknown): LayerSpecification {
+  const kind = sourceLayer(l);
+  const own = paintOf(l);
+  if (l.type === "background") return repaint(l, { "background-color": p.ground });
+  if (l.type === "fill") {
+    if (kind === "landcover" || kind === "park") return hide(l);
+    if (kind === "landuse") {
+      // a town's ground at every zoom, under its buildings, not only from afar
+      const town = { ...l };
+      delete town.maxzoom;
+      if (names(l, "residential", "suburb", "quarter", "neighbourhood")) return repaint(town, { "fill-color": p.town, "fill-opacity": 1 });
+      if (names(l, "commercial", "retail", "industrial")) return repaint(town, { "fill-color": p.builtUp, "fill-opacity": 1 });
+      if (names(l, "park")) return repaint(l, { "fill-color": p.land.grass, "fill-opacity": 1 });
+      return l;
+    }
+    if (kind === "water") return repaint(l, { "fill-color": p.water });
+    if (kind === "building") return repaint(l, { "fill-color": p.building, "fill-outline-color": p.buildingEdge });
+    if (kind === "aeroway") return repaint(l, { "fill-color": p.builtUp, "fill-opacity": 1 });
+    if (own["fill-color"] === baseGround) return repaint(l, { "fill-color": p.ground });
+    return l;
+  }
+  if (l.type === "fill-extrusion" && kind === "building") return repaint(l, { "fill-extrusion-color": p.building });
+  if (l.type === "line") return restyleLine(roundJoin(l), p, baseGround);
+  if (l.type === "symbol" && "text-color" in own) {
+    if (kind === "water_name" || kind === "waterway") return repaint(l, { "text-color": p.waterText, "text-halo-color": p.halo });
+    if (kind === "place") return repaint(l, { "text-color": p.text, "text-halo-color": p.halo });
+    if (kind === "transportation_name") return repaint(l, { "text-color": p.roadText, "text-halo-color": p.halo });
+  }
+  return l;
+}
+/** a line of the style's own, in PALETTE's colours (restyle) */
+function restyleLine(l: LayerSpecification, p: Palette, baseGround: unknown): LayerSpecification {
+  const kind = sourceLayer(l);
+  if (kind === "park") return hide(l);
+  if (kind === "waterway") return repaint(l, { "line-color": p.waterway });
+  if (paintOf(l)["line-color"] === baseGround) return repaint(l, { "line-color": p.ground });
+  if (kind === "transportation") return repaint(l, { "line-color": roadColour(l, p.roads) });
+  if (kind === "aeroway") return repaint(l, { "line-color": /casing/.test(l.id) ? p.roads.minorCasing : p.roads.minor });
+  if (kind === "boundary") return repaint(l, { "line-color": p.boundary });
+  return l;
+}
+
+/** The land, each class OpenMapTiles has in its PALETTE colour, at every zoom: drawn by us
+ *  rather than by the styles' own landcover, which Dark draws its woods only from zoom 10 and
+ *  as a grey pattern, and picks its glaciers by a subclass the tiles leave off below it, so at
+ *  the zoom a whole trip is framed at there was no land to colour. Just over the ground, so
+ *  the water, the towns and everything else draw over it. */
+function landOf(p: Palette): LayerSpecification {
+  return {
+    id: "topo-land",
+    type: "fill",
+    source: "openmaptiles",
+    "source-layer": "landcover",
+    filter: ["in", ["get", "class"], ["literal", [...LAND_CLASSES]]],
+    paint: {
+      "fill-color": ["match", ["get", "class"], ...LAND_CLASSES.flatMap((c) => [c, p.land[c]]), p.ground] as unknown as ExpressionSpecification,
+      "fill-antialias": false,
+    },
+  };
+}
+
+/**
+ * Where each addition goes in `layers`, read off what is there:
+ *  - LAND (topo-land) just over the background, under everything the style draws on the ground.
+ *  - RELIEF (the shading and the contour lines) over the land's fills and under everything
+ *    drawn on the land: after the last landcover, landuse or park layer that comes before the
+ *    first road. Under the water too where a style draws its water later, as Liberty does.
+ *  - TRAILS over every road, so a path crossing one stays a path: after the last road line.
+ *  - CONTOUR LABELS under every label the style has, so a town's name wins a collision with a
+ *    contour's: at the first symbol after the roads.
+ *  - PEAKS under the place names, which say where a day ends: at the first `place` layer.
+ * Each falls back to somewhere sane on a style missing the kind it reads (the top, mostly).
+ */
+export function anchors(layers: readonly LayerSpecification[]) {
+  const firstRoad = layers.findIndex((l) => sourceLayer(l) === "transportation");
+  const beforeRoads = firstRoad < 0 ? layers.length : firstRoad;
+  let lastLand = -1;
+  for (let i = 0; i < beforeRoads; i++) if (LAND.has(sourceLayer(layers[i]!) ?? "")) lastLand = i;
+  // no land at all: just over the background, which is always first
+  const relief = lastLand >= 0 ? lastLand + 1 : Math.min(1, layers.length);
+  let lastRoad = -1;
+  layers.forEach((l, i) => {
+    if (isRoadLine(l)) lastRoad = i;
+  });
+  const firstSymbol = layers.findIndex((l) => l.type === "symbol");
+  const trail = lastRoad >= 0 ? lastRoad + 1 : firstSymbol >= 0 ? firstSymbol : layers.length;
+  const symbolAfter = layers.findIndex((l, i) => i >= trail && l.type === "symbol");
+  const contourLabel = symbolAfter >= 0 ? symbolAfter : layers.length;
+  const place = layers.findIndex((l) => sourceLayer(l) === "place");
+  const peak = place >= 0 ? place : layers.length;
+  const background = layers.findIndex((l) => l.type === "background");
+  const ground = background + 1;
+  return { ground, relief, trail, contourLabel, peak };
+}
+
+/**
+ * OpenFreeMap's style, made a walking map: relief, contours with their heights, every path and
+ * track, and the peaks named with their heights, in the trip's unit and the device's scheme.
+ * A new style; the one passed in is left as it was, so it can be cached and built again.
+ */
+export function topoStyle(base: StyleSpecification, o: TopoOptions): StyleSpecification {
+  const ink = PALETTE[o.scheme];
+  const bg = base.layers.find((l) => l.type === "background");
+  const baseGround = bg ? paintOf(bg)["background-color"] : undefined;
+  const layers = base.layers.map((l) => restyle(l, ink, baseGround));
+  const height = o.heights === "ft" ? "ft" : "m";
+  const hillshade: LayerSpecification = {
+    id: "topo-hillshade",
+    type: "hillshade",
+    source: "topo-dem",
+    paint: {
+      "hillshade-exaggeration": ["interpolate", ["linear"], ["zoom"], 8, ink.relief.exaggeration[0], 12, ink.relief.exaggeration[1]],
+      "hillshade-shadow-color": ink.relief.shadow,
+      "hillshade-highlight-color": ink.relief.highlight,
+      "hillshade-accent-color": ink.relief.shadow,
+    },
+  };
+  const contour = (id: string, major: boolean): LayerSpecification => ({
+    id,
+    type: "line",
+    source: "topo-contours",
+    "source-layer": "contours",
+    filter: major ? [">", ["get", "level"], 0] : ["==", ["get", "level"], 0],
+    paint: {
+      "line-color": ink.contour,
+      "line-opacity": major ? ink.contourMajorOpacity : ink.contourMinorOpacity,
+      "line-width": major ? 1.1 : 0.6,
+    },
+  });
+  const heightText = (value: ExpressionSpecification): ExpressionSpecification => [
+    "concat",
+    ["number-format", value, {}],
+    ` ${height}`,
+  ];
+  const contourLabel: LayerSpecification = {
+    id: "topo-contour-label",
+    type: "symbol",
+    source: "topo-contours",
+    "source-layer": "contours",
+    filter: [">", ["get", "level"], 0],
+    layout: {
+      "symbol-placement": "line",
+      "text-field": heightText(["get", "ele"]),
+      "text-font": FONT,
+      "text-size": 10,
+    },
+    paint: { "text-color": ink.contour, "text-halo-color": ink.halo, "text-halo-width": 1.2 },
+  };
+  // OpenFreeMap draws footpaths faintly, and Dark nearly black on black: a walking map's
+  // reason for being, so drawn again over the roads, dashed, as a topo sheet draws them
+  const trail: LayerSpecification = {
+    id: "topo-trail",
+    type: "line",
+    source: "openmaptiles",
+    "source-layer": "transportation",
+    minzoom: 10,
+    filter: ["in", ["get", "class"], ["literal", ["path", "track"]]],
+    paint: {
+      "line-color": ink.trail,
+      "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.6, 14, 1.4],
+      "line-dasharray": [3, 2],
+      "line-opacity": 0.85,
+    },
+  };
+  // OpenMapTiles carries a peak's height in both units
+  const peak: LayerSpecification = {
+    id: "topo-peak",
+    type: "symbol",
+    source: "openmaptiles",
+    "source-layer": "mountain_peak",
+    minzoom: 9,
+    filter: ["has", "ele"],
+    layout: {
+      "text-field": [
+        "concat",
+        "▲ ",
+        ["coalesce", ["get", "name"], ""],
+        "\n",
+        heightText(["get", height === "ft" ? "ele_ft" : "ele"]),
+      ],
+      "text-font": FONT,
+      "text-size": 11,
+      "text-anchor": "top",
+      "text-max-width": 8,
+    },
+    paint: { "text-color": ink.peak, "text-halo-color": ink.halo, "text-halo-width": 1.4 },
+  };
+
+  // Spliced from the highest anchor down, so the ones below it still point where they did.
+  const at = anchors(layers);
+  const inserts: [number, LayerSpecification[]][] = [
+    [at.peak, [peak]],
+    [at.contourLabel, [contourLabel]],
+    [at.trail, [trail]],
+    [at.relief, [hillshade, contour("topo-contour-minor", false), contour("topo-contour-major", true)]],
+    [at.ground, [landOf(ink)]],
+  ];
+  // a stable sort keeps the order above for two at one index: the label under the peak
+  inserts.sort((a, b) => b[0] - a[0]);
+  for (const [index, add] of inserts) layers.splice(index, 0, ...add);
+
+  return {
+    ...base,
+    sources: {
+      ...base.sources,
+      "topo-dem": { type: "raster-dem", tiles: [o.demTiles], encoding: "terrarium", tileSize: 512, maxzoom: DEM_MAXZOOM },
+      "topo-contours": { type: "vector", tiles: [o.contourTiles], maxzoom: 15 },
+    },
+    layers,
+  };
+}
+
+/**
+ * The ground when the map's own style couldn't be had (offline, or the provider down): plain,
+ * in the scheme's colour, so the route still draws on something. No sources, no glyphs: the
+ * route's own layers need neither.
+ */
+export function bareStyle(colour: string): StyleSpecification {
+  return { version: 8, sources: {}, layers: [{ id: "background", type: "background", paint: { "background-color": colour } }] };
+}
