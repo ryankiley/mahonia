@@ -140,6 +140,7 @@ const {
   clearChecks,
   emptyFilterName,
   everPlan,
+  face,
   filterCaption,
   hasUnassigned,
   headline,
@@ -240,7 +241,7 @@ onBeforeUnmount(() => unpin?.());
 // its own and the suggest-a-fix line under the row, the checklist face neither — so a
 // row with a note used to drop or gain a line in one frame and shove every row below
 // it. Here the row's height is one of the switch's slots: read each on-screen row's
-// height before the render that flips data-mode, read it again after, and ease every
+// height before the render that flips data-face, read it again after, and ease every
 // one that changed from the old to the new on --t-slot's timing (the move spring, after
 // --mode-slot, half the fade's beat; atoms/modeswitch.scss), read off the same tokens
 // as the pin above, with the pack bar and the add rows. The row clips its own overflow
@@ -1232,12 +1233,13 @@ function onCorrected(res: { status: string; itemName?: string }) {
       </div>
     </header>
 
-    <!-- data-mode drives the gear↔packing row swap in CSS (atoms/item.scss) — the rows
+    <!-- data-face drives the gear↔packing row swap in CSS (atoms/item.scss) — the rows
          themselves never learn the mode, which is what keeps a switch from re-rendering
-         all of them. is-rowswitching gates the entering face's fade to actual switches,
-         so a row appearing for any other reason (a new item, the first mount) doesn't
-         flash the animation. -->
-    <!-- data-filter-person narrows the rows to one person the same way data-mode
+         all of them. It is the mode, held through Trip (useEditorMode): data-mode says
+         which view shows, data-face how the gear looks when it does. is-rowswitching
+         gates the entering face's fade to actual switches, so a row appearing for any
+         other reason (a new item, the first mount) doesn't flash the animation. -->
+    <!-- data-filter-person narrows the rows to one person the same way data-face
          swaps their faces: one body attribute, matched in CSS against each row's
          own data-person (atoms/item.scss). Absent = everyone. -->
     <!-- has-people widens the actions track to its six-icon worst case (the person
@@ -1250,6 +1252,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
       class="wrap editor__body"
       :class="{ 'is-rowswitching': modeSwitching, 'has-people': people.length > 0 }"
       :data-mode="mode"
+      :data-face="face"
       :data-filter-person="personFilterAttr"
     >
       <!-- One list for all rows; its vocabulary loads only on field focus. Memoized on
@@ -1335,14 +1338,19 @@ function onCorrected(res: { status: string; itemName?: string }) {
 
       <!-- packing progress: slides+fades in on entering packing (grid-rows 1fr↔0fr,
            the shared reveal recipe) so the folders below ease down instead of jumping.
-           The slide is keyed on data-mode in CSS (same shape as the folder collapse),
+           The slide is keyed on data-face in CSS (same shape as the folder collapse),
            NOT a <Transition> — a Vue Transition's LEAVE forces a synchronous reflow
-           mid-patch, and on a mode switch that reflow lands on a tree the data-mode
+           mid-patch, and on a mode switch that reflow lands on a tree the data-face
            flip just dirtied wholesale: it was the entire remaining packing→gear stall
            (~45ms on a 150-row list) after the rows and folder chrome stopped
            re-rendering. The browser now runs the same slide at frame time for free.
-           v-if only on the DATA condition (an empty list has no bar in any mode). -->
-      <div v-if="packProgress.total" :key="listKey" class="packbar-reveal">
+           v-if only on the DATA condition (an empty list has no bar in any mode).
+           To and from Trip it is one more block of the gear view (v-show, data-view):
+           pinned and faded with the rest, and back open on its final pixels. It used to
+           stay in the flow above the plan and close its slot there, so from Packing the
+           plan arrived a bar's height low and rode the slot up while it faded in, all
+           4,600 elements of it laid out and painted every frame of the ride. -->
+      <div v-if="packProgress.total" :key="listKey" v-show="mode !== 'plan'" data-view="gear" class="packbar-reveal">
         <div class="packbar">
           <span class="t-num" aria-live="polite">{{ packProgress.done }} of {{ packProgress.total }} packed</span>
           <button

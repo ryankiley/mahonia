@@ -87,7 +87,7 @@ const props = withDefaults(
     // name/weight-sorted folder indents under the row you actually see above
     prevId?: string | null;
     // NO `packed` prop — deliberately. Which face of the row shows (checklist vs
-    // editable) is decided by CSS off the editor body's data-mode (atoms/item.scss);
+    // editable) is decided by CSS off the editor body's data-face (atoms/item.scss);
     // as a prop, every mode switch re-rendered every row on the page. Handlers that
     // need the mode read useEditorMode at CALL time, which registers no reactive
     // dependency — see that composable's header.
@@ -1188,7 +1188,7 @@ function dismissFix() {
     @click.capture="flushPendingEdit"
   >
     <!-- editing↔packing swap, decided by CSS rather than by this component. Which face
-         shows follows the editor body's data-mode (atoms/item.scss); the fade the old
+         shows follows the editor body's data-face (atoms/item.scss); the fade the old
          <Transition> gave the entering face is a CSS animation there, gated on the
          body's is-rowswitching beat so it plays exactly when a switch happens and not
          when a row appears for any other reason. (A row whose faces differ in height

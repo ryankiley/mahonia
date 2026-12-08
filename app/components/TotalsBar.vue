@@ -242,6 +242,6 @@ const planTip = computed(() => {
 /* The breakdown stands down in packing: that mode's header is the list's name, the
    tabs and the total, and on a phone the Base/Worn/Consumable line and the category
    bar held the first checkbox at the bottom edge of the screen (measured: 763px of
-   844). Its fold on the mode switch is keyed on the editor body's data-mode with
+   844). Its fold on the mode switch is keyed on the editor body's data-face with
    everything else the mode changes, in atoms/modeswitch.scss. */
 </style>

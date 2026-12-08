@@ -122,7 +122,7 @@ describe("the editor's row", () => {
     mountRowOver(snapshot, [{ ...row }], rowProvides(new Map(), undefined, shown));
 
   beforeEach(() => {
-    // both faces in the DOM: which one SHOWS is CSS off the body's data-mode, and
+    // both faces in the DOM: which one SHOWS is CSS off the body's data-face, and
     // the checklist face only mounts once packing has been entered (useEditorMode)
     const em = useEditorMode();
     em.mode.value = "edit";

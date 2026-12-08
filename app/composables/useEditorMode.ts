@@ -4,7 +4,7 @@
 // That distinction is the whole point of this file. As a prop (`packed`), every mode
 // switch re-rendered all ~150 ItemRows — each one diffing an ~80-node subtree to change,
 // in the end, one thing: which of its two row faces is displayed. The switch is now
-// CSS-driven (a data-mode attribute on the editor body; see atoms/item.scss), and the
+// CSS-driven (a data-face attribute on the editor body; see atoms/item.scss), and the
 // rows subscribe to nothing that changes per switch:
 //
 //   · event handlers (a blur guard, say) read `mode.value` at call time — handler reads
@@ -59,6 +59,16 @@ function create() {
   const everPacked = ref(mode.value === "pack");
   const everPlan = ref(mode.value === "plan");
 
+  // WHICH FACE THE GEAR WEARS: the mode, except in Trip, where it stays what it last
+  // was. The rows' faces, the pack bar, the totals' fold and the folders' add rows are
+  // all keyed on this one (the body's data-face), not on the mode, because Trip shows
+  // none of them: keyed on the mode, leaving Packing for Trip turned every row on
+  // screen to its edit face inside the view that was fading out (restyled and laid out
+  // for a sixth of a second of fade, and seen), and a list opened in Packing, which has
+  // no edit faces yet, lost its rows outright. A page opened in Trip has no last face,
+  // and takes the edit one.
+  const face = ref<Exclude<EditorMode, "plan">>(mode.value === "pack" ? "pack" : "edit");
+
   // True for a beat after each switch. The CSS fade (atoms/item.scss) is gated on this
   // so it plays exactly when the old <Transition> enter played — on a mode switch — and
   // not when a row APPEARS for any other reason (a newly added item, the latch's
@@ -70,6 +80,7 @@ function create() {
 
   watch(mode, (m) => {
     remember(MODE_KEY, m);
+    if (m !== "plan") face.value = m;
     if (m === "edit") everEdit.value = true;
     else if (m === "pack") {
       everPacked.value = true;
@@ -87,7 +98,7 @@ function create() {
     switchTimer = setTimeout(() => (switching.value = false), switchMs());
   });
 
-  return { mode, everEdit, everPacked, everPlan, switching };
+  return { mode, face, everEdit, everPacked, everPlan, switching };
 }
 
 export function useEditorMode() {

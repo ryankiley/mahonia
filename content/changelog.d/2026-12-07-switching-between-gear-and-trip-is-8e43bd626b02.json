@@ -4,6 +4,8 @@
     "Switching between Gear, Packing and Trip is quicker, and a shared list's Trip view keeps the day you picked."
   ],
   "fixed": [
-    "The trip map's pins no longer shrink into dots each time the Trip tab opens."
+    "The trip map's pins no longer shrink into dots each time the Trip tab opens.",
+    "Leaving Packing for Trip no longer flips the rows to their edit view as they fade, and the trip no longer slides up into place.",
+    "Narrowing a trip to one day, or showing every day again, no longer makes the list of days jump."
   ]
 }

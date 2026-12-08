@@ -36,8 +36,9 @@
 /* ---- which row face the editor's mode shows -----------------------------------
    The gear↔packing swap, decided HERE and not in ItemRow. Each item renders up to
    two faces — the editable row and the checklist row (.item--check) — and both stay
-   mounted once seen (ItemRow's useEditorMode latches); the editor body's data-mode
-   picks the visible one. CSS rather than a prop on purpose: as a prop, a mode
+   mounted once seen (ItemRow's useEditorMode latches); the editor body's data-face
+   picks the visible one (the mode, held through Trip, so the rows a switch to Trip
+   fades out keep the face they are fading in). CSS rather than a prop on purpose: as a prop, a mode
    switch re-rendered every row on the page just to flip which face displayed —
    ~150 × an ~80-node subtree, a half-second stall on a long list. Flipping one
    attribute up on the body costs a style recalc and nothing else.
@@ -57,11 +58,11 @@
    the atoms, so a phone in packing mode showed every row twice: the checklist face
    with the edit face still standing under it. Specificity arithmetic can't hold
    this line (the next scoped face rule re-runs the race); importance ends it. */
-.editor__body:not([data-mode="pack"]) .item--check {
+.editor__body:not([data-face="pack"]) .item--check {
   display: none !important;
 }
-.editor__body[data-mode="pack"] .item-row:not(.item--check),
-.editor__body[data-mode="pack"] .item-nest__add {
+.editor__body[data-face="pack"] .item-row:not(.item--check),
+.editor__body[data-face="pack"] .item-nest__add {
   display: none !important;
 }
 

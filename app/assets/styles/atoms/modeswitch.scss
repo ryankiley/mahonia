@@ -1,8 +1,13 @@
 // ── THE MODE SWITCH ──────────────────────────────────────────────────────────
 // Everything that moves when the editor changes mode (Gear / Packing / Trip), in one
-// place. Keyed on the editor body's data-mode, never on enter/leave classes, so a switch
+// place. Keyed on the editor body's attributes, never on enter/leave classes, so a switch
 // is one CSS pass and mounts nothing. Editor-scoped by .editor__body: the share views
 // render none of it.
+//
+// TWO ATTRIBUTES. data-mode is the view that shows: edit, pack or plan. data-face is how
+// the gear looks when it does, edit or pack: the mode, held through Trip (useEditorMode).
+// Everything Gear ↔ Packing swaps is keyed on the face, so a switch to or from Trip
+// changes none of it: the view that leaves fades as it stood, and comes back as it left.
 //
 // ONE SEQUENCE, both directions, in four transition values every rule here reads:
 //   --t-out   what leaves fades at once, over half the fade's beat
@@ -37,19 +42,21 @@
 }
 
 // ── Gear ↔ Packing: the pack bar ─────────────────────────────────────────────
-/* the bar's slide (its layout is GearEditor's) */
+/* the bar's slide (its layout is GearEditor's), and its part in the Trip crossfade
+   below: open, it arrives from Trip with the rest of the gear view */
 .packbar-reveal {
   transition:
     grid-template-rows var(--t-slot),
     margin-top var(--t-slot),
-    visibility 0s linear 0s;
+    visibility 0s linear 0s,
+    opacity var(--t-view-in);
 }
 /* Collapsed, the bar pulls the body's own gap back in as well: it mounts the moment
    the list has its first item (v-if on the data), and a 0-height flex child still
    brings the body's --space-5 gap with it — which is what shoved the folders down
    24px on the first "Add an item" (measured 2026-10-17). margin-top rides the
    transition, so on entering packing the gap opens on the same spring as the bar. */
-.editor__body:not([data-mode="pack"]) .packbar-reveal {
+.editor__body:not([data-face="pack"]) .packbar-reveal {
   grid-template-rows: 0fr;
   margin-top: calc(-1 * var(--space-5));
   visibility: hidden;
@@ -65,7 +72,7 @@
     opacity var(--t-in),
     translate var(--spring-step-dur) var(--spring-step) var(--mode-in);
 }
-.editor__body:not([data-mode="pack"]) .packbar {
+.editor__body:not([data-face="pack"]) .packbar {
   opacity: 0;
   translate: 0 var(--space-1);
   transition:
@@ -83,7 +90,7 @@
     margin-top var(--t-slot),
     visibility 0s linear 0s;
 }
-.editor__body[data-mode="pack"] .totals__breakdown {
+.editor__body[data-face="pack"] .totals__breakdown {
   grid-template-rows: 0fr;
   margin-top: 0;
   visibility: hidden;
@@ -96,7 +103,7 @@
 .totals__breakdowninner {
   transition: opacity var(--t-in);
 }
-.editor__body[data-mode="pack"] .totals__breakdowninner {
+.editor__body[data-face="pack"] .totals__breakdowninner {
   opacity: 0;
   transition: opacity var(--spring-fade-dur) var(--spring-fade);
   overflow: hidden;
@@ -107,7 +114,7 @@
    list. Clipped to the track, the last line of the legend faded in with its feet cut
    off. What the clip also did was keep an unseen breakdown from taking the pointer over
    the list's first rows while it waits, and that is all that is kept. */
-.editor__body.is-rowswitching:not([data-mode="pack"]) .totals__breakdowninner {
+.editor__body.is-rowswitching:not([data-face="pack"]) .totals__breakdowninner {
   pointer-events: none;
 }
 
@@ -141,7 +148,7 @@
   min-height: 0;
   overflow: hidden;
 }
-.editor__body[data-mode="pack"] .folder__add {
+.editor__body[data-face="pack"] .folder__add {
   grid-template-rows: 0fr;
   padding-top: 0;
   border-top-width: 0;
@@ -154,7 +161,7 @@
     opacity var(--spring-fade-dur) var(--spring-fade),
     visibility 0s linear var(--mode-end);
 }
-.editor__body[data-mode="pack"] .folder__add > :where(.folder__addbtn) {
+.editor__body[data-face="pack"] .folder__add > :where(.folder__addbtn) {
   padding-block: 0; /* the button's own 12px, or the fold stops there */
 }
 
@@ -205,8 +212,10 @@
   transition: opacity var(--t-view-in);
 }
 /* the gear view's chips only: the plan's own (TrailPlanPanel's people slot) arrive
-   with the plan, inside .planreveal */
-.editor__body[data-mode="plan"] :is(.editor__folders, .editor__ungrouped, .filterempty, .totals, .pplbar:not(.planreveal *)) {
+   with the plan, inside .planreveal. The pack bar is in the list as one more block of
+   the view: its own slot and text are the face's and don't move here, so the whole bar
+   fades where it stands (its own transition list, above, carries the way back in). */
+.editor__body[data-mode="plan"] :is(.editor__folders, .editor__ungrouped, .filterempty, .totals, .pplbar:not(.planreveal *), .packbar-reveal) {
   opacity: 0;
   transition: opacity var(--t-out);
 }
@@ -224,7 +233,7 @@
   .editor__body.is-rowswitching[data-mode="plan"] .planreveal > :where(.plan) {
     opacity: 0;
   }
-  .editor__body.is-rowswitching:not([data-mode="plan"]) :is(.editor__folders, .editor__ungrouped, .filterempty, .totals, .pplbar),
+  .editor__body.is-rowswitching:not([data-mode="plan"]) :is(.editor__folders, .editor__ungrouped, .filterempty, .totals, .pplbar, .packbar-reveal),
   .editor__body.is-rowswitching[data-mode="edit"] .editor__addfolder {
     opacity: 0;
   }
