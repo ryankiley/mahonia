@@ -428,6 +428,41 @@
       "weight_source": "manufacturer",
       "source_url": "https://www.backcountry.com/patagonia-baggies-brimmer-hat-patz99i",
       "quote": "Claimed Weight 3.6oz"
+    },
+    {
+      "brand": "Arc'teryx",
+      "name": "Beta Insulated Jacket",
+      "variant": "Men's",
+      "category_hint": "clothing",
+      "common_name": "Insulated rain jacket",
+      "weight_value": 680,
+      "weight_unit": "g",
+      "weight_source": "manufacturer",
+      "source_url": "https://www.resale.arcteryx.com/products/beta-insulated-jacket-mens_x000007341_yukon",
+      "quote": "Weight: 680g"
+    },
+    {
+      "brand": "Mountain Hardwear",
+      "name": "Ghoul 20F",
+      "variant": "Long",
+      "category_hint": "sleep",
+      "common_name": "Sleeping bag",
+      "weight_value": 697.4,
+      "weight_unit": "g",
+      "weight_source": "manufacturer",
+      "source_url": "https://www.rei.com/product/C02469/mountain-hardwear-ghoul-20f-7c-sleeping-bag",
+      "quote": "Long - Left Zip: 1 lb. 8.6 oz."
+    },
+    {
+      "brand": "Arc'teryx",
+      "name": "Alpha SL 30 Backpack",
+      "category_hint": "pack",
+      "common_name": "Backpack",
+      "weight_value": 444,
+      "weight_unit": "g",
+      "weight_source": "manufacturer",
+      "source_url": "https://arcteryx.com/us/en/shop/alpha-sl-30-backpack-9660",
+      "quote": "Weight 444g / 15.7 oz / 30L"
     }
   ]
 }
