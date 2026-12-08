@@ -4,10 +4,10 @@
 // It exists for one rule: what the keyboard sets off doesn't animate. A shortcut, an
 // arrow key, Enter's new row, Tab landing on a field — the keyboard is how the fast,
 // repeated work gets done, and motion on it reads as the interface lagging behind the
-// hands. atoms/modality.scss reads the flag and makes every CSS transition and
-// animation instant while it is set; motionIsInstant() below is the same answer for
-// the script that starts a Web Animation or waits out a duration itself (a Web
-// Animation is not a CSS animation, and the stylesheet can't reach it).
+// hands. atoms/modality.scss reads the flag and zeroes the motion tokens while it is
+// set, so every CSS transition and animation is instant; motionIsInstant() below is
+// the same answer for the script that starts a Web Animation or waits out a duration
+// itself (a Web Animation is not a CSS animation, and the stylesheet can't reach it).
 //
 // CAPTURE on window, so the flag is already set when the key's own handler runs: a
 // mode switched by an arrow key renders with the durations already at zero.

@@ -166,15 +166,16 @@ watch(
    people make most, typing a weight, the one edit the bar never showed moving. A
    transition retargets from wherever it is, so a held arrow key in a weight field
    gives a bar that follows, not one that restarts.
+   That rule zeroes the springs' *-dur tokens, so the two the bar runs on are read
+   under the name it leaves alone (*-len, tokens.scss).
    Whole selector in :global, since :global(a) b drops b's scope instead of keeping it.
-   Inside no-preference: this has to out-rank the keyboard rule, and would out-rank the
-   reduced-motion one in main.scss with it. */
+   Inside no-preference: reduced motion (main.scss) still stops the bar. */
 @media (prefers-reduced-motion: no-preference) {
   :global(:root[data-input="keyboard"] .catbar__seg) {
-    transition-duration: var(--spring-step-dur) !important;
+    transition-duration: var(--spring-step-len);
   }
   :global(:root[data-input="keyboard"] .catbar__track) {
-    transition-duration: var(--spring-fade-dur) !important;
+    transition-duration: var(--spring-fade-len);
   }
 }
 /* the row, the hanging indent and the dot's gap are the .legend atom's (controls.scss).

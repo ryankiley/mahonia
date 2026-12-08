@@ -627,15 +627,26 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
      second click retargets from the frame it is drawn at. Carrying its speed across
      the catch as well is app/utils/spring.ts, which runs --spring-move in JS. */
   --spring-fade: #{spring-curve(200, 0, 1)};
-  --spring-fade-dur: 300ms;
+  --spring-fade-len: 300ms;
   --spring-step: #{spring-curve(260, 0)};
-  --spring-step-dur: 390ms;
+  --spring-step-len: 390ms;
   --spring-move: #{spring-curve(420, 0)};
-  --spring-move-dur: 630ms;
+  --spring-move-len: 630ms;
   --spring-pop: #{spring-curve(380, 0.2)};
-  --spring-pop-dur: 570ms;
+  --spring-pop-len: 570ms;
   --spring-track: #{spring-curve(140, 0, 1)};
-  --spring-track-dur: 210ms;
+  --spring-track-len: 210ms;
+  /* EACH LENGTH UNDER TWO NAMES. *-len above is the spring's length and never changes:
+     it is what script reads (springCss) and what the few moves exempt from "no motion"
+     run on (the weight bar, CategoryBar.vue). *-dur is the one a rule writes. It is the
+     same length until motion is off (a key was the last input, or the system asks for
+     reduced motion), when atoms/modality.scss and main.scss zero it, here on :root, and
+     everything timed off it lands at once. */
+  --spring-fade-dur: var(--spring-fade-len);
+  --spring-step-dur: var(--spring-step-len);
+  --spring-move-dur: var(--spring-move-len);
+  --spring-pop-dur: var(--spring-pop-len);
+  --spring-track-dur: var(--spring-track-len);
   /* THE SHAKE — a card or a field saying no (main.scss, shake-x). Not one of the springs above:
      those travel from one place to another, and this one goes nowhere. It is a spring
      at rest that has been struck: e^(-7t)·sin(2π·6t) over half a second, sampled by

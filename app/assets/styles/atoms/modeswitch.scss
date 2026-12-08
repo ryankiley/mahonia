@@ -28,8 +28,9 @@
 // Gear ↔ Packing is a swap of slots (the totals breakdown for the pack bar, the rows'
 // heights and add rows folding); Gear ↔ Trip is a crossfade through the page, a cover
 // over the views while they change places.
-// A switch made from the keyboard runs none of it: atoms/modality.scss zeroes every
-// duration and delay, and useEditorMode raises no beat.
+// A switch made from the keyboard runs none of it: atoms/modality.scss zeroes the
+// springs' lengths, which is every duration and delay here, and useEditorMode raises
+// no beat.
 .editor__body {
   --mode-slot: calc(var(--spring-fade-dur) / 2);
   --mode-in: calc(var(--spring-fade-dur) / 2 + var(--spring-move-dur) / 2);
@@ -190,9 +191,7 @@
    Skipping it instead (content-visibility: hidden keeps the boxes: 10ms and 5 to come
    back) was tried and is not enough on its own: WebKit lets Tab walk into what it
    skips, onto fields nobody can see. The inert that takes then restyles everything
-   under the view, 100ms and more in WebKit, and four times that while the keyboard or
-   reduced motion has every duration zeroed (the universal rules in atoms/modality.scss
-   and main.scss cost WebKit that much on any restyle).
+   under the view, 100ms and more in WebKit.
    !important like every gate in this file (the #210 lesson): a state gate on a
    latched element competes with every later layout rule on it. */
 .planreveal {
