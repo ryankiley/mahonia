@@ -44,6 +44,7 @@ import { type CatalogPickOwn, keptGearType, pickFromCatalog, withCatalogPick } f
 import { CATALOG_CATEGORIES, normKey } from "../../shared/catalogQuality";
 import { decodePolyline } from "../../shared/polyline";
 import { parseProfile } from "../../shared/profile";
+import { stableJson } from "../../shared/record";
 import { MAX_DISTANCE_M } from "../../shared/trailDistance";
 import { enoughToSearch, SEARCH_QUERY_MAX } from "../../shared/searchText";
 import { dropHidden, sameText, tidyText } from "../../shared/tidyText";
@@ -1755,13 +1756,6 @@ function replayKey(hash: string, args: Record<string, unknown>): string {
 function createReplayKey(userId: number, args: Record<string, unknown>): string {
   const { again: _again, ...rest } = args;
   return `mcp:replay:v2:${sha256Hex(`account:${userId}|create_list|${stableJson(rest)}`)}`;
-}
-function stableJson(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(stableJson).join(",")}]`;
-  if (v && typeof v === "object") {
-    return `{${Object.keys(v as Record<string, unknown>).sort().map((k) => `${JSON.stringify(k)}:${stableJson((v as Record<string, unknown>)[k])}`).join(",")}}`;
-  }
-  return JSON.stringify(v) ?? "null";
 }
 
 // ---- changing a list that exists ---------------------------------------------------

@@ -2,6 +2,7 @@ import type { Ref } from "vue";
 import {
   chipWeightLabels,
   hasUnassignedTopLevel,
+  selectionGone,
   selectItemsForPerson,
   sortedPeople,
   type PersonSelection,
@@ -30,6 +31,12 @@ export function useReadonlyList(snapshot: Ref<ListSnapshot | null>) {
   watch(() => snapshot.value?.shareCode, () => (personFilter.value = null));
   const people = computed(() => sortedPeople(snapshot.value?.people));
   const showUnassigned = computed(() => hasUnassignedTopLevel(snapshot.value?.items ?? []));
+  // Widened to everyone when the list changes under the pick (the page asks again when
+  // the reader comes back) and the person is gone, or nothing is left unassigned: a pick
+  // of nobody would leave a blank list with no chip lit to undo it.
+  watch([people, showUnassigned], () => {
+    if (selectionGone(people.value, showUnassigned.value, personFilter.value)) personFilter.value = null;
+  });
   // two readings of the filter, per shared/people.ts: the rows the page RENDERS
   // (matches plus a parent kept as context around a matching child) and the rows
   // a person's totals COUNT (strict — a context parent's own line is someone
