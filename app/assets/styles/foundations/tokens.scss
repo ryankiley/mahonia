@@ -396,9 +396,13 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
      by day and black at 60% by night over a blur of the ground (the bar's backdrop-filter),
      glyphs in black or white at 56%, which reads grey on the glass rather than as ink. A grey
      hairline parts two buttons by day and nothing by night, and two soft shadows, one drawn a
-     little up, float it in both. */
+     little up, float it in both.
+     The 56% is the glyph's own opacity over a solid ink, not an alpha in the colour: a
+     see-through ink showed darker wherever two strokes of one icon cross, the ruler's ticks on
+     its edge (Ryan, 2026-12-08: "opacity is showing through"). */
   --map-control-ground: light-dark(#ffffffcc, #00000099);
-  --map-control-glyph: light-dark(#0000008f, #ffffff8f);
+  --map-control-glyph: light-dark(#000000, #ffffff);
+  --map-control-glyph-opacity: 0.56;
   --map-control-divider: light-dark(#ededed, transparent);
   --map-control-shadow: 0 -2px 20px #0000001a, 0 0 12px #0000001a;
   /* The compass on that glass (RouteMap's turnNorth), read off a phone's own map's in both

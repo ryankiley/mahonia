@@ -3043,6 +3043,13 @@ onBeforeUnmount(() => {
   // the hover's ground fades in and out, as a .btn's does (atoms/controls.scss)
   transition: background var(--spring-fade-dur) var(--spring-fade);
 }
+// THE GLYPH'S GREY is its ink faded as one piece (tokens.scss has the why): a glyph, the compass's
+// letter. A button wearing a colour of its own, the tool in use or the location while it shows,
+// wears it whole.
+:is(.routemap__bar > button, .routemap__credit-toggle) > svg,
+.routemap__facing {
+  opacity: var(--map-control-glyph-opacity);
+}
 // A hairline between the buttons of one bar, held in from the bar's sides (Ryan, 2026-12-07:
 // "make the hairline between the buttons not go full width"): it parts two buttons inside one
 // bar, rather than cutting the bar in two. Drawn over the lower button's top edge, so it takes
@@ -3074,7 +3081,7 @@ onBeforeUnmount(() => {
   cursor: default;
 
   svg {
-    opacity: var(--opacity-disabled);
+    opacity: calc(var(--map-control-glyph-opacity) * var(--opacity-disabled));
   }
 }
 // THE ARROWS TURN, rather than one glyph swapped for another (Ryan, 2026-12-08: "improve the map
@@ -3113,6 +3120,10 @@ onBeforeUnmount(() => {
 // on, the location button wears the dot's blue, as a map's does while it's showing you
 .routemap__locate[aria-pressed="true"] {
   color: var(--map-here);
+
+  svg {
+    opacity: 1;
+  }
 }
 // Pointer-gated — it paints (see the note on .btn:hover, controls.scss). The control
 // sits ON the map, so a latched grey square stayed visible over the ground for the
@@ -3612,6 +3623,10 @@ onBeforeUnmount(() => {
 .routemap__tools > button[aria-pressed="true"] {
   background: var(--map-control-selected);
   color: var(--map-route-edit);
+
+  svg {
+    opacity: 1;
+  }
 }
 .routemap__editbar {
   position: absolute;
