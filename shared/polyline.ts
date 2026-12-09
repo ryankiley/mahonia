@@ -5,7 +5,7 @@
 // routeCodec.ts, which the reducer imports alone so that only it rides the editor's first
 // load; this file re-exports it, so a route's geometry is still imported from here.
 
-import { approxM, cumulativeM, encodePolyline, type LatLon, M_PER_DEG, MAX_ROUTE_POINTS, normalizeRouteGeometry } from "./routeCodec";
+import { approxM, cumulativeM, encodePolyline, type LatLon, M_PER_DEG, MAX_GEOMETRY_LEN, normalizeRouteGeometry } from "./routeCodec";
 
 export {
   cumulativeM,
@@ -16,6 +16,7 @@ export {
   type LatLon,
   LOOP_CLOSE_M,
   MAX_GEOMETRY_LEN,
+  MAX_HIKE_GEOMETRY_LEN,
   MAX_ROUTE_POINTS,
   normalizeRouteGeometry,
   validLatLon,
@@ -96,23 +97,26 @@ function keepMask(points: readonly LatLon[], toleranceM: number): Uint8Array {
   return keep;
 }
 
+/** The finest a line is stored at: only the points that don't bend it are dropped, the ones
+ *  every 10 m along a trail's straight stretches (shared/trails/network's DENSIFY_M). Under
+ *  the map's own tiles' precision (about 0.4 m), so a line read off the map's trails lies on
+ *  the line the map draws at every zoom. */
+export const FINEST_M = 0.25;
+
 /**
- * A track's points → the stored geometry, simplified until it fits the budget.
+ * A track's points → the stored geometry, as fine as the format holds and loosened only past
+ * its bound.
  *
- * The tolerance doubles until the point count is under the cap. That always ends: a
- * tolerance wider than the track itself keeps only its two ends, so even a route whose
- * every point is a genuine corner fits after enough doublings.
- *
- * It STARTS TIGHT and loosens, rather than starting at a value that always fits. Measured
- * against the real Timberline export (3,522 points), 15 m produced 339 points — two-thirds
- * of the budget, with 31 m of worst-case deviation. There is no prize for coming in under
- * the cap: the budget exists to be spent on fidelity, and the loosening loop below is what
- * protects the bound. 6 m is finer than a consumer GPS fix, so the first pass costs nothing
- * a phone could have known.
+ * The tolerance STARTS AT THE ENCODING'S PRECISION and grows by half until the line fits
+ * `maxLen` characters. That always ends: a tolerance wider than the track itself keeps only
+ * its two ends. There is no prize for coming in under the bound: it exists to keep a list's
+ * size honest, and everything under it is spent on the line lying where the trail does. A
+ * recorded track keeps its wander at this, as the file has it; snapping (shared/trails) is
+ * what puts a line on the trail, and then the trail's own shape is what is kept.
  */
-export function routeGeometryFromPoints(points: readonly LatLon[]): string | undefined {
+export function routeGeometryFromPoints(points: readonly LatLon[], maxLen = MAX_GEOMETRY_LEN): string | undefined {
   if (points.length < 2) return undefined;
-  return normalizeRouteGeometry(encodePolyline(keptForGeometry(points).map((i) => points[i]!)));
+  return normalizeRouteGeometry(encodePolyline(keptForGeometry(points, undefined, maxLen).map((i) => points[i]!)), maxLen);
 }
 
 /**
@@ -120,29 +124,20 @@ export function routeGeometryFromPoints(points: readonly LatLon[]): string | und
  * to say where a place along the full line lands on the stored one (shared/routeEdit).
  *
  * `fixed` marks points already stored, an edited route's untouched stretches: those are kept
- * as they are, and only the rest is thinned to fit the budget. Simplifying the whole line
- * again would thin every stretch the edit never touched, a little more with every edit. Only
- * when the new stretches are down to their ends and still don't fit are the old ones thinned.
+ * as they are while the line fits, and only the new stretches are thinned, at FINEST_M.
+ * Simplifying the whole line again would thin every stretch the edit never touched, a little
+ * more with every edit. Past the bound, old and new are loosened alike, so neither is starved
+ * for the other.
  */
-export function keptForGeometry(points: readonly LatLon[], fixed?: Uint8Array): number[] {
-  const count = (m: Uint8Array) => m.reduce((n, k) => n + k, 0);
-  let keep: Uint8Array;
-  if (!fixed) {
-    let tolerance = 6;
-    keep = keepMask(points, tolerance);
-    while (count(keep) > MAX_ROUTE_POINTS) {
-      tolerance *= 2;
-      keep = keepMask(points, tolerance);
-    }
-  } else {
-    let tNew = 6;
-    let tOld = 0;
-    keep = keepMaskAround(points, fixed, tNew, tOld);
-    while (count(keep) > MAX_ROUTE_POINTS) {
-      if (tNew < 100_000) tNew *= 2;
-      else tOld = tOld ? tOld * 2 : 6;
-      keep = keepMaskAround(points, fixed, tNew, tOld);
-    }
+export function keptForGeometry(points: readonly LatLon[], fixed?: Uint8Array, maxLen = MAX_GEOMETRY_LEN): number[] {
+  const fits = (m: Uint8Array) => encodePolyline(points.filter((_, i) => m[i])).length <= maxLen;
+  let t = FINEST_M;
+  let keep = fixed ? keepMaskAround(points, fixed, t, 0) : keepMask(points, t);
+  while (!fits(keep)) {
+    t *= 1.5;
+    // past half the earth's girth every stretch is down to its ends: a line cut into more
+    // stretches than fit is thinned whole
+    keep = fixed && t < 2e7 ? keepMaskAround(points, fixed, t, t) : keepMask(points, t);
   }
   const out: number[] = [];
   keep.forEach((k, i) => k && out.push(i));

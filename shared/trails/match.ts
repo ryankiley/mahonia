@@ -16,6 +16,7 @@
 import type { LatLon } from "../routeCodec";
 import { fromGlobal, metresPerUnit, toGlobal } from "./tiles";
 import { nodesNear, Searcher, unitsToM, type TrailNetwork } from "./network";
+import { landing } from "./route";
 
 export interface MatchPreset {
   /** how far a sample is expected to stray from its trail, in metres */
@@ -27,6 +28,10 @@ export interface MatchPreset {
   reachM: number;
   /** the spacing of the samples */
   stepM: number;
+  /** A line drawn by hand: where the match leaves a gap, or stops short of the line's ends,
+   *  the way along the trails is taken across it. Never for a recording, whose stretch off
+   *  the trails is where somebody walked. */
+  bridge?: boolean;
 }
 
 /** A recorded track or a planner's GPX: close to its trail, all the way along. Tuned on the
@@ -35,7 +40,26 @@ export const TRACK: MatchPreset = { sigmaM: 8, betaM: 15, reachM: 40, stepM: 20 
 
 /** A line drawn by hand: tens of metres off, and cutting corners. Tuned on pencil lines
  *  sketched over the same stage, 57–80 % on the trail before, 91–95 % after. */
-export const SKETCH: MatchPreset = { sigmaM: 40, betaM: 80, reachM: 120, stepM: 25 };
+export const SKETCH: MatchPreset = { sigmaM: 40, betaM: 80, reachM: 120, stepM: 25, bridge: true };
+
+/** How far a line drawn by hand lands from the trail it means, in the map's pixels: a
+ *  fingertip's width, and a mouse's wobble at speed. */
+const DRAWN_OFF_PX = 24;
+/** The pencil's reach at most: a line drawn zoomed far out is matched no wider than this. */
+const MAX_SKETCH_REACH_M = 600;
+
+/**
+ * The pencil's preset for a line drawn where a pixel of the map is `mPerPx` metres. Its reach
+ * is what the hand covers there, as SKETCH is for a line drawn close in, and its doubt
+ * grows with it: drawn over a valley at zoom 13, a stroke runs a hundred and fifty metres
+ * past the switchbacks it means, and a 120 m reach let it go as drawn.
+ */
+export function sketchAt(mPerPx?: number): MatchPreset {
+  if (!mPerPx || !(mPerPx > 0)) return SKETCH;
+  const reachM = Math.min(MAX_SKETCH_REACH_M, Math.max(SKETCH.reachM, DRAWN_OFF_PX * mPerPx));
+  const k = reachM / SKETCH.reachM;
+  return { ...SKETCH, sigmaM: SKETCH.sigmaM * k, betaM: SKETCH.betaM * k, reachM, stepM: SKETCH.stepM * k };
+}
 
 /** A stretch of the matched line: along the trails, or kept as drawn. */
 export interface Stretch {
@@ -54,6 +78,10 @@ export interface Matched {
 /** Candidates are thinned to one a cell this size, so two parallel trails both keep one. */
 const THIN_M = 12;
 const MAX_CANDIDATES = 24;
+/** How much longer than the line drawn the way along the trails across a gap in the match may
+ *  be, as a dragged line's legs (route.ts routeBetween): five times, and a kilometre. */
+const BRIDGE_TIMES = 5;
+const BRIDGE_PLUS_M = 1000;
 /** A run of matched samples shorter than this is left as drawn: a line crossing a trail
  *  shouldn't be dragged along it for a sample or two. */
 const MIN_RUN = 3;
@@ -103,6 +131,47 @@ export function matchLine(net: TrailNetwork, points: readonly LatLon[], preset: 
     t = end + 1;
   }
   if (!runs.length) return asDrawn();
+
+  // A GAP BETWEEN TWO RUNS, samples with no trail in reach or none the next could be reached
+  // from, is ridden along the trails when a way joins the two runs: the line left a trail and
+  // came back to one, and meant the way between, however it winds (a straight stroke up a
+  // slope means its switchbacks, five times as long). The bound is the one a dragged line's
+  // legs take (route.ts). Only where there is no such way does the gap stay as drawn.
+  const way = (from: number, to: number, drawnM: number): number[] | null => {
+    const limit = BRIDGE_TIMES * drawnM + BRIDGE_PLUS_M;
+    searcher.run(from, limit, [to]);
+    return searcher.dist[to]! <= limit ? searcher.path(to) : null;
+  };
+  for (let r = 0; preset.bridge && r + 1 < runs.length; ) {
+    const a = runs[r]!;
+    const b = runs[r + 1]!;
+    const path = way(a.nodes[a.nodes.length - 1]!, b.nodes[0]!, S[b.from]!.at - S[a.to]!.at);
+    if (!path) {
+      r++;
+      continue;
+    }
+    a.nodes = dropSpurs(net, [...a.nodes, ...path.slice(1), ...b.nodes.slice(1)], preset, turns);
+    a.to = b.to;
+    runs.splice(r + 1, 1);
+  }
+
+  // THE LINE'S TWO ENDS, where it starts before the first run or goes on past the last: on
+  // along the trails to the trail its very end is drawn to, when there is one in reach and a
+  // way there. A line ends where it means to, and that is most often on a trail.
+  const head = runs[0]!;
+  const start = preset.bridge && head.from > 0 ? landing(net, points[0]!, preset.reachM) : null;
+  const lead = start === null ? null : way(start, head.nodes[0]!, S[head.from]!.at);
+  if (lead) {
+    head.nodes = dropSpurs(net, [...lead, ...head.nodes.slice(1)], preset, turns);
+    head.from = 0;
+  }
+  const tail = runs[runs.length - 1]!;
+  const finish = preset.bridge && tail.to < S.length - 1 ? landing(net, points[points.length - 1]!, preset.reachM) : null;
+  const onward = finish === null ? null : way(tail.nodes[tail.nodes.length - 1]!, finish, cum[cum.length - 1]! - S[tail.to]!.at);
+  if (onward) {
+    tail.nodes = dropSpurs(net, [...tail.nodes, ...onward.slice(1)], preset, turns);
+    tail.to = S.length - 1;
+  }
 
   const at = (i: number): LatLon => fromGlobal(net.x[i]!, net.y[i]!);
   /** the input's own vertices strictly between two distances along it */

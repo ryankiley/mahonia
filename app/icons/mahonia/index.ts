@@ -35,6 +35,7 @@ export { WaterFilterGlyph } from "./WaterFilterGlyph";
 export { PocketKnifeGlyph } from "./PocketKnifeGlyph";
 export { TowelGlyph } from "./TowelGlyph";
 export { MountainGlyph } from "./MountainGlyph";
+export { EraserGlyph } from "./EraserGlyph";
 export { RedoGlyph } from "./RedoGlyph";
 export { ScribbleGlyph } from "./ScribbleGlyph";
 export { StairsGlyph } from "./StairsGlyph";

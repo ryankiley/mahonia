@@ -22,7 +22,7 @@ import {
   IconPencil2,
   IconPlusMedium,
 } from "~/icons/central";
-import { RedoGlyph, ScribbleGlyph, UndoGlyph } from "~/icons/mahonia";
+import { EraserGlyph, RedoGlyph, ScribbleGlyph, UndoGlyph } from "~/icons/mahonia";
 import type { LatLon } from "~~/shared/routeCodec";
 import type { Reshaped } from "~~/shared/routeEdit";
 import { useRouteMapEdit } from "~/composables/useRouteMapEdit";
@@ -142,6 +142,9 @@ const props = defineProps<{
    * share link's map, or a trip whose hikes each walk their own trail.
    */
   saveRoute?: (oldLine: LatLon[], r: Reshaped) => Promise<void>;
+  /** A list with no route yet, its walk to be drawn: the map opens out, drawing, as it loads.
+   *  Left without a line, it says `closed`. */
+  drawFirst?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -161,6 +164,8 @@ const emit = defineEmits<{
    * a day is — this only says where the handle came to rest.
    */
   boundary: [at: { index: number; alongM: number }];
+  /** a first route's drawing left with nothing drawn: the map has nothing to show */
+  closed: [];
 }>();
 
 const host = useTemplateRef<HTMLElement>("host");
@@ -266,13 +271,18 @@ const edit = useRouteMapEdit({
     renderLegs();
     closePopup();
   },
+  stopped: (saved) => {
+    if (saved || points.value.length >= 2) return;
+    void setExpanded(false).then(() => emit("closed"));
+  },
 });
 const editing = edit.editing;
-/** Edit pressed: the map opens out first, since the editing is done full size. */
-async function startEdit() {
+/** Edit pressed: the map opens out first, since the editing is done full size. On a list with
+ *  no route, `fresh`: drawing it. */
+async function startEdit(fresh = false) {
   creditOpen.value = false;
   if (!expanded.value) await setExpanded(true);
-  edit.start();
+  edit.start(fresh);
 }
 
 /**
@@ -1546,7 +1556,7 @@ function addOurLayers() {
   });
   roomKey = "";
   styled = true;
-  // the edit's line and anchors, over everything, on every style the map loads
+  // the edit's line and anchors, over everything, on every style the map loads while editing
   edit.addLayers(map);
   legDays = [];
   renderLegs();
@@ -2274,6 +2284,7 @@ async function draw() {
     if (!touched && !reshaping) frame();
   });
   ro.observe(mapHost);
+  if (props.drawFirst && canEdit.value && points.value.length < 2) void startEdit(true);
 }
 
 /** The ground again in a new scheme or unit: the style swapped whole, the route put back on
@@ -2504,12 +2515,12 @@ onBeforeUnmount(() => {
           </button>
           <!-- Under the expand button: edit the route, which opens the map out to do it in. -->
           <button
-            v-if="canEdit && drawn && !editing"
+            v-if="canEdit && drawn && !editing && points.length >= 2"
             type="button"
             class="routemap__edit"
             aria-label="Edit the route"
             title="Edit the route"
-            @click="startEdit"
+            @click="startEdit()"
           >
             <SvgIcon :icon="IconPencil2" aria-hidden="true" />
           </button>
@@ -2579,6 +2590,9 @@ onBeforeUnmount(() => {
           </button>
           <button type="button" :aria-pressed="edit.tool.value === 'draw'" aria-label="Draw a line" title="Draw a line" @click="edit.setTool('draw')">
             <SvgIcon :icon="ScribbleGlyph" aria-hidden="true" />
+          </button>
+          <button type="button" :aria-pressed="edit.tool.value === 'erase'" aria-label="Rub out a stretch" title="Rub out a stretch" @click="edit.setTool('erase')">
+            <SvgIcon :icon="EraserGlyph" aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -3639,7 +3653,7 @@ onBeforeUnmount(() => {
     }
   }
 }
-// under the zoom's two buttons, a bar's gap apart, and undo under them
+// under the zoom's two buttons, a bar's gap apart, and undo under the four tools
 .routemap__tools {
   --routemap-edit-top: max(var(--clip-t) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-top));
 
@@ -3647,7 +3661,7 @@ onBeforeUnmount(() => {
 }
 .routemap__history {
   top: calc(
-    max(var(--clip-t) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-top)) + 5 *
+    max(var(--clip-t) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-top)) + 6 *
       var(--routemap-button) + 20 * var(--px)
   );
 }

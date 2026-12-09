@@ -6,8 +6,8 @@ import type { Preset } from "~~/shared/trails/service";
  *  host the question is answered from: the map's style host for trails, its elevation host
  *  for heights. */
 export type TrailRequest = { id: number; origin: string } & (
-  | { t: "snap"; points: LatLon[]; preset: Preset }
-  | { t: "route"; anchors: LatLon[]; free: boolean[] }
+  | { t: "snap"; points: LatLon[]; preset: Preset; mPerPx?: number }
+  | { t: "route"; anchors: LatLon[]; free: boolean[]; mPerPx?: number }
   | { t: "heights"; points: LatLon[] }
 );
 

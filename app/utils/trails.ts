@@ -66,14 +66,22 @@ function ask<T>(q: Ask, timeoutMs: number): Promise<T> {
   });
 }
 
-/** A line onto the map's trails. Rejects when the tiles can't be had in time. */
-export function snapToMapTrails(origin: string, points: readonly LatLon[], preset: Preset, timeoutMs = 20_000): Promise<Matched> {
-  return ask<Matched>({ t: "snap", origin, points: [...points], preset }, timeoutMs);
+/** A line onto the map's trails. Rejects when the tiles can't be had in time. A line drawn by
+ *  hand says how far out the map was, `mPerPx` metres a pixel, which is how far off it may be. */
+export function snapToMapTrails(origin: string, points: readonly LatLon[], preset: Preset, mPerPx?: number, timeoutMs = 20_000): Promise<Matched> {
+  return ask<Matched>({ t: "snap", origin, points: [...points], preset, mPerPx }, timeoutMs);
 }
 
-/** One leg per pair of consecutive points, along the map's trails; a `free` leg is straight. */
-export function routeOnMapTrails(origin: string, anchors: readonly LatLon[], free: readonly boolean[] = [], timeoutMs = 15_000): Promise<Stretch[]> {
-  return ask<Stretch[]>({ t: "route", origin, anchors: [...anchors], free: [...free] }, timeoutMs);
+/** One leg per pair of consecutive points, along the map's trails; a `free` leg is straight.
+ *  `mPerPx`, the map's metres a pixel where they were placed, is how far off a trail they may be. */
+export function routeOnMapTrails(
+  origin: string,
+  anchors: readonly LatLon[],
+  free: readonly boolean[] = [],
+  mPerPx?: number,
+  timeoutMs = 15_000,
+): Promise<Stretch[]> {
+  return ask<Stretch[]>({ t: "route", origin, anchors: [...anchors], free: [...free], mPerPx }, timeoutMs);
 }
 
 /** The ground's height every CLIMB_SAMPLE_M along a line and at its end, from the map's own

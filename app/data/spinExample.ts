@@ -19,7 +19,8 @@ export const SPIN_EXAMPLE = {
 /** The example as points to turn: the line, each point at its height. /trail-spin opens with it,
  *  and scripts/spinCard.ts draws the page's link preview from it. */
 export function spinExampleTrack(): TrackPoint[] {
-  const line = decodePolyline(SPIN_EXAMPLE.line);
+  // written at precision 5, the format's default, before a route's was 6 (routeCodec)
+  const line = decodePolyline(SPIN_EXAMPLE.line, 1e5);
   let ele = 0;
   const steps = SPIN_EXAMPLE.elevationSteps.split(",").map(Number);
   return line.map((p, i) => ({ ...p, ele: (ele += steps[i] ?? 0) }));

@@ -7,8 +7,8 @@
 import type { LatLon } from "../routeCodec";
 import { fetchTiles, tilesAlong, tileTemplate, type Tile, type Way } from "./tiles";
 import { buildNetwork, type TrailNetwork } from "./network";
-import { matchLine, SKETCH, TRACK, type Matched, type Stretch } from "./match";
-import { ANCHOR_REACH_M, routeBetween } from "./route";
+import { matchLine, sketchAt, TRACK, type Matched, type Stretch } from "./match";
+import { anchorReachAt, routeBetween } from "./route";
 import { TOO_LONG } from "./limits";
 
 /** Past a candidate's reach, the margin of network a search may route through: a way round
@@ -82,9 +82,10 @@ export class TrailService {
     return this.net;
   }
 
-  /** A line onto the trails: a recorded or planned track, or a line drawn by hand. */
-  async snap(points: readonly LatLon[], preset: Preset, signal?: AbortSignal): Promise<Matched> {
-    const p = preset === "sketch" ? SKETCH : TRACK;
+  /** A line onto the trails: a recorded or planned track, or a line drawn by hand, where a
+   *  pixel of the map was `mPerPx` metres (sketchAt). */
+  async snap(points: readonly LatLon[], preset: Preset, mPerPx?: number, signal?: AbortSignal): Promise<Matched> {
+    const p = preset === "sketch" ? sketchAt(mPerPx) : TRACK;
     const tiles = tilesAlong(points, p.reachM + MARGIN_M);
     if (tiles.length > MAX_SNAP_TILES) throw new Error(TOO_LONG);
     const net = await this.networkFor(tiles, signal);
@@ -93,9 +94,10 @@ export class TrailService {
 
   /**
    * One leg per pair of consecutive points, along the trails. A leg marked `free` is the
-   * straight line between its two points, asked for as such (⌥ held while dragging).
+   * straight line between its two points, asked for as such (⌥ held while dragging). The
+   * points were placed where a pixel of the map was `mPerPx` metres (anchorReachAt).
    */
-  async route(anchors: readonly LatLon[], free: readonly boolean[] = [], signal?: AbortSignal): Promise<Stretch[]> {
+  async route(anchors: readonly LatLon[], free: readonly boolean[] = [], mPerPx?: number, signal?: AbortSignal): Promise<Stretch[]> {
     if (anchors.length < 2) return [];
     // the box round the points, and a margin round that: the strip along the straight line
     // between two points far apart would miss the trail that goes round. Points so far apart
@@ -104,7 +106,7 @@ export class TrailService {
     if (tiles.length > MAX_NET_TILES) tiles = tilesAlong(anchors, ROUTE_MARGIN_M);
     if (tiles.length > MAX_NET_TILES) return anchors.slice(1).map((p, k) => ({ points: [anchors[k]!, p], onTrail: false }));
     const net = await this.networkFor(tiles, signal);
-    const legs = routeBetween(net, anchors, ANCHOR_REACH_M);
+    const legs = routeBetween(net, anchors, anchorReachAt(mPerPx));
     return legs.map((leg, k) => (free[k] ? { points: [anchors[k]!, anchors[k + 1]!], onTrail: false } : leg));
   }
 }

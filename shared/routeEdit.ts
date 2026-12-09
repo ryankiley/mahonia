@@ -42,11 +42,12 @@ export const EDIT_SPACING_M = 1000;
 /**
  * A stretch of the line between two anchors. `kept`: the old line, untouched, with where it
  * was on it. `trail`: routed along the map's trails. `free`: a straight line drawn where
- * there is no trail, or where one was asked for (⌥).
+ * there is no trail, or where one was asked for (⌥). `gap`: a stretch rubbed out, its two
+ * ends to be joined up again before the line can be saved; its points are those two ends.
  */
 export interface Leg {
   points: LatLon[];
-  kind: "kept" | "trail" | "free";
+  kind: "kept" | "trail" | "free" | "gap";
   /** a kept leg's stretch of the old line, in that line's metres */
   from?: number;
   to?: number;
@@ -128,9 +129,17 @@ export class RouteEditor {
     return out;
   }
 
-  /** whether anything has been rerouted: a line only split is the line it was */
+  /** whether anything has been changed: a line only split is the line it was */
   get edited(): boolean {
-    return this.legs.some((l) => l.kind !== "kept");
+    const first = this.legs[0];
+    const last = this.legs.at(-1);
+    if (!first || !last) return this.oldLine.length >= 2;
+    if (this.legs.some((l) => l.kind !== "kept")) return true;
+    return first.from! > 0.5 || last.to! < lengthOf(this.oldLine) - 0.5;
+  }
+  /** the stretches rubbed out and not yet joined up: a line with any can't be saved */
+  get gaps(): number {
+    return this.legs.filter((l) => l.kind === "gap").length;
   }
   get canUndo(): boolean {
     return this.past.length > 0;
@@ -225,6 +234,30 @@ export class RouteEditor {
     this.legs.splice(ka, kb - ka, ...routed.map((r, i) => legOf(r, i === 0 ? a[ka] : undefined, i === last ? a[kb] : undefined)));
   }
 
+  /**
+   * The line from `fromM` to `toM` along it rubbed out. Off an end, the walk ends sooner; from
+   * the middle, it leaves a gap whose ends are joined up again by a line drawn or routed
+   * between them (replace), and a gap the rubbing reaches is the same gap made wider.
+   */
+  erase(fromM: number, toM: number) {
+    const total = this.legs.reduce((s, l) => s + lengthOf(l.points), 0);
+    const a = Math.max(0, Math.min(fromM, toM));
+    const b = Math.min(total, Math.max(fromM, toM));
+    if (b - a < 1) return;
+    const ka = a < 1 ? 0 : this.insertAt(a);
+    const kb = total - b < 1 ? this.legs.length : this.insertAt(b);
+    const at = this.anchors();
+    if (ka === 0) this.legs.splice(0, kb);
+    else if (kb === this.legs.length) this.legs.splice(ka);
+    else this.legs.splice(ka, kb - ka, { points: [at[ka]!, at[kb]!], kind: "gap" });
+    for (let i = this.legs.length - 1; i > 0; i--) {
+      const [l, r] = [this.legs[i - 1]!, this.legs[i]!];
+      if (l.kind === "gap" && r.kind === "gap") this.legs.splice(i - 1, 2, { points: [l.points[0]!, r.points.at(-1)!], kind: "gap" });
+    }
+    while (this.legs[0]?.kind === "gap") this.legs.shift();
+    while (this.legs.at(-1)?.kind === "gap") this.legs.pop();
+  }
+
   /** The walk made longer: these stretches on from its end, or leading to its start. */
   extend(routed: readonly Stretch[], at: "start" | "end") {
     if (!routed.length) return;
@@ -234,11 +267,6 @@ export class RouteEditor {
     else this.legs.unshift(...routed.map((r, i) => legOf(r, undefined, i === last ? a[0] : undefined)));
   }
 
-  /** Everything after anchor k, or before it, gone: where a line drawn on from there replaces it. */
-  truncate(k: number, drop: "after" | "before") {
-    if (drop === "after") this.legs.splice(k);
-    else this.legs.splice(0, k);
-  }
 }
 
 // ---- what the edit did ----
@@ -300,6 +328,14 @@ export function reshape(oldLine: readonly LatLon[], legs: readonly Leg[], oldTra
   let trailAt = 0;
   let keptTo = 0;
   let open: { points: LatLon[]; from: number; trailFrom: number; joinsStart: boolean } | null = null;
+  // a stretch rubbed off either end is a run of no points: the old stretch it took away, its
+  // pins carried to the end it left, and its climb taken off the walk's (spliceHeights)
+  const cut = (oldFrom: number, oldTo: number, newAt: number, joinsStart: boolean) => {
+    runs.push({ points: [], oldFrom, oldTo, oldTrailFrom: oldFrom * oldScale, oldTrailTo: oldTo * oldScale, joinsStart, joinsEnd: !joinsStart });
+    runAt.push({ from: newAt, to: newAt });
+  };
+  const head = legs[0];
+  if (head?.kind === "kept" && head.from! > 0.5) cut(0, head.from!, 0, false);
   const close = (oldTo: number, joinsEnd: boolean) => {
     if (!open) return;
     const len = lengthOf(open.points);
@@ -338,6 +374,8 @@ export function reshape(oldLine: readonly LatLon[], legs: readonly Leg[], oldTra
     legEnd.push(at);
   });
   close(oldLineM, false);
+  const tail = legs.at(-1);
+  if (tail?.kind === "kept" && tail.to! < oldLineM - 0.5) cut(tail.to!, oldLineM, at, true);
 
   // the stored line, and where each of its points stands on the full one
   const fullCum = cumulativeM(line);

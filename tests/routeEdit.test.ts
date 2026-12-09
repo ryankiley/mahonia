@@ -1,7 +1,8 @@
 // Reshaping a route: the edit's legs and history, and where a reshaped line leaves the pins,
 // the days and the climb placed along the old one.
 import { describe, expect, it } from "vitest";
-import { approxM, cumulativeM, decodePolyline, type LatLon } from "../shared/routeCodec";
+import { approxM, cumulativeM, decodePolyline, MAX_GEOMETRY_LEN, type LatLon } from "../shared/routeCodec";
+import { distToLine } from "./helpers/trailTiles";
 import { carryPlan, keptLegs, reshape, RouteEditor, spliceHeights } from "../shared/routeEdit";
 import type { Waypoint } from "../shared/types";
 import type { Stretch } from "../shared/trails/match";
@@ -104,31 +105,35 @@ describe("a line drawn by hand into the route", () => {
     expect(Math.abs(r.trailM - drawn) / drawn).toBeLessThan(0.005);
   });
 
-  it("extends the walk from its end, and redraws what lay past where it left the line", () => {
+  it("extends the walk from its end", () => {
     const ed = new RouteEditor(east(3000));
     ed.begin();
     ed.extend([{ points: [P(3000, 0), P(3500, 0)], onTrail: true }], "end");
     ed.commit();
     expect(lengthM(ed.line())).toBeCloseTo(3500, -1);
     expect(reshape(east(3000), ed.legs, 3000).runs[0]).toMatchObject({ oldFrom: expect.closeTo(3000, -1), joinsStart: true, joinsEnd: false });
-
-    ed.begin();
-    ed.truncate(ed.insertAt(1500), "after");
-    ed.extend([{ points: [P(1500, 0), P(1500, 800)], onTrail: false }], "end");
-    ed.commit();
-    expect(lengthM(ed.line())).toBeCloseTo(2300, -1);
-    expect(ed.legs.at(-1)!.kind).toBe("free");
   });
 
-  it("leads into the start, the route before where it joins redrawn", () => {
+  it("leads into the start", () => {
     const ed = new RouteEditor(east(3000));
     ed.begin();
-    ed.truncate(ed.insertAt(500), "before");
-    ed.extend([{ points: [P(0, 600), P(500, 0)], onTrail: true }], "start");
+    ed.extend([{ points: [P(-400, 600), P(0, 0)], onTrail: true }], "start");
     ed.commit();
-    expect(ed.anchors()[0]).toEqual(P(0, 600));
+    expect(ed.anchors()[0]).toEqual(P(-400, 600));
     const r = reshape(east(3000), ed.legs, 3000);
-    expect(r.runs[0]).toMatchObject({ oldFrom: 0, oldTo: expect.closeTo(500, -1), joinsStart: false, joinsEnd: true });
+    expect(r.runs[0]).toMatchObject({ oldFrom: 0, oldTo: 0, joinsStart: false, joinsEnd: true });
+  });
+
+  it("is the whole route, on a list that had none, from the first line drawn", () => {
+    const ed = new RouteEditor([]);
+    expect(ed.anchors()).toEqual([]);
+    ed.begin();
+    ed.extend([{ points: [P(0, 0), P(1000, 0)], onTrail: true }, { points: [P(1000, 0), P(1000, 500)], onTrail: false }], "end");
+    ed.commit();
+    expect(ed.edited).toBe(true);
+    const r = reshape([], ed.legs, undefined);
+    expect(decodePolyline(r.geometry)).toHaveLength(3);
+    expect(r.trailM).toBeCloseTo(1500, -1);
   });
 });
 
@@ -205,8 +210,110 @@ describe("a reshaped line", () => {
   });
 });
 
+describe("rubbing out a stretch", () => {
+  // east(3000) is a few metres off 3000 by the app's own measure: the ends are its own
+  const END = lengthM(east(3000));
+  /** where a place along the line is, to within the line's own metre */
+  const near = (p: LatLon, q: LatLon) => approxM(p, q) < 4;
+  it("leaves a gap in the middle, to be joined up again before the line is saved", () => {
+    const ed = new RouteEditor(east(3000));
+    ed.begin();
+    ed.erase(1200, 1700);
+    ed.commit();
+    expect(ed.gaps).toBe(1);
+    expect(ed.edited).toBe(true);
+    const gap = ed.legs.findIndex((l) => l.kind === "gap");
+    expect(ed.legs[gap]!.points).toHaveLength(2);
+    expect(near(ed.legs[gap]!.points[0]!, P(1200, 0))).toBe(true);
+    expect(near(ed.legs[gap]!.points[1]!, P(1700, 0))).toBe(true);
+    // and joined: a stretch drawn or routed between its two ends takes its place
+    ed.begin();
+    ed.replace(gap, gap + 1, [{ points: [P(1200, 0), P(1450, 300), P(1700, 0)], onTrail: true }]);
+    ed.commit();
+    expect(ed.gaps).toBe(0);
+    expect(lengthM(ed.line())).toBeGreaterThan(3000);
+    ed.undo();
+    expect(ed.gaps).toBe(1);
+  });
+
+  it("makes a gap wider where the rubbing reaches it, and never two side by side", () => {
+    const ed = new RouteEditor(east(3000));
+    ed.erase(1200, 1700);
+    // 1700 m of the old line is 1700 m of the new one: the gap is drawn straight across
+    ed.erase(1500, 2200);
+    expect(ed.gaps).toBe(1);
+    const gap = ed.legs.find((l) => l.kind === "gap")!;
+    expect(near(gap.points[0]!, P(1200, 0))).toBe(true);
+    expect(near(gap.points[1]!, P(2200, 0))).toBe(true);
+  });
+
+  it("shortens the walk where the rubbing reaches an end, and leaves no gap there", () => {
+    const ed = new RouteEditor(east(3000));
+    ed.erase(2400, END);
+    expect(ed.gaps).toBe(0);
+    expect(lengthM(ed.line())).toBeCloseTo(2400, -1);
+    ed.erase(1000, 1500);
+    // rubbing out from the gap to the start takes the gap with it
+    ed.erase(0, 1200);
+    expect(ed.gaps).toBe(0);
+    expect(near(ed.anchors()[0]!, P(1500, 0))).toBe(true);
+    expect(ed.edited).toBe(true);
+  });
+
+  it("can take the whole line, and a line all rubbed out is still a change", () => {
+    const ed = new RouteEditor(east(3000));
+    ed.erase(0, END);
+    expect(ed.legs).toEqual([]);
+    expect(ed.edited).toBe(true);
+    expect(new RouteEditor([]).edited).toBe(false);
+  });
+
+  it("carries the pins on a stretch rubbed off the start to the new start, and the rest by their places", () => {
+    const old = east(3000);
+    const ed = new RouteEditor(old);
+    ed.erase(0, 800);
+    const r = reshape(old, ed.legs, 3000);
+    expect(r.trailM).toBeCloseTo(2200, -1);
+    expect(r.runs[0]).toMatchObject({ points: [], oldFrom: 0, oldTo: expect.closeTo(800, -1), joinsStart: false, joinsEnd: true });
+    const [start, rubbed, kept, end] = r.carry([0, 500, 2000, 3000]);
+    expect(start).toBe(0);
+    expect(rubbed).toBe(0);
+    expect(kept).toBeCloseTo(1200, -1);
+    expect(end).toBeCloseTo(2200, -1);
+  });
+
+  it("carries the pins on a stretch rubbed off the end to the new end", () => {
+    const old = east(3000);
+    const ed = new RouteEditor(old);
+    ed.erase(2000, END);
+    const r = reshape(old, ed.legs, 3000);
+    expect(r.runs.at(-1)).toMatchObject({ points: [], oldFrom: expect.closeTo(2000, -1), oldTo: END, joinsStart: true, joinsEnd: false });
+    const [before, rubbed, end] = r.carry([1000, 2500, END]);
+    expect(before).toBeCloseTo(1000, -1);
+    expect(rubbed).toBe(end);
+    expect(end).toBeCloseTo(2000, -1);
+    expect(r.carryTrail(2500)).toBeCloseTo(2000, -1);
+  });
+
+  it("takes the climb of a stretch rubbed off an end away from the walk's", () => {
+    const old = east(3000);
+    const ed = new RouteEditor(old);
+    ed.erase(2000, END);
+    const r = reshape(old, ed.legs, 3000);
+    // the last kilometre climbed 150 m and came down 50, by the ground's heights
+    const profile = Array.from({ length: 240 }, (_, i) => (i < 160 ? 1000 : 1000 + Math.min(150, (i - 160) * 4)));
+    const gone = [...Array.from({ length: 40 }, (_, i) => 1000 + (150 * i) / 39), ...Array.from({ length: 16 }, (_, i) => 1150 - (50 * (i + 1)) / 16)];
+    const out = spliceHeights(r, { profile, trailM: 3000, ascentM: 400, descentM: 300 }, [[]], [gone]);
+    // to within what the climb's smoothing makes of the ground's 150 m and 50 m
+    expect(Math.abs(out.ascentM - 250)).toBeLessThan(15);
+    expect(Math.abs(out.descentM - 250)).toBeLessThan(15);
+    expect(out.profile).toHaveLength(240);
+    expect(out.profile.every((h) => h === 1000)).toBe(true);
+  });
+});
+
 describe("the stored line after an edit", () => {
-  it("keeps every point of the stretches the edit left alone, and fits the new one into the rest", () => {
+  it("keeps every point of the stretches the edit left alone, and the new one as finely as the format holds", () => {
     // a 100 km line of 500 points, each a small corner, and 4 km of it redrawn as a dense,
     // winding 800-point trail: thinning the whole line again to fit would cost those corners,
     // and so would counting the hundred places the edit cut it into legs as stored points
@@ -224,19 +331,20 @@ describe("the stored line after an edit", () => {
     });
     ed.replace(ka, kb, [{ points: trail, onTrail: true }]);
     ed.commit();
-    const stored = decodePolyline(reshape(old, ed.legs, undefined).geometry);
-    expect(stored.length).toBeLessThanOrEqual(512);
+    const { geometry } = reshape(old, ed.legs, undefined);
+    expect(geometry.length).toBeLessThanOrEqual(MAX_GEOMETRY_LEN);
+    const stored = decodePolyline(geometry);
     const near = (p: LatLon) => Math.min(...stored.map((q) => approxM(p, q)));
     const untouched = old.filter((_, i) => cum[i]! < 10_000 || cum[i]! > 14_000);
     expect(untouched.every((p) => near(p) < 1.5)).toBe(true);
-    // and the new stretch has the rest of the budget, not two ends and a straight line
-    expect(stored.length - untouched.length).toBeGreaterThan(15);
+    // and the new stretch lies on its trail, as near as the stored format can say
+    expect(Math.max(...trail.map((p) => distToLine(p, stored)))).toBeLessThan(0.35);
   });
 
   it("leaves every pin before the edit where it was, to the metre", () => {
     // a corner every kilometre, the spacing the edit cuts the line at, so each corner can fall
-    // alone between two cuts; and 25 km redrawn as a trail winding so tightly that it has to
-    // be thinned by more than the corners are deep to fit
+    // alone between two cuts, where a cut the stored line never had would leave it in a
+    // stretch of its own to be thinned; and 25 km redrawn as a tightly winding trail
     const old = Array.from({ length: 200 }, (_, i) => P(i * 1000, i % 2 ? 40 : 0));
     const total = lengthM(old);
     const ed = new RouteEditor(old);
@@ -252,7 +360,7 @@ describe("the stored line after an edit", () => {
     ed.replace(ka, kb, [{ points: trail, onTrail: true }]);
     ed.commit();
     const r = reshape(old, ed.legs, undefined);
-    expect(decodePolyline(r.geometry).length).toBeLessThanOrEqual(512);
+    expect(r.geometry.length).toBeLessThanOrEqual(MAX_GEOMETRY_LEN);
     const before = Array.from({ length: 40 }, (_, i) => Math.round(((total - 31_000) * (i + 1)) / 41));
     const drift = r.carry(before).map((m, i) => Math.abs(m - before[i]!));
     expect(Math.max(...drift)).toBeLessThanOrEqual(1);

@@ -16,6 +16,7 @@ interface RouteSaveInput {
   /** the list's own pins on the old line */
   waypoints: Readonly<Ref<Waypoint[]>>;
   controller: {
+    setMeta: (patch: { routeGeometry: string; trailDistanceM: number; trailProfile?: string; trailAscentM?: number; trailDescentM?: number }) => void;
     reshapeRoute: (
       patch: { routeGeometry: string; trailDistanceM: number; trailProfile?: string; trailAscentM?: number; trailDescentM?: number },
       pins: readonly Waypoint[],
@@ -34,6 +35,9 @@ interface RouteSaveInput {
  * everything the edit didn't touch. A route with no heights of its own takes them from the
  * ground whole. With the ground out of reach, a redrawn stretch's heights run straight between
  * its two ends and the climb stays as it was: the line is still saved, which is the edit.
+ *
+ * A FIRST ROUTE, drawn on a list that had none, is a new route as an imported file is: set
+ * alone, so the list seeds its two ends, and the days keep the distances typed into them.
  */
 export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }: RouteSaveInput) {
   const origin = useRuntimeConfig().public.mapElevationOrigin;
@@ -54,14 +58,15 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }
     const old = { profile, trailM, ascentM: s.trailAscentM ?? 0, descentM: s.trailDescentM ?? 0 };
     try {
       const [runHeights, oldHeights] = await Promise.all([
-        Promise.all(r.runs.map((run) => heightsOnMapTerrain(origin, run.points))),
+        // a stretch rubbed off an end has no new ground to read, only the old to take away
+        Promise.all(r.runs.map((run) => (run.points.length < 2 ? Promise.resolve([]) : heightsOnMapTerrain(origin, run.points)))),
         Promise.all(
           r.runs.map((run) =>
             run.oldTo - run.oldFrom > 1 ? heightsOnMapTerrain(origin, sliceAlong(oldLine, run.oldFrom, run.oldTo)) : Promise.resolve([]),
           ),
         ),
       ]);
-      if (runHeights.some((h) => !h.length)) throw new Error("no heights");
+      if (runHeights.some((h, i) => !h.length && r.runs[i]!.points.length >= 2)) throw new Error("no heights");
       return spliceHeights(r, old, runHeights, oldHeights);
     } catch {
       return spliceHeights(
@@ -75,6 +80,14 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }
 
   return async function saveRoute(oldLine: LatLon[], r: Reshaped): Promise<void> {
     const heights = await heightsFor(oldLine, r);
+    const patch = {
+      routeGeometry: r.geometry,
+      trailDistanceM: r.trailM,
+      ...(heights
+        ? { trailProfile: profileToString(heights.profile) ?? "", trailAscentM: heights.ascentM, trailDescentM: heights.descentM }
+        : {}),
+    };
+    if (oldLine.length < 2) return controller.setMeta(patch);
     // read after the heights arrive: a day typed meanwhile is the one carried
     const typed = ranges.value.flatMap((range, i) => {
       const day = stored.value[i];
@@ -83,16 +96,6 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }
         : [];
     });
     const plan = carryPlan(r, waypoints.value, typed);
-    controller.reshapeRoute(
-      {
-        routeGeometry: r.geometry,
-        trailDistanceM: r.trailM,
-        ...(heights
-          ? { trailProfile: profileToString(heights.profile) ?? "", trailAscentM: heights.ascentM, trailDescentM: heights.descentM }
-          : {}),
-      },
-      plan.pins,
-      plan.days,
-    );
+    controller.reshapeRoute(patch, plan.pins, plan.days);
   };
 }

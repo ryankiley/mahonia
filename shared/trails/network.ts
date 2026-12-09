@@ -29,6 +29,11 @@ export const TRAIL_COST: Readonly<Record<string, number>> = {
 
 /** A loose end this close to another line is joined to it. */
 export const JOIN_M = 4;
+/** Two loose ends this close to each other, with no line nearer, are one way broken in two. */
+export const ENDS_M = 8;
+/** A line a node already reaches by this little walking is no junction it lost: a path
+ *  doubling back on a switchback passes within a few metres of its own end. */
+const SHORT_WAY_M = 25;
 /** Any vertex this close to another line is a junction the tile lost, and is joined. */
 export const ON_M = 1.5;
 /** No edge longer than this, so a node is within half of it of every point of the network. */
@@ -37,12 +42,21 @@ export const DENSIFY_M = 10;
 const CELL = 64;
 
 const FOOT_ALLOWED = new Set(["yes", "designated", "permissive"]);
+/**
+ * A way closed to all (access=no or private, and nothing said of walkers) costs as a busy road
+ * does: a route between placed points goes round by a path, a track or a quiet road, but a
+ * line drawn or walked along one is still put on it. On the TMB above Les Mottets the path the
+ * walk takes is tagged so, and left out, the import kept the file's line wobbling 15 m about
+ * it. No dearer: a match's search is in these costs, and at a primary road's it couldn't
+ * follow one at all. A way closed to walkers in so many words (foot=no) is left out.
+ */
+export const CLOSED_COST = 3;
 
 /** A way's cost per metre, or null when it can't be walked. */
 export function wayCost(w: Way): number | null {
   const cost = TRAIL_COST[w.cls];
   if (cost === undefined || w.indoor || w.foot === "no") return null;
-  if ((w.access === "no" || w.access === "private") && !FOOT_ALLOWED.has(w.foot)) return null;
+  if ((w.access === "no" || w.access === "private") && !FOOT_ALLOWED.has(w.foot)) return Math.max(cost, CLOSED_COST);
   return cost;
 }
 
@@ -146,10 +160,16 @@ const LOOSE_COS = Math.cos(Math.PI / 6);
  *   clip end of a line cut at a tile's margin, or a path mapped to stop a metre short of the
  *   road it meets). Not the same as a node with one edge: a path ending in the overlap of two
  *   tiles is reached by both tiles' copies of it, so its end has two edges, both going back.
+ * - two loose ends within ENDS_M of each other, and of nothing else, are one path the tile
+ *   broke in two: a switchback's corner simplified away from both sides of it (Brévent, the
+ *   TMB, 6.7 m apart), which left the route straight across the zigzag. A line near an end is
+ *   held to JOIN_M still: a path stopping ten metres short of a road may really stop there.
  *
- * Never across levels: a path under a bridge stays under it. Cutting the other line, rather
- * than linking to its two vertices, keeps a route from taking a shortcut to whichever is
- * nearer.
+ * Never across levels: a path under a bridge stays under it. Never to a line the node already
+ * reaches within SHORT_WAY_M along the lines it's on: a switchback's own next bend is no lost
+ * junction, and taking it for one kept the end it doubled back from from the other half of
+ * its path. Cutting the other line, rather than linking to its two vertices, keeps a route
+ * from taking a shortcut to whichever is nearer.
  */
 function joinNearMisses(xs: number[], ys: number[], segs: Seg[], ends: Set<number>): void {
   const n = xs.length;
@@ -199,9 +219,32 @@ function joinNearMisses(xs: number[], ys: number[], segs: Seg[], ends: Set<numbe
       }
   });
 
+  /** the nodes within SHORT_WAY_M of node i along the lines, by a small Dijkstra */
+  const reached = (i: number): Set<number> => {
+    const dist = new Map<number, number>([[i, 0]]);
+    const queue = [i];
+    while (queue.length) {
+      queue.sort((p, q) => dist.get(q)! - dist.get(p)!);
+      const u = queue.pop()!;
+      const du = dist.get(u)!;
+      for (let k = incStart[u]!; k < incStart[u + 1]!; k++) {
+        const sg = segs[incSeg[k]!]!;
+        const v = sg.u === u ? sg.v : sg.u;
+        const dv = du + unitsToM(xs[u]!, ys[u]!, xs[v]!, ys[v]!);
+        if (dv <= SHORT_WAY_M && dv < (dist.get(v) ?? Infinity)) {
+          dist.set(v, dv);
+          queue.push(v);
+        }
+      }
+    }
+    return new Set(dist.keys());
+  };
+
   /** cuts per segment: where (0..1) and which end joins there */
   const cuts = new Map<number, { t: number; end: number; cost: number }[]>();
   const links: Seg[] = [];
+  /** loose ends that reached no line, each with its own segment: to be paired with another */
+  const strays: { i: number; own: Seg }[] = [];
   const seenBy = new Int32Array(segs.length).fill(-1);
   for (let i = 0; i < n; i++) {
     const a = incStart[i]!;
@@ -211,10 +254,12 @@ function joinNearMisses(xs: number[], ys: number[], segs: Seg[], ends: Set<numbe
     for (let k = a; k < b; k++) levels.add(segs[incSeg[k]!]!.level);
     const px = xs[i]!;
     const py = ys[i]!;
-    const reach = (ends.has(i) && loose(i) ? JOIN_M : ON_M) / metresPerUnit(py);
+    const isLoose = ends.has(i) && loose(i);
+    const reach = (isLoose ? JOIN_M : ON_M) / metresPerUnit(py);
     let best = reach;
     let hit = -1;
     let hitT = 0;
+    let near: Set<number> | null = null;
     for (let cx = Math.floor((px - reach) / CELL); cx <= Math.floor((px + reach) / CELL); cx++)
       for (let cy = Math.floor((py - reach) / CELL); cy <= Math.floor((py + reach) / CELL); cy++)
         for (const si of grid.get(cellKey(cx, cy)) ?? []) {
@@ -231,12 +276,17 @@ function joinNearMisses(xs: number[], ys: number[], segs: Seg[], ends: Set<numbe
           const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
           const d = Math.hypot(px - ax - t * dx, py - ay - t * dy);
           if (d < best) {
+            near ??= reached(i);
+            if (near.has(s.u) || near.has(s.v)) continue;
             best = d;
             hit = si;
             hitT = t;
           }
         }
-    if (hit === -1) continue;
+    if (hit === -1) {
+      if (isLoose) strays.push({ i, own: segs[incSeg[a]!]! });
+      continue;
+    }
     const s = segs[hit]!;
     let own = segs[incSeg[a]!]!;
     for (let k = a; k < b; k++) if (segs[incSeg[k]!]!.level === s.level) own = segs[incSeg[k]!]!;
@@ -251,6 +301,33 @@ function joinNearMisses(xs: number[], ys: number[], segs: Seg[], ends: Set<numbe
       else cuts.set(hit, [cut]);
     }
   }
+
+  // each stray with the nearest other on its level within ENDS_M, where each is the other's
+  const strayGrid = new Map<number, number[]>();
+  strays.forEach((e, k) => {
+    const key = cellKey(Math.floor(xs[e.i]! / CELL), Math.floor(ys[e.i]! / CELL));
+    const list = strayGrid.get(key);
+    if (list) list.push(k);
+    else strayGrid.set(key, [k]);
+  });
+  const nearest = strays.map((e) => {
+    const px = xs[e.i]!;
+    const py = ys[e.i]!;
+    let best = ENDS_M / metresPerUnit(py);
+    let hit = -1;
+    for (let cx = Math.floor((px - best) / CELL); cx <= Math.floor((px + best) / CELL); cx++)
+      for (let cy = Math.floor((py - best) / CELL); cy <= Math.floor((py + best) / CELL); cy++)
+        for (const k of strayGrid.get(cellKey(cx, cy)) ?? []) {
+          const o = strays[k]!;
+          if (o.i === e.i || o.own.level !== e.own.level) continue;
+          const d = Math.hypot(xs[o.i]! - px, ys[o.i]! - py);
+          if (d < best) [best, hit] = [d, k];
+        }
+    return hit;
+  });
+  nearest.forEach((k, j) => {
+    if (k > j && nearest[k] === j) links.push({ u: strays[j]!.i, v: strays[k]!.i, cost: Math.max(strays[j]!.own.cost, strays[k]!.own.cost), level: strays[j]!.own.level });
+  });
 
   for (const [si, list] of cuts) {
     const s = segs[si]!;

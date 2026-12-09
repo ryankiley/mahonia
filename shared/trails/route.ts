@@ -7,8 +7,19 @@ import { fromGlobal, toGlobal } from "./tiles";
 import { nodesNear, Searcher, unitsToM, type TrailNetwork } from "./network";
 import type { Stretch } from "./match";
 
-/** How far from a placed point a trail is looked for. */
+/** How far from a placed point a trail is looked for, close in. */
 export const ANCHOR_REACH_M = 60;
+/** How far a press lands from the trail it means, in the map's pixels: a fingertip. */
+const PLACED_OFF_PX = 20;
+/** The reach at most, however far out the map is. */
+const MAX_ANCHOR_REACH_M = 400;
+
+/** The reach for a point placed where a pixel of the map is `mPerPx` metres: a line dragged
+ *  onto a trail at zoom 12 lands a fingertip, some 250 m, from it, and is still meant for it. */
+export function anchorReachAt(mPerPx?: number): number {
+  if (!mPerPx || !(mPerPx > 0)) return ANCHOR_REACH_M;
+  return Math.min(MAX_ANCHOR_REACH_M, Math.max(ANCHOR_REACH_M, PLACED_OFF_PX * mPerPx));
+}
 
 /**
  * The node a placed point lands on: the nearest, with a path counting nearer than a road at

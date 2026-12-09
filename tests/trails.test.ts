@@ -5,9 +5,9 @@
 import { describe, expect, it } from "vitest";
 import { cumulativeM, type LatLon } from "../shared/routeCodec";
 import { fromGlobal, metresPerUnit, readTile, tilesAlong, tileTemplate, toGlobal, type Way } from "../shared/trails/tiles";
-import { buildNetwork, wayCost } from "../shared/trails/network";
-import { matchLine, SKETCH, TRACK } from "../shared/trails/match";
-import { routeBetween } from "../shared/trails/route";
+import { buildNetwork, CLOSED_COST, wayCost } from "../shared/trails/network";
+import { matchLine, SKETCH, sketchAt, TRACK } from "../shared/trails/match";
+import { anchorReachAt, routeBetween } from "../shared/trails/route";
 import { snapToTrails } from "../shared/trails/snap";
 import { TrailService } from "../shared/trails/service";
 import { TOO_LONG } from "../shared/trails/limits";
@@ -67,14 +67,15 @@ describe("tiles", () => {
 });
 
 describe("the network", () => {
-  it("walks paths, tracks and quiet roads, and nothing a walker can't use", () => {
+  it("walks paths, tracks and quiet roads, a way closed to all only where nothing else goes, and nothing closed to walkers", () => {
     const way = (cls: string, more: Partial<Omit<Way, "pts">> = {}): Way => ({ pts: [], cls, layer: 0, brunnel: "", access: "", foot: "", indoor: false, ...more });
     expect(wayCost(way("path"))).toBe(1);
     expect(wayCost(way("primary"))).toBe(8);
     expect(wayCost(way("motorway"))).toBeNull();
     expect(wayCost(way("rail"))).toBeNull();
     expect(wayCost(way("path", { foot: "no" }))).toBeNull();
-    expect(wayCost(way("track", { access: "no" }))).toBeNull();
+    expect(wayCost(way("track", { access: "no" }))).toBe(CLOSED_COST);
+    expect(wayCost(way("primary", { access: "private" }))).toBe(8);
     expect(wayCost(way("track", { access: "private", foot: "yes" }))).toBe(1.1);
   });
 
@@ -100,6 +101,28 @@ describe("the network", () => {
     expect(joined!.onTrail).toBe(true);
     expect(lengthM(joined!.points)).toBeCloseTo(800, -1);
     expect(route(10)[0]!.onTrail).toBe(false);
+  });
+
+  it("joins two loose ends of a path the tile broke at a switchback's corner, and not two well apart", () => {
+    // up the slope, and back across it from a corner the tile simplified away from both
+    // sides: the two ends 6 m apart, at a right angle to each other
+    const up = { pts: dense([at(600, -900), at(600, -506)]) };
+    const across = (gapM: number) => ({ pts: dense([at(600 + gapM, -500), at(1000, -500)]) });
+    const route = (gapM: number) => routeBetween(networkOf([up, across(gapM)]), [at(600, -900), at(1000, -500)], 20);
+    const [joined] = route(0.1);
+    expect(joined!.onTrail).toBe(true);
+    expect(lengthM(joined!.points)).toBeCloseTo(800, -1);
+    expect(route(14)[0]!.onTrail).toBe(false);
+  });
+
+  it("joins the broken corner where the path doubles back on itself, a bend within reach of its own end", () => {
+    // Brévent on the TMB: the upper half starts with a hairpin, its second bend 4 m from its
+    // first point, and the lower half stops 6 m short of that point
+    const lower = { pts: dense([at(600, -900), at(600, -506)]) };
+    const upper = { pts: [at(605, -500), at(608, -497), at(604, -497), ...dense([at(604, -497), at(1000, -497)])] };
+    const [leg] = routeBetween(networkOf([lower, upper]), [at(600, -900), at(1000, -497)], 20);
+    expect(leg!.onTrail).toBe(true);
+    expect(lengthM(leg!.points)).toBeLessThan(820);
   });
 
   it("joins a path that ends on a road's line in the overlap of two tiles, where both tiles hold its end", () => {
@@ -165,6 +188,17 @@ describe("routing between placed points", () => {
     for (const p of leg!.points) expect(distToLine(p, path)).toBeLessThan(1);
   });
 
+  it("lands a point dragged far out on the trail a fingertip there covers", () => {
+    // at zoom 12 over the Alps a pixel is some 13 m: a press 150 m off is the trail it meant
+    const trail = dense([at(200, -500), at(1200, -500)]);
+    const net = networkOf([{ pts: trail }]);
+    const pressed = [at(300, -650), at(1100, -650)];
+    expect(routeBetween(net, pressed, anchorReachAt(1)).map((l) => l.onTrail)).toEqual([false]);
+    const [leg] = routeBetween(net, pressed, anchorReachAt(13));
+    expect(leg!.onTrail).toBe(true);
+    for (const p of leg!.points) expect(distToLine(p, trail)).toBeLessThan(1);
+  });
+
   it("draws a straight leg, off the trail, to a point with no trail near it", () => {
     const net = networkOf([{ pts: dense([at(200, -500), at(1000, -500)]) }]);
     const legs = routeBetween(net, [at(200, -500), at(1000, -500), at(1000, -1200)]);
@@ -211,6 +245,62 @@ describe("matching a line onto the trails", () => {
     // the stretches join end to end into the one line
     expect(m.stretches[1]!.points[0]).toEqual(m.stretches[0]!.points.at(-1));
     expect(m.points.length).toBe(m.stretches.reduce((n, s) => n + s.points.length, 0) - 2);
+  });
+
+  it("matches a line drawn far out as far off its trail as a fingertip there covers", () => {
+    const trail = dense([at(200, -500), at(1400, -500)]);
+    const net = networkOf([{ pts: trail }]);
+    // drawn 150 m north of it, as a stroke at zoom 13 lands
+    const drawn = dense([at(200, -350), at(1400, -350)], 10);
+    expect(matchLine(net, drawn, SKETCH).coverage).toBe(0);
+    const m = matchLine(net, drawn, sketchAt(6.6));
+    expect(m.coverage).toBeGreaterThan(0.99);
+    for (const p of m.points) expect(distToLine(p, trail)).toBeLessThan(1);
+  });
+
+  it("rides a drawn line along the trails across a stretch where it has none in reach", () => {
+    // the trail leaves the line drawn straight along it and comes back 300 m on: a loop down
+    // round a spur, which the hand drew straight across
+    const west = dense([at(200, -500), at(700, -500)]);
+    const round = dense([at(700, -500), at(950, -850), at(1200, -500)]);
+    const eastward = dense([at(1200, -500), at(1700, -500)]);
+    const net = networkOf([{ pts: west }, { pts: round }, { pts: eastward }]);
+    const drawn = dense([at(200, -500), at(1700, -500)], 10);
+    const m = matchLine(net, drawn, SKETCH);
+    expect(m.stretches.every((s) => s.onTrail)).toBe(true);
+    expect(Math.min(...m.points.map((p) => en(p).n))).toBeLessThan(-840);
+    for (const p of m.points) expect(Math.min(distToLine(p, west), distToLine(p, round), distToLine(p, eastward))).toBeLessThan(1);
+    // a recording across the same spur is where somebody walked, and stays so
+    const walked = matchLine(net, drawn, TRACK);
+    expect(walked.stretches.some((s) => !s.onTrail)).toBe(true);
+  });
+
+  it("carries a drawn line's end on to the trail it was drawn to", () => {
+    // along the trail, then straight up the slope to stop 110 m short of the trail above: only
+    // the line's last point is in reach of it, too few to match on their own
+    const below = dense([at(200, -500), at(1200, -500)]);
+    const up = dense([at(1200, -500), at(1200, 0)]);
+    const above = dense([at(1200, 0), at(400, 0)]);
+    const net = networkOf([{ pts: below }, { pts: up }, { pts: above }]);
+    const drawn = dense([at(200, -500), at(700, -500), at(700, -110)], 10);
+    const m = matchLine(net, drawn, SKETCH);
+    expect(m.stretches.every((s) => s.onTrail)).toBe(true);
+    expect(distToLine(m.points.at(-1)!, above)).toBeLessThan(1);
+    expect(Math.abs(en(m.points.at(-1)!).e - 700)).toBeLessThan(30);
+  });
+
+  it("puts a recording on the path it walked, though the path is closed to all, and routes round by an open one", () => {
+    const closed = { pts: dense([at(200, -500), at(1200, -500)]), access: "no" };
+    const open = { pts: dense([at(200, -500), at(700, -900), at(1200, -500)]) };
+    const net = networkOf([closed, open]);
+    const wobble = noise(3);
+    const walked: LatLon[] = [];
+    for (let e = 200; e <= 1200; e += 5) walked.push(at(e, -500 + 8 * wobble()));
+    const m = matchLine(net, walked, TRACK);
+    expect(m.coverage).toBeGreaterThan(0.99);
+    for (const p of m.points) expect(distToLine(p, closed.pts)).toBeLessThan(1);
+    const [leg] = routeBetween(net, [at(200, -500), at(1200, -500)]);
+    expect(Math.min(...leg!.points.map((p) => en(p).n))).toBeLessThan(-850);
   });
 
   it("keeps the whole line as drawn where there are no trails at all", () => {
