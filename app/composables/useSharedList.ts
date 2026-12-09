@@ -1,5 +1,8 @@
 import type { Ref } from "vue";
+import { normalizeShareCode } from "~~/shared/links";
 import type { ListSnapshot } from "~~/shared/types";
+
+const COME_BACK_AFTER_MS = 10 * 60_000;
 
 /**
  * What a share link has to show: the list, or why there is none.
@@ -25,6 +28,13 @@ export type SharedList =
  * failure, never for a 404, which drops it: a deleted list, or one whose link was
  * changed, must not go on opening from a device that once saw it.
  *
+ * A page left open asks again when the reader comes back to it after a while, so a tab
+ * kept for days doesn't go on showing the list as it was when it opened. Only then: a
+ * reader with the page in front of them isn't having the list change under them, and a
+ * link going round doesn't turn every open tab into a steady stream of reads. A check
+ * that can't be answered takes nothing off the screen, and one that finds the list as
+ * it was leaves the page untouched.
+ *
  * `loaded` is the first answer; the page awaits it.
  */
 export function useSharedList(code: Ref<string>) {
@@ -34,15 +44,34 @@ export function useSharedList(code: Ref<string>) {
   // without the offline shell nothing could open a copy, so none is kept or read
   const keeps = import.meta.client && useOfflineEnabled();
 
+  // when the server last answered this page; on the server, and on a page hydrated from
+  // its HTML, that is now
+  let answeredAt = Date.now();
+
   const asyncData = useAsyncData<SharedList>(
     () => `shared-list:${code.value}`,
-    async () => {
+    // its type written out: it reads asyncData, the answer it may replace, which would
+    // otherwise make the type circular
+    async (): Promise<SharedList> => {
       try {
         const { snapshot } = await ask<{ snapshot: ListSnapshot }>(`/api/s/${code.value}`);
+        answeredAt = Date.now();
+        // A list that hasn't changed (every write moves its version) keeps the object
+        // already on screen, so nothing is drawn again; a copy keeps it too, and loses
+        // only its "Offline" line.
+        const now = asyncData.data.value;
+        if (now?.snapshot && now.snapshot.shareCode === snapshot.shareCode && now.snapshot.version === snapshot.version)
+          return now.keptAt === undefined ? now : { snapshot: now.snapshot };
         return { snapshot };
       } catch (e) {
         const status = statusOf(e);
         if (status === 404 || status === 410) return { snapshot: null, missing: "gone" };
+        // A list already on screen stays on it. Where the device keeps copies it reads
+        // as one from now, dated by the answer it came in, so the page says it may be
+        // out of date and asks until it hears; where nothing is kept, it stays as it is.
+        const now = asyncData.data.value;
+        if (now?.snapshot && now.snapshot.shareCode === normalizeShareCode(code.value))
+          return keeps && now.keptAt === undefined ? { snapshot: now.snapshot, keptAt: answeredAt } : now;
         const copy = keeps ? await readSharedList(code.value) : null;
         if (copy) return copy;
         // no status is no answer: the request never reached the server
@@ -73,6 +102,29 @@ export function useSharedList(code: Ref<string>) {
     return !!now && (now.snapshot ? now.keptAt !== undefined : now.missing !== "gone");
   });
   useRetryWhile(unanswered, () => void asyncData.refresh());
+
+  // Coming back to the page, ten minutes or more since the server last answered it:
+  // from another tab or app, or back to it from a page it linked to. Ten minutes, so a
+  // glance away (copying a link, checking a message) asks nothing; a list read from the
+  // edge cache is at most a couple of minutes old anyway.
+  if (import.meta.client) {
+    const back = () => {
+      const now = shared.value;
+      if (
+        document.visibilityState === "visible" &&
+        now?.snapshot &&
+        now.keptAt === undefined &&
+        Date.now() - answeredAt >= COME_BACK_AFTER_MS
+      )
+        void asyncData.refresh();
+    };
+    document.addEventListener("visibilitychange", back);
+    // a page restored from the back/forward cache is shown again without a load
+    useWindowEvent("pageshow", (e) => {
+      if (e.persisted) back();
+    });
+    onScopeDispose(() => document.removeEventListener("visibilitychange", back), true);
+  }
 
   return { shared, loaded: asyncData.then(() => undefined) };
 }
