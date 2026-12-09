@@ -7,7 +7,7 @@
 import type { LatLon } from "./routeCodec";
 import { approxM, cumulativeM, encodePolyline, normalizeRouteGeometry } from "./routeCodec";
 import { keptForGeometry, lineToTrail, nearestAlongM, pointAlong, segmentAt, sliceAlong, snapAlong } from "./polyline";
-import { PROFILE_SAMPLES, totalClimb } from "./profile";
+import { elevationAt, heightAt, PROFILE_SAMPLES, totalClimb } from "./profile";
 import type { Waypoint } from "./types";
 import type { Stretch } from "./trails/match";
 
@@ -37,40 +37,36 @@ export function carryPinsByPlace(oldLine: readonly LatLon[], newLine: readonly L
 /** How far apart the anchors an edit starts with stand: a drag reroutes the line between the
  *  two either side of where it took hold, so this is about how much of the route one drag
  *  can move. */
-export const EDIT_SPACING_M = 1000;
+const EDIT_SPACING_M = 1000;
 
 /**
- * A stretch of the line between two anchors. `kept`: the old line, untouched, with where it
- * was on it. `trail`: routed along the map's trails. `free`: a straight line drawn where
- * there is no trail, or where one was asked for (⌥). `gap`: a stretch rubbed out, its two
- * ends to be joined up again before the line can be saved; its points are those two ends.
+ * A stretch of the line between two anchors. `kept`: the old line, untouched, with the
+ * stretch of it this is, in that line's metres. `trail`: routed along the map's trails.
+ * `free`: a straight line drawn where there is no trail, or where one was asked for (⌥).
+ * `gap`: a stretch rubbed out, its two ends to be joined up again before the line can be
+ * saved; its points are those two ends.
  */
-export interface Leg {
-  points: LatLon[];
-  kind: "kept" | "trail" | "free" | "gap";
-  /** a kept leg's stretch of the old line, in that line's metres */
-  from?: number;
-  to?: number;
-}
+export type Leg = { points: LatLon[] } & ({ kind: "kept"; from: number; to: number } | { kind: "trail" | "free" | "gap" });
 
 const lengthOf = (pts: readonly LatLon[]) => cumulativeM(pts).at(-1) ?? 0;
 const same = (a: LatLon, b: LatLon) => approxM(a, b) < 0.01;
+const sameLegs = (a: readonly Leg[], b: readonly Leg[]) =>
+  a.length === b.length &&
+  a.every((l, i) => l.kind === b[i]!.kind && l.points.length === b[i]!.points.length && l.points.every((p, j) => same(p, b[i]!.points[j]!)));
 
-/** The old line as kept legs about `spacingM` long, an anchor at every cut. */
-export function keptLegs(line: readonly LatLon[], spacingM = EDIT_SPACING_M): Leg[] {
+/** The old line as kept legs about EDIT_SPACING_M long, an anchor at every cut. */
+export function keptLegs(line: readonly LatLon[]): Leg[] {
   const cum = cumulativeM(line);
   const total = cum.at(-1) ?? 0;
   if (line.length < 2 || !(total > 0)) return [];
-  // cut at the line's own points, the nearest to every `spacingM`: a cut between two of them
+  // cut at the line's own points, the nearest to every spacing: a cut between two of them
   // would be a point the stored line never had, and a corner cut so would be lost to it
-  const n = Math.max(1, Math.round(total / spacingM));
+  const n = Math.max(1, Math.round(total / EDIT_SPACING_M));
   const cuts = [0];
   for (let k = 1; k < n; k++) {
-    const target = (total * k) / n;
-    let i = cuts.at(-1)!;
-    while (i < cum.length - 1 && cum[i + 1]! <= target) i++;
-    if (i < cum.length - 1 && cum[i + 1]! - target < target - cum[i]!) i++;
-    if (i > cuts.at(-1)! && i < line.length - 1) cuts.push(i);
+    const { i, f } = segmentAt(cum, (total * k) / n, cuts.at(-1)!);
+    const at = f > 0.5 ? i + 1 : i;
+    if (at > cuts.at(-1)! && at < line.length - 1) cuts.push(at);
   }
   cuts.push(line.length - 1);
   return cuts.slice(1).map((j, k) => {
@@ -82,13 +78,18 @@ export function keptLegs(line: readonly LatLon[], spacingM = EDIT_SPACING_M): Le
 /** One leg cut in two `atM` along it. */
 function splitLeg(leg: Leg, atM: number): [Leg, Leg] {
   const cum = cumulativeM(leg.points);
-  const len = cum.at(-1)!;
-  const a = { ...leg, points: sliceAlong(leg.points, 0, atM, cum) };
-  const b = { ...leg, points: sliceAlong(leg.points, atM, len, cum) };
-  if (leg.kind === "kept") {
-    a.to = b.from = leg.from! + atM;
-  }
-  return [a, b];
+  const a = sliceAlong(leg.points, 0, atM, cum);
+  const b = sliceAlong(leg.points, atM, cum.at(-1)!, cum);
+  if (leg.kind !== "kept")
+    return [
+      { ...leg, points: a },
+      { ...leg, points: b },
+    ];
+  const cut = leg.from + atM;
+  return [
+    { ...leg, points: a, to: cut },
+    { ...leg, points: b, from: cut },
+  ];
 }
 
 /** A routed stretch made a leg from `from` to `to` (either absent to leave that end where the
@@ -111,15 +112,19 @@ export class RouteEditor {
   private future: Leg[][] = [];
   private held: Leg[] | null = null;
 
-  constructor(
-    readonly oldLine: readonly LatLon[],
-    spacingM = EDIT_SPACING_M,
-  ) {
-    this.legs = keptLegs(oldLine, spacingM);
+  constructor(readonly oldLine: readonly LatLon[]) {
+    this.legs = keptLegs(oldLine);
   }
 
   anchors(): LatLon[] {
     return this.legs.length ? [this.legs[0]!.points[0]!, ...this.legs.map((l) => l.points.at(-1)!)] : [];
+  }
+
+  /** how far along the line each anchor stands: one more than there are legs, the last its length */
+  anchorsAlong(): number[] {
+    const out = [0];
+    for (const l of this.legs) out.push(out.at(-1)! + lengthOf(l.points));
+    return out;
   }
 
   /** the line as it now stands, its legs end to end */
@@ -134,8 +139,8 @@ export class RouteEditor {
     const first = this.legs[0];
     const last = this.legs.at(-1);
     if (!first || !last) return this.oldLine.length >= 2;
-    if (this.legs.some((l) => l.kind !== "kept")) return true;
-    return first.from! > 0.5 || last.to! < lengthOf(this.oldLine) - 0.5;
+    if (first.kind !== "kept" || last.kind !== "kept" || this.legs.some((l) => l.kind !== "kept")) return true;
+    return first.from > 0.5 || last.to < lengthOf(this.oldLine) - 0.5;
   }
   /** the stretches rubbed out and not yet joined up: a line with any can't be saved */
   get gaps(): number {
@@ -151,12 +156,13 @@ export class RouteEditor {
   begin() {
     this.held = this.legs.map((l) => ({ ...l, points: [...l.points] }));
   }
-  /** the gesture kept, as one step back */
+  /** the gesture kept, as one step back; one that changed nothing is no step */
   commit() {
-    if (!this.held) return;
-    this.past.push(this.held);
-    this.future = [];
+    const was = this.held;
     this.held = null;
+    if (!was || sameLegs(was, this.legs)) return;
+    this.past.push(was);
+    this.future = [];
   }
   /** the gesture undone, as if it never began */
   cancel() {
@@ -181,19 +187,16 @@ export class RouteEditor {
    * line is the same; there is one more place to move it from. Returns the anchor's index.
    */
   insertAt(alongM: number): number {
-    let start = 0;
-    for (let k = 0; k < this.legs.length; k++) {
-      const len = lengthOf(this.legs[k]!.points);
-      if (alongM <= start + len || k === this.legs.length - 1) {
-        const at = Math.max(0, Math.min(len, alongM - start));
-        if (at < 1) return k;
-        if (len - at < 1) return k + 1;
-        this.legs.splice(k, 1, ...splitLeg(this.legs[k]!, at));
-        return k + 1;
-      }
-      start += len;
-    }
-    return 0;
+    if (!this.legs.length) return 0;
+    const starts = this.anchorsAlong();
+    let k = 0;
+    while (k < this.legs.length - 1 && alongM > starts[k + 1]!) k++;
+    const len = starts[k + 1]! - starts[k]!;
+    const at = Math.max(0, Math.min(len, alongM - starts[k]!));
+    if (at < 1) return k;
+    if (len - at < 1) return k + 1;
+    this.legs.splice(k, 1, ...splitLeg(this.legs[k]!, at));
+    return k + 1;
   }
 
   /** The points a move of anchor k to `p` is routed through: its neighbours and `p`. */
@@ -240,7 +243,7 @@ export class RouteEditor {
    * between them (replace), and a gap the rubbing reaches is the same gap made wider.
    */
   erase(fromM: number, toM: number) {
-    const total = this.legs.reduce((s, l) => s + lengthOf(l.points), 0);
+    const total = this.anchorsAlong().at(-1)!;
     const a = Math.max(0, Math.min(fromM, toM));
     const b = Math.min(total, Math.max(fromM, toM));
     if (b - a < 1) return;
@@ -266,7 +269,6 @@ export class RouteEditor {
     if (at === "end") this.legs.push(...routed.map((r, i) => legOf(r, i === 0 ? a.at(-1) : undefined)));
     else this.legs.unshift(...routed.map((r, i) => legOf(r, undefined, i === last ? a[0] : undefined)));
   }
-
 }
 
 // ---- what the edit did ----
@@ -318,81 +320,74 @@ export function reshape(oldLine: readonly LatLon[], legs: readonly Leg[], oldTra
   const vertex = new Set(oldLine.map((p) => `${p.lat},${p.lon}`));
   const legStart: number[] = [];
   const legEnd: number[] = [];
+  /** each leg's start in the new trail's metres: a kept leg at the old scale, a new one as drawn */
+  const legTrail: number[] = [];
   const runs: Run[] = [];
+  /** each run's stretch of the full new line */
   const runAt: { from: number; to: number }[] = [];
   const pieces: Piece[] = [];
+  /** how far the legs so far have come: along the full new line, and in the new trail's metres */
   let at = 0;
-  let trail = 0;
-  // each leg's start in the new trail's metres: a kept leg at the old scale, a new one as drawn
-  const legTrail: number[] = [];
   let trailAt = 0;
   let keptTo = 0;
   let open: { points: LatLon[]; from: number; trailFrom: number; joinsStart: boolean } | null = null;
+  const addRun = (points: LatLon[], oldFrom: number, oldTo: number, from: number, joinsStart: boolean, joinsEnd: boolean) => {
+    runs.push({ points, oldFrom, oldTo, oldTrailFrom: oldFrom * oldScale, oldTrailTo: oldTo * oldScale, joinsStart, joinsEnd });
+    runAt.push({ from, to: at });
+  };
   // a stretch rubbed off either end is a run of no points: the old stretch it took away, its
   // pins carried to the end it left, and its climb taken off the walk's (spliceHeights)
-  const cut = (oldFrom: number, oldTo: number, newAt: number, joinsStart: boolean) => {
-    runs.push({ points: [], oldFrom, oldTo, oldTrailFrom: oldFrom * oldScale, oldTrailTo: oldTo * oldScale, joinsStart, joinsEnd: !joinsStart });
-    runAt.push({ from: newAt, to: newAt });
-  };
   const head = legs[0];
-  if (head?.kind === "kept" && head.from! > 0.5) cut(0, head.from!, 0, false);
+  if (head?.kind === "kept" && head.from > 0.5) addRun([], 0, head.from, 0, false, true);
+  /** the new legs gathered so far, made a run that ends here */
   const close = (oldTo: number, joinsEnd: boolean) => {
     if (!open) return;
-    const len = lengthOf(open.points);
-    runs.push({
-      points: open.points,
-      oldFrom: keptTo,
-      oldTo,
-      oldTrailFrom: keptTo * oldScale,
-      oldTrailTo: oldTo * oldScale,
-      joinsStart: open.joinsStart,
-      joinsEnd,
-    });
-    runAt.push({ from: open.from, to: open.from + len });
-    pieces.push({ kind: "new", run: runs.length - 1, newFrom: open.trailFrom, newTo: open.trailFrom + len });
-    trail = open.trailFrom + len;
+    addRun(open.points, keptTo, oldTo, open.from, open.joinsStart, joinsEnd);
+    pieces.push({ kind: "new", run: runs.length - 1, newFrom: open.trailFrom, newTo: trailAt });
     open = null;
   };
   legs.forEach((leg, k) => {
     const pts = leg.points.filter((p, i) => i > 0 || !line.length || !same(line.at(-1)!, p));
     const len = lengthOf(leg.points);
+    const trailLen = leg.kind === "kept" ? len * oldScale : len;
     legStart.push(at);
     legTrail.push(trailAt);
-    trailAt += leg.kind === "kept" ? len * oldScale : len;
     if (leg.kind === "kept") {
-      close(leg.from!, true);
-      pieces.push({ kind: "old", newFrom: trail, newTo: trail + len * oldScale, oldFrom: leg.from! * oldScale, oldTo: leg.to! * oldScale });
-      trail += len * oldScale;
-      keptTo = leg.to!;
+      close(leg.from, true);
+      pieces.push({ kind: "old", newFrom: trailAt, newTo: trailAt + trailLen, oldFrom: leg.from * oldScale, oldTo: leg.to * oldScale });
+      keptTo = leg.to;
     } else {
-      open ??= { points: [], from: at, trailFrom: trail, joinsStart: k > 0 };
+      open ??= { points: [], from: at, trailFrom: trailAt, joinsStart: k > 0 };
       for (const p of leg.points) if (!open.points.length || !same(open.points.at(-1)!, p)) open.points.push(p);
     }
     line.push(...pts);
     for (const p of pts) old.push(leg.kind === "kept" && vertex.has(`${p.lat},${p.lon}`) ? 1 : 0);
     at += len;
+    trailAt += trailLen;
     legEnd.push(at);
   });
   close(oldLineM, false);
   const tail = legs.at(-1);
-  if (tail?.kind === "kept" && tail.to! < oldLineM - 0.5) cut(tail.to!, oldLineM, at, true);
+  if (tail?.kind === "kept" && tail.to < oldLineM - 0.5) addRun([], tail.to, oldLineM, at, true, false);
 
   // the stored line, and where each of its points stands on the full one
   const fullCum = cumulativeM(line);
   const kept = keptForGeometry(line, Uint8Array.from(old));
   const stored = kept.map((i) => line[i]!);
   const storedCum = cumulativeM(stored);
+  const keptAt = kept.map((i) => fullCum[i]!);
   const toStored = (m: number) => {
-    const fullAt = kept.map((i) => fullCum[i]!);
-    const { i, f } = segmentAt(fullAt, Math.max(0, Math.min(fullAt.at(-1)!, m)));
+    const { i, f } = segmentAt(keptAt, Math.max(0, Math.min(keptAt.at(-1)!, m)));
     return storedCum[i]! + (storedCum[i + 1]! - storedCum[i]!) * f;
   };
 
   // an old place → the full new line's metres: along its kept leg, or onto the run that
   // replaced its stretch, at the nearest point of that run
   const onFull = (m: number): number => {
-    const k = legs.findIndex((l) => l.kind === "kept" && m >= l.from! - 0.5 && m <= l.to! + 0.5);
-    if (k >= 0) return legStart[k]! + Math.max(0, Math.min(legEnd[k]! - legStart[k]!, m - legs[k]!.from!));
+    for (let k = 0; k < legs.length; k++) {
+      const l = legs[k]!;
+      if (l.kind === "kept" && m >= l.from - 0.5 && m <= l.to + 0.5) return legStart[k]! + Math.max(0, Math.min(legEnd[k]! - legStart[k]!, m - l.from));
+    }
     const r = runs.findIndex((run) => m >= run.oldFrom && m <= run.oldTo);
     if (r < 0) return m <= 0 ? 0 : fullCum.at(-1)!;
     const p = pointAlong(oldLine, m, oldCum)!;
@@ -401,14 +396,17 @@ export function reshape(oldLine: readonly LatLon[], legs: readonly Leg[], oldTra
   };
 
   const fullToTrail = (m: number): number => {
-    const k = Math.max(0, legEnd.findIndex((end) => m <= end + 0.5));
+    const k = Math.max(
+      0,
+      legEnd.findIndex((end) => m <= end + 0.5),
+    );
     const scale = legs[k]?.kind === "kept" ? oldScale : 1;
     return (legTrail[k] ?? 0) + Math.max(0, m - (legStart[k] ?? 0)) * scale;
   };
 
   return {
     geometry: normalizeRouteGeometry(encodePolyline(stored)) ?? "",
-    trailM: Math.round(trail),
+    trailM: Math.round(trailAt),
     lineM: storedCum.at(-1) ?? 0,
     runs,
     pieces,
@@ -447,12 +445,7 @@ export function spliceHeights(
   runHeights: readonly (readonly number[])[],
   oldHeights: readonly (readonly number[])[],
 ): { profile: number[]; ascentM: number; descentM: number } {
-  const oldAt = (t: number) => {
-    const p = old.profile;
-    const x = (Math.max(0, Math.min(old.trailM, t)) / old.trailM) * (p.length - 1);
-    const i = Math.min(p.length - 2, Math.floor(x));
-    return p[i]! + (p[i + 1]! - p[i]!) * (x - i);
-  };
+  const oldAt = (t: number) => elevationAt(old.profile, old.trailM, t);
   // each run's heights, offset along its length to meet the old line's at its joined ends
   const lifted = r.runs.map((run, i) => {
     const h = runHeights[i]!;
@@ -467,9 +460,7 @@ export function spliceHeights(
     const f = piece.newTo > piece.newFrom ? (t - piece.newFrom) / (piece.newTo - piece.newFrom) : 0;
     if (piece.kind === "old") return oldAt(piece.oldFrom + (piece.oldTo - piece.oldFrom) * f);
     const h = lifted[piece.run]!;
-    const x = Math.max(0, Math.min(1, f)) * (h.length - 1);
-    const i = Math.min(h.length - 2, Math.floor(x));
-    return h.length < 2 ? h[0]! : h[i]! + (h[i + 1]! - h[i]!) * (x - i);
+    return heightAt(h, f * (h.length - 1));
   };
   const profile = Array.from({ length: PROFILE_SAMPLES }, (_, i) => Math.round(at((r.trailM * i) / (PROFILE_SAMPLES - 1))));
   let { ascentM, descentM } = old;

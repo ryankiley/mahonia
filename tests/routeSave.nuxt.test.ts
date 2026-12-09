@@ -11,15 +11,14 @@ import { reshape, RouteEditor } from "~~/shared/routeEdit";
 import type { TripDayRange } from "~~/shared/tripDay";
 import type { ListSnapshot, TripDay, Waypoint } from "~~/shared/types";
 import { snapshotFor } from "./helpers/list";
+// P: a point this many metres east and north of the helpers' corner, in the Alps
+import { at as P, east } from "./helpers/trailTiles";
 
 // the ground's heights come from the trails worker; here, from what a test says
 const { heightsOnMapTerrain } = vi.hoisted(() => ({ heightsOnMapTerrain: vi.fn() }));
 vi.mock("~/utils/trails", () => ({ heightsOnMapTerrain }));
 beforeEach(() => heightsOnMapTerrain.mockReset());
 
-/** a point this many metres east and north of a spot in the Alps */
-const P = (e: number, n: number): LatLon => ({ lat: 46 + n / 111_195, lon: 7 + e / (111_195 * Math.cos((46 * Math.PI) / 180)) });
-const east = (toM: number, step = 50) => Array.from({ length: toM / step + 1 }, (_, i) => P(i * step, 0));
 const pin = (id: string, alongM: number) => ({ id, kind: "water", alongM }) as Waypoint;
 
 function saving(over: Partial<ListSnapshot>, pins: Waypoint[] = []) {

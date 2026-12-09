@@ -3,7 +3,7 @@
  * no elevation in it, a stretch rerouted along the trails, a line drawn by hand.
  *
  * Mapterhorn's elevation tiles, the same the map shades its relief and draws its contours from
- * (app/utils/topoStyle's demTilesUrl): 512-px WebP, each pixel a height in the Terrarium
+ * (shared/demTiles): 512-px WebP, each pixel a height in the Terrarium
  * encoding. 30 m on the ground everywhere at zoom 12, its deepest level, which is the grain of
  * the SRTM data every route planner's heights come from. A line is sampled every
  * CLIMB_SAMPLE_M along its length, the spacing the climb arithmetic is calibrated at
@@ -15,8 +15,10 @@
 import type { LatLon } from "../routeCodec";
 import { cumulativeM } from "../routeCodec";
 import { segmentAt } from "../polyline";
-import { CLIMB_SAMPLE_M, PROFILE_SAMPLES, totalClimb } from "../profile";
+import { CLIMB_SAMPLE_M } from "../profile";
+import { DEM_MAXZOOM, demTilesUrl } from "../demTiles";
 import { TOO_LONG } from "./limits";
+import { EXTENT, toGlobal, TRAIL_ZOOM } from "./tiles";
 
 /** A decoded tile: RGBA, row by row. */
 export interface Rgba {
@@ -24,10 +26,8 @@ export interface Rgba {
   height: number;
   data: ArrayLike<number>;
 }
-export type DecodeImage = (bytes: ArrayBuffer) => Promise<Rgba>;
+type DecodeImage = (bytes: ArrayBuffer) => Promise<Rgba>;
 
-/** The deepest zoom Mapterhorn is asked for (app/utils/topoStyle's DEM_MAXZOOM). */
-export const DEM_ZOOM = 12;
 const DEM_TILE_PX = 512;
 /** The most tiles one line's heights are read from. A long route steps out a zoom level (60 m,
  *  then 120 m on the ground) rather than fetching more; past the shallowest, it isn't read. */
@@ -39,17 +39,15 @@ const KEEP_TILES = 32;
 /** A Terrarium pixel's height in metres. */
 export const terrarium = (r: number, g: number, b: number) => r * 256 + g + b / 256 - 32768;
 
-export const demTileUrl = (origin: string, z: number, x: number, y: number) => `${origin}/${z}/${x}/${y}.webp`;
-
-/** A point's place in the world's pixels at zoom z. */
+/** A point's place in the world's pixels at zoom z: the trail tiles' own projection, rescaled. */
 function worldPx(p: LatLon, z: number): [number, number] {
-  const size = DEM_TILE_PX * 2 ** z;
-  const s = Math.sin((Math.max(-85.0511, Math.min(85.0511, p.lat)) * Math.PI) / 180);
-  return [((p.lon + 180) / 360) * size, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * size];
+  const k = (DEM_TILE_PX * 2 ** z) / (EXTENT * 2 ** TRAIL_ZOOM);
+  const [x, y] = toGlobal(p);
+  return [x * k, y * k];
 }
 
 /** A line's points every `stepM` along it, and its last. */
-export function every(points: readonly LatLon[], stepM: number): LatLon[] {
+function every(points: readonly LatLon[], stepM: number): LatLon[] {
   if (points.length < 2) return [...points];
   const cum = cumulativeM(points);
   const total = cum.at(-1)!;
@@ -75,7 +73,7 @@ export class Terrain {
     this.fetchFn = opts.fetch ?? ((input, init) => fetch(input, init));
   }
 
-  private tile(z: number, x: number, y: number, signal?: AbortSignal): Promise<Float32Array | null> {
+  private tile(z: number, x: number, y: number): Promise<Float32Array | null> {
     const key = `${z}/${x}/${y}`;
     const held = this.tiles.get(key);
     if (held) {
@@ -85,7 +83,8 @@ export class Terrain {
       return held;
     }
     const read = (async () => {
-      const res = await this.fetchFn(demTileUrl(this.opts.origin, z, x, y), { credentials: "omit", signal });
+      const url = demTilesUrl(this.opts.origin).replace("{z}", String(z)).replace("{x}", String(x)).replace("{y}", String(y));
+      const res = await this.fetchFn(url, { credentials: "omit" });
       if (res.status === 204 || res.status === 404) return null;
       if (!res.ok) throw new Error(`elevation ${key}: ${res.status}`);
       const img = await this.opts.decode(await res.arrayBuffer());
@@ -108,20 +107,31 @@ export class Terrain {
    * The ground's height under each point. Throws when a tile can't be had, or has no
    * heights where a point stands (the open sea), rather than answering with a hole.
    */
-  async heightsAt(points: readonly LatLon[], signal?: AbortSignal): Promise<number[]> {
-    let z = DEM_ZOOM;
+  async heightsAt(points: readonly LatLon[]): Promise<number[]> {
+    let z = DEM_MAXZOOM;
     let px = points.map((p) => worldPx(p, z));
     const tilesOf = (xy: [number, number][]) => new Set(xy.map(([x, y]) => `${Math.floor(x / DEM_TILE_PX)}/${Math.floor(y / DEM_TILE_PX)}`));
-    while (tilesOf(px).size > MAX_DEM_TILES) {
+    let keys = tilesOf(px);
+    while (keys.size > MAX_DEM_TILES) {
       if (z === MIN_DEM_ZOOM) throw new Error(TOO_LONG);
       z--;
       px = points.map((p) => worldPx(p, z));
+      keys = tilesOf(px);
     }
+    // every tile asked for at once, and held here: one after another, a long route's twenty
+    // tiles were twenty round trips end to end
+    const held = new Map<string, Float32Array | null>();
+    await Promise.all(
+      [...keys].map(async (key) => {
+        const [tx, ty] = key.split("/").map(Number);
+        held.set(key, await this.tile(z, tx!, ty!));
+      }),
+    );
     const out: number[] = [];
     for (const [wx, wy] of px) {
       const tx = Math.floor(wx / DEM_TILE_PX);
       const ty = Math.floor(wy / DEM_TILE_PX);
-      const h = await this.tile(z, tx, ty, signal);
+      const h = held.get(`${tx}/${ty}`);
       if (!h) throw new Error(`elevation ${z}/${tx}/${ty}: no heights`);
       // pixel centres, the four round the point, held inside the tile at its edges
       const fx = Math.max(0, Math.min(DEM_TILE_PX - 1, wx - tx * DEM_TILE_PX - 0.5));
@@ -139,26 +149,7 @@ export class Terrain {
   }
 
   /** The ground's height every CLIMB_SAMPLE_M along a line, and at its end. */
-  heightsAlong(points: readonly LatLon[], signal?: AbortSignal): Promise<number[]> {
-    return this.heightsAt(every(points, CLIMB_SAMPLE_M), signal);
+  heightsAlong(points: readonly LatLon[]): Promise<number[]> {
+    return this.heightsAt(every(points, CLIMB_SAMPLE_M));
   }
-}
-
-/**
- * A line's profile and climb from its heights every CLIMB_SAMPLE_M (Terrain.heightsAlong):
- * PROFILE_SAMPLES heights evenly along it, rounded as a file's are, and the climb measured
- * over the whole series at the spacing its arithmetic is calibrated for.
- */
-export function profileOf(series: readonly number[], totalM: number): { profile: number[]; ascentM: number; descentM: number } {
-  if (series.length < 2 || !(totalM > 0)) return { profile: [], ascentM: 0, descentM: 0 };
-  const cum = series.map((_, i) => Math.min(i * CLIMB_SAMPLE_M, totalM));
-  cum[cum.length - 1] = totalM;
-  const profile: number[] = [];
-  let j = 0;
-  for (let i = 0; i < PROFILE_SAMPLES; i++) {
-    const { i: k, f } = segmentAt(cum, (totalM * i) / (PROFILE_SAMPLES - 1), j);
-    j = k;
-    profile.push(Math.round(series[k]! + (series[k + 1]! - series[k]!) * f));
-  }
-  return { profile, ...totalClimb(series) };
 }

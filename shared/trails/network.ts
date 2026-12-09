@@ -17,7 +17,7 @@ import { metresPerUnit, type Way } from "./tiles";
  * of "prefer trails". A class not listed (motorway, trunk, rail, ferry, aerialway, transit,
  * raceway, anything under construction) is not walked at all.
  */
-export const TRAIL_COST: Readonly<Record<string, number>> = {
+const TRAIL_COST: Readonly<Record<string, number>> = {
   path: 1,
   track: 1.1,
   minor: 1.6,
@@ -28,16 +28,16 @@ export const TRAIL_COST: Readonly<Record<string, number>> = {
 };
 
 /** A loose end this close to another line is joined to it. */
-export const JOIN_M = 4;
+const JOIN_M = 4;
 /** Two loose ends this close to each other, with no line nearer, are one way broken in two. */
-export const ENDS_M = 8;
+const ENDS_M = 8;
 /** A line a node already reaches by this little walking is no junction it lost: a path
  *  doubling back on a switchback passes within a few metres of its own end. */
 const SHORT_WAY_M = 25;
 /** Any vertex this close to another line is a junction the tile lost, and is joined. */
-export const ON_M = 1.5;
+const ON_M = 1.5;
 /** No edge longer than this, so a node is within half of it of every point of the network. */
-export const DENSIFY_M = 10;
+const DENSIFY_M = 10;
 /** The node grid's cell, in global units (about 27 m in the Alps). */
 const CELL = 64;
 
@@ -71,8 +71,6 @@ export interface TrailNetwork {
   /** adjacency, compressed: node i's edges are start[i] .. start[i+1] - 1 */
   start: Int32Array;
   to: Int32Array;
-  /** an edge's length in metres */
-  len: Float64Array;
   /** an edge's length in metres times its class cost: what routing minimises */
   cost: Float64Array;
   /** nodes by grid cell */
@@ -355,7 +353,6 @@ function joinNearMisses(xs: number[], ys: number[], segs: Seg[], ends: Set<numbe
 function densify(xs: number[], ys: number[], segs: Seg[]): TrailNetwork {
   const eu: number[] = [];
   const ev: number[] = [];
-  const elen: number[] = [];
   const ecost: number[] = [];
   const eper: number[] = [];
   for (const s of segs) {
@@ -376,7 +373,6 @@ function densify(xs: number[], ys: number[], segs: Seg[]): TrailNetwork {
       }
       eu.push(prev);
       ev.push(cur);
-      elen.push(L / k);
       ecost.push((L / k) * s.cost);
       eper.push(s.cost);
       prev = cur;
@@ -392,7 +388,6 @@ function densify(xs: number[], ys: number[], segs: Seg[]): TrailNetwork {
   for (let i = 0; i < n; i++) start[i + 1]! += start[i]!;
   const fill = start.slice(0, n);
   const to = new Int32Array(eu.length * 2);
-  const len = new Float64Array(eu.length * 2);
   const cost = new Float64Array(eu.length * 2);
   const cheapest = new Float64Array(n).fill(Infinity);
   for (let e = 0; e < eu.length; e++) {
@@ -405,7 +400,6 @@ function densify(xs: number[], ys: number[], segs: Seg[]): TrailNetwork {
     ] as const) {
       const at = fill[a]!++;
       to[at] = b;
-      len[at] = elen[e]!;
       cost[at] = ecost[e]!;
       if (perM < cheapest[a]!) cheapest[a] = perM;
     }
@@ -421,7 +415,7 @@ function densify(xs: number[], ys: number[], segs: Seg[]): TrailNetwork {
     if (list) list.push(i);
     else grid.set(k, [i]);
   }
-  return { n, x: Float64Array.from(xs), y: Float64Array.from(ys), pref, start, to, len, cost, grid };
+  return { n, x: Float64Array.from(xs), y: Float64Array.from(ys), pref, start, to, cost, grid };
 }
 
 /** Nodes within `radiusM` of a point (global units), each with its distance in metres. */
@@ -516,6 +510,12 @@ export class Searcher {
     const out: number[] = [];
     for (let u = to; u !== -1; u = this.prev[u]!) out.push(u);
     return out.reverse();
+  }
+
+  /** The cheapest way from `from` to `to`, or null when none costs `limit` or less. */
+  pathWithin(from: number, to: number, limit: number): number[] | null {
+    this.run(from, limit, undefined, to);
+    return this.dist[to]! <= limit ? this.path(to) : null;
   }
 
   private push(k: number, v: number): void {

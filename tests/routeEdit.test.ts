@@ -2,23 +2,17 @@
 // the days and the climb placed along the old one.
 import { describe, expect, it } from "vitest";
 import { approxM, cumulativeM, decodePolyline, MAX_GEOMETRY_LEN, type LatLon } from "../shared/routeCodec";
-import { distToLine } from "./helpers/trailTiles";
+// P: a point this many metres east and north of the helpers' corner, in the Alps
+import { at as P, distToLine, east, lengthM } from "./helpers/trailTiles";
 import { carryPlan, keptLegs, reshape, RouteEditor, spliceHeights } from "../shared/routeEdit";
 import type { Waypoint } from "../shared/types";
 import type { Stretch } from "../shared/trails/match";
-
-/** a point this many metres east and north of a spot in the Alps */
-const P = (e: number, n: number): LatLon => ({ lat: 46 + n / 111_195, lon: 7 + e / (111_195 * Math.cos((46 * Math.PI) / 180)) });
-const lengthM = (pts: readonly LatLon[]) => cumulativeM(pts).at(-1)!;
-/** a straight line east, a point every `step` metres */
-const east = (toM: number, step = 50) => Array.from({ length: toM / step + 1 }, (_, i) => P(i * step, 0));
 
 describe("an edit's legs", () => {
   it("starts as the old line, cut every kilometre", () => {
     const legs = keptLegs(east(3000));
     expect(legs).toHaveLength(3);
-    // to the nearest 10 m: this file's metres are a sphere's, the line's a little different
-    expect(legs.map((l) => [Math.round(l.from! / 10) * 10, Math.round(l.to! / 10) * 10])).toEqual([
+    expect(legs.map((l) => l.kind === "kept" && [Math.round(l.from), Math.round(l.to)])).toEqual([
       [0, 1000],
       [1000, 2000],
       [2000, 3000],
@@ -245,6 +239,23 @@ describe("rubbing out a stretch", () => {
     const gap = ed.legs.find((l) => l.kind === "gap")!;
     expect(near(gap.points[0]!, P(1200, 0))).toBe(true);
     expect(near(gap.points[1]!, P(2200, 0))).toBe(true);
+  });
+
+  it("counts a rub over what is already a gap as no step to undo", () => {
+    const ed = new RouteEditor(east(3000));
+    ed.begin();
+    ed.erase(1200, 1700);
+    ed.commit();
+    ed.undo();
+    expect(ed.canUndo).toBe(false);
+    ed.redo();
+    // inside the gap: nothing more to take, so nothing to step back to, and redo stays
+    ed.begin();
+    ed.erase(1300, 1600);
+    ed.commit();
+    ed.undo();
+    expect(ed.gaps).toBe(0);
+    expect(ed.canUndo).toBe(false);
   });
 
   it("shortens the walk where the rubbing reaches an end, and leaves no gap there", () => {

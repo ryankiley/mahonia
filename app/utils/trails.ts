@@ -72,16 +72,10 @@ export function snapToMapTrails(origin: string, points: readonly LatLon[], prese
   return ask<Matched>({ t: "snap", origin, points: [...points], preset, mPerPx }, timeoutMs);
 }
 
-/** One leg per pair of consecutive points, along the map's trails; a `free` leg is straight.
- *  `mPerPx`, the map's metres a pixel where they were placed, is how far off a trail they may be. */
-export function routeOnMapTrails(
-  origin: string,
-  anchors: readonly LatLon[],
-  free: readonly boolean[] = [],
-  mPerPx?: number,
-  timeoutMs = 15_000,
-): Promise<Stretch[]> {
-  return ask<Stretch[]>({ t: "route", origin, anchors: [...anchors], free: [...free], mPerPx }, timeoutMs);
+/** One leg per pair of consecutive points, along the map's trails. `mPerPx`, the map's metres
+ *  a pixel where they were placed, is how far off a trail they may be. */
+export function routeOnMapTrails(origin: string, anchors: readonly LatLon[], mPerPx?: number, timeoutMs = 15_000): Promise<Stretch[]> {
+  return ask<Stretch[]>({ t: "route", origin, anchors: [...anchors], mPerPx }, timeoutMs);
 }
 
 /** The ground's height every CLIMB_SAMPLE_M along a line and at its end, from the map's own

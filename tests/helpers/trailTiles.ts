@@ -3,7 +3,7 @@
 // neighbours' ground, crossing points rounded onto the grid), and encoded as real Mapbox
 // Vector Tile bytes, so the tests read them through the same decoder the app does.
 import { fromVectorTileJs, type VectorTileFeatureLike } from "@maplibre/vt-pbf";
-import { M_PER_DEG, type LatLon } from "../../shared/routeCodec";
+import { cumulativeM, M_PER_DEG, type LatLon } from "../../shared/routeCodec";
 import { EXTENT, fromGlobal, readTile, toGlobal, TRAIL_ZOOM, type Way } from "../../shared/trails/tiles";
 import { buildNetwork } from "../../shared/trails/network";
 
@@ -28,6 +28,12 @@ export function at(east: number, north: number): LatLon {
 export function en(p: LatLon): { e: number; n: number } {
   return { e: (p.lon - CORNER.lon) * M_PER_DEG * COS, n: (p.lat - CORNER.lat) * M_PER_DEG };
 }
+
+/** A straight line east from the corner, a point every `step` metres. */
+export const east = (toM: number, step = 50): LatLon[] => Array.from({ length: toM / step + 1 }, (_, i) => at(i * step, 0));
+
+/** A line's length in metres, as the app measures it. */
+export const lengthM = (pts: readonly LatLon[]) => cumulativeM(pts).at(-1)!;
 
 /** Metres from a point to a line, both as LatLon. */
 export function distToLine(p: LatLon, line: readonly LatLon[]): number {
@@ -161,7 +167,7 @@ export function encodeTiles(ways: readonly TestWay[]): Map<string, Uint8Array> {
 }
 
 /** Every tile's ways, read back through the app's decoder. */
-export function waysOf(tiles: Map<string, Uint8Array>): Way[] {
+function waysOf(tiles: Map<string, Uint8Array>): Way[] {
   return [...tiles].flatMap(([key, bytes]) => {
     const [x, y] = key.split("/").map(Number);
     return readTile(bytes, { x: x!, y: y! });

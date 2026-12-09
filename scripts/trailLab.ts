@@ -13,10 +13,10 @@ import { MAP_STYLE_ORIGIN } from "../config/security";
 import { readRouteFile } from "../shared/gpx";
 import type { LatLon } from "../shared/routeCodec";
 import { readXmlTree } from "../server/utils/xmlTree";
-import { fromGlobal, metresPerUnit, toGlobal } from "../shared/trails/tiles";
-import { unitsToM } from "../shared/trails/network";
+import { fetchTiles, fromGlobal, metresPerUnit, tilesAlong, tileTemplate, toGlobal } from "../shared/trails/tiles";
+import { buildNetwork, unitsToM } from "../shared/trails/network";
 import { matchLine, SKETCH, TRACK, type MatchPreset } from "../shared/trails/match";
-import { MIN_COVERAGE, networkAlong } from "../shared/trails/snap";
+import { MIN_COVERAGE } from "../shared/trails/limits";
 
 const file = process.argv[2];
 if (!file) {
@@ -158,7 +158,10 @@ const counting: typeof fetch = async (input, init) => {
   return res;
 };
 const t0 = performance.now();
-const net = await networkAlong(route, SKETCH.reachM + 100, { origin: MAP_STYLE_ORIGIN, fetch: counting });
+// the tiles along the line, read once and matched four times over (the service's own steps,
+// shared/trails/service.ts, without its caches)
+const template = await tileTemplate(MAP_STYLE_ORIGIN, counting);
+const net = buildNetwork((await fetchTiles(template, tilesAlong(route, SKETCH.reachM + 100), counting)).flat());
 console.log(
   `${file.split("/").pop()}: ${km(G)} km, ${route.length} points | ${tiles} tiles, ${(bytes / 1e6).toFixed(1)} MB on the wire,` +
     ` read and built in ${((performance.now() - t0) / 1000).toFixed(1)} s | network ${net.n} nodes`,

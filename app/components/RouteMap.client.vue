@@ -433,8 +433,8 @@ function cornersTaken(): Corner[] {
 }
 /** What floats over the map: the bars along its top, and the credit and the location line along
  *  its foot. A fit clears them, a name keeps out from under them, a card opens clear of them. */
-const BARS = ".routemap__zoom, .routemap__controls, .routemap__compass";
-const FOOT = ".routemap__attribution, .routemap__here";
+const BARS = ".routemap__bar, .routemap__compass";
+const FOOT = ".routemap__attribution, .routemap__here, .routemap__editbar";
 /** the boxes of what matches `sel` and shows (the compass folds away facing north on a phone), in
  *  the map's own pixels from its top left */
 function floating(sel: string): Box[] {
@@ -2458,14 +2458,48 @@ onBeforeUnmount(() => {
     >
       <div ref="host" class="routemap__canvas" />
       <template v-if="drawn">
-        <!-- TOP LEFT, the zoom: + over −, in the bars' one dress (the CSS). -->
-        <div class="routemap__zoom">
-          <button type="button" aria-label="Zoom in" title="Zoom in" :disabled="!zoomRoom.in" @click="zoomBy(1)">
-            <SvgIcon :icon="IconPlusMedium" aria-hidden="true" />
-          </button>
-          <button type="button" aria-label="Zoom out" title="Zoom out" :disabled="!zoomRoom.out" @click="zoomBy(-1)">
-            <SvgIcon :icon="IconMinusMedium" aria-hidden="true" />
-          </button>
+        <!-- TOP LEFT, a column as the right is. The zoom: + over −, in the bars' one dress (the
+             CSS). Under it, while the route is being edited (useRouteMapEdit), its tools and
+             then undo and redo, as a phone's own map keeps its controls at the edges. -->
+        <div class="routemap__left">
+          <div class="routemap__bar routemap__zoom">
+            <button type="button" aria-label="Zoom in" title="Zoom in" :disabled="!zoomRoom.in" @click="zoomBy(1)">
+              <SvgIcon :icon="IconPlusMedium" aria-hidden="true" />
+            </button>
+            <button type="button" aria-label="Zoom out" title="Zoom out" :disabled="!zoomRoom.out" @click="zoomBy(-1)">
+              <SvgIcon :icon="IconMinusMedium" aria-hidden="true" />
+            </button>
+          </div>
+          <template v-if="editing">
+            <div class="routemap__bar routemap__tools" role="toolbar" aria-label="Route editing">
+              <button type="button" :aria-pressed="edit.tool.value === 'drag'" aria-label="Drag the line" title="Drag the line" @click="edit.setTool('drag')">
+                <SvgIcon :icon="IconCursor1" aria-hidden="true" />
+              </button>
+              <button type="button" :aria-pressed="edit.tool.value === 'draw'" aria-label="Draw a line" title="Draw a line" @click="edit.setTool('draw')">
+                <SvgIcon :icon="IconDraw" aria-hidden="true" />
+              </button>
+              <button type="button" :aria-pressed="edit.tool.value === 'erase'" aria-label="Rub out a stretch" title="Rub out a stretch" @click="edit.setTool('erase')">
+                <SvgIcon :icon="IconEraser" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                :aria-pressed="edit.free.value"
+                aria-label="Draw straight, off the trails"
+                title="Straight, off the trails (or hold ⌥)"
+                @click="edit.free.value = !edit.free.value"
+              >
+                <SvgIcon :icon="IconRuler" aria-hidden="true" />
+              </button>
+            </div>
+            <div class="routemap__bar">
+              <button type="button" aria-label="Undo" title="Undo (⌘Z)" :disabled="!edit.canUndo.value" @click="edit.undo()">
+                <SvgIcon :icon="IconStepBack" aria-hidden="true" />
+              </button>
+              <button type="button" aria-label="Redo" title="Redo (⇧⌘Z)" :disabled="!edit.canRedo.value" @click="edit.redo()">
+                <SvgIcon :icon="IconStepForwards" aria-hidden="true" />
+              </button>
+            </div>
+          </template>
         </div>
         <!-- THE CREDIT, bottom right, and the corner is not a free choice: it is a licence
              requirement — OpenStreetMap's data, OpenMapTiles' schema, OpenFreeMap's tiles and
@@ -2504,7 +2538,7 @@ onBeforeUnmount(() => {
       <!-- TOP RIGHT: the expand button, and under it the location button. One bar, as the
            zoom is in the other corner, and the compass under the bar. -->
       <div class="routemap__right">
-        <div class="routemap__controls">
+        <div class="routemap__bar routemap__controls">
           <button
             type="button"
             class="routemap__expand"
@@ -2585,43 +2619,13 @@ onBeforeUnmount(() => {
            stays in sight with the map filling the window, which is how it's read on a
            phone on the trail. At the foot, in the middle, clear of the credit's corner. -->
       <p v-if="here?.message && !editing" class="routemap__here" role="status">{{ here.message }}</p>
-      <!-- EDITING THE ROUTE (useRouteMapEdit): the tools under the zoom, as a phone's own map
-           keeps its controls at the edges, and at the foot what to do and the way out. -->
-      <template v-if="editing">
-        <div class="routemap__tools" role="toolbar" aria-label="Route editing">
-          <button type="button" :aria-pressed="edit.tool.value === 'drag'" aria-label="Drag the line" title="Drag the line" @click="edit.setTool('drag')">
-            <SvgIcon :icon="IconCursor1" aria-hidden="true" />
-          </button>
-          <button type="button" :aria-pressed="edit.tool.value === 'draw'" aria-label="Draw a line" title="Draw a line" @click="edit.setTool('draw')">
-            <SvgIcon :icon="IconDraw" aria-hidden="true" />
-          </button>
-          <button type="button" :aria-pressed="edit.tool.value === 'erase'" aria-label="Rub out a stretch" title="Rub out a stretch" @click="edit.setTool('erase')">
-            <SvgIcon :icon="IconEraser" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            :aria-pressed="edit.free.value"
-            aria-label="Draw straight, off the trails"
-            title="Straight, off the trails (or hold ⌥)"
-            @click="edit.free.value = !edit.free.value"
-          >
-            <SvgIcon :icon="IconRuler" aria-hidden="true" />
-          </button>
-        </div>
-        <div class="routemap__history">
-          <button type="button" aria-label="Undo" title="Undo (⌘Z)" :disabled="!edit.canUndo.value" @click="edit.undo()">
-            <SvgIcon :icon="IconStepBack" aria-hidden="true" />
-          </button>
-          <button type="button" aria-label="Redo" title="Redo (⇧⌘Z)" :disabled="!edit.canRedo.value" @click="edit.redo()">
-            <SvgIcon :icon="IconStepForwards" aria-hidden="true" />
-          </button>
-        </div>
-        <div class="routemap__editbar">
-          <p class="routemap__editnote" role="status">{{ edit.busy.value && !edit.saving.value ? "Finding the trails…" : edit.note.value }}</p>
-          <button type="button" class="btn btn--ghost" :disabled="edit.saving.value" @click="edit.cancel()">Cancel</button>
-          <button type="button" class="btn btn--primary" :disabled="edit.saving.value || edit.busy.value" @click="edit.done()">Done</button>
-        </div>
-      </template>
+      <!-- EDITING THE ROUTE (useRouteMapEdit): at the foot, what to do and the way out. Its
+           tools are in the left column, under the zoom. -->
+      <div v-if="editing" class="routemap__editbar">
+        <p class="routemap__editnote" role="status">{{ edit.busy.value && !edit.saving.value ? "Finding the trails…" : edit.note.value }}</p>
+        <button type="button" class="btn btn--ghost" :disabled="edit.saving.value" @click="edit.cancel()">Cancel</button>
+        <button type="button" class="btn btn--primary" :disabled="edit.saving.value || edit.busy.value" @click="edit.done()">Done</button>
+      </div>
     </div>
     <!-- The FAILURE, and only that: it is the reason the picture above looks wrong, and it
          has to arrive unasked. The gestures sat here behind a (?) and went (Ryan,
@@ -2956,46 +2960,42 @@ onBeforeUnmount(() => {
 }
 
 // THE GLASS everything floating on the map is made of, over the ground and blurring it, in a
-// phone's own map's colours (the --map-control tokens): the bars, the compass, the location line
-// and the credit, one material.
-.routemap__controls,
-.routemap__zoom,
+// phone's own map's colours (the --map-control tokens): the bars, the compass, the location line,
+// the credit and the edit's foot, one material.
+.routemap__bar,
 .routemap__compass,
 .routemap__here,
-.routemap__attribution {
+.routemap__attribution,
+.routemap__editbar {
   background: var(--map-control-ground);
   -webkit-backdrop-filter: blur(15px);
   backdrop-filter: blur(15px);
 }
-// THE BARS, the zoom and ours in one shape, and the compass, lifted off the map by a shadow. No
-// border, and the transparent outline is the popover recipe's, for forced colours, which strip
-// the shadow and repaint an outline (.popover, atoms/controls.scss).
-.routemap__controls,
-.routemap__zoom,
-.routemap__compass {
+// THE BARS (.routemap__bar: the zoom, ours, and an edit's tools and its undo), one shape, and the
+// compass and the edit's foot, lifted off the map by a shadow. No border, and the transparent
+// outline is the popover recipe's, for forced colours, which strip the shadow and repaint an
+// outline (.popover, atoms/controls.scss).
+.routemap__bar,
+.routemap__compass,
+.routemap__editbar {
   outline: 1px solid transparent;
   box-shadow: var(--map-control-shadow);
 }
-.routemap__controls,
-.routemap__zoom {
+.routemap__bar {
   display: flex;
   flex-direction: column;
   border-radius: var(--routemap-radius);
 }
-// The corners they stand in: the zoom alone at the top left, and at the top right the bar with
-// the compass under it, a phone's own map's gap apart. The column between them is the map's,
-// so it takes no presses.
+// The corners they stand in, each a column of bars a phone's own map's gap apart: at the top
+// left the zoom, with an edit's tools under it, and at the top right our bar with the compass
+// under it. A column is the map's between its bars, so it takes no presses.
 .routemap__right,
-.routemap__zoom {
+.routemap__left {
   position: absolute;
   z-index: 1;
   top: calc(var(--routemap-edge) + var(--routemap-inset));
-}
-.routemap__right {
-  right: calc(var(--routemap-edge) + var(--routemap-inset));
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
   gap: calc(10 * var(--px));
   pointer-events: none;
 
@@ -3003,24 +3003,29 @@ onBeforeUnmount(() => {
     pointer-events: auto;
   }
 }
-.routemap__zoom {
+.routemap__right {
+  right: calc(var(--routemap-edge) + var(--routemap-inset));
+  align-items: flex-end;
+}
+.routemap__left {
   left: calc(var(--routemap-edge) + var(--routemap-inset));
+  align-items: flex-start;
 }
 // Expanded, the map runs to the window's edge, so a bar keeps its inset from the map's
 // corner plus whatever the screen keeps for itself there (a notch, the status bar of an
 // installed app). While the map opens and closes it keeps its inset from the clip's edge
 // instead (--clip-*, setExpanded), so it travels with the window.
-.routemap.is-expanded :is(.routemap__right, .routemap__zoom) {
+.routemap.is-expanded :is(.routemap__right, .routemap__left) {
   top: max(var(--clip-t) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-top));
 }
 .routemap.is-expanded .routemap__right {
   right: max(var(--clip-r) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-right));
 }
-.routemap.is-expanded .routemap__zoom {
+.routemap.is-expanded .routemap__left {
   left: max(var(--clip-l) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-left));
 }
 
-:is(.routemap__controls, .routemap__zoom) > button {
+.routemap__bar > button {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3038,7 +3043,7 @@ onBeforeUnmount(() => {
 // "make the hairline between the buttons not go full width"): it parts two buttons inside one
 // bar, rather than cutting the bar in two. Drawn over the lower button's top edge, so it takes
 // no height and the glyphs stay centred in their squares.
-:is(.routemap__controls, .routemap__zoom) > button + button {
+.routemap__bar > button + button {
   position: relative;
 
   &::before {
@@ -3051,16 +3056,17 @@ onBeforeUnmount(() => {
   }
 }
 // the bar's corners, so a hovered button's ground stays inside them
-:is(.routemap__controls, .routemap__zoom) > :first-child {
+.routemap__bar > :first-child {
   border-top-left-radius: var(--routemap-radius);
   border-top-right-radius: var(--routemap-radius);
 }
-:is(.routemap__controls, .routemap__zoom) > :last-child {
+.routemap__bar > :last-child {
   border-bottom-left-radius: var(--routemap-radius);
   border-bottom-right-radius: var(--routemap-radius);
 }
-// zoomed all the way in or out, the button there's no more of is faded
-.routemap__zoom > button:disabled {
+// a button with nothing to do is faded: zoomed all the way in or out, nothing to undo, the
+// expand button while the route is being edited
+.routemap__bar > button:disabled {
   cursor: default;
 
   svg {
@@ -3108,7 +3114,7 @@ onBeforeUnmount(() => {
 // sits ON the map, so a latched grey square stayed visible over the ground for the
 // whole time you then spent panning around.
 @media (hover: hover) and (pointer: fine) {
-  :is(.routemap__controls, .routemap__zoom) > button:not(:disabled):hover {
+  .routemap__bar > button:not(:disabled):hover {
     background: var(--map-control-hover);
   }
 }
@@ -3596,82 +3602,12 @@ onBeforeUnmount(() => {
   }
 }
 
-// EDITING THE ROUTE (useRouteMapEdit), in the expanded map only. The tools stand under the zoom,
-// a bar of the same glass, and undo and redo under them; at the foot, what to do and the way
-// out, where the location line would stand (it gives way while editing).
-.routemap__tools,
-.routemap__history {
-  position: absolute;
-  z-index: 1;
-  left: max(var(--clip-l) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-left));
-  display: flex;
-  flex-direction: column;
-  border-radius: var(--routemap-radius);
-  outline: 1px solid transparent;
-  background: var(--map-control-ground);
-  box-shadow: var(--map-control-shadow);
-  -webkit-backdrop-filter: blur(15px);
-  backdrop-filter: blur(15px);
-
-  > button {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: var(--routemap-button);
-    height: var(--routemap-button);
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--map-control-glyph);
-    transition: background var(--spring-fade-dur) var(--spring-fade);
-  }
-  > :first-child {
-    border-top-left-radius: var(--routemap-radius);
-    border-top-right-radius: var(--routemap-radius);
-  }
-  > :last-child {
-    border-bottom-left-radius: var(--routemap-radius);
-    border-bottom-right-radius: var(--routemap-radius);
-  }
-  > button + button {
-    position: relative;
-
-    &::before {
-      content: "";
-      position: absolute;
-      top: 0;
-      inset-inline: var(--space-1);
-      border-top: 1px solid var(--map-control-divider);
-    }
-  }
-  > button[aria-pressed="true"] {
-    background: var(--map-control-selected);
-    color: var(--map-route-edit);
-  }
-  > button:disabled {
-    cursor: default;
-
-    svg {
-      opacity: var(--opacity-disabled);
-    }
-  }
-}
-// under the zoom's two buttons, a bar's gap apart, and undo under the four tools
-.routemap__tools {
-  --routemap-edit-top: max(var(--clip-t) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-top));
-
-  top: calc(var(--routemap-edit-top) + 2 * var(--routemap-button) + 10 * var(--px));
-}
-.routemap__history {
-  top: calc(
-    max(var(--clip-t) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-top)) + 6 *
-      var(--routemap-button) + 20 * var(--px)
-  );
-}
-@media (hover: hover) and (pointer: fine) {
-  :is(.routemap__tools, .routemap__history) > button:not(:disabled):hover {
-    background: var(--map-control-hover);
-  }
+// EDITING THE ROUTE (useRouteMapEdit), in the expanded map only. Its tools are bars in the left
+// column, under the zoom (.routemap__bar); the one in use wears the edit's colour. At the foot,
+// what to do and the way out, where the location line would stand (it gives way while editing).
+.routemap__tools > button[aria-pressed="true"] {
+  background: var(--map-control-selected);
+  color: var(--map-route-edit);
 }
 .routemap__editbar {
   position: absolute;
@@ -3690,12 +3626,7 @@ onBeforeUnmount(() => {
   margin: 0 auto;
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
   border-radius: var(--routemap-radius);
-  outline: 1px solid transparent;
-  background: var(--map-control-ground);
-  box-shadow: var(--map-control-shadow);
   color: var(--map-foreground-primary);
-  -webkit-backdrop-filter: blur(15px);
-  backdrop-filter: blur(15px);
 }
 .routemap__editnote {
   flex: 1 1 auto;

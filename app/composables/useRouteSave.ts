@@ -1,10 +1,10 @@
 import type { ComputedRef, Ref } from "vue";
 import { decodePolyline, sliceAlong } from "~~/shared/polyline";
-import { parseProfile, profileToString } from "~~/shared/profileCodec";
+import { parseProfile, profileOf, profileToString } from "~~/shared/profile";
 import type { LatLon } from "~~/shared/routeCodec";
 import { carryPlan, spliceHeights, type Reshaped } from "~~/shared/routeEdit";
 import type { TripDayRange } from "~~/shared/tripDay";
-import { profileOf } from "~~/shared/trails/terrain";
+
 import type { ListSnapshot, TripDay, Waypoint } from "~~/shared/types";
 import { heightsOnMapTerrain } from "~/utils/trails";
 

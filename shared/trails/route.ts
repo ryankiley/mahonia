@@ -8,7 +8,7 @@ import { nodesNear, Searcher, unitsToM, type TrailNetwork } from "./network";
 import type { Stretch } from "./match";
 
 /** How far from a placed point a trail is looked for, close in. */
-export const ANCHOR_REACH_M = 60;
+const ANCHOR_REACH_M = 60;
 /** How far a press lands from the trail it means, in the map's pixels: a fingertip. */
 const PLACED_OFF_PX = 20;
 /** The reach at most, however far out the map is. */
@@ -41,12 +41,19 @@ export function landing(net: TrailNetwork, p: LatLon, reachM = ANCHOR_REACH_M): 
 }
 
 /**
+ * The most a way along the trails between two places may cost before it is no way between
+ * them: five times the straight line, and a kilometre. A straight stroke up a slope means its
+ * switchbacks, five times as long; past this the two are joined by a straight line instead.
+ */
+export const wayLimit = (straightM: number) => 5 * straightM + 1000;
+
+/**
  * One leg per pair of consecutive anchors: the cheapest way along the trails, or a straight
  * line, marked off the trail, where an anchor has no trail near it or no way joins the two
- * within five times the distance between them.
+ * within wayLimit of the distance between them. `searcher` is the network's own, kept by a
+ * caller that asks again and again (the service, on every move of a drag).
  */
-export function routeBetween(net: TrailNetwork, anchors: readonly LatLon[], reachM = ANCHOR_REACH_M): Stretch[] {
-  const searcher = new Searcher(net);
+export function routeBetween(net: TrailNetwork, anchors: readonly LatLon[], reachM = ANCHOR_REACH_M, searcher = new Searcher(net)): Stretch[] {
   const landed = anchors.map((p) => landing(net, p, reachM));
   const at = (k: number): LatLon => {
     const i = landed[k];
@@ -57,9 +64,7 @@ export function routeBetween(net: TrailNetwork, anchors: readonly LatLon[], reac
     const a = landed[k - 1];
     const b = landed[k];
     if (a !== null && a !== undefined && b !== null && b !== undefined) {
-      const limit = 5 * unitsToM(net.x[a]!, net.y[a]!, net.x[b]!, net.y[b]!) + 1000;
-      searcher.run(a, limit, undefined, b);
-      const path = searcher.dist[b]! <= limit ? searcher.path(b) : null;
+      const path = searcher.pathWithin(a, b, wayLimit(unitsToM(net.x[a]!, net.y[a]!, net.x[b]!, net.y[b]!)));
       if (path) {
         legs.push({ points: path.map((i) => fromGlobal(net.x[i]!, net.y[i]!)), onTrail: true });
         continue;

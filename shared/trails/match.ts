@@ -13,10 +13,11 @@
  * It never invents a route. Where no trail is within reach of the line, or the trails there
  * don't connect, the line is kept exactly as drawn and marked off the trail.
  */
-import type { LatLon } from "../routeCodec";
+import { cumulativeM, type LatLon } from "../routeCodec";
+import { segmentAt } from "../polyline";
 import { fromGlobal, metresPerUnit, toGlobal } from "./tiles";
 import { nodesNear, Searcher, unitsToM, type TrailNetwork } from "./network";
-import { landing } from "./route";
+import { landing, wayLimit } from "./route";
 
 export interface MatchPreset {
   /** how far a sample is expected to stray from its trail, in metres */
@@ -78,10 +79,6 @@ export interface Matched {
 /** Candidates are thinned to one a cell this size, so two parallel trails both keep one. */
 const THIN_M = 12;
 const MAX_CANDIDATES = 24;
-/** How much longer than the line drawn the way along the trails across a gap in the match may
- *  be, as a dragged line's legs (route.ts routeBetween): five times, and a kilometre. */
-const BRIDGE_TIMES = 5;
-const BRIDGE_PLUS_M = 1000;
 /** A run of matched samples shorter than this is left as drawn: a line crossing a trail
  *  shouldn't be dragged along it for a sample or two. */
 const MIN_RUN = 3;
@@ -99,7 +96,8 @@ interface Candidate {
   e: number;
 }
 
-export function matchLine(net: TrailNetwork, points: readonly LatLon[], preset: MatchPreset): Matched {
+/** `searcher` is the network's own, for a caller that keeps one (the service). */
+export function matchLine(net: TrailNetwork, points: readonly LatLon[], preset: MatchPreset, searcher = new Searcher(net)): Matched {
   const asDrawn = (): Matched => ({ points: [...points], stretches: [{ points: [...points], onTrail: false }], coverage: 0 });
   if (points.length < 2) return asDrawn();
 
@@ -115,7 +113,6 @@ export function matchLine(net: TrailNetwork, points: readonly LatLon[], preset: 
   const S = sampleLine(gx, gy, cum, preset.stepM);
   const C = S.map((s) => candidates(net, s, preset));
   const turns = turnarounds(S, preset);
-  const searcher = new Searcher(net);
 
   const runs: { from: number; to: number; nodes: number[] }[] = [];
   for (let t = 0; t < S.length; ) {
@@ -125,7 +122,7 @@ export function matchLine(net: TrailNetwork, points: readonly LatLon[], preset: 
     }
     const { end, picks } = viterbi(searcher, S, C, t, preset);
     if (end - t + 1 >= MIN_RUN) {
-      const nodes = trace(net, searcher, S, picks, t, preset);
+      const nodes = trace(searcher, S, picks, t, preset);
       runs.push({ from: t, to: end, nodes: dropSpurs(net, nodes, preset, turns) });
     }
     t = end + 1;
@@ -136,12 +133,8 @@ export function matchLine(net: TrailNetwork, points: readonly LatLon[], preset: 
   // from, is ridden along the trails when a way joins the two runs: the line left a trail and
   // came back to one, and meant the way between, however it winds (a straight stroke up a
   // slope means its switchbacks, five times as long). The bound is the one a dragged line's
-  // legs take (route.ts). Only where there is no such way does the gap stay as drawn.
-  const way = (from: number, to: number, drawnM: number): number[] | null => {
-    const limit = BRIDGE_TIMES * drawnM + BRIDGE_PLUS_M;
-    searcher.run(from, limit, [to]);
-    return searcher.dist[to]! <= limit ? searcher.path(to) : null;
-  };
+  // legs take (route.ts wayLimit). Only where there is no such way does the gap stay as drawn.
+  const way = (from: number, to: number, drawnM: number) => searcher.pathWithin(from, to, wayLimit(drawnM));
   for (let r = 0; preset.bridge && r + 1 < runs.length; ) {
     const a = runs[r]!;
     const b = runs[r + 1]!;
@@ -165,9 +158,10 @@ export function matchLine(net: TrailNetwork, points: readonly LatLon[], preset: 
     head.nodes = dropSpurs(net, [...lead, ...head.nodes.slice(1)], preset, turns);
     head.from = 0;
   }
+  const total = cum[cum.length - 1]!;
   const tail = runs[runs.length - 1]!;
   const finish = preset.bridge && tail.to < S.length - 1 ? landing(net, points[points.length - 1]!, preset.reachM) : null;
-  const onward = finish === null ? null : way(tail.nodes[tail.nodes.length - 1]!, finish, cum[cum.length - 1]! - S[tail.to]!.at);
+  const onward = finish === null ? null : way(tail.nodes[tail.nodes.length - 1]!, finish, total - S[tail.to]!.at);
   if (onward) {
     tail.nodes = dropSpurs(net, [...tail.nodes, ...onward.slice(1)], preset, turns);
     tail.to = S.length - 1;
@@ -185,9 +179,7 @@ export function matchLine(net: TrailNetwork, points: readonly LatLon[], preset: 
   const add = (pts: LatLon[], onTrail: boolean) => {
     if (pts.length >= 2) stretches.push({ points: pts, onTrail });
   };
-  const total = cum[cum.length - 1]!;
-  const first = runs[0]!;
-  if (first.from > 0) add([points[0]!, ...drawn(0, S[first.from]!.at), at(first.nodes[0]!)], false);
+  if (head.from > 0) add([points[0]!, ...drawn(0, S[head.from]!.at), at(head.nodes[0]!)], false);
   runs.forEach((run, r) => {
     add(run.nodes.map(at), true);
     const next = runs[r + 1];
@@ -200,7 +192,7 @@ export function matchLine(net: TrailNetwork, points: readonly LatLon[], preset: 
   let all = 0;
   const flat: LatLon[] = [];
   for (const s of stretches) {
-    const len = lineM(s.points);
+    const len = cumulativeM(s.points).at(-1) ?? 0;
     all += len;
     if (s.onTrail) on += len;
     flat.push(...(flat.length ? s.points.slice(1) : s.points));
@@ -212,11 +204,11 @@ export function matchLine(net: TrailNetwork, points: readonly LatLon[], preset: 
 function sampleLine(gx: number[], gy: number[], cum: number[], stepM: number): Sample[] {
   const out: Sample[] = [{ x: gx[0]!, y: gy[0]!, at: 0 }];
   const total = cum[cum.length - 1]!;
-  let k = 1;
+  let k = 0;
   for (let at = stepM; at < total; at += stepM) {
-    while (cum[k]! < at) k++;
-    const f = (at - cum[k - 1]!) / (cum[k]! - cum[k - 1]! || 1);
-    out.push({ x: gx[k - 1]! + (gx[k]! - gx[k - 1]!) * f, y: gy[k - 1]! + (gy[k]! - gy[k - 1]!) * f, at });
+    const { i, f } = segmentAt(cum, at, k);
+    k = i;
+    out.push({ x: gx[i]! + (gx[i + 1]! - gx[i]!) * f, y: gy[i]! + (gy[i + 1]! - gy[i]!) * f, at });
   }
   out.push({ x: gx[gx.length - 1]!, y: gy[gy.length - 1]!, at: total });
   return out;
@@ -294,15 +286,14 @@ function viterbi(
 }
 
 /** The nodes of a run, pick to pick along the trails. */
-function trace(net: TrailNetwork, searcher: Searcher, S: Sample[], picks: number[], from: number, preset: MatchPreset): number[] {
+function trace(searcher: Searcher, S: Sample[], picks: number[], from: number, preset: MatchPreset): number[] {
   const out = [picks[0]!];
   for (let k = 1; k < picks.length; k++) {
     const a = picks[k - 1]!;
     const b = picks[k]!;
     if (a === b) continue;
-    searcher.run(a, searchLimit(gap(S[from + k - 1]!, S[from + k]!), preset), [b]);
-    const path = searcher.path(b);
-    // Viterbi only links candidates this same search reached, so a path is always there.
+    const path = searcher.pathWithin(a, b, searchLimit(gap(S[from + k - 1]!, S[from + k]!), preset));
+    // Viterbi only links candidates a search this far reached, so a path is always there.
     if (path) out.push(...path.slice(1));
     else out.push(b);
   }
@@ -363,10 +354,13 @@ function dropSpurs(net: TrailNetwork, nodes: number[], preset: MatchPreset, turn
   for (const v of nodes) {
     const last = out.length - 1;
     const j = where.get(v);
-    if (j !== undefined) {
+    const round = j === undefined ? Infinity : along[last]! - along[j]! + step(out[last]!, v);
+    // a loop longer than the limit round is no spur, however deep: on a walk out and back
+    // every node of the way back is one, and measuring each one's depth was most of the match
+    if (j !== undefined && round <= limit) {
       let deep = 0;
       for (let k = j + 1; k <= last; k++) deep = Math.max(deep, along[k]! - along[j]! + beyond[k]!);
-      const loop = Math.max(along[last]! - along[j]! + step(out[last]!, v), 2 * deep);
+      const loop = Math.max(round, 2 * deep);
       if (loop <= limit && !turnsNear(j)) {
         while (out.length > j + 1) {
           const gone = out.pop()!;
@@ -384,14 +378,4 @@ function dropSpurs(net: TrailNetwork, nodes: number[], preset: MatchPreset, turn
     out.push(v);
   }
   return out;
-}
-
-function lineM(points: readonly LatLon[]): number {
-  let m = 0;
-  for (let k = 1; k < points.length; k++) {
-    const [ax, ay] = toGlobal(points[k - 1]!);
-    const [bx, by] = toGlobal(points[k]!);
-    m += unitsToM(ax, ay, bx, by);
-  }
-  return m;
 }

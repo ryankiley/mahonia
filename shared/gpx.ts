@@ -23,7 +23,7 @@
 import { bpmOf, fitRoute, isFit } from "./fit";
 import { segmentAt, validLatLon } from "./polyline";
 import { haversineM } from "./routeCodec";
-import { CLIMB_SAMPLE_M, filledElevations, PROFILE_SAMPLES, totalClimb } from "./profile";
+import { CLIMB_SAMPLE_M, filledElevations, resampleByDistance, totalClimb } from "./profile";
 import type { WaypointKind } from "./types";
 
 /** One point off the track. `ele` is often absent — plenty of tracks carry no elevation. `hr`
@@ -565,31 +565,9 @@ export function geoJsonName(raw: unknown): string | undefined {
 }
 
 /**
- * Resample elevations evenly along the DISTANCE walked, not along the point index.
- *
- * Point density is inversely proportional to speed — a recorder logging every second puts
- * far more points on a slow climb than on a fast descent. Sampling by index therefore
- * compresses the climbs and stretches the descents: it draws the wrong mountain.
- */
-function resampleByDistance(cumulative: number[], elevations: number[]): number[] {
-  const samples = PROFILE_SAMPLES;
-  const total = cumulative[cumulative.length - 1] ?? 0;
-  if (!(total > 0) || elevations.length < 2) return [];
-  const out: number[] = [];
-  let j = 0;
-  for (let i = 0; i < samples; i++) {
-    const target = (total * i) / (samples - 1);
-    const { i: k, f } = segmentAt(cumulative, target, j);
-    j = k;
-    out.push(Math.round(elevations[j]! + (elevations[j + 1]! - elevations[j]!) * f));
-  }
-  return out;
-}
-
-/**
  * The elevation every `stepM` along the track, interpolated between samples, ending on
  * the track's last reading so the final stretch counts. The measuring-grade cousin of
- * resampleByDistance above: the same walk along the cumulative distances, but at a
+ * resampleByDistance (shared/profile): the same walk along the cumulative distances, but at a
  * spacing rather than a count, and unrounded, because this series is measured and never
  * stored.
  */

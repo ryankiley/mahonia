@@ -32,8 +32,12 @@ import { routeOnMapTrails, snapToMapTrails } from "~/utils/trails";
  * (RouteMap's renderLegs), and so do the pins: their places are worked out again on Done
  * (shared/routeEdit's reshape), not dragged about with every change.
  */
-export const EDIT_LINE = "route-edit";
+const EDIT_LINE = "route-edit";
+/** the stroke being drawn and the stretch being rubbed out: all that changes as a finger moves,
+ *  in a source of its own so the whole route isn't handed to the map again on every move */
+const EDIT_DRAFT = "route-edit-draft";
 const EDIT_ANCHORS = "route-edit-anchors";
+const SOURCES = [EDIT_LINE, EDIT_DRAFT, EDIT_ANCHORS];
 /** Below this zoom only the anchors that matter show: the ends and those an edit placed. The
  *  others are a kilometre apart, and on a whole route they'd be beads on a string. */
 const ANCHOR_ZOOM = 12;
@@ -47,6 +51,28 @@ const DRAW_ZOOM = 10;
 const EARTH_CIRCUMFERENCE_M = 40_075_017;
 
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
+const linesOf = (lines: { kind: string; points: LatLon[] }[]): FeatureCollection => ({
+  type: "FeatureCollection",
+  features: lines.map((l) => ({
+    type: "Feature",
+    properties: { kind: l.kind },
+    geometry: { type: "LineString", coordinates: l.points.map((p) => [p.lon, p.lat]) },
+  })),
+});
+
+/** how far a place is from a point of the map's canvas, in pixels */
+function pxFrom(m: GlMap, p: LatLon, x: number, y: number): number {
+  const q = m.project([p.lon, p.lat]);
+  return Math.hypot(q.x - x, q.y - y);
+}
+/** The place on a line nearest `ll`, in the line's metres, and how far it is from the canvas
+ *  point (x, y), in pixels: whether a press or a stroke's end is on the line. */
+function nearOn(m: GlMap, line: readonly LatLon[], cum: number[], ll: LatLon, x: number, y: number): { s: number; px: number } | null {
+  if (line.length < 2) return null;
+  const s = nearestAlongM(line, ll, cum);
+  const on = pointAlong(line, s, cum);
+  return on ? { s, px: pxFrom(m, on, x, y) } : null;
+}
 
 interface EditDeps {
   map: () => GlMap | null;
@@ -113,54 +139,48 @@ export function useRouteMapEdit(d: EditDeps) {
     return (EARTH_CIRCUMFERENCE_M * Math.cos((m.getCenter().lat * Math.PI) / 180)) / (512 * 2 ** m.getZoom());
   };
 
-  const LAYERS = [
-    `${EDIT_LINE}-casing`,
-    EDIT_LINE,
-    `${EDIT_LINE}-free`,
-    `${EDIT_LINE}-gap`,
-    `${EDIT_LINE}-sketch`,
-    `${EDIT_LINE}-erasing`,
-    `${EDIT_ANCHORS}-all`,
-    EDIT_ANCHORS,
-  ];
+  /** the edit's layers, as addLayers made them: what removeLayers takes off */
+  const layerIds = new Set<string>();
 
   /** The edit's sources and layers, on top, while there is an edit: as it starts, and on each
    *  style the map loads during one. A map nobody is editing carries none of them. */
   function addLayers(m: GlMap) {
     if (!editing.value || m.getSource(EDIT_LINE)) return;
-    m.addSource(EDIT_LINE, { type: "geojson", data: EMPTY });
-    m.addSource(EDIT_ANCHORS, { type: "geojson", data: EMPTY });
+    for (const id of SOURCES) m.addSource(id, { type: "geojson", data: EMPTY });
     const ink = d.ink();
-    const line = (id: string, color: string, width: number, filter: unknown[], dash?: number[]) =>
+    /** a line layer over the legs (or the draft) of these kinds; dashed, its caps are butt unless said */
+    const line = (
+      id: string,
+      kinds: string[],
+      color: string,
+      width: number,
+      look: { source?: string; dash?: number[]; cap?: "round"; opacity?: number } = {},
+    ) => {
+      layerIds.add(id);
       m.addLayer({
         id,
         type: "line",
-        source: EDIT_LINE,
-        filter: filter as never,
-        layout: { "line-join": "round", "line-cap": dash ? "butt" : "round" },
-        paint: { "line-color": color, "line-width": width, ...(dash ? { "line-dasharray": dash } : {}) },
+        source: look.source ?? EDIT_LINE,
+        filter: ["in", ["get", "kind"], ["literal", kinds]],
+        layout: { "line-join": "round", "line-cap": look.cap ?? (look.dash ? "butt" : "round") },
+        paint: {
+          "line-color": color,
+          "line-width": width,
+          ...(look.dash ? { "line-dasharray": look.dash } : {}),
+          ...(look.opacity != null ? { "line-opacity": look.opacity } : {}),
+        },
       });
-    line(`${EDIT_LINE}-casing`, ink.edge, 7, ["in", ["get", "kind"], ["literal", ["kept", "trail", "free"]]]);
-    line(EDIT_LINE, ink.line, 4, ["in", ["get", "kind"], ["literal", ["kept", "trail"]]]);
-    line(`${EDIT_LINE}-free`, ink.line, 4, ["==", ["get", "kind"], "free"], [1.5, 1.2]);
+    };
+    line(`${EDIT_LINE}-casing`, ["kept", "trail", "free"], ink.edge, 7);
+    line(EDIT_LINE, ["kept", "trail"], ink.line, 4);
+    line(`${EDIT_LINE}-free`, ["free"], ink.line, 4, { dash: [1.5, 1.2] });
     // a gap: dots between its two ends, the way the line will go once it's joined up
-    m.addLayer({
-      id: `${EDIT_LINE}-gap`,
-      type: "line",
-      source: EDIT_LINE,
-      filter: ["==", ["get", "kind"], "gap"],
-      layout: { "line-join": "round", "line-cap": "round" },
-      paint: {
-        "line-color": ink.line,
-        "line-width": 3,
-        "line-opacity": 0.6,
-        "line-dasharray": [0, 2.5],
-      },
-    });
-    line(`${EDIT_LINE}-sketch`, ink.line, 3, ["==", ["get", "kind"], "sketch"], [1, 1.5]);
+    line(`${EDIT_LINE}-gap`, ["gap"], ink.line, 3, { dash: [0, 2.5], cap: "round", opacity: 0.6 });
+    line(`${EDIT_LINE}-sketch`, ["sketch"], ink.line, 3, { source: EDIT_DRAFT, dash: [1, 1.5] });
     // the stretch a rub has reached, hollowed out of the line: what lifting the finger takes
-    line(`${EDIT_LINE}-erasing`, ink.edge, 4, ["==", ["get", "kind"], "erasing"]);
-    const dot = (id: string, key: boolean) =>
+    line(`${EDIT_LINE}-erasing`, ["erasing"], ink.edge, 4, { source: EDIT_DRAFT });
+    const dot = (id: string, key: boolean) => {
+      layerIds.add(id);
       m.addLayer({
         id,
         type: "circle",
@@ -169,6 +189,7 @@ export function useRouteMapEdit(d: EditDeps) {
         filter: ["==", ["get", "key"], key],
         paint: { "circle-radius": key ? 6 : 4.5, "circle-color": ink.rim, "circle-stroke-color": ink.line, "circle-stroke-width": 2.5 },
       });
+    };
     dot(`${EDIT_ANCHORS}-all`, false);
     dot(EDIT_ANCHORS, true);
     render();
@@ -177,25 +198,34 @@ export function useRouteMapEdit(d: EditDeps) {
   function removeLayers() {
     const m = d.map();
     if (!m || !d.styled()) return;
-    for (const id of LAYERS) if (m.getLayer(id)) m.removeLayer(id);
-    for (const id of [EDIT_LINE, EDIT_ANCHORS]) if (m.getSource(id)) m.removeSource(id);
+    for (const id of layerIds) if (m.getLayer(id)) m.removeLayer(id);
+    for (const id of SOURCES) if (m.getSource(id)) m.removeSource(id);
   }
 
   /** the anchors a drag left, by place: they show at every zoom, as a planner's own pins do */
   const placed = new Set<string>();
   const placeKey = (p: LatLon) => `${p.lat},${p.lon}`;
   /**
-   * Which anchors show, and when. Always: the ends, where the edit joins the old line, and
-   * where a drag left one. Close in: the old line's kilometre anchors, there to take hold of.
-   * Never: where a new stretch only changes from trail to off-trail, which is no place anyone
-   * chose.
+   * The anchors that show, and when. Always: the ends, where the edit joins the old line, and
+   * where a drag left one. Close in (`near`): the old line's kilometre anchors, there to take
+   * hold of. Never: where a new stretch only changes from trail to off-trail, which is no
+   * place anyone chose.
    */
-  function shows(ed: RouteEditor, k: number): "always" | "near" | null {
-    const before = ed.legs[k - 1]?.kind;
-    const after = ed.legs[k]?.kind;
-    if (!before || !after || before === "gap" || after === "gap") return "always";
-    if ((before === "kept") !== (after === "kept") || placed.has(placeKey(ed.anchors()[k]!))) return "always";
-    return before === "kept" ? "near" : null;
+  function shown(ed: RouteEditor): { k: number; p: LatLon; when: "always" | "near" }[] {
+    const out: { k: number; p: LatLon; when: "always" | "near" }[] = [];
+    ed.anchors().forEach((p, k) => {
+      const before = ed.legs[k - 1]?.kind;
+      const after = ed.legs[k]?.kind;
+      if (!before || !after || before === "gap" || after === "gap" || (before === "kept") !== (after === "kept") || placed.has(placeKey(p)))
+        out.push({ k, p, when: "always" });
+      else if (before === "kept") out.push({ k, p, when: "near" });
+    });
+    return out;
+  }
+  /** those of them showing at the map's zoom now: what a press can take hold of, as drawn */
+  function showing(ed: RouteEditor) {
+    const near = (d.map()?.getZoom() ?? 0) >= ANCHOR_ZOOM;
+    return shown(ed).filter((a) => near || a.when === "always");
   }
 
   let sketch: LatLon[] = [];
@@ -205,35 +235,22 @@ export function useRouteMapEdit(d: EditDeps) {
     version.value++;
     if (!d.styled()) return;
     const ed = editor.value;
-    const lines: { kind: string; points: LatLon[] }[] = ed?.legs.map((l) => ({ kind: l.kind, points: l.points })) ?? [];
-    if (sketch.length > 1) lines.push({ kind: "sketch", points: sketch });
-    if (rubbed.length > 1) lines.push({ kind: "erasing", points: rubbed });
-    source(EDIT_LINE)?.setData({
-      type: "FeatureCollection",
-      features: lines.map((l) => ({
-        type: "Feature",
-        properties: { kind: l.kind },
-        geometry: { type: "LineString", coordinates: l.points.map((p) => [p.lon, p.lat]) },
-      })),
-    });
+    source(EDIT_LINE)?.setData(linesOf(ed?.legs ?? []));
     source(EDIT_ANCHORS)?.setData({
       type: "FeatureCollection",
-      features: (ed?.anchors() ?? []).flatMap((p, k) => {
-        const when = shows(ed!, k);
-        return when
-          ? [
-              {
-                type: "Feature" as const,
-                properties: { key: when === "always" },
-                geometry: {
-                  type: "Point" as const,
-                  coordinates: [p.lon, p.lat],
-                },
-              },
-            ]
-          : [];
-      }),
+      features: (ed ? shown(ed) : []).map((a) => ({
+        type: "Feature",
+        properties: { key: a.when === "always" },
+        geometry: { type: "Point", coordinates: [a.p.lon, a.p.lat] },
+      })),
     });
+    renderDraft();
+  }
+  function renderDraft() {
+    if (!d.styled()) return;
+    source(EDIT_DRAFT)?.setData(
+      linesOf([...(sketch.length > 1 ? [{ kind: "sketch", points: sketch }] : []), ...(rubbed.length > 1 ? [{ kind: "erasing", points: rubbed }] : [])]),
+    );
   }
 
   /** Into the edit: on the route there is, or, `fresh`, on a list with none yet, drawing it. */
@@ -243,9 +260,10 @@ export function useRouteMapEdit(d: EditDeps) {
     tool.value = fresh ? "draw" : "drag";
     note.value = hint();
     editing.value = true;
+    // onto the map now if its style is there (addLayers draws the line), or as the style loads
     const m = d.map();
     if (m && d.styled()) addLayers(m);
-    render();
+    else render();
     d.redraw();
   }
 
@@ -256,7 +274,6 @@ export function useRouteMapEdit(d: EditDeps) {
     removeLayers();
     editing.value = false;
     editor.value = null;
-    sketch = [];
     note.value = "";
     render();
     d.redraw();
@@ -324,25 +341,16 @@ export function useRouteMapEdit(d: EditDeps) {
     const ed = editor.value;
     if (!m || !ed) return null;
     const reach = d.reachPx();
-    const zoomedIn = m.getZoom() >= ANCHOR_ZOOM;
     let best = -1;
     let bestD = Infinity;
-    ed.anchors().forEach((p, k) => {
-      const when = shows(ed, k);
-      if (!when || (!zoomedIn && when === "near")) return;
-      const q = m.project([p.lon, p.lat]);
-      const dist = Math.hypot(q.x - x, q.y - y);
-      if (dist < bestD) [best, bestD] = [k, dist];
-    });
+    for (const a of showing(ed)) {
+      const dist = pxFrom(m, a.p, x, y);
+      if (dist < bestD) [best, bestD] = [a.k, dist];
+    }
     if (bestD <= reach) return { anchor: best };
     const line = ed.line();
-    if (line.length < 2) return null;
-    const cum = cumulativeM(line);
-    const s = nearestAlongM(line, ll, cum);
-    const on = pointAlong(line, s, cum);
-    if (!on) return null;
-    const q = m.project([on.lon, on.lat]);
-    return Math.hypot(q.x - x, q.y - y) <= reach ? { along: s } : null;
+    const on = nearOn(m, line, cumulativeM(line), ll, x, y);
+    return on && on.px <= reach ? { along: on.s } : null;
   }
 
   /** The pointer over the map, while editing: a hand where a press takes hold. True when the
@@ -357,11 +365,6 @@ export function useRouteMapEdit(d: EditDeps) {
     else if (tool.value === "erase") canvas.style.cursor = over() ? "crosshair" : "";
     else canvas.style.cursor = over() ? "grab" : "";
     return true;
-  }
-
-  function lngLatAt(clientX: number, clientY: number): LatLon {
-    const ll = d.map()!.unproject(d.mapPoint(clientX, clientY));
-    return { lat: ll.lat, lon: ll.lng };
   }
 
   /** A press on the map, while editing: the start of a drag or a stroke, or a pan. */
@@ -389,7 +392,7 @@ export function useRouteMapEdit(d: EditDeps) {
       if (!hit) return;
       const line = ed.line();
       const cum = cumulativeM(line);
-      const s = "along" in hit ? hit.along : alongOf(ed, hit.anchor);
+      const s = "along" in hit ? hit.along : ed.anchorsAlong()[hit.anchor]!;
       gesture = {
         ...base,
         kind: "erase",
@@ -427,30 +430,25 @@ export function useRouteMapEdit(d: EditDeps) {
     if (!g.moved && Math.hypot(ev.clientX - g.x0, ev.clientY - g.y0) < DRAG_SLOP_PX) return;
     g.moved = true;
     g.free = free.value || ev.altKey;
-    const p = lngLatAt(ev.clientX, ev.clientY);
+    const m = d.map()!;
+    const [x, y] = d.mapPoint(ev.clientX, ev.clientY);
+    const at = m.unproject([x, y]);
+    const p = { lat: at.lat, lon: at.lng };
     if (g.kind === "draw") {
-      const m = d.map()!;
-      const last = sketch.at(-1)!;
-      const q = m.project([last.lon, last.lat]);
-      const [x, y] = d.mapPoint(ev.clientX, ev.clientY);
-      if (Math.hypot(q.x - x, q.y - y) >= 3) sketch.push(p);
-      render();
+      if (pxFrom(m, sketch.at(-1)!, x, y) < 3) return;
+      sketch.push(p);
+      renderDraft();
       return;
     }
     if (g.kind === "erase") {
       const r = g.rub!;
-      const m = d.map()!;
-      const s = nearestAlongM(r.line, p, r.cum);
-      const on = pointAlong(r.line, s, r.cum)!;
-      const q = m.project([on.lon, on.lat]);
-      const [x, y] = d.mapPoint(ev.clientX, ev.clientY);
+      const on = nearOn(m, r.line, r.cum, p, x, y);
       // the finger off the line reaches nothing more, until it comes back onto it
-      if (Math.hypot(q.x - x, q.y - y) <= d.reachPx() * 1.5) {
-        r.from = Math.min(r.from, s);
-        r.to = Math.max(r.to, s);
-        rubbed = sliceAlong(r.line, r.from, r.to, r.cum);
-        render();
-      }
+      if (!on || on.px > d.reachPx() * 1.5 || (on.s >= r.from && on.s <= r.to)) return;
+      r.from = Math.min(r.from, on.s);
+      r.to = Math.max(r.to, on.s);
+      rubbed = sliceAlong(r.line, r.from, r.to, r.cum);
+      renderDraft();
       return;
     }
     g.p = p;
@@ -459,40 +457,43 @@ export function useRouteMapEdit(d: EditDeps) {
       editor.value!.move(g.k, straight(editor.value!.through(g.k, p)));
       render();
     }
-    want = { g, k: g.k, p, free: g.free };
+    want = g;
     void pump();
   }
 
   // The router asked one question at a time, the latest move's: a drag outruns it, and an
   // answer for where the finger was a moment ago is drawn only until the next arrives.
-  let want: { g: Gesture; k: number; p: LatLon; free: boolean } | null = null;
+  let want: Gesture | null = null;
   let asking: Promise<void> | null = null;
   let answered = false;
   let unreached = false;
+  /** Legs through these points along the map's trails, or straight: asked for so, or the
+   *  trails out of reach. The edit is busy while the router is asked. */
   async function routeThrough(pts: LatLon[], isFree: boolean): Promise<Stretch[]> {
     if (isFree) return straight(pts);
+    busy.value++;
     try {
-      return await routeOnMapTrails(d.origin, pts, [], metresAPixel());
+      return await routeOnMapTrails(d.origin, pts, metresAPixel());
     } catch {
       unreached = true;
       return straight(pts);
+    } finally {
+      busy.value--;
     }
   }
   function pump(): Promise<void> {
     if (asking || !want) return asking ?? Promise.resolve();
-    const w = want;
+    const g = want;
     want = null;
-    busy.value++;
     asking = (async () => {
       try {
-        const routed = await routeThrough(editor.value!.through(w.k, w.p), w.free);
-        if (gesture === w.g && editor.value) {
-          editor.value.move(w.k, routed);
+        const routed = await routeThrough(editor.value!.through(g.k, g.p!), g.free);
+        if (gesture === g && editor.value) {
+          editor.value.move(g.k, routed);
           answered = true;
           render();
         }
       } finally {
-        busy.value--;
         asking = null;
       }
       await pump();
@@ -521,12 +522,10 @@ export function useRouteMapEdit(d: EditDeps) {
       if (to - from < 1) said = "Rub along the line to take a stretch of it out.";
       else if (from <= 0.5 && to >= r.cum.at(-1)! - 0.5 && !g.moved) said = "Zoom in to pick a stretch, or rub out the part to go.";
       else {
-        // a rub over what is already a gap takes nothing more, and is no step to undo
-        const was = JSON.stringify(ed.legs);
+        // a rub over what is already a gap takes nothing more, and commit makes no step of it
         ed.begin();
         ed.erase(from, to);
-        if (JSON.stringify(ed.legs) === was) ed.cancel();
-        else ed.commit();
+        ed.commit();
       }
     } else if (!g.moved) {
       // a tap: on an anchor it takes it out; on a gap it joins it along the trails; elsewhere
@@ -536,7 +535,8 @@ export function useRouteMapEdit(d: EditDeps) {
       else if (g.made) ed.cancel();
       else await removeAnchor(g.k, g.free);
     } else {
-      want = { g, k: g.k, p: g.p!, free: g.free || ev.altKey };
+      g.free ||= ev.altKey;
+      want = g;
       await pump();
       placed.add(placeKey(ed.anchors()[g.k]!));
       ed.commit();
@@ -548,27 +548,13 @@ export function useRouteMapEdit(d: EditDeps) {
     render();
   }
 
-  /** how far along the line anchor k stands */
-  function alongOf(ed: RouteEditor, k: number): number {
-    let s = 0;
-    for (let i = 0; i < k; i++) s += cumulativeM(ed.legs[i]!.points).at(-1) ?? 0;
-    return s;
-  }
-
   /** What a tap of the eraser `s` along the line takes out: the stretch between the points
    *  showing either side of it, or, on a point (`k`), that point and what joins it. */
   function tapped(ed: RouteEditor, k: number, s: number): [number, number] {
-    const m = d.map();
-    const zoomedIn = !!m && m.getZoom() >= ANCHOR_ZOOM;
-    const marks: number[] = [];
-    ed.anchors().forEach((_, i) => {
-      const when = shows(ed, i);
-      if (when === "always" || (when === "near" && zoomedIn)) marks.push(alongOf(ed, i));
-    });
-    const at = k >= 0 ? alongOf(ed, k) : s;
-    const before = marks.filter((x) => x < at - 0.5).at(-1) ?? 0;
-    const after = marks.find((x) => x > at + 0.5) ?? alongOf(ed, ed.legs.length);
-    return [before, after];
+    const along = ed.anchorsAlong();
+    const marks = showing(ed).map((a) => along[a.k]!);
+    const at = k >= 0 ? along[k]! : s;
+    return [marks.filter((x) => x < at - 0.5).at(-1) ?? 0, marks.find((x) => x > at + 0.5) ?? along.at(-1)!];
   }
 
   /** The gap a tap on the line landed in, by the anchor the press made there, or -1. The
@@ -585,29 +571,19 @@ export function useRouteMapEdit(d: EditDeps) {
   async function joinGap(i: number, isFree: boolean) {
     const ed = editor.value!;
     const [a, b] = ed.legs[i]!.points;
-    busy.value++;
-    try {
-      const routed = await routeThrough([a!, b!], isFree);
-      ed.begin();
-      ed.replace(i, i + 1, routed);
-      ed.commit();
-    } finally {
-      busy.value--;
-    }
+    const routed = await routeThrough([a!, b!], isFree);
+    ed.begin();
+    ed.replace(i, i + 1, routed);
+    ed.commit();
   }
 
   async function removeAnchor(k: number, isFree: boolean) {
     const ed = editor.value!;
     const around = ed.around(k);
     if (!around) return ed.cancel(); // an end stays
-    busy.value++;
-    try {
-      const [leg] = await routeThrough(around, isFree);
-      ed.remove(k, leg!);
-      ed.commit();
-    } finally {
-      busy.value--;
-    }
+    const [leg] = await routeThrough(around, isFree);
+    ed.remove(k, leg!);
+    ed.commit();
   }
 
   /**
@@ -634,11 +610,9 @@ export function useRouteMapEdit(d: EditDeps) {
     const cum = cumulativeM(line);
     const total = cum.at(-1)!;
     const onLine = (p: LatLon): number | null => {
-      const s = nearestAlongM(line, p, cum);
-      const on = pointAlong(line, s, cum)!;
-      const a = m.project([on.lon, on.lat]);
-      const b = m.project([p.lon, p.lat]);
-      return Math.hypot(a.x - b.x, a.y - b.y) <= reach ? s : null;
+      const at = m.project([p.lon, p.lat]);
+      const on = nearOn(m, line, cum, p, at.x, at.y);
+      return on && on.px <= reach ? on.s : null;
     };
     let a = onLine(stroke[0]!);
     let b = onLine(stroke.at(-1)!);

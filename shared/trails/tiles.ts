@@ -99,8 +99,8 @@ export function tilesAlong(points: readonly LatLon[], reachM: number): Tile[] {
  * build, so the template is asked for rather than written down. It must stay on the origin
  * it was asked of: the page's connect-src names that host and no other.
  */
-export async function tileTemplate(origin: string, fetchFn: typeof fetch, signal?: AbortSignal): Promise<string> {
-  const res = await fetchFn(`${origin}/planet`, { credentials: "omit", signal });
+export async function tileTemplate(origin: string, fetchFn: typeof fetch): Promise<string> {
+  const res = await fetchFn(`${origin}/planet`, { credentials: "omit" });
   if (!res.ok) throw new Error(`tilejson ${res.status}`);
   const json = (await res.json()) as { tiles?: unknown };
   const template = Array.isArray(json.tiles) ? json.tiles[0] : undefined;
@@ -109,29 +109,26 @@ export async function tileTemplate(origin: string, fetchFn: typeof fetch, signal
   return template;
 }
 
-export function tileUrl(template: string, t: Tile): string {
+function tileUrl(template: string, t: Tile): string {
   return template.replace("{z}", String(TRAIL_ZOOM)).replace("{x}", String(t.x)).replace("{y}", String(t.y));
 }
+
+/** How many tiles are asked for at once. */
+const FETCHES = 8;
 
 /**
  * Fetch and read tiles, a few at a time. A tile with nothing in it (open sea) comes back
  * as an empty list; any other failure fails the whole read, because a network with a hole
  * in it would route around the hole and say nothing.
  */
-export async function fetchTiles(
-  template: string,
-  tiles: readonly Tile[],
-  fetchFn: typeof fetch,
-  signal?: AbortSignal,
-  concurrency = 8,
-): Promise<Way[][]> {
+export async function fetchTiles(template: string, tiles: readonly Tile[], fetchFn: typeof fetch): Promise<Way[][]> {
   const out: Way[][] = new Array(tiles.length);
   let next = 0;
   const worker = async () => {
     while (next < tiles.length) {
       const i = next++;
       const t = tiles[i]!;
-      const res = await fetchFn(tileUrl(template, t), { credentials: "omit", signal });
+      const res = await fetchFn(tileUrl(template, t), { credentials: "omit" });
       if (res.status === 204 || res.status === 404) {
         out[i] = [];
         continue;
@@ -140,7 +137,7 @@ export async function fetchTiles(
       out[i] = readTile(new Uint8Array(await res.arrayBuffer()), t);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(concurrency, tiles.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(FETCHES, tiles.length) }, worker));
   return out;
 }
 

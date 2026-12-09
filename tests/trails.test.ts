@@ -3,18 +3,16 @@
 // real vector tiles (tests/helpers/trailTiles.ts), laid out in metres from the north-west
 // corner of a tile over Chamonix: east 0 is that tile's west edge, north 0 its north edge.
 import { describe, expect, it } from "vitest";
-import { cumulativeM, type LatLon } from "../shared/routeCodec";
+import type { LatLon } from "../shared/routeCodec";
 import { fromGlobal, metresPerUnit, readTile, tilesAlong, tileTemplate, toGlobal, type Way } from "../shared/trails/tiles";
 import { buildNetwork, CLOSED_COST, wayCost } from "../shared/trails/network";
 import { matchLine, SKETCH, sketchAt, TRACK } from "../shared/trails/match";
 import { anchorReachAt, routeBetween } from "../shared/trails/route";
-import { snapToTrails } from "../shared/trails/snap";
 import { TrailService } from "../shared/trails/service";
 import { TOO_LONG } from "../shared/trails/limits";
-import { profileOf, Terrain, terrarium } from "../shared/trails/terrain";
-import { at, dense, distToLine, en, encodeTiles, networkOf, TILE, TILE_ORIGIN, tileServer } from "./helpers/trailTiles";
-
-const lengthM = (pts: readonly LatLon[]) => cumulativeM(pts).at(-1)!;
+import { Terrain, terrarium } from "../shared/trails/terrain";
+import { profileOf } from "../shared/profile";
+import { at, dense, distToLine, en, encodeTiles, lengthM, networkOf, TILE, TILE_ORIGIN, tileServer } from "./helpers/trailTiles";
 
 /** A deterministic wobble, so a noisy line is the same noisy line on every run. */
 function noise(seed: number) {
@@ -386,7 +384,7 @@ describe("snapping a line from the map's tiles", () => {
   it("fetches the tiles along the line through the TileJSON's template, and matches onto them", async () => {
     const server = tileServer(tiles);
     const line = dense([at(-380, -505), at(880, -495)], 10);
-    const m = await snapToTrails(line, { origin: TILE_ORIGIN, fetch: server.fetch });
+    const m = await new TrailService({ origin: TILE_ORIGIN, fetch: server.fetch }).snap(line, "track");
     expect(m.coverage).toBeGreaterThan(0.99);
     expect(server.asked[0]).toBe(`${TILE_ORIGIN}/planet`);
     // both tiles the line crosses, and only tiles near it
@@ -399,7 +397,7 @@ describe("snapping a line from the map's tiles", () => {
 
   it("fails, rather than snapping to half a network, when a tile can't be had", async () => {
     const server = tileServer(tiles, { fail: true });
-    await expect(snapToTrails([at(-380, -505), at(880, -495)], { origin: TILE_ORIGIN, fetch: server.fetch })).rejects.toThrow();
+    await expect(new TrailService({ origin: TILE_ORIGIN, fetch: server.fetch }).snap([at(-380, -505), at(880, -495)], "track")).rejects.toThrow();
   });
 });
 
@@ -422,13 +420,6 @@ describe("the trail service", () => {
     // the route's box reaches tiles the line's strip didn't; the ones it had are not asked again
     const again = server.asked.slice(first);
     expect(again.filter((u) => server.asked.indexOf(u) < first)).toEqual([]);
-  });
-
-  it("draws a leg asked for as free as the straight line, whatever trail is under it", async () => {
-    const service = new TrailService({ origin: TILE_ORIGIN, fetch: tileServer(tiles).fetch });
-    const [a, b] = [at(-300, -480), at(700, -520)];
-    const [leg] = await service.route([a, b], [true]);
-    expect(leg).toEqual({ points: [a, b], onTrail: false });
   });
 
   it("won't fetch the tiles for a line hundreds of kilometres long", async () => {

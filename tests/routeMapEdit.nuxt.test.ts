@@ -5,25 +5,27 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Map as GlMap, MapMouseEvent } from "maplibre-gl";
 import { useRouteMapEdit } from "~/composables/useRouteMapEdit";
 import type { LatLon } from "~~/shared/routeCodec";
+import { at, east, en } from "./helpers/trailTiles";
 
 // nothing here reaches the trails: the rub takes no routing, and the stroke is refused first
 vi.mock("~/utils/trails", () => ({ routeOnMapTrails: vi.fn(), snapToMapTrails: vi.fn() }));
 
-const COS = Math.cos((46 * Math.PI) / 180);
-/** a point this many metres east and north of a spot in the Alps */
-const P = (e: number, n: number): LatLon => ({ lat: 46 + n / 111_195, lon: 7 + e / (111_195 * COS) });
-const east = (toM: number, step = 50) => Array.from({ length: toM / step + 1 }, (_, i) => P(i * step, 0));
-
-/** two metres a pixel, the route's start at (100, 400), north up */
+/** two metres a pixel, the route's start (the helpers' corner) at (100, 400), north up */
 const M_PX = 2;
-const toPx = (lon: number, lat: number) => ({ x: 100 + ((lon - 7) * 111_195 * COS) / M_PX, y: 400 - ((lat - 46) * 111_195) / M_PX });
-const fromPx = (x: number, y: number) => ({ lng: 7 + ((x - 100) * M_PX) / (111_195 * COS), lat: 46 + ((400 - y) * M_PX) / 111_195 });
+const toPx = (lon: number, lat: number) => {
+  const { e, n } = en({ lat, lon });
+  return { x: 100 + e / M_PX, y: 400 - n / M_PX };
+};
+const fromPx = (x: number, y: number) => {
+  const p = at((x - 100) * M_PX, (400 - y) * M_PX);
+  return { lng: p.lon, lat: p.lat };
+};
 
 const map = {
   project: ([lon, lat]: [number, number]) => toPx(lon, lat),
   unproject: ([x, y]: [number, number]) => fromPx(x, y),
   getZoom: () => 15,
-  getCenter: () => ({ lat: 46, lng: 7 }),
+  getCenter: () => ({ lat: at(0, 0).lat, lng: at(0, 0).lon }),
   getCanvas: () => ({ style: {} }),
   dragPan: { enable: () => {}, disable: () => {} },
 } as unknown as GlMap;

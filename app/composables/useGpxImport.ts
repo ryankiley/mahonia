@@ -1,5 +1,5 @@
 import { ref, watch, type Ref } from "vue";
-import { profileToString } from "~~/shared/profile";
+import { profileOf, profileToString } from "~~/shared/profile";
 import { cumulativeM, decodePolyline, nearestAlongM, routeGeometryFromPoints } from "~~/shared/polyline";
 import type { FilePin } from "~~/shared/gpx";
 import type { LatLon } from "~~/shared/routeCodec";
@@ -7,7 +7,7 @@ import { MAX_LABEL_LEN, MAX_WAYPOINTS, type Op } from "~~/shared/ops";
 import type { ListSnapshot, Waypoint, WaypointKind } from "~~/shared/types";
 import { carryPinsByPlace } from "~~/shared/routeEdit";
 import { heightsOnMapTerrain, snapToMapTrails } from "~/utils/trails";
-import { profileOf } from "~~/shared/trails/terrain";
+
 import { MIN_COVERAGE, TOO_LONG } from "~~/shared/trails/limits";
 
 /**

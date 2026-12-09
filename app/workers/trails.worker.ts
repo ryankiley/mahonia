@@ -46,7 +46,7 @@ ctx.onmessage = async (e) => {
     } else {
       let service = services.get(m.origin);
       if (!service) services.set(m.origin, (service = new TrailService({ origin: m.origin })));
-      result = m.t === "snap" ? await service.snap(m.points, m.preset, m.mPerPx) : await service.route(m.anchors, m.free, m.mPerPx);
+      result = m.t === "snap" ? await service.snap(m.points, m.preset, m.mPerPx) : await service.route(m.anchors, m.mPerPx);
     }
     ctx.postMessage({ id: m.id, ok: true, result });
   } catch (err) {

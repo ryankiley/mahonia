@@ -22,6 +22,8 @@ seed/_mirror
 .DS_Store
 *.log
 .vercel
+# vitest's json reporter, when run locally with --reporter=json
+.vitest
 
 # scripts/bundle-budget.mjs --report and the CI delta step, when run locally
 bundle-report.json
