@@ -1,5 +1,9 @@
 import type { Ref } from "vue";
+import { normalizeShareCode } from "~~/shared/links";
+import { stableJson } from "~~/shared/record";
 import type { ListSnapshot } from "~~/shared/types";
+
+const COME_BACK_AFTER_MS = 10 * 60_000;
 
 /**
  * What a share link has to show: the list, or why there is none.
@@ -25,6 +29,12 @@ export type SharedList =
  * failure, never for a 404, which drops it: a deleted list, or one whose link was
  * changed, must not go on opening from a device that once saw it.
  *
+ * A page left open asks again when the reader comes back to it after a while, so a tab
+ * kept for days doesn't go on showing the list as it was when it opened. Only then: a
+ * reader with the page in front of them isn't having the list change under them, and a
+ * link going round doesn't turn every open tab into a steady stream of reads. A check
+ * that finds the list as it was, or can't be answered, changes nothing on screen.
+ *
  * `loaded` is the first answer; the page awaits it.
  */
 export function useSharedList(code: Ref<string>) {
@@ -34,15 +44,37 @@ export function useSharedList(code: Ref<string>) {
   // without the offline shell nothing could open a copy, so none is kept or read
   const keeps = import.meta.client && useOfflineEnabled();
 
+  // When the server last answered, by the clock of whoever asked: set with the answer,
+  // so a page rendered on the server carries it in its payload. A page the browser shows
+  // again from its own cache (Back to it, or a tab it had put away) knows how old its
+  // list is, which can be days, instead of taking it to be now.
+  const answeredAt = useState(`shared-list-answered:${code.value}`, () => Date.now());
+
   const asyncData = useAsyncData<SharedList>(
     () => `shared-list:${code.value}`,
-    async () => {
+    // its type written out: it reads asyncData, the answer it may replace, which would
+    // otherwise make the type circular
+    async (): Promise<SharedList> => {
       try {
         const { snapshot } = await ask<{ snapshot: ListSnapshot }>(`/api/s/${code.value}`);
+        answeredAt.value = Date.now();
+        // An answer the same as the list on screen keeps the object already there, so
+        // nothing is drawn again; a copy keeps it too, and loses only its "Offline" line.
+        // Compared whole, not by version: the read adds the catalog's current names, the
+        // maker's byline and the trail's icon, and none of those moves the version. In
+        // key order, because the read adds them in whichever order its lookups finish.
+        const now = asyncData.data.value;
+        if (now?.snapshot && stableJson(now.snapshot) === stableJson(snapshot))
+          return now.keptAt === undefined ? now : { snapshot: now.snapshot };
         return { snapshot };
       } catch (e) {
         const status = statusOf(e);
         if (status === 404 || status === 410) return { snapshot: null, missing: "gone" };
+        // A list already on screen stays, as it was: a check on coming back that fails is
+        // most often a phone unlocked before its network is up, which is no reason to call
+        // the list offline or put a copy in its place. The next return asks again.
+        const now = asyncData.data.value;
+        if (now?.snapshot && now.snapshot.shareCode === normalizeShareCode(code.value)) return now;
         const copy = keeps ? await readSharedList(code.value) : null;
         if (copy) return copy;
         // no status is no answer: the request never reached the server
@@ -73,6 +105,40 @@ export function useSharedList(code: Ref<string>) {
     return !!now && (now.snapshot ? now.keptAt !== undefined : now.missing !== "gone");
   });
   useRetryWhile(unanswered, () => void asyncData.refresh());
+
+  // Coming back to the page, ten minutes or more since the server last answered it:
+  // from another tab or app, back to it from a page it linked to, or a page the browser
+  // has just shown from its own cache. Ten minutes, so a glance away (copying a link,
+  // checking a message) asks nothing; a list read from the edge cache is at most a
+  // couple of minutes old anyway. A device whose clock runs ten minutes fast asks once
+  // more on each load, which finds the same list and draws nothing.
+  if (import.meta.client) {
+    const back = () => {
+      const now = shared.value;
+      if (
+        document.visibilityState === "visible" &&
+        asyncData.status.value !== "pending" &&
+        now?.snapshot &&
+        now.keptAt === undefined &&
+        Date.now() - answeredAt.value >= COME_BACK_AFTER_MS
+      )
+        void asyncData.refresh();
+    };
+    const off = new AbortController();
+    const { signal } = off;
+    document.addEventListener("visibilitychange", back, { signal });
+    // a page restored from the back/forward cache is shown again without a load
+    window.addEventListener(
+      "pageshow",
+      (e) => {
+        if (e.persisted) back();
+      },
+      { signal },
+    );
+    // and once the page is up, for a load the browser answered from its cache
+    onNuxtReady(back, { signal });
+    onScopeDispose(() => off.abort(), true);
+  }
 
   return { shared, loaded: asyncData.then(() => undefined) };
 }

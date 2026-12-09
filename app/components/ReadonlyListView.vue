@@ -136,6 +136,15 @@ const profile = computed(() => parseProfile(props.list?.trailProfile));
 // Nothing to show is nothing to draw — a list with no days and no route keeps the shape
 // it had before any of this existed.
 const hasTrip = computed(() => days.value.length > 0 || profile.value.length > 0);
+// A trip taken off the list while the reader was on it (the page asks again when they
+// come back) goes back to the gear, which is all there is: left on "trip", the page would
+// be blank with no bar to leave it by. Unloaded too, so a trip added later loads when
+// it's opened, not into a hidden box.
+watch(hasTrip, (has) => {
+  if (has) return;
+  view.value = "gear";
+  tripOpened.value = false;
+});
 
 // The page's one big number, as the editor draws it: what the pack weighs on the Gear tab,
 // how far the trip goes on the Trip tab (Ryan, 2026-12-07: "swap it and use our nice
