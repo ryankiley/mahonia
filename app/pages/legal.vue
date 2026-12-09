@@ -55,8 +55,8 @@ useHead({
           back to a stated assumption.
         </p>
         <p>
-          Importing a map file stores the line your <strong>route</strong> follows, and that’s the only
-          geography Mahonia keeps. It travels with the list: anyone with the read-only link sees the
+          Importing a map file, or drawing a route on the map, stores the line your
+          <strong>route</strong> follows, and that’s the only geography Mahonia keeps. It travels with the list: anyone with the read-only link sees the
           map, the route line, and your waypoints, and the list’s JSON backup includes them. A
           recorded track often starts where you parked, which is sometimes where you live, so look
           at where the line begins before you share the link.
@@ -135,8 +135,16 @@ useHead({
           heights its contours and shading are drawn from. Asking for them tells those servers
           roughly which part of the map is on screen (with Show my location on, often the area
           you’re in) and that the request came from mahonia.app, never which list you’re looking
-          at or the route on it: your browser draws the route over the map, and never sends it.
+          at: your browser draws the route over the map, and never sends its line.
           They’re the only things your browser loads from anyone else.
+        </p>
+        <p>
+          Importing a map file, and drawing or reshaping a route on the map, asks those same two
+          services for more: the pieces of the map the route runs through, so its line can follow
+          the trails drawn there, and the ground’s heights along any stretch that has none of its
+          own. That tells them roughly where the route goes, to within a couple of kilometres,
+          whether or not that part of the map is on screen. It still doesn’t send them the line
+          itself, or say which list it belongs to.
         </p>
         <p>
           Mahonia’s server also fetches a linked trail site’s icon (about once a month per site), a list you import
