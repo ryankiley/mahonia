@@ -539,6 +539,69 @@ input[type="search"]::-webkit-search-decoration {
   background: var(--surface-2);
 }
 
+/* THE POINT. A popover that hangs off ONE thing (a first-visit tip, the "Your packs" hint, a
+   pin's card on the trip map) carries a point toward it (Ryan, 2026-12-08: "a nice rounded
+   little pointer", one piece for all of them). Menus and dialogs don't: a menu drops from
+   the button you pressed, and a dialog is about the page.
+
+   The shape is a mask (--pointer-shape, foundations/tokens.scss: tapered into the card's
+   edge, soft at the tip) over the card's own ground (inherit), so it's right in both schemes
+   and on a nested popover's --surface-2. It sits under the card's content (z-index -1 inside
+   the card's own stacking context), so words near the edge are never cut by it. Drawn tip
+   up, it's turned about the middle of its base for the other edges.
+
+   The card says where. data-pointer="top|bottom|left|right" picks the edge (top when unset),
+   and --pointer-at how far along it (the middle when unset). Whatever places the card spaces it
+   --pointer-rise off its control, the point's height, and keeps --pointer-at at least
+   --pointer-inset from a corner, where the taper would run onto the rounding.
+   The map's cards are MapLibre's own markup, so they're listed by name, as in the recipe above,
+   and RouteMap maps MapLibre's anchor classes onto the same properties. */
+.pointed,
+.routemap .maplibregl-popup-content {
+  isolation: isolate;
+}
+.pointed::before,
+.routemap .maplibregl-popup-content::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: var(--pointer-y, 0);
+  left: var(--pointer-x, var(--pointer-at, 50%));
+  width: var(--pointer-width);
+  height: calc(var(--pointer-rise) + var(--pointer-sink));
+  background: inherit;
+  mask: var(--pointer-shape);
+  transform-origin: 0 0;
+  transform: rotate(var(--pointer-turn, 0deg)) translate(-50%, calc(var(--pointer-sink) - 100%));
+}
+.pointed[data-pointer="bottom"] {
+  --pointer-y: 100%;
+  --pointer-turn: 180deg;
+}
+.pointed[data-pointer="left"] {
+  --pointer-y: var(--pointer-at, 50%);
+  --pointer-x: 0;
+  --pointer-turn: -90deg;
+}
+.pointed[data-pointer="right"] {
+  --pointer-y: var(--pointer-at, 50%);
+  --pointer-x: 100%;
+  --pointer-turn: 90deg;
+}
+/* On the recipe's shadowed surface the shadow moves from the box to the silhouette */
+.popover.pointed,
+.routemap .maplibregl-popup-content {
+  box-shadow: none;
+  filter: var(--drop-soft);
+}
+/* Forced colours draw an outline and no ground, so the point would be a patch with no edge
+   breaking the card's outline. The card's own outline says enough. */
+@media (forced-colors: active) {
+  :is(.pointed, .routemap .maplibregl-popup-content)::before {
+    display: none;
+  }
+}
+
 // Popover menu — a kebab/⋯ trigger with a floating list of actions, anchored under
 // and right-aligned to it. Shared by the editor toolbar and the read-only share
 // views. Items are real <button>s (a clipboard action needs a click gesture, which a

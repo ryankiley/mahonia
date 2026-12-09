@@ -1342,18 +1342,26 @@ function closePopup() {
  * it, the card hung off the map's foot, its way out to Google Maps cut off. So the map pans the
  * card down by however far it reaches up into the bars, or else up by however far it reaches down
  * into the line, the credit or past the foot, as far as the bars leave it room.
+ * And sideways, off the map's edge: a card MapLibre opens from its corner steps out past the
+ * pin by its point's inset (the .pointed atom), and a pin at the edge, where a fitted route's
+ * two ends sit, took the card's side off the map with it (2026-12-09).
  */
 const CLEAR_PX = 8;
 function keepClear(p: Popup) {
-  const rect = p.getElement()?.getBoundingClientRect();
-  if (!map || !rect) return;
+  const el = p.getElement();
+  const rect = el?.getBoundingClientRect();
+  if (!map || !el || !rect) return;
   const card = inMap(rect);
   const across = (b: Box) => card.x < b.x + b.w && card.x + card.w > b.x;
   const top = Math.max(card.y < 0 ? CLEAR_PX : 0, ...floating(BARS).filter(across).map((b) => b.y + b.h + CLEAR_PX));
   const h = map.getContainer().clientHeight;
   const foot = Math.min(card.y + card.h > h ? h - CLEAR_PX : Infinity, ...floating(FOOT).filter(across).map((b) => b.y - CLEAR_PX));
   const by = card.y < top ? card.y - top : Math.max(0, Math.min(card.y + card.h - foot, card.y - top));
-  if (by) map.panBy([0, by], { animate: !motionIsInstant() }, OURS);
+  // the card's face, not the popup's box: the corner's step out is a margin on the face
+  const face = inMap((el.querySelector(".maplibregl-popup-content") ?? el).getBoundingClientRect());
+  const w = map.getContainer().clientWidth;
+  const side = face.x < CLEAR_PX ? face.x - CLEAR_PX : Math.max(0, face.x + face.w - (w - CLEAR_PX));
+  if (by || side) map.panBy([side, by], { animate: !motionIsInstant() }, OURS);
 }
 
 /**
@@ -2979,21 +2987,43 @@ onBeforeUnmount(() => {
     margin: 0;
   }
 }
-/* the card's point, in the card's ground on whichever side MapLibre opened it */
+/* THE CARD'S POINT is the app's own (.pointed in atoms/controls.scss, which lists this card),
+   tapered and soft-tipped like the tips' and the "Your packs" hint's, not MapLibre's sharp border triangle.
+   MapLibre's tip stays only as a spacer the point's height, so the card stands where it did
+   and the point's tip lands on the pin. Which edge is MapLibre's anchor class: it opens the
+   card on whichever side has room, and re-picks as the map moves. */
 .routemap .maplibregl-popup-tip {
-  border-color: transparent;
+  width: var(--pointer-rise);
+  height: var(--pointer-rise);
+  border: 0;
 }
-.routemap :is(.maplibregl-popup-anchor-top, .maplibregl-popup-anchor-top-left, .maplibregl-popup-anchor-top-right) .maplibregl-popup-tip {
-  border-bottom-color: var(--surface-1);
+.routemap :is(.maplibregl-popup-anchor-bottom, .maplibregl-popup-anchor-bottom-left, .maplibregl-popup-anchor-bottom-right) .maplibregl-popup-content {
+  --pointer-y: 100%;
+  --pointer-turn: 180deg;
 }
-.routemap :is(.maplibregl-popup-anchor-bottom, .maplibregl-popup-anchor-bottom-left, .maplibregl-popup-anchor-bottom-right) .maplibregl-popup-tip {
-  border-top-color: var(--surface-1);
+.routemap .maplibregl-popup-anchor-left .maplibregl-popup-content {
+  --pointer-y: 50%;
+  --pointer-x: 0;
+  --pointer-turn: -90deg;
 }
-.routemap .maplibregl-popup-anchor-left .maplibregl-popup-tip {
-  border-right-color: var(--surface-1);
+.routemap .maplibregl-popup-anchor-right .maplibregl-popup-content {
+  --pointer-y: 50%;
+  --pointer-x: 100%;
+  --pointer-turn: 90deg;
 }
-.routemap .maplibregl-popup-anchor-right .maplibregl-popup-tip {
-  border-left-color: var(--surface-1);
+/* At a corner MapLibre puts the card's corner on the pin, and squares it off there. The card
+   keeps its rounding, its point moves in off the curve, and the card shifts out by the same
+   amount so the point still lands on the pin. */
+.routemap .maplibregl-popup .maplibregl-popup-content {
+  border-radius: var(--radius-4);
+}
+.routemap :is(.maplibregl-popup-anchor-top-left, .maplibregl-popup-anchor-bottom-left) .maplibregl-popup-content {
+  --pointer-at: var(--pointer-inset);
+  margin-left: calc(-1 * var(--pointer-inset));
+}
+.routemap :is(.maplibregl-popup-anchor-top-right, .maplibregl-popup-anchor-bottom-right) .maplibregl-popup-content {
+  --pointer-at: calc(100% - var(--pointer-inset));
+  margin-right: calc(-1 * var(--pointer-inset));
 }
 .routemap__wp {
   display: flex;

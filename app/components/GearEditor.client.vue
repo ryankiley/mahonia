@@ -39,6 +39,19 @@ import type { EditorMode } from "~/composables/useEditorMode";
 import { CHILDREN_BY_PARENT, PEOPLE_CTX, ROW_FLASH, VARIANT_SHOWN } from "~/components/ItemRow.vue";
 import { useGearEditorView } from "~/composables/useGearEditorView";
 import { editorCapability } from "~/utils/editorRoute";
+import {
+  foundTips,
+  isNewVisitor,
+  isTipState,
+  NO_TIPS,
+  pickTip,
+  TIP_KEYS,
+  TIPS_KEY,
+  tipsOver,
+  type TipFacts,
+  type TipKey,
+  type TipState,
+} from "~/utils/tips";
 
 // The whole editor surface (its own sticky topbar + flex shell). Rendered by
 // the page routes: /e (bare, prerendered) and /e/[code]
@@ -88,8 +101,8 @@ const isFirstRun = computed(() => {
   return !s.items.some((i) => i.name.trim());
 });
 // Dismissal STICKS across drafts: this is a signpost for someone who already knows
-// where their lists are, so re-offering it on every new list is the nagging the
-// close button is there to stop. The editor is client-only, so storage is safe to
+// where their lists are, so re-offering it on every new list is the nagging that ending
+// it (a tap anywhere, or Escape) is there to stop. The editor is client-only, so storage is safe to
 // read at setup without an SSR mismatch (recall swallows a blocked read as null).
 const INTRO_DISMISSED_KEY = "gear.intro.dismissed.v1";
 const introDismissed = ref(recall(INTRO_DISMISSED_KEY) === "1");
@@ -984,6 +997,141 @@ onKeyStroke("?", (e) => {
 // mount useFeedback drives (Lazy, like the dialogs below), shared with the read views.
 const { open: openFeedback } = useFeedback();
 
+// ---- first-visit tips ----
+// A welcome on a new visitor's blank list, then a card on signing in and one on
+// sharing: one a day, on the first list only, for a fortnight (utils/tips.ts has the
+// rules and the why). What's here
+// is the state, the moment, and the endings; which card comes next is pickTip's, and
+// the words and the placement are TipCard's lazy chunk.
+const tips = ref<TipState>(recallJson(TIPS_KEY, isTipState, NO_TIPS));
+const currentTip = ref<TipKey | null>(null);
+// false plays the card out; it clears currentTip itself once it has gone (@gone)
+const tipOpen = ref(false);
+// The welcome is a dialog, the cards are TipCard: one slot, two shapes. The dialog is
+// Lazy and stays mounted after its first open, like the editor's other dialogs, so
+// its leave plays; the card mounts per tip and says when it has gone.
+const welcomeEverShown = useLatch(() => currentTip.value === "welcome");
+const cardTip = computed(() => (currentTip.value === "welcome" ? null : currentTip.value));
+function saveTips(next: TipState) {
+  tips.value = next;
+  remember(TIPS_KEY, JSON.stringify(next));
+}
+function markTipsDone(keys: readonly TipKey[]) {
+  const add = keys.filter((k) => !tips.value.done.includes(k));
+  if (add.length) saveTips({ ...tips.value, done: [...tips.value.done, ...add] });
+}
+// Counted only once the tips have started: the rows' names are read on every
+// keystroke, and nobody else needs the number.
+const namedCount = computed(() =>
+  tips.value.started ? (snapshot.value?.items.filter((i) => i.name.trim()).length ?? 0) : 0,
+);
+const tipFacts = computed<TipFacts>(() => ({
+  firstRun: isFirstRun.value,
+  listsOnDevice: savedCount.value,
+  presence: session.presence.value,
+  named: namedCount.value,
+  busy:
+    !snapshot.value ||
+    vaultOpen.value ||
+    shareOpen.value ||
+    menuOpen.value ||
+    importOpen.value ||
+    peopleOpen.value ||
+    weightOpen.value ||
+    shortcutsOpen.value ||
+    showIntro.value,
+}));
+// Live while a card could still come: started with one left, or a new visitor yet to
+// start. Everyone else's keystrokes skip the timer below entirely.
+const tipsLive = computed(() =>
+  tips.value.started ? tips.value.done.length < TIP_KEYS.length : isNewVisitor(tipFacts.value),
+);
+watch(
+  () => !tips.value.started && isNewVisitor(tipFacts.value),
+  (start) => {
+    if (!start) return;
+    saveTips({ started: Date.now(), last: 0, done: [] });
+  },
+  { immediate: true },
+);
+// Over for good (a second list, or a fortnight on): every tip marked done, so the
+// timer below stops listening too. A card still up plays out.
+watch(
+  () => tipsOver(tips.value, tipFacts.value, Date.now()) && tips.value.done.length < TIP_KEYS.length,
+  (over) => {
+    if (!over) return;
+    tipOpen.value = false;
+    saveTips({ ...tips.value, done: [...TIP_KEYS] });
+  },
+  { immediate: true },
+);
+// The "Your packs" hint is something to read too: the day it comes, no card follows.
+watch(
+  showIntro,
+  (up) => {
+    if (up && tips.value.started && tipsLive.value) saveTips({ ...tips.value, last: Date.now() });
+  },
+  { immediate: true },
+);
+
+// THE MOMENT. Half a second after the editor arrives, then two seconds after the last
+// keystroke, press or scroll: a card never lands under a hand that's busy.
+const quiet = ref(false);
+let quietTimer: ReturnType<typeof setTimeout> | undefined;
+function stir(ms = 2000) {
+  if (!tipsLive.value) return;
+  quiet.value = false;
+  clearTimeout(quietTimer);
+  quietTimer = setTimeout(() => (quiet.value = true), ms);
+}
+onMounted(() => stir(500));
+onBeforeUnmount(() => clearTimeout(quietTimer));
+useWindowEvent("keydown", () => stir(), { passive: true });
+useWindowEvent("pointerdown", () => stir(), { passive: true });
+useWindowEvent("scroll", () => stir(), { passive: true, capture: true });
+watch([quiet, tipFacts, tips], () => {
+  if (!quiet.value || currentTip.value) return;
+  const next = pickTip(tips.value, tipFacts.value, Date.now());
+  if (!next) return;
+  currentTip.value = next;
+  tipOpen.value = true;
+});
+
+// THE ENDINGS. A tip dismissed is done for good, and is the day's one; a card whose
+// control is off screen only steps aside, and comes back at the next quiet moment.
+function endTip() {
+  const k = currentTip.value;
+  if (!k) return;
+  tipOpen.value = false;
+  const done = tips.value.done.includes(k) ? tips.value.done : [...tips.value.done, k];
+  saveTips({ ...tips.value, last: Date.now(), done });
+  // the dialog plays its own leave while it stays mounted; nothing to wait for
+  if (k === "welcome") currentTip.value = null;
+}
+function laterTip() {
+  tipOpen.value = false;
+}
+// Finding a feature yourself retires its card, shown or not.
+watch(
+  () =>
+    foundTips({ shareOpen: shareOpen.value, signedIn: session.signedIn.value }),
+  (found) => {
+    if (!tips.value.started) return;
+    if (currentTip.value && found.includes(currentTip.value)) endTip();
+    markTipsDone(found);
+  },
+);
+// The welcome has done its job once the list has begun: the first named item (or any
+// list that isn't blank) ends it, shown or not.
+watch(
+  () => !!snapshot.value && !isFirstRun.value,
+  (begun) => {
+    if (!begun || !tips.value.started) return;
+    if (currentTip.value === "welcome") endTip();
+    else markTipsDone(["welcome"]);
+  },
+);
+
 // Start a fresh, empty draft — no server row until something is added. The current
 // list isn't lost: it's auto-saved and lives in "Your lists" behind its own link.
 // Two paths, by how this list was reached:
@@ -1470,6 +1618,19 @@ function onCorrected(res: { status: string; itemName?: string }) {
     <LazyImportModal v-if="importEverOpened" :open="importOpen" @close="importOpen = false" />
     <LazyShortcutsModal v-if="shortcutsEverOpened" :open="shortcutsOpen" @close="shortcutsOpen = false" />
     <LazyBodyWeightModal v-if="weightEverOpened" :open="weightOpen" :display-unit="snapshot?.displayUnit" @close="weightOpen = false" />
+    <!-- the first-visit tips: the welcome as a dialog, then one card at a time,
+         teleported beside the control it explains. Lazy, so only a visitor who gets
+         one fetches it. -->
+    <LazyWelcomeModal v-if="welcomeEverShown" :open="currentTip === 'welcome' && tipOpen" @close="endTip" />
+    <LazyTipCard
+      v-if="cardTip"
+      :key="cardTip"
+      :tip="cardTip"
+      :open="tipOpen"
+      @done="endTip"
+      @later="laterTip"
+      @gone="currentTip = null"
+    />
   </div>
 </template>
 
