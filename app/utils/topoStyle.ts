@@ -84,6 +84,8 @@ interface Palette {
   contourMajorOpacity: number;
   trail: string;
   peak: string;
+  /** over the horizon of a map leant back (tilt): the sky, the haze at its foot, and the far ground's */
+  sky: { top: string; horizon: string; haze: string };
 }
 
 /**
@@ -145,6 +147,7 @@ const PALETTE: Record<MapScheme, Palette> = {
     contourMajorOpacity: 0.32,
     trail: "#5b3d22",
     peak: "#6f5d50",
+    sky: { top: "#a9d3f2", horizon: "#e9f2f4", haze: "#eef2e2" },
   },
   dark: {
     ground: "#3c6458",
@@ -184,6 +187,7 @@ const PALETTE: Record<MapScheme, Palette> = {
     contourMajorOpacity: 0.2,
     trail: "#efe2c8",
     peak: "#e6dbd2",
+    sky: { top: "#0b1626", horizon: "#2a4560", haze: "#35554f" },
   },
 };
 
@@ -261,12 +265,24 @@ function restyle(l: LayerSpecification, p: Palette, baseGround: unknown): LayerS
       return l;
     }
     if (kind === "water") return repaint(l, { "fill-color": p.water });
-    if (kind === "building") return repaint(l, { "fill-color": p.building, "fill-outline-color": p.buildingEdge });
+    if (kind === "building") {
+      // past the zoom the style ends them at, where it would stand them up as blocks (below)
+      const flat = { ...l };
+      delete flat.maxzoom;
+      return repaint(flat, { "fill-color": p.building, "fill-outline-color": p.buildingEdge });
+    }
     if (kind === "aeroway") return repaint(l, { "fill-color": p.builtUp, "fill-opacity": 1 });
     if (own["fill-color"] === baseGround) return repaint(l, { "fill-color": p.ground });
     return l;
   }
-  if (l.type === "fill-extrusion" && kind === "building") return repaint(l, { "fill-extrusion-color": p.building });
+  // BUILDINGS FLAT, LOOKED AT FROM ABOVE. Liberty stops its flat buildings at zoom 14 and stands
+  // them up as blocks from there, whichever way the map is looked at. Looked straight down on,
+  // a block is its roof, near the town's own colour, and a sliver of each wall leaning away from
+  // the middle of the view: a street of grey shards (Ryan, 2026-12-09: "when I zoom all the way
+  // in I see map locations like this"). So the style's blocks are hidden, the flat ones above
+  // carry on past the zoom the style ends them at, and the blocks are a layer of ours (blocksOf)
+  // that the map stands up only while it is leant back.
+  if (l.type === "fill-extrusion" && kind === "building") return hide(l);
   if (l.type === "line") return restyleLine(roundJoin(l), p, baseGround);
   if (l.type === "symbol" && "text-color" in own) {
     if (kind === "water_name" || kind === "waterway") return repaint(l, { "text-color": p.waterText, "text-halo-color": p.halo });
@@ -302,6 +318,35 @@ function landOf(p: Palette): LayerSpecification {
     paint: {
       "fill-color": ["match", ["get", "class"], ...LAND_CLASSES.flatMap((c) => [c, p.land[c]]), p.ground] as unknown as ExpressionSpecification,
       "fill-antialias": false,
+    },
+  };
+}
+
+/** The blocks' layer (blocksOf), and the elevation the ground is raised from (topoStyle). */
+export const BLOCKS = "topo-block";
+export const TERRAIN = "topo-terrain";
+
+/**
+ * THE BUILDINGS STOOD UP, for a map leant back: each at the height OpenMapTiles gives it, in
+ * the flat ones' colour, the light shading its walls. Ours in both schemes (Dark has none of
+ * its own), and hidden until the map tilts, when RouteMap shows it and fades it in (its
+ * syncRelief): a block is only worth its walls seen from the side.
+ */
+function blocksOf(p: Palette): LayerSpecification {
+  return {
+    id: BLOCKS,
+    type: "fill-extrusion",
+    source: "openmaptiles",
+    "source-layer": "building",
+    minzoom: 14,
+    // a building mapped in parts has an outline too, marked to stay down so it isn't stood up twice
+    filter: ["!", ["has", "hide_3d"]],
+    layout: { visibility: "none" },
+    paint: {
+      "fill-extrusion-color": p.building,
+      "fill-extrusion-height": ["get", "render_height"],
+      "fill-extrusion-base": ["get", "render_min_height"],
+      "fill-extrusion-opacity": 0,
     },
   };
 }
@@ -451,9 +496,12 @@ export function topoStyle(base: StyleSpecification, o: TopoOptions): StyleSpecif
 
   // Spliced from the highest anchor down, so the ones below it still point where they did.
   const at = anchors(layers);
+  // the blocks just over the last of the style's buildings, where there are any
+  const lastBuilding = layers.findLastIndex((l) => sourceLayer(l) === "building");
   const inserts: [number, LayerSpecification[]][] = [
     [at.peak, [peak]],
     [at.contourLabel, [contourLabel]],
+    ...(lastBuilding >= 0 ? [[lastBuilding + 1, [blocksOf(ink)]] as [number, LayerSpecification[]]] : []),
     [at.trail, [trail]],
     [at.relief, [hillshade, contour("topo-contour-minor", false), contour("topo-contour-major", true)]],
     [at.ground, [landOf(ink)]],
@@ -468,6 +516,19 @@ export function topoStyle(base: StyleSpecification, o: TopoOptions): StyleSpecif
       ...base.sources,
       "topo-dem": { type: "raster-dem", tiles: [o.demTiles], encoding: "terrarium", tileSize: 512, maxzoom: DEM_MAXZOOM },
       "topo-contours": { type: "vector", tiles: [o.contourTiles], maxzoom: 15 },
+      // the same elevation again, for raising the ground of a map leant back (RouteMap's
+      // syncRelief): MapLibre wants the shading and the raised ground on a source each
+      [TERRAIN]: { type: "raster-dem", tiles: [o.demTiles], encoding: "terrarium", tileSize: 512, maxzoom: DEM_MAXZOOM },
+    },
+    // what shows past the horizon of a map leant back; looked at from above there is none
+    sky: {
+      "sky-color": ink.sky.top,
+      "horizon-color": ink.sky.horizon,
+      "fog-color": ink.sky.haze,
+      "sky-horizon-blend": 0.6,
+      "horizon-fog-blend": 0.6,
+      "fog-ground-blend": 0.75,
+      "atmosphere-blend": 0,
     },
     layers,
   };

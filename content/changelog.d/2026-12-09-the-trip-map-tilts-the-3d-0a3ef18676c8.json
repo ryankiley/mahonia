@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-09",
+  "added": [
+    "The trip map tilts: the 3D button under the zoom leans it back, the ground rises into relief, and buildings stand up close in.",
+    "In Safari, two fingers on a trackpad turn the trip map and pinch it."
+  ],
+  "fixed": [
+    "Zoomed all the way in, the trip map's buildings stay flat outlines instead of breaking into grey shards."
+  ]
+}
