@@ -840,13 +840,15 @@ export async function searchVaultItems(
 ): Promise<VaultEntry[]> {
   // The ranker asks this too; asking first saves the query for a "keep typing".
   if (!enoughToSearch((q ?? "").trim())) return [];
-  const all = await liveRows(db, vaultId);
+  // A search that shows kits reads the vault's kit links beside the rows, as /gear's
+  // read does (listVaultItems): they need only the vault id, not the ranking.
+  const [all, links] = await Promise.all([liveRows(db, vaultId), kits ? vaultKitLinks(db, vaultId) : null]);
   const rows = kits ? all : all.filter((r) => r.kind !== "kit");
   // rank the ROWS, then convert the handful that survive — toEntry allocates two
   // Dates and two ISO strings per row, and the ranker reads neither. `limit` falls
   // back to the autocomplete's six; a search over the connector asks for a page.
   const ranked = rankVaultRows(rows, q, limit).map(toEntry);
-  return kits ? withKits(db, vaultId, ranked) : ranked;
+  return links ? applyKits(ranked, links) : ranked;
 }
 
 /**
