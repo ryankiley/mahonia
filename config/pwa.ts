@@ -80,6 +80,13 @@ export const PWA_OPTIONS: Partial<ModuleOptions> = {
     // 1.x turned this on by default and 2.x leaves it off: on activate it clears a
     // precache an older Workbox wrote in a format this one no longer reads.
     cleanupOutdatedCaches: true,
+    // The install fetches the precache five at a time, not one after another. Workbox
+    // leaves it sequential by default, and on a first visit that was ~135 requests in a
+    // row before the worker could take over: offline-ready seconds later on a slow
+    // link, and a tab closed sooner never finished installing at all. Five is Workbox's
+    // own cap, under Chrome's ERR_INSUFFICIENT_RESOURCES ceiling, and the worker only
+    // registers once the app is ready (pwa.client.ts), so it doesn't race the first paint.
+    parallel: { enabled: true, concurrency: 5 },
     // precache the client shell (hashed JS/CSS/fonts) so it boots from cache; "/" and
     // "/_shell" come in through additionalManifestEntries above
     globPatterns: ["**/*.{js,css,woff2}"],

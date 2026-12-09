@@ -319,6 +319,20 @@ const editorRef = useTemplateRef<HTMLElement>("editorRef");
 watchPostEffect(() => {
   editorRef.value?.style.setProperty("--vault-span", String(vaultWidth.value));
 });
+// WHETHER THE VAULT BUTTON'S REVEAL MAY PLAY, for every row at once. The `vaultin`
+// Transition in ItemRow carries no `appear`: a fresh row (or page) animates nothing, and
+// the shine plays only when an EXISTING row's button comes back. Coverage put that at
+// risk: for a signed-in visitor the vault answer lands a few hundred ms after first
+// paint, and every worthy row's button arriving then IS an enter. So the reveal's rules
+// only match under data-vault-armed, set here a tick after the answer settles.
+//
+// Disarmed on the way DOWN as well: the answer returns to unsettled on every session
+// change (the controller re-asks), and an arm-only latch let an in-page sign-in take
+// every worthy row through covered and back, the whole list shining at once.
+//
+// One attribute on the root, written directly (useSettledAttr), rather than a ref each
+// row reads: that re-rendered every row a second time inside the list's opening task.
+useSettledAttr(editorRef, c.vaultGearSettled, "data-vault-armed");
 // THE COLUMN MOVES ON A WEB ANIMATION, not a CSS transition, for one reason: a click
 // that catches it mid-move. A transition retargets from the frame it is drawn at but
 // sets off again from rest, and handing it a curve that starts at speed meant

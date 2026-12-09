@@ -658,6 +658,9 @@ async function exportGear(kind: string) {
             @open="exporter"
             @pick="onMenuPick"
           />
+          <!-- the ⋯ is there for everyone, so the server holds its place (see AccountMenu's
+               fallback for what an empty slot here cost) -->
+          <template #fallback><span class="btn btn--icon gear__endhold" aria-hidden="true" /></template>
         </ClientOnly>
       </template>
     </SiteTopbar>
@@ -955,8 +958,11 @@ async function exportGear(kind: string) {
     position: static;
   }
 }
-.gear__leadhold {
+.gear__leadhold,
+.gear__endhold {
   visibility: hidden;
+}
+.gear__leadhold {
   padding-inline-end: calc(var(--icon-sm) + var(--space-1));
 }
 /* Signed out there is one thing to do, so the column centres and narrows. Signed in the page is a wide,

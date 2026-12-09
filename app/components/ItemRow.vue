@@ -687,6 +687,13 @@ const { activeSplit, classAria, classTitle, isConsumable, pickClass, rowClass, s
 // only their entries written here. The classification DIALOG below stays in
 // this file: it holds a choice and a field rather than a list of actions.
 const menu = useItemMenu();
+// Which of the row's two action sets this width shows. The stylesheet decides it at
+// $bp-stack (720px): the stacked row carries ⋯ + grip and the rest live in the ⋯ menu,
+// the grid row carries every action inline and never shows the ⋯. Both sets used to be
+// built on every row and one hidden, about 30 elements and five components a row; a list
+// of 200 built 6,000 elements nobody could see. Built for the width now, with the CSS
+// left as it was, so a width this misses still lands on the right set.
+const stacked = useMediaQuery("(max-width: 720px)");
 
 // ---- the class popover ----
 // ONE mark a row, and one card behind it: the choice of class (base, worn, consumable)
@@ -1009,33 +1016,10 @@ const vaultLabel = computed(() =>
 const vaultOffered = computed(
   () => vaultWorthy.value && (vaultSaved.value || !vaultCovered.value),
 );
-/**
- * Whether the reveal below is allowed to PLAY.
- *
- * The `vaultin` Transition carries no `appear` because, as its keyframes say, "a
- * fresh row (or page) animates nothing; the shine plays only when an EXISTING
- * row's button comes back". Coverage broke that promise without touching the
- * animation: the gate is now false at first paint for a signed-in visitor (the
- * vault read hasn't landed) and flips true a few hundred ms later, which IS an
- * enter transition — so opening a list set every worthy row shining at once, a
- * page-load event the design explicitly excludes.
- *
- * Armed one tick after the gate first settles, so the button's first appearance
- * on any given row is silent and every later one — the row becoming gear, a key
- * leaving the vault — still plays.
- */
-const vaultRevealArmed = ref(false);
-watch(
-  vaultGearSettled,
-  // Disarms on the way DOWN as well. The list's answer returns to unsettled on
-  // every session change (the controller re-asks, because an answer about the
-  // last account is not an answer about this one) — so an arm-only latch let an
-  // in-page sign-in take every worthy row through covered and back, playing the
-  // whole list's shine at once. That is the same page-load burst this exists to
-  // prevent, reached by the most ordinary route into the feature.
-  (settled) => (settled ? nextTick(() => (vaultRevealArmed.value = true)) : (vaultRevealArmed.value = false)),
-  { immediate: true },
-);
+// Whether the vault button's reveal may PLAY is decided once for the list, on the
+// editor's root (data-vault-armed, set in GearEditor), and the vaultin rules below only
+// match under it. It was a ref per row, armed a tick after the vault answer settled,
+// which re-rendered every row a second time inside the list's opening task.
 async function onSaveToVault() {
   // a covered row renders no button, but coverage can flip mid-press (the chooser
   // and the vault answer live outside the row) — the covered guard makes that
@@ -1874,7 +1858,10 @@ function dismissFix() {
                  Not on water rows, the same rule the ⋯ menu applies: water is never
                  gear (isVaultWorthy), so the button's only possible outcome there was
                  a toast telling you to weigh a row that has a weight. -->
-            <Transition name="vaultin" :css="vaultRevealArmed">
+            <!-- !stacked sits on the Transition, not the button: crossing the 720px line
+                 mounts or drops the whole thing, so the button's arrival there is a first
+                 render, which plays nothing, and not an enter on every row at once. -->
+            <Transition v-if="!stacked" name="vaultin">
               <Tooltip v-if="vaultOffered" :text="vaultLabel" preferred-placement="top">
                 <button
                   class="btn btn--icon btn--ghost item__vault-btn foreground-quiet"
@@ -1909,7 +1896,7 @@ function dismissFix() {
                  The trigger's NAME carries the row, like the grip's; the tooltip and
                  the list keep the bare word. -->
             <ItemRowMenu
-              v-if="nestActions.length"
+              v-if="nestActions.length && !stacked"
               class="item__nest item__nestact"
               :row-id="item.id"
               kind="nest"
@@ -1970,7 +1957,7 @@ function dismissFix() {
                  row, not a refinement of one, and burying it would leave Alt-drag (which
                  a phone can't perform at all) as the only way to reach it. Mobile keeps
                  it in the ⋯ menu with the rest of the cluster. -->
-            <Tooltip text="Duplicate" preferred-placement="top">
+            <Tooltip v-if="!stacked" text="Duplicate" preferred-placement="top">
               <button
                 class="btn btn--icon btn--ghost item__dup foreground-quiet"
                 type="button"
@@ -1988,7 +1975,7 @@ function dismissFix() {
                  buttons named "Remove item" told it nothing — and WCAG 2.5.3 is
                  satisfied either way, since the accessible name opens with the visible
                  word. Same split as Duplicate beside it. -->
-            <Tooltip text="Remove" preferred-placement="top">
+            <Tooltip v-if="!stacked" text="Remove" preferred-placement="top">
               <button
                 class="btn btn--icon btn--ghost item__del foreground-quiet"
                 :aria-label="`Remove ${item.name || 'item'}`"
@@ -2004,6 +1991,7 @@ function dismissFix() {
                  inline icons, never shows it. Same .menu/.popover atom as the editor's ⋯
                  kebab; one row's menu open at a time (useItemMenu). -->
             <ItemRowMenu
+              v-if="stacked"
               class="item__more"
               :row-id="item.id"
               kind="menu"
@@ -2758,20 +2746,21 @@ function dismissFix() {
    gates the standard enter/leave classes, the same idiom as the row's menus. And
    no `appear`: a fresh row (or page) animates nothing; the shine plays only when
    an EXISTING row's button comes back, which is the beat that means something
-   ("you can save this now").
+   ("you can save this now"). Nothing plays until the list's vault answer has
+   settled: [data-vault-armed], set on the editor's root (GearEditor).
    One duration for both animations, keyed off the ROOT: Vue times the transition
    from the root element's animation, so a longer sweep on the inner svg would be
    cut off mid-shine when the class comes off. The pop instead lands early inside
    the shared window and holds; the sweep starts a beat later (delay +
    fill backwards) so it runs through a glyph that has already landed. (The global
    reduced-motion rule in main.scss flattens all of it.) */
-.vaultin-enter-active {
+[data-vault-armed] .vaultin-enter-active {
   animation: vault-pop calc(var(--spring-step-dur) * 3) var(--spring-step);
 }
-.vaultin-enter-active .item__vault-btn {
+[data-vault-armed] .vaultin-enter-active .item__vault-btn {
   color: var(--foreground-primary);
 }
-.vaultin-enter-active .item__vault-btn svg {
+[data-vault-armed] .vaultin-enter-active .item__vault-btn svg {
   mask-image: linear-gradient(100deg, #000 45%, rgba(0, 0, 0, 0) 65%);
   mask-size: 250% 100%;
   mask-repeat: no-repeat;
@@ -2799,12 +2788,12 @@ function dismissFix() {
     mask-position: 0% 0;
   }
 }
-.vaultin-leave-active {
+[data-vault-armed] .vaultin-leave-active {
   transition:
     opacity var(--spring-fade-dur) var(--spring-fade),
     transform var(--spring-step-dur) var(--spring-step);
 }
-.vaultin-leave-to {
+[data-vault-armed] .vaultin-leave-to {
   opacity: 0;
   transform: scale(0.5);
 }

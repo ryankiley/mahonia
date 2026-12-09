@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ListSnapshot } from "~~/shared/types";
+import type { ListSnapshot, Totals } from "~~/shared/types";
 import { computeTotals } from "~~/shared/weights";
 import { normalizeShareCode } from "~~/shared/links";
 
@@ -30,20 +30,33 @@ const code = computed(() => String(route.params.code || ""));
 // editor's mount until /api/s answered — a round trip, and a function invocation,
 // spent on a title that is overwritten as soon as it lands. `watch: false` for the
 // same reason: the editor titles the tab itself once a list is open.
-const { data } = await useFetch<{ snapshot: ListSnapshot }>(() => `/api/s/${code.value}`, {
+//
+// ONLY WHAT THE HEAD READS goes into the page. The answer is the whole list (every row,
+// the route's line, the trail's favicon as a data URL), and useFetch writes what it holds
+// into the HTML for hydration: 105 KB on a 220-row list (24 KB after brotli), for a body
+// that loads the list again on its own. Trimmed, that page is 9 KB. The transform runs on the server, before the
+// payload is written, so the page carries the name, the unit and the totals.
+type EditHead = Pick<ListSnapshot, "title" | "displayUnit" | "shareCode"> & { totals: Totals };
+const { data } = await useFetch(() => `/api/s/${code.value}`, {
   immediate: import.meta.server,
   watch: false,
+  transform: ({ snapshot: s }: { snapshot: ListSnapshot }): EditHead => ({
+    title: s.title,
+    displayUnit: s.displayUnit,
+    shareCode: s.shareCode,
+    totals: computeTotals(s),
+  }),
 });
 // The page outlives a change of code now (the key above), so the server's answer is
 // only this list's while its code is still the one in the address.
-const snap = computed<ListSnapshot | null>(() => {
-  const s = data.value?.snapshot;
+const snap = computed<EditHead | null>(() => {
+  const s = data.value;
   return s && s.shareCode === normalizeShareCode(code.value) ? s : null;
 });
 
 // naming rule + description builder live in editorSeo (app/utils/editorSeo.ts), the
 // single source shared with the editor's own client-side tab/share card.
-const totals = computed(() => (snap.value ? computeTotals(snap.value) : null));
+const totals = computed(() => snap.value?.totals ?? null);
 const seo = computed(() => editorSeo(snap.value?.title, totals.value, snap.value?.displayUnit));
 // The card image: an edit link unfurls with the same per-list card as the share
 // link, addressed by the share code this route already resolves through — the

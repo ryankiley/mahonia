@@ -65,13 +65,13 @@ describe("carried by — the row's picker + the filter attribute", () => {
         const assignment = slots.findIndex((slot) => slot.classList.contains("item__person"));
         const nesting = slots.findIndex((slot) => slot.classList.contains("item__nest"));
         expect(assignment).toBeGreaterThan(nesting);
-        // The desktop tail is fixed. The mobile-only More menu is always present
-        // too, but CSS hides it on the grid; no row-conditional box follows person.
+        // The desktop tail is fixed: no row-conditional box follows person. (The
+        // phone's More menu stands in for Duplicate and Remove below 720px, and is
+        // not mounted here at all.)
         expect(slots.slice(assignment + 1).map((slot) => slot.querySelector("button")?.getAttribute("aria-label") ?? slot.getAttribute("aria-label")))
           .toEqual([
             expect.stringMatching(/^Duplicate /),
             expect.stringMatching(/^Remove /),
-            expect.stringMatching(/^More actions for /),
             expect.stringMatching(/^Reorder /),
           ]);
       }
