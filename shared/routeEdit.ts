@@ -1,12 +1,15 @@
 /**
- * What a route's reshaping does to the things placed along it. A pin is a distance along the
- * line (Waypoint.alongM), so a line that changes shape moves every distance after the change;
- * these work out where each thing now is.
+ * Reshaping a route: what an edit of the line holds while it is being made, and what it does
+ * to everything placed along the line once it is done. A pin is a distance along the line
+ * (Waypoint.alongM) and a day runs for a distance, so a line that changes shape moves every
+ * distance after the change; these work out where each thing now is.
  */
 import type { LatLon } from "./routeCodec";
-import { cumulativeM } from "./routeCodec";
-import { nearestAlongM, pointAlong } from "./polyline";
+import { approxM, cumulativeM, encodePolyline, normalizeRouteGeometry } from "./routeCodec";
+import { keptForGeometry, lineToTrail, nearestAlongM, pointAlong, segmentAt, sliceAlong, snapAlong } from "./polyline";
+import { PROFILE_SAMPLES, totalClimb } from "./profile";
 import type { Waypoint } from "./types";
+import type { Stretch } from "./trails/match";
 
 /** Within this of an end of the old line, a pin is AT that end, and stays at the new one's. */
 const AT_END_M = 1;
@@ -27,4 +30,440 @@ export function carryPinsByPlace(oldLine: readonly LatLon[], newLine: readonly L
     const at = pointAlong(oldLine, w.alongM, oldCum);
     return { ...w, alongM: at ? nearestAlongM(newLine, at, newCum) : Math.min(w.alongM, newEnd) };
   });
+}
+
+// ---- the edit ----
+
+/** How far apart the anchors an edit starts with stand: a drag reroutes the line between the
+ *  two either side of where it took hold, so this is about how much of the route one drag
+ *  can move. */
+export const EDIT_SPACING_M = 1000;
+
+/**
+ * A stretch of the line between two anchors. `kept`: the old line, untouched, with where it
+ * was on it. `trail`: routed along the map's trails. `free`: a straight line drawn where
+ * there is no trail, or where one was asked for (⌥).
+ */
+export interface Leg {
+  points: LatLon[];
+  kind: "kept" | "trail" | "free";
+  /** a kept leg's stretch of the old line, in that line's metres */
+  from?: number;
+  to?: number;
+}
+
+const lengthOf = (pts: readonly LatLon[]) => cumulativeM(pts).at(-1) ?? 0;
+const same = (a: LatLon, b: LatLon) => approxM(a, b) < 0.01;
+
+/** The old line as kept legs about `spacingM` long, an anchor at every cut. */
+export function keptLegs(line: readonly LatLon[], spacingM = EDIT_SPACING_M): Leg[] {
+  const cum = cumulativeM(line);
+  const total = cum.at(-1) ?? 0;
+  if (line.length < 2 || !(total > 0)) return [];
+  // cut at the line's own points, the nearest to every `spacingM`: a cut between two of them
+  // would be a point the stored line never had, and a corner cut so would be lost to it
+  const n = Math.max(1, Math.round(total / spacingM));
+  const cuts = [0];
+  for (let k = 1; k < n; k++) {
+    const target = (total * k) / n;
+    let i = cuts.at(-1)!;
+    while (i < cum.length - 1 && cum[i + 1]! <= target) i++;
+    if (i < cum.length - 1 && cum[i + 1]! - target < target - cum[i]!) i++;
+    if (i > cuts.at(-1)! && i < line.length - 1) cuts.push(i);
+  }
+  cuts.push(line.length - 1);
+  return cuts.slice(1).map((j, k) => {
+    const i = cuts[k]!;
+    return { points: line.slice(i, j + 1), kind: "kept" as const, from: cum[i]!, to: cum[j]! };
+  });
+}
+
+/** One leg cut in two `atM` along it. */
+function splitLeg(leg: Leg, atM: number): [Leg, Leg] {
+  const cum = cumulativeM(leg.points);
+  const len = cum.at(-1)!;
+  const a = { ...leg, points: sliceAlong(leg.points, 0, atM, cum) };
+  const b = { ...leg, points: sliceAlong(leg.points, atM, len, cum) };
+  if (leg.kind === "kept") {
+    a.to = b.from = leg.from! + atM;
+  }
+  return [a, b];
+}
+
+/** A routed stretch made a leg from `from` to `to` (either absent to leave that end where the
+ *  route put it), so the line stays joined where the trail it found starts a few metres off. */
+function legOf(r: Stretch, from?: LatLon, to?: LatLon): Leg {
+  const pts = [...r.points];
+  if (from && !same(from, pts[0]!)) pts.unshift(from);
+  if (to && !same(to, pts.at(-1)!)) pts.push(to);
+  return { points: pts, kind: r.onTrail ? "trail" : "free" };
+}
+
+/**
+ * An edit in progress: the line as legs between anchors, and its history. A gesture is
+ * begun, changes the legs any number of times as it goes (each answer the router gives a
+ * drag), and is then committed as one step to undo, or cancelled back to where it began.
+ */
+export class RouteEditor {
+  legs: Leg[];
+  private past: Leg[][] = [];
+  private future: Leg[][] = [];
+  private held: Leg[] | null = null;
+
+  constructor(
+    readonly oldLine: readonly LatLon[],
+    spacingM = EDIT_SPACING_M,
+  ) {
+    this.legs = keptLegs(oldLine, spacingM);
+  }
+
+  anchors(): LatLon[] {
+    return this.legs.length ? [this.legs[0]!.points[0]!, ...this.legs.map((l) => l.points.at(-1)!)] : [];
+  }
+
+  /** the line as it now stands, its legs end to end */
+  line(): LatLon[] {
+    const out: LatLon[] = [];
+    for (const l of this.legs) for (const p of l.points) if (!out.length || !same(out.at(-1)!, p)) out.push(p);
+    return out;
+  }
+
+  /** whether anything has been rerouted: a line only split is the line it was */
+  get edited(): boolean {
+    return this.legs.some((l) => l.kind !== "kept");
+  }
+  get canUndo(): boolean {
+    return this.past.length > 0;
+  }
+  get canRedo(): boolean {
+    return this.future.length > 0;
+  }
+
+  begin() {
+    this.held = this.legs.map((l) => ({ ...l, points: [...l.points] }));
+  }
+  /** the gesture kept, as one step back */
+  commit() {
+    if (!this.held) return;
+    this.past.push(this.held);
+    this.future = [];
+    this.held = null;
+  }
+  /** the gesture undone, as if it never began */
+  cancel() {
+    if (this.held) this.legs = this.held;
+    this.held = null;
+  }
+  undo() {
+    const was = this.past.pop();
+    if (!was) return;
+    this.future.push(this.legs);
+    this.legs = was;
+  }
+  redo() {
+    const next = this.future.pop();
+    if (!next) return;
+    this.past.push(this.legs);
+    this.legs = next;
+  }
+
+  /**
+   * A new anchor `alongM` along the line (a press on it), between the two either side. The
+   * line is the same; there is one more place to move it from. Returns the anchor's index.
+   */
+  insertAt(alongM: number): number {
+    let start = 0;
+    for (let k = 0; k < this.legs.length; k++) {
+      const len = lengthOf(this.legs[k]!.points);
+      if (alongM <= start + len || k === this.legs.length - 1) {
+        const at = Math.max(0, Math.min(len, alongM - start));
+        if (at < 1) return k;
+        if (len - at < 1) return k + 1;
+        this.legs.splice(k, 1, ...splitLeg(this.legs[k]!, at));
+        return k + 1;
+      }
+      start += len;
+    }
+    return 0;
+  }
+
+  /** The points a move of anchor k to `p` is routed through: its neighbours and `p`. */
+  through(k: number, p: LatLon): LatLon[] {
+    const a = this.anchors();
+    return [...(k > 0 ? [a[k - 1]!] : []), p, ...(k < this.legs.length ? [a[k + 1]!] : [])];
+  }
+
+  /** Anchor k moved, its legs replaced by what the router answered for through(k, p). The
+   *  anchor goes where the route put it: onto the trail it found. */
+  move(k: number, routed: readonly Stretch[]) {
+    const a = this.anchors();
+    let i = 0;
+    if (k > 0) this.legs[k - 1] = legOf(routed[i++]!, a[k - 1]);
+    if (k < this.legs.length) this.legs[k] = legOf(routed[i]!, undefined, a[k + 1]);
+  }
+
+  /** The points taking anchor k out is routed through: its two neighbours. Null for an end,
+   *  which stays. */
+  around(k: number): LatLon[] | null {
+    if (k <= 0 || k >= this.legs.length) return null;
+    const a = this.anchors();
+    return [a[k - 1]!, a[k + 1]!];
+  }
+
+  /** Anchor k taken out, its two legs one, as the router answered for around(k). */
+  remove(k: number, routed: Stretch) {
+    const a = this.anchors();
+    this.legs.splice(k - 1, 2, legOf(routed, a[k - 1], a[k + 1]));
+  }
+
+  /** The line between anchors ka and kb (ka before kb) replaced by these stretches, joined to
+   *  both: a stretch drawn by hand from the route back onto it. */
+  replace(ka: number, kb: number, routed: readonly Stretch[]) {
+    if (!routed.length || kb <= ka) return;
+    const a = this.anchors();
+    const last = routed.length - 1;
+    this.legs.splice(ka, kb - ka, ...routed.map((r, i) => legOf(r, i === 0 ? a[ka] : undefined, i === last ? a[kb] : undefined)));
+  }
+
+  /** The walk made longer: these stretches on from its end, or leading to its start. */
+  extend(routed: readonly Stretch[], at: "start" | "end") {
+    if (!routed.length) return;
+    const a = this.anchors();
+    const last = routed.length - 1;
+    if (at === "end") this.legs.push(...routed.map((r, i) => legOf(r, i === 0 ? a.at(-1) : undefined)));
+    else this.legs.unshift(...routed.map((r, i) => legOf(r, undefined, i === last ? a[0] : undefined)));
+  }
+
+  /** Everything after anchor k, or before it, gone: where a line drawn on from there replaces it. */
+  truncate(k: number, drop: "after" | "before") {
+    if (drop === "after") this.legs.splice(k);
+    else this.legs.splice(0, k);
+  }
+}
+
+// ---- what the edit did ----
+
+/** A stretch of the new line that isn't the old one, and the old stretch it replaced. */
+export interface Run {
+  points: LatLon[];
+  /** the old line's stretch it took the place of, in that line's metres */
+  oldFrom: number;
+  oldTo: number;
+  /** the same, in the old trail's metres, where the old profile is read */
+  oldTrailFrom: number;
+  oldTrailTo: number;
+  /** whether each end joins the old line, where heights can be matched to the old ones */
+  joinsStart: boolean;
+  joinsEnd: boolean;
+}
+
+export interface Reshaped {
+  /** the stored line, simplified to its budget (routeGeometryFromPoints) */
+  geometry: string;
+  /** the trail's length: the kept stretches at the old line's scale, the new ones as drawn */
+  trailM: number;
+  /** the stored line's own length, which the pins are measured along */
+  lineM: number;
+  runs: Run[];
+  /** old line metres, in increasing order → the stored new line's metres */
+  carry: (oldLineM: readonly number[]) => number[];
+  /** old trail metres → the new trail's: where a day's end goes */
+  carryTrail: (oldTrailM: number) => number;
+  /** each new trail metre's height, from the old profile or the run's (spliceHeights) */
+  pieces: Piece[];
+}
+
+/** A stretch of the new line, in the trail's new metres, and where its heights come from. */
+type Piece = { newFrom: number; newTo: number } & ({ kind: "old"; oldFrom: number; oldTo: number } | { kind: "new"; run: number });
+
+/** The edit's legs made into the line to store, and the way from the old line's places to it. */
+export function reshape(oldLine: readonly LatLon[], legs: readonly Leg[], oldTrailM: number | undefined): Reshaped {
+  const oldCum = cumulativeM(oldLine);
+  const oldLineM = oldCum.at(-1) ?? 0;
+  const oldScale = lineToTrail(oldLineM, oldTrailM);
+
+  // the full new line, each leg's start in its metres, and the runs of legs that are new
+  const line: LatLon[] = [];
+  /** whether each point of the line is one the old stored line already had: its vertices, not
+   *  the points the legs were cut at (keptLegs, insertAt), which it never stored */
+  const old: number[] = [];
+  const vertex = new Set(oldLine.map((p) => `${p.lat},${p.lon}`));
+  const legStart: number[] = [];
+  const legEnd: number[] = [];
+  const runs: Run[] = [];
+  const runAt: { from: number; to: number }[] = [];
+  const pieces: Piece[] = [];
+  let at = 0;
+  let trail = 0;
+  // each leg's start in the new trail's metres: a kept leg at the old scale, a new one as drawn
+  const legTrail: number[] = [];
+  let trailAt = 0;
+  let keptTo = 0;
+  let open: { points: LatLon[]; from: number; trailFrom: number; joinsStart: boolean } | null = null;
+  const close = (oldTo: number, joinsEnd: boolean) => {
+    if (!open) return;
+    const len = lengthOf(open.points);
+    runs.push({
+      points: open.points,
+      oldFrom: keptTo,
+      oldTo,
+      oldTrailFrom: keptTo * oldScale,
+      oldTrailTo: oldTo * oldScale,
+      joinsStart: open.joinsStart,
+      joinsEnd,
+    });
+    runAt.push({ from: open.from, to: open.from + len });
+    pieces.push({ kind: "new", run: runs.length - 1, newFrom: open.trailFrom, newTo: open.trailFrom + len });
+    trail = open.trailFrom + len;
+    open = null;
+  };
+  legs.forEach((leg, k) => {
+    const pts = leg.points.filter((p, i) => i > 0 || !line.length || !same(line.at(-1)!, p));
+    const len = lengthOf(leg.points);
+    legStart.push(at);
+    legTrail.push(trailAt);
+    trailAt += leg.kind === "kept" ? len * oldScale : len;
+    if (leg.kind === "kept") {
+      close(leg.from!, true);
+      pieces.push({ kind: "old", newFrom: trail, newTo: trail + len * oldScale, oldFrom: leg.from! * oldScale, oldTo: leg.to! * oldScale });
+      trail += len * oldScale;
+      keptTo = leg.to!;
+    } else {
+      open ??= { points: [], from: at, trailFrom: trail, joinsStart: k > 0 };
+      for (const p of leg.points) if (!open.points.length || !same(open.points.at(-1)!, p)) open.points.push(p);
+    }
+    line.push(...pts);
+    for (const p of pts) old.push(leg.kind === "kept" && vertex.has(`${p.lat},${p.lon}`) ? 1 : 0);
+    at += len;
+    legEnd.push(at);
+  });
+  close(oldLineM, false);
+
+  // the stored line, and where each of its points stands on the full one
+  const fullCum = cumulativeM(line);
+  const kept = keptForGeometry(line, Uint8Array.from(old));
+  const stored = kept.map((i) => line[i]!);
+  const storedCum = cumulativeM(stored);
+  const toStored = (m: number) => {
+    const fullAt = kept.map((i) => fullCum[i]!);
+    const { i, f } = segmentAt(fullAt, Math.max(0, Math.min(fullAt.at(-1)!, m)));
+    return storedCum[i]! + (storedCum[i + 1]! - storedCum[i]!) * f;
+  };
+
+  // an old place → the full new line's metres: along its kept leg, or onto the run that
+  // replaced its stretch, at the nearest point of that run
+  const onFull = (m: number): number => {
+    const k = legs.findIndex((l) => l.kind === "kept" && m >= l.from! - 0.5 && m <= l.to! + 0.5);
+    if (k >= 0) return legStart[k]! + Math.max(0, Math.min(legEnd[k]! - legStart[k]!, m - legs[k]!.from!));
+    const r = runs.findIndex((run) => m >= run.oldFrom && m <= run.oldTo);
+    if (r < 0) return m <= 0 ? 0 : fullCum.at(-1)!;
+    const p = pointAlong(oldLine, m, oldCum)!;
+    const hit = snapAlong(line, p, fullCum, runAt[r]!.from, runAt[r]!.to);
+    return hit ? hit.alongM : runAt[r]!.from;
+  };
+
+  const fullToTrail = (m: number): number => {
+    const k = Math.max(0, legEnd.findIndex((end) => m <= end + 0.5));
+    const scale = legs[k]?.kind === "kept" ? oldScale : 1;
+    return (legTrail[k] ?? 0) + Math.max(0, m - (legStart[k] ?? 0)) * scale;
+  };
+
+  return {
+    geometry: normalizeRouteGeometry(encodePolyline(stored)) ?? "",
+    trailM: Math.round(trail),
+    lineM: storedCum.at(-1) ?? 0,
+    runs,
+    pieces,
+    // the ends stay the ends, wherever the edit took them: a trailhead is where the walk starts
+    carry: (ms) => {
+      let floor = 0;
+      const end = Math.round(storedCum.at(-1) ?? 0);
+      return ms.map((m) => {
+        const to = m <= AT_END_M ? 0 : m >= oldLineM - AT_END_M ? end : Math.round(toStored(onFull(m)));
+        return (floor = Math.max(floor, to));
+      });
+    },
+    carryTrail: (t) => {
+      const m = t / oldScale;
+      if (m <= AT_END_M) return 0;
+      if (m >= oldLineM - AT_END_M) return trailAt;
+      return Math.min(trailAt, fullToTrail(onFull(m)));
+    },
+  };
+}
+
+/**
+ * The new line's profile and climb: the old profile where the line is the old one, and the
+ * ground's heights (shared/trails/terrain) along each new run, lifted to meet the old
+ * heights where it joins the old line, since the file's heights and the terrain's can sit a
+ * few metres apart. The climb is the old one less what the replaced stretches climbed and
+ * plus what the runs climb, both measured on the terrain, so the file's own figure stands
+ * for everything the edit didn't touch.
+ *
+ * `runHeights[i]` and `oldHeights[i]` are the ground's heights every CLIMB_SAMPLE_M along
+ * run i and along the old stretch it replaced.
+ */
+export function spliceHeights(
+  r: Reshaped,
+  old: { profile: readonly number[]; trailM: number; ascentM: number; descentM: number },
+  runHeights: readonly (readonly number[])[],
+  oldHeights: readonly (readonly number[])[],
+): { profile: number[]; ascentM: number; descentM: number } {
+  const oldAt = (t: number) => {
+    const p = old.profile;
+    const x = (Math.max(0, Math.min(old.trailM, t)) / old.trailM) * (p.length - 1);
+    const i = Math.min(p.length - 2, Math.floor(x));
+    return p[i]! + (p[i + 1]! - p[i]!) * (x - i);
+  };
+  // each run's heights, offset along its length to meet the old line's at its joined ends
+  const lifted = r.runs.map((run, i) => {
+    const h = runHeights[i]!;
+    const startOff = run.joinsStart ? oldAt(run.oldTrailFrom) - h[0]! : null;
+    const endOff = run.joinsEnd ? oldAt(run.oldTrailTo) - h.at(-1)! : null;
+    const a = startOff ?? endOff ?? 0;
+    const b = endOff ?? startOff ?? 0;
+    return h.map((v, k) => v + a + ((b - a) * k) / Math.max(1, h.length - 1));
+  });
+  const at = (t: number) => {
+    const piece = r.pieces.find((p) => t <= p.newTo) ?? r.pieces.at(-1)!;
+    const f = piece.newTo > piece.newFrom ? (t - piece.newFrom) / (piece.newTo - piece.newFrom) : 0;
+    if (piece.kind === "old") return oldAt(piece.oldFrom + (piece.oldTo - piece.oldFrom) * f);
+    const h = lifted[piece.run]!;
+    const x = Math.max(0, Math.min(1, f)) * (h.length - 1);
+    const i = Math.min(h.length - 2, Math.floor(x));
+    return h.length < 2 ? h[0]! : h[i]! + (h[i + 1]! - h[i]!) * (x - i);
+  };
+  const profile = Array.from({ length: PROFILE_SAMPLES }, (_, i) => Math.round(at((r.trailM * i) / (PROFILE_SAMPLES - 1))));
+  let { ascentM, descentM } = old;
+  r.runs.forEach((_, i) => {
+    const was = totalClimb(oldHeights[i] ?? []);
+    const now = totalClimb(runHeights[i]!);
+    ascentM += now.ascentM - was.ascentM;
+    descentM += now.descentM - was.descentM;
+  });
+  return { profile, ascentM: Math.max(0, Math.round(ascentM)), descentM: Math.max(0, Math.round(descentM)) };
+}
+
+/**
+ * What an edit carries to the new line: every pin to its own place on it (Reshaped.carry),
+ * and each day cut by its typed distance re-measured between its two ends' new places, so a
+ * day whose stretch was redrawn takes the new stretch's length and every other keeps its own.
+ * A day placed by its walk's ends needs nothing: it is found on the new line where its ends
+ * meet it, as on the old.
+ *
+ * `days` are the typed ones' stretches, in the old trail's metres, and their new lengths the
+ * new trail's (Reshaped.carryTrail): a kept stretch keeps its length to the metre. The pins
+ * are on the old stored line, as Waypoint.alongM is.
+ */
+export function carryPlan(
+  r: Reshaped,
+  pins: readonly Waypoint[],
+  days: readonly { id: string; fromM: number; toM: number }[],
+): { pins: Waypoint[]; days: { id: string; distanceM: number }[] } {
+  const sorted = [...pins].sort((a, b) => a.alongM - b.alongM);
+  const at = r.carry(sorted.map((p) => p.alongM));
+  return {
+    pins: sorted.map((p, i) => ({ ...p, alongM: at[i]! })),
+    days: days.map((d) => ({ id: d.id, distanceM: Math.max(1, Math.round(r.carryTrail(d.toM) - r.carryTrail(d.fromM))) })),
+  };
 }

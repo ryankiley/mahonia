@@ -385,6 +385,9 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
   /* the ground when the map's own couldn't be had: plain, so the route still reads on it */
   --map-bare: light-dark(oklch(0.95 0.01 250), oklch(0.24 0.01 250));
   --map-route-ground: light-dark(#8f8f8f, #9a9a9a);
+  /* the route while it's being reshaped (useRouteMapEdit): a planner's blue, alone on the map
+     while the days' colours step aside, deeper than where-you-are's so the two aren't one */
+  --map-route-edit: light-dark(oklch(0.52 0.22 266), oklch(0.7 0.17 264));
   --map-unassigned: light-dark(#9a9a9a, #6f6f6f);
   --map-control-hover: light-dark(#0000000d, #ffffff14);
   --map-control-selected: light-dark(#00000014, #ffffff1f);

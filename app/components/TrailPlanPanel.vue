@@ -33,6 +33,7 @@ import { tripDays } from "~~/shared/foodPlan";
 import { fitTextarea, gripStep, refocusGrip } from "~/composables/dom";
 import { createPointerDrag } from "~/utils/pointerDrag";
 import { useTrailPlanRoute } from "~/composables/useTrailPlanRoute";
+import { useRouteSave } from "~/composables/useRouteSave";
 import { useTripLoadModel } from "~/composables/useTripLoadModel";
 
 // Planning mode's body: the trip broken into days, and what the pack weighs on each.
@@ -231,6 +232,7 @@ const {
   grouped,
   onBoundary,
   onTrail,
+  perHike,
   profile,
   ranges,
   restFromM,
@@ -247,6 +249,11 @@ const {
   controller: c,
   keyOf: dayKey,
 });
+
+// The route reshaped on the expanded map (RouteMap's Edit): the line, the pins and the days
+// carried onto it in one change. Not on a trip whose hikes each walk their own trail, whose
+// list route isn't drawn.
+const saveRoute = useRouteSave({ snapshot: toRef(props, "snapshot"), ranges, stored, waypoints, controller: c });
 
 // "Show my location": where the phone is, and where that puts you in the plan. Kept on
 // this device and nowhere else (app/composables/useHere).
@@ -932,6 +939,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :distance-unit="distanceUnit"
       :focus-day="focusDay"
       :here="here"
+      :save-route="perHike ? undefined : saveRoute"
       @locate="toggleHere"
       @place="(alongM) => c.addWaypoint(alongM)"
       @move="(m) => c.updateWaypoint(m.id, { alongM: m.alongM })"

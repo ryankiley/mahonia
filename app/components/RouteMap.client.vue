@@ -14,12 +14,18 @@ import type {
 import {
   IconArrowUpRight,
   IconCompassPointer,
+  IconCursor,
   IconExpandSimple,
   IconInfoSimple,
   IconMap,
   IconMinusMedium,
+  IconPencil2,
   IconPlusMedium,
 } from "~/icons/central";
+import { RedoGlyph, ScribbleGlyph, UndoGlyph } from "~/icons/mahonia";
+import type { LatLon } from "~~/shared/routeCodec";
+import type { Reshaped } from "~~/shared/routeEdit";
+import { useRouteMapEdit } from "~/composables/useRouteMapEdit";
 import { HIKE_END_ICON, PLACE_KIND_META } from "~/utils/placeKinds";
 import { mapsHref, mapStops, type MapPlace, type MapStop } from "~~/shared/places";
 import { isLoneRouteEnd, isRouteEnd, MAX_LABEL_LEN } from "~~/shared/ops";
@@ -130,6 +136,12 @@ const props = defineProps<{
    * the day chips answer it too; this draws the dot and says the line. Absent, no button.
    */
   here?: Here | null;
+  /**
+   * Where a reshaped route goes (useRouteMapEdit): the line before the edit and what the edit
+   * made of it, resolving once the list holds it. Absent, the route can't be edited here: a
+   * share link's map, or a trip whose hikes each walk their own trail.
+   */
+  saveRoute?: (oldLine: LatLon[], r: Reshaped) => Promise<void>;
 }>();
 
 const emit = defineEmits<{
@@ -237,6 +249,31 @@ const paint = (css: string) => (frameEl.value ? resolveColour(frameEl.value, css
  * a change to the day palette carries here for free.
  */
 const strokesOf = (color: string) => routeStrokes(paint(color), scheme.value);
+
+/** The route reshaped in the expanded map (useRouteMapEdit), where it can be. */
+const canEdit = computed(() => !!props.saveRoute && !props.readonly);
+const edit = useRouteMapEdit({
+  map: () => map,
+  styled: () => styled,
+  line: () => points.value,
+  trailM: () => props.trailM,
+  origin: config.mapStyleOrigin,
+  reachPx: () => TAP_REACH_PX(),
+  mapPoint,
+  ink: () => ({ ...strokesOf("var(--map-route-edit)"), rim: paint("var(--map-pin-rim)") }),
+  save: (oldLine, r) => props.saveRoute!(oldLine, r),
+  redraw: () => {
+    renderLegs();
+    closePopup();
+  },
+});
+const editing = edit.editing;
+/** Edit pressed: the map opens out first, since the editing is done full size. */
+async function startEdit() {
+  creditOpen.value = false;
+  if (!expanded.value) await setExpanded(true);
+  edit.start();
+}
 
 /**
  * Whether the person looking at this has moved the map themselves.
@@ -1509,6 +1546,8 @@ function addOurLayers() {
   });
   roomKey = "";
   styled = true;
+  // the edit's line and anchors, over everything, on every style the map loads
+  edit.addLayers(map);
   legDays = [];
   renderLegs();
   renderHere();
@@ -1570,13 +1609,14 @@ function renderRoom(rooms: Room[]) {
 function renderLegs() {
   if (!map || !styled) return;
   const m = map;
-  const track = points.value.map((p) => [p.lon, p.lat]);
+  // while the route is being edited, the edit's line is the route (useRouteMapEdit)
+  const track = editing.value ? [] : points.value.map((p) => [p.lon, p.lat]);
   source(ROUTE)?.setData({
     type: "FeatureCollection",
     features: track.length >= 2 ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: track } }] : [],
   });
   for (const day of legDays) for (const id of [legId(day), casingId(day)]) if (m.getLayer(id)) m.removeLayer(id);
-  const legs = dayLegs.value;
+  const legs = editing.value ? [] : dayLegs.value;
   source(LEGS)?.setData({
     type: "FeatureCollection",
     features: legs.map((l) => ({
@@ -1628,6 +1668,7 @@ function foldCreditOnceSeen(el: HTMLElement) {
  * hover"); the day's colour is the chips' under the map, and it said nothing on a phone.
  */
 function onHover(e: MapMouseEvent) {
+  if (edit.hover(e)) return;
   if (!map || !styled || props.readonly || coarsePointer()) return;
   const focus = props.focusDay ?? null;
   const shownDays = legDays.filter((d) => focus == null || d === focus);
@@ -1660,7 +1701,7 @@ function onHover(e: MapMouseEvent) {
  * Remove and all.
  */
 function onMapClick(e: MapLayerMouseEvent | MapMouseEvent) {
-  if (props.readonly || suppressClick || !map) return;
+  if (props.readonly || suppressClick || !map || editing.value) return;
   // `lon`, not MapLibre's `lng` — the app's own LatLon shape
   const at = nearestAlongM(points.value, { lat: e.lngLat.lat, lon: e.lngLat.lng }, cum.value);
   const on = pointAlong(points.value, at, cum.value);
@@ -1817,7 +1858,22 @@ const clipStart = ref(false);
 // On the WINDOW, not the figure: Escape has to work wherever the focus happens to be, the
 // map's own canvas included, because it is the way out.
 function onKeydown(e: KeyboardEvent) {
+  if (editing.value) return onEditKey(e);
   if (e.key === "Escape") setExpanded(false);
+}
+/** While the route is being edited: ⌘Z and ⇧⌘Z (or Ctrl), and Escape leaves an edit that has
+ *  changed nothing. One that has asks for Cancel or Done, so a stray key loses no work. */
+function onEditKey(e: KeyboardEvent) {
+  const mod = e.metaKey || e.ctrlKey;
+  if (e.key === "Escape" && !edit.edited.value) edit.cancel();
+  else if (mod && e.key.toLowerCase() === "z") {
+    e.preventDefault();
+    if (e.shiftKey) edit.redo();
+    else edit.undo();
+  } else if (mod && e.key.toLowerCase() === "y") {
+    e.preventDefault();
+    edit.redo();
+  }
 }
 
 /** Two frames, so the browser paints the starting value before the transition begins. */
@@ -1899,6 +1955,8 @@ function springEase(ms: number): (t: number) => number {
 async function setExpanded(on: boolean) {
   // a second press while the map is still going back is the same press
   if (on === expanded.value || on === headedOpen.value || !frameEl.value) return;
+  // an edit is left by its own Cancel or Done
+  if (!on && editing.value) return;
   headedOpen.value = on;
   reshaping++;
   try {
@@ -2170,6 +2228,9 @@ async function draw() {
   m.on("zoomend", syncZoom);
   m.on("click", onMapClick);
   m.on("mousemove", onHover);
+  // a press while the route is being edited takes hold of it (useRouteMapEdit)
+  m.on("mousedown", edit.onDown);
+  m.on("touchstart", edit.onDown);
   m.on("movestart", (e) => {
     // the reader's own pan or zoom folds the credit (creditOpen); ours don't
     if (!(e as { ours?: boolean }).ours) creditOpen.value = false;
@@ -2338,6 +2399,7 @@ onBeforeUnmount(() => {
   // a cancel, not a drop, and the list may already be a different one
   stopGrab?.();
   resetLift(false);
+  edit.dispose();
   ro?.disconnect();
   creditSeen?.disconnect();
   clearTimeout(creditTimer);
@@ -2362,7 +2424,7 @@ onBeforeUnmount(() => {
   -->
   <figure
     class="routemap"
-    :class="{ 'is-bare': shown === 'bare', 'is-expanded': expanded, 'is-readonly': readonly, 'is-night': scheme === 'dark', 'is-credit-open': creditOpen }"
+    :class="{ 'is-bare': shown === 'bare', 'is-expanded': expanded, 'is-readonly': readonly, 'is-night': scheme === 'dark', 'is-credit-open': creditOpen, 'is-editing': editing }"
   >
     <!-- The frame is what anything floating over the map is positioned against. It has to
          be its own element: the FIGURE also contains the caption below, so a control
@@ -2435,9 +2497,21 @@ onBeforeUnmount(() => {
             :aria-pressed="headedOpen"
             :aria-label="headedOpen ? 'Shrink the map back into the page' : 'Expand the map to fill the window'"
             :title="headedOpen ? 'Shrink the map' : 'Expand the map'"
+            :disabled="editing"
             @click="setExpanded(!headedOpen)"
           >
             <SvgIcon :icon="IconExpandSimple" aria-hidden="true" />
+          </button>
+          <!-- Under the expand button: edit the route, which opens the map out to do it in. -->
+          <button
+            v-if="canEdit && drawn && !editing"
+            type="button"
+            class="routemap__edit"
+            aria-label="Edit the route"
+            title="Edit the route"
+            @click="startEdit"
+          >
+            <SvgIcon :icon="IconPencil2" aria-hidden="true" />
           </button>
           <!-- Under the expand button, the corner's other control. Pressed, it asks the browser
                where the phone is, and pressed again it forgets (app/composables/useHere). With
@@ -2495,7 +2569,42 @@ onBeforeUnmount(() => {
       <!-- What the position means for the plan, over the map rather than under it, so it
            stays in sight with the map filling the window, which is how it's read on a
            phone on the trail. At the foot, in the middle, clear of the credit's corner. -->
-      <p v-if="here?.message" class="routemap__here" role="status">{{ here.message }}</p>
+      <p v-if="here?.message && !editing" class="routemap__here" role="status">{{ here.message }}</p>
+      <!-- EDITING THE ROUTE (useRouteMapEdit): the tools under the zoom, as a phone's own map
+           keeps its controls at the edges, and at the foot what to do and the way out. -->
+      <template v-if="editing">
+        <div class="routemap__tools" role="toolbar" aria-label="Route editing">
+          <button type="button" :aria-pressed="edit.tool.value === 'drag'" aria-label="Drag the line" title="Drag the line" @click="edit.setTool('drag')">
+            <SvgIcon :icon="IconCursor" aria-hidden="true" />
+          </button>
+          <button type="button" :aria-pressed="edit.tool.value === 'draw'" aria-label="Draw a line" title="Draw a line" @click="edit.setTool('draw')">
+            <SvgIcon :icon="ScribbleGlyph" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            class="routemap__straight"
+            :aria-pressed="edit.free.value"
+            aria-label="Draw straight, off the trails"
+            title="Straight, off the trails (or hold ⌥)"
+            @click="edit.free.value = !edit.free.value"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L19 5" stroke="currentColor" stroke-linecap="round" stroke-dasharray="2.5 3" /></svg>
+          </button>
+        </div>
+        <div class="routemap__history">
+          <button type="button" aria-label="Undo" title="Undo (⌘Z)" :disabled="!edit.canUndo.value" @click="edit.undo()">
+            <SvgIcon :icon="UndoGlyph" aria-hidden="true" />
+          </button>
+          <button type="button" aria-label="Redo" title="Redo (⇧⌘Z)" :disabled="!edit.canRedo.value" @click="edit.redo()">
+            <SvgIcon :icon="RedoGlyph" aria-hidden="true" />
+          </button>
+        </div>
+        <div class="routemap__editbar">
+          <p class="routemap__editnote" role="status">{{ edit.busy.value && !edit.saving.value ? "Finding the trails…" : edit.note.value }}</p>
+          <button type="button" class="btn btn--ghost" :disabled="edit.saving.value" @click="edit.cancel()">Cancel</button>
+          <button type="button" class="btn btn--primary" :disabled="edit.saving.value || edit.busy.value" @click="edit.done()">Done</button>
+        </div>
+      </template>
     </div>
     <!-- The FAILURE, and only that: it is the reason the picture above looks wrong, and it
          has to arrive unasked. The gestures sat here behind a (?) and went (Ryan,
@@ -3469,4 +3578,119 @@ onBeforeUnmount(() => {
     display: none;
   }
 }
-</style>
+
+// EDITING THE ROUTE (useRouteMapEdit), in the expanded map only. The tools stand under the zoom,
+// a bar of the same glass, and undo and redo under them; at the foot, what to do and the way
+// out, where the location line would stand (it gives way while editing).
+.routemap__tools,
+.routemap__history {
+  position: absolute;
+  z-index: 1;
+  left: max(var(--clip-l) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--routemap-radius);
+  outline: 1px solid transparent;
+  background: var(--map-control-ground);
+  box-shadow: var(--map-control-shadow);
+  -webkit-backdrop-filter: blur(15px);
+  backdrop-filter: blur(15px);
+
+  > button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--routemap-button);
+    height: var(--routemap-button);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--map-control-glyph);
+    transition: background var(--spring-fade-dur) var(--spring-fade);
+  }
+  > :first-child {
+    border-top-left-radius: var(--routemap-radius);
+    border-top-right-radius: var(--routemap-radius);
+  }
+  > :last-child {
+    border-bottom-left-radius: var(--routemap-radius);
+    border-bottom-right-radius: var(--routemap-radius);
+  }
+  > button + button {
+    position: relative;
+
+    &::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      inset-inline: var(--space-1);
+      border-top: 1px solid var(--map-control-divider);
+    }
+  }
+  > button[aria-pressed="true"] {
+    background: var(--map-control-selected);
+    color: var(--map-route-edit);
+  }
+  > button:disabled {
+    cursor: default;
+
+    svg {
+      opacity: var(--opacity-disabled);
+    }
+  }
+}
+// under the zoom's two buttons, a bar's gap apart, and undo under them
+.routemap__tools {
+  --routemap-edit-top: max(var(--clip-t) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-top));
+
+  top: calc(var(--routemap-edit-top) + 2 * var(--routemap-button) + 10 * var(--px));
+}
+.routemap__history {
+  top: calc(
+    max(var(--clip-t) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-top)) + 5 *
+      var(--routemap-button) + 20 * var(--px)
+  );
+}
+@media (hover: hover) and (pointer: fine) {
+  :is(.routemap__tools, .routemap__history) > button:not(:disabled):hover {
+    background: var(--map-control-hover);
+  }
+}
+.routemap__editbar {
+  position: absolute;
+  z-index: 1;
+  bottom: max(var(--clip-b) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-bottom));
+  left: max(var(--clip-l) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-left));
+  right: calc(
+    max(var(--clip-r) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-right)) +
+      var(--routemap-credit-h) + var(--routemap-inset)
+  );
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: fit-content;
+  max-width: calc(100% - 2 * var(--routemap-inset));
+  margin: 0 auto;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border-radius: var(--routemap-radius);
+  outline: 1px solid transparent;
+  background: var(--map-control-ground);
+  box-shadow: var(--map-control-shadow);
+  color: var(--map-foreground-primary);
+  -webkit-backdrop-filter: blur(15px);
+  backdrop-filter: blur(15px);
+}
+.routemap__editnote {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: var(--text-chrome);
+  line-height: var(--leading-snug);
+  text-wrap: pretty;
+}
+.routemap__editbar > .btn {
+  flex: none;
+}
+// While editing, the pins stand aside: Done puts them back where they belong on the new line.
+.routemap.is-editing .routemap__pin {
+  visibility: hidden;
+}</style>

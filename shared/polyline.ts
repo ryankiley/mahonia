@@ -68,10 +68,12 @@ function perpM(p: LatLon, a: LatLon, b: LatLon): { distM: number; t: number } {
  * DP and not the even-by-distance resampling the elevation profile uses, and the reason is
  * real: even sampling spends its budget uniformly, so it under-samples exactly the corners
  * that make a route recognisable and over-samples the straights. DP keeps the corners.
+ *
+ * Which of the points it keeps at this tolerance, as a mask.
  */
-function simplify(points: readonly LatLon[], toleranceM: number): LatLon[] {
-  if (points.length < 3) return [...points];
+function keepMask(points: readonly LatLon[], toleranceM: number): Uint8Array {
   const keep = new Uint8Array(points.length);
+  if (points.length < 3) return keep.fill(1);
   keep[0] = 1;
   keep[points.length - 1] = 1;
   const stack: [number, number][] = [[0, points.length - 1]];
@@ -91,7 +93,7 @@ function simplify(points: readonly LatLon[], toleranceM: number): LatLon[] {
       stack.push([lo, at], [at, hi]);
     }
   }
-  return points.filter((_, i) => keep[i] === 1);
+  return keep;
 }
 
 /**
@@ -110,13 +112,64 @@ function simplify(points: readonly LatLon[], toleranceM: number): LatLon[] {
  */
 export function routeGeometryFromPoints(points: readonly LatLon[]): string | undefined {
   if (points.length < 2) return undefined;
-  let tolerance = 6;
-  let simplified = simplify(points, tolerance);
-  while (simplified.length > MAX_ROUTE_POINTS) {
-    tolerance *= 2;
-    simplified = simplify(points, tolerance);
+  return normalizeRouteGeometry(encodePolyline(keptForGeometry(points).map((i) => points[i]!)));
+}
+
+/**
+ * The indices of the points routeGeometryFromPoints keeps, in order: for a caller that has
+ * to say where a place along the full line lands on the stored one (shared/routeEdit).
+ *
+ * `fixed` marks points already stored, an edited route's untouched stretches: those are kept
+ * as they are, and only the rest is thinned to fit the budget. Simplifying the whole line
+ * again would thin every stretch the edit never touched, a little more with every edit. Only
+ * when the new stretches are down to their ends and still don't fit are the old ones thinned.
+ */
+export function keptForGeometry(points: readonly LatLon[], fixed?: Uint8Array): number[] {
+  const count = (m: Uint8Array) => m.reduce((n, k) => n + k, 0);
+  let keep: Uint8Array;
+  if (!fixed) {
+    let tolerance = 6;
+    keep = keepMask(points, tolerance);
+    while (count(keep) > MAX_ROUTE_POINTS) {
+      tolerance *= 2;
+      keep = keepMask(points, tolerance);
+    }
+  } else {
+    let tNew = 6;
+    let tOld = 0;
+    keep = keepMaskAround(points, fixed, tNew, tOld);
+    while (count(keep) > MAX_ROUTE_POINTS) {
+      if (tNew < 100_000) tNew *= 2;
+      else tOld = tOld ? tOld * 2 : 6;
+      keep = keepMaskAround(points, fixed, tNew, tOld);
+    }
   }
-  return normalizeRouteGeometry(encodePolyline(simplified));
+  const out: number[] = [];
+  keep.forEach((k, i) => k && out.push(i));
+  return out;
+}
+
+/** keepMask over each stretch of the line apart: the fixed stretches at `tOld` (0 keeps every
+ *  point), the others at `tNew`. A stretch's two ends are always kept. */
+function keepMaskAround(points: readonly LatLon[], fixed: Uint8Array, tNew: number, tOld: number): Uint8Array {
+  const out = new Uint8Array(points.length);
+  const n = points.length;
+  if (n < 3) return out.fill(1);
+  // an edge is fixed when both its ends are; a stretch is a run of edges of one kind
+  const edgeFixed = (i: number) => !!fixed[i] && !!fixed[i + 1];
+  let a = 0;
+  while (a < n - 1) {
+    const kind = edgeFixed(a);
+    let b = a + 1;
+    while (b < n - 1 && edgeFixed(b) === kind) b++;
+    const t = kind ? tOld : tNew;
+    if (t <= 0) out.fill(1, a, b + 1);
+    else keepMask(points.slice(a, b + 1), t).forEach((k, i) => k && (out[a + i] = 1));
+    a = b;
+  }
+  // and a fixed point with no fixed neighbour, alone between two new ones, kept all the same
+  if (tOld <= 0) fixed.forEach((f, i) => f && (out[i] = 1));
+  return out;
 }
 
 /**
