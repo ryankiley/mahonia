@@ -554,6 +554,28 @@ export async function allowSessionSweep(event: H3Event, db: Db): Promise<void> {
   await db.update(sessions).set({ sweepOk: true }).where(eq(sessions.tokenHash, sha256Hex(raw)));
 }
 
+/** The request's session cookie as `sessions.token_hash` stores it, or null when it
+ *  carries none. Proves nothing: resolveSession is what decides whether that session
+ *  is live. */
+export function sessionHashOf(event: H3Event): string | null {
+  const raw = getCookie(event, SESSION_COOKIE);
+  return raw ? sha256Hex(raw) : null;
+}
+
+/**
+ * The account behind a session token hash, as a subquery a read can join its own
+ * question to, so that it needn't wait for resolveSession to hand it a user id first.
+ * On the neon-http driver every statement is its own round trip, and a read that waits
+ * for the session read pays both in a row; keyed on this, the two can go together.
+ *
+ * It applies none of resolveSession's checks (expiry, a retired unproven session), and
+ * that is safe only because of how it is used: beside resolveSession, whose answer
+ * decides, so whatever this finds for a session resolveSession refuses is thrown away.
+ * At most one row: idx_sessions_hash is unique.
+ */
+export const sessionUserId = (db: Db, tokenHash: string) =>
+  db.select({ id: sessions.userId }).from(sessions).where(eq(sessions.tokenHash, tokenHash));
+
 /**
  * Resolve the signed-in user from the request's cookie, or null.
  *

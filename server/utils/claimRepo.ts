@@ -8,7 +8,7 @@
 // holding that link.
 
 import { toIso } from "./time";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, type SQLWrapper } from "drizzle-orm";
 import { listClaims, lists } from "../db/schema";
 import type { Db } from "./db";
 import { claimedLiveBy, findLiveByEditHashes, isLive } from "./listRepo";
@@ -137,10 +137,14 @@ export async function listClaimedLists(db: Db, userId: number): Promise<ClaimedL
  *
  * A share code with no claim for this user returns null — indistinguishable from a
  * code that doesn't exist, so this can't be used to probe for lists.
+ *
+ * `userId` is the account's id, or a subquery that reads it (authSession's
+ * sessionUserId): the edit gate asks this beside its session read rather than after
+ * it, one round trip where there were two, and the session read still decides.
  */
 export async function claimedEditHash(
   db: Db,
-  userId: number,
+  userId: number | SQLWrapper,
   shareCode: string,
 ): Promise<string | null> {
   const code = normalizeShareCode(shareCode);
