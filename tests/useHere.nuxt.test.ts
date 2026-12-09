@@ -59,7 +59,10 @@ beforeEach(() => {
   geo.clearWatch.mockClear();
   Object.defineProperty(navigator, "geolocation", { value: geo, configurable: true });
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 describe("useHere", () => {
   it("asks nothing until the button is pressed", () => {
@@ -141,6 +144,29 @@ describe("useHere", () => {
     expect(here.value.message).toMatch(/isn’t allowed/);
     toggle();
     expect(geo.watchPosition).toHaveBeenCalledTimes(2);
+  });
+
+  it("says why there's no fix for a while, and then the button is as it was", () => {
+    vi.useFakeTimers();
+    const { here, toggle } = setup();
+    toggle();
+    failWith(1);
+    vi.advanceTimersByTime(4_000);
+    expect(here.value.message).toMatch(/isn’t allowed/);
+    vi.advanceTimersByTime(4_000);
+    expect(here.value).toEqual({ state: "off", fix: null, message: null });
+    // a failure is said as long, and a press meanwhile starts its own clock: the first
+    // line's end doesn't cut "Finding you…" off, nor the line that follows it
+    toggle();
+    failWith(3);
+    expect(here.value.state).toBe("unavailable");
+    vi.advanceTimersByTime(4_000);
+    toggle();
+    vi.advanceTimersByTime(4_000);
+    expect(here.value.state).toBe("asking");
+    failWith(1);
+    vi.advanceTimersByTime(4_000);
+    expect(here.value.state).toBe("denied");
   });
 
   it("a fix that can't be had is said, unless there's already one to show", async () => {

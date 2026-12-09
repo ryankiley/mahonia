@@ -4,7 +4,7 @@
     "An imported route now follows the trails drawn on the map, with a tap to keep the file's own line instead.",
     "Reshape a route in the expanded map: drag the line onto another trail, or draw a stretch by hand and it snaps to the trails.",
     "A list with no route yet can have one drawn on the map, along the trails.",
-    "Rub out a stretch of a route on the map, then join the gap up again along the trails or by drawing across it.",
+    "Erase part of a route on the map, then join the gap up again along the trails or by drawing across it.",
     "A route without heights in its file, or a stretch you redraw, takes its climb from the terrain."
   ],
   "changed": [

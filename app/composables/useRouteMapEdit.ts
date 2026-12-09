@@ -155,8 +155,8 @@ export function useRouteMapEdit(d: EditDeps) {
     const ed = editor.value;
     if (tool.value === "erase")
       return ed?.gaps
-        ? "Rub out more, or join the gap up: tap it with Drag the line, or draw across it."
-        : "Rub out a stretch of the line, or tap between two points to take that out.";
+        ? "Erase more, or join the gap up: tap it with Drag the line, or draw across it."
+        : "Drag along the line to erase it, or tap between two points to erase that part.";
     if (ed?.gaps) return tool.value === "draw" ? "Draw across the gap to join the route up." : "Tap the gap to join it along the trails, or drag it onto one.";
     if (tool.value === "drag") return "Drag the line onto a trail. Tap a point to take it out.";
     return ed?.legs.length ? "Draw from the route back onto it, or on from an end." : "Zoom in to where the walk starts, and draw it along the trails.";
@@ -539,8 +539,8 @@ export function useRouteMapEdit(d: EditDeps) {
       lift() {
         rubbed = [];
         const [a, b] = press.moved ? [from, to] : tapped(ed, "anchor" in hit ? hit.anchor : -1, s);
-        if (b - a < 1) return "Rub along the line to take a stretch of it out.";
-        if (!press.moved && a <= 0.5 && b >= cum.at(-1)! - 0.5) return "Zoom in to pick a stretch, or rub out the part to go.";
+        if (b - a < 1) return "Drag along the line to erase part of it.";
+        if (!press.moved && a <= 0.5 && b >= cum.at(-1)! - 0.5) return "Zoom in to pick a part of the line, or drag along the part to erase.";
         // a rub over what is already a gap takes nothing more, and commit makes no step of it
         ed.begin();
         ed.erase(a, b);

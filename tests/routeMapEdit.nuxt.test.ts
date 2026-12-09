@@ -179,7 +179,7 @@ describe("the edit bar, as a gesture ends", () => {
     edit.setTool("erase");
     // along the line from 1.1 km to 1.9 km
     await gesture(edit, across(650, 1050, 400));
-    expect(edit.note.value).toBe("Rub out more, or join the gap up: tap it with Drag the line, or draw across it.");
+    expect(edit.note.value).toBe("Erase more, or join the gap up: tap it with Drag the line, or draw across it.");
     edit.setTool("drag");
     expect(edit.note.value).toBe("Tap the gap to join it along the trails, or drag it onto one.");
   });
@@ -189,9 +189,9 @@ describe("the edit bar, as a gesture ends", () => {
     edit.setTool("erase");
     await gesture(edit, across(650, 1050, 400));
     edit.undo();
-    expect(edit.note.value).toBe("Rub out a stretch of the line, or tap between two points to take that out.");
+    expect(edit.note.value).toBe("Drag along the line to erase it, or tap between two points to erase that part.");
     edit.redo();
-    expect(edit.note.value).toBe("Rub out more, or join the gap up: tap it with Drag the line, or draw across it.");
+    expect(edit.note.value).toBe("Erase more, or join the gap up: tap it with Drag the line, or draw across it.");
   });
 
   it("saves on Done the line a drag's last route leaves, pressed before that route has come", async () => {

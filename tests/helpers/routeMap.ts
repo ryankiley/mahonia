@@ -10,6 +10,7 @@ import { mount, type VueWrapper } from "@vue/test-utils";
 import RouteMap from "~/components/RouteMap.client.vue";
 import { encodePolyline } from "~~/shared/polyline";
 import type { MapPlace } from "~~/shared/places";
+import type { Reshaped } from "~~/shared/routeEdit";
 import type { Here } from "~/composables/useHere";
 import { mapIn } from "./fakeMapKit";
 
@@ -29,6 +30,7 @@ type MapProps = {
   places?: MapPlace[];
   focusDay?: number | null;
   here?: Here | null;
+  saveRoute?: (oldLine: Point[], r: Reshaped) => Promise<void>;
 };
 
 /**

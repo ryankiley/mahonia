@@ -261,6 +261,8 @@ const strokesOf = (color: string) => routeStrokes(paint(color), scheme.value);
 
 /** The route reshaped in the expanded map (useRouteMapEdit), where it can be. */
 const canEdit = computed(() => !!props.saveRoute && !props.readonly);
+/** The line an edit has just saved, until the list hands it back as the route's. */
+let ownLine: string | null = null;
 const edit = useRouteMapEdit({
   map: () => map,
   styled: () => styled,
@@ -270,7 +272,10 @@ const edit = useRouteMapEdit({
   reachPx: () => TAP_REACH_PX(),
   mapPoint,
   ink: () => ({ ...strokesOf("var(--map-route-edit)"), rim: paint("var(--map-pin-rim)") }),
-  save: (oldLine, r) => props.saveRoute!(oldLine, r),
+  save: (oldLine, r) => {
+    ownLine = r.geometry;
+    return props.saveRoute!(oldLine, r);
+  },
   redraw: () => {
     renderLegs();
     closePopup();
@@ -2398,11 +2403,18 @@ watch(
 // A route swapped for another (a new file imported while the plan is open) is a new view:
 // the pan and zoom were onto ground the new route may not touch, so the view is ours
 // again and the new route goes in frame.
+//
+// THE EDIT'S OWN LINE, saved by Done, is the same route reshaped where the reader was looking,
+// so the view stays whose it was (Ryan, 2026-12-08: "clicking done shouldn't zoom me out to the
+// whole route map"): theirs is left where the editing was done, and one never moved by hand
+// still keeps the whole route in frame.
 watch(
   () => props.geometry,
-  () => {
-    touched = false;
-    frame();
+  (geometry) => {
+    const own = geometry === ownLine;
+    ownLine = null;
+    if (!own) touched = false;
+    if (!touched) frame();
   },
 );
 
@@ -2478,7 +2490,7 @@ onBeforeUnmount(() => {
               <button type="button" :aria-pressed="edit.tool.value === 'draw'" aria-label="Draw a line" title="Draw a line" @click="edit.setTool('draw')">
                 <SvgIcon :icon="IconDraw" aria-hidden="true" />
               </button>
-              <button type="button" :aria-pressed="edit.tool.value === 'erase'" aria-label="Rub out a stretch" title="Rub out a stretch" @click="edit.setTool('erase')">
+              <button type="button" :aria-pressed="edit.tool.value === 'erase'" aria-label="Erase part of the line" title="Erase part of the line" @click="edit.setTool('erase')">
                 <SvgIcon :icon="IconEraser" aria-hidden="true" />
               </button>
               <button
