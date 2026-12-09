@@ -27,10 +27,11 @@ export default defineNuxtConfig({
   // (an unset compatibilityDate falls back to "today" and can shift under us).
   compatibilityDate: "2026-06-30",
 
-  // @vercel/analytics ships its Nuxt module at the `/nuxt` subpath; the bare
-  // specifier resolves to the plain inject()/track() API (NOT a defineNuxtModule),
-  // so registering "@vercel/analytics" silently injected nothing.
-  modules: ["@vercel/analytics/nuxt", "@vite-pwa/nuxt", dropUnusedPwaRuntime],
+  // No "@vercel/analytics/nuxt" here, though the page views are still counted by it. All its
+  // module does is add a client plugin that imports the package's runtime, which put 1.3 KB
+  // brotli of counting on every first load to run something that waits for the page to be idle
+  // anyway. plugins/analytics.client.ts is that plugin with the import moved to the idle moment.
+  modules: ["@vite-pwa/nuxt", dropUnusedPwaRuntime],
 
   // Master switch for the offline plumbing (the service worker and the offline
   // catalog search). ON by default — the site is a full PWA out of the

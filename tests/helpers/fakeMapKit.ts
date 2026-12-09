@@ -37,6 +37,10 @@ export const fake = {
   styleFails: false,
   styleAsked: [] as MapScheme[],
   contoursAsked: [] as HeightUnit[],
+  /** the scheme each load of the kit was asked to have ready (undefined: none named) */
+  kitAsked: [] as (MapScheme | undefined)[],
+  /** how many times the map was started ahead of its mount (warmMap) */
+  warmed: 0,
   maps: [] as FakeMap[],
 };
 
@@ -44,6 +48,8 @@ export function resetFake() {
   fake.kitFails = fake.mapThrows = fake.styleFails = false;
   fake.styleAsked = [];
   fake.contoursAsked = [];
+  fake.kitAsked = [];
+  fake.warmed = 0;
   fake.maps = [];
 }
 
@@ -158,6 +164,7 @@ export class FakeMap extends Evented {
   setStyle(style: Record<string, unknown>, _opts?: unknown) {
     this.styles.push(style);
     this.sources.clear();
+    this.landed.clear();
     this.layers = [];
     queueMicrotask(() => {
       if (this.removed || this.styles.at(-1) !== style) return;
@@ -206,6 +213,17 @@ export class FakeMap extends Evented {
   }
   getPaintProperty(id: string, name: string) {
     return this.getLayer(id)?.paint[name];
+  }
+  /** the sources whose tiles are all in, as MapLibre answers isSourceLoaded */
+  private landed = new Set<string>();
+  isSourceLoaded(id: string) {
+    return this.landed.has(id);
+  }
+  /** A source's tiles arriving: one of them (`sourcedata`, the source not yet whole), or with
+   *  `all`, the last of them. */
+  tilesLand(sourceId: string, all = true) {
+    if (all) this.landed.add(sourceId);
+    this.fire("sourcedata", { sourceId });
   }
   /** the layers' ids, bottom to top */
   layerIds() {
@@ -468,6 +486,11 @@ const kit = {
   },
 } satisfies MapKit;
 
-export function loadMapKit(_origins: MapOrigins): Promise<MapKit> {
+export function loadMapKit(_origins: MapOrigins, scheme?: MapScheme): Promise<MapKit> {
+  fake.kitAsked.push(scheme);
   return fake.kitFails ? Promise.reject(new Error("the map's chunk didn't load")) : Promise.resolve(kit);
+}
+
+export function warmMap(_origins: MapOrigins): void {
+  fake.warmed++;
 }

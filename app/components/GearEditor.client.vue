@@ -203,7 +203,11 @@ function clearEntering() {
   for (const el of entering) el.removeAttribute("data-entering");
   entering = [];
 }
+// the map behind Trip, started on the press or the hover that says it's coming, or on the
+// switch itself when a key made it (useMapWarm)
+const warmMap = useMapWarm(() => !!snapshot.value?.routeGeometry);
 watch(mode, (m, prev) => {
+  if (m === "plan") warmMap();
   const body = editorRef.value?.querySelector<HTMLElement>(".editor__body");
   const swap = (m === "pack" && prev === "edit") || (m === "edit" && prev === "pack");
   // in-flight heights are read BEFORE the cancel, so a reversal starts where it's drawn.
@@ -1224,7 +1228,14 @@ function onCorrected(res: { status: string; itemName?: string }) {
            rather than a seat in the bar above, because that row has no width left — it
            measures 338px of its 343px budget on a 375px phone, and words need ~207px
            against the 116px three icons took. -->
-      <ModeBar class="editor__modes" :modes="MODES" :current="mode" label="View mode" @pick="(k) => (mode = k as EditorMode)" />
+      <ModeBar
+        class="editor__modes"
+        :modes="MODES"
+        :current="mode"
+        label="View mode"
+        @pick="(k) => (mode = k as EditorMode)"
+        @intent="(k) => k === 'plan' && warmMap()"
+      />
       <!-- The list name is a page title, not a toolbar field: large, borderless, with a
            ghosted placeholder, at the top of the content — matching what the two read
            views have always done (ReadonlyListView's h1). -->

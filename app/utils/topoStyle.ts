@@ -473,6 +473,69 @@ export function topoStyle(base: StyleSpecification, o: TopoOptions): StyleSpecif
   };
 }
 
+/** The ground with nothing on it yet, by scheme: what the map's box wears before there is a map
+ *  to fill it, so the map arrives on the colour it is about to be. */
+export const groundColour = (scheme: MapScheme) => PALETTE[scheme].ground;
+
+/** The veil's layer (veiled). */
+export const VEIL = "topo-veil";
+/** The ground's own tiles: the source both of OpenFreeMap's styles draw everything from. */
+export const GROUND_SOURCE = "openmaptiles";
+
+/** What each kind of layer is faded by. */
+const OPACITY: Partial<Record<LayerSpecification["type"], readonly string[]>> = {
+  symbol: ["text-opacity", "icon-opacity"],
+  line: ["line-opacity"],
+  fill: ["fill-opacity"],
+  circle: ["circle-opacity"],
+  raster: ["raster-opacity"],
+  "fill-extrusion": ["fill-extrusion-opacity"],
+};
+
+/** A layer's opacity as the style had it (undefined: its default), to set back as the veil lifts. */
+export type Held = [layer: string, property: string, value: number | undefined];
+
+/**
+ * THE GROUND HELD BACK UNTIL IT IS ALL THERE, so a map opens as its route on plain ground and the
+ * land, the roads and the names then come in under and around it in one piece, not a square
+ * of tiles at a time as each arrives.
+ *
+ * A VEIL in the ground's own colour, laid just under `under` (the label the route is drawn
+ * under, routeUnder), which is where the route's layers go: over everything the style draws on
+ * the ground, under the route. And every layer from `under` up, the names and Dark's borders,
+ * held at no opacity, since they draw over the route and a veil there would cover it. The map
+ * lifts both when the ground's tiles are in (RouteMap's liftVeil): the veil fades out, the held
+ * layers back to what `held` says they were, over `fadeMs`.
+ *
+ * Only an opacity the style states as a number, or doesn't state, is held. One written as an
+ * expression is left to show as its tiles come: setting an expression back on a layer that was
+ * holding a number can make MapLibre lay the layer's tiles out again, and both styles' are
+ * numbers. Null on a style with no ground to take the veil's colour from.
+ */
+export function veiled(style: StyleSpecification, under: string | undefined, fadeMs: number): { style: StyleSpecification; held: Held[] } | null {
+  const bg = style.layers.find((l) => l.type === "background");
+  const colour = bg && paintOf(bg)["background-color"];
+  if (typeof colour !== "string") return null;
+  const at = style.layers.findIndex((l) => l.id === under);
+  const split = at < 0 ? style.layers.length : at;
+  const transition = { duration: fadeMs, delay: 0 };
+  const veil: LayerSpecification = { id: VEIL, type: "background", paint: { "background-color": colour, "background-opacity-transition": transition } };
+  const held: Held[] = [];
+  const over = style.layers.slice(split).map((l) => {
+    const own = paintOf(l);
+    const hold: Paint = {};
+    for (const property of OPACITY[l.type] ?? []) {
+      const value = own[property];
+      if (value !== undefined && typeof value !== "number") continue;
+      held.push([l.id, property, value]);
+      hold[property] = 0;
+      hold[`${property}-transition`] = transition;
+    }
+    return repaint(l, hold);
+  });
+  return { style: { ...style, layers: [...style.layers.slice(0, split), veil, ...over] }, held };
+}
+
 /**
  * The ground when the map's own style couldn't be had (offline, or the provider down): plain,
  * in the scheme's colour, so the route still draws on something. No sources, no glyphs: the

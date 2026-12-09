@@ -6,7 +6,7 @@
 // before its roads, and a splice at Liberty's ids put the relief over the dark map's roads.
 import { describe, expect, it } from "vitest";
 import type { LayerSpecification, StyleSpecification } from "maplibre-gl";
-import { anchors, bareStyle, contourThresholds, routeUnder, topoStyle } from "~/utils/topoStyle";
+import { anchors, bareStyle, contourThresholds, groundColour, routeUnder, topoStyle, VEIL, veiled } from "~/utils/topoStyle";
 
 type L = [id: string, type: LayerSpecification["type"], sourceLayer?: string];
 const style = (layers: L[]): StyleSpecification => ({
@@ -268,5 +268,74 @@ describe("the bare ground", () => {
     expect(s.sources).toEqual({});
     expect(s.layers).toEqual([{ id: "background", type: "background", paint: { "background-color": "#eeeeee" } }]);
     expect(s.glyphs).toBeUndefined();
+  });
+});
+
+// The ground held back until its tiles are in, so a map opens as its route on plain ground and
+// the land comes in under it in one piece (RouteMap's liftVeil). Dark is the style that sets the
+// terms: it draws borders, which are lines, over the route, and its towns' dots at 0.7.
+describe("the ground held back until it's all there", () => {
+  const paint = (s: StyleSpecification, id: string) => (s.layers.find((l) => l.id === id) as { paint?: Record<string, unknown> }).paint ?? {};
+  const dark = () => {
+    const out = topoStyle(DARK, { ...OPTS, scheme: "dark", heights: "m" });
+    const dot = out.layers.find((l) => l.id === "place_village") as { paint?: Record<string, unknown> };
+    dot.paint = { ...dot.paint, "icon-opacity": 0.7 };
+    return out;
+  };
+
+  it("lays a veil in the ground's own colour just under where the route goes, over all the style draws on the ground", () => {
+    const out = dark();
+    const under = routeUnder(out.layers)!;
+    const { style } = veiled(out, under, 200)!;
+    const at = ids(style).indexOf(VEIL);
+    expect(ids(style)[at + 1]).toBe(under);
+    expect(ids(style).filter((id) => id !== VEIL)).toEqual(ids(out));
+    expect(style.layers[at]).toMatchObject({ type: "background", paint: { "background-color": groundColour("dark") } });
+    // nothing under it is touched: it is the veil that hides them
+    for (const l of style.layers.slice(0, at)) expect(l).toEqual(out.layers.find((o) => o.id === l.id));
+  });
+
+  it("holds everything drawn over the route clear, a border's line as well as a name, to fade in with the ground", () => {
+    const out = dark();
+    const { style } = veiled(out, routeUnder(out.layers), 200)!;
+    expect(paint(style, "boundary_state")).toMatchObject({ "line-opacity": 0, "line-opacity-transition": { duration: 200, delay: 0 } });
+    expect(paint(style, "place_village")).toMatchObject({ "text-opacity": 0, "icon-opacity": 0, "text-opacity-transition": { duration: 200, delay: 0 } });
+  });
+
+  it("remembers what each was, the style's own 0.7 and the ones it never set", () => {
+    const out = dark();
+    const { held } = veiled(out, routeUnder(out.layers), 200)!;
+    expect(held).toContainEqual(["place_village", "icon-opacity", 0.7]);
+    expect(held).toContainEqual(["place_village", "text-opacity", undefined]);
+    expect(held).toContainEqual(["boundary_state", "line-opacity", undefined]);
+    // and nothing from under the veil
+    expect(held.map(([id]) => id)).not.toContain("highway_path");
+  });
+
+  it("leaves an opacity the style works out per feature to show as its tiles come", () => {
+    const out = dark();
+    const dot = out.layers.find((l) => l.id === "place_village") as { paint: Record<string, unknown> };
+    dot.paint["text-opacity"] = ["interpolate", ["linear"], ["zoom"], 8, 0, 10, 1];
+    const { style, held } = veiled(out, routeUnder(out.layers), 200)!;
+    expect(paint(style, "place_village")["text-opacity"]).toEqual(dot.paint["text-opacity"]);
+    expect(held.some(([id, p]) => id === "place_village" && p === "text-opacity")).toBe(false);
+  });
+
+  it("leaves the style it was given as it was, for the restyle that builds it again unveiled", () => {
+    const out = dark();
+    const before = structuredClone(out);
+    veiled(out, routeUnder(out.layers), 200);
+    expect(out).toEqual(before);
+  });
+
+  it("veils the lot and holds nothing where no label is over the ground", () => {
+    const plain = style([["background", "background"], ["water", "fill", "water"]]);
+    const { style: under, held } = veiled(plain, routeUnder(plain.layers), 200)!;
+    expect(ids(under)).toEqual(["background", "water", VEIL]);
+    expect(held).toEqual([]);
+  });
+
+  it("is not made of a style with no ground to take its colour from", () => {
+    expect(veiled(style([["water", "fill", "water"]]), undefined, 200)).toBeNull();
   });
 });
