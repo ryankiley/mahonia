@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconChevronDownMedium, IconCrossMedium } from "~/icons/central";
+import { IconChevronDownMedium } from "~/icons/central";
 import { SvgIcon } from "~/utils/icon";
 import { mergeSwitcherRows } from "~~/shared/switcher";
 
@@ -89,6 +89,21 @@ const filterable = computed(() => all.value.length > 6);
 
 const open = ref(false);
 const rootRef = useTemplateRef<HTMLElement>("rootRef");
+// The hint's point goes under the trigger's middle, measured from the root's edge (where
+// the hint hangs) as the hint goes up. The trigger's own box, not the root's: it reaches
+// past the root by its hover inset.
+const hintAt = ref<string>();
+watch(
+  () => hint && !open.value,
+  async (up) => {
+    if (!up) return;
+    await nextTick();
+    const root = rootRef.value;
+    const t = root?.querySelector(".lm__trigger")?.getBoundingClientRect();
+    if (root && t) hintAt.value = `${t.left + t.width / 2 - root.getBoundingClientRect().left}px`;
+  },
+  { immediate: true },
+);
 // the card's chunk, fetched ahead of the click once the pointer or focus arrives
 const warm = () => void import("./ListMenuPanel.vue");
 
@@ -100,6 +115,17 @@ function close() {
 // INSIDE the card, which matters more here than anywhere else — this is the one menu
 // with its own scroller (the list of lists below caps at 15rem).
 useMenuDismiss(open, rootRef, close);
+// The hint has no button on it, as the first-visit tips have none (Ryan, 2026-12-09: "ditch
+// the x"): a tap anywhere ends it, outside (here) or on the hint itself (the template's
+// @click), and so does an Escape that isn't a field's own. For good: the parent keeps it.
+const hintRef = ref<HTMLElement>();
+function dismissHint() {
+  if (hint && !open.value) emit("dismiss-hint");
+}
+onClickOutside(hintRef, dismissHint);
+onKeyStroke("Escape", (e) => {
+  if (!isFormField(e.target)) dismissHint();
+});
 watch(open, (o) => {
   if (!o) return;
   // Opening RETIRES the pointer, rather than only hiding it. `v-if="!open"` in the
@@ -143,17 +169,15 @@ watch(open, (o) => {
     <!-- The pointer, tethered to the trigger. Opening the menu takes it down: it
          has done its job the moment you've found the control. -->
     <Transition name="menu">
-      <div v-if="hint && !open" class="lm__hint" role="status">
-        <span>{{ resumed ? (all.length > 1 ? "Picked up where you left off. Your other lists are here." : "Picked up where you left off.") : "Pick up where you left off" }}</span>
-        <button
-          type="button"
-          class="lm__hintclose foreground-quiet"
-          aria-label="Dismiss"
-          title="Dismiss"
-          @click="emit('dismiss-hint')"
-        >
-          <SvgIcon :icon="IconCrossMedium" size="sm" />
-        </button>
+      <div
+        v-if="hint && !open"
+        ref="hintRef"
+        class="lm__hint popover pointed"
+        role="status"
+        :style="{ '--pointer-at': hintAt }"
+        @click="dismissHint"
+      >
+        {{ resumed ? (all.length > 1 ? "Picked up where you left off. Your other lists are here." : "Picked up where you left off.") : "Pick up where you left off" }}
       </div>
     </Transition>
 
@@ -232,18 +256,16 @@ watch(open, (o) => {
   }
 }
 /* The hint hangs under the trigger, in the menu's own position space: it's tethered
-   to a control, not a toast or an aside in the column. */
+   to a control, not a toast or an aside in the column. The popover card with the
+   .pointed atom's point (atoms/controls.scss), as the first-visit tips are: one kind of
+   note for anything that hangs off a control. */
 .lm__hint {
   position: absolute;
-  top: calc(100% + var(--space-1));
+  top: calc(100% + var(--pointer-rise) + var(--space-1));
   left: 0;
+  transform-origin: var(--pointer-at, 50%) top;
   z-index: var(--z-menu);
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-4);
-  background: var(--background-secondary);
   color: var(--foreground-secondary);
   font-size: var(--text-chrome);
   /* one line for the short reading; the resumed one ("Picked up where you left off.
@@ -252,17 +274,5 @@ watch(open, (o) => {
      the chip it hangs from, which laid the sentence out one word per line */
   width: max-content;
   max-width: min(26rem, calc(100vw - 2 * var(--space-4)));
-}
-/* A drawn mark, not the "×" character it was: a glyph sits on the text baseline,
-   which put it visibly below the sentence's middle, and no line-height centres a
-   character whose foreground isn't centred in its own box.
-   The foregrounds are .foreground-quiet's (atoms/controls.scss), in the markup: the
-   lesser foreground at rest, primary foreground under the pointer and on keyboard focus,
-   on the fade */
-.lm__hintclose {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
 }
 </style>

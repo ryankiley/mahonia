@@ -167,10 +167,19 @@ describe("a fit around the map's buttons and the pins' names", () => {
 });
 
 describe("a pin's card, opened clear of what floats over the map", () => {
-  /** a pin pressed open, its card laid out at `card`, with the location line at the map's foot */
+  /** a pin pressed open, its card laid out at `card` (its face at `face`, which a card opened
+   *  from its corner steps out from it), with the location line at the map's foot */
   const FINDING = { state: "asking", fix: null, message: "Finding you…" } as const;
-  async function openCard(card: Rect, here: { state: "asking" | "off"; fix: null; message: string | null } = FINDING) {
-    layOut(undefined, { "maplibregl-popup": card, routemap__here: { x: 120, y: 284, w: 160, h: 28 } });
+  async function openCard(
+    card: Rect,
+    here: { state: "asking" | "off"; fix: null; message: string | null } = FINDING,
+    face: Rect = card,
+  ) {
+    layOut(undefined, {
+      "maplibregl-popup": card,
+      "maplibregl-popup-content": face,
+      routemap__here: { x: 120, y: 284, w: 160, h: 28 },
+    });
     const { wrapper, root } = await mountRouteMap(
       { here, waypoints: [{ id: "w1", kind: "water", alongM: 400 }] },
       { ready: (r) => r.querySelector(".routemap__pin") != null },
@@ -204,6 +213,18 @@ describe("a pin's card, opened clear of what floats over the map", () => {
     // the card's top at 40, the bar's foot at 81
     const pan = await openCard({ x: 10, y: 40, w: 220, h: 150 });
     expect(pan).toHaveBeenCalledWith([0, -49], expect.anything(), expect.anything());
+  });
+
+  it("pans the map right until a card stepped out past the map's left side stands 8 in from it", async () => {
+    // a pin at the map's left edge, its card opened from the corner and stepped out 35 left
+    const pan = await openCard({ x: 10, y: 120, w: 220, h: 150 }, FINDING, { x: -25, y: 120, w: 220, h: 150 });
+    expect(pan).toHaveBeenCalledWith([-33, 0], expect.anything(), expect.anything());
+  });
+
+  it("pans the map left until a card stepped out past the map's right side stands 8 in from it", async () => {
+    // the card's face ends at 420 on a map 400 wide
+    const pan = await openCard({ x: 165, y: 120, w: 220, h: 150 }, FINDING, { x: 200, y: 120, w: 220, h: 150 });
+    expect(pan).toHaveBeenCalledWith([28, 0], expect.anything(), expect.anything());
   });
 });
 

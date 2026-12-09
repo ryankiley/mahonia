@@ -716,6 +716,24 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
      the ambient layer sits nearly centred (2px down, no negative spread) so the top
      gets its share of the lift. */
   --shadow-soft: 0 0 1px rgba(0, 0, 0, 0.1), 0 2px 24px rgba(0, 0, 0, 0.1);
+  /* The same shadow as a filter, for a popover with a point (.pointed, atoms/controls.scss):
+     a box-shadow edges only the box, which left the point with no edge on a white page. A
+     filter shadows the silhouette, card and point as one shape. */
+  --drop-soft: drop-shadow(0 0 1px rgba(0, 0, 0, 0.1)) drop-shadow(0 2px 24px rgba(0, 0, 0, 0.1));
+  /* THE POINT'S SHAPE, for a popover with a point (.pointed, atoms/controls.scss), drawn tip
+     up in a box --pointer-width by --pointer-rise plus --pointer-sink. The card's edge runs
+     along the rise; the sink below it is solid and sits inside the card, so no seam shows
+     where they join. Each flank leaves the card's edge over a round of radius 2 (the taper;
+     Ryan, 2026-12-09: "do radius 2 for where the point meets the card"), runs straight at 50°,
+     and meets the other over a round of radius 4 (the soft tip). Ryan, 2026-12-09: "a nice
+     taper where the point meets the card and a soft tip".
+     --pointer-inset is the nearest the point's middle comes to a card's corner, where the
+     taper would run off onto the rounding. */
+  --pointer-width: calc(22.38 * var(--px));
+  --pointer-rise: calc(10 * var(--px));
+  --pointer-sink: var(--px);
+  --pointer-inset: calc(var(--radius-4) + var(--pointer-width) / 2);
+  --pointer-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22.38 11' preserveAspectRatio='none'%3E%3Cpath d='M0 10A2 2 0 0 0 1.53 9.29L8.12 1.43A4 4 0 0 1 14.25 1.43L20.85 9.29A2 2 0 0 0 22.38 10V11H0Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
 
   /* ---- z-index layer scale — every positioned surface takes its layer from
      here so the stack order reads in one place. --z-lifted shares --z-float's

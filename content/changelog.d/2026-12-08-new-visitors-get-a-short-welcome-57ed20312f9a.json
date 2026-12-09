@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-08",
+  "added": [
+    "New visitors get a short welcome on their first list, then at most two small tips on later days, each gone with a tap."
+  ],
+  "changed": [
+    "Cards that hang off a button, or off a pin on the trip map, point at it with a small rounded tip.",
+    "The note under Your packs that points to your other lists has no close button: a tap anywhere puts it away."
+  ]
+}
