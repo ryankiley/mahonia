@@ -300,14 +300,18 @@ export function useRouteMapEdit(d: EditDeps) {
     }
   }
 
+  // a step back or forward, and the bar says what the line as it now stands asks for: a gap
+  // that came back, or one that went
   function undo() {
     if (gesture || !editor.value?.canUndo) return;
     editor.value.undo();
+    note.value = hint();
     render();
   }
   function redo() {
     if (gesture || !editor.value?.canRedo) return;
     editor.value.redo();
+    note.value = hint();
     render();
   }
   function setTool(t: Tool) {

@@ -85,6 +85,16 @@ describe("the edit bar, as a gesture ends", () => {
     expect(edit.note.value).toBe("Tap the gap to join it along the trails, or drag it onto one.");
   });
 
+  it("stops speaking of a gap once it is undone, and speaks of it again on redo", async () => {
+    const edit = (live = editing(east(3000)));
+    edit.setTool("erase");
+    await gesture(edit, across(650, 1050, 400));
+    edit.undo();
+    expect(edit.note.value).toBe("Rub out a stretch of the line, or tap between two points to take that out.");
+    edit.redo();
+    expect(edit.note.value).toBe("Rub out more, or join the gap up: tap it with Drag the line, or draw across it.");
+  });
+
   it("answers a line drawn nowhere near the route with where to draw it", async () => {
     const edit = (live = editing(east(3000)));
     edit.setTool("draw");
