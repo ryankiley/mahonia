@@ -281,6 +281,9 @@ export function useRouteMapEdit(d: EditDeps) {
   }
 
   async function done() {
+    // a gesture just lifted may still be waiting on its last route: Done takes the line as
+    // that leaves it, rather than the press being lost
+    await lifting;
     const ed = editor.value;
     if (!ed || saving.value || busy.value) return;
     if (!ed.edited) return stop();
@@ -338,6 +341,8 @@ export function useRouteMapEdit(d: EditDeps) {
   };
   let gesture: Gesture | null = null;
   let unlisten: (() => void) | null = null;
+  /** the gesture just lifted, until what its end waits on (a last route, a match) has come */
+  let lifting: Promise<void> | null = null;
 
   /** where a press is: on an anchor (one showing), on the line, or neither */
   function hitAt(x: number, y: number, ll: LatLon): { anchor: number } | { along: number } | null {
@@ -417,7 +422,12 @@ export function useRouteMapEdit(d: EditDeps) {
     m.dragPan.disable();
     m.getCanvas().style.cursor = tool.value === "drag" ? "grabbing" : "crosshair";
     const move = (ev: PointerEvent) => onMove(ev);
-    const up = (ev: PointerEvent) => void onUp(ev);
+    const up = (ev: PointerEvent) => {
+      const end = onUp(ev).finally(() => {
+        if (lifting === end) lifting = null;
+      });
+      lifting = end;
+    };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
@@ -542,8 +552,18 @@ export function useRouteMapEdit(d: EditDeps) {
       g.free ||= ev.altKey;
       want = g;
       await pump();
-      placed.add(placeKey(ed.anchors()[g.k]!));
-      ed.commit();
+      const [x, y] = d.mapPoint(ev.clientX, ev.clientY);
+      if (!onNeighbour(ed, g.k, x, y)) {
+        placed.add(placeKey(ed.anchors()[g.k]!));
+        ed.commit();
+      }
+      // ONE DOT DROPPED ON THE NEXT is one dot (Ryan, 2026-12-08: "if I drag two dots onto each
+      // other, should we merge them?"), where it left two, one on the other, and a stretch of
+      // no length between: the dot dragged is taken out, as a tap takes one out, and an end
+      // dragged onto the dot next to it is the walk ending there. The line itself dropped on
+      // a dot gave that dot nothing new to pass through, so it stays as it was.
+      else if (g.made) ed.cancel();
+      else await removeAnchor(g.k, g.free, true);
     }
     gesture = null;
     answered = false;
@@ -581,12 +601,23 @@ export function useRouteMapEdit(d: EditDeps) {
     ed.commit();
   }
 
-  async function removeAnchor(k: number, isFree: boolean) {
+  /** Whether a drop at (x, y) of anchor k lands on the dot next to it: one of its two
+   *  neighbours, showing, within a press's reach. */
+  function onNeighbour(ed: RouteEditor, k: number, x: number, y: number): boolean {
+    const m = d.map();
+    return !!m && showing(ed).some((a) => Math.abs(a.k - k) === 1 && pxFrom(m, a.p, x, y) <= d.reachPx());
+  }
+
+  /** Anchor k taken out, the line routed between the two either side of it. An end stays where
+   *  it is tapped, and goes, with its leg, where it was dropped on its neighbour (`endToo`). */
+  async function removeAnchor(k: number, isFree: boolean, endToo = false) {
     const ed = editor.value!;
     const around = ed.around(k);
-    if (!around) return ed.cancel(); // an end stays
-    const [leg] = await routeThrough(around, isFree);
-    ed.remove(k, leg!);
+    if (around) {
+      const [leg] = await routeThrough(around, isFree);
+      ed.remove(k, leg!);
+    } else if (endToo) ed.removeEnd(k);
+    else return ed.cancel();
     ed.commit();
   }
 

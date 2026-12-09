@@ -2622,9 +2622,13 @@ onBeforeUnmount(() => {
       <!-- EDITING THE ROUTE (useRouteMapEdit): at the foot, what to do and the way out. Its
            tools are in the left column, under the zoom. -->
       <div v-if="editing" class="routemap__editbar">
-        <p class="routemap__editnote" role="status">{{ edit.busy.value && !edit.saving.value ? "Finding the trails…" : edit.note.value }}</p>
+        <!-- Nothing here says a route is being found: the line says so itself, straight and
+             dashed to the finger until its way along the trails comes, and words or a dimmed
+             Done flashed in and out on every move of a drag (Ryan, 2026-12-08: "the finding a
+             trail state can flash in too much"). Done pressed meanwhile waits for it. -->
+        <p class="routemap__editnote" role="status">{{ edit.note.value }}</p>
         <button type="button" class="btn btn--ghost" :disabled="edit.saving.value" @click="edit.cancel()">Cancel</button>
-        <button type="button" class="btn btn--primary" :disabled="edit.saving.value || edit.busy.value" @click="edit.done()">Done</button>
+        <button type="button" class="btn btn--primary" :disabled="edit.saving.value" @click="edit.done()">Done</button>
       </div>
     </div>
     <!-- The FAILURE, and only that: it is the reason the picture above looks wrong, and it

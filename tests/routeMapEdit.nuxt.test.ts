@@ -4,10 +4,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Map as GlMap, MapMouseEvent } from "maplibre-gl";
 import { useRouteMapEdit } from "~/composables/useRouteMapEdit";
+import { routeOnMapTrails } from "~/utils/trails";
 import type { LatLon } from "~~/shared/routeCodec";
 import { at, east, en } from "./helpers/trailTiles";
 
-// nothing here reaches the trails: the rub takes no routing, and the stroke is refused first
+// the trails are what a test says they are: a rub takes no routing, a stroke off the route is
+// refused before any, and a drag's route comes when the test lets it
 vi.mock("~/utils/trails", () => ({ routeOnMapTrails: vi.fn(), snapToMapTrails: vi.fn() }));
 
 /** two metres a pixel, the route's start (the helpers' corner) at (100, 400), north up */
@@ -21,6 +23,8 @@ const fromPx = (x: number, y: number) => {
   return { lng: p.lon, lat: p.lat };
 };
 
+/** what the edit has handed the map to draw, by source */
+const drawn = new Map<string, { features: { geometry: { coordinates: unknown } }[] }>();
 const map = {
   project: ([lon, lat]: [number, number]) => toPx(lon, lat),
   unproject: ([x, y]: [number, number]) => fromPx(x, y),
@@ -28,27 +32,35 @@ const map = {
   getCenter: () => ({ lat: at(0, 0).lat, lng: at(0, 0).lon }),
   getCanvas: () => ({ style: {} }),
   dragPan: { enable: () => {}, disable: () => {} },
+  addSource: (id: string, s: { data: never }) => drawn.set(id, s.data),
+  getSource: (id: string) => (drawn.has(id) ? { setData: (data: never) => drawn.set(id, data) } : undefined),
+  removeSource: (id: string) => drawn.delete(id),
+  addLayer: () => {},
+  getLayer: () => undefined,
 } as unknown as GlMap;
+/** the dots on the line, as pixels across the map */
+const dots = () => (drawn.get("route-edit-anchors")?.features ?? []).map((f) => Math.round(toPx(...(f.geometry.coordinates as [number, number])).x));
 
-function editing(line: LatLon[]) {
+function editing(line: LatLon[], save = vi.fn()) {
   const edit = useRouteMapEdit({
     map: () => map,
-    styled: () => false,
+    styled: () => true,
     line: () => line,
     trailM: () => undefined,
     origin: "",
     reachPx: () => 12,
     mapPoint: (x, y) => [x, y],
     ink: () => ({ line: "#000", edge: "#fff", rim: "#fff" }),
-    save: vi.fn(),
+    save,
     redraw: () => {},
   });
   edit.start();
   return edit;
 }
 
-/** a press at (x, y), moves through the points after it, and a lift at the last */
-async function gesture(edit: ReturnType<typeof editing>, path: [number, number][]) {
+/** a press at (x, y), moves through the points after it, and a lift at the last, which is not
+ *  waited for */
+function press(edit: ReturnType<typeof editing>, path: [number, number][]) {
   const [x0, y0] = path[0]!;
   const ll = fromPx(x0, y0);
   edit.onDown({
@@ -60,6 +72,11 @@ async function gesture(edit: ReturnType<typeof editing>, path: [number, number][
   for (const [x, y] of path.slice(1)) window.dispatchEvent(new MouseEvent("pointermove", { clientX: x, clientY: y }));
   const [x1, y1] = path.at(-1)!;
   window.dispatchEvent(new MouseEvent("pointerup", { clientX: x1, clientY: y1 }));
+}
+
+/** the same, and whatever the gesture's end waits on has come */
+async function gesture(edit: ReturnType<typeof editing>, path: [number, number][]) {
+  press(edit, path);
   await vi.waitFor(() => expect(edit.busy.value).toBe(false));
   await new Promise((r) => setTimeout(r, 0));
 }
@@ -72,6 +89,51 @@ let live: ReturnType<typeof editing> | null = null;
 afterEach(() => {
   live?.cancel();
   live = null;
+  vi.mocked(routeOnMapTrails).mockReset();
+});
+
+/** the trails, for a drag: a leg from each point asked for to the next */
+const routesBetween = () =>
+  vi.mocked(routeOnMapTrails).mockImplementation(async (_origin, pts) => pts.slice(1).map((p, i) => ({ points: [pts[i]!, p], onTrail: true })));
+
+// east(3000) starts with a dot every kilometre: 100, 600, 1100 and 1600 pixels across
+describe("a dot dropped on the dot next to it", () => {
+  it("makes one dot of the two, and one step back parts them again", async () => {
+    const edit = (live = editing(east(3000)));
+    routesBetween();
+    expect(dots()).toEqual([100, 600, 1100, 1600]);
+    await gesture(edit, [
+      [600, 400],
+      [850, 380],
+      [1100, 400],
+    ]);
+    expect(dots()).toEqual([100, 1100, 1600]);
+    edit.undo();
+    expect(dots()).toEqual([100, 600, 1100, 1600]);
+  });
+
+  it("ends the walk there when the dot is its first or its last", async () => {
+    const edit = (live = editing(east(3000)));
+    routesBetween();
+    await gesture(edit, [
+      [100, 400],
+      [350, 380],
+      [600, 400],
+    ]);
+    expect(dots()).toEqual([600, 1100, 1600]);
+  });
+
+  it("leaves the line as it was when what was dropped there is the line itself, taken hold of between two dots", async () => {
+    const edit = (live = editing(east(3000)));
+    routesBetween();
+    await gesture(edit, [
+      [850, 400],
+      [950, 380],
+      [1100, 400],
+    ]);
+    expect(dots()).toEqual([100, 600, 1100, 1600]);
+    expect(edit.canUndo.value).toBe(false);
+  });
 });
 
 describe("the edit bar, as a gesture ends", () => {
@@ -93,6 +155,30 @@ describe("the edit bar, as a gesture ends", () => {
     expect(edit.note.value).toBe("Rub out a stretch of the line, or tap between two points to take that out.");
     edit.redo();
     expect(edit.note.value).toBe("Rub out more, or join the gap up: tap it with Drag the line, or draw across it.");
+  });
+
+  it("saves on Done the line a drag's last route leaves, pressed before that route has come", async () => {
+    const save = vi.fn();
+    const edit = (live = editing(east(3000), save));
+    let answer = () => {};
+    const routed = new Promise<void>((r) => (answer = r));
+    // the trails, once asked: a leg from each point to the next, and slow
+    vi.mocked(routeOnMapTrails).mockImplementation(async (_origin, pts) => {
+      await routed;
+      return pts.slice(1).map((p, i) => ({ points: [pts[i]!, p], onTrail: true }));
+    });
+    // the line taken hold of 1.2 km along and dragged 200 m north
+    press(edit, [
+      [700, 400],
+      [700, 350],
+      [700, 300],
+    ]);
+    const done = edit.done();
+    expect(save).not.toHaveBeenCalled();
+    answer();
+    await done;
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(edit.editing.value).toBe(false);
   });
 
   it("answers a line drawn nowhere near the route with where to draw it", async () => {

@@ -228,6 +228,14 @@ export class RouteEditor {
     this.legs.splice(k - 1, 2, legOf(routed, a[k - 1], a[k + 1]));
   }
 
+  /** An end anchor taken out, with the leg that led to it: the walk starts at the next anchor,
+   *  or ends at the one before. A walk of one leg keeps both its ends. */
+  removeEnd(k: number) {
+    if (this.legs.length < 2) return;
+    if (k <= 0) this.legs.shift();
+    else this.legs.pop();
+  }
+
   /** The line between anchors ka and kb (ka before kb) replaced by these stretches, joined to
    *  both: a stretch drawn by hand from the route back onto it. */
   replace(ka: number, kb: number, routed: readonly Stretch[]) {
