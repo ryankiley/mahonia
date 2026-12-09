@@ -1717,18 +1717,26 @@ function renderLegs() {
  * OpenFreeMap's and Mapterhorn's own examples show theirs. Five seconds of the map ON
  * SCREEN, not since it was drawn: the inline map can draw below the fold, and a credit that
  * folded before anyone saw it would have been shown to no one.
+ *
+ * And only on the first map this browser shows: every map after that starts as the (i)
+ * (Ryan, 2026-12-09, having asked for it closed always: "can it show first time only?").
+ * The same guidelines say attribution shown at startup "does not need to be presented to the
+ * user every time"; a credit that never opened on its own at all is outside them. It counts
+ * as shown once it has been on screen open, which is when the five seconds start.
  */
-const creditOpen = ref(true);
+const CREDIT_SHOWN = "gear.map.credit.v1";
+const creditOpen = ref(recall(CREDIT_SHOWN) === null);
 const creditId = useId();
 const CREDIT_MS = 5000;
 let creditTimer: ReturnType<typeof setTimeout> | undefined;
 let creditSeen: IntersectionObserver | undefined;
 function foldCreditOnceSeen(el: HTMLElement) {
-  if (typeof IntersectionObserver === "undefined") return;
+  if (!creditOpen.value || typeof IntersectionObserver === "undefined") return;
   creditSeen = new IntersectionObserver(
     (entries) => {
       if (!entries.some((e) => e.isIntersecting)) return;
       creditSeen?.disconnect();
+      remember(CREDIT_SHOWN, String(Date.now()));
       creditTimer = setTimeout(() => (creditOpen.value = false), CREDIT_MS);
     },
     { threshold: 0.5 },
@@ -2656,10 +2664,10 @@ onBeforeUnmount(() => {
         <!-- THE CREDIT, bottom right, and the corner is not a free choice: it is a licence
              requirement — OpenStreetMap's data, OpenMapTiles' schema, OpenFreeMap's tiles and
              Mapterhorn's elevation — so it is the one thing on this map that must never be
-             covered. Open at first, then folded to its (i) (creditOpen says when). Every name
-             links to its terms. The breaks fall inside the tags: Vue drops whitespace between
-             two elements when it holds a line break, so a name ending one line ran into the
-             next ("OpenFreeMap© OpenMapTiles"). -->
+             covered. Open on this browser's first map, then folded to its (i) (creditOpen says
+             when). Every name links to its terms. The breaks fall inside the tags: Vue drops
+             whitespace between two elements when it holds a line break, so a name ending one
+             line ran into the next ("OpenFreeMap© OpenMapTiles"). -->
         <div class="routemap__attribution" :class="{ 'is-open': creditOpen }">
           <!-- Folded, the line is still there at no width, so it can slide open and shut: out of
                reach of a tab and of a screen reader while it is (inert, aria-hidden). -->
