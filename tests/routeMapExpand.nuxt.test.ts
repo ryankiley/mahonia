@@ -72,6 +72,8 @@ async function mountMap() {
     expanded: () => figure.classList.contains("is-expanded"),
     /** the clip is on its first frame, put where the map stands with no transition */
     clipStarting: () => root.querySelector(".routemap__frame.is-clip-start") != null,
+    /** how many times the map has been painted at once (MapLibre's redraw) */
+    painted: () => mapIn(root)!.redraws,
     // the map's camera, which a new framing moves
     view: () => {
       const m = mapIn(root)!;
@@ -80,6 +82,23 @@ async function mountMap() {
     },
   };
 }
+
+// Ryan, 2026-12-08: "resizing the viewport makes the map flicker". A canvas given a new size is
+// wiped, and MapLibre paints it again on its next frame, a frame too late: the one in between
+// showed nothing. The size is reported before that frame is shown, and the map is painted then.
+describe("the route map's picture when its box changes", () => {
+  it("is painted again as the new size is reported, not a frame later", async () => {
+    const map = await mountMap();
+    const before = map.painted();
+    box = { width: 700, height: 318 };
+    report!();
+    expect(map.painted()).toBe(before + 1);
+    // a map put away with its tab has no box, and nothing to paint
+    box = { width: 0, height: 0 };
+    report!();
+    expect(map.painted()).toBe(before + 1);
+  });
+});
 
 describe("the route map's camera through an expand and a close", () => {
   it("opens from where the picture stood, the size the window gives it re-framing nothing", async () => {

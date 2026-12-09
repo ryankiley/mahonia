@@ -313,6 +313,12 @@ export class FakeMap extends Evented {
     this.fire("resize", (eventData ?? {}) as Record<string, unknown>);
     return this;
   }
+  /** how many times the map was painted at once, not left for its next frame */
+  redraws = 0;
+  redraw() {
+    this.redraws++;
+    return this;
+  }
   getZoom() {
     return this.zoom;
   }

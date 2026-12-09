@@ -682,6 +682,13 @@ export function useRouteMapEdit(d: EditDeps) {
    * part-way and ends nowhere says nothing about what should become of the rest, so it's
    * answered with how to draw one rather than taken to mean "and lose the rest": the answer is
    * what this returns.
+   *
+   * ON FROM THE END is wherever a line that starts on the walk's last point leads: off the
+   * route, back over it, or round to its start. A walk is as often out and back as a loop (Ryan,
+   * 2026-12-08: "drawing a trail might just be an out and back. not always a loop"), and its way
+   * back is drawn over its way out. Read as a stretch redrawn, which any line that started and
+   * finished on the route was, the way back redrew the way out and added nothing, and a line
+   * round to the start put itself in place of the whole walk.
    */
   async function applyStroke(stroke: LatLon[], isFree: boolean): Promise<string | undefined> {
     const m = d.map();
@@ -697,27 +704,35 @@ export function useRouteMapEdit(d: EditDeps) {
     const reach = d.reachPx() * 2;
     const line = ed.line();
     const cum = cumulativeM(line);
-    const total = cum.at(-1)!;
     const onLine = (p: LatLon): number | null => {
       const at = m.project([p.lon, p.lat]);
       const on = nearOn(m, line, cum, p, at.x, at.y);
       return on && on.px <= reach ? on.s : null;
     };
-    let a = onLine(stroke[0]!);
-    let b = onLine(stroke.at(-1)!);
+    /** whether a place is on one of the walk's two ends, as near as a line is started on it */
+    const isOn = (p: LatLon, end: LatLon) => {
+      const at = m.project([p.lon, p.lat]);
+      return pxFrom(m, end, at.x, at.y) <= reach;
+    };
+    const [first, last] = [stroke[0]!, stroke.at(-1)!];
+    let a = onLine(first);
+    let b = onLine(last);
     let pts = stroke;
-    // drawn against the route's direction: the same stretch, the other way round
-    if (a != null && b != null && b < a) {
-      [a, b] = [b, a];
-      pts = [...stroke].reverse();
-    }
-    const nearStart = (s: number | null) => s != null && s < total * 0.02 + 50;
-    const nearEnd = (s: number | null) => s != null && s > total * 0.98 - 50;
+    const fromEnd = isOn(first, line.at(-1)!);
+    // a walk that ends where it starts has one place for both, and a line from there back onto
+    // the route is a stretch of it redrawn, as from anywhere else on it
+    const closed = fromEnd && isOn(first, line[0]!);
     let how: "between" | "after" | "before";
-    if (a != null && b != null && b - a > 20 && !(nearEnd(a) && nearEnd(b))) how = "between";
-    else if (nearEnd(a) && b == null) how = "after";
-    else if (nearStart(b) && a == null) how = "before";
-    else return "Start the line on the route and finish it back on the route, or draw on from an end.";
+    if (fromEnd && !(closed && b != null)) how = "after";
+    else if (a == null && isOn(last, line[0]!)) how = "before";
+    else if (a != null && b != null && Math.abs(b - a) > 20) {
+      how = "between";
+      // drawn against the route's direction: the same stretch, the other way round
+      if (b < a) {
+        [a, b] = [b, a];
+        pts = [...stroke].reverse();
+      }
+    } else return "Start the line on the route and finish it back on the route, or draw on from an end.";
 
     const stretches = await matchStroke(pts, isFree);
     ed.begin();

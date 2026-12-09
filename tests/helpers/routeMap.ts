@@ -31,6 +31,7 @@ type MapProps = {
   focusDay?: number | null;
   here?: Here | null;
   saveRoute?: (oldLine: Point[], r: Reshaped) => Promise<void>;
+  distanceUnit?: "mi" | "km";
 };
 
 /**

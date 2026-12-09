@@ -4,7 +4,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Map as GlMap, MapMouseEvent } from "maplibre-gl";
 import { useRouteMapEdit } from "~/composables/useRouteMapEdit";
-import { routeOnMapTrails } from "~/utils/trails";
+import { routeOnMapTrails, snapToMapTrails } from "~/utils/trails";
+import { cumulativeM, decodePolyline } from "~~/shared/polyline";
 import type { LatLon } from "~~/shared/routeCodec";
 import { at, east, en } from "./helpers/trailTiles";
 
@@ -85,11 +86,23 @@ async function gesture(edit: ReturnType<typeof editing>, path: [number, number][
 const across = (x0: number, x1: number, y: number): [number, number][] =>
   Array.from({ length: Math.abs(x1 - x0) / 20 + 1 }, (_, i) => [x0 + Math.sign(x1 - x0) * i * 20, y]);
 
+/** through these corners in turn, a point every 20 pixels */
+const through = (...corners: [number, number][]): [number, number][] =>
+  corners.slice(1).flatMap(([x1, y1], i) => {
+    const [x0, y0] = corners[i]!;
+    const n = Math.round(Math.hypot(x1 - x0, y1 - y0) / 20);
+    return Array.from({ length: n + (i ? 0 : 1) }, (_, k) => {
+      const t = (k + (i ? 1 : 0)) / n;
+      return [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t] as [number, number];
+    });
+  });
+
 let live: ReturnType<typeof editing> | null = null;
 afterEach(() => {
   live?.cancel();
   live = null;
   vi.mocked(routeOnMapTrails).mockReset();
+  vi.mocked(snapToMapTrails).mockReset();
 });
 
 /** the trails, for a drag: a leg from each point asked for to the next */
@@ -170,6 +183,38 @@ describe("a tap with the drag tool", () => {
     expect(routeOnMapTrails).toHaveBeenCalledTimes(1);
     edit.undo();
     expect(edit.note.value).toBe("Tap the gap to join it along the trails, or drag it onto one.");
+  });
+});
+
+// Ryan, 2026-12-08: "drawing a trail might just be an out and back. not always a loop". A line
+// that started on the route and finished on it was always a stretch redrawn, so the way back,
+// drawn from the walk's end over the way out, redrew the way out and added nothing.
+describe("a line drawn on from the walk's end", () => {
+  /** the trails are wherever a line is drawn, and Done says how long the walk has become */
+  async function drawn(...corners: [number, number][]) {
+    const save = vi.fn();
+    const edit = (live = editing(east(3000), save));
+    vi.mocked(snapToMapTrails).mockImplementation(async (_origin, pts) => ({ stretches: [{ points: [...pts], onTrail: true }] }) as never);
+    edit.setTool("draw");
+    await gesture(edit, through(...corners));
+    await edit.done();
+    const [, reshaped] = save.mock.calls[0] as [LatLon[], { geometry: string }];
+    return Math.round(cumulativeM(decodePolyline(reshaped.geometry)).at(-1)! / 100) / 10;
+  }
+
+  it("is the way back, where it comes back over the route: the walk out and back", async () => {
+    // from the end, 3 km out, back over the route to a kilometre from its start
+    expect(await drawn([1600, 400], [600, 400])).toBe(5);
+  });
+
+  it("is the way home, where it comes round to the start: a loop", async () => {
+    // 400 m north of the end, back west above the route, and down to its start
+    expect(await drawn([1600, 400], [1600, 200], [100, 200], [100, 400])).toBe(6.8);
+  });
+
+  it("and between two places part-way along is that stretch redrawn, whichever way it's drawn", async () => {
+    // against the route: from 2 km along, 200 m north, and back onto it at 1 km
+    expect(await drawn([1100, 400], [1100, 300], [600, 300], [600, 400])).toBe(3.4);
   });
 });
 

@@ -33,7 +33,7 @@ import { useRouteMapEdit } from "~/composables/useRouteMapEdit";
 import { HIKE_END_ICON, PLACE_KIND_META } from "~/utils/placeKinds";
 import { mapsHref, mapStops, type MapPlace, type MapStop } from "~~/shared/places";
 import { isLoneRouteEnd, isRouteEnd, MAX_LABEL_LEN } from "~~/shared/ops";
-import { formatLatLon, nearestAlongM, pointAlong, sliceAlong } from "~~/shared/polyline";
+import { nearestAlongM, pointAlong, sliceAlong } from "~~/shared/polyline";
 import { SvgIcon, type IconNode } from "~/utils/icon";
 import { formatDistance, heightUnitFor, type DisplayDistanceUnit } from "~~/shared/trailDistance";
 import { waypointKindMeta } from "~/utils/waypointKinds";
@@ -557,6 +557,17 @@ function reframe(e: MouseEvent) {
 function resize() {
   map?.resize(OURS);
 }
+/**
+ * THE MAP PAINTED NOW, in the frame its box changed. A canvas given a new size is wiped, and
+ * MapLibre paints it again on its next frame: one frame of nothing for every step of a window
+ * dragged wider (Ryan, 2026-12-08: "resizing the viewport makes the map flicker"). MapLibre's
+ * own resize tracking paints at once for the same reason; it is off here (trackResize), the
+ * observer in draw being ours. Called after the camera for the new size is set, so the one
+ * paint is of the picture as it will stand.
+ */
+function paintNow() {
+  map?.redraw();
+}
 
 /**
  * THE PIN'S SHAPE, measured off a reference map's own pin at 3× (Ryan, 2026-12-07: "really
@@ -798,12 +809,20 @@ function nameBox(mark: Marker): { w: number; h: number } | undefined {
   return size;
 }
 /**
+ * A MARK STAYS ON ITS PLACE TO THE FRACTION OF A PIXEL. MapLibre rounds a marker to a whole
+ * pixel once the map comes to rest, and not while it moves, so every pin stepped up to half a
+ * pixel off the line under it as a pan was let go, and back as the next began (Ryan,
+ * 2026-12-08: "the map pins might pixel shift from grab and release"). The line is drawn where
+ * it is, to the fraction; so are the marks on it.
+ */
+const UNROUNDED = { subpixelPositioning: true };
+/**
  * A pin on the map, anchored at ITS POINT: the marker's middle at rest, the balloon's dot when
  * raised. The point is the claim: it lands on the metre of route the pin stores, and a raised
  * balloon floats above it out of the way of the line it is marking (PIN_TIP_PX).
  */
 function addDrop(el: HTMLElement, at: { lat: number; lon: number }): Marker {
-  return new kit!.gl.Marker({ element: el, anchor: "bottom", offset: [0, PIN_BOX_PX - PIN_TIP_PX] })
+  return new kit!.gl.Marker({ element: el, anchor: "bottom", offset: [0, PIN_BOX_PX - PIN_TIP_PX], ...UNROUNDED })
     .setLngLat([at.lon, at.lat])
     .addTo(map!);
 }
@@ -812,7 +831,7 @@ function addDot(className: string, px: number, at: { lat: number; lon: number })
   const el = document.createElement("div");
   el.className = className;
   el.style.width = el.style.height = `${px}px`;
-  return new kit!.gl.Marker({ element: el }).setLngLat([at.lon, at.lat]).addTo(map!);
+  return new kit!.gl.Marker({ element: el, ...UNROUNDED }).setLngLat([at.lon, at.lat]).addTo(map!);
 }
 
 /**
@@ -1250,8 +1269,7 @@ const POPUP_OFFSET = {
   left: [PIN_PX / 2, -PIN_TIP_PX / 2],
   right: [-PIN_PX / 2, -PIN_TIP_PX / 2],
 } satisfies Record<string, [number, number]>;
-/** 220 is the head line's width at its longest, so the card doesn't change size from one pin
- *  to the next. */
+/** Room for a name to be typed, so the card doesn't change size from one pin to the next. */
 const POPUP_MIN_PX = 220;
 
 function openPopup(marker: Marker, content: HTMLElement) {
@@ -2019,6 +2037,7 @@ async function reshape(on: boolean, frameBox: HTMLElement) {
     // ...from where it stood in the page, and the window there with it
     if (was && to) map!.jumpTo(cameraAt(was.cam, was.x, was.y), OURS);
     else if (!touched) frame();
+    paintNow();
     clipStart.value = true;
     clip.value = insetOf(from);
     await twoFrames();
@@ -2063,6 +2082,7 @@ async function reshape(on: boolean, frameBox: HTMLElement) {
   resize();
   if (settle) map!.jumpTo(settle, OURS);
   else if (!touched) frame();
+  paintNow();
 }
 
 /** How long the clip slides, and so how long the close waits before re-parking the map: the
@@ -2098,7 +2118,6 @@ function pinPopup(w: { id: string; kind: string; alongM: number; label?: string 
   const root = document.createElement("div");
   root.className = "routemap__wp";
 
-  const at = pointAlong(points.value, w.alongM, cum.value);
   const along = props.distanceUnit ? formatDistance(onTrail(w.alongM), props.distanceUnit) : "";
   // A reader's card is a place's: the pin's name (its kind's, unnamed), then what it is and
   // how far along. No coordinate, as a place's card has none (placePopup).
@@ -2113,12 +2132,11 @@ function pinPopup(w: { id: string; kind: string; alongM: number; label?: string 
     return root;
   }
 
-  // An editor's card is a form: the name field, under its label's line. The coordinate stays
-  // on that line: the editor's card is what you have open when you are copying a spring's
-  // position into something else
-  const where = at ? formatLatLon(at) : "";
-  const head = popupLine("well-label routemap__wphead", [meta.label, along, where].filter(Boolean).join(" · "));
-
+  // An editor's card is the reader's with its title made a field: the name (unnamed, its kind
+  // as the placeholder), then what it is and how far along, said as the reader's says it. It had
+  // a field label's line over the field, small and bold, with the coordinate on it (Ryan,
+  // 2026-12-08: "remove the lat long", and the card "might be inconsistent with other popovers
+  // on map").
   const input = document.createElement("input");
   // .well and .well--compact are the app's typing well (atoms/controls.scss): its ground,
   // placeholder, focus and box
@@ -2128,6 +2146,17 @@ function pinPopup(w: { id: string; kind: string; alongM: number; label?: string 
   input.value = w.label ?? "";
   input.placeholder = meta.label;
   input.setAttribute("aria-label", `Name for the ${meta.label.toLowerCase()}`);
+  const text = document.createElement("div");
+  text.className = "routemap__wptext";
+  const fact = popupLine("routemap__wpfact", "");
+  text.append(fact);
+  // the kind is said once: by the empty field, or under a name as it is typed
+  const say = () => {
+    fact.textContent = [input.value.trim() ? meta.label : "", along].filter(Boolean).join(" · ");
+    text.hidden = !fact.textContent;
+  };
+  say();
+  input.addEventListener("input", say);
   // on change, like every other name field in the app — never per keystroke, so a
   // half-typed word is not an op
   input.addEventListener("change", () => emit("rename", { id: w.id, label: input.value.trim() }));
@@ -2139,7 +2168,7 @@ function pinPopup(w: { id: string; kind: string; alongM: number; label?: string 
     if (e.key === "Enter" || e.key === "Escape") closePopup();
   });
 
-  root.append(head, input);
+  root.append(input, text);
   // The route's only trailhead or finish has no Remove: it comes with the route and only
   // a new route seeds it again, so a removed end would be gone for good. It still moves,
   // by the hold every pin answers to.
@@ -2291,6 +2320,7 @@ async function draw() {
     // first frame of an open and snapped it again once a close had landed (Ryan, 2026-12-08:
     // "make sure the map fully resizes smoothly. Especially when settling from expanded").
     if (!touched && !reshaping) frame();
+    paintNow();
   });
   ro.observe(mapHost);
   if (props.drawFirst && canEdit.value && points.value.length < 2) void startEdit(true);
@@ -2849,13 +2879,6 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: var(--space-2);
 }
-/* the small label over a field, .well-label (atoms/controls.scss) in the markup, as the
-   trail panel's are. Selectable: this line is what you have open when copying a spring's
-   position out. */
-.routemap__wphead {
-  white-space: nowrap;
-  user-select: text;
-}
 /* the ground, placeholder, focus and box are .well and .well--compact's (in the markup);
    the corner is this card's, concentric with it, one padding in */
 .routemap__wpname {
@@ -2884,6 +2907,11 @@ onBeforeUnmount(() => {
    These two put both at about 21. */
 .routemap__wp--read {
   padding-block: var(--space-half) var(--space-1);
+}
+/* an editor's card that ends on its line of words (a route's own end has no Remove) keeps the
+   same foot under them */
+.routemap__wp > .routemap__wptext:last-child {
+  padding-block-end: var(--space-1);
 }
 .routemap__wptitle {
   font-size: var(--text-base);

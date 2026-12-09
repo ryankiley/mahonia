@@ -8,6 +8,11 @@
     "A route without heights in its file, or a stretch you redraw, takes its climb from the terrain."
   ],
   "changed": [
-    "Routes keep their full detail, so the line sits exactly on the map's trails even at the closest zoom."
+    "Routes keep their full detail, so the line sits exactly on the map's trails even at the closest zoom.",
+    "A pin's card on the map leads with its name, then what it is and how far along, and no longer shows coordinates.",
+    "The note that the map can't show your location now clears itself after a few seconds."
+  ],
+  "fixed": [
+    "The map no longer flickers while the window is resized, and pins hold still when a pan ends."
   ]
 }
