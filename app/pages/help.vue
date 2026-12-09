@@ -172,6 +172,21 @@ useHead({
             only the line the trail follows.
           </li>
           <li>
+            An imported route is moved onto the trails the map draws, so the line sits on the path
+            however far you zoom in. “Use the file’s line” in the trail’s form puts it back as the
+            file had it. Where the map has no trail nearby, that stretch stays as the file had it.
+          </li>
+          <li>
+            With no file, “Draw the route on the map” on the Trip tab opens the map to draw on.
+            Draw a rough line and it settles onto the trails.
+          </li>
+          <li>
+            To change a route, press the pencil on the map. Drag the line onto another trail, draw
+            a stretch by hand, or erase part of it and join the gap up again. The straight-line
+            switch draws off the trails, for ground the map has no path on. Undo steps back, and
+            Done saves the route with its pins and days where they were.
+          </li>
+          <li>
             The days follow the trip’s dates. Type how far each day goes, or drag the camps along the
             map.
           </li>
@@ -209,6 +224,10 @@ useHead({
           <li>
             Calories use your body weight if you give it, under Your weight in the ⋯ menu, and are
             good to about 20%. Your weight stays on this device.
+          </li>
+          <li>
+            Climb comes from the heights in the map file. A file with none, a route you drew, and
+            any stretch you redraw take theirs from the terrain under the line.
           </li>
           <li>Distance is in miles unless you pick kilometers. Climb is in feet or meters to match.</li>
         </ul>

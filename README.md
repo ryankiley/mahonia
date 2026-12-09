@@ -14,6 +14,8 @@ unguessable link. **My Gear** is the one part that asks for an account, because
 - **A cited gear catalog** behind the autocomplete, every value overridable per row.
 - **Per-row units:** type `32.5 oz` on a gram list and that row keeps ounces.
 - **Calories** on consumables, and **trip dates** as plain calendar dates.
+- **Trip planning:** a route from a map file or drawn on the map, following its trails, split
+  into days with each day's distance, climb, walking time and daylight.
 - **Two share links:** read-only, and an edit link for co-planning that can be replaced.
 - **Packing mode:** the same list as a checklist.
 - **My Gear:** the gear you own, one pick away on the next list.
