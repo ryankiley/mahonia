@@ -187,7 +187,7 @@ export function tileServer(tiles: Map<string, Uint8Array>, opts: { fail?: boolea
     if (!m || Number(m[1]) !== TRAIL_ZOOM) return new Response(null, { status: 404 });
     if (opts.fail) return new Response(null, { status: 503 });
     const bytes = tiles.get(`${m[2]}/${m[3]}`);
-    return bytes ? new Response(bytes) : new Response(null, { status: 204 });
+    return bytes ? new Response(new Uint8Array(bytes)) : new Response(null, { status: 204 });
   }) as typeof fetch;
   return { fetch: fetchFn, asked };
 }

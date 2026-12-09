@@ -8,9 +8,7 @@ import { fetchTiles, tilesAlong, tileTemplate } from "./tiles";
 import { buildNetwork, type TrailNetwork } from "./network";
 import { matchLine, TRACK, type Matched, type MatchPreset } from "./match";
 
-/** Under this share of its length on the trails, a snapped line isn't worth offering over
- *  the file's own: whatever the file is of, the map doesn't have it. */
-export const MIN_COVERAGE = 0.5;
+export { MIN_COVERAGE } from "./limits";
 
 /** Past a candidate's reach, the margin of network a match may route through. */
 const MARGIN_M = 100;

@@ -103,6 +103,35 @@ export function createEdits({ snapshot, dispatch, offerUndo, pendingBlankId }: E
   // No renumbering afterwards, unlike removeDay: nothing about a waypoint's identity comes
   // from its position in the array, so removing one leaves the rest exactly as they were.
   const removeWaypoint = (id: string) => dispatch({ t: "removeWaypoint", id });
+  /**
+   * The route RESHAPED, not swapped: a new line, with the list's own pins carried onto it at
+   * the places the caller worked out, and each day's distance where its end now falls.
+   *
+   * setMeta alone reads a new line as a new route, and rightly for a new file: it clears the
+   * pins and seeds the two ends afresh (the reducer's routeGeometry case says why). An edit
+   * of the same walk keeps them, so they are put back here, by their own ids, in the same
+   * batch: a seeded end that was there before is moved where it belongs, one that wasn't
+   * goes, and every other pin is added back as it was.
+   */
+  function reshapeRoute(
+    patch: Extract<Op, { t: "setMeta" }>["patch"] & { routeGeometry: string },
+    pins: readonly Waypoint[],
+    days: readonly { id: string; distanceM: number }[] = [],
+  ) {
+    setMeta(patch);
+    const carried = new Set(pins.map((p) => p.id));
+    const seeded = new Set<string>();
+    for (const w of snapshot.value?.waypoints ?? []) {
+      if (w.routeId) continue;
+      if (carried.has(w.id)) seeded.add(w.id);
+      else removeWaypoint(w.id);
+    }
+    for (const p of pins) {
+      if (seeded.has(p.id)) updateWaypoint(p.id, { kind: p.kind, alongM: p.alongM, label: p.label, note: p.note });
+      else dispatch({ t: "addWaypoint", waypoint: { ...p } });
+    }
+    for (const d of days) updateDay(d.id, { distanceM: d.distanceM });
+  }
   function removeDay(id: string) {
     dispatch({ t: "removeDay", id });
     // close the gap so "Day 3" stays the third day — see renumber
@@ -499,7 +528,7 @@ export function createEdits({ snapshot, dispatch, offerUndo, pendingBlankId }: E
 
   return {
     setMeta, setUnit, addFolder, updateFolder, moveFolderBefore, addDay,
-    updateDay, addWaypoint, updateWaypoint, removeWaypoint, removeDay,
+    updateDay, addWaypoint, updateWaypoint, removeWaypoint, reshapeRoute, removeDay,
     addPerson, updatePerson, removePerson, removeFolder, addBlankItem, addVaultItem,
     addBlankItemAfter, pasteItemsAfter, isEmptyRow, discardEmpty, updateItem, removeItem,
     setItemWeight,

@@ -4,12 +4,15 @@
 // corner of a tile over Chamonix: east 0 is that tile's west edge, north 0 its north edge.
 import { describe, expect, it } from "vitest";
 import { cumulativeM, type LatLon } from "../shared/routeCodec";
-import { fromGlobal, metresPerUnit, readTile, tilesAlong, tileTemplate, toGlobal } from "../shared/trails/tiles";
+import { fromGlobal, metresPerUnit, readTile, tilesAlong, tileTemplate, toGlobal, type Way } from "../shared/trails/tiles";
 import { buildNetwork, wayCost } from "../shared/trails/network";
 import { matchLine, SKETCH, TRACK } from "../shared/trails/match";
 import { routeBetween } from "../shared/trails/route";
 import { snapToTrails } from "../shared/trails/snap";
-import { at, dense, distToLine, en, encodeTiles, networkOf, TILE, TILE_ORIGIN, tileServer, type TestWay } from "./helpers/trailTiles";
+import { TrailService } from "../shared/trails/service";
+import { TOO_LONG } from "../shared/trails/limits";
+import { profileOf, Terrain, terrarium } from "../shared/trails/terrain";
+import { at, dense, distToLine, en, encodeTiles, networkOf, TILE, TILE_ORIGIN, tileServer } from "./helpers/trailTiles";
 
 const lengthM = (pts: readonly LatLon[]) => cumulativeM(pts).at(-1)!;
 
@@ -65,7 +68,7 @@ describe("tiles", () => {
 
 describe("the network", () => {
   it("walks paths, tracks and quiet roads, and nothing a walker can't use", () => {
-    const way = (cls: string, more: Partial<TestWay> = {}) => ({ pts: [], cls, layer: 0, brunnel: "", access: "", foot: "", indoor: false, ...more });
+    const way = (cls: string, more: Partial<Omit<Way, "pts">> = {}): Way => ({ pts: [], cls, layer: 0, brunnel: "", access: "", foot: "", indoor: false, ...more });
     expect(wayCost(way("path"))).toBe(1);
     expect(wayCost(way("primary"))).toBe(8);
     expect(wayCost(way("motorway"))).toBeNull();
@@ -307,5 +310,121 @@ describe("snapping a line from the map's tiles", () => {
   it("fails, rather than snapping to half a network, when a tile can't be had", async () => {
     const server = tileServer(tiles, { fail: true });
     await expect(snapToTrails([at(-380, -505), at(880, -495)], { origin: TILE_ORIGIN, fetch: server.fetch })).rejects.toThrow();
+  });
+});
+
+// The browser keeps one of these in a worker for the page's life: a drag asks it to route
+// dozens of times over the same few tiles.
+describe("the trail service", () => {
+  const trail = dense([at(-400, -500), at(900, -500)]);
+  const tiles = encodeTiles([{ pts: trail }]);
+
+  it("reads a tile once, however often it is asked about", async () => {
+    const server = tileServer(tiles);
+    const service = new TrailService({ origin: TILE_ORIGIN, fetch: server.fetch });
+    const line = dense([at(-380, -505), at(880, -495)], 10);
+    expect((await service.snap(line, "track")).coverage).toBeGreaterThan(0.99);
+    const first = server.asked.length;
+    await service.snap(line, "track");
+    const [leg] = await service.route([at(-300, -480), at(700, -520)]);
+    expect(leg!.onTrail).toBe(true);
+    expect(lengthM(leg!.points)).toBeCloseTo(1000, -1);
+    // the route's box reaches tiles the line's strip didn't; the ones it had are not asked again
+    const again = server.asked.slice(first);
+    expect(again.filter((u) => server.asked.indexOf(u) < first)).toEqual([]);
+  });
+
+  it("draws a leg asked for as free as the straight line, whatever trail is under it", async () => {
+    const service = new TrailService({ origin: TILE_ORIGIN, fetch: tileServer(tiles).fetch });
+    const [a, b] = [at(-300, -480), at(700, -520)];
+    const [leg] = await service.route([a, b], [true]);
+    expect(leg).toEqual({ points: [a, b], onTrail: false });
+  });
+
+  it("won't fetch the tiles for a line hundreds of kilometres long", async () => {
+    const server = tileServer(tiles);
+    const service = new TrailService({ origin: TILE_ORIGIN, fetch: server.fetch });
+    const far = { lat: at(0, 0).lat - 3, lon: at(0, 0).lon + 3 };
+    await expect(service.snap([at(0, -500), far], "track")).rejects.toThrow(TOO_LONG);
+    expect(server.asked).toEqual([]);
+  });
+
+  it("asks for the TileJSON again after it failed once", async () => {
+    let down = true;
+    const server = tileServer(tiles);
+    const flaky = (async (input: string | URL | Request, init?: RequestInit) =>
+      down ? new Response(null, { status: 503 }) : server.fetch(input, init)) as typeof fetch;
+    const service = new TrailService({ origin: TILE_ORIGIN, fetch: flaky });
+    const line = dense([at(-380, -505), at(880, -495)], 10);
+    await expect(service.snap(line, "track")).rejects.toThrow();
+    down = false;
+    expect((await service.snap(line, "track")).coverage).toBeGreaterThan(0.99);
+  });
+});
+
+// The ground's heights under a line, read from Terrarium tiles made here: a slope that rises
+// a metre for every thousandth of a degree east, so every point's height is known exactly.
+describe("heights from the terrain", () => {
+  const ORIGIN = "https://dem.test";
+  const heightAt = (lon: number) => 1000 + (lon - 6.8) * 1000;
+  function demServer(opts: { missing?: boolean } = {}) {
+    const asked: string[] = [];
+    const fetchFn = (async (input: string | URL | Request) => {
+      const url = String(input);
+      asked.push(url);
+      const m = /\/(\d+)\/(\d+)\/(\d+)\.webp$/.exec(url)!;
+      if (opts.missing) return new Response(null, { status: 404 });
+      const [z, x] = [Number(m[1]), Number(m[2])];
+      const px = new Uint8Array(512 * 512 * 4);
+      for (let i = 0; i < 512; i++) {
+        const lon = ((x * 512 + i + 0.5) / (512 * 2 ** z)) * 360 - 180;
+        const v = heightAt(lon) + 32768;
+        const [r, g, b] = [Math.floor(v / 256), Math.floor(v) % 256, Math.round((v - Math.floor(v)) * 256)];
+        for (let j = 0; j < 512; j++) px.set([r, g, b, 255], (j * 512 + i) * 4);
+      }
+      return new Response(px);
+    }) as typeof fetch;
+    const decode = async (bytes: ArrayBuffer) => ({ width: 512, height: 512, data: new Uint8Array(bytes) });
+    return { terrain: new Terrain({ origin: ORIGIN, decode, fetch: fetchFn }), asked };
+  }
+
+  it("decodes a Terrarium pixel", () => {
+    expect(terrarium(128, 0, 0)).toBe(0);
+    expect(terrarium(131, 232, 128)).toBe(1000.5);
+  });
+
+  it("reads each point's height between the pixels round it", async () => {
+    const { terrain, asked } = demServer();
+    const points = [at(100, -100), at(900, -300), at(1700, -900)];
+    const heights = await terrain.heightsAt(points);
+    heights.forEach((h, i) => expect(h).toBeCloseTo(heightAt(points[i]!.lon), 1));
+    expect(asked.every((u) => u.startsWith(`${ORIGIN}/12/`))).toBe(true);
+  });
+
+  it("measures the climb along a line from its heights", async () => {
+    const { terrain } = demServer();
+    // 2 km east: up the slope by the line's span of longitude
+    const line = [at(0, -500), at(2000, -500)];
+    const series = await terrain.heightsAlong(line);
+    expect(series.length).toBe(Math.ceil(lengthM(line) / 18) + 1);
+    const { profile, ascentM, descentM } = profileOf(series, lengthM(line));
+    const rise = heightAt(line[1]!.lon) - heightAt(line[0]!.lon);
+    expect(profile).toHaveLength(240);
+    // rounded, as a file's are, and held inside the tile at its edge (half a pixel, 9 cm here)
+    expect(Math.abs(profile[0]! - heightAt(line[0]!.lon))).toBeLessThan(1);
+    expect(ascentM).toBeCloseTo(rise, -1);
+    expect(descentM).toBe(0);
+  });
+
+  it("steps out a zoom level for a line too long to read at the deepest", async () => {
+    const { terrain, asked } = demServer();
+    const far = { lat: at(0, -500).lat, lon: at(0, -500).lon + 4.5 };
+    await terrain.heightsAt([at(0, -500), far].flatMap((p, i, a) => (i ? Array.from({ length: 400 }, (_, k) => ({ lat: p.lat, lon: a[0]!.lon + ((p.lon - a[0]!.lon) * (k + 1)) / 400 })) : [p])));
+    expect(asked.every((u) => u.startsWith(`${ORIGIN}/11/`))).toBe(true);
+  });
+
+  it("fails rather than answer with a hole where the tiles have no heights", async () => {
+    const { terrain } = demServer({ missing: true });
+    await expect(terrain.heightsAt([at(100, -100)])).rejects.toThrow();
   });
 });

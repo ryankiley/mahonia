@@ -305,6 +305,12 @@ const gpxLoading = ref(false);
 // no component and outlive this one. A scope made HERE, in setup, nests in the
 // component's own and is disposed with it; the lazy build runs inside that scope.
 const gpxScope = effectScope();
+// read here, in setup: the lazy build below runs after an await, where a Nuxt composable
+// has lost its instance and reads an empty config
+const mapOrigins = {
+  trailOrigin: useRuntimeConfig().public.mapStyleOrigin,
+  elevationOrigin: useRuntimeConfig().public.mapElevationOrigin,
+};
 const gpxError = computed(() => gpxImpl.value?.gpxError.value ?? "");
 const gpxBusy = computed(() => gpxLoading.value || (gpxImpl.value?.gpxBusy.value ?? false));
 const pending = computed({
@@ -319,7 +325,7 @@ async function loadGpx(): Promise<GpxImpl> {
   try {
     const { useGpxImport } = await import("~/composables/useGpxImport");
     // a second change event during the fetch lands here too; the first build wins
-    return (gpxImpl.value ??= gpxScope.run(() => useGpxImport(c))!);
+    return (gpxImpl.value ??= gpxScope.run(() => useGpxImport(c, mapOrigins))!);
   } finally {
     gpxLoading.value = false;
   }
@@ -340,6 +346,15 @@ const replaced = computed({
   },
 });
 const keepTyped = () => gpxImpl.value?.keepTyped();
+const gpxSnapping = computed(() => gpxImpl.value?.gpxStage.value === "snapping");
+// what became of the file's line: snapped, with the file's own a tap away, or kept as it was
+const snapped = computed({
+  get: () => gpxImpl.value?.snapped.value ?? null,
+  set: (v) => {
+    if (gpxImpl.value) gpxImpl.value.snapped.value = v;
+  },
+});
+const keepFileLine = () => gpxImpl.value?.keepFileLine();
 // a figure in the notice, written as the field under it writes the same figure (two
 // places, not formatDistance's one): "6.1 mi" over a field reading 6.11 is two numbers
 const asTyped = (m: number) => `${distanceFieldValue(m, distanceUnit.value)} ${distanceUnit.value}`;
@@ -817,7 +832,7 @@ useMenuDismiss(trailUp, trailEl, dismissTrail);
           <p class="head__gpx">
             <label class="head__gpxbtn">
               <input type="file" :accept="ROUTE_FILE_ACCEPT" @change="onGpx" />
-              {{ gpxBusy ? "Reading…" : snapshot.trailProfile ? "Replace map file" : "Import map file" }}
+              {{ gpxBusy ? (gpxSnapping ? "Snapping to trails…" : "Reading…") : snapshot.trailProfile ? "Replace map file" : "Import map file" }}
             </label>
             <Tooltip
               text="GPX, KML, KMZ, TCX, FIT, GeoJSON, or GeoRSS. Gives the route’s distance and climb. The file stays in your browser."
@@ -843,6 +858,23 @@ useMenuDismiss(trailUp, trailEl, dismissTrail);
                field above; this says it took the place of one that was typed, and holds
                that figure for as long as the line is here. The same quiet sentence and
                text buttons as the offer, which it can stand beside. -->
+          <!-- What became of the file's line. Snapped, with the file's own line one tap away for
+               as long as the route is the snapped one; or kept as the file drew it, and why. -->
+          <p v-if="snapped?.kind === 'snapped'" class="head__gpxerr">
+            Moved onto the map’s trails.
+            <button type="button" class="head__gpxyes" @click="keepFileLine">Use the file’s line</button>
+            <button type="button" class="head__gpxno foreground-quiet" @click="snapped = null">OK</button>
+          </p>
+          <p v-else-if="snapped" class="head__gpxerr">
+            {{
+              snapped.kind === "unreached"
+                ? "Couldn’t reach the map’s trails, so the file’s line is kept."
+                : snapped.kind === "long"
+                  ? "Too long to match to the map’s trails, so the file’s line is kept."
+                  : "Few of the map’s trails along this route, so the file’s line is kept."
+            }}
+            <button type="button" class="head__gpxno foreground-quiet" @click="snapped = null">OK</button>
+          </p>
           <p v-if="replaced" class="head__gpxerr">
             Distance changed from {{ asTyped(replaced.wasM) }} to the file’s {{ asTyped(replaced.nowM) }}.
             <button type="button" class="head__gpxyes" @click="keepTyped">Keep {{ asTyped(replaced.wasM) }}</button>
