@@ -410,7 +410,7 @@ function clearPadding(view: LngLatBox, m: number, maxZoom: number, outer: Pad = 
   return pad;
 }
 /** What floats over the map's corners, as how far it reaches in from the side (`across`) and from
- *  the top or the foot (`along`): the zoom bar, the bar with the compass under it, the credit's
+ *  the top or the foot (`along`): the zoom bar, the bars with the compass under them, the credit's
  *  (i). The (i), not the credit open beside it: the credit opens as the map does and folds away a
  *  moment later, and the first fit kept a band of empty map under the route for it after (Ryan,
  *  2026-12-08: "inital map doesn't feel like the content is centered"). */
@@ -427,7 +427,7 @@ function cornersTaken(): Corner[] {
     if (across > 0 && along > 0) corners.push({ side, end, across, along });
   };
   take(".routemap__zoom", "left", "top");
-  take(".routemap__controls, .routemap__compass", "right", "top");
+  take(".routemap__controls, .routemap__edit, .routemap__compass", "right", "top");
   take(".routemap__credit-toggle", "right", "bottom");
   return corners;
 }
@@ -2536,7 +2536,7 @@ onBeforeUnmount(() => {
         </div>
       </template>
       <!-- TOP RIGHT: the expand button, and under it the location button. One bar, as the
-           zoom is in the other corner, and the compass under the bar. -->
+           zoom is in the other corner; under it the edit's own bar, and the compass. -->
       <div class="routemap__right">
         <div class="routemap__bar routemap__controls">
           <button
@@ -2550,17 +2550,6 @@ onBeforeUnmount(() => {
             @click="setExpanded(!headedOpen)"
           >
             <SvgIcon :icon="IconExpandSimple" aria-hidden="true" />
-          </button>
-          <!-- Under the expand button: edit the route, which opens the map out to do it in. -->
-          <button
-            v-if="canEdit && drawn && !editing && points.length >= 2"
-            type="button"
-            class="routemap__edit"
-            aria-label="Edit the route"
-            title="Edit the route"
-            @click="startEdit()"
-          >
-            <SvgIcon :icon="IconPencil2" aria-hidden="true" />
           </button>
           <!-- Under the expand button, the corner's other control. Pressed, it asks the browser
                where the phone is, and pressed again it forgets (app/composables/useHere). With
@@ -2585,6 +2574,14 @@ onBeforeUnmount(() => {
             @click="emit('locate')"
           >
             <SvgIcon :icon="IconCompassPointer" aria-hidden="true" />
+          </button>
+        </div>
+        <!-- Edit the route, which opens the map out to do it in. A bar of its own under the
+             other (Ryan, 2026-12-08: "can we make edit detached and below expand and location"):
+             those two are how the map is looked at, and this changes the route. -->
+        <div v-if="canEdit && drawn && !editing && points.length >= 2" class="routemap__bar routemap__edit">
+          <button type="button" aria-label="Edit the route" title="Edit the route" @click="startEdit()">
+            <SvgIcon :icon="IconPencil2" aria-hidden="true" />
           </button>
         </div>
         <button
@@ -2991,8 +2988,8 @@ onBeforeUnmount(() => {
   border-radius: var(--routemap-radius);
 }
 // The corners they stand in, each a column of bars a phone's own map's gap apart: at the top
-// left the zoom, with an edit's tools under it, and at the top right our bar with the compass
-// under it. A column is the map's between its bars, so it takes no presses.
+// left the zoom, with an edit's tools under it, and at the top right our bar, the edit's own
+// and the compass under it. A column is the map's between its bars, so it takes no presses.
 .routemap__right,
 .routemap__left {
   position: absolute;
