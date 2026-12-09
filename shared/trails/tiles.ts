@@ -4,29 +4,12 @@
  * OpenFreeMap serves OpenStreetMap as OpenMapTiles vector tiles. At z14, the deepest zoom it
  * serves, the `transportation` layer carries every path, track and road with its class, and
  * that is the only zoom where most footpaths are there at all (z13 holds about a sixth of
- * them). So the trail engine reads z14 and nothing else.
- *
- * Every coordinate here is in GLOBAL UNITS: a z14 tile's own 0..4096 grid, offset by the
- * tile's position (tile x times 4096 plus the local x). A tile carries a margin of its
- * neighbours' ground, and the vertices in that margin are the same OpenStreetMap vertices on
- * the same integer grid, so a path's two copies either side of a tile edge share exact
- * coordinates. That is what lets the network be stitched from tiles by coordinate alone.
+ * them). So the trail engine reads z14 and nothing else, into the grid's global units
+ * (grid.ts).
  */
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
-import type { LatLon } from "../routeCodec";
-
-export const TRAIL_ZOOM = 14;
-/** A tile's own grid, which OpenMapTiles always uses; a tile that says otherwise is scaled to it. */
-export const EXTENT = 4096;
-const TILES = 2 ** TRAIL_ZOOM;
-const WORLD_UNITS = TILES * EXTENT;
-const EQUATOR_M = 40_075_016.686;
-
-export interface Tile {
-  x: number;
-  y: number;
-}
+import { EXTENT, tileUrl, TRAIL_ZOOM, type Tile } from "./grid";
 
 /** One line of the `transportation` layer, as the network needs it. */
 export interface Way {
@@ -41,56 +24,6 @@ export interface Way {
   access: string;
   foot: string;
   indoor: boolean;
-}
-
-/** Web Mercator: a point in global units. */
-export function toGlobal(p: LatLon): [number, number] {
-  const r = (p.lat * Math.PI) / 180;
-  return [
-    ((p.lon + 180) / 360) * WORLD_UNITS,
-    ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * WORLD_UNITS,
-  ];
-}
-
-export function fromGlobal(x: number, y: number): LatLon {
-  const n = Math.PI * (1 - (2 * y) / WORLD_UNITS);
-  return { lat: (Math.atan(Math.sinh(n)) * 180) / Math.PI, lon: (x / WORLD_UNITS) * 360 - 180 };
-}
-
-/** Ground metres in one global unit at this height on the map (about 0.42 m in the Alps). */
-export function metresPerUnit(y: number): number {
-  const n = Math.PI * (1 - (2 * y) / WORLD_UNITS);
-  return (EQUATOR_M * Math.cos(Math.atan(Math.sinh(n)))) / WORLD_UNITS;
-}
-
-/**
- * The tiles a line needs: every tile within `reachM` of it, so a trail just across a tile
- * edge from the line is there to be found. Walked in steps no longer than the reach, which is
- * far below a tile's width (1.7 km at 46°N), so no tile the line crosses is skipped.
- */
-export function tilesAlong(points: readonly LatLon[], reachM: number): Tile[] {
-  const seen = new Map<number, Tile>();
-  const add = (x: number, y: number) => {
-    const r = reachM / metresPerUnit(y);
-    for (const dx of [-r, 0, r])
-      for (const dy of [-r, 0, r]) {
-        const tx = Math.floor((x + dx) / EXTENT);
-        const ty = Math.floor((y + dy) / EXTENT);
-        if (tx < 0 || ty < 0 || tx >= TILES || ty >= TILES) continue;
-        seen.set(tx * TILES + ty, { x: tx, y: ty });
-      }
-  };
-  const g = points.map(toGlobal);
-  for (let i = 0; i < g.length; i++) {
-    const [x, y] = g[i]!;
-    add(x, y);
-    if (i === 0) continue;
-    const [px, py] = g[i - 1]!;
-    const stepUnits = reachM / metresPerUnit(y);
-    const steps = Math.ceil(Math.hypot(x - px, y - py) / stepUnits);
-    for (let s = 1; s < steps; s++) add(px + ((x - px) * s) / steps, py + ((y - py) * s) / steps);
-  }
-  return [...seen.values()];
 }
 
 /**
@@ -109,10 +42,6 @@ export async function tileTemplate(origin: string, fetchFn: typeof fetch): Promi
   return template;
 }
 
-function tileUrl(template: string, t: Tile): string {
-  return template.replace("{z}", String(TRAIL_ZOOM)).replace("{x}", String(t.x)).replace("{y}", String(t.y));
-}
-
 /** How many tiles are asked for at once. */
 const FETCHES = 8;
 
@@ -128,7 +57,7 @@ export async function fetchTiles(template: string, tiles: readonly Tile[], fetch
     while (next < tiles.length) {
       const i = next++;
       const t = tiles[i]!;
-      const res = await fetchFn(tileUrl(template, t), { credentials: "omit" });
+      const res = await fetchFn(tileUrl(template, TRAIL_ZOOM, t.x, t.y), { credentials: "omit" });
       if (res.status === 204 || res.status === 404) {
         out[i] = [];
         continue;

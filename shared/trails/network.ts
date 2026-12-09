@@ -1,7 +1,7 @@
 /**
  * The walkable network: every path, track and quiet road out of a set of tiles, as one graph.
  *
- * Nodes are vertices on the tiles' shared global grid (see tiles.ts), so a line's copies in
+ * Nodes are vertices on the tiles' shared global grid (see grid.ts), so a line's copies in
  * two neighbouring tiles meet wherever they share a vertex in the overlap margin. Where they
  * don't (a long segment crossing the margin with no vertex in it), each copy ends at its
  * tile's clip edge, lying on the other copy; those ends, and an OpenStreetMap path drawn to
@@ -10,7 +10,9 @@
  * Every edge is then cut to 10 m or less, so a node is never more than 5 m from any point of
  * the network, and matching a line can work on nodes alone.
  */
-import { metresPerUnit, type Way } from "./tiles";
+import { fromGlobal, metresPerUnit, unitsToM } from "./grid";
+import type { LatLon } from "../routeCodec";
+import type { Way } from "./tiles";
 
 /**
  * What a metre of each class costs a walker, a path being 1: the trail engine's whole notion
@@ -82,11 +84,6 @@ const cellKey = (cx: number, cy: number) => (cx + 2) * 4_194_304 + (cy + 2);
 /** A coordinate's key: the grid is integers, offset so the margin left of tile 0 stays positive. */
 const pointKey = (x: number, y: number) => (Math.round(x) + 4096) * 67_117_056 + (Math.round(y) + 4096);
 
-/** Metres between two points in global units. */
-export function unitsToM(ax: number, ay: number, bx: number, by: number): number {
-  return Math.hypot(bx - ax, by - ay) * metresPerUnit((ay + by) / 2);
-}
-
 interface Seg {
   u: number;
   v: number;
@@ -142,6 +139,58 @@ export function buildNetwork(ways: Iterable<Way>): TrailNetwork {
   return densify(xs, ys, segs);
 }
 
+/** A value into its key's list. */
+function bucket<T>(into: Map<number, T[]>, key: number, v: T): void {
+  const list = into.get(key);
+  if (list) list.push(v);
+  else into.set(key, [v]);
+}
+
+/** Everything a grid holds in the cells within `r` (global units) of a point. */
+function eachNear(grid: Map<number, number[]>, x: number, y: number, r: number, fn: (v: number) => void): void {
+  for (let cx = Math.floor((x - r) / CELL); cx <= Math.floor((x + r) / CELL); cx++)
+    for (let cy = Math.floor((y - r) / CELL); cy <= Math.floor((y + r) / CELL); cy++) for (const v of grid.get(cellKey(cx, cy)) ?? []) fn(v);
+}
+
+/** Which edges meet at each node, compressed: node i's are edge[start[i] .. start[i + 1] - 1],
+ *  in the edges' own order. */
+function incidence(n: number, u: ArrayLike<number>, v: ArrayLike<number>): { start: Int32Array; edge: Int32Array } {
+  const start = new Int32Array(n + 1);
+  for (let e = 0; e < u.length; e++) {
+    start[u[e]! + 1]!++;
+    start[v[e]! + 1]!++;
+  }
+  for (let i = 0; i < n; i++) start[i + 1]! += start[i]!;
+  const fill = start.slice(0, n);
+  const edge = new Int32Array(u.length * 2);
+  for (let e = 0; e < u.length; e++) {
+    edge[fill[u[e]!]!++] = e;
+    edge[fill[v[e]!]!++] = e;
+  }
+  return { start, edge };
+}
+
+/** The lines as the near-miss pass reads them: where the nodes are, the segments, and which
+ *  segments meet at each node (incidence). */
+interface Lines {
+  xs: number[];
+  ys: number[];
+  segs: Seg[];
+  start: Int32Array;
+  edge: Int32Array;
+}
+/** A line cut at `t` (0..1) along it, for the node `end` to join there at its own line's cost. */
+interface Cut {
+  t: number;
+  end: number;
+  cost: number;
+}
+/** A loose end that reached no line, with its own segment. */
+interface Stray {
+  i: number;
+  own: Seg;
+}
+
 /** An end's edges all leave within 30° of one another: it goes on in one direction only. */
 const LOOSE_COS = Math.cos(Math.PI / 6);
 
@@ -171,162 +220,170 @@ const LOOSE_COS = Math.cos(Math.PI / 6);
  */
 function joinNearMisses(xs: number[], ys: number[], segs: Seg[], ends: Set<number>): void {
   const n = xs.length;
-  const incStart = new Int32Array(n + 1);
-  for (const s of segs) {
-    incStart[s.u + 1]!++;
-    incStart[s.v + 1]!++;
-  }
-  for (let i = 0; i < n; i++) incStart[i + 1]! += incStart[i]!;
-  const fill = incStart.slice(0, n);
-  const incSeg = new Int32Array(segs.length * 2);
-  segs.forEach((s, si) => {
-    incSeg[fill[s.u]!++] = si;
-    incSeg[fill[s.v]!++] = si;
-  });
-  const loose = (i: number) => {
-    let fx = 0;
-    let fy = 0;
-    for (let k = incStart[i]!; k < incStart[i + 1]!; k++) {
-      const s = segs[incSeg[k]!]!;
-      const o = s.u === i ? s.v : s.u;
-      const dx = xs[o]! - xs[i]!;
-      const dy = ys[o]! - ys[i]!;
-      const L = Math.hypot(dx, dy);
-      // a neighbour within a couple of units is the same point, rounded differently
-      if (L < 2) continue;
-      if (!fx && !fy) {
-        fx = dx / L;
-        fy = dy / L;
-      } else if ((dx * fx + dy * fy) / L < LOOSE_COS) return false;
-    }
-    return true;
+  const lines: Lines = {
+    xs,
+    ys,
+    segs,
+    ...incidence(
+      n,
+      segs.map((s) => s.u),
+      segs.map((s) => s.v),
+    ),
   };
+  const { start, edge } = lines;
+  const grid = segmentGrid(lines);
+  /** the node that last looked at each segment, which lies in every cell it crosses */
+  const seenBy = new Int32Array(segs.length).fill(-1);
+  const cuts = new Map<number, Cut[]>();
+  const links: Seg[] = [];
+  const strays: Stray[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = start[i]!;
+    const b = start[i + 1]!;
+    if (a === b) continue;
+    const loose = ends.has(i) && goesOneWay(lines, i);
+    const hit = lineNear(lines, grid, seenBy, i, loose ? JOIN_M : ON_M);
+    if (!hit) {
+      if (loose) strays.push({ i, own: segs[edge[a]!]! });
+      continue;
+    }
+    const s = segs[hit.seg]!;
+    // the join costs what the node's own line on that level does
+    let own = segs[edge[a]!]!;
+    for (let k = a; k < b; k++) if (segs[edge[k]!]!.level === s.level) own = segs[edge[k]!]!;
+    const L = Math.hypot(xs[s.v]! - xs[s.u]!, ys[s.v]! - ys[s.u]!);
+    // Within a unit of either end, the end IS that vertex: link, don't cut.
+    if (hit.t * L < 1) links.push({ u: i, v: s.u, cost: own.cost, level: own.level });
+    else if ((1 - hit.t) * L < 1) links.push({ u: i, v: s.v, cost: own.cost, level: own.level });
+    else bucket(cuts, hit.seg, { t: hit.t, end: i, cost: own.cost });
+  }
+  links.push(...pairStrays(xs, ys, strays), ...cutLines(xs, ys, segs, cuts));
+  segs.push(...links);
+}
 
+/** Whether a node's edges all leave it the same way: a way's end with nowhere to go but back. */
+function goesOneWay({ xs, ys, segs, start, edge }: Lines, i: number): boolean {
+  let fx = 0;
+  let fy = 0;
+  for (let k = start[i]!; k < start[i + 1]!; k++) {
+    const s = segs[edge[k]!]!;
+    const o = s.u === i ? s.v : s.u;
+    const dx = xs[o]! - xs[i]!;
+    const dy = ys[o]! - ys[i]!;
+    const L = Math.hypot(dx, dy);
+    // a neighbour within a couple of units is the same point, rounded differently
+    if (L < 2) continue;
+    if (!fx && !fy) {
+      fx = dx / L;
+      fy = dy / L;
+    } else if ((dx * fx + dy * fy) / L < LOOSE_COS) return false;
+  }
+  return true;
+}
+
+/** The segments, by every grid cell their boxes touch. */
+function segmentGrid({ xs, ys, segs }: Lines): Map<number, number[]> {
   const grid = new Map<number, number[]>();
   segs.forEach((s, i) => {
     const x0 = Math.floor(Math.min(xs[s.u]!, xs[s.v]!) / CELL);
     const x1 = Math.floor(Math.max(xs[s.u]!, xs[s.v]!) / CELL);
     const y0 = Math.floor(Math.min(ys[s.u]!, ys[s.v]!) / CELL);
     const y1 = Math.floor(Math.max(ys[s.u]!, ys[s.v]!) / CELL);
-    for (let cx = x0; cx <= x1; cx++)
-      for (let cy = y0; cy <= y1; cy++) {
-        const k = cellKey(cx, cy);
-        const list = grid.get(k);
-        if (list) list.push(i);
-        else grid.set(k, [i]);
-      }
+    for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) bucket(grid, cellKey(cx, cy), i);
   });
+  return grid;
+}
 
-  /** the nodes within SHORT_WAY_M of node i along the lines, by a small Dijkstra */
-  const reached = (i: number): Set<number> => {
-    const dist = new Map<number, number>([[i, 0]]);
-    const queue = [i];
-    while (queue.length) {
-      queue.sort((p, q) => dist.get(q)! - dist.get(p)!);
-      const u = queue.pop()!;
-      const du = dist.get(u)!;
-      for (let k = incStart[u]!; k < incStart[u + 1]!; k++) {
-        const sg = segs[incSeg[k]!]!;
-        const v = sg.u === u ? sg.v : sg.u;
-        const dv = du + unitsToM(xs[u]!, ys[u]!, xs[v]!, ys[v]!);
-        if (dv <= SHORT_WAY_M && dv < (dist.get(v) ?? Infinity)) {
-          dist.set(v, dv);
-          queue.push(v);
-        }
+/** The nodes within SHORT_WAY_M of node i along the lines, by a small Dijkstra. */
+function reachedFrom({ xs, ys, segs, start, edge }: Lines, i: number): Set<number> {
+  const dist = new Map<number, number>([[i, 0]]);
+  const queue = [i];
+  while (queue.length) {
+    queue.sort((p, q) => dist.get(q)! - dist.get(p)!);
+    const u = queue.pop()!;
+    const du = dist.get(u)!;
+    for (let k = start[u]!; k < start[u + 1]!; k++) {
+      const sg = segs[edge[k]!]!;
+      const v = sg.u === u ? sg.v : sg.u;
+      const dv = du + unitsToM(xs[u]!, ys[u]!, xs[v]!, ys[v]!);
+      if (dv <= SHORT_WAY_M && dv < (dist.get(v) ?? Infinity)) {
+        dist.set(v, dv);
+        queue.push(v);
       }
-    }
-    return new Set(dist.keys());
-  };
-
-  /** cuts per segment: where (0..1) and which end joins there */
-  const cuts = new Map<number, { t: number; end: number; cost: number }[]>();
-  const links: Seg[] = [];
-  /** loose ends that reached no line, each with its own segment: to be paired with another */
-  const strays: { i: number; own: Seg }[] = [];
-  const seenBy = new Int32Array(segs.length).fill(-1);
-  for (let i = 0; i < n; i++) {
-    const a = incStart[i]!;
-    const b = incStart[i + 1]!;
-    if (a === b) continue;
-    const levels = new Set<string>();
-    for (let k = a; k < b; k++) levels.add(segs[incSeg[k]!]!.level);
-    const px = xs[i]!;
-    const py = ys[i]!;
-    const isLoose = ends.has(i) && loose(i);
-    const reach = (isLoose ? JOIN_M : ON_M) / metresPerUnit(py);
-    let best = reach;
-    let hit = -1;
-    let hitT = 0;
-    let near: Set<number> | null = null;
-    for (let cx = Math.floor((px - reach) / CELL); cx <= Math.floor((px + reach) / CELL); cx++)
-      for (let cy = Math.floor((py - reach) / CELL); cy <= Math.floor((py + reach) / CELL); cy++)
-        for (const si of grid.get(cellKey(cx, cy)) ?? []) {
-          if (seenBy[si] === i) continue;
-          seenBy[si] = i;
-          const s = segs[si]!;
-          // A copy of the same line lying under the end (the overlap margin again) is joined
-          // like any other: two parallel edges are harmless, a dead-end stub is a spur.
-          if (s.u === i || s.v === i || !levels.has(s.level)) continue;
-          const ax = xs[s.u]!;
-          const ay = ys[s.u]!;
-          const dx = xs[s.v]! - ax;
-          const dy = ys[s.v]! - ay;
-          const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
-          const d = Math.hypot(px - ax - t * dx, py - ay - t * dy);
-          if (d < best) {
-            near ??= reached(i);
-            if (near.has(s.u) || near.has(s.v)) continue;
-            best = d;
-            hit = si;
-            hitT = t;
-          }
-        }
-    if (hit === -1) {
-      if (isLoose) strays.push({ i, own: segs[incSeg[a]!]! });
-      continue;
-    }
-    const s = segs[hit]!;
-    let own = segs[incSeg[a]!]!;
-    for (let k = a; k < b; k++) if (segs[incSeg[k]!]!.level === s.level) own = segs[incSeg[k]!]!;
-    const L = Math.hypot(xs[s.v]! - xs[s.u]!, ys[s.v]! - ys[s.u]!);
-    // Within a unit of either end, the end IS that vertex: link, don't cut.
-    if (hitT * L < 1) links.push({ u: i, v: s.u, cost: own.cost, level: own.level });
-    else if ((1 - hitT) * L < 1) links.push({ u: i, v: s.v, cost: own.cost, level: own.level });
-    else {
-      const list = cuts.get(hit);
-      const cut = { t: hitT, end: i, cost: own.cost };
-      if (list) list.push(cut);
-      else cuts.set(hit, [cut]);
     }
   }
+  return new Set(dist.keys());
+}
 
-  // each stray with the nearest other on its level within ENDS_M, where each is the other's
-  const strayGrid = new Map<number, number[]>();
-  strays.forEach((e, k) => {
-    const key = cellKey(Math.floor(xs[e.i]! / CELL), Math.floor(ys[e.i]! / CELL));
-    const list = strayGrid.get(key);
-    if (list) list.push(k);
-    else strayGrid.set(key, [k]);
+/**
+ * The line nearest node i within `reachM`: a segment on one of the node's own levels that it
+ * isn't an end of, and none of whose ends it reaches by a short walk. Where along it, 0..1.
+ */
+function lineNear(lines: Lines, grid: Map<number, number[]>, seenBy: Int32Array, i: number, reachM: number): { seg: number; t: number } | null {
+  const { xs, ys, segs, start, edge } = lines;
+  const px = xs[i]!;
+  const py = ys[i]!;
+  const levels = new Set<string>();
+  for (let k = start[i]!; k < start[i + 1]!; k++) levels.add(segs[edge[k]!]!.level);
+  let best = reachM / metresPerUnit(py);
+  let seg = -1;
+  let at = 0;
+  let near: Set<number> | null = null;
+  eachNear(grid, px, py, best, (si) => {
+    if (seenBy[si] === i) return;
+    seenBy[si] = i;
+    const s = segs[si]!;
+    // A copy of the same line lying under the end (the overlap margin again) is joined
+    // like any other: two parallel edges are harmless, a dead-end stub is a spur.
+    if (s.u === i || s.v === i || !levels.has(s.level)) return;
+    const ax = xs[s.u]!;
+    const ay = ys[s.u]!;
+    const dx = xs[s.v]! - ax;
+    const dy = ys[s.v]! - ay;
+    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
+    const d = Math.hypot(px - ax - t * dx, py - ay - t * dy);
+    if (d >= best) return;
+    near ??= reachedFrom(lines, i);
+    if (near.has(s.u) || near.has(s.v)) return;
+    best = d;
+    seg = si;
+    at = t;
   });
+  return seg === -1 ? null : { seg, t: at };
+}
+
+/** Each stray end linked to the nearest other on its level within ENDS_M, where each is the
+ *  other's nearest. */
+function pairStrays(xs: number[], ys: number[], strays: Stray[]): Seg[] {
+  const grid = new Map<number, number[]>();
+  strays.forEach((e, k) => bucket(grid, cellKey(Math.floor(xs[e.i]! / CELL), Math.floor(ys[e.i]! / CELL)), k));
   const nearest = strays.map((e) => {
     const px = xs[e.i]!;
     const py = ys[e.i]!;
     let best = ENDS_M / metresPerUnit(py);
     let hit = -1;
-    for (let cx = Math.floor((px - best) / CELL); cx <= Math.floor((px + best) / CELL); cx++)
-      for (let cy = Math.floor((py - best) / CELL); cy <= Math.floor((py + best) / CELL); cy++)
-        for (const k of strayGrid.get(cellKey(cx, cy)) ?? []) {
-          const o = strays[k]!;
-          if (o.i === e.i || o.own.level !== e.own.level) continue;
-          const d = Math.hypot(xs[o.i]! - px, ys[o.i]! - py);
-          if (d < best) [best, hit] = [d, k];
-        }
+    eachNear(grid, px, py, best, (k) => {
+      const o = strays[k]!;
+      if (o.i === e.i || o.own.level !== e.own.level) return;
+      const d = Math.hypot(xs[o.i]! - px, ys[o.i]! - py);
+      if (d < best) [best, hit] = [d, k];
+    });
     return hit;
   });
+  const links: Seg[] = [];
   nearest.forEach((k, j) => {
-    if (k > j && nearest[k] === j) links.push({ u: strays[j]!.i, v: strays[k]!.i, cost: Math.max(strays[j]!.own.cost, strays[k]!.own.cost), level: strays[j]!.own.level });
+    if (k <= j || nearest[k] !== j) return;
+    const a = strays[j]!;
+    const b = strays[k]!;
+    links.push({ u: a.i, v: b.i, cost: Math.max(a.own.cost, b.own.cost), level: a.own.level });
   });
+  return links;
+}
 
+/** Cut each line where others join it: a node at each cut, the joining end linked to it, and
+ *  the line's pieces in place of it. The segment itself becomes its last piece. */
+function cutLines(xs: number[], ys: number[], segs: Seg[], cuts: Map<number, Cut[]>): Seg[] {
+  const links: Seg[] = [];
   for (const [si, list] of cuts) {
     const s = segs[si]!;
     list.sort((a, b) => a.t - b.t);
@@ -339,20 +396,19 @@ function joinNearMisses(xs: number[], ys: number[], segs: Seg[], ends: Set<numbe
       const mid = xs.length;
       xs.push(ax + c.t * dx);
       ys.push(ay + c.t * dy);
-      links.push({ u: prev, v: mid, cost: s.cost, level: s.level });
-      links.push({ u: c.end, v: mid, cost: c.cost, level: s.level });
+      links.push({ u: prev, v: mid, cost: s.cost, level: s.level }, { u: c.end, v: mid, cost: c.cost, level: s.level });
       prev = mid;
     }
-    // the segment itself becomes its last piece
     s.u = prev;
   }
-  segs.push(...links);
+  return links;
 }
 
 /** Cut every segment to DENSIFY_M or less and lay the graph out flat. */
 function densify(xs: number[], ys: number[], segs: Seg[]): TrailNetwork {
   const eu: number[] = [];
   const ev: number[] = [];
+  /** an edge's cost, and its class's cost a metre */
   const ecost: number[] = [];
   const eper: number[] = [];
   for (const s of segs) {
@@ -380,55 +436,39 @@ function densify(xs: number[], ys: number[], segs: Seg[]): TrailNetwork {
   }
 
   const n = xs.length;
-  const start = new Int32Array(n + 1);
-  for (let e = 0; e < eu.length; e++) {
-    start[eu[e]! + 1]!++;
-    start[ev[e]! + 1]!++;
-  }
-  for (let i = 0; i < n; i++) start[i + 1]! += start[i]!;
-  const fill = start.slice(0, n);
-  const to = new Int32Array(eu.length * 2);
-  const cost = new Float64Array(eu.length * 2);
-  const cheapest = new Float64Array(n).fill(Infinity);
-  for (let e = 0; e < eu.length; e++) {
-    const u = eu[e]!;
-    const v = ev[e]!;
-    const perM = eper[e]!;
-    for (const [a, b] of [
-      [u, v],
-      [v, u],
-    ] as const) {
-      const at = fill[a]!++;
-      to[at] = b;
-      cost[at] = ecost[e]!;
-      if (perM < cheapest[a]!) cheapest[a] = perM;
-    }
-  }
-
+  const { start, edge } = incidence(n, eu, ev);
+  const to = new Int32Array(edge.length);
+  const cost = new Float64Array(edge.length);
   const pref = new Float64Array(n);
   const grid = new Map<number, number[]>();
   for (let i = 0; i < n; i++) {
     if (start[i] === start[i + 1]) continue;
-    pref[i] = 1 / cheapest[i]!;
-    const k = cellKey(Math.floor(xs[i]! / CELL), Math.floor(ys[i]! / CELL));
-    const list = grid.get(k);
-    if (list) list.push(i);
-    else grid.set(k, [i]);
+    let cheapest = Infinity;
+    for (let k = start[i]!; k < start[i + 1]!; k++) {
+      const e = edge[k]!;
+      to[k] = eu[e] === i ? ev[e]! : eu[e]!;
+      cost[k] = ecost[e]!;
+      cheapest = Math.min(cheapest, eper[e]!);
+    }
+    pref[i] = 1 / cheapest;
+    bucket(grid, cellKey(Math.floor(xs[i]! / CELL), Math.floor(ys[i]! / CELL)), i);
   }
   return { n, x: Float64Array.from(xs), y: Float64Array.from(ys), pref, start, to, cost, grid };
+}
+
+/** Where a node is. */
+export function nodeAt(net: TrailNetwork, i: number): LatLon {
+  return fromGlobal(net.x[i]!, net.y[i]!);
 }
 
 /** Nodes within `radiusM` of a point (global units), each with its distance in metres. */
 export function nodesNear(net: TrailNetwork, x: number, y: number, radiusM: number): { i: number; d: number }[] {
   const mpu = metresPerUnit(y);
-  const r = radiusM / mpu;
   const out: { i: number; d: number }[] = [];
-  for (let cx = Math.floor((x - r) / CELL); cx <= Math.floor((x + r) / CELL); cx++)
-    for (let cy = Math.floor((y - r) / CELL); cy <= Math.floor((y + r) / CELL); cy++)
-      for (const i of net.grid.get(cellKey(cx, cy)) ?? []) {
-        const d = Math.hypot(net.x[i]! - x, net.y[i]! - y) * mpu;
-        if (d <= radiusM) out.push({ i, d });
-      }
+  eachNear(net.grid, x, y, radiusM / mpu, (i) => {
+    const d = Math.hypot(net.x[i]! - x, net.y[i]! - y) * mpu;
+    if (d <= radiusM) out.push({ i, d });
+  });
   return out;
 }
 

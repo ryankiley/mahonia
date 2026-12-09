@@ -3,8 +3,8 @@
  * between them. What dragging the line, and the anchors a drawn line leaves, are built on.
  */
 import type { LatLon } from "../routeCodec";
-import { fromGlobal, toGlobal } from "./tiles";
-import { nodesNear, Searcher, unitsToM, type TrailNetwork } from "./network";
+import { toGlobal, unitsToM } from "./grid";
+import { nodeAt, nodesNear, Searcher, type TrailNetwork } from "./network";
 import type { Stretch } from "./match";
 
 /** How far from a placed point a trail is looked for, close in. */
@@ -55,22 +55,12 @@ export const wayLimit = (straightM: number) => 5 * straightM + 1000;
  */
 export function routeBetween(net: TrailNetwork, anchors: readonly LatLon[], reachM = ANCHOR_REACH_M, searcher = new Searcher(net)): Stretch[] {
   const landed = anchors.map((p) => landing(net, p, reachM));
-  const at = (k: number): LatLon => {
-    const i = landed[k];
-    return i === null || i === undefined ? anchors[k]! : fromGlobal(net.x[i]!, net.y[i]!);
-  };
-  const legs: Stretch[] = [];
-  for (let k = 1; k < anchors.length; k++) {
-    const a = landed[k - 1];
-    const b = landed[k];
-    if (a !== null && a !== undefined && b !== null && b !== undefined) {
-      const path = searcher.pathWithin(a, b, wayLimit(unitsToM(net.x[a]!, net.y[a]!, net.x[b]!, net.y[b]!)));
-      if (path) {
-        legs.push({ points: path.map((i) => fromGlobal(net.x[i]!, net.y[i]!)), onTrail: true });
-        continue;
-      }
-    }
-    legs.push({ points: [at(k - 1), at(k)], onTrail: false });
-  }
-  return legs;
+  return anchors.slice(1).map((p, k) => {
+    const a = landed[k] ?? null;
+    const b = landed[k + 1] ?? null;
+    const path = a === null || b === null ? null : searcher.pathWithin(a, b, wayLimit(unitsToM(net.x[a]!, net.y[a]!, net.x[b]!, net.y[b]!)));
+    if (path) return { points: path.map((i) => nodeAt(net, i)), onTrail: true };
+    // straight, between the two where they landed, or where they were placed
+    return { points: [a === null ? anchors[k]! : nodeAt(net, a), b === null ? p : nodeAt(net, b)], onTrail: false };
+  });
 }

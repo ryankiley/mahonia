@@ -15,8 +15,8 @@
  */
 import { cumulativeM, type LatLon } from "../routeCodec";
 import { segmentAt } from "../polyline";
-import { fromGlobal, metresPerUnit, toGlobal } from "./tiles";
-import { nodesNear, Searcher, unitsToM, type TrailNetwork } from "./network";
+import { metresPerUnit, toGlobal, unitsToM } from "./grid";
+import { nodeAt, nodesNear, Searcher, type TrailNetwork } from "./network";
 import { landing, wayLimit } from "./route";
 
 export interface MatchPreset {
@@ -96,6 +96,23 @@ interface Candidate {
   e: number;
 }
 
+/** A run of samples the trails carry, `from` to `to`, and the nodes it goes along. */
+interface Run {
+  from: number;
+  to: number;
+  nodes: number[];
+}
+
+/** One match's working set, what each step of it reads. */
+interface Matching {
+  net: TrailNetwork;
+  searcher: Searcher;
+  preset: MatchPreset;
+  S: Sample[];
+  /** where the drawn line itself turns back (turnarounds) */
+  turns: Sample[];
+}
+
 /** `searcher` is the network's own, for a caller that keeps one (the service). */
 export function matchLine(net: TrailNetwork, points: readonly LatLon[], preset: MatchPreset, searcher = new Searcher(net)): Matched {
   const asDrawn = (): Matched => ({ points: [...points], stretches: [{ points: [...points], onTrail: false }], coverage: 0 });
@@ -103,6 +120,7 @@ export function matchLine(net: TrailNetwork, points: readonly LatLon[], preset: 
 
   const gx: number[] = [];
   const gy: number[] = [];
+  /** metres along the input, to each of its points */
   const cum: number[] = [0];
   for (const p of points) {
     const [x, y] = toGlobal(p);
@@ -111,10 +129,30 @@ export function matchLine(net: TrailNetwork, points: readonly LatLon[], preset: 
     gy.push(y);
   }
   const S = sampleLine(gx, gy, cum, preset.stepM);
-  const C = S.map((s) => candidates(net, s, preset));
-  const turns = turnarounds(S, preset);
+  const m: Matching = { net, searcher, preset, S, turns: turnarounds(S, preset) };
 
-  const runs: { from: number; to: number; nodes: number[] }[] = [];
+  const runs = matchedRuns(m);
+  if (!runs.length) return asDrawn();
+  if (preset.bridge) bridgeRuns(m, runs, points);
+
+  const stretches = stretchesOf(net, points, cum, S, runs);
+  let on = 0;
+  let all = 0;
+  const flat: LatLon[] = [];
+  for (const s of stretches) {
+    const len = cumulativeM(s.points).at(-1) ?? 0;
+    all += len;
+    if (s.onTrail) on += len;
+    flat.push(...(flat.length ? s.points.slice(1) : s.points));
+  }
+  return { points: flat, stretches, coverage: all ? on / all : 0 };
+}
+
+/** The runs of samples the trails carry: each as far as Viterbi can take it, traced along the
+ *  trails pick to pick, its spurs taken out. Samples between two runs are left to the caller. */
+function matchedRuns({ net, searcher, preset, S, turns }: Matching): Run[] {
+  const C = S.map((s) => candidates(net, s, preset));
+  const runs: Run[] = [];
   for (let t = 0; t < S.length; ) {
     if (!C[t]!.length) {
       t++;
@@ -127,77 +165,84 @@ export function matchLine(net: TrailNetwork, points: readonly LatLon[], preset: 
     }
     t = end + 1;
   }
-  if (!runs.length) return asDrawn();
+  return runs;
+}
 
-  // A GAP BETWEEN TWO RUNS, samples with no trail in reach or none the next could be reached
-  // from, is ridden along the trails when a way joins the two runs: the line left a trail and
-  // came back to one, and meant the way between, however it winds (a straight stroke up a
-  // slope means its switchbacks, five times as long). The bound is the one a dragged line's
-  // legs take (route.ts wayLimit). Only where there is no such way does the gap stay as drawn.
+/**
+ * A line drawn by hand, carried along the trails across what the match left as drawn.
+ *
+ * A GAP BETWEEN TWO RUNS, samples with no trail in reach or none the next could be reached
+ * from, is ridden along the trails when a way joins the two runs: the line left a trail and
+ * came back to one, and meant the way between, however it winds (a straight stroke up a
+ * slope means its switchbacks, five times as long). The bound is the one a dragged line's
+ * legs take (route.ts wayLimit). Only where there is no such way does the gap stay as drawn.
+ *
+ * THE LINE'S TWO ENDS, where it starts before the first run or goes on past the last: on
+ * along the trails to the trail its very end is drawn to, when there is one in reach and a
+ * way there. A line ends where it means to, and that is most often on a trail.
+ */
+function bridgeRuns({ net, searcher, preset, S, turns }: Matching, runs: Run[], points: readonly LatLon[]): void {
   const way = (from: number, to: number, drawnM: number) => searcher.pathWithin(from, to, wayLimit(drawnM));
-  for (let r = 0; preset.bridge && r + 1 < runs.length; ) {
+  /** stretches of nodes end to end, each starting on the last one's end, less the spurs the joins leave */
+  const joined = (...parts: number[][]) =>
+    dropSpurs(
+      net,
+      parts.flatMap((part, k) => (k ? part.slice(1) : part)),
+      preset,
+      turns,
+    );
+
+  for (let r = 0; r + 1 < runs.length; ) {
     const a = runs[r]!;
     const b = runs[r + 1]!;
-    const path = way(a.nodes[a.nodes.length - 1]!, b.nodes[0]!, S[b.from]!.at - S[a.to]!.at);
+    const path = way(a.nodes.at(-1)!, b.nodes[0]!, S[b.from]!.at - S[a.to]!.at);
     if (!path) {
       r++;
       continue;
     }
-    a.nodes = dropSpurs(net, [...a.nodes, ...path.slice(1), ...b.nodes.slice(1)], preset, turns);
+    a.nodes = joined(a.nodes, path, b.nodes);
     a.to = b.to;
     runs.splice(r + 1, 1);
   }
 
-  // THE LINE'S TWO ENDS, where it starts before the first run or goes on past the last: on
-  // along the trails to the trail its very end is drawn to, when there is one in reach and a
-  // way there. A line ends where it means to, and that is most often on a trail.
   const head = runs[0]!;
-  const start = preset.bridge && head.from > 0 ? landing(net, points[0]!, preset.reachM) : null;
+  const start = head.from > 0 ? landing(net, points[0]!, preset.reachM) : null;
   const lead = start === null ? null : way(start, head.nodes[0]!, S[head.from]!.at);
   if (lead) {
-    head.nodes = dropSpurs(net, [...lead, ...head.nodes.slice(1)], preset, turns);
+    head.nodes = joined(lead, head.nodes);
     head.from = 0;
   }
-  const total = cum[cum.length - 1]!;
-  const tail = runs[runs.length - 1]!;
-  const finish = preset.bridge && tail.to < S.length - 1 ? landing(net, points[points.length - 1]!, preset.reachM) : null;
-  const onward = finish === null ? null : way(tail.nodes[tail.nodes.length - 1]!, finish, total - S[tail.to]!.at);
+  const tail = runs.at(-1)!;
+  const finish = tail.to < S.length - 1 ? landing(net, points.at(-1)!, preset.reachM) : null;
+  const onward = finish === null ? null : way(tail.nodes.at(-1)!, finish, S.at(-1)!.at - S[tail.to]!.at);
   if (onward) {
-    tail.nodes = dropSpurs(net, [...tail.nodes, ...onward.slice(1)], preset, turns);
+    tail.nodes = joined(tail.nodes, onward);
     tail.to = S.length - 1;
   }
+}
 
-  const at = (i: number): LatLon => fromGlobal(net.x[i]!, net.y[i]!);
+/** The matched line as stretches: each run along its trails and, before the first, between two
+ *  and past the last, the line as it was drawn, joined to the runs' ends. */
+function stretchesOf(net: TrailNetwork, points: readonly LatLon[], cum: readonly number[], S: Sample[], runs: Run[]): Stretch[] {
   /** the input's own vertices strictly between two distances along it */
-  const drawn = (fromM: number, toM: number): LatLon[] => {
-    const out: LatLon[] = [];
-    for (let k = 0; k < points.length; k++) if (cum[k]! > fromM && cum[k]! < toM) out.push(points[k]!);
-    return out;
-  };
-
+  const drawn = (fromM: number, toM: number): LatLon[] => points.filter((_, k) => cum[k]! > fromM && cum[k]! < toM);
   const stretches: Stretch[] = [];
   const add = (pts: LatLon[], onTrail: boolean) => {
     if (pts.length >= 2) stretches.push({ points: pts, onTrail });
   };
-  if (head.from > 0) add([points[0]!, ...drawn(0, S[head.from]!.at), at(head.nodes[0]!)], false);
+  const head = runs[0]!;
+  if (head.from > 0) add([points[0]!, ...drawn(0, S[head.from]!.at), nodeAt(net, head.nodes[0]!)], false);
   runs.forEach((run, r) => {
-    add(run.nodes.map(at), true);
+    add(
+      run.nodes.map((i) => nodeAt(net, i)),
+      true,
+    );
     const next = runs[r + 1];
-    const last = at(run.nodes[run.nodes.length - 1]!);
-    if (next) add([last, ...drawn(S[run.to]!.at, S[next.from]!.at), at(next.nodes[0]!)], false);
-    else if (run.to < S.length - 1) add([last, ...drawn(S[run.to]!.at, total), points[points.length - 1]!], false);
+    const last = nodeAt(net, run.nodes.at(-1)!);
+    if (next) add([last, ...drawn(S[run.to]!.at, S[next.from]!.at), nodeAt(net, next.nodes[0]!)], false);
+    else if (run.to < S.length - 1) add([last, ...drawn(S[run.to]!.at, S.at(-1)!.at), points.at(-1)!], false);
   });
-
-  let on = 0;
-  let all = 0;
-  const flat: LatLon[] = [];
-  for (const s of stretches) {
-    const len = cumulativeM(s.points).at(-1) ?? 0;
-    all += len;
-    if (s.onTrail) on += len;
-    flat.push(...(flat.length ? s.points.slice(1) : s.points));
-  }
-  return { points: flat, stretches, coverage: all ? on / all : 0 };
+  return stretches;
 }
 
 /** Samples every `stepM` along the line, and its last point. */

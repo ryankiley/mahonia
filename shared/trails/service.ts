@@ -5,7 +5,8 @@
  * worker (app/workers/trails.worker.ts); tests run one in place with a fake fetch.
  */
 import type { LatLon } from "../routeCodec";
-import { fetchTiles, tilesAlong, tileTemplate, type Tile, type Way } from "./tiles";
+import { tilesAlong, tilesInBox, type Tile } from "./grid";
+import { fetchTiles, tileTemplate, type Way } from "./tiles";
 import { buildNetwork, Searcher, type TrailNetwork } from "./network";
 import { matchLine, sketchAt, TRACK, type Matched, type Stretch } from "./match";
 import { anchorReachAt, routeBetween } from "./route";
@@ -96,38 +97,10 @@ export class TrailService {
     // the box round the points, and a margin round that: the strip along the straight line
     // between two points far apart would miss the trail that goes round. Points so far apart
     // that the box is too big take the strip, and past that, straight lines.
-    let tiles = tilesAlong(boxRing(anchors), ROUTE_MARGIN_M);
+    let tiles = tilesInBox(anchors, ROUTE_MARGIN_M);
     if (tiles.length > MAX_ROUTE_TILES) tiles = tilesAlong(anchors, ROUTE_MARGIN_M);
     if (tiles.length > MAX_ROUTE_TILES) return anchors.slice(1).map((p, k) => ({ points: [anchors[k]!, p], onTrail: false }));
     const { net, searcher } = await this.networkFor(tiles);
     return routeBetween(net, anchors, anchorReachAt(mPerPx), searcher);
   }
-}
-
-/** The outline of the box round some points, as a closed line, so tilesAlong covers its edges. */
-function boxRing(points: readonly LatLon[]): LatLon[] {
-  let s = Infinity;
-  let n = -Infinity;
-  let w = Infinity;
-  let e = -Infinity;
-  for (const p of points) {
-    s = Math.min(s, p.lat);
-    n = Math.max(n, p.lat);
-    w = Math.min(w, p.lon);
-    e = Math.max(e, p.lon);
-  }
-  const ring = [
-    { lat: s, lon: w },
-    { lat: s, lon: e },
-    { lat: n, lon: e },
-    { lat: n, lon: w },
-    { lat: s, lon: w },
-  ];
-  // and its inside: a box wider than two tiles has tiles in the middle no edge touches
-  const rows = Math.ceil(((n - s) * 111_000) / 1000);
-  for (let r = 1; r < rows; r++) {
-    const lat = s + ((n - s) * r) / rows;
-    ring.push({ lat, lon: w }, { lat, lon: e });
-  }
-  return ring;
 }

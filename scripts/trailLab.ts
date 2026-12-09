@@ -13,8 +13,9 @@ import { MAP_STYLE_ORIGIN } from "../config/security";
 import { readRouteFile } from "../shared/gpx";
 import type { LatLon } from "../shared/routeCodec";
 import { readXmlTree } from "../server/utils/xmlTree";
-import { fetchTiles, fromGlobal, metresPerUnit, tilesAlong, tileTemplate, toGlobal } from "../shared/trails/tiles";
-import { buildNetwork, unitsToM } from "../shared/trails/network";
+import { fromGlobal, metresPerUnit, tilesAlong, toGlobal, unitsToM } from "../shared/trails/grid";
+import { fetchTiles, tileTemplate } from "../shared/trails/tiles";
+import { buildNetwork } from "../shared/trails/network";
 import { matchLine, SKETCH, TRACK, type MatchPreset } from "../shared/trails/match";
 import { MIN_COVERAGE } from "../shared/trails/limits";
 

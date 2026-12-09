@@ -4,7 +4,8 @@
 // corner of a tile over Chamonix: east 0 is that tile's west edge, north 0 its north edge.
 import { describe, expect, it } from "vitest";
 import type { LatLon } from "../shared/routeCodec";
-import { fromGlobal, metresPerUnit, readTile, tilesAlong, tileTemplate, toGlobal, type Way } from "../shared/trails/tiles";
+import { fromGlobal, metresPerUnit, tilesAlong, tilesInBox, toGlobal } from "../shared/trails/grid";
+import { readTile, tileTemplate, type Way } from "../shared/trails/tiles";
 import { buildNetwork, CLOSED_COST, wayCost } from "../shared/trails/network";
 import { matchLine, SKETCH, sketchAt, TRACK } from "../shared/trails/match";
 import { anchorReachAt, routeBetween } from "../shared/trails/route";
@@ -42,6 +43,17 @@ describe("tiles", () => {
     // and every tile a long line crosses, not just those at its vertices
     const across = tilesAlong([at(800, -100), at(800 + 3 * 1700, -100)], 10).filter((t) => t.y === TILE.y);
     expect(across.map((t) => t.x).sort()).toEqual([TILE.x, TILE.x + 1, TILE.x + 2, TILE.x + 3]);
+  });
+
+  it("takes every tile of the box round some points and its margin, the ones in its middle too", () => {
+    // two points three tiles apart each way: nine tiles, the middle one touched by no edge
+    const corners = [at(800, -800), at(800 + 2 * 1700, -800 - 2 * 1700)];
+    const box = tilesInBox(corners, 10);
+    expect(box).toHaveLength(9);
+    expect(box).toContainEqual({ x: TILE.x + 1, y: TILE.y + 1 });
+    // and the margin reaches over a tile's edge as a line's does
+    expect(tilesInBox([at(1450, -100), at(1500, -100)], 100)).toEqual([{ x: TILE.x, y: TILE.y }]);
+    expect(tilesInBox([at(1450, -100), at(1500, -100)], 300)).toContainEqual({ x: TILE.x + 1, y: TILE.y });
   });
 
   it("reads a tile's lines with what the network needs of them, in global units", () => {

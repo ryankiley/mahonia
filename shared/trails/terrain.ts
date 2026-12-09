@@ -18,7 +18,7 @@ import { segmentAt } from "../polyline";
 import { CLIMB_SAMPLE_M } from "../profile";
 import { DEM_MAXZOOM, demTilesUrl } from "../demTiles";
 import { TOO_LONG } from "./limits";
-import { EXTENT, toGlobal, TRAIL_ZOOM } from "./tiles";
+import { tileUrl, toGlobal, WORLD_UNITS } from "./grid";
 
 /** A decoded tile: RGBA, row by row. */
 export interface Rgba {
@@ -41,7 +41,7 @@ export const terrarium = (r: number, g: number, b: number) => r * 256 + g + b / 
 
 /** A point's place in the world's pixels at zoom z: the trail tiles' own projection, rescaled. */
 function worldPx(p: LatLon, z: number): [number, number] {
-  const k = (DEM_TILE_PX * 2 ** z) / (EXTENT * 2 ** TRAIL_ZOOM);
+  const k = (DEM_TILE_PX * 2 ** z) / WORLD_UNITS;
   const [x, y] = toGlobal(p);
   return [x * k, y * k];
 }
@@ -83,8 +83,7 @@ export class Terrain {
       return held;
     }
     const read = (async () => {
-      const url = demTilesUrl(this.opts.origin).replace("{z}", String(z)).replace("{x}", String(x)).replace("{y}", String(y));
-      const res = await this.fetchFn(url, { credentials: "omit" });
+      const res = await this.fetchFn(tileUrl(demTilesUrl(this.opts.origin), z, x, y), { credentials: "omit" });
       if (res.status === 204 || res.status === 404) return null;
       if (!res.ok) throw new Error(`elevation ${key}: ${res.status}`);
       const img = await this.opts.decode(await res.arrayBuffer());

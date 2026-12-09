@@ -4,7 +4,8 @@
 // Vector Tile bytes, so the tests read them through the same decoder the app does.
 import { fromVectorTileJs, type VectorTileFeatureLike } from "@maplibre/vt-pbf";
 import { cumulativeM, M_PER_DEG, type LatLon } from "../../shared/routeCodec";
-import { EXTENT, fromGlobal, readTile, toGlobal, TRAIL_ZOOM, type Way } from "../../shared/trails/tiles";
+import { EXTENT, fromGlobal, toGlobal, TRAIL_ZOOM } from "../../shared/trails/grid";
+import { readTile, type Way } from "../../shared/trails/tiles";
 import { buildNetwork } from "../../shared/trails/network";
 
 /** The margin real tiles carry, in tile units. */
