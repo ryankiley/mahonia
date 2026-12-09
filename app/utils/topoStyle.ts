@@ -21,6 +21,7 @@ import type {
   LayerSpecification,
   StyleSpecification,
 } from "maplibre-gl";
+import { DEM_MAXZOOM } from "~~/shared/demTiles";
 
 export type MapScheme = "light" | "dark";
 /** what the contours and the peaks are measured in: the trip's own system */
@@ -29,15 +30,6 @@ export type HeightUnit = "m" | "ft";
 /** OpenFreeMap's style for a scheme. */
 export const baseStyleUrl = (origin: string, scheme: MapScheme) =>
   `${origin}/styles/${scheme === "dark" ? "dark" : "liberty"}`;
-
-/** Mapterhorn's elevation tiles: Terrarium-encoded WebP, 512 px. */
-export const demTilesUrl = (origin: string) => `${origin}/{z}/{x}/{y}.webp`;
-
-/**
- * The deepest zoom the elevation is asked for. Mapterhorn is 30 m everywhere and finer only in
- * some countries, so past this the tiles are stretched rather than asked for where there are none.
- */
-export const DEM_MAXZOOM = 12;
 
 /**
  * The contour interval at each zoom, minor and major, in the trip's own unit (MapLibre's zoom,

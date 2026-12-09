@@ -12,6 +12,7 @@
 // import back the other way silently drags the whole parser onto the first load again,
 // which is exactly the state this split exists to leave.
 
+import { segmentAt } from "./polyline";
 import { dayRanges } from "./tripPlan";
 
 export { parseProfile, profileToString } from "./profileCodec";
@@ -236,6 +237,39 @@ function rangeClimbsInEasedProfile(
  */
 export function totalClimb(elevations: readonly number[]): { ascentM: number; descentM: number } {
   return segmentClimbs(elevations, [1])[0] ?? { ascentM: 0, descentM: 0 };
+}
+
+/**
+ * Resample elevations evenly along the DISTANCE walked, not along the point index: the
+ * stored profile, PROFILE_SAMPLES heights, rounded.
+ *
+ * Point density is inversely proportional to speed — a recorder logging every second puts
+ * far more points on a slow climb than on a fast descent. Sampling by index therefore
+ * compresses the climbs and stretches the descents: it draws the wrong mountain.
+ */
+export function resampleByDistance(cumulative: readonly number[], elevations: readonly number[]): number[] {
+  const total = cumulative[cumulative.length - 1] ?? 0;
+  if (!(total > 0) || elevations.length < 2) return [];
+  const out: number[] = [];
+  let j = 0;
+  for (let i = 0; i < PROFILE_SAMPLES; i++) {
+    const { i: k, f } = segmentAt(cumulative, (total * i) / (PROFILE_SAMPLES - 1), j);
+    j = k;
+    out.push(Math.round(elevations[j]! + (elevations[j + 1]! - elevations[j]!) * f));
+  }
+  return out;
+}
+
+/**
+ * A line's profile and climb from the ground's heights every CLIMB_SAMPLE_M along it (the
+ * trails worker's Terrain.heightsAlong, shared/trails/terrain): the profile a file's would be,
+ * and the climb measured over the whole series at the spacing its arithmetic is calibrated for.
+ */
+export function profileOf(series: readonly number[], totalM: number): { profile: number[]; ascentM: number; descentM: number } {
+  if (series.length < 2 || !(totalM > 0)) return { profile: [], ascentM: 0, descentM: 0 };
+  const cum = series.map((_, i) => Math.min(i * CLIMB_SAMPLE_M, totalM));
+  cum[cum.length - 1] = totalM;
+  return { profile: resampleByDistance(cum, series), ...totalClimb(series) };
 }
 
 

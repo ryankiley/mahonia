@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   MAX_GEOMETRY_LEN,
+  MAX_HIKE_GEOMETRY_LEN,
   MAX_ROUTE_POINTS,
   cumulativeM,
   decodePolyline,
   encodePolyline,
+  keptForGeometry,
   nearestAlongM,
   normalizeRouteGeometry,
   pointAlong,
@@ -12,6 +14,8 @@ import {
   sliceAlong,
   snapAlong,
 } from "../shared/polyline";
+import { approxM } from "../shared/routeCodec";
+import { distToLine } from "./helpers/trailTiles";
 
 // The route's shape is the app's first stored geography, and the first value here that a
 // hostile client could use to make the app draw something. These tests are mostly about
@@ -71,16 +75,24 @@ describe("normalizeRouteGeometry refuses rather than repairs", () => {
     expect(normalizeRouteGeometry(encodePolyline([MT_HOOD, { lat: 45.4, lon: 181 }]))).toBeUndefined();
   });
 
-  it("bounds the POINT COUNT, not only the string length", () => {
-    // The hole a length cap alone leaves: single-character deltas pack many points into
-    // few characters, so a short string can still decode to thousands of points.
-    const dense = Array.from({ length: MAX_ROUTE_POINTS + 200 }, (_, i) => ({
+  it("bounds the points by the length: two characters a point at the least", () => {
+    // single-character deltas pack the most points into the fewest characters, and even
+    // packed so, a line one point past the bound is past the length too
+    const dense = Array.from({ length: MAX_ROUTE_POINTS + 1 }, (_, i) => ({
       lat: 45 + i * 0.00001,
       lon: -121 + i * 0.00001,
     }));
-    const geo = encodePolyline(dense);
-    expect(geo.length).toBeLessThan(MAX_GEOMETRY_LEN); // passes the length check…
-    expect(normalizeRouteGeometry(geo)).toBeUndefined(); // …and is still refused
+    expect(normalizeRouteGeometry(encodePolyline(dense))).toBeUndefined();
+    expect(normalizeRouteGeometry(encodePolyline(dense.slice(0, MAX_ROUTE_POINTS / 2)))).toBeDefined();
+  });
+
+  it("holds a hike's own route to a quarter of the list's", () => {
+    const winding = Array.from({ length: 6000 }, (_, i) => ({ lat: 45.3 + (i % 2) * 0.0003, lon: -121.7 + i * 0.0003 }));
+    const geo = encodePolyline(winding);
+    expect(geo.length).toBeGreaterThan(MAX_HIKE_GEOMETRY_LEN);
+    expect(geo.length).toBeLessThan(MAX_GEOMETRY_LEN);
+    expect(normalizeRouteGeometry(geo)).toBeDefined();
+    expect(normalizeRouteGeometry(geo, MAX_HIKE_GEOMETRY_LEN)).toBeUndefined();
   });
 
   it("returns the CANONICAL encoding, so a hand-edited value can't round-trip its own shape", () => {
@@ -91,6 +103,36 @@ describe("normalizeRouteGeometry refuses rather than repairs", () => {
 });
 
 describe("simplification fits the budget without wasting it", () => {
+  /** how far the farthest of `points` is from the stored line */
+  const farthest = (points: readonly { lat: number; lon: number }[], stored: ReturnType<typeof decodePolyline>) =>
+    Math.max(...points.map((p) => distToLine(p, stored)));
+
+  it("stores a line as finely as the format holds, while it fits", () => {
+    // a trail winding through 15 km, a point every 5 m: the line the map draws, which a
+    // stored line off by more than the format's own metre would cut the corners of
+    const trail = Array.from({ length: 3000 }, (_, i) => ({
+      lat: 45.3 + (Math.sin(i / 12) * 80) / 111_195,
+      lon: -121.7 + (i * 5) / 78_000,
+    }));
+    const stored = decodePolyline(routeGeometryFromPoints(trail)!);
+    // within the tiles' own precision, about 0.4 m
+    expect(farthest(trail, stored)).toBeLessThan(0.35);
+  });
+
+  it("past its bound, loosens an edit's old stretches with the new, so the new isn't left a straight line", () => {
+    const old = Array.from({ length: 400 }, (_, i) => ({ lat: 45.3 + ((i % 2) * 8) / 111_195, lon: -121.7 + (i * 50) / 78_000 }));
+    const end = old.at(-1)!;
+    const fresh = Array.from({ length: 600 }, (_, i) => ({
+      lat: end.lat + (Math.sin((i + 1) / 10) * 150) / 111_195,
+      lon: end.lon + ((i + 1) * 10) / 78_000,
+    }));
+    const points = [...old, ...fresh];
+    const fixed = Uint8Array.from(points, (_, i) => (i < old.length ? 1 : 0));
+    const kept = keptForGeometry(points, fixed, 2000);
+    expect(encodePolyline(kept.map((i) => points[i]!)).length).toBeLessThanOrEqual(2000);
+    expect(kept.filter((i) => i >= old.length).length).toBeGreaterThan(40);
+  });
+
   it("keeps a dense track under the point cap", () => {
     const dense = Array.from({ length: 4000 }, (_, i) => ({
       lat: 45.3 + Math.sin(i / 40) * 0.05,
@@ -114,8 +156,8 @@ describe("simplification fits the budget without wasting it", () => {
   });
 
   it("keeps loosening for corners tens of kilometres apart, and keeps the track's two ends", () => {
-    // every other point is 0.5° (about 55 km) north of its neighbours: twelve doublings of
-    // the 6 m tolerance reach 24 km, and nothing short of the swing itself thins this
+    // every other point is 0.5° (about 55 km) north of its neighbours: nothing short of the
+    // swing itself thins this, so the tolerance has to grow from a metre past 55 km
     const swings = Array.from({ length: 1200 }, (_, i) => ({ lat: 40 + (i % 2) * 0.5, lon: -120 + i * 0.05 }));
     const kept = decodePolyline(routeGeometryFromPoints(swings)!);
     expect(kept.length).toBeGreaterThanOrEqual(2);
@@ -131,7 +173,7 @@ describe("simplification fits the budget without wasting it", () => {
   });
 
   it("keeps the corners of a winding track", () => {
-    // a switchback every few points, all well outside the 6 m tolerance
+    // a switchback every few points, all well outside the tolerance
     const winding = Array.from({ length: 40 }, (_, i) => ({
       lat: 45.3 + (i % 2) * 0.0008,
       lon: -121.7 + i * 0.0008,

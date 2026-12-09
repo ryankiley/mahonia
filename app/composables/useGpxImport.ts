@@ -1,9 +1,14 @@
 import { ref, watch, type Ref } from "vue";
-import { profileToString } from "~~/shared/profile";
+import { profileOf, profileToString } from "~~/shared/profile";
 import { cumulativeM, decodePolyline, nearestAlongM, routeGeometryFromPoints } from "~~/shared/polyline";
 import type { FilePin } from "~~/shared/gpx";
+import type { LatLon } from "~~/shared/routeCodec";
 import { MAX_LABEL_LEN, MAX_WAYPOINTS, type Op } from "~~/shared/ops";
-import type { ListSnapshot, WaypointKind } from "~~/shared/types";
+import type { ListSnapshot, Waypoint, WaypointKind } from "~~/shared/types";
+import { carryPinsByPlace } from "~~/shared/routeEdit";
+import { heightsOnMapTerrain, snapToMapTrails } from "~/utils/trails";
+
+import { MIN_COVERAGE, TOO_LONG } from "~~/shared/trails/limits";
 
 /**
  * Reading a route out of a file the person picked.
@@ -13,14 +18,19 @@ import type { ListSnapshot, WaypointKind } from "~~/shared/types";
  * ever touched three things from around it — the snapshot, addWaypoint and setMeta —
  * so it lifts cleanly, and the file it came from gets ~140 lines shorter.
  *
- * Read HERE, in the browser. No upload and no request — the site's CSP is
- * `connect-src 'self'`, so sending it anywhere isn't an option that exists, which
- * makes "it never leaves your browser" a fact rather than a promise.
+ * Read HERE, in the browser, and never uploaded: nothing sends the file anywhere. What
+ * does leave is what the map asks for anyway, the map's own trail tiles around the route
+ * (`connect-src` names their host, config/security.ts), fetched to put the line on the
+ * trails they draw. A tile is asked for by its place, as the map asks for it to draw the
+ * ground; the file's line itself goes nowhere.
  *
- * The map added ONE host to `img-src`, and that leaves this untouched: `img-src`
- * governs where pictures may be fetched FROM, while `connect-src` is what would have
- * to loosen before any bytes could be sent OUT. It is still `'self'`, and
- * tests/csp.test.ts fails if that ever stops being true.
+ * ON THE TRAILS BY DEFAULT (Ryan, 2026-12-08: "snapping seems like it should be the
+ * default"). A recorded track wanders a few metres either side of its path and a planner's
+ * line is only as good as the map it was drawn on, while the map under it draws the paths
+ * from OpenStreetMap at a metre or two. So the line is matched onto the map's own trails
+ * (shared/trails) and that is what's kept, with the file's own line one tap away
+ * (`snapped`, below). Where the map has no trail, a glacier or a pathless pass, the file's
+ * line is kept as it is: snapping never invents a way.
  *
  * It FILLS IN the route's distance and shape; it does not take them over. The
  * distance stays an editable field afterwards, so a mangled track can't quietly
@@ -57,11 +67,27 @@ interface GpxTarget {
   addWaypoint: (alongM: number, kind: WaypointKind) => void;
   updateWaypoint: (id: string, patch: { label?: string }) => void;
   setMeta: (patch: Extract<Op, { t: "setMeta" }>["patch"]) => void;
+  /** a new line for the same walk, its pins carried onto it (useGearListEdits) */
+  reshapeRoute: (patch: Extract<Op, { t: "setMeta" }>["patch"] & { routeGeometry: string }, pins: readonly Waypoint[]) => void;
 }
 
-export function useGpxImport(c: GpxTarget) {
+/** What happened to the file's line on its way in, while the line is still that one. */
+export type SnapNotice =
+  /** put on the map's trails; the file's own line is held for one tap */
+  | { kind: "snapped"; geometry: string; file: { geometry: string; distanceM: number }; epoch: number | undefined }
+  /** kept as the file drew it: the trails couldn't be had, there were too few of them along
+   *  it, or it was too long to fetch them for */
+  | { kind: "unreached" | "sparse" | "long"; geometry: string; epoch: number | undefined };
+
+/** `trailOrigin`: the map's tile host, which the trails are read from (the runtime config's
+ *  mapStyleOrigin); absent, a file is kept as it is. `elevationOrigin`: the host of the
+ *  map's elevation tiles (mapElevationOrigin), which a file with no heights takes its
+ *  climb from; absent, it has none. */
+export function useGpxImport(c: GpxTarget, opts: { trailOrigin?: string; elevationOrigin?: string } = {}) {
   const gpxError = ref("");
   const gpxBusy = ref(false);
+  /** what the busy label says: the read, or the match onto the trails after it */
+  const gpxStage = ref<"reading" | "snapping">("reading");
   // Which read owns the outcome: a second file chosen while the first is still
   // parsing supersedes it, and so does the list changing underneath (see GpxTarget).
   let reads = 0;
@@ -108,6 +134,31 @@ export function useGpxImport(c: GpxTarget) {
       if (replaced.value && d !== replaced.value.nowM) replaced.value = null;
     },
   );
+
+  const snapped = ref<SnapNotice | null>(null);
+  // about the line the import left; once the route is any other line, it has nothing to say
+  watch(
+    () => c.snapshot.value?.routeGeometry,
+    (g) => {
+      if (snapped.value && g !== snapped.value.geometry) snapped.value = null;
+    },
+  );
+  /** The file's own line back in place of the snapped one, any pins placed since carried
+   *  onto it, and the pin offer re-pointed at it. */
+  function keepFileLine() {
+    const s = snapped.value;
+    snapped.value = null;
+    if (s?.kind !== "snapped" || s.epoch !== targetEpoch()) return;
+    const now = c.snapshot.value;
+    if (!now || now.routeGeometry !== s.geometry) return;
+    const pins = carryPinsByPlace(
+      decodePolyline(s.geometry),
+      decodePolyline(s.file.geometry),
+      (now.waypoints ?? []).filter((w) => !w.routeId),
+    );
+    c.reshapeRoute({ routeGeometry: s.file.geometry, trailDistanceM: s.file.distanceM }, pins);
+    if (pending.value?.geometry === s.geometry) pending.value = { ...pending.value, geometry: s.file.geometry };
+  }
 
   async function confirmPins() {
     const p = pending.value;
@@ -161,8 +212,10 @@ export function useGpxImport(c: GpxTarget) {
     const current = () => mine === reads && epoch === targetEpoch();
     gpxError.value = "";
     gpxBusy.value = true;
+    gpxStage.value = "reading";
     pending.value = null;
     replaced.value = null;
+    snapped.value = null;
     try {
       // The reader arrives HERE, on the one interaction that needs it — several hundred
       // lines of XML dialects, a zip decoder and GeoJSON that would otherwise ride the
@@ -179,18 +232,57 @@ export function useGpxImport(c: GpxTarget) {
       }
       // The pins the file carried are offered, not applied: see confirmPins.
       const { points, pins, stats } = read;
-      const geometry = routeGeometryFromPoints(points) ?? "";
+      const fileGeometry = routeGeometryFromPoints(points) ?? "";
+      // Onto the map's trails, when they can be had (see the note at the top). The distance
+      // is the snapped line's own, measured whole before it is thinned to fit its budget: a
+      // recording's length counts every wander of its fix, and the trail's is the walk. The
+      // heights stay the file's, its profile spread along the snapped line by distance.
+      let geometry = fileGeometry;
+      let line: LatLon[] = points;
+      let distanceM = stats.distanceM;
+      let notice: SnapNotice | null = null;
+      if (opts.trailOrigin && fileGeometry) {
+        gpxStage.value = "snapping";
+        try {
+          const matched = await snapToMapTrails(opts.trailOrigin, points.map((p) => ({ lat: p.lat, lon: p.lon })), "track");
+          if (!current()) return;
+          const snappedGeometry = matched.coverage >= MIN_COVERAGE ? routeGeometryFromPoints(matched.points) : undefined;
+          if (snappedGeometry) {
+            geometry = snappedGeometry;
+            line = matched.points;
+            distanceM = Math.round(cumulativeM(matched.points).at(-1) ?? distanceM);
+            notice = { kind: "snapped", geometry, file: { geometry: fileGeometry, distanceM: stats.distanceM }, epoch };
+          } else notice = { kind: "sparse", geometry, epoch };
+        } catch (err) {
+          if (!current()) return;
+          notice = { kind: err instanceof Error && err.message === TOO_LONG ? "long" : "unreached", geometry, epoch };
+        }
+      }
+      // A FILE WITH NO HEIGHTS takes them from the ground under its line, the map's own
+      // elevation tiles (shared/trails/terrain.ts): a planner's export of a line drawn on a map
+      // often has none, and its climb was stored as nothing at all. Kept as it was if the
+      // tiles can't be had.
+      let heights = { profile: stats.profile, ascentM: stats.ascentM, descentM: stats.descentM };
+      if (!stats.profile.length && opts.elevationOrigin && geometry) {
+        try {
+          const series = await heightsOnMapTerrain(opts.elevationOrigin, line.map((p) => ({ lat: p.lat, lon: p.lon })));
+          if (!current()) return;
+          heights = profileOf(series, distanceM);
+        } catch {
+          if (!current()) return;
+        }
+      }
       // read before the write below: a distance with no file behind it is one somebody typed
       const before = c.snapshot.value;
       const typedM = before && !before.trailProfile && !before.routeGeometry ? before.trailDistanceM : undefined;
       c.setMeta({
-        trailDistanceM: stats.distanceM,
-        trailProfile: profileToString(stats.profile) ?? "",
+        trailDistanceM: distanceM,
+        trailProfile: profileToString(heights.profile) ?? "",
         // the route's SHAPE, simplified to fit its budget — see shared/polyline.ts
         routeGeometry: geometry,
         // measured across the FULL track, not the stored profile — see trailAscentM
-        trailAscentM: stats.ascentM,
-        trailDescentM: stats.descentM,
+        trailAscentM: heights.ascentM,
+        trailDescentM: heights.descentM,
       });
       // The ends come with the route, and NOTHING HERE PLACES THEM. The reducer's setMeta
       // reseeds them from the geometry whenever it changes (see seedRouteEnds), and it is
@@ -205,6 +297,7 @@ export function useGpxImport(c: GpxTarget) {
       const room = Math.max(0, MAX_WAYPOINTS - (c.snapshot.value?.waypoints?.length ?? 0));
       const offered = pins.slice(0, room);
       pending.value = geometry && offered.length ? { geometry, pins: offered, kindOf: pinKind, epoch } : null;
+      snapped.value = notice;
       // what the list holds now, which is the reducer's clamped figure and not ours
       const nowM = c.snapshot.value?.trailDistanceM;
       if (typedM && nowM && Math.abs(nowM - typedM) > Math.max(REPLACED_MIN_M, typedM * REPLACED_MIN_SHARE))
@@ -225,10 +318,11 @@ export function useGpxImport(c: GpxTarget) {
       reads++;
       pending.value = null;
       replaced.value = null;
+      snapped.value = null;
       gpxError.value = "";
       gpxBusy.value = false;
     });
   }
 
-  return { gpxError, gpxBusy, pending, confirmPins, replaced, keepTyped, onGpx };
+  return { gpxError, gpxBusy, gpxStage, pending, confirmPins, replaced, keepTyped, snapped, keepFileLine, onGpx };
 }

@@ -14,31 +14,44 @@
 // is bounded hard, validated like a hostile input, and kept off every read path that isn't
 // the owner's (see rowToSnapshot).
 //
-// Google's encoded-polyline format, precision 5 (~1.1 m). Standard, decoded by everything,
-// and roughly four characters per point on a simplified track. Precision 4 would save ~15%
-// and introduce visible jitter on switchbacks; the savings belong in simplification
-// instead, which is where they actually are.
+// Google's encoded-polyline format, at precision 6 (~0.1 m), as OSRM and Valhalla write it.
+// It was precision 5 (~1.1 m), the format's published default, until routes came to follow
+// the map's own trails (Ryan, 2026-12-08, looking at Brévent's switchbacks at the closest zoom:
+// "can we get more exact on following the trail? this looks close but simplified / off").
+// At 5 the stored line sat a median 0.37 m and up to 1.1 m off the trail it was matched to,
+// two or three pixels at zoom 17, the trail's dashes showing beside it; at 6, 0.05 m and 0.56.
+// It costs about half again in characters. No route stored at 5 was kept.
 
-/** ~1.1 m. The published default for this format, and finer than any hiking use needs. */
-const PRECISION = 1e5;
+/** ~0.1 m: finer than the map's own tiles (about 0.4 m), so the line is the trail's. */
+const PRECISION = 1e6;
 
 import { isLatLon } from "./coord";
 
 /**
- * A point budget, not a length budget. 512 points across a 64 km route is one every 125 m,
- * which is sub-pixel when the whole route is on screen — and coarsens honestly as you zoom,
- * the same trade `trailProfile` already makes.
+ * The route's bound, in characters: what it weighs on the wire, where it rides every load and
+ * every autosave's echo (the list is written without an account, so it is bounded like a
+ * hostile input). It is not a fidelity budget. A line is stored with every point that bends
+ * it (routeGeometryFromPoints: 0.25 m), and loosened only past this.
+ *
+ * Measured on the whole Tour du Mont Blanc snapped to the map's trails: 45.3 KB, 12,101 points,
+ * a median 0.05 m off the matched line. So a multi-day route sits on the map's own trail line
+ * at every zoom, and only a thru-hike is loosened. It was 8,192 characters and 512 points,
+ * which held the TMB 48 m off its trail.
  */
-export const MAX_ROUTE_POINTS = 512;
+export const MAX_GEOMETRY_LEN = 65_536;
 
 /**
- * A character bound as well, and it is NOT the same guard.
- *
- * A string cap alone does not bound the point count: 8192 characters of single-character
- * deltas decode to roughly 4,000 points. Both limits are checked, because either one alone
- * is a hole. (This is the lesson MAX_PROFILE_LEN only half-learned.)
+ * A hike's own route (a Route, one of up to MAX_ROUTES on a list): a day's walk, so a quarter
+ * of the list's, some 60 km of trail at full fidelity. Twenty of them stay inside a request.
  */
-export const MAX_GEOMETRY_LEN = 8192;
+export const MAX_HIKE_GEOMETRY_LEN = 16_384;
+
+/**
+ * The points a line may decode to: half its characters, since a point takes two at the least
+ * (a zero delta each way). A guard on the decoder's work, which the length bound already
+ * implies; the length is what's spent.
+ */
+export const MAX_ROUTE_POINTS = MAX_GEOMETRY_LEN / 2;
 
 export interface LatLon {
   lat: number;
@@ -97,7 +110,7 @@ export function encodePolyline(points: readonly LatLon[]): string {
  * point in it; it is not a route, and drawing a line through a salvaged fragment of one
  * would put a confident shape on screen that nothing produced.
  */
-export function decodePolyline(raw: string): LatLon[] {
+export function decodePolyline(raw: string, precision = PRECISION): LatLon[] {
   const out: LatLon[] = [];
   let i = 0;
   /** The next signed delta, or null when the string can't supply one. */
@@ -123,7 +136,7 @@ export function decodePolyline(raw: string): LatLon[] {
     if (dLat == null || dLon == null) return [];
     lat += dLat;
     lon += dLon;
-    out.push({ lat: lat / PRECISION, lon: lon / PRECISION });
+    out.push({ lat: lat / precision, lon: lon / precision });
   }
   return out;
 }
@@ -141,10 +154,10 @@ export function decodePolyline(raw: string): LatLon[] {
  * Returns the CANONICAL re-encoding rather than the input, so a hand-edited value can
  * never round-trip back out in a shape this codec didn't produce.
  */
-export function normalizeRouteGeometry(raw: unknown): string | undefined {
-  if (typeof raw !== "string" || !raw || raw.length > MAX_GEOMETRY_LEN) return undefined;
+export function normalizeRouteGeometry(raw: unknown, maxLen = MAX_GEOMETRY_LEN): string | undefined {
+  if (typeof raw !== "string" || !raw || raw.length > maxLen) return undefined;
   const points = decodePolyline(raw);
-  if (points.length < 2 || points.length > MAX_ROUTE_POINTS) return undefined;
+  if (points.length < 2 || points.length > maxLen / 2) return undefined;
   for (const p of points) if (!validLatLon(p.lat, p.lon)) return undefined;
   return encodePolyline(points);
 }

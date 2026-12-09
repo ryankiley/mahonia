@@ -8,15 +8,8 @@
 // the first map's mount and is shared by every map after (bundle-budget.mjs names the chunk).
 
 import type { StyleSpecification } from "maplibre-gl";
-import {
-  baseStyleUrl,
-  contourThresholds,
-  DEM_MAXZOOM,
-  demTilesUrl,
-  FEET_PER_METRE,
-  type HeightUnit,
-  type MapScheme,
-} from "./topoStyle";
+import { DEM_MAXZOOM, demTilesUrl } from "~~/shared/demTiles";
+import { baseStyleUrl, contourThresholds, FEET_PER_METRE, type HeightUnit, type MapScheme } from "./topoStyle";
 
 export interface MapKit {
   gl: typeof import("maplibre-gl");

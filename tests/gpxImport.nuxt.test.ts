@@ -2,12 +2,22 @@
 // singleton. So "which list is open" can change while a file is being read, and a
 // late parse must not land its route on whatever list came next; and the pin offer
 // the file leaves behind is only good for the list it was made on.
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ref, shallowRef, nextTick } from "vue";
 import { useGpxImport } from "~/composables/useGpxImport";
-import { MAX_WAYPOINTS } from "~~/shared/ops";
-import type { ListSnapshot } from "~~/shared/types";
+import { applyOps, MAX_WAYPOINTS, type Op } from "~~/shared/ops";
+import { cumulativeM, decodePolyline } from "~~/shared/polyline";
+import { TOO_LONG } from "~~/shared/trails/limits";
+import type { ListSnapshot, Waypoint } from "~~/shared/types";
 import { snapshotFor } from "./helpers/list";
+
+// The trails worker is the browser's; here its answer is whatever a test says it is.
+const { snapToMapTrails, heightsOnMapTerrain } = vi.hoisted(() => ({ snapToMapTrails: vi.fn(), heightsOnMapTerrain: vi.fn() }));
+vi.mock("~/utils/trails", () => ({ snapToMapTrails, heightsOnMapTerrain }));
+beforeEach(() => {
+  snapToMapTrails.mockReset();
+  heightsOnMapTerrain.mockReset();
+});
 
 const snapshot = (title: string, overrides: Partial<ListSnapshot> = {}): ListSnapshot =>
   snapshotFor({ shareCode: "SNAPCODE0001", slug: "test-list", title, ...overrides });
@@ -55,6 +65,7 @@ describe("a route file read that outlives its list", () => {
       setMeta,
       addWaypoint: vi.fn(),
       updateWaypoint: vi.fn(),
+      reshapeRoute: vi.fn(),
     });
 
     let release: ((t: string) => void) | undefined;
@@ -83,6 +94,7 @@ describe("a route file read that outlives its list", () => {
       setMeta: vi.fn(),
       addWaypoint,
       updateWaypoint: vi.fn(),
+      reshapeRoute: vi.fn(),
     });
     await importer.onGpx(fileOf(trackWithPins));
     expect(importer.pending.value?.pins.length).toBeGreaterThan(0);
@@ -114,6 +126,7 @@ describe("the pin offer is bounded by the room the list has", () => {
       setMeta: vi.fn(() => { current.value!.waypoints = routeEnds; }),
       addWaypoint: vi.fn(),
       updateWaypoint: vi.fn(),
+      reshapeRoute: vi.fn(),
     });
     await importer.onGpx(fileOf(trackWithPins));
     expect(importer.pending.value?.pins).toHaveLength(MAX_WAYPOINTS - routeEnds.length);
@@ -128,6 +141,7 @@ describe("the pin offer is bounded by the room the list has", () => {
       setMeta: vi.fn(() => { current.value!.waypoints = routeEnds; }),
       addWaypoint,
       updateWaypoint: vi.fn(),
+      reshapeRoute: vi.fn(),
     });
     await importer.onGpx(fileOf(trackWithPins));
     // a collaborator takes every slot while the question is on screen: a yes now
@@ -156,6 +170,7 @@ describe("a typed distance the file's own takes the place of", () => {
       },
       addWaypoint: vi.fn(),
       updateWaypoint: vi.fn(),
+      reshapeRoute: vi.fn(),
     });
     return { current, importer };
   }
@@ -202,5 +217,161 @@ describe("a typed distance the file's own takes the place of", () => {
     current.value = { ...current.value!, trailDistanceM: 5_000 };
     await nextTick();
     expect(importer.replaced.value).toBeNull();
+  });
+});
+
+// The file's line goes onto the map's own trails on the way in, and the file's line is one
+// tap away. Where the trails can't be had, or the map has few along it, the file's is kept.
+describe("an imported line onto the map's trails", () => {
+  const ORIGIN = "https://tiles.test";
+  // the same two ends as `track`, by way of a bend the trail takes
+  const onTrail = [
+    { lat: 45.5, lon: -121.7 },
+    { lat: 45.5035, lon: -121.6975 },
+    { lat: 45.51, lon: -121.69 },
+  ];
+
+  // a list whose ops land through the real reducer, so the pins and the ends behave as stored
+  function importerOn(opts: { trailOrigin?: string } = { trailOrigin: ORIGIN }) {
+    const current = ref<ListSnapshot | null>(snapshot("Trip"));
+    const epochRef = shallowRef(1);
+    const apply = (ops: Op[]) => {
+      current.value = applyOps(JSON.parse(JSON.stringify(current.value)), ops) as ListSnapshot;
+    };
+    let n = 0;
+    const importer = useGpxImport(
+      {
+        epochRef,
+        snapshot: current,
+        setMeta: (patch) => apply([{ t: "setMeta", patch }]),
+        addWaypoint: (alongM, kind) => apply([{ t: "addWaypoint", waypoint: { id: `pin-${++n}`, kind, alongM } }]),
+        updateWaypoint: (id, patch) => apply([{ t: "updateWaypoint", id, patch }]),
+        reshapeRoute: (patch, pins) => {
+          apply([{ t: "setMeta", patch }]);
+          const kept = new Set(pins.map((p) => p.id));
+          const seeded = new Set((current.value!.waypoints ?? []).map((w) => w.id));
+          apply([
+            ...[...seeded].filter((id) => !kept.has(id)).map((id): Op => ({ t: "removeWaypoint", id })),
+            ...pins.map((p): Op => (seeded.has(p.id) ? { t: "updateWaypoint", id: p.id, patch: p } : { t: "addWaypoint", waypoint: p })),
+          ]);
+        },
+      },
+      opts,
+    );
+    return { current, epochRef, importer };
+  }
+  const lengthOf = (geometry: string | undefined) => cumulativeM(decodePolyline(geometry ?? "")).at(-1) ?? 0;
+
+  it("keeps the trail's line and its length, and the file's climb", async () => {
+    snapToMapTrails.mockResolvedValue({ points: onTrail, stretches: [{ points: onTrail, onTrail: true }], coverage: 1 });
+    const { current, importer } = importerOn();
+    await importer.onGpx(fileOf(track));
+
+    expect(snapToMapTrails).toHaveBeenCalledWith(ORIGIN, [{ lat: 45.5, lon: -121.7 }, { lat: 45.51, lon: -121.69 }], "track");
+    expect(decodePolyline(current.value!.routeGeometry!)).toHaveLength(3);
+    expect(current.value!.trailDistanceM).toBe(Math.round(lengthOf(current.value!.routeGeometry)));
+    expect(current.value!.trailAscentM).toBe(100);
+    expect(importer.snapped.value?.kind).toBe("snapped");
+  });
+
+  it("puts the file's own line back, with the pins placed since", async () => {
+    snapToMapTrails.mockResolvedValue({ points: onTrail, stretches: [{ points: onTrail, onTrail: true }], coverage: 1 });
+    const { current, importer } = importerOn();
+    await importer.onGpx(fileOf(track));
+    const snappedM = current.value!.trailDistanceM!;
+    // a pin dropped halfway, and the finish named
+    current.value!.waypoints!.push({ id: "spring", kind: "water", alongM: Math.round(snappedM / 2), label: "Spring" });
+    current.value!.waypoints!.find((w) => w.kind === "end")!.label = "Lake";
+
+    importer.keepFileLine();
+
+    expect(decodePolyline(current.value!.routeGeometry!)).toHaveLength(2);
+    const fileM = current.value!.trailDistanceM!;
+    expect(fileM).toBeLessThan(snappedM);
+    const pins = current.value!.waypoints! as Waypoint[];
+    expect(pins.map((w) => w.id).sort()).toEqual(["spring", "wp-end", "wp-start"]);
+    expect(pins.find((w) => w.kind === "end")).toMatchObject({ label: "Lake", alongM: Math.round(lengthOf(current.value!.routeGeometry)) });
+    // the spring stays at its place, near the middle of the straight line
+    expect(Math.abs(pins.find((w) => w.id === "spring")!.alongM - fileM / 2)).toBeLessThan(fileM * 0.1);
+    expect(importer.snapped.value).toBeNull();
+  });
+
+  it("keeps the file's line when the trails can't be reached, and says so", async () => {
+    snapToMapTrails.mockRejectedValue(new Error("tile 1/2: 503"));
+    const { current, importer } = importerOn();
+    await importer.onGpx(fileOf(track));
+    expect(decodePolyline(current.value!.routeGeometry!)).toHaveLength(2);
+    expect(importer.snapped.value?.kind).toBe("unreached");
+  });
+
+  it("keeps the file's line where the map has few trails along it", async () => {
+    snapToMapTrails.mockResolvedValue({ points: onTrail, stretches: [{ points: onTrail, onTrail: false }], coverage: 0.2 });
+    const { current, importer } = importerOn();
+    await importer.onGpx(fileOf(track));
+    expect(decodePolyline(current.value!.routeGeometry!)).toHaveLength(2);
+    expect(importer.snapped.value?.kind).toBe("sparse");
+  });
+
+  it("says a route too long to snap was kept as it is", async () => {
+    snapToMapTrails.mockRejectedValue(new Error(TOO_LONG));
+    const { importer } = importerOn();
+    await importer.onGpx(fileOf(track));
+    expect(importer.snapped.value?.kind).toBe("long");
+  });
+
+  it("writes nothing when the list changes while the trails are read", async () => {
+    let answer: (m: unknown) => void = () => {};
+    snapToMapTrails.mockReturnValue(new Promise((r) => (answer = r)));
+    const { current, epochRef, importer } = importerOn();
+    const reading = importer.onGpx(fileOf(track));
+    await vi.waitFor(() => expect(importer.gpxStage.value).toBe("snapping"));
+    epochRef.value++;
+    answer({ points: onTrail, stretches: [], coverage: 1 });
+    await reading;
+    expect(current.value!.routeGeometry).toBeFalsy();
+    expect(importer.snapped.value).toBeNull();
+  });
+});
+
+// A planner's export of a line drawn on a map often carries no heights, and its climb was
+// stored as nothing. It takes them from the ground under it, the map's own elevation tiles.
+describe("a file with no heights", () => {
+  const flat = track.replace(/<ele>\d+<\/ele>/g, "");
+  function importerOn() {
+    const current = ref<ListSnapshot | null>(snapshot("Trip"));
+    const setMeta = vi.fn();
+    const importer = useGpxImport(
+      { epochRef: shallowRef(1), snapshot: current, setMeta, addWaypoint: vi.fn(), updateWaypoint: vi.fn(), reshapeRoute: vi.fn() },
+      { elevationOrigin: "https://dem.test" },
+    );
+    return { importer, setMeta };
+  }
+
+  it("takes its climb and profile from the terrain under its line", async () => {
+    // 1.4 km, every 18 m, up 300 m
+    heightsOnMapTerrain.mockImplementation(async (_o: string, line: unknown[]) => {
+      expect(line).toHaveLength(2);
+      return Array.from({ length: 80 }, (_, i) => 1000 + (300 * i) / 79);
+    });
+    const { importer, setMeta } = importerOn();
+    await importer.onGpx(fileOf(flat));
+    const patch = setMeta.mock.calls[0]![0];
+    expect(heightsOnMapTerrain).toHaveBeenCalledWith("https://dem.test", expect.any(Array));
+    expect(patch.trailAscentM).toBeGreaterThan(250);
+    expect(patch.trailDescentM).toBe(0);
+    expect(patch.trailProfile).toBeTruthy();
+  });
+
+  it("keeps none when the terrain can't be had", async () => {
+    heightsOnMapTerrain.mockRejectedValue(new Error("elevation 12/1/2: 503"));
+    const { importer, setMeta } = importerOn();
+    await importer.onGpx(fileOf(flat));
+    expect(setMeta.mock.calls[0]![0]).toMatchObject({ trailAscentM: 0, trailProfile: "" });
+  });
+
+  it("doesn't ask when the file has heights of its own", async () => {
+    const { importer } = importerOn();
+    await importer.onGpx(fileOf(track));
+    expect(heightsOnMapTerrain).not.toHaveBeenCalled();
   });
 });

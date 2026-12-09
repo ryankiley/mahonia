@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconArrowUpRight, IconDotGrid2x3, IconDrop, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
+import { IconArrowUpRight, IconDotGrid2x3, IconDraw, IconDrop, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
 import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { clockIcon } from "~/utils/clockIcon";
 import { StairsGlyph } from "~/icons/mahonia";
@@ -33,6 +33,7 @@ import { tripDays } from "~~/shared/foodPlan";
 import { fitTextarea, gripStep, refocusGrip } from "~/composables/dom";
 import { createPointerDrag } from "~/utils/pointerDrag";
 import { useTrailPlanRoute } from "~/composables/useTrailPlanRoute";
+import { useRouteSave } from "~/composables/useRouteSave";
 import { useTripLoadModel } from "~/composables/useTripLoadModel";
 
 // Planning mode's body: the trip broken into days, and what the pack weighs on each.
@@ -231,6 +232,7 @@ const {
   grouped,
   onBoundary,
   onTrail,
+  perHike,
   profile,
   ranges,
   restFromM,
@@ -247,6 +249,20 @@ const {
   controller: c,
   keyOf: dayKey,
 });
+
+// The route reshaped on the expanded map (RouteMap's Edit): the line, the pins and the days
+// carried onto it in one change. Not on a trip whose hikes each walk their own trail, whose
+// list route isn't drawn.
+const saveRoute = useRouteSave({ snapshot: toRef(props, "snapshot"), ranges, stored, waypoints, controller: c });
+/** A route being drawn on a list that has none: the map is up for it, empty, until the line is
+ *  in or the drawing is left. */
+const drawingRoute = ref(false);
+watch(
+  () => props.snapshot.routeGeometry,
+  (g) => {
+    if (g) drawingRoute.value = false;
+  },
+);
 
 // "Show my location": where the phone is, and where that puts you in the plan. Kept on
 // this device and nowhere else (app/composables/useHere).
@@ -918,9 +934,18 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
          brotli with its worker, utils/mapKit.ts), are only REQUESTED when a list has a route.
          A packing list with no GPX never downloads a byte of it, which is the right default
          for a feature secondary to the actual job here. -->
+    <!-- No route yet: the other way to one, beside the file the trail row above takes, is to
+         draw it. The map comes up for it, open and drawing (RouteMap's drawFirst). -->
+    <p v-if="!snapshot.routeGeometry && !drawingRoute" class="plan__draw">
+      <button type="button" class="btn btn--quiet" @click="drawingRoute = true">
+        <SvgIcon :icon="IconDraw" aria-hidden="true" />
+        Draw the route on the map
+      </button>
+    </p>
     <LazyRouteMap
-      v-if="snapshot.routeGeometry"
-      :geometry="snapshot.routeGeometry"
+      v-if="snapshot.routeGeometry || drawingRoute"
+      :geometry="snapshot.routeGeometry ?? ''"
+      :draw-first="drawingRoute && !snapshot.routeGeometry"
       :day-distances-m="dayDistancesM"
       :ranges="ranges"
       :trail-m="snapshot.trailDistanceM"
@@ -932,6 +957,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :distance-unit="distanceUnit"
       :focus-day="focusDay"
       :here="here"
+      :save-route="perHike ? undefined : saveRoute"
+      @closed="drawingRoute = false"
       @locate="toggleHere"
       @place="(alongM) => c.addWaypoint(alongM)"
       @move="(m) => c.updateWaypoint(m.id, { alongM: m.alongM })"
@@ -2308,6 +2335,10 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    ground nobody has planned. */
 .plan__rest {
   margin-top: var(--folder-gap, var(--space-6));
+}
+/* where the map stands once there's a route, so the way to draw one sits in the same place */
+.plan__draw {
+  margin: var(--space-4) 0 0;
 }
 .plan__restname {
   /* a step back from a day's heading: this names the ground left over, not a plan */

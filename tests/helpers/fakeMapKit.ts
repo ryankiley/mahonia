@@ -176,6 +176,13 @@ export class FakeMap extends Evented {
   getSource<T = unknown>(id: string): T | undefined {
     return this.sources.get(id) as T | undefined;
   }
+  /** as MapLibre: a source goes once no layer draws from it */
+  removeSource(id: string) {
+    const user = this.layers.find((l) => l.source === id);
+    if (user) throw new Error(`Source "${id}" cannot be removed while layer "${user.id}" is using it.`);
+    this.sources.delete(id);
+    return this;
+  }
   addLayer(spec: Layer, beforeId?: string) {
     if (this.getLayer(spec.id)) throw new Error(`Layer "${spec.id}" already exists on this map.`);
     if (spec.source && typeof spec.source === "string" && !this.sources.has(spec.source))
@@ -304,6 +311,12 @@ export class FakeMap extends Evented {
   }
   resize(eventData?: object) {
     this.fire("resize", (eventData ?? {}) as Record<string, unknown>);
+    return this;
+  }
+  /** how many times the map was painted at once, not left for its next frame */
+  redraws = 0;
+  redraw() {
+    this.redraws++;
     return this;
   }
   getZoom() {

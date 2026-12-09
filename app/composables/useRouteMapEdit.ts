@@ -1,0 +1,789 @@
+import type { FeatureCollection } from "geojson";
+import type { GeoJSONSource, Map as GlMap, MapMouseEvent, MapTouchEvent } from "maplibre-gl";
+import { computed, ref, shallowRef } from "vue";
+import { RouteEditor, reshape, type Reshaped } from "~~/shared/routeEdit";
+import { nearestAlongM, pointAlong, sliceAlong } from "~~/shared/polyline";
+import { cumulativeM, type LatLon } from "~~/shared/routeCodec";
+import { metresPerPixel } from "~~/shared/trails/grid";
+import type { Stretch } from "~~/shared/trails/match";
+import { routeOnMapTrails, snapToMapTrails } from "~/utils/trails";
+
+/**
+ * RESHAPING THE ROUTE ON THE MAP (Ryan, 2026-12-08: "grab the line anywhere and drag it onto a
+ * trail or road", and a pencil line "that snaps to trails, preferring trails over roads").
+ *
+ * In the expanded map, as a session of its own that saves once: Done keeps every change made
+ * since Edit was pressed, as one change to the list, and Cancel throws them all away. Inside it
+ * each drag is a step to undo (shared/routeEdit's RouteEditor).
+ *
+ * THREE TOOLS. Drag: a press on the line takes hold of it there and moves it, and the stretch
+ * between the anchors either side is routed through the finger along the map's own trails
+ * (the worker's route, shared/trails), roads only where no trail goes; a press on an anchor
+ * moves it, and a tap on one takes it out. Draw: a line drawn by hand from the route back to
+ * it replaces the stretch between, or from either end extends the walk, matched onto the
+ * trails as a sketch is (shared/trails/match's SKETCH). ⌥ held, or Straight on, draws straight
+ * where no trail goes, dashed. Erase (Ryan, 2026-12-08: "removing a part of a trail … that can
+ * later be reconnected"): a rub along the line takes out the stretch rubbed, and a tap takes
+ * out the stretch between the points either side, or a point and what joins it. Off an end
+ * the walk ends sooner; from the middle it leaves a gap, dotted, joined up again by a tap on
+ * it (along the trails), a drag of it, or a line drawn across it. A line with a gap can't be
+ * saved: the stored route is one line.
+ *
+ * The line being edited is drawn here, over the map's own route, which steps aside while it is
+ * (RouteMap's renderLegs), and so do the pins: their places are worked out again on Done
+ * (shared/routeEdit's reshape), not dragged about with every change.
+ */
+const EDIT_LINE = "route-edit";
+/** the stroke being drawn and the stretch being rubbed out: all that changes as a finger moves,
+ *  in a source of its own so the whole route isn't handed to the map again on every move */
+const EDIT_DRAFT = "route-edit-draft";
+const EDIT_ANCHORS = "route-edit-anchors";
+const SOURCES = [EDIT_LINE, EDIT_DRAFT, EDIT_ANCHORS];
+/** Below this zoom only the anchors that matter show: the ends and those an edit placed. The
+ *  others are a kilometre apart, and on a whole route they'd be beads on a string. */
+const ANCHOR_ZOOM = 12;
+/** How far a press has to travel before it is a drag rather than a tap. */
+const DRAG_SLOP_PX = 4;
+/** A stroke shorter than this is a slip, not a line. */
+const MIN_STROKE_M = 40;
+/** The closest out a line can be drawn from: a valley's trails, a few kilometres across. */
+const DRAW_ZOOM = 10;
+
+const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
+const linesOf = (lines: { kind: string; points: LatLon[] }[]): FeatureCollection => ({
+  type: "FeatureCollection",
+  features: lines.map((l) => ({
+    type: "Feature",
+    properties: { kind: l.kind },
+    geometry: { type: "LineString", coordinates: l.points.map((p) => [p.lon, p.lat]) },
+  })),
+});
+
+/** how far a place is from a point of the map's canvas, in pixels */
+function pxFrom(m: GlMap, p: LatLon, x: number, y: number): number {
+  const q = m.project([p.lon, p.lat]);
+  return Math.hypot(q.x - x, q.y - y);
+}
+/** The place on a line nearest `ll`, in the line's metres, and how far it is from the canvas
+ *  point (x, y), in pixels: whether a press or a stroke's end is on the line. */
+function nearOn(m: GlMap, line: readonly LatLon[], cum: number[], ll: LatLon, x: number, y: number): { s: number; px: number } | null {
+  if (line.length < 2) return null;
+  const s = nearestAlongM(line, ll, cum);
+  const on = pointAlong(line, s, cum);
+  return on ? { s, px: pxFrom(m, on, x, y) } : null;
+}
+
+interface EditDeps {
+  map: () => GlMap | null;
+  /** the route's layers are on the map's style (RouteMap's addOurLayers) */
+  styled: () => boolean;
+  /** the stored line, as the map draws it */
+  line: () => LatLon[];
+  /** the trail's own length (ListMeta.trailDistanceM) */
+  trailM: () => number | undefined;
+  /** the map's tile host, the trails' */
+  origin: string;
+  /** how far from a thing a press may land and still be on it, in screen pixels */
+  reachPx: () => number;
+  /** a window point as the map's own */
+  mapPoint: (x: number, y: number) => [number, number];
+  /** the edit's colours, resolved: its line and the edge under it, and an anchor's rim */
+  ink: () => { line: string; edge: string; rim: string };
+  /** where a reshaped line goes; resolves once it's in the list */
+  save: (oldLine: LatLon[], r: Reshaped) => Promise<void>;
+  /** the map's own route and marks drawn again, as they step aside and come back */
+  redraw: () => void;
+  /** the edit over: `saved` by Done, or left */
+  stopped?: (saved: boolean) => void;
+}
+
+export type Tool = "drag" | "draw" | "erase";
+
+const straight = (pts: readonly LatLon[]): Stretch[] => pts.slice(1).map((p, i) => ({ points: [pts[i]!, p], onTrail: false }));
+
+/**
+ * One question out at a time and, of those asked while it is, only the latest: a drag outruns
+ * the router, and an answer for where the finger was a moment ago is drawn only until the next
+ * arrives. `ask` resolves once nothing is out or waiting.
+ */
+function latestOnly<Q>(answer: (q: Q) => Promise<void>) {
+  let want: { q: Q } | null = null;
+  let asking: Promise<void> | null = null;
+  const pump = (): Promise<void> => {
+    if (asking || !want) return asking ?? Promise.resolve();
+    const { q } = want;
+    want = null;
+    asking = (async () => {
+      try {
+        await answer(q);
+      } finally {
+        asking = null;
+      }
+      await pump();
+    })();
+    return asking;
+  };
+  return {
+    ask(q: Q): Promise<void> {
+      want = { q };
+      return pump();
+    },
+    /** what waits is dropped; what is out comes back to whoever still wants it */
+    forget() {
+      want = null;
+    },
+  };
+}
+
+export function useRouteMapEdit(d: EditDeps) {
+  const editing = ref(false);
+  const tool = ref<Tool>("drag");
+  /** straight lines asked for, where a trail might go (⌥ does the same for one gesture) */
+  const free = ref(false);
+  const busy = ref(0);
+  const saving = ref(false);
+  /** what the bar under the map says: how to use it, or what just went wrong */
+  const note = ref("");
+  const editor = shallowRef<RouteEditor | null>(null);
+  /** bumped on every change to the line, for what the bar shows */
+  const version = ref(0);
+  const canUndo = computed(() => (version.value, editor.value?.canUndo ?? false));
+  const canRedo = computed(() => (version.value, editor.value?.canRedo ?? false));
+  const edited = computed(() => (version.value, editor.value?.edited ?? false));
+
+  const hint = () => {
+    const ed = editor.value;
+    if (tool.value === "erase")
+      return ed?.gaps
+        ? "Erase more, or join the gap up: tap it with Drag the line, or draw across it."
+        : "Drag along the line to erase it, or tap between two points to erase that part.";
+    if (ed?.gaps) return tool.value === "draw" ? "Draw across the gap to join the route up." : "Tap the gap to join it along the trails, or drag it onto one.";
+    if (tool.value === "drag") return "Drag the line onto a trail. Tap a point to take it out.";
+    return ed?.legs.length ? "Draw from the route back onto it, or on from an end." : "Zoom in to where the walk starts, and draw it along the trails.";
+  };
+
+  const source = (id: string) => d.map()?.getSource<GeoJSONSource>(id);
+  /** The ground a pixel of the map covers now, where it's looked at: how far from the trail it
+   *  means a press or a stroke may land (shared/trails anchorReachAt, sketchAt). */
+  const metresAPixel = () => {
+    const m = d.map();
+    return m ? metresPerPixel(m.getCenter().lat, m.getZoom()) : undefined;
+  };
+
+  /** the edit's layers, as addLayers made them: what removeLayers takes off */
+  const layerIds = new Set<string>();
+
+  /** The edit's sources and layers, on top, while there is an edit: as it starts, and on each
+   *  style the map loads during one. A map nobody is editing carries none of them. */
+  function addLayers(m: GlMap) {
+    if (!editing.value || m.getSource(EDIT_LINE)) return;
+    for (const id of SOURCES) m.addSource(id, { type: "geojson", data: EMPTY });
+    const ink = d.ink();
+    /** a line layer over the legs (or the draft) of these kinds; dashed, its caps are butt unless said */
+    const line = (
+      id: string,
+      kinds: string[],
+      color: string,
+      width: number,
+      look: { source?: string; dash?: number[]; cap?: "round"; opacity?: number } = {},
+    ) => {
+      layerIds.add(id);
+      m.addLayer({
+        id,
+        type: "line",
+        source: look.source ?? EDIT_LINE,
+        filter: ["in", ["get", "kind"], ["literal", kinds]],
+        layout: { "line-join": "round", "line-cap": look.cap ?? (look.dash ? "butt" : "round") },
+        paint: {
+          "line-color": color,
+          "line-width": width,
+          ...(look.dash ? { "line-dasharray": look.dash } : {}),
+          ...(look.opacity != null ? { "line-opacity": look.opacity } : {}),
+        },
+      });
+    };
+    line(`${EDIT_LINE}-casing`, ["kept", "trail", "free"], ink.edge, 7);
+    line(EDIT_LINE, ["kept", "trail"], ink.line, 4);
+    line(`${EDIT_LINE}-free`, ["free"], ink.line, 4, { dash: [1.5, 1.2] });
+    // a gap: dots between its two ends, the way the line will go once it's joined up
+    line(`${EDIT_LINE}-gap`, ["gap"], ink.line, 3, { dash: [0, 2.5], cap: "round", opacity: 0.6 });
+    line(`${EDIT_LINE}-sketch`, ["sketch"], ink.line, 3, { source: EDIT_DRAFT, dash: [1, 1.5] });
+    // the stretch a rub has reached, hollowed out of the line: what lifting the finger takes
+    line(`${EDIT_LINE}-erasing`, ["erasing"], ink.edge, 4, { source: EDIT_DRAFT });
+    const dot = (id: string, key: boolean) => {
+      layerIds.add(id);
+      m.addLayer({
+        id,
+        type: "circle",
+        source: EDIT_ANCHORS,
+        ...(key ? {} : { minzoom: ANCHOR_ZOOM }),
+        filter: ["==", ["get", "key"], key],
+        paint: { "circle-radius": key ? 6 : 4.5, "circle-color": ink.rim, "circle-stroke-color": ink.line, "circle-stroke-width": 2.5 },
+      });
+    };
+    dot(`${EDIT_ANCHORS}-all`, false);
+    dot(EDIT_ANCHORS, true);
+    render();
+  }
+
+  function removeLayers() {
+    const m = d.map();
+    if (!m || !d.styled()) return;
+    for (const id of layerIds) if (m.getLayer(id)) m.removeLayer(id);
+    for (const id of SOURCES) if (m.getSource(id)) m.removeSource(id);
+  }
+
+  /** the anchors a drag left, by place: they show at every zoom, as a planner's own pins do */
+  const placed = new Set<string>();
+  const placeKey = (p: LatLon) => `${p.lat},${p.lon}`;
+  /**
+   * The anchors that show, and when. Always: the ends, where the edit joins the old line, and
+   * where a drag left one. Close in (`near`): the old line's kilometre anchors, there to take
+   * hold of. Never: where a new stretch only changes from trail to off-trail, which is no
+   * place anyone chose.
+   */
+  function shown(ed: RouteEditor): { k: number; p: LatLon; when: "always" | "near" }[] {
+    const out: { k: number; p: LatLon; when: "always" | "near" }[] = [];
+    ed.anchors().forEach((p, k) => {
+      const before = ed.legs[k - 1]?.kind;
+      const after = ed.legs[k]?.kind;
+      if (!before || !after || before === "gap" || after === "gap" || (before === "kept") !== (after === "kept") || placed.has(placeKey(p)))
+        out.push({ k, p, when: "always" });
+      else if (before === "kept") out.push({ k, p, when: "near" });
+    });
+    return out;
+  }
+  /** those of them showing at the map's zoom now: what a press can take hold of, as drawn */
+  function showing(ed: RouteEditor) {
+    const near = (d.map()?.getZoom() ?? 0) >= ANCHOR_ZOOM;
+    return shown(ed).filter((a) => near || a.when === "always");
+  }
+
+  let sketch: LatLon[] = [];
+  /** the stretch a rub has reached so far, along the line as it stood when the rub began */
+  let rubbed: LatLon[] = [];
+  function render() {
+    version.value++;
+    if (!d.styled()) return;
+    const ed = editor.value;
+    source(EDIT_LINE)?.setData(linesOf(ed?.legs ?? []));
+    source(EDIT_ANCHORS)?.setData({
+      type: "FeatureCollection",
+      features: (ed ? shown(ed) : []).map((a) => ({
+        type: "Feature",
+        properties: { key: a.when === "always" },
+        geometry: { type: "Point", coordinates: [a.p.lon, a.p.lat] },
+      })),
+    });
+    renderDraft();
+  }
+  function renderDraft() {
+    if (!d.styled()) return;
+    source(EDIT_DRAFT)?.setData(
+      linesOf([...(sketch.length > 1 ? [{ kind: "sketch", points: sketch }] : []), ...(rubbed.length > 1 ? [{ kind: "erasing", points: rubbed }] : [])]),
+    );
+  }
+
+  /** Into the edit: on the route there is, or, `fresh`, on a list with none yet, drawing it. */
+  function start(fresh = false) {
+    if (editing.value || (!fresh && d.line().length < 2)) return;
+    editor.value = new RouteEditor(fresh ? [] : d.line());
+    tool.value = fresh ? "draw" : "drag";
+    note.value = hint();
+    editing.value = true;
+    // onto the map now if its style is there (addLayers draws the line), or as the style loads
+    const m = d.map();
+    if (m && d.styled()) addLayers(m);
+    else render();
+    d.redraw();
+  }
+
+  /** Out of the edit; `saved`, because Done put the new line in the list. */
+  function stop(saved = false) {
+    endGesture();
+    placed.clear();
+    removeLayers();
+    editing.value = false;
+    editor.value = null;
+    note.value = "";
+    render();
+    d.redraw();
+    d.stopped?.(saved);
+  }
+
+  async function done() {
+    // a gesture just lifted may still be waiting on its last route: Done takes the line as
+    // that leaves it, rather than the press being lost
+    await lifting;
+    const ed = editor.value;
+    if (!ed || saving.value || busy.value) return;
+    if (!ed.edited) return stop();
+    // the stored route is one line, start to finish
+    if (ed.gaps) return void (note.value = "Join the route up before it’s saved: tap the gap, or draw across it.");
+    if (!ed.legs.length) return void (note.value = "There’s no route left to save. Draw one, or Cancel to keep the old.");
+    saving.value = true;
+    note.value = "Saving the route…";
+    try {
+      const oldLine = [...ed.oldLine];
+      await d.save(oldLine, reshape(oldLine, ed.legs, d.trailM()));
+      stop(true);
+    } catch {
+      note.value = "Couldn’t save the new route. Try Done again.";
+    } finally {
+      saving.value = false;
+    }
+  }
+
+  // a step back or forward, and the bar says what the line as it now stands asks for: a gap
+  // that came back, or one that went
+  function undo() {
+    if (gesture || !editor.value?.canUndo) return;
+    editor.value.undo();
+    note.value = hint();
+    render();
+  }
+  function redo() {
+    if (gesture || !editor.value?.canRedo) return;
+    editor.value.redo();
+    note.value = hint();
+    render();
+  }
+  function setTool(t: Tool) {
+    tool.value = t;
+    note.value = hint();
+    hover(null);
+  }
+
+  // ---- a gesture ----
+
+  /** A press under way: where it began, whether it has moved, and whether it draws straight
+   *  (Straight on, or ⌥ held). */
+  interface Press {
+    x0: number;
+    y0: number;
+    moved: boolean;
+    free: boolean;
+  }
+  /** What its tool does with it. */
+  interface Act {
+    /** the finger moved to `p`, at (x, y) on the map's canvas */
+    move(p: LatLon, x: number, y: number): void;
+    /** the finger lifted there: what the gesture has to say for itself, over the tool's hint */
+    lift(x: number, y: number): Promise<string | void> | string | void;
+    /** left mid-way (Cancel, Escape, the map going): nothing it did stays */
+    drop(): void;
+  }
+  /** Where a press landed: on a dot, or on the line that far along it. */
+  type Hit = { anchor: number } | { along: number };
+  let gesture: (Press & Act) | null = null;
+  let unlisten: (() => void) | null = null;
+  /** the gesture just lifted, until what its end waits on (a last route, a match) has come */
+  let lifting: Promise<void> | null = null;
+
+  /** where a press is: on an anchor (one showing), on the line, or neither */
+  function hitAt(x: number, y: number, ll: LatLon): Hit | null {
+    const m = d.map();
+    const ed = editor.value;
+    if (!m || !ed) return null;
+    const reach = d.reachPx();
+    let best = -1;
+    let bestD = Infinity;
+    for (const a of showing(ed)) {
+      const dist = pxFrom(m, a.p, x, y);
+      if (dist < bestD) [best, bestD] = [a.k, dist];
+    }
+    if (bestD <= reach) return { anchor: best };
+    const line = ed.line();
+    const on = nearOn(m, line, cumulativeM(line), ll, x, y);
+    return on && on.px <= reach ? { along: on.s } : null;
+  }
+
+  /** The pointer over the map, while editing: a hand where a press takes hold. True when the
+   *  edit has answered for the cursor, so the map's own hover stays out of it. */
+  function hover(e: MapMouseEvent | null): boolean {
+    const m = d.map();
+    if (!editing.value || !m) return false;
+    if (gesture) return true;
+    const canvas = m.getCanvas();
+    const over = () => !!e && !!hitAt(e.point.x, e.point.y, { lat: e.lngLat.lat, lon: e.lngLat.lng });
+    if (tool.value === "draw") canvas.style.cursor = "crosshair";
+    else if (tool.value === "erase") canvas.style.cursor = over() ? "crosshair" : "";
+    else canvas.style.cursor = over() ? "grab" : "";
+    return true;
+  }
+
+  /** A press on the map, while editing: the start of a drag, a stroke or a rub, or a pan. */
+  function onDown(e: MapMouseEvent | MapTouchEvent) {
+    const m = d.map();
+    const ed = editor.value;
+    if (!editing.value || !m || !ed || saving.value || gesture || busy.value) return;
+    const oe = e.originalEvent as MouseEvent & TouchEvent;
+    if (oe.touches ? oe.touches.length !== 1 : oe.button !== 0) return;
+    const at = oe.touches ? oe.touches[0]! : oe;
+    const ll = { lat: e.lngLat.lat, lon: e.lngLat.lng };
+    const press: Press = { x0: at.clientX, y0: at.clientY, moved: false, free: free.value || !!oe.altKey };
+    let act: Act | null;
+    if (tool.value === "draw") act = drawing(press, m, ll);
+    else {
+      // a drag or a rub starts on the line; a press beside it is the map's pan
+      const hit = hitAt(e.point.x, e.point.y, ll);
+      act = !hit ? null : tool.value === "erase" ? rubbing(press, m, ed, hit) : dragging(press, ed, hit);
+    }
+    if (!act) return;
+    gesture = Object.assign(press, act);
+    // the map's pan stays out of this press, and the window has its moves
+    e.preventDefault();
+    m.dragPan.disable();
+    m.getCanvas().style.cursor = tool.value === "drag" ? "grabbing" : "crosshair";
+    const move = (ev: PointerEvent) => onMove(ev);
+    const up = (ev: PointerEvent) => {
+      const end = onUp(ev).finally(() => {
+        if (lifting === end) lifting = null;
+      });
+      lifting = end;
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    unlisten = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+    };
+  }
+
+  function onMove(ev: PointerEvent) {
+    const g = gesture;
+    if (!g) return;
+    if (!g.moved && Math.hypot(ev.clientX - g.x0, ev.clientY - g.y0) < DRAG_SLOP_PX) return;
+    g.moved = true;
+    g.free = free.value || ev.altKey;
+    const [x, y] = d.mapPoint(ev.clientX, ev.clientY);
+    const at = d.map()!.unproject([x, y]);
+    g.move({ lat: at.lat, lon: at.lng }, x, y);
+  }
+
+  async function onUp(ev: PointerEvent) {
+    const g = gesture;
+    if (!g) return;
+    unlisten?.();
+    unlisten = null;
+    d.map()?.dragPan.enable();
+    unreached = false;
+    g.free ||= ev.altKey;
+    const [x, y] = d.mapPoint(ev.clientX, ev.clientY);
+    const said = await g.lift(x, y);
+    // the edit left while the lift waited on its route: nothing more to say
+    if (gesture !== g) return;
+    gesture = null;
+    note.value = said ?? (unreached ? "Couldn’t reach the map’s trails, so that stretch is drawn straight." : hint());
+    hover(null);
+    render();
+  }
+
+  /** a gesture left mid-way (Cancel, Escape, the map going): nothing it did stays */
+  function endGesture() {
+    unlisten?.();
+    unlisten = null;
+    gesture?.drop();
+    gesture = null;
+    d.map()?.dragPan.enable();
+  }
+
+  // ---- the three tools ----
+
+  /** THE PENCIL: the stroke gathered as the finger moves, and put into the route as it lifts
+   *  (applyStroke). */
+  function drawing(press: Press, m: GlMap, from: LatLon): Act | null {
+    // a stroke across a whole range is more of the map's trails than a sketch is matched
+    // over, and too coarse to say which: further out, the press is the map's pan
+    if (m.getZoom() < DRAW_ZOOM) {
+      note.value = "Zoom in closer to draw.";
+      return null;
+    }
+    sketch = [from];
+    return {
+      move(p, x, y) {
+        if (pxFrom(m, sketch.at(-1)!, x, y) < 3) return;
+        sketch.push(p);
+        renderDraft();
+      },
+      lift() {
+        const stroke = sketch;
+        sketch = [];
+        return applyStroke(stroke, press.free);
+      },
+      drop() {
+        sketch = [];
+      },
+    };
+  }
+
+  /** THE ERASER: a rub reaches out along the line, as it stood when it began, from where it was
+   *  pressed, and lifting takes that stretch out. A tap takes out what `tapped` says. */
+  function rubbing(press: Press, m: GlMap, ed: RouteEditor, hit: Hit): Act {
+    const line = ed.line();
+    const cum = cumulativeM(line);
+    const s = "along" in hit ? hit.along : ed.anchorsAlong()[hit.anchor]!;
+    let [from, to] = [s, s];
+    return {
+      move(p, x, y) {
+        const on = nearOn(m, line, cum, p, x, y);
+        // the finger off the line reaches nothing more, until it comes back onto it
+        if (!on || on.px > d.reachPx() * 1.5 || (on.s >= from && on.s <= to)) return;
+        from = Math.min(from, on.s);
+        to = Math.max(to, on.s);
+        rubbed = sliceAlong(line, from, to, cum);
+        renderDraft();
+      },
+      lift() {
+        rubbed = [];
+        const [a, b] = press.moved ? [from, to] : tapped(ed, "anchor" in hit ? hit.anchor : -1, s);
+        if (b - a < 1) return "Drag along the line to erase part of it.";
+        if (!press.moved && a <= 0.5 && b >= cum.at(-1)! - 0.5) return "Zoom in to pick a part of the line, or drag along the part to erase.";
+        // a rub over what is already a gap takes nothing more, and commit makes no step of it
+        ed.begin();
+        ed.erase(a, b);
+        ed.commit();
+      },
+      drop() {
+        rubbed = [];
+      },
+    };
+  }
+
+  /**
+   * DRAG. A press on a dot moves it, and a press on the line takes hold of it there: a dot is
+   * made where it was pressed once the press moves, so a tap makes none. Every move is routed
+   * through the finger, the router asked the latest question only (latestOnly), and the line
+   * runs straight to the finger until its first answer.
+   *
+   * Lifted where it was, the press was a tap: on a dot it takes the dot out, on a gap it joins
+   * the gap along the trails, and elsewhere on the line it changes nothing.
+   */
+  function dragging(press: Press, ed: RouteEditor, hit: Hit): Act {
+    const along = "along" in hit ? hit.along : null;
+    const anchor = "anchor" in hit ? hit.anchor : -1;
+    /** the dot being moved, once the press has moved, and where the finger has it */
+    let k = -1;
+    let p: LatLon | null = null;
+    let answered = false;
+    const router = latestOnly(async (q: { p: LatLon; free: boolean }) => {
+      const routed = await routeThrough(ed.through(k, q.p), q.free);
+      // the edit left while the router was out: the answer is nobody's
+      if (gesture !== press) return;
+      ed.move(k, routed);
+      answered = true;
+      render();
+    });
+    const tap = async () => {
+      if (along === null) {
+        ed.begin();
+        return removeAnchor(anchor, press.free);
+      }
+      const gap = ed.gapAt(along);
+      if (gap >= 0) await joinGap(gap, press.free);
+    };
+    return {
+      move(to) {
+        if (k < 0) {
+          ed.begin();
+          k = along === null ? anchor : ed.insertAt(along);
+        }
+        p = to;
+        if (!answered || press.free) {
+          ed.move(k, straight(ed.through(k, p)));
+          render();
+        }
+        void router.ask({ p, free: press.free });
+      },
+      async lift(x, y) {
+        if (k < 0) return tap();
+        // the lift's own route, asked for last: where the finger left it, straight if ⌥ is held now
+        await router.ask({ p: p!, free: press.free });
+        if (!onNeighbour(ed, k, x, y)) {
+          placed.add(placeKey(ed.anchors()[k]!));
+          ed.commit();
+        }
+        // ONE DOT DROPPED ON THE NEXT is one dot (Ryan, 2026-12-08: "if I drag two dots onto each
+        // other, should we merge them?"), where it left two, one on the other, and a stretch of
+        // no length between: the dot dragged is taken out, as a tap takes one out, and an end
+        // dragged onto the dot next to it is the walk ending there. The line itself dropped on
+        // a dot gave that dot nothing new to pass through, so it stays as it was.
+        else if (along !== null) ed.cancel();
+        else await removeAnchor(k, press.free, true);
+      },
+      drop() {
+        router.forget();
+        ed.cancel();
+      },
+    };
+  }
+
+  let unreached = false;
+  /** Legs through these points along the map's trails, or straight: asked for so, or the
+   *  trails out of reach. The edit is busy while the router is asked. */
+  async function routeThrough(pts: LatLon[], isFree: boolean): Promise<Stretch[]> {
+    if (isFree) return straight(pts);
+    busy.value++;
+    try {
+      return await routeOnMapTrails(d.origin, pts, metresAPixel());
+    } catch {
+      unreached = true;
+      return straight(pts);
+    } finally {
+      busy.value--;
+    }
+  }
+
+  /** What a tap of the eraser `s` along the line takes out: the stretch between the points
+   *  showing either side of it, or, on a point (`k`), that point and what joins it. */
+  function tapped(ed: RouteEditor, k: number, s: number): [number, number] {
+    const along = ed.anchorsAlong();
+    const marks = showing(ed).map((a) => along[a.k]!);
+    const at = k >= 0 ? along[k]! : s;
+    return [marks.filter((x) => x < at - 0.5).at(-1) ?? 0, marks.find((x) => x > at + 0.5) ?? along.at(-1)!];
+  }
+
+  /** Gap i joined up, along the trails between its two ends where there are any. */
+  async function joinGap(i: number, isFree: boolean) {
+    const ed = editor.value!;
+    const [a, b] = ed.legs[i]!.points;
+    const routed = await routeThrough([a!, b!], isFree);
+    ed.begin();
+    ed.replace(i, i + 1, routed);
+    ed.commit();
+  }
+
+  /** Whether a drop at (x, y) of anchor k lands on the dot next to it: one of its two
+   *  neighbours, showing, within a press's reach. */
+  function onNeighbour(ed: RouteEditor, k: number, x: number, y: number): boolean {
+    const m = d.map();
+    return !!m && showing(ed).some((a) => Math.abs(a.k - k) === 1 && pxFrom(m, a.p, x, y) <= d.reachPx());
+  }
+
+  /** Anchor k taken out, the line routed between the two either side of it. An end stays where
+   *  it is tapped, and goes, with its leg, where it was dropped on its neighbour (`endToo`). */
+  async function removeAnchor(k: number, isFree: boolean, endToo = false) {
+    const ed = editor.value!;
+    const around = ed.around(k);
+    if (around) {
+      const [leg] = await routeThrough(around, isFree);
+      ed.remove(k, leg!);
+    } else if (endToo) ed.removeEnd(k);
+    else return ed.cancel();
+    ed.commit();
+  }
+
+  /**
+   * A line drawn by hand, matched onto the trails and put into the route: between the two
+   * places it starts and ends on the line, or on from its end, or leading to its start. On a
+   * list with no route yet, the first line drawn is the route. A line that leaves the route
+   * part-way and ends nowhere says nothing about what should become of the rest, so it's
+   * answered with how to draw one rather than taken to mean "and lose the rest": the answer is
+   * what this returns.
+   *
+   * ON FROM THE END is wherever a line that starts on the walk's last point leads: off the
+   * route, back over it, or round to its start. A walk is as often out and back as a loop (Ryan,
+   * 2026-12-08: "drawing a trail might just be an out and back. not always a loop"), and its way
+   * back is drawn over its way out. Read as a stretch redrawn, which any line that started and
+   * finished on the route was, the way back redrew the way out and added nothing, and a line
+   * round to the start put itself in place of the whole walk.
+   */
+  async function applyStroke(stroke: LatLon[], isFree: boolean): Promise<string | undefined> {
+    const m = d.map();
+    const ed = editor.value;
+    if (!m || !ed || stroke.length < 2 || (cumulativeM(stroke).at(-1) ?? 0) < MIN_STROKE_M) return;
+    if (!ed.legs.length) {
+      const stretches = await matchStroke(stroke, isFree);
+      ed.begin();
+      ed.extend(stretches, "end");
+      ed.commit();
+      return;
+    }
+    const reach = d.reachPx() * 2;
+    const line = ed.line();
+    const cum = cumulativeM(line);
+    const onLine = (p: LatLon): number | null => {
+      const at = m.project([p.lon, p.lat]);
+      const on = nearOn(m, line, cum, p, at.x, at.y);
+      return on && on.px <= reach ? on.s : null;
+    };
+    /** whether a place is on one of the walk's two ends, as near as a line is started on it */
+    const isOn = (p: LatLon, end: LatLon) => {
+      const at = m.project([p.lon, p.lat]);
+      return pxFrom(m, end, at.x, at.y) <= reach;
+    };
+    const [first, last] = [stroke[0]!, stroke.at(-1)!];
+    let a = onLine(first);
+    let b = onLine(last);
+    let pts = stroke;
+    const fromEnd = isOn(first, line.at(-1)!);
+    // a walk that ends where it starts has one place for both, and a line from there back onto
+    // the route is a stretch of it redrawn, as from anywhere else on it
+    const closed = fromEnd && isOn(first, line[0]!);
+    let how: "between" | "after" | "before";
+    if (fromEnd && !(closed && b != null)) how = "after";
+    else if (a == null && isOn(last, line[0]!)) how = "before";
+    else if (a != null && b != null && Math.abs(b - a) > 20) {
+      how = "between";
+      // drawn against the route's direction: the same stretch, the other way round
+      if (b < a) {
+        [a, b] = [b, a];
+        pts = [...stroke].reverse();
+      }
+    } else return "Start the line on the route and finish it back on the route, or draw on from an end.";
+
+    const stretches = await matchStroke(pts, isFree);
+    ed.begin();
+    if (how === "between") {
+      const ka = ed.insertAt(a!);
+      const kb = ed.insertAt(b!);
+      ed.replace(ka, kb, stretches);
+    } else if (how === "after") {
+      ed.extend(stretches, "end");
+    } else {
+      ed.extend(stretches, "start");
+    }
+    ed.commit();
+  }
+
+  /** A stroke onto the trails, as a sketch is matched; where the map has no trail it stays as
+   *  drawn, dashed. Straight asked for, or the trails out of reach, it is all as drawn. */
+  async function matchStroke(pts: LatLon[], isFree: boolean): Promise<Stretch[]> {
+    if (isFree) return [{ points: pts, onTrail: false }];
+    busy.value++;
+    note.value = "Matching the line to the trails…";
+    try {
+      return (await snapToMapTrails(d.origin, pts, "sketch", metresAPixel())).stretches;
+    } catch {
+      unreached = true;
+      return [{ points: pts, onTrail: false }];
+    } finally {
+      busy.value--;
+    }
+  }
+
+  return {
+    editing,
+    tool,
+    free,
+    busy: computed(() => busy.value > 0),
+    saving,
+    note,
+    canUndo,
+    canRedo,
+    edited,
+    addLayers,
+    render,
+    start,
+    cancel: () => stop(),
+    done,
+    undo,
+    redo,
+    setTool,
+    hover,
+    onDown,
+    dispose: endGesture,
+  };
+}

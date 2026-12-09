@@ -16,7 +16,7 @@ import { MAX_PERSON_NAME_LEN, personNameTaken, UNASSIGNED } from "./people";
 import { isLatLon, storedCoord } from "./coord";
 import { isClock } from "./clockTime";
 import { isWaterName } from "./water";
-import { cumulativeM, decodePolyline, isLoop, normalizeRouteGeometry } from "./routeCodec";
+import { cumulativeM, decodePolyline, isLoop, MAX_HIKE_GEOMETRY_LEN, normalizeRouteGeometry } from "./routeCodec";
 
 // updateItem's patch: Partial<Item> plus `catalogItemId: null` as an explicit
 // "unlink" — a free rename turns a linked item into a custom one, and the old
@@ -253,7 +253,7 @@ export const MAX_WAYPOINTS = 100;
 // slot statically (see atoms/item.scss) — raise one, raise the other.
 export const MAX_PEOPLE = 12;
 // A park trip's trails, a file each: three weeks of two hikes a day fits, and every one is
-// up to MAX_GEOMETRY_LEN on every autosave's echo, so the bound is on the write's size too.
+// up to MAX_HIKE_GEOMETRY_LEN on every autosave's echo, so the bound is on the write's size too.
 export const MAX_ROUTES = 20;
 // Walks on one day: Delicate Arch at sunrise and Devils Garden after lunch, and room to
 // spare. A bound on the day's rows, like MAX_DAY_ENTRIES, which they count toward.
@@ -850,7 +850,7 @@ function healDayRoutes(state: ListState, d: TripDay): void {
  * so the two can never hold different things.
  */
 export function normalizeRoute(raw: Route): Route | null {
-  const geometry = normalizeRouteGeometry(raw?.geometry);
+  const geometry = normalizeRouteGeometry(raw?.geometry, MAX_HIKE_GEOMETRY_LEN);
   const distanceM = normalizeTrailDistanceM(raw?.distanceM);
   const id = refId(raw?.id);
   if (!geometry || !distanceM || !id) return null;

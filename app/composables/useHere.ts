@@ -20,6 +20,9 @@ import { dayOfTrip, hereLine, whereOnRoute, type RouteFix } from "~/utils/whereO
  *
  * Off is the only state a visit starts in, and nothing remembers a press: a phone that
  * opened the map yesterday and found you shouldn't ask again because you once said yes.
+ *
+ * A refusal or a failure is said for a while (SAID_MS) and then it is off again too: the line
+ * under the map is for what's happening, and the button is there to ask again.
  */
 export type HereState = "off" | "asking" | "on" | "denied" | "unavailable";
 
@@ -59,6 +62,10 @@ const MESSAGES: Partial<Record<HereState, string>> = {
   unavailable: "Your location couldn’t be found.",
 };
 
+/** How long the line saying why there's no fix stays under the map (Ryan, 2026-12-08: "this
+ *  message should time out after a while"): time to read it twice. */
+const SAID_MS = 6000;
+
 /** A fix fresh enough to draw, and how long to wait for one before saying so. A walker's
  *  position from a quarter of a minute ago is still where they are. */
 const WATCH: PositionOptions = { enableHighAccuracy: true, maximumAge: 15_000, timeout: 30_000 };
@@ -69,19 +76,22 @@ export function useHere({ snapshot, days, routePoints, ranges, profile, routeM, 
   let watchId: number | null = null;
   /** whether a fix since the button was pressed has put the map on your day yet */
   let placed = false;
+  /** the end of a line saying why there's no fix */
+  let said: ReturnType<typeof setTimeout> | undefined;
 
   function stop(next: HereState = "off") {
     if (watchId != null) navigator.geolocation.clearWatch(watchId);
     watchId = null;
     position.value = null;
     state.value = next;
+    clearTimeout(said);
+    if (next !== "off") said = setTimeout(() => (state.value = "off"), SAID_MS);
   }
 
   function start() {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      state.value = "unavailable";
-      return;
-    }
+    // a press while the last one's failure is still being said starts over
+    clearTimeout(said);
+    if (typeof navigator === "undefined" || !navigator.geolocation) return stop("unavailable");
     placed = false;
     state.value = "asking";
     watchId = navigator.geolocation.watchPosition(
