@@ -7,6 +7,7 @@ import { enableAutoUnmount } from "@vue/test-utils";
 import { nextTick } from "vue";
 import { mountRouteMap, WALK } from "./helpers/routeMap";
 import { fake, mapIn, resetFake } from "./helpers/fakeMapKit";
+import { stubLocalStorage } from "./helpers/storage";
 
 vi.mock("~/utils/mapKit", () => import("./helpers/fakeMapKit"));
 enableAutoUnmount(afterEach);
@@ -113,12 +114,35 @@ describe("the ground under the route", () => {
 
 // OpenStreetMap's guidelines let the credit fold away once the reader has used the map, or
 // five seconds after it's shown, provided an (i) brings it back (Ryan, 2026-12-07: "can any
-// of these be hidden more").
+// of these be hidden more"). And once shown, it needn't be shown again: on this browser's
+// later maps it starts as the (i) (Ryan, 2026-12-09: "can it show first time only?").
 describe("the credit folding to its (i)", () => {
   const credit = (root: HTMLElement) => root.querySelector<HTMLElement>(".routemap__credit")!;
   const toggle = (root: HTMLElement) => root.querySelector<HTMLButtonElement>(".routemap__credit-toggle")!;
   // folded, the line is still there, at no width, and out of reach (inert, aria-hidden)
   const isOpen = (root: HTMLElement) => credit(root).getAttribute("aria-hidden") === "false" && !credit(root).hasAttribute("inert");
+
+  /** The browser saying the map is on screen, when the test says so. */
+  let onScreen: ((e: { isIntersecting: boolean }[]) => void) | undefined;
+  let stored: Map<string, string>;
+  beforeEach(() => {
+    stored = stubLocalStorage();
+    onScreen = undefined;
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(cb: (e: { isIntersecting: boolean }[]) => void) {
+          onScreen = cb;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   it("is open as the map first shows, its (i) saying so", async () => {
     const { root } = await mountRouteMap();
@@ -154,34 +178,62 @@ describe("the credit folding to its (i)", () => {
   });
 
   it("folds five seconds after the map comes on screen, not after it's drawn", async () => {
-    let onScreen: ((e: { isIntersecting: boolean }[]) => void) | undefined;
-    vi.stubGlobal(
-      "IntersectionObserver",
-      class {
-        constructor(cb: (e: { isIntersecting: boolean }[]) => void) {
-          onScreen = cb;
-        }
-        observe() {}
-        disconnect() {}
+    const { root } = await mountRouteMap();
+    vi.useFakeTimers();
+    vi.advanceTimersByTime(10_000);
+    await nextTick();
+    expect(isOpen(root)).toBe(true);
+    onScreen!([{ isIntersecting: true }]);
+    vi.advanceTimersByTime(4_900);
+    await nextTick();
+    expect(isOpen(root)).toBe(true);
+    vi.advanceTimersByTime(200);
+    await nextTick();
+    expect(isOpen(root)).toBe(false);
+  });
+
+  it("opens on the first map only: once it has been on screen, later maps start as its (i)", async () => {
+    const first = await mountRouteMap();
+    expect(isOpen(first.root)).toBe(true);
+    onScreen!([{ isIntersecting: true }]);
+    first.wrapper.unmount();
+
+    const { root } = await mountRouteMap();
+    expect(isOpen(root)).toBe(false);
+    expect(toggle(root).getAttribute("aria-expanded")).toBe("false");
+    // and its (i) still opens it, and nothing folds it behind the reader's back
+    toggle(root).click();
+    await nextTick();
+    expect(isOpen(root)).toBe(true);
+    vi.useFakeTimers();
+    vi.advanceTimersByTime(10_000);
+    await nextTick();
+    expect(isOpen(root)).toBe(true);
+  });
+
+  it("isn't counted as shown while the map was drawn but never on screen", async () => {
+    const first = await mountRouteMap();
+    onScreen!([{ isIntersecting: false }]);
+    first.wrapper.unmount();
+    expect(stored.size).toBe(0);
+    const { root } = await mountRouteMap();
+    expect(isOpen(root)).toBe(true);
+  });
+
+  it("opens on every map where the browser won't keep the note", async () => {
+    vi.stubGlobal("localStorage", {
+      getItem: () => {
+        throw new Error("blocked");
       },
-    );
-    try {
-      const { root } = await mountRouteMap();
-      vi.useFakeTimers();
-      vi.advanceTimersByTime(10_000);
-      await nextTick();
-      expect(isOpen(root)).toBe(true);
-      onScreen!([{ isIntersecting: true }]);
-      vi.advanceTimersByTime(4_900);
-      await nextTick();
-      expect(isOpen(root)).toBe(true);
-      vi.advanceTimersByTime(200);
-      await nextTick();
-      expect(isOpen(root)).toBe(false);
-    } finally {
-      vi.useRealTimers();
-      vi.unstubAllGlobals();
-    }
+      setItem: () => {
+        throw new Error("blocked");
+      },
+    });
+    const first = await mountRouteMap();
+    onScreen!([{ isIntersecting: true }]);
+    first.wrapper.unmount();
+    const { root } = await mountRouteMap();
+    expect(isOpen(root)).toBe(true);
   });
 });
 
