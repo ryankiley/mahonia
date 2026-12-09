@@ -1,7 +1,5 @@
 import { defineEventHandler, setHeader } from "h3";
-import { listToMarkdown } from "../../shared/exporters/markdown";
 import { notFound, setNoIndex, setReadEdgeCache } from "../utils/http";
-import { getTextByShareCode } from "../utils/listRepo";
 import { rateLimit } from "../utils/rateLimit";
 
 /**
@@ -56,6 +54,17 @@ export default defineEventHandler(async (event) => {
   // at the edge
   setNoIndex(event);
   await rateLimit(event, "public-read");
+  // The list repository and the Markdown writer are imported HERE, on the one path
+  // that needs them, and not at the top of the file. A middleware is loaded with the
+  // server itself, before any request is routed, so a static import put the whole list
+  // layer (listRepo and everything it pulls in: the reducer, the catalog, My Gear's
+  // repository) into the start of every cold instance, including the ones answering a
+  // catalog search or a sign-in that never read a list. Loaded on first use instead,
+  // it costs the first .md request on an instance a few milliseconds, once.
+  const [{ getTextByShareCode }, { listToMarkdown }] = await Promise.all([
+    import("../utils/listRepo"),
+    import("../../shared/exporters/markdown"),
+  ]);
   const snapshot = await getTextByShareCode(decodeCode(match[1]!));
   if (!snapshot) throw notFound();
   setReadEdgeCache(event);
