@@ -271,3 +271,46 @@ describe("the edit bar, as a gesture ends", () => {
     expect(edit.note.value).toBe("Start the line on the route and finish it back on the route, or draw on from an end.");
   });
 });
+
+// The stroke being drawn and the stretch being rubbed out have a source of their own. A drag
+// draws neither, so its moves, and the router's answers to them, leave that source alone
+// rather than handing the map an empty draft again on each; a rub still shows its stretch as
+// it goes, and takes it away as it lifts.
+describe("the draft, through a gesture", () => {
+  const drafts = () => {
+    const sent: unknown[] = [];
+    const set = drawn.set.bind(drawn);
+    vi.spyOn(drawn, "set").mockImplementation((id, data) => {
+      if (id === "route-edit-draft") sent.push(data);
+      return set(id, data);
+    });
+    return sent;
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it("is left alone by a drag", async () => {
+    const edit = (live = editing(east(3000)));
+    routesBetween();
+    const sent = drafts();
+    await gesture(edit, [
+      [700, 400],
+      [700, 380],
+      [700, 350],
+      [700, 320],
+      [700, 300],
+    ]);
+    expect(drawn.get("route-edit")!.features.length).toBeGreaterThan(0);
+    expect(sent).toEqual([]);
+    expect(drawn.get("route-edit-draft")!.features).toEqual([]);
+  });
+
+  it("shows a rub's stretch as it goes, and nothing once it lifts", async () => {
+    const edit = (live = editing(east(3000)));
+    edit.setTool("erase");
+    const sent = drafts() as { features: unknown[] }[];
+    await gesture(edit, across(650, 1050, 400));
+    expect(sent.some((d) => d.features.length > 0)).toBe(true);
+    expect(sent.at(-1)!.features).toEqual([]);
+    expect(drawn.get("route-edit-draft")!.features).toEqual([]);
+  });
+});
