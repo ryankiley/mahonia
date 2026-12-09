@@ -128,8 +128,14 @@ function toEntry(row: Row): VaultEntry {
  */
 async function withKits(db: Db, vaultId: number, entries: VaultEntry[]): Promise<VaultEntry[]> {
   if (!entries.length) return entries;
+  return applyKits(entries, await vaultKitLinks(db, vaultId));
+}
+
+/** withKits' read: every kit link in the vault, with what each part shows. Needs only
+ *  the vault id, so /gear's read can run it beside its read of the rows. */
+function vaultKitLinks(db: Db, vaultId: number) {
   const part = alias(vaultItems, "part");
-  const links = await db
+  return db
     .select({
       kitId: vaultKitParts.kitId,
       partId: vaultKitParts.partId,
@@ -153,6 +159,10 @@ async function withKits(db: Db, vaultId: number, entries: VaultEntry[]): Promise
       ),
     )
     .orderBy(asc(vaultKitParts.sortOrder), asc(vaultKitParts.partId));
+}
+
+/** withKits' second half: the links read, applied to the entries. */
+function applyKits(entries: VaultEntry[], links: Awaited<ReturnType<typeof vaultKitLinks>>): VaultEntry[] {
   if (!links.length) return entries;
 
   const partsOf = new Map<number, VaultKitPart[]>();
@@ -666,9 +676,16 @@ function keepIfPinned(flag: PgColumn, keep: PgColumn, rule: SQL): SQL {
 }
 
 /** Every live row in a user's vault, most-recently-used first — the /vault page's
- *  read. Small by nature, so it's one unpaginated query. */
+ *  read. Small by nature, so it's one unpaginated query.
+ *
+ *  The kit links are read beside it, not after it: withKits reads the vault's whole set
+ *  of links whatever the rows are (see there), so the read needs only the vault id, and
+ *  on Neon's HTTP driver the two go in one round trip where they took two. The specs
+ *  still wait for the rows, which say whether any piece is linked to the catalog; a
+ *  vault with none reads nothing of it. */
 export async function listVaultItems(db: Db, vaultId: number): Promise<VaultEntry[]> {
-  return withSpecs(db, await withKits(db, vaultId, (await liveRows(db, vaultId)).map(toEntry)));
+  const [rows, links] = await Promise.all([liveRows(db, vaultId), vaultKitLinks(db, vaultId)]);
+  return withSpecs(db, applyKits(rows.map(toEntry), links));
 }
 
 /** Each linked piece's specs, from its catalog row as it reads now (following a merge to
