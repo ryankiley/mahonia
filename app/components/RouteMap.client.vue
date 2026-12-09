@@ -14,15 +14,19 @@ import type {
 import {
   IconArrowUpRight,
   IconCompassPointer,
-  IconCursor,
+  IconCursor1,
+  IconDraw,
+  IconEraser,
   IconExpandSimple,
   IconInfoSimple,
   IconMap,
   IconMinusMedium,
   IconPencil2,
   IconPlusMedium,
+  IconRuler,
+  IconStepBack,
+  IconStepForwards,
 } from "~/icons/central";
-import { EraserGlyph, RedoGlyph, ScribbleGlyph, UndoGlyph } from "~/icons/mahonia";
 import type { LatLon } from "~~/shared/routeCodec";
 import type { Reshaped } from "~~/shared/routeEdit";
 import { useRouteMapEdit } from "~/composables/useRouteMapEdit";
@@ -2586,31 +2590,30 @@ onBeforeUnmount(() => {
       <template v-if="editing">
         <div class="routemap__tools" role="toolbar" aria-label="Route editing">
           <button type="button" :aria-pressed="edit.tool.value === 'drag'" aria-label="Drag the line" title="Drag the line" @click="edit.setTool('drag')">
-            <SvgIcon :icon="IconCursor" aria-hidden="true" />
+            <SvgIcon :icon="IconCursor1" aria-hidden="true" />
           </button>
           <button type="button" :aria-pressed="edit.tool.value === 'draw'" aria-label="Draw a line" title="Draw a line" @click="edit.setTool('draw')">
-            <SvgIcon :icon="ScribbleGlyph" aria-hidden="true" />
+            <SvgIcon :icon="IconDraw" aria-hidden="true" />
           </button>
           <button type="button" :aria-pressed="edit.tool.value === 'erase'" aria-label="Rub out a stretch" title="Rub out a stretch" @click="edit.setTool('erase')">
-            <SvgIcon :icon="EraserGlyph" aria-hidden="true" />
+            <SvgIcon :icon="IconEraser" aria-hidden="true" />
           </button>
           <button
             type="button"
-            class="routemap__straight"
             :aria-pressed="edit.free.value"
             aria-label="Draw straight, off the trails"
             title="Straight, off the trails (or hold ⌥)"
             @click="edit.free.value = !edit.free.value"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L19 5" stroke="currentColor" stroke-linecap="round" stroke-dasharray="2.5 3" /></svg>
+            <SvgIcon :icon="IconRuler" aria-hidden="true" />
           </button>
         </div>
         <div class="routemap__history">
           <button type="button" aria-label="Undo" title="Undo (⌘Z)" :disabled="!edit.canUndo.value" @click="edit.undo()">
-            <SvgIcon :icon="UndoGlyph" aria-hidden="true" />
+            <SvgIcon :icon="IconStepBack" aria-hidden="true" />
           </button>
           <button type="button" aria-label="Redo" title="Redo (⇧⌘Z)" :disabled="!edit.canRedo.value" @click="edit.redo()">
-            <SvgIcon :icon="RedoGlyph" aria-hidden="true" />
+            <SvgIcon :icon="IconStepForwards" aria-hidden="true" />
           </button>
         </div>
         <div class="routemap__editbar">

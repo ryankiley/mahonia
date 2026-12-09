@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { IconArrowUpRight, IconDotGrid2x3, IconDrop, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
+import { IconArrowUpRight, IconDotGrid2x3, IconDraw, IconDrop, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
 import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { clockIcon } from "~/utils/clockIcon";
-import { ScribbleGlyph, StairsGlyph } from "~/icons/mahonia";
+import { StairsGlyph } from "~/icons/mahonia";
 import { SvgIcon } from "~/utils/icon";
 import type { Directive } from "vue";
 import type { DayEntry, HikeEnd, ListSnapshot, NightKind, PlaceKind, TripDay } from "~~/shared/types";
@@ -938,7 +938,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
          draw it. The map comes up for it, open and drawing (RouteMap's drawFirst). -->
     <p v-if="!snapshot.routeGeometry && !drawingRoute" class="plan__draw">
       <button type="button" class="btn btn--quiet" @click="drawingRoute = true">
-        <SvgIcon :icon="ScribbleGlyph" aria-hidden="true" />
+        <SvgIcon :icon="IconDraw" aria-hidden="true" />
         Draw the route on the map
       </button>
     </p>
