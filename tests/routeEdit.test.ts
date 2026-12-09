@@ -230,6 +230,20 @@ describe("rubbing out a stretch", () => {
     expect(ed.gaps).toBe(1);
   });
 
+  it("says which gap a place along the line is in, and none for a place on the line itself", () => {
+    const ed = new RouteEditor(east(3000));
+    ed.erase(1200, 1700);
+    const gap = ed.legs.findIndex((l) => l.kind === "gap");
+    expect(ed.gapAt(1450)).toBe(gap);
+    // its two ends are the gap's too, a press's width either side
+    expect(ed.gapAt(1200)).toBe(gap);
+    expect(ed.gapAt(1700.5)).toBe(gap);
+    expect(ed.gapAt(600)).toBe(-1);
+    expect(ed.gapAt(2400)).toBe(-1);
+    // and asking leaves the line as it was
+    expect(ed.legs.filter((l) => l.kind === "gap")).toHaveLength(1);
+  });
+
   it("makes a gap wider where the rubbing reaches it, and never two side by side", () => {
     const ed = new RouteEditor(east(3000));
     ed.erase(1200, 1700);

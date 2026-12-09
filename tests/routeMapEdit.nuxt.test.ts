@@ -136,6 +136,43 @@ describe("a dot dropped on the dot next to it", () => {
   });
 });
 
+describe("a tap with the drag tool", () => {
+  it("takes a dot out, the line routed between the two either side, and leaves an end where it is", async () => {
+    const edit = (live = editing(east(3000)));
+    routesBetween();
+    await gesture(edit, [[600, 400]]);
+    expect(dots()).toEqual([100, 1100, 1600]);
+    await gesture(edit, [[100, 400]]);
+    expect(dots()).toEqual([100, 1100, 1600]);
+    edit.undo();
+    expect(dots()).toEqual([100, 600, 1100, 1600]);
+    expect(edit.canUndo.value).toBe(false);
+  });
+
+  it("changes nothing on the line between two dots", async () => {
+    const edit = (live = editing(east(3000)));
+    routesBetween();
+    await gesture(edit, [[850, 400]]);
+    expect(dots()).toEqual([100, 600, 1100, 1600]);
+    expect(edit.canUndo.value).toBe(false);
+    expect(routeOnMapTrails).not.toHaveBeenCalled();
+  });
+
+  it("joins a gap up along the trails, as one step", async () => {
+    const edit = (live = editing(east(3000)));
+    routesBetween();
+    edit.setTool("erase");
+    // rubbed out from 1.1 km to 1.9 km
+    await gesture(edit, across(650, 1050, 400));
+    edit.setTool("drag");
+    await gesture(edit, [[850, 400]]);
+    expect(edit.note.value).toBe("Drag the line onto a trail. Tap a point to take it out.");
+    expect(routeOnMapTrails).toHaveBeenCalledTimes(1);
+    edit.undo();
+    expect(edit.note.value).toBe("Tap the gap to join it along the trails, or drag it onto one.");
+  });
+});
+
 describe("the edit bar, as a gesture ends", () => {
   it("says how to join the gap a rub has left", async () => {
     const edit = (live = editing(east(3000)));

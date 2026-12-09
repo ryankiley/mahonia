@@ -199,6 +199,12 @@ export class RouteEditor {
     return k + 1;
   }
 
+  /** The gap `alongM` along the line lies in, or within a metre of: its leg's index, or -1. */
+  gapAt(alongM: number): number {
+    const starts = this.anchorsAlong();
+    return this.legs.findIndex((l, i) => l.kind === "gap" && alongM >= starts[i]! - 1 && alongM <= starts[i + 1]! + 1);
+  }
+
   /** The points a move of anchor k to `p` is routed through: its neighbours and `p`. */
   through(k: number, p: LatLon): LatLon[] {
     const a = this.anchors();
@@ -290,6 +296,9 @@ export interface Run {
   /** the same, in the old trail's metres, where the old profile is read */
   oldTrailFrom: number;
   oldTrailTo: number;
+  /** its own stretch of the new line, in that line's metres before it is thinned to store */
+  newFrom: number;
+  newTo: number;
   /** whether each end joins the old line, where heights can be matched to the old ones */
   joinsStart: boolean;
   joinsEnd: boolean;
@@ -326,22 +335,19 @@ export function reshape(oldLine: readonly LatLon[], legs: readonly Leg[], oldTra
    *  the points the legs were cut at (keptLegs, insertAt), which it never stored */
   const old: number[] = [];
   const vertex = new Set(oldLine.map((p) => `${p.lat},${p.lon}`));
-  const legStart: number[] = [];
-  const legEnd: number[] = [];
-  /** each leg's start in the new trail's metres: a kept leg at the old scale, a new one as drawn */
-  const legTrail: number[] = [];
+  /** each leg's stretch of the full new line, in that line's metres, and where it starts in the
+   *  new trail's: a kept leg at the old scale, a new one as drawn */
+  const spans: { from: number; to: number; trailFrom: number }[] = [];
   const runs: Run[] = [];
-  /** each run's stretch of the full new line */
-  const runAt: { from: number; to: number }[] = [];
   const pieces: Piece[] = [];
   /** how far the legs so far have come: along the full new line, and in the new trail's metres */
   let at = 0;
   let trailAt = 0;
   let keptTo = 0;
   let open: { points: LatLon[]; from: number; trailFrom: number; joinsStart: boolean } | null = null;
-  const addRun = (points: LatLon[], oldFrom: number, oldTo: number, from: number, joinsStart: boolean, joinsEnd: boolean) => {
-    runs.push({ points, oldFrom, oldTo, oldTrailFrom: oldFrom * oldScale, oldTrailTo: oldTo * oldScale, joinsStart, joinsEnd });
-    runAt.push({ from, to: at });
+  /** a run from `newFrom` along the new line to where the legs have come */
+  const addRun = (points: LatLon[], oldFrom: number, oldTo: number, newFrom: number, joinsStart: boolean, joinsEnd: boolean) => {
+    runs.push({ points, oldFrom, oldTo, oldTrailFrom: oldFrom * oldScale, oldTrailTo: oldTo * oldScale, newFrom, newTo: at, joinsStart, joinsEnd });
   };
   // a stretch rubbed off either end is a run of no points: the old stretch it took away, its
   // pins carried to the end it left, and its climb taken off the walk's (spliceHeights)
@@ -358,8 +364,7 @@ export function reshape(oldLine: readonly LatLon[], legs: readonly Leg[], oldTra
     const pts = leg.points.filter((p, i) => i > 0 || !line.length || !same(line.at(-1)!, p));
     const len = lengthOf(leg.points);
     const trailLen = leg.kind === "kept" ? len * oldScale : len;
-    legStart.push(at);
-    legTrail.push(trailAt);
+    spans.push({ from: at, to: at + len, trailFrom: trailAt });
     if (leg.kind === "kept") {
       close(leg.from, true);
       pieces.push({ kind: "old", newFrom: trailAt, newTo: trailAt + trailLen, oldFrom: leg.from * oldScale, oldTo: leg.to * oldScale });
@@ -372,7 +377,6 @@ export function reshape(oldLine: readonly LatLon[], legs: readonly Leg[], oldTra
     for (const p of pts) old.push(leg.kind === "kept" && vertex.has(`${p.lat},${p.lon}`) ? 1 : 0);
     at += len;
     trailAt += trailLen;
-    legEnd.push(at);
   });
   close(oldLineM, false);
   const tail = legs.at(-1);
@@ -394,22 +398,22 @@ export function reshape(oldLine: readonly LatLon[], legs: readonly Leg[], oldTra
   const onFull = (m: number): number => {
     for (let k = 0; k < legs.length; k++) {
       const l = legs[k]!;
-      if (l.kind === "kept" && m >= l.from - 0.5 && m <= l.to + 0.5) return legStart[k]! + Math.max(0, Math.min(legEnd[k]! - legStart[k]!, m - l.from));
+      const span = spans[k]!;
+      if (l.kind === "kept" && m >= l.from - 0.5 && m <= l.to + 0.5) return span.from + Math.max(0, Math.min(span.to - span.from, m - l.from));
     }
-    const r = runs.findIndex((run) => m >= run.oldFrom && m <= run.oldTo);
-    if (r < 0) return m <= 0 ? 0 : fullCum.at(-1)!;
+    const run = runs.find((r) => m >= r.oldFrom && m <= r.oldTo);
+    if (!run) return m <= 0 ? 0 : fullCum.at(-1)!;
     const p = pointAlong(oldLine, m, oldCum)!;
-    const hit = snapAlong(line, p, fullCum, runAt[r]!.from, runAt[r]!.to);
-    return hit ? hit.alongM : runAt[r]!.from;
+    return snapAlong(line, p, fullCum, run.newFrom, run.newTo)?.alongM ?? run.newFrom;
   };
 
   const fullToTrail = (m: number): number => {
     const k = Math.max(
       0,
-      legEnd.findIndex((end) => m <= end + 0.5),
+      spans.findIndex((s) => m <= s.to + 0.5),
     );
-    const scale = legs[k]?.kind === "kept" ? oldScale : 1;
-    return (legTrail[k] ?? 0) + Math.max(0, m - (legStart[k] ?? 0)) * scale;
+    const span = spans[k];
+    return span ? span.trailFrom + Math.max(0, m - span.from) * (legs[k]!.kind === "kept" ? oldScale : 1) : 0;
   };
 
   return {

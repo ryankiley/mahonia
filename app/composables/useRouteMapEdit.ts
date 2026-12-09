@@ -4,6 +4,7 @@ import { computed, ref, shallowRef } from "vue";
 import { RouteEditor, reshape, type Reshaped } from "~~/shared/routeEdit";
 import { nearestAlongM, pointAlong, sliceAlong } from "~~/shared/polyline";
 import { cumulativeM, type LatLon } from "~~/shared/routeCodec";
+import { metresPerPixel } from "~~/shared/trails/grid";
 import type { Stretch } from "~~/shared/trails/match";
 import { routeOnMapTrails, snapToMapTrails } from "~/utils/trails";
 
@@ -47,8 +48,6 @@ const DRAG_SLOP_PX = 4;
 const MIN_STROKE_M = 40;
 /** The closest out a line can be drawn from: a valley's trails, a few kilometres across. */
 const DRAW_ZOOM = 10;
-
-const EARTH_CIRCUMFERENCE_M = 40_075_017;
 
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 const linesOf = (lines: { kind: string; points: LatLon[] }[]): FeatureCollection => ({
@@ -102,6 +101,40 @@ export type Tool = "drag" | "draw" | "erase";
 
 const straight = (pts: readonly LatLon[]): Stretch[] => pts.slice(1).map((p, i) => ({ points: [pts[i]!, p], onTrail: false }));
 
+/**
+ * One question out at a time and, of those asked while it is, only the latest: a drag outruns
+ * the router, and an answer for where the finger was a moment ago is drawn only until the next
+ * arrives. `ask` resolves once nothing is out or waiting.
+ */
+function latestOnly<Q>(answer: (q: Q) => Promise<void>) {
+  let want: { q: Q } | null = null;
+  let asking: Promise<void> | null = null;
+  const pump = (): Promise<void> => {
+    if (asking || !want) return asking ?? Promise.resolve();
+    const { q } = want;
+    want = null;
+    asking = (async () => {
+      try {
+        await answer(q);
+      } finally {
+        asking = null;
+      }
+      await pump();
+    })();
+    return asking;
+  };
+  return {
+    ask(q: Q): Promise<void> {
+      want = { q };
+      return pump();
+    },
+    /** what waits is dropped; what is out comes back to whoever still wants it */
+    forget() {
+      want = null;
+    },
+  };
+}
+
 export function useRouteMapEdit(d: EditDeps) {
   const editing = ref(false);
   const tool = ref<Tool>("drag");
@@ -131,12 +164,10 @@ export function useRouteMapEdit(d: EditDeps) {
 
   const source = (id: string) => d.map()?.getSource<GeoJSONSource>(id);
   /** The ground a pixel of the map covers now, where it's looked at: how far from the trail it
-   *  means a press or a stroke may land (shared/trails anchorReachAt, sketchAt). MapLibre's
-   *  tiles are 512 pixels a side. */
+   *  means a press or a stroke may land (shared/trails anchorReachAt, sketchAt). */
   const metresAPixel = () => {
     const m = d.map();
-    if (!m) return undefined;
-    return (EARTH_CIRCUMFERENCE_M * Math.cos((m.getCenter().lat * Math.PI) / 180)) / (512 * 2 ** m.getZoom());
+    return m ? metresPerPixel(m.getCenter().lat, m.getZoom()) : undefined;
   };
 
   /** the edit's layers, as addLayers made them: what removeLayers takes off */
@@ -325,27 +356,32 @@ export function useRouteMapEdit(d: EditDeps) {
 
   // ---- a gesture ----
 
-  type Gesture = {
-    kind: Tool;
-    /** the anchor being moved */
-    k: number;
-    /** made by this press, on the line, rather than an anchor taken hold of */
-    made: boolean;
+  /** A press under way: where it began, whether it has moved, and whether it draws straight
+   *  (Straight on, or ⌥ held). */
+  interface Press {
     x0: number;
     y0: number;
     moved: boolean;
-    p: LatLon | null;
     free: boolean;
-    /** a rub: the line as it stood when it began, its metres, and how far along it has reached */
-    rub?: { line: LatLon[]; cum: number[]; from: number; to: number };
-  };
-  let gesture: Gesture | null = null;
+  }
+  /** What its tool does with it. */
+  interface Act {
+    /** the finger moved to `p`, at (x, y) on the map's canvas */
+    move(p: LatLon, x: number, y: number): void;
+    /** the finger lifted there: what the gesture has to say for itself, over the tool's hint */
+    lift(x: number, y: number): Promise<string | void> | string | void;
+    /** left mid-way (Cancel, Escape, the map going): nothing it did stays */
+    drop(): void;
+  }
+  /** Where a press landed: on a dot, or on the line that far along it. */
+  type Hit = { anchor: number } | { along: number };
+  let gesture: (Press & Act) | null = null;
   let unlisten: (() => void) | null = null;
   /** the gesture just lifted, until what its end waits on (a last route, a match) has come */
   let lifting: Promise<void> | null = null;
 
   /** where a press is: on an anchor (one showing), on the line, or neither */
-  function hitAt(x: number, y: number, ll: LatLon): { anchor: number } | { along: number } | null {
+  function hitAt(x: number, y: number, ll: LatLon): Hit | null {
     const m = d.map();
     const ed = editor.value;
     if (!m || !ed) return null;
@@ -376,7 +412,7 @@ export function useRouteMapEdit(d: EditDeps) {
     return true;
   }
 
-  /** A press on the map, while editing: the start of a drag or a stroke, or a pan. */
+  /** A press on the map, while editing: the start of a drag, a stroke or a rub, or a pan. */
   function onDown(e: MapMouseEvent | MapTouchEvent) {
     const m = d.map();
     const ed = editor.value;
@@ -385,38 +421,16 @@ export function useRouteMapEdit(d: EditDeps) {
     if (oe.touches ? oe.touches.length !== 1 : oe.button !== 0) return;
     const at = oe.touches ? oe.touches[0]! : oe;
     const ll = { lat: e.lngLat.lat, lon: e.lngLat.lng };
-    const base = { x0: at.clientX, y0: at.clientY, moved: false, p: null, free: free.value || !!oe.altKey };
-    if (tool.value === "draw") {
-      // a stroke across a whole range is more of the map's trails than a sketch is matched
-      // over, and too coarse to say which: further out, the press is the map's pan
-      if (m.getZoom() < DRAW_ZOOM) {
-        note.value = "Zoom in closer to draw.";
-        return;
-      }
-      gesture = { ...base, kind: "draw", k: -1, made: false };
-      sketch = [ll];
-    } else if (tool.value === "erase") {
-      // a rub starts on the line; a press beside it is the map's pan
+    const press: Press = { x0: at.clientX, y0: at.clientY, moved: false, free: free.value || !!oe.altKey };
+    let act: Act | null;
+    if (tool.value === "draw") act = drawing(press, m, ll);
+    else {
+      // a drag or a rub starts on the line; a press beside it is the map's pan
       const hit = hitAt(e.point.x, e.point.y, ll);
-      if (!hit) return;
-      const line = ed.line();
-      const cum = cumulativeM(line);
-      const s = "along" in hit ? hit.along : ed.anchorsAlong()[hit.anchor]!;
-      gesture = {
-        ...base,
-        kind: "erase",
-        k: "anchor" in hit ? hit.anchor : -1,
-        made: false,
-        rub: { line, cum, from: s, to: s },
-      };
-    } else {
-      const hit = hitAt(e.point.x, e.point.y, ll);
-      if (!hit) return; // a press on the ground: the map's pan
-      ed.begin();
-      const made = "along" in hit;
-      const k = made ? ed.insertAt(hit.along) : hit.anchor;
-      gesture = { ...base, kind: "drag", k, made };
+      act = !hit ? null : tool.value === "erase" ? rubbing(press, m, ed, hit) : dragging(press, ed, hit);
     }
+    if (!act) return;
+    gesture = Object.assign(press, act);
     // the map's pan stays out of this press, and the window has its moves
     e.preventDefault();
     m.dragPan.disable();
@@ -444,42 +458,168 @@ export function useRouteMapEdit(d: EditDeps) {
     if (!g.moved && Math.hypot(ev.clientX - g.x0, ev.clientY - g.y0) < DRAG_SLOP_PX) return;
     g.moved = true;
     g.free = free.value || ev.altKey;
-    const m = d.map()!;
     const [x, y] = d.mapPoint(ev.clientX, ev.clientY);
-    const at = m.unproject([x, y]);
-    const p = { lat: at.lat, lon: at.lng };
-    if (g.kind === "draw") {
-      if (pxFrom(m, sketch.at(-1)!, x, y) < 3) return;
-      sketch.push(p);
-      renderDraft();
-      return;
-    }
-    if (g.kind === "erase") {
-      const r = g.rub!;
-      const on = nearOn(m, r.line, r.cum, p, x, y);
-      // the finger off the line reaches nothing more, until it comes back onto it
-      if (!on || on.px > d.reachPx() * 1.5 || (on.s >= r.from && on.s <= r.to)) return;
-      r.from = Math.min(r.from, on.s);
-      r.to = Math.max(r.to, on.s);
-      rubbed = sliceAlong(r.line, r.from, r.to, r.cum);
-      renderDraft();
-      return;
-    }
-    g.p = p;
-    // straight to the finger at once, until the first route along the trails comes back
-    if (!answered || g.free) {
-      editor.value!.move(g.k, straight(editor.value!.through(g.k, p)));
-      render();
-    }
-    want = g;
-    void pump();
+    const at = d.map()!.unproject([x, y]);
+    g.move({ lat: at.lat, lon: at.lng }, x, y);
   }
 
-  // The router asked one question at a time, the latest move's: a drag outruns it, and an
-  // answer for where the finger was a moment ago is drawn only until the next arrives.
-  let want: Gesture | null = null;
-  let asking: Promise<void> | null = null;
-  let answered = false;
+  async function onUp(ev: PointerEvent) {
+    const g = gesture;
+    if (!g) return;
+    unlisten?.();
+    unlisten = null;
+    d.map()?.dragPan.enable();
+    unreached = false;
+    g.free ||= ev.altKey;
+    const [x, y] = d.mapPoint(ev.clientX, ev.clientY);
+    const said = await g.lift(x, y);
+    // the edit left while the lift waited on its route: nothing more to say
+    if (gesture !== g) return;
+    gesture = null;
+    note.value = said ?? (unreached ? "Couldn’t reach the map’s trails, so that stretch is drawn straight." : hint());
+    hover(null);
+    render();
+  }
+
+  /** a gesture left mid-way (Cancel, Escape, the map going): nothing it did stays */
+  function endGesture() {
+    unlisten?.();
+    unlisten = null;
+    gesture?.drop();
+    gesture = null;
+    d.map()?.dragPan.enable();
+  }
+
+  // ---- the three tools ----
+
+  /** THE PENCIL: the stroke gathered as the finger moves, and put into the route as it lifts
+   *  (applyStroke). */
+  function drawing(press: Press, m: GlMap, from: LatLon): Act | null {
+    // a stroke across a whole range is more of the map's trails than a sketch is matched
+    // over, and too coarse to say which: further out, the press is the map's pan
+    if (m.getZoom() < DRAW_ZOOM) {
+      note.value = "Zoom in closer to draw.";
+      return null;
+    }
+    sketch = [from];
+    return {
+      move(p, x, y) {
+        if (pxFrom(m, sketch.at(-1)!, x, y) < 3) return;
+        sketch.push(p);
+        renderDraft();
+      },
+      lift() {
+        const stroke = sketch;
+        sketch = [];
+        return applyStroke(stroke, press.free);
+      },
+      drop() {
+        sketch = [];
+      },
+    };
+  }
+
+  /** THE ERASER: a rub reaches out along the line, as it stood when it began, from where it was
+   *  pressed, and lifting takes that stretch out. A tap takes out what `tapped` says. */
+  function rubbing(press: Press, m: GlMap, ed: RouteEditor, hit: Hit): Act {
+    const line = ed.line();
+    const cum = cumulativeM(line);
+    const s = "along" in hit ? hit.along : ed.anchorsAlong()[hit.anchor]!;
+    let [from, to] = [s, s];
+    return {
+      move(p, x, y) {
+        const on = nearOn(m, line, cum, p, x, y);
+        // the finger off the line reaches nothing more, until it comes back onto it
+        if (!on || on.px > d.reachPx() * 1.5 || (on.s >= from && on.s <= to)) return;
+        from = Math.min(from, on.s);
+        to = Math.max(to, on.s);
+        rubbed = sliceAlong(line, from, to, cum);
+        renderDraft();
+      },
+      lift() {
+        rubbed = [];
+        const [a, b] = press.moved ? [from, to] : tapped(ed, "anchor" in hit ? hit.anchor : -1, s);
+        if (b - a < 1) return "Rub along the line to take a stretch of it out.";
+        if (!press.moved && a <= 0.5 && b >= cum.at(-1)! - 0.5) return "Zoom in to pick a stretch, or rub out the part to go.";
+        // a rub over what is already a gap takes nothing more, and commit makes no step of it
+        ed.begin();
+        ed.erase(a, b);
+        ed.commit();
+      },
+      drop() {
+        rubbed = [];
+      },
+    };
+  }
+
+  /**
+   * DRAG. A press on a dot moves it, and a press on the line takes hold of it there: a dot is
+   * made where it was pressed once the press moves, so a tap makes none. Every move is routed
+   * through the finger, the router asked the latest question only (latestOnly), and the line
+   * runs straight to the finger until its first answer.
+   *
+   * Lifted where it was, the press was a tap: on a dot it takes the dot out, on a gap it joins
+   * the gap along the trails, and elsewhere on the line it changes nothing.
+   */
+  function dragging(press: Press, ed: RouteEditor, hit: Hit): Act {
+    const along = "along" in hit ? hit.along : null;
+    const anchor = "anchor" in hit ? hit.anchor : -1;
+    /** the dot being moved, once the press has moved, and where the finger has it */
+    let k = -1;
+    let p: LatLon | null = null;
+    let answered = false;
+    const router = latestOnly(async (q: { p: LatLon; free: boolean }) => {
+      const routed = await routeThrough(ed.through(k, q.p), q.free);
+      // the edit left while the router was out: the answer is nobody's
+      if (gesture !== press) return;
+      ed.move(k, routed);
+      answered = true;
+      render();
+    });
+    const tap = async () => {
+      if (along === null) {
+        ed.begin();
+        return removeAnchor(anchor, press.free);
+      }
+      const gap = ed.gapAt(along);
+      if (gap >= 0) await joinGap(gap, press.free);
+    };
+    return {
+      move(to) {
+        if (k < 0) {
+          ed.begin();
+          k = along === null ? anchor : ed.insertAt(along);
+        }
+        p = to;
+        if (!answered || press.free) {
+          ed.move(k, straight(ed.through(k, p)));
+          render();
+        }
+        void router.ask({ p, free: press.free });
+      },
+      async lift(x, y) {
+        if (k < 0) return tap();
+        // the lift's own route, asked for last: where the finger left it, straight if ⌥ is held now
+        await router.ask({ p: p!, free: press.free });
+        if (!onNeighbour(ed, k, x, y)) {
+          placed.add(placeKey(ed.anchors()[k]!));
+          ed.commit();
+        }
+        // ONE DOT DROPPED ON THE NEXT is one dot (Ryan, 2026-12-08: "if I drag two dots onto each
+        // other, should we merge them?"), where it left two, one on the other, and a stretch of
+        // no length between: the dot dragged is taken out, as a tap takes one out, and an end
+        // dragged onto the dot next to it is the walk ending there. The line itself dropped on
+        // a dot gave that dot nothing new to pass through, so it stays as it was.
+        else if (along !== null) ed.cancel();
+        else await removeAnchor(k, press.free, true);
+      },
+      drop() {
+        router.forget();
+        ed.cancel();
+      },
+    };
+  }
+
   let unreached = false;
   /** Legs through these points along the map's trails, or straight: asked for so, or the
    *  trails out of reach. The edit is busy while the router is asked. */
@@ -495,82 +635,6 @@ export function useRouteMapEdit(d: EditDeps) {
       busy.value--;
     }
   }
-  function pump(): Promise<void> {
-    if (asking || !want) return asking ?? Promise.resolve();
-    const g = want;
-    want = null;
-    asking = (async () => {
-      try {
-        const routed = await routeThrough(editor.value!.through(g.k, g.p!), g.free);
-        if (gesture === g && editor.value) {
-          editor.value.move(g.k, routed);
-          answered = true;
-          render();
-        }
-      } finally {
-        asking = null;
-      }
-      await pump();
-    })();
-    return asking;
-  }
-
-  async function onUp(ev: PointerEvent) {
-    const g = gesture;
-    if (!g) return;
-    unlisten?.();
-    unlisten = null;
-    d.map()?.dragPan.enable();
-    const ed = editor.value!;
-    unreached = false;
-    /** what the gesture has to say for itself, over the tool's hint */
-    let said: string | undefined;
-    if (g.kind === "draw") {
-      const stroke = sketch;
-      sketch = [];
-      said = await applyStroke(stroke, g.free || ev.altKey);
-    } else if (g.kind === "erase") {
-      rubbed = [];
-      const r = g.rub!;
-      const [from, to] = g.moved ? [r.from, r.to] : tapped(ed, g.k, r.from);
-      if (to - from < 1) said = "Rub along the line to take a stretch of it out.";
-      else if (from <= 0.5 && to >= r.cum.at(-1)! - 0.5 && !g.moved) said = "Zoom in to pick a stretch, or rub out the part to go.";
-      else {
-        // a rub over what is already a gap takes nothing more, and commit makes no step of it
-        ed.begin();
-        ed.erase(from, to);
-        ed.commit();
-      }
-    } else if (!g.moved) {
-      // a tap: on an anchor it takes it out; on a gap it joins it along the trails; elsewhere
-      // on the line it changes nothing
-      const gap = g.made ? gapAt(ed, g.k) : -1;
-      if (gap >= 0) await joinGap(gap, g.free);
-      else if (g.made) ed.cancel();
-      else await removeAnchor(g.k, g.free);
-    } else {
-      g.free ||= ev.altKey;
-      want = g;
-      await pump();
-      const [x, y] = d.mapPoint(ev.clientX, ev.clientY);
-      if (!onNeighbour(ed, g.k, x, y)) {
-        placed.add(placeKey(ed.anchors()[g.k]!));
-        ed.commit();
-      }
-      // ONE DOT DROPPED ON THE NEXT is one dot (Ryan, 2026-12-08: "if I drag two dots onto each
-      // other, should we merge them?"), where it left two, one on the other, and a stretch of
-      // no length between: the dot dragged is taken out, as a tap takes one out, and an end
-      // dragged onto the dot next to it is the walk ending there. The line itself dropped on
-      // a dot gave that dot nothing new to pass through, so it stays as it was.
-      else if (g.made) ed.cancel();
-      else await removeAnchor(g.k, g.free, true);
-    }
-    gesture = null;
-    answered = false;
-    note.value = said ?? (unreached ? "Couldn’t reach the map’s trails, so that stretch is drawn straight." : hint());
-    hover(null);
-    render();
-  }
 
   /** What a tap of the eraser `s` along the line takes out: the stretch between the points
    *  showing either side of it, or, on a point (`k`), that point and what joins it. */
@@ -579,16 +643,6 @@ export function useRouteMapEdit(d: EditDeps) {
     const marks = showing(ed).map((a) => along[a.k]!);
     const at = k >= 0 ? along[k]! : s;
     return [marks.filter((x) => x < at - 0.5).at(-1) ?? 0, marks.find((x) => x > at + 0.5) ?? along.at(-1)!];
-  }
-
-  /** The gap a tap on the line landed in, by the anchor the press made there, or -1. The
-   *  press split the gap in two, and is undone: the gap is whole again, and is the leg
-   *  before that anchor. */
-  function gapAt(ed: RouteEditor, k: number): number {
-    const before = ed.legs[k - 1]?.kind === "gap";
-    if (!before && ed.legs[k]?.kind !== "gap") return -1;
-    ed.cancel();
-    return before ? k - 1 : k;
   }
 
   /** Gap i joined up, along the trails between its two ends where there are any. */
@@ -693,18 +747,6 @@ export function useRouteMapEdit(d: EditDeps) {
     } finally {
       busy.value--;
     }
-  }
-
-  /** a gesture left mid-way (Cancel, Escape, the map going): nothing it did stays */
-  function endGesture() {
-    unlisten?.();
-    unlisten = null;
-    if (gesture?.kind === "drag") editor.value?.cancel();
-    gesture = null;
-    want = null;
-    sketch = [];
-    rubbed = [];
-    d.map()?.dragPan.enable();
   }
 
   return {
