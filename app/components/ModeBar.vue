@@ -38,7 +38,12 @@ const props = defineProps<{
   label: string;
 }>();
 
-const emit = defineEmits<{ pick: [key: string] }>();
+const emit = defineEmits<{
+  pick: [key: string];
+  /** a mode about to be picked, as far as can be told: the pointer over it, a press begun, the
+   *  focus on it. A view with something heavy behind it starts fetching on this (useMapWarm). */
+  intent: [key: string];
+}>();
 
 // Arrows move the selection, the way a radio group does — the roving tab stop, and
 // why it roves, are useRovingRadio's (shared with the people chips).
@@ -76,6 +81,9 @@ const { onKey } = useRovingRadio(
       :aria-checked="m.key === current"
       :tabindex="m.key === current ? 0 : -1"
       @click="$emit('pick', m.key)"
+      @pointerenter="$emit('intent', m.key)"
+      @pointerdown="$emit('intent', m.key)"
+      @focus="$emit('intent', m.key)"
     >
       <SvgIcon :icon="m.icon" aria-hidden="true" />
       <span>{{ m.label }}</span>

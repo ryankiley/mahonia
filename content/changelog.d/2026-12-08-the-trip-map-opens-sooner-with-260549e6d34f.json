@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-08",
+  "changed": [
+    "The trip map opens sooner, with the route there at once and the land fading in under it in one piece.",
+    "A trip map that can't load still draws the route's outline."
+  ]
+}

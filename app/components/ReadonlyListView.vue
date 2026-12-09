@@ -120,6 +120,8 @@ const tripOpened = ref(false);
 watch(view, (v) => {
   if (v === "trip") tripOpened.value = true;
 });
+// the map behind Trip, started on the press or the hover that says it's coming (useMapWarm)
+const warmMap = useMapWarm(() => !!props.list?.routeGeometry);
 const VIEW_MODES = [
   { key: "gear", label: "Gear", icon: IconBackpack },
   { key: "trip", label: "Trip", icon: IconMap },
@@ -191,6 +193,7 @@ const figure = computed(() => {
       :current="view"
       label="View"
       @pick="(k) => (view = k as 'gear' | 'trip')"
+      @intent="(k) => k === 'trip' && warmMap()"
     />
     <div class="view__header">
       <h1 class="t-title view__title">{{ list.title }}</h1>

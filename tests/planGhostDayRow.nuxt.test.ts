@@ -14,6 +14,14 @@ import { cumulativeM, decodePolyline, encodePolyline } from "~~/shared/polyline"
 import { blankList } from "./helpers/list";
 import { applyOps } from "~~/shared/ops";
 import { ref } from "vue";
+import { fake } from "./helpers/fakeMapKit";
+
+// The map over the days isn't this file's subject, and it never came up here: MapLibre can't
+// start in a test DOM, so each mount tried its 1 MB and gave up. The stand-in, failing as it
+// did, keeps the page what it was and the file off the network, now that the map's style is
+// asked for beside MapLibre and not after it.
+vi.mock("~/utils/mapKit", () => import("./helpers/fakeMapKit"));
+fake.kitFails = true;
 
 // The controller's two verbs a day's field calls. As in the editor, an edit has applied
 // by the time its verb returns, and addDay hands back the id it minted, so a second verb

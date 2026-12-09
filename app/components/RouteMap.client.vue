@@ -7,6 +7,7 @@ import type {
   Map as GlMap,
   MapLayerMouseEvent,
   MapMouseEvent,
+  MapSourceDataEvent,
   Marker,
   Popup,
   StyleSpecification,
@@ -48,9 +49,10 @@ import { motionIsInstant } from "~/plugins/inputModality.client";
 import { namesToShow, pinsToDot, type Box } from "~/utils/mapDeclutter";
 import { daysAlong, inFocus } from "~/utils/mapFocus";
 import { loadMapKit, type MapKit } from "~/utils/mapKit";
-import { bareStyle, routeUnder, topoStyle, type MapScheme } from "~/utils/topoStyle";
+import { bareStyle, GROUND_SOURCE, groundColour, routeUnder, topoStyle, VEIL, veiled, type Held, type MapScheme } from "~/utils/topoStyle";
 import { boxHas, boxOf, boxWith, circleRing, padBox, screenAt, type LngLatBox } from "~/utils/mapGeo";
 import { resolveColour } from "~/utils/cssColour";
+import { routeOutline } from "~/utils/routeOutline";
 import { spring, springAt, springCss } from "~/utils/spring";
 
 // Where the route actually goes — the other half of the elevation profile's answer.
@@ -240,8 +242,10 @@ const heights = computed(() => heightUnitFor(props.distanceUnit ?? "km"));
  * The device's light or dark mode, which the map follows: its ground, and every mark on it
  * through the --map-* tokens. The app has no theme switch of its own; the device is the theme.
  */
-const scheme = ref<MapScheme>("light");
-let schemeQuery: MediaQueryList | null = null;
+const schemeQuery: MediaQueryList | null = window.matchMedia?.("(prefers-color-scheme: dark)") ?? null;
+// read here, not when the map is drawn: the map's box wears the scheme's ground from its first
+// paint (--routemap-ground), and a tick in the day's cream is a flash on a phone at night
+const scheme = ref<MapScheme>(schemeQuery?.matches ? "dark" : "light");
 const readScheme = () => (scheme.value = schemeQuery?.matches ? "dark" : "light");
 
 /**
@@ -258,6 +262,31 @@ const paint = (css: string) => (frameEl.value ? resolveColour(frameEl.value, css
  * a change to the day palette carries here for free.
  */
 const strokesOf = (color: string) => routeStrokes(paint(color), scheme.value);
+
+/**
+ * THE ROUTE'S OUTLINE, WHERE NO MAP CAME: MapLibre itself not arriving (a first map opened
+ * with no signal) or a browser with no WebGL to draw one. Both used to be an empty box over a
+ * line saying why. The route is ours, though, and needs no map to be drawn: the whole track as
+ * the neutral ground and each day's leg over its stretch, in the same two strokes and the same
+ * inks as the map draws them (addOurLayers, renderLegs), fitted to the box.
+ *
+ * Only there. While a map is on its way this would be a second drawing of the route, framed a
+ * little differently from the one about to replace it (the map's fit works round its buttons
+ * and its pins' names, clearPadding), and the line would jump as the map took over.
+ */
+const outline = computed(() => {
+  if (shown.value !== "unloaded" && shown.value !== "none") return null;
+  const box = routeOutline(points.value);
+  if (!box) return null;
+  const twoStrokes = (line: readonly LatLon[], ink: { line: string; edge: string }) => {
+    const d = box.path(line);
+    return { edge: { d, color: ink.edge, width: 7 }, line: { d, color: ink.line, width: 4 } };
+  };
+  const ground = twoStrokes(points.value, strokesOf(GROUND));
+  const legs = dayLegs.value.map((l) => twoStrokes(l.points, strokesOf(l.color)));
+  // every edge under every line, as the map lays them: the ground's two, then the days'
+  return { viewBox: box.viewBox, strokes: [ground.edge, ground.line, ...legs.map((l) => l.edge), ...legs.map((l) => l.line)] };
+});
 
 /** The route reshaped in the expanded map (useRouteMapEdit), where it can be. */
 const canEdit = computed(() => !!props.saveRoute && !props.readonly);
@@ -1589,6 +1618,7 @@ function addOurLayers() {
   renderLegs();
   renderHere();
   declutter();
+  if (veilDue) liftVeil();
 }
 
 /**
@@ -2188,17 +2218,82 @@ function pinPopup(w: { id: string; kind: string; alongM: number; label?: string 
 
 /** The map's ground for the scheme: OpenFreeMap's style made a topographic one, or plain
  *  ground when it couldn't be had, with the route drawn either way. */
-async function groundFor(s: MapScheme): Promise<StyleSpecification> {
+async function groundFor(s: MapScheme, first = false): Promise<StyleSpecification> {
   const base = await kit!.baseStyle(s);
   shown.value = base ? "ground" : "bare";
   namesFrom = undefined;
+  dropVeil();
   if (!base) return bareStyle(paint("var(--map-bare)"));
   const style = topoStyle(base, { scheme: s, heights: heights.value, demTiles: kit!.demTiles, contourTiles: kit!.contourTiles(heights.value) });
   namesFrom = routeUnder(style.layers);
-  return style;
+  // only the map's first ground is held back: a change of scheme or unit swaps one already there
+  veilFadeMs = motionIsInstant() ? 0 : springCss("fade").duration;
+  const under = first ? veiled(style, namesFrom, veilFadeMs) : null;
+  held = under?.held ?? null;
+  return under?.style ?? style;
 }
 /** The label the route is drawn under, over the ground's roads and buildings (routeUnder, addOurLayers). */
 let namesFrom: string | undefined;
+
+/**
+ * THE GROUND COMES IN UNDER THE ROUTE, IN ONE PIECE. A map used to fill in a square of tiles at
+ * a time, each as it arrived, with the names landing among them. Now it opens as the route and
+ * its pins on plain ground in the ground's own colour (the box wears it before there is a map,
+ * --routemap-ground), and the land, the roads and the names fade in together once the ground's
+ * tiles are all in: the style's own layers under a veil and its names held clear, both let go
+ * here (topoStyle's veiled).
+ *
+ * "All in" is MapLibre's own answer for the ground's source, asked each time one of its tiles
+ * lands. The relief and the contours aren't waited for: they are a second host and a worker's
+ * tracing, and they come in over a map already there. And NOT FOR EVER: past three seconds the
+ * tiles show as they arrive, as they always did. Three, because the wait is for the signal this
+ * is for: on a throttled 1.6 Mbps the ground of a route round Mount Hood took 2.3 s, and a wait
+ * of one second had run out by then, so the squares came back exactly where they show most
+ * (2026-12-09). A lift asked for before the style has loaded (a tab in the background runs no
+ * frames) is made as it loads (addOurLayers).
+ */
+const GROUND_WAIT_MS = 3000;
+/** the opacities the veil's style holds at nothing, to set back as it lifts; null with no veil up */
+let held: Held[] | null = null;
+/** how long the veil takes to fade: the app's fade, or no time at all where motion is off */
+let veilFadeMs = 0;
+let veilDue = false;
+let veilTimer: ReturnType<typeof setTimeout> | undefined;
+let stopVeilWatch: (() => void) | undefined;
+function holdGround(m: GlMap) {
+  const landed = (e: MapSourceDataEvent) => {
+    if (e.sourceId === GROUND_SOURCE && m.isSourceLoaded(GROUND_SOURCE)) liftVeil();
+  };
+  m.on("sourcedata", landed);
+  stopVeilWatch = () => m.off("sourcedata", landed);
+  veilTimer = setTimeout(liftVeil, GROUND_WAIT_MS);
+}
+function liftVeil() {
+  if (!held) return;
+  if (!map || !styled) {
+    veilDue = true;
+    return;
+  }
+  const m = map;
+  const was = dropVeil()!;
+  // (a name MapLibre's types list by layer kind, and veiled took from that same list)
+  for (const [layer, property, value] of was) m.setPaintProperty(layer, property as Parameters<GlMap["setPaintProperty"]>[1], value);
+  m.setPaintProperty(VEIL, "background-opacity", 0);
+  // taken off once it has faded, which leaves the style the one a restyle builds
+  veilTimer = setTimeout(() => {
+    if (map === m && m.getLayer(VEIL)) m.removeLayer(VEIL);
+  }, veilFadeMs + 100);
+}
+/** The veil forgotten, lifted or not: its wait, its watch, and what it held. */
+function dropVeil(): Held[] | null {
+  clearTimeout(veilTimer);
+  stopVeilWatch?.();
+  stopVeilWatch = undefined;
+  veilDue = false;
+  const was = held;
+  held = null;
+  return was;
+}
 
 /**
  * The tiles not coming, once the style did: offline after the style was cached, or the
@@ -2222,12 +2317,12 @@ async function draw() {
   await nextTick();
   if (disposed || host.value !== mapHost) return;
 
-  schemeQuery = window.matchMedia?.("(prefers-color-scheme: dark)") ?? null;
   readScheme();
   schemeQuery?.addEventListener?.("change", readScheme);
 
   try {
-    kit = await loadMapKit(origins);
+    // with the ground's style for this scheme, asked for beside MapLibre and not after it
+    kit = await loadMapKit(origins, scheme.value);
   } catch {
     if (!disposed) shown.value = "unloaded";
     return;
@@ -2235,7 +2330,7 @@ async function draw() {
   if (disposed || host.value !== mapHost) return;
   let style: StyleSpecification;
   try {
-    style = await groundFor(scheme.value);
+    style = await groundFor(scheme.value, true);
     // the two awaits above are where an unmount can slip in; past this line the map is real
     if (disposed || host.value !== mapHost) return;
     map = new kit.gl.Map({
@@ -2267,6 +2362,7 @@ async function draw() {
   // whenever a style loads, at first and after every swap: the route's layers go back on it
   m.on("style.load", addOurLayers);
   m.on("error", onMapError);
+  if (held) holdGround(m);
   m.on("moveend", (e) => {
     if ((e as { ours?: boolean }).ours) flying = false;
     else touched = true;
@@ -2458,6 +2554,7 @@ onBeforeUnmount(() => {
   resetLift(false);
   edit.dispose();
   ro?.disconnect();
+  dropVeil();
   creditSeen?.disconnect();
   clearTimeout(creditTimer);
   if (declutterFrame) cancelAnimationFrame(declutterFrame);
@@ -2482,6 +2579,7 @@ onBeforeUnmount(() => {
   <figure
     class="routemap"
     :class="{ 'is-bare': shown === 'bare', 'is-expanded': expanded, 'is-readonly': readonly, 'is-night': scheme === 'dark', 'is-credit-open': creditOpen, 'is-editing': editing }"
+    :style="{ '--routemap-ground': shown === 'unloaded' || shown === 'none' ? 'var(--map-bare)' : groundColour(scheme) }"
   >
     <!-- The frame is what anything floating over the map is positioned against. It has to
          be its own element: the FIGURE also contains the caption below, so a control
@@ -2499,6 +2597,10 @@ onBeforeUnmount(() => {
       @wheel.capture="onWheel"
     >
       <div ref="host" class="routemap__canvas" />
+      <!-- no map to draw the route on: the route alone (the script's outline) -->
+      <svg v-if="outline" class="routemap__outline" :viewBox="outline.viewBox" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <path v-for="(stroke, i) in outline.strokes" :key="i" :d="stroke.d" :stroke="stroke.color" :stroke-width="stroke.width" vector-effect="non-scaling-stroke" />
+      </svg>
       <template v-if="drawn">
         <!-- TOP LEFT, a column as the right is. The zoom: + over −, in the bars' one dress (the
              CSS). Under it, while the route is being edited (useRouteMapEdit), its tools and
@@ -2698,13 +2800,32 @@ onBeforeUnmount(() => {
   border-radius: var(--routemap-corner);
   border: 1px solid var(--border-strong);
   overflow: hidden;
-  background: var(--background-secondary);
+  // THE GROUND'S OWN COLOUR, before there is a map (the figure's --routemap-ground, from the
+  // style's palette): the map opens as its route on plain ground in this colour and the land
+  // fades in under it (liftVeil), so a box in any other colour was a flash between the two.
+  // Where no map came it is the plain ground a map without tiles is drawn on (--map-bare), under
+  // the route's outline: one look for "the route, and no land".
+  background: var(--routemap-ground, var(--background-secondary));
   // Its own stacking context, under the app's own popovers and dialogs, and under the bars
   // drawn over it (z-index 1, below), whatever MapLibre stacks inside it.
   z-index: 0;
   isolation: isolate;
   // the frame is a flex row (below) and the map is the whole of it
   flex: 1;
+}
+
+// THE ROUTE WHERE NO MAP CAME (the script's outline): over the box, whole and centred in it,
+// with the room a map's fit leaves round a route. Its strokes are in screen pixels
+// (non-scaling), round at their joins and ends as the map's are.
+.routemap__outline {
+  position: absolute;
+  inset: var(--space-4);
+  width: calc(100% - 2 * var(--space-4));
+  height: calc(100% - 2 * var(--space-4));
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
 }
 
 // the anchor for anything drawn OVER the map — never the figure, which is taller
