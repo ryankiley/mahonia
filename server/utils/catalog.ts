@@ -342,28 +342,64 @@ export async function catalogRowsById(db: Db, ids: readonly number[], anyStatus 
  */
 export async function liveCatalogRows(db: Db, ids: readonly number[]): Promise<Map<number, CatalogSearchResult>> {
   const out = new Map<number, CatalogSearchResult>();
-  for (const [id, row] of await liveRowsById(db, ids)) out.set(id, toCatalogResult(row));
+  for (const [id, row] of await liveRowsById(db, ids, LINKED_COLUMNS)) out.set(id, toCatalogResult(row));
   return out;
 }
 
 /** Each id's live row's typed axes (the `attributes` cell), following merges the way
- *  liveCatalogRows does; ids whose live row has none are left out. My Gear's specs. */
+ *  liveCatalogRows does; ids whose live row has none are left out. My Gear's specs.
+ *  Reads the cell and what following a merge needs, not the search fields. */
 export async function liveCatalogAttributes(db: Db, ids: readonly number[]): Promise<Map<number, string>> {
   const out = new Map<number, string>();
-  for (const [id, row] of await liveRowsById(db, ids)) if (row.attributes) out.set(id, row.attributes);
+  for (const [id, row] of await liveRowsById(db, ids, SPEC_COLUMNS)) if (row.attributes) out.set(id, row.attributes);
   return out;
 }
 
-async function liveRowsById(db: Db, ids: readonly number[]): Promise<Map<number, typeof catalogItems.$inferSelect>> {
+/**
+ * What a LINKED row reads of the catalog, rather than the whole row: the citations and
+ * the seed's own bookkeeping (the source and seed URLs, the quote, the timestamps) were
+ * about half of every row read, and nothing on these paths shows them. MERGE_COLUMNS is
+ * what walking a retired row to its successor needs, and every read takes it; the list
+ * reads (liveCatalogRows, behind every list a share link or the editor opens and the
+ * autosave's echo) add the search result's fields (toCatalogResult, whose row type
+ * carries usage_count), and My Gear's specs add only the specs cell.
+ */
+const MERGE_COLUMNS = { id: catalogItems.id, status: catalogItems.status, mergedIntoId: catalogItems.mergedIntoId };
+const SPEC_COLUMNS = { ...MERGE_COLUMNS, attributes: catalogItems.attributes };
+const LINKED_COLUMNS = {
+  ...MERGE_COLUMNS,
+  brand: catalogItems.brand,
+  name: catalogItems.name,
+  variant: catalogItems.variant,
+  weightMg: catalogItems.weightMg,
+  weightSource: catalogItems.weightSource,
+  verified: catalogItems.verified,
+  usageCount: catalogItems.usageCount,
+  searchTerms: catalogItems.searchTerms,
+  commonName: catalogItems.commonName,
+  categoryHint: catalogItems.categoryHint,
+  kcal: catalogItems.kcal,
+};
+type CatalogRow = typeof catalogItems.$inferSelect;
+/** A row read through one of the column sets above. */
+type RowOf<C> = Pick<CatalogRow, keyof C & keyof CatalogRow>;
+
+async function liveRowsById<C extends typeof MERGE_COLUMNS>(
+  db: Db,
+  ids: readonly number[],
+  columns: C,
+): Promise<Map<number, RowOf<C>>> {
   const asked = [...new Set(ids.filter(isCatalogId))];
-  const out = new Map<number, typeof catalogItems.$inferSelect>();
+  const out = new Map<number, RowOf<C>>();
   if (!asked.length) return out;
-  const rows = await db.select().from(catalogItems).where(inArray(catalogItems.id, asked));
+  const read = async (some: number[]) =>
+    (await db.select(columns).from(catalogItems).where(inArray(catalogItems.id, some))) as unknown as RowOf<C>[];
+  const rows = await read(asked);
   const byId = new Map(rows.map((r) => [r.id, r]));
-  const successorOf = (r: (typeof rows)[number]) => (r.status === "merged" && isCatalogId(r.mergedIntoId) ? r.mergedIntoId : null);
+  const successorOf = (r: RowOf<C>) => (r.status === "merged" && isCatalogId(r.mergedIntoId) ? r.mergedIntoId : null);
   const targets = [...new Set(rows.map(successorOf).filter((id): id is number => id != null && !byId.has(id)))];
   if (targets.length) {
-    for (const r of await db.select().from(catalogItems).where(inArray(catalogItems.id, targets))) byId.set(r.id, r);
+    for (const r of await read(targets)) byId.set(r.id, r);
   }
   for (const id of asked) {
     const row = byId.get(id);

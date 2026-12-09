@@ -133,11 +133,45 @@ function normalizeListData(raw?: Partial<ListData>): ListData {
   return { folders, items, days, waypoints, people, routes };
 }
 
+/**
+ * The columns a list's snapshot is built from: everything rowToSnapshot and
+ * withOwnerOnly read, and nothing they don't. A write that answers with the list
+ * (the autosave) reads back these rather than `RETURNING *`, which also carried the
+ * edit token's hash, the applied-op stamps and the bookkeeping columns, none of which
+ * reach the answer. Typed into SnapshotRow below, so a column rowMeta starts to read
+ * fails to compile until it is added here.
+ *
+ * Without `route_geometry`, the one column of these that can be large (a recorded
+ * track, tens of kilobytes): a caller adds it itself, and the autosave already holds
+ * the value it just wrote (see applyOpsByEditHash).
+ */
+const SNAPSHOT_COLUMNS = {
+  publicSlug: lists.publicSlug,
+  shareCode: lists.shareCode,
+  title: lists.title,
+  description: lists.description,
+  displayUnit: lists.displayUnit,
+  trailUrl: lists.trailUrl,
+  trailLabel: lists.trailLabel,
+  trailDistanceM: lists.trailDistanceM,
+  trailDistanceUnit: lists.trailDistanceUnit,
+  trailProfile: lists.trailProfile,
+  trailAscentM: lists.trailAscentM,
+  trailDescentM: lists.trailDescentM,
+  startDate: lists.startDate,
+  endDate: lists.endDate,
+  data: lists.data,
+  version: lists.version,
+  updatedAt: lists.updatedAt,
+};
+/** What a snapshot is built from: SNAPSHOT_COLUMNS and the route. */
+type SnapshotRow = Pick<ListRow, keyof typeof SNAPSHOT_COLUMNS | "routeGeometry">;
+
 // The row's META columns as both the wire snapshot and the reducer state carry
 // them — SQL nulls become absent fields. Shared by rowToSnapshot and rowToState so
 // a column added to one can't be quietly missing from the other; what each adds on
 // top (and, for the snapshot, deliberately leaves out) stays at its own site.
-function rowMeta(row: ListRow) {
+function rowMeta(row: SnapshotRow) {
   return {
     title: row.title,
     description: row.description ?? undefined,
@@ -160,7 +194,7 @@ function rowMeta(row: ListRow) {
 // trailFaviconDataUrl is NOT set here — it lives in a separate per-host table and is
 // attached by attachTrailFavicon on the read paths. A snapshot without it is perfectly
 // valid; the link just renders without a mark.
-export function rowToSnapshot(row: ListRow): ListSnapshot {
+export function rowToSnapshot(row: SnapshotRow): ListSnapshot {
   const data = (row.data ?? { folders: [], items: [] }) as ListData;
   // Backfilled on the way out (see tidyStoredList). Rows written before the tidy existed
   // still hold their straight apostrophes and stray spaces; without this every list
@@ -472,6 +506,22 @@ async function recentPointBy(db: Db, listId: number, actor: EditActor): Promise<
 }
 
 /**
+ * The newest recovery point of a list, which a capture demotes: the chain's anchor.
+ * Its own function so the autosave can start the read beside its write rather than
+ * after it (see applyOpsByEditHash). Only the three columns the demote reads.
+ */
+type Anchor = { id: number; kind: string; snapshot: unknown } | undefined;
+async function newestPoint(db: Db, listId: number): Promise<Anchor> {
+  const [newest] = await db
+    .select({ id: listSnapshots.id, kind: listSnapshots.kind, snapshot: listSnapshots.snapshot })
+    .from(listSnapshots)
+    .where(eq(listSnapshots.listId, listId))
+    .orderBy(...NEWEST_FIRST)
+    .limit(1);
+  return newest;
+}
+
+/**
  * Insert a recovery point of `row`'s CURRENT state + prune to the cap. Best-effort
  * — NEVER throws (a snapshot failure must not break a write). The THROTTLE lives in
  * the caller (off the in-hand row's lastSnapshotAt) so the hot path needs no query.
@@ -481,6 +531,8 @@ async function captureSnapshot(
   row: ListRow,
   reason: string,
   by: { actor?: EditActor | null; editorUserId?: number | null } = {},
+  /** the anchor, when the caller has already asked for it; a failed read takes no point */
+  anchor: Promise<Anchor> = newestPoint(db, row.id),
 ): Promise<void> {
   try {
     const cur = rowToState(row);
@@ -489,14 +541,7 @@ async function captureSnapshot(
     // it — so only the newest row is ever a full copy. Reconstruction folds
     // newest→target (see shared/snapshotDiff), and pruning only drops the oldest
     // deltas (the anchor is the newest, never pruned) — no rebasing needed.
-    const newest = (
-      await db
-        .select()
-        .from(listSnapshots)
-        .where(eq(listSnapshots.listId, row.id))
-        .orderBy(...NEWEST_FIRST)
-        .limit(1)
-    )[0];
+    const newest = await anchor;
     // The delta is computed from the row we just READ, before either write — so
     // the insert below can never be mistaken for the anchor being demoted.
     const demote =
@@ -794,7 +839,7 @@ export async function getTextByShareCode(code: string): Promise<ListSnapshot | n
  * it — which is why tests/sharePrivacy.test.ts asserts BOTH halves: that a viewer never
  * gets these, and that every owner path does.
  */
-function withOwnerOnly(snap: ListSnapshot, row: ListRow): ListSnapshot {
+function withOwnerOnly(snap: ListSnapshot, row: Pick<ListRow, "data">): ListSnapshot {
   // The packed ticks and the prices back onto the items, MATCHED BY ID rather than by
   // replacing the array. That distinction is the whole of this comment: the owner path
   // is `withOwnerOnly(await hydrateForRead(db, rowToSnapshot(row)), row)`, so by the time
@@ -1088,18 +1133,52 @@ export async function applyOpsByEditHash(
       Date.now() - lastSnap >= SNAPSHOT_THROTTLE_MS ||
       (opts.actor !== undefined && !(await recentPointBy(d, row.id, opts.actor)));
 
+    // every meta column, null for absent — the same LIST_META_KEYS walk create and
+    // restore make, so a field added to the list reaches the mutate write on its own
+    // (this was thirteen hand-written `x: state.x ?? null` lines). allMeta, NOT
+    // pickListMeta: the reducer CLEARS a field by deleting its key, and a clear has
+    // to land as null — a present-keys-only copy would leave the old value standing.
+    //
+    // Except the route's geometry when this batch left it as it was. It is the one meta
+    // column that can be large (a recorded track runs to tens of kilobytes), and every
+    // autosave sent it to the database again unchanged, which also had Postgres store a
+    // fresh copy of it each time. Leaving an unchanged column out of the SET is safe under
+    // the version check below: the update lands only on the version this row was read at,
+    // and nothing writes the geometry without moving the version, so the column still
+    // holds exactly `row.routeGeometry`. A batch that sets, changes or clears the route
+    // still writes it, clear included (null against a stored track is a change).
+    const { routeGeometry: geometry, ...meta } = nulled(allMeta(state));
+    const routeGeometry = geometry ?? null; // nulled made it null when absent; the type can't tell
+    const geometryChanged = routeGeometry !== (row.routeGeometry ?? null);
+
+    // A batch that takes a recovery point needs two reads for it, the chain's anchor and
+    // who is editing, and neither depends on the write. They start now, beside it, rather
+    // than one after the other once it has landed: the point is still TAKEN only after
+    // the version check is won (captureSnapshot, below), and a lost check wastes the two
+    // reads. The catch only keeps an anchor that the lost check never awaits from
+    // surfacing as an unhandled rejection; captureSnapshot sees the failure itself and
+    // takes no point. (lookupEditor can't reject.)
+    //
+    // The anchor read now runs before this write lands rather than just after. A recovery
+    // point is only ever inserted by a writer that won a version check (an autosave or a
+    // restore), so one that lands between this read and this write's own check belongs
+    // to a writer that moved the version: this check then loses, and the read is thrown
+    // away. What the read can still miss is the point of the writer just BEFORE this one,
+    // while that writer's capture is in flight. It could before too (that capture and
+    // this read were already racing), and the same change shortens that capture by the
+    // round trip it moves this read earlier.
+    const anchor = doSnapshot ? newestPoint(d, row.id) : undefined;
+    anchor?.catch(() => {});
+    const editorUserId = doSnapshot ? lookupEditor(opts.editor) : undefined;
+
     // The catalog rows the echo below is hydrated from are read BESIDE the write, not
     // after it: the ids are known from the state already, and this is the autosave,
     // a round trip saved on every keystroke batch. A lost CAS wastes one cheap read.
     const [updated, catalogRows] = await Promise.all([d
       .update(lists)
       .set({
-        // every meta column, null for absent — the same LIST_META_KEYS walk create and
-        // restore make, so a field added to the list reaches the mutate write on its own
-        // (this was thirteen hand-written `x: state.x ?? null` lines). allMeta, NOT
-        // pickListMeta: the reducer CLEARS a field by deleting its key, and a clear has
-        // to land as null — a present-keys-only copy would leave the old value standing.
-        ...nulled(allMeta(state)),
+        ...meta,
+        ...(geometryChanged ? { routeGeometry } : {}),
         data,
         ...weightColumns(totals),
         version: row.version + 1,
@@ -1108,19 +1187,25 @@ export async function applyOpsByEditHash(
         ...(applied !== row.appliedThrough ? { appliedThrough: applied } : {}),
       })
       .where(and(eq(lists.id, row.id), eq(lists.version, row.version)))
-      .returning(), liveCatalogRows(d, catalogIdsOf(state.items))]);
+      .returning(SNAPSHOT_COLUMNS), liveCatalogRows(d, catalogIdsOf(state.items))]);
 
     if (updated[0]) {
+      // The row as written, for the echo. The geometry isn't read back: whether this
+      // batch wrote it or left it alone, the column now holds `routeGeometry` (above).
+      const written = { ...updated[0], routeGeometry };
       // pre-edit recovery point (best-effort; only ~once per throttle window)
       // `reason` carries the SUMMARY, not the constant "edit". The panel that reads
       // these listed five identical "Edited"s, because a recovery point stores no
       // description of the change — but the ops that caused it are right here, and
       // they are an exact one. Derived once on write; free to read back.
       if (doSnapshot)
-        await captureSnapshot(d, row, describeChange(ops, before), {
-          actor: opts.actor ?? null,
-          editorUserId: await lookupEditor(opts.editor),
-        });
+        await captureSnapshot(
+          d,
+          row,
+          describeChange(ops, before),
+          { actor: opts.actor ?? null, editorUserId: await editorUserId },
+          anchor,
+        );
       // community intake: stage typed (non-catalog) items touched by this batch so
       // the catalog can grow from real use. Best-effort — never break/slow a save.
       // "Touched" is any patch to what the candidate records: the name, but also the
@@ -1157,7 +1242,7 @@ export async function applyOpsByEditHash(
       // withOwnerOnly is NOT optional here. This is the autosave echo and the client
       // adopts it wholesale: without it every save hands the editor back a list with no
       // route, wiping the geometry out of the live state between keystrokes.
-      return withOwnerOnly(applyCatalogNames(rowToSnapshot(updated[0]), catalogRows), updated[0]);
+      return withOwnerOnly(applyCatalogNames(rowToSnapshot(written), catalogRows), written);
     }
     // version moved under us — retry against the latest
   }
