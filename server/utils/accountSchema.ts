@@ -28,19 +28,19 @@ export const ACCOUNT_DDL: string[] = [
   // Without that, anyone could sign up with a stranger's address, and the passkey
   // they left behind would keep opening the account that stranger later signs
   // into — see claimUnverifiedAccount in authSession.ts.
+  //
+  // account_marker: which account this is, as its browsers know it (users.accountMarker
+  // in server/db/schema.ts). Nullable, and nothing here fills it: a row from before it
+  // is given one when its account next signs in (ensureAccountMarker).
   `CREATE TABLE IF NOT EXISTS users (
     id serial PRIMARY KEY,
     email text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     last_seen_at timestamptz NOT NULL DEFAULT now(),
     display_name text,
-    email_verified boolean NOT NULL DEFAULT false
+    email_verified boolean NOT NULL DEFAULT false,
+    account_marker text
   )`,
-  // account_marker: which account this is, as its browsers know it (users.accountMarker
-  // in server/db/schema.ts). Nullable, and nothing here fills it: a row from before is
-  // given one when its account next signs in, so no cold start writes the table. Folds
-  // into the CREATE once it has deployed (CLAUDE.md).
-  `ALTER TABLE users ADD COLUMN IF NOT EXISTS account_marker text`,
   // Two accounts with one marker would read each other's unsent edits on a browser
   // they share. Rows still without one don't collide: NULLs are distinct here.
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_account_marker ON users (account_marker)`,
