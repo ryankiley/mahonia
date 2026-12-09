@@ -89,6 +89,27 @@ export function hikeReadings(
   return out;
 }
 
+/**
+ * Whether two readings of a hike say the same thing, figure for figure and down to every
+ * height of its chart. The readings are worked out again whenever a day's rows change, and a
+ * row's name or note moves no ground: a reader holding the old reading keeps it, so the
+ * day's chart and everything else drawn from it don't redraw for an edit that changed none
+ * of it.
+ */
+export function sameReading(a: HikeReading, b: HikeReading): boolean {
+  return sameData(a, b);
+}
+
+/** plain data compared by what it holds: numbers and strings, and arrays and objects of them */
+function sameData(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every((k) => k in b && sameData((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
+
 /** a day's figure, its hikes' together; absent when none of them says */
 export function daySum(readings: readonly HikeReading[], k: "distanceM" | "ascentM" | "descentM"): number | undefined {
   let sum: number | undefined;

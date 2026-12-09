@@ -204,6 +204,37 @@ export const sameRanges = (a: readonly TripDayRange[], b: readonly TripDayRange[
   a.length === b.length && a.every((r, i) => r.fromM === b[i]!.fromM && r.toM === b[i]!.toM && r.placed === b[i]!.placed);
 
 /**
+ * A route's metres along, and where on it each walk end it has been asked about meets it,
+ * kept for as long as the route is: by the decoded line itself, which a page keeps as one
+ * array until the route changes (and lets go of, so the entry goes with it).
+ *
+ * The days are cut again on every edit to any of their rows, since the walk is among them,
+ * and each cut summed the whole line and walked all of it twice for every day whose ends were
+ * picked (snapAlong): about 2.7 ms on a 3,700-point line with four such days, twice an edit
+ * (the edit, then the server's answer), on a desktop. A row's name or note moves no end, so
+ * the answers are the ones already had. A walk end is the same question when it is the same
+ * coordinate looked for from the same point on, and the line is the same line.
+ */
+type Snap = ReturnType<typeof snapAlong>;
+type Spine = { cum: number[]; snaps: Map<string, Snap> };
+const spines = new WeakMap<readonly LatLon[], Spine>();
+/** the most answers kept for one route: an owner moving ends about adds a few each time */
+const SNAPS_KEPT = 256;
+function spineOf(points: readonly LatLon[]): Spine {
+  let spine = spines.get(points);
+  if (!spine) spines.set(points, (spine = { cum: cumulativeM(points), snaps: new Map() }));
+  return spine;
+}
+function snapOnce(points: readonly LatLon[], spine: Spine, at: LatLon, afterM: number): Snap {
+  const key = `${at.lat},${at.lon},${afterM}`;
+  if (spine.snaps.has(key)) return spine.snaps.get(key)!;
+  if (spine.snaps.size >= SNAPS_KEPT) spine.snaps.clear();
+  const snap = snapAlong(points, at, spine.cum, afterM);
+  spine.snaps.set(key, snap);
+  return snap;
+}
+
+/**
  * Each day's stretch of the route, and whether its walk's ends placed it.
  *
  * A day whose walk has both ends picked runs between them, each where it meets the route
@@ -223,15 +254,16 @@ export function tripDayRanges(
   trailM?: number,
 ): TripDayRange[] {
   if (points.length < 2) return dayRanges(days.map((d) => d?.distanceM ?? 0));
-  const cum = cumulativeM(points);
+  const spine = spineOf(points);
+  const cum = spine.cum;
   // the ends are found on the line and the days are in the trail's metres (lineToTrail)
   const scale = lineToTrail(cum.at(-1)!, trailM);
   let run = 0;
   let floor = 0;
   return days.map((d) => {
     const ends = hikeEnds(d);
-    const a = ends ? snapAlong(points, ends.from, cum, floor) : null;
-    const b = a && a.offM <= END_OFF_ROUTE_M ? snapAlong(points, ends!.to, cum, a.alongM) : null;
+    const a = ends ? snapOnce(points, spine, ends.from, floor) : null;
+    const b = a && a.offM <= END_OFF_ROUTE_M ? snapOnce(points, spine, ends!.to, a.alongM) : null;
     if (a && b && b.offM <= END_OFF_ROUTE_M && b.alongM - a.alongM >= MIN_WALK_M) {
       run = b.alongM * scale;
       floor = a.alongM;

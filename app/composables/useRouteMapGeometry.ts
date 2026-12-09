@@ -30,7 +30,10 @@ export function useRouteMapGeometry({ geometry, dayDistancesM, ranges: placedRan
   const scale = computed(() => lineToTrail(cum.value.at(-1) ?? 0, trailM?.value));
   const onLine = (trailAt: number) => trailAt / scale.value;
   const onTrail = (lineAt: number) => lineAt * scale.value;
-  const colors = computed(() => dayColorSequence(dayDistancesM.value.length));
+  // by the count alone, which is all the colours are read from: a new distance on a day keeps
+  // every colour, and the legs below needn't be cut again for the colours' sake
+  const dayCount = computed(() => dayDistancesM.value.length);
+  const colors = computed(() => dayColorSequence(dayCount.value));
   const ranges = computed<TripDayRange[]>(() => placedRanges?.value ?? dayRanges(dayDistancesM.value));
   const routeLengthM = computed(() => cum.value.at(-1) ?? 0);
 

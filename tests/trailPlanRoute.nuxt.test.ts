@@ -131,6 +131,60 @@ describe("useTrailPlanRoute", () => {
   });
 });
 
+// A day's rows are read again on every edit to any of them, since the walk is among them.
+// What the map and the charts are drawn from has to come out as the same arrays when the
+// edit moved no ground, or each of them draws again: the map took a new distances array as
+// a new route and rebuilt its day lines and their layers, and every day's chart redrew.
+describe("useTrailPlanRoute across an edit that moves no ground", () => {
+  // a line about 3 km long, due north, and a chart of it that climbs and drops
+  const line = encodePolyline(Array.from({ length: 31 }, (_, k) => ({ lat: 45 + k * 0.0009, lon: 6.8 })));
+  const days = (): TripDay[] => [
+    { id: "d1", sortOrder: 0, distanceM: 1_000, entries: [{ id: "b1", label: "Breakfast" }] },
+    { id: "d2", sortOrder: 1, distanceM: 2_000, entries: [{ id: "b2", label: "Lunch" }] },
+  ];
+  function openOnLine() {
+    const opened = open(days());
+    opened.live.value = {
+      ...opened.live.value,
+      routeGeometry: line,
+      trailProfile: Array.from({ length: 30 }, (_, k) => 1_000 + 200 * Math.sin(k / 4)).map(Math.round).join(","),
+      trailAscentM: 420,
+    };
+    return opened;
+  }
+  const read = (plan: ReturnType<typeof open>["plan"]) => ({
+    dayDistancesM: plan.dayDistancesM.value,
+    dayColors: plan.dayColors.value,
+    dayHikes: plan.dayHikes.value,
+    dayProfiles: plan.dayProfiles.value,
+    facts: plan.facts.value,
+    ranges: plan.ranges.value,
+  });
+
+  it("keeps every reading the map and the charts draw from when a row is renamed", () => {
+    const { live, plan } = openOnLine();
+    const before = read(plan);
+    expect(before.dayProfiles.every(Boolean)).toBe(true);
+    applyOps(live.value, [{ t: "updateDay", id: "d2", patch: { entries: [{ id: "b2", label: "Lunch at the hut", note: "cash only" }] } }]);
+    const after = read(plan);
+    // the edit was read: the day's rows are the new ones
+    expect(live.value.days[1]!.entries![0]!.label).toBe("Lunch at the hut");
+    for (const k of Object.keys(before) as (keyof typeof before)[]) expect(after[k], k).toBe(before[k]);
+  });
+
+  it("gives a day whose ground moved new readings, and keeps the other day's chart", () => {
+    const { live, plan } = openOnLine();
+    const before = read(plan);
+    applyOps(live.value, [{ t: "updateDay", id: "d2", patch: { distanceM: 1_500 } }]);
+    const after = read(plan);
+    expect(after.dayDistancesM).toEqual([1_000, 1_500]);
+    expect(after.dayDistancesM).not.toBe(before.dayDistancesM);
+    expect(after.dayProfiles[1]).not.toEqual(before.dayProfiles[1]);
+    expect(after.dayProfiles[0]).toBe(before.dayProfiles[0]);
+    expect(after.dayColors).toBe(before.dayColors);
+  });
+});
+
 // A trip of several trails (ListData.routes) sets the list's own aside: its hikes walk
 // their own, and a day is its hikes together (shared/hikes, shared/hikeReadings).
 describe("useTrailPlanRoute on a trip of several trails", () => {
