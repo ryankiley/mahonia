@@ -49,7 +49,7 @@ import { motionIsInstant } from "~/plugins/inputModality.client";
 import { namesToShow, pinsToDot, type Box } from "~/utils/mapDeclutter";
 import { daysAlong, inFocus } from "~/utils/mapFocus";
 import { loadMapKit, type MapKit } from "~/utils/mapKit";
-import { bareStyle, GROUND_SOURCE, groundColour, routeUnder, topoStyle, VEIL, veiled, type Held, type MapScheme } from "~/utils/topoStyle";
+import { bareStyle, BLOCKS, GROUND_SOURCE, groundColour, routeUnder, TERRAIN, topoStyle, VEIL, veiled, type Held, type MapScheme } from "~/utils/topoStyle";
 import { boxHas, boxOf, boxWith, circleRing, padBox, screenAt, type LngLatBox } from "~/utils/mapGeo";
 import { resolveColour } from "~/utils/cssColour";
 import { routeOutline } from "~/utils/routeOutline";
@@ -460,7 +460,7 @@ function cornersTaken(): Corner[] {
     const along = Math.max(...bs.map((b) => (end === "top" ? b.y + b.h : host.clientHeight - b.y)));
     if (across > 0 && along > 0) corners.push({ side, end, across, along });
   };
-  take(".routemap__zoom", "left", "top");
+  take(".routemap__zoom, .routemap__tilt", "left", "top");
   take(".routemap__controls, .routemap__edit, .routemap__compass", "right", "top");
   take(".routemap__credit-toggle", "right", "bottom");
   return corners;
@@ -1626,6 +1626,10 @@ function addOurLayers() {
   renderLegs();
   renderHere();
   declutter();
+  // a new style has no raised ground and its blocks lie down: put back what the tilt asks for
+  raised = 0;
+  blocksUp = false;
+  syncRelief();
   if (veilDue) liftVeil();
 }
 
@@ -1868,6 +1872,247 @@ function onDialClick() {
   if (dialDragged) return void (dialDragged = false);
   turnNorth();
 }
+
+/**
+ * TWO FINGERS ON A TRACKPAD turn the map and pinch it (Ryan, 2026-12-09: "an apple trackpad can
+ * do rotate with two fingers ... can we too?"). WebKit hands a page the trackpad's two fingers
+ * as gesture events of its own: how far they have turned since they came down, in degrees
+ * clockwise, and how far they have spread, as a scale. MapLibre listens for neither, so in
+ * Safari the fingers did nothing to the map and pinched the whole page instead. Chromium and
+ * Firefox keep the turn to themselves and send the pinch as a wheel, which MapLibre has always
+ * read; there the map turns by the Ctrl drag and the dial, as before.
+ *
+ * The ground follows the fingers round, which is the bearing going the other way, about the
+ * spot under the pointer. A pinch's fingers wobble, so nothing turns until they have turned
+ * TURN_SLOP, and the turn is counted from there, without a jump. Let go nearly north, it goes
+ * north, as the dial does. NOT A PHONE'S FINGERS: a touch screen sends these events beside its
+ * touches, which MapLibre already turns and pinches by, so a gesture begun with a finger down
+ * is left to it.
+ */
+interface TrackpadGesture extends Event {
+  rotation: number;
+  scale: number;
+  clientX: number;
+  clientY: number;
+}
+const TURN_SLOP = 5;
+function watchTrackpad(el: HTMLElement, signal: AbortSignal) {
+  let touching = false;
+  let from: { bearing: number; zoom: number; around: ReturnType<GlMap["unproject"]>; slop: number | null } | null = null;
+  const touches = (e: Event) => (touching = ((e as TouchEvent).touches?.length ?? (e.type === "touchstart" ? 1 : 0)) > 0);
+  for (const type of ["touchstart", "touchend", "touchcancel"]) el.addEventListener(type, touches, { signal, passive: true });
+  el.addEventListener(
+    "gesturestart",
+    (e) => {
+      if (!map || touching) return;
+      // the page's own pinch, which would zoom everything but the map
+      e.preventDefault();
+      const g = e as TrackpadGesture;
+      const box = el.getBoundingClientRect();
+      from = { bearing: map.getBearing(), zoom: map.getZoom(), around: map.unproject([g.clientX - box.left, g.clientY - box.top]), slop: null };
+    },
+    { signal },
+  );
+  el.addEventListener(
+    "gesturechange",
+    (e) => {
+      if (!map || !from) return;
+      e.preventDefault();
+      const g = e as TrackpadGesture;
+      if (from.slop == null && Math.abs(g.rotation) >= TURN_SLOP) from.slop = Math.sign(g.rotation) * TURN_SLOP;
+      const turn = from.slop == null ? 0 : g.rotation - from.slop;
+      // an ease of no length: MapLibre takes the spot to turn and pinch about only on an ease
+      map.easeTo({ bearing: from.bearing - turn, zoom: from.zoom + Math.log2(g.scale || 1), around: from.around, duration: 0 });
+    },
+    { signal },
+  );
+  el.addEventListener(
+    "gestureend",
+    (e) => {
+      if (!map || !from) return;
+      e.preventDefault();
+      const turned = from.slop != null;
+      from = null;
+      if (turned && Math.abs(map.getBearing()) < NORTH_SNAP) turnNorth();
+    },
+    { signal },
+  );
+}
+const trackpad = new AbortController();
+
+/**
+ * THE TILT (Ryan, 2026-12-09: "can we 3D tilt the map?"). The map leans back to look along the
+ * ground, and the ground then stands up: raised from the same elevation the shading reads, with
+ * the route laid over its ridges, the buildings as blocks and a sky past the horizon. Looked
+ * straight down on it is the flat sheet it always was, and nothing is raised: every fit, every
+ * tap and the whole of route editing are worked out on that sheet.
+ *
+ * The reference's map on the web never tilts; this follows its app. Two fingers drawn up or
+ * down lean it, as does the turning drag's own up and down (the right button, or Ctrl), and
+ * Shift with the up and down arrows. The 3D button under the zoom leans it to TILT_PITCH and
+ * reads 2D while it leans, when a press lays it flat again. A lean let go nearly flat goes
+ * flat (FLAT_SNAP), as a turn let go near north goes north.
+ *
+ * NOT WHILE THE ROUTE IS EDITED: the map lies flat for it and stays flat (the watch below), so
+ * a drag of the line is a drag over the sheet the trails were snapped on.
+ */
+const MAX_PITCH = 60;
+const TILT_PITCH = 50;
+/** a lean let go under this many degrees is let go flat */
+const FLAT_SNAP = 8;
+/** the buildings stand up from here: lower, a block is still a roof and slivers of wall */
+const BLOCKS_FROM_PITCH = 15;
+const BLOCKS_OPACITY = 0.85;
+const pitch = ref(0);
+/**
+ * Where a press of the button is taking the lean, until the map is at rest there. The button's
+ * word follows the press: read off the lean alone, 2D stayed up for the whole of the map's way
+ * back down (it leans, a little, until the move's last frames) and slid away as it landed,
+ * where 3D left at once on the way up. Seen in frames of the two, 2026-12-09. A lean made by
+ * hand has no press behind it, and the word reads the lean.
+ */
+const aim = ref<boolean | null>(null);
+const tilted = computed(() => aim.value ?? pitch.value > 0.5);
+/** the press a lean waiting on its frame (warmRelief) belongs to: a later press overtakes it */
+let tiltAsk = 0;
+function setTilt(on: boolean) {
+  if (!map) return;
+  aim.value = on;
+  const m = map;
+  const ask = ++tiltAsk;
+  const to = on ? TILT_PITCH : 0;
+  const ms = moveMs();
+  const go = () => {
+    if (map !== m || ask !== tiltAsk) return;
+    if (ms <= 0) return void m.jumpTo({ pitch: to });
+    m.easeTo({ pitch: to, duration: ms, easing: springEase(ms) });
+  };
+  if (on) warmRelief(go);
+  else go();
+}
+/**
+ * THE FIRST LEAN'S FRAME IS PAID BEFORE THE MAP MOVES (Ryan, 2026-12-09, of the first lean
+ * dropping frames: "see if it's something to fix"). Raised ground draws every layer through
+ * programs of its own, and the first frame to need them stops to compile and link the lot:
+ * measured, 46 ms in the link alone and twice the main thread's work of a later lean, two
+ * frames dropped on a desktop with nothing else to do. The lean runs by the clock, so the frames
+ * lost are its first and fastest, and on a busy machine the map next drew already leaning. The
+ * programs are kept for the map's life: every lean after the first was whole.
+ *
+ * So a ground of no height (RAISE_LEAST) is laid as the reader reaches for the button, the
+ * pointer over it, the focus on it, a finger down: once for a map, in a frame where nothing
+ * moves. A press that gets there first lays it and leans once it is drawn, the button's
+ * word already on its way. The ground is let go again at rest, as any flat map's is.
+ */
+let warm: "cold" | "warming" | "warm" = "cold";
+function warmRelief(then?: () => void) {
+  if (!map || !styled || warm === "warm" || !map.getSource(TERRAIN)) return void then?.();
+  const m = map;
+  if (warm === "cold") {
+    warm = "warming";
+    if (!raised) m.setTerrain({ source: TERRAIN, exaggeration: (raised = RAISE_LEAST) });
+    afterFrames(m, WARM_FRAMES, () => {
+      if (map !== m) return;
+      warm = "warm";
+      queueSettle();
+    });
+  }
+  if (then) afterFrames(m, WARM_FRAMES, then);
+}
+/** two: the programs are built over the ground's first two frames (measured: leaning after
+ *  one, the second was still 43 ms long and the lean began a tenth of the way in) */
+const WARM_FRAMES = 2;
+/** `then`, once the map has drawn this many more frames */
+function afterFrames(m: GlMap, frames: number, then: () => void) {
+  m.once("render", () => (frames > 1 ? afterFrames(m, frames - 1, then) : then()));
+  m.triggerRepaint();
+}
+/**
+ * The lean come to rest: let go nearly flat it goes flat, an edit's map is held flat, and a map
+ * lying flat lets go of its raised ground (syncRelief), here and only here. A BEAT AFTER the
+ * map says a move has ended, never inside its saying so: the map says it from the middle of
+ * its own camera work (an ease cut short by the next one, a finger's inertia), and a move or a
+ * change of ground begun from in there is begun inside the one being ended. And not while
+ * anything still moves: the end of that move comes here again.
+ */
+let settleTimer: ReturnType<typeof setTimeout> | undefined;
+function queueSettle() {
+  clearTimeout(settleTimer);
+  settleTimer = setTimeout(settleTilt, 0);
+}
+function settleTilt() {
+  // nor before the first ground has been drawn (warmRelief), which this would take away
+  if (!map || map.isMoving() || warm === "warming") return;
+  aim.value = null;
+  const p = map.getPitch();
+  if (editing.value) {
+    // laid flat as the edit began (the watch below), and held there once it is
+    if (p > 0.5) map.jumpTo({ pitch: 0 });
+    map.setMaxPitch(0);
+  } else if (p > 0.5 && p < FLAT_SNAP) return void setTilt(false);
+  syncRelief(true);
+}
+/**
+ * How far the ground stands up at a lean, from nothing to its true height (1). IT RISES WITH
+ * THE LEAN: raised whole on the first degree, every peak jumped outward in one frame as the
+ * lean began and back in one as it ended (Ryan, 2026-12-09: "there's a noticeable snap between
+ * them"). A camera looking straight down still sees a summit nearer than its valley, so a
+ * flat map and the same map raised are two different pictures however little it leans. Eased
+ * in from flat, and at its true height from RAISE_FULL_PITCH, short of where the button leans to.
+ *
+ * And the ground is LET GO ONLY AT REST. MapLibre eases the camera's own height to the ground
+ * under its middle over a move, a little behind the ground itself; taken away mid-move, the
+ * ground went and left the camera wherever it had got to, which was the same jump at the other
+ * end (measured: a summit 10 px in one frame, 2.5 degrees short of flat). So a map on its way
+ * flat keeps a ground of next to no height (RAISE_LEAST) until the move is over.
+ */
+const RAISE_FULL_PITCH = 40;
+/** 2 m in a thousand: a ground that is there for the camera and flat to the eye */
+const RAISE_LEAST = 0.002;
+function raiseAt(p: number): number {
+  const t = Math.min(1, Math.max(0, p / RAISE_FULL_PITCH));
+  return t * t * (3 - 2 * t);
+}
+/** the height the ground is raised to on the style now on the map (0: not raised), and whether
+ *  the blocks are up */
+let raised = 0;
+let blocksUp = false;
+let blocksDown: ReturnType<typeof setTimeout> | undefined;
+/** The ground raised as far as the lean asks (raiseAt) and laid flat when it doesn't lean, and
+ *  the buildings stood up past BLOCKS_FROM_PITCH, faded in and out. On the bare ground there
+ *  is neither. */
+function syncRelief(atRest = false) {
+  if (!map || !styled) return;
+  const p = map.getPitch();
+  // leaning, or on its way flat with the ground still under it
+  const leaning = p > 0.01 || (raised > 0 && !atRest);
+  // in fiftieths of its height: a step too small to see, and a lean held still asks once
+  const raise = leaning && map.getSource(TERRAIN) ? Math.max(RAISE_LEAST, Math.round(raiseAt(p) * 50) / 50) : 0;
+  if (raise !== raised) {
+    raised = raise;
+    map.setTerrain(raise ? { source: TERRAIN, exaggeration: raise } : null);
+  }
+  const up = p >= BLOCKS_FROM_PITCH && !!map.getLayer(BLOCKS);
+  if (up === blocksUp) return;
+  blocksUp = up;
+  clearTimeout(blocksDown);
+  if (!map.getLayer(BLOCKS)) return;
+  const m = map;
+  if (up) m.setLayoutProperty(BLOCKS, "visibility", "visible");
+  m.setPaintProperty(BLOCKS, "fill-extrusion-opacity", up ? BLOCKS_OPACITY : 0);
+  // down, they are put away once they have faded, so a flat map lays out no blocks
+  if (!up)
+    blocksDown = setTimeout(() => {
+      if (map === m && !blocksUp && m.getLayer(BLOCKS)) m.setLayoutProperty(BLOCKS, "visibility", "none");
+    }, 400);
+}
+// flat for an edit: eased flat as it begins, then held flat (settleTilt) until it is done
+watch(editing, (on) => {
+  if (!map) return;
+  if (!on) return void map.setMaxPitch(MAX_PITCH);
+  if (map.getPitch() > 0.5) setTilt(false);
+  else map.setMaxPitch(0);
+});
 
 /**
  * The map filling the window.
@@ -2349,6 +2594,8 @@ async function draw() {
     style = await groundFor(scheme.value, true);
     // the two awaits above are where an unmount can slip in; past this line the map is real
     if (disposed || host.value !== mapHost) return;
+    // a new map has built none of the raised ground's programs (warmRelief)
+    warm = "cold";
     map = new kit.gl.Map({
       container: mapHost,
       style,
@@ -2356,10 +2603,11 @@ async function draw() {
       minZoom: 1,
       // the credit is ours (the template): what the ground's licences ask for and no more
       attributionControl: false,
-      // it turns (the compass, turnNorth), and never tilts: a walking map is read from above
-      pitchWithRotate: false,
-      touchPitch: false,
-      maxPitch: 0,
+      // it turns (the compass, turnNorth) and it leans back (setTilt): two fingers drawn up or
+      // down the glass, or the turning drag's own up and down
+      pitchWithRotate: true,
+      touchPitch: true,
+      maxPitch: MAX_PITCH,
       // the ResizeObserver below sees every size the map's box takes, as one of ours
       trackResize: false,
     });
@@ -2375,6 +2623,16 @@ async function draw() {
     bearing.value = m.getBearing();
     queueDeclutter();
   });
+  // leant back or stood up again: the ground and the buildings rise or lie down with it
+  m.on("pitch", () => {
+    pitch.value = m.getPitch();
+    syncRelief();
+    queueDeclutter();
+  });
+  // come to rest, by the lean's own end or the move's it was part of (queueSettle)
+  m.on("pitchend", queueSettle);
+  m.on("moveend", queueSettle);
+  watchTrackpad(mapHost, trackpad.signal);
   // whenever a style loads, at first and after every swap: the route's layers go back on it
   m.on("style.load", addOurLayers);
   m.on("error", onMapError);
@@ -2569,6 +2827,9 @@ onBeforeUnmount(() => {
   stopGrab?.();
   resetLift(false);
   edit.dispose();
+  trackpad.abort();
+  clearTimeout(settleTimer);
+  clearTimeout(blocksDown);
   ro?.disconnect();
   dropVeil();
   creditSeen?.disconnect();
@@ -2628,6 +2889,28 @@ onBeforeUnmount(() => {
             </button>
             <button type="button" aria-label="Zoom out" title="Zoom out" :disabled="!zoomRoom.out" @click="zoomBy(-1)">
               <SvgIcon :icon="IconMinusMedium" aria-hidden="true" />
+            </button>
+          </div>
+          <!-- The tilt (setTilt), under the zoom: 3D leans the map back, and it reads 2D while it
+               leans. On this side with the zoom, the camera's other control, so the right-hand
+               column isn't twice the left's length (Ryan, 2026-12-09: "the right side of icons
+               is a little long vs the left"). An edit's tools take its place. -->
+          <div v-if="drawn && shown === 'ground' && !editing" class="routemap__bar routemap__tilt">
+            <button
+              type="button"
+              :aria-pressed="tilted"
+              :aria-label="tilted ? 'Look straight down on the map' : 'Tilt the map to see the terrain'"
+              :title="tilted ? 'Flat map' : 'Tilt the map'"
+              @pointerenter="warmRelief()"
+              @pointerdown="warmRelief()"
+              @focus="warmRelief()"
+              @click="setTilt(!tilted)"
+            >
+              <!-- both words, one over the other, the button's edges their window: the strip
+                   slides up to show 2D and back down to show 3D (the CSS) -->
+              <span class="routemap__tilt-word" :class="{ 'is-tilted': tilted }" aria-hidden="true">
+                <span class="routemap__tilt-strip"><span>3D</span><span>2D</span></span>
+              </span>
             </button>
           </div>
           <template v-if="editing">
@@ -3243,6 +3526,7 @@ onBeforeUnmount(() => {
 // letter. A button wearing a colour of its own, the tool in use or the location while it shows,
 // wears it whole.
 :is(.routemap__bar > button, .routemap__credit-toggle) > svg,
+.routemap__tilt-word,
 .routemap__facing {
   opacity: var(--map-control-glyph-opacity);
 }
@@ -3387,10 +3671,43 @@ onBeforeUnmount(() => {
   stroke-width: 0.6;
   stroke-linejoin: round;
 }
+.routemap__tilt-word,
 .routemap__facing {
   font-size: var(--text-chrome);
   font-weight: var(--font-weight-semibold);
   line-height: var(--leading-none);
+}
+// THE TILT'S WORD SLIDES (Ryan, 2026-12-09, of the reference's own button: "I like how [it]
+// moves the button text in y position for the 2D/3D change"). 3D over 2D on one strip, each in
+// a cell the button's own size, and THE BUTTON'S EDGES ARE THE MASK (Ryan, of a window only a
+// word tall, which cut the words off in the middle of the button and faded them: "Close but
+// not quite. I want the text ... to mask at the button edges"). Leaning back, the strip slides
+// up a button's height: 3D leaves under the top edge as 2D comes up from under the bottom one;
+// laid flat, it slides back down. Nothing fades, the edge is what hides a word. On the map's
+// own move spring, so the word and the ground it names arrive together.
+.routemap__tilt-word {
+  display: block;
+  align-self: stretch;
+  width: 100%;
+  overflow: clip;
+  // the button's corners (the bar's, it being the bar's only button)
+  border-radius: inherit;
+}
+.routemap__tilt-strip {
+  display: flex;
+  flex-direction: column;
+  height: 200%;
+  transition: translate var(--spring-move-dur) var(--spring-move);
+
+  > span {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+  }
+}
+.routemap__tilt-word.is-tilted .routemap__tilt-strip {
+  translate: 0 -50%;
 }
 
 // THE LINE: where the position puts you in the plan. At the foot of the map, in the middle

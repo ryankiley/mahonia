@@ -95,6 +95,13 @@ class Evented {
     this.listeners.get(type)?.delete(fn);
     return this;
   }
+  once(type: string, fn: Listener) {
+    const one: Listener = (e) => {
+      this.off(type, one);
+      fn(e);
+    };
+    return this.on(type, one);
+  }
   fire(type: string, data: Record<string, unknown> = {}) {
     for (const fn of [...(this.listeners.get(type) ?? [])]) fn({ ...data, type, target: this });
     return this;
@@ -126,6 +133,11 @@ export class FakeMap extends Evented {
   private zoom = 0;
   /** which way is up, in degrees clockwise from north; project and unproject draw north-up */
   private bearing = 0;
+  /** how far it leans back, in degrees from straight down, and the furthest it may */
+  private pitch = 0;
+  private maxPitch: number;
+  /** the ground's raising, as setTerrain was last handed it */
+  terrain: Record<string, unknown> | null = null;
   private minZoom: number;
   private maxZoom: number;
   dragPan: Handler;
@@ -148,6 +160,7 @@ export class FakeMap extends Evented {
     this.container.append(this.canvasContainer);
     this.minZoom = (options.minZoom as number) ?? 0;
     this.maxZoom = (options.maxZoom as number) ?? 22;
+    this.maxPitch = (options.maxPitch as number) ?? 60;
     this.dragPan = new Handler(options.dragPan !== false);
     this.cooperativeGestures = new Handler(!!options.cooperativeGestures);
     // MapLibre's click: whatever reaches its canvas container, markers' clicks included
@@ -214,6 +227,27 @@ export class FakeMap extends Evented {
   getPaintProperty(id: string, name: string) {
     return this.getLayer(id)?.paint[name];
   }
+  setLayoutProperty(id: string, name: string, value: unknown) {
+    const layer = this.getLayer(id)! as Layer & { layout?: Record<string, unknown> };
+    layer.layout = { ...layer.layout, [name]: value };
+    return this;
+  }
+  getLayoutProperty(id: string, name: string) {
+    return (this.getLayer(id) as (Layer & { layout?: Record<string, unknown> }) | undefined)?.layout?.[name];
+  }
+  setTerrain(terrain: Record<string, unknown> | null) {
+    this.terrain = terrain;
+    return this;
+  }
+  /** A frame asked for is drawn at once, as a test's moves land at once; held (holdFrames), it
+   *  waits for frame(), for what the map does between asking and drawing. */
+  holdFrames = false;
+  triggerRepaint() {
+    if (!this.holdFrames) this.frame();
+  }
+  frame() {
+    this.fire("render");
+  }
   /** the sources whose tiles are all in, as MapLibre answers isSourceLoaded */
   private landed = new Set<string>();
   isSourceLoaded(id: string) {
@@ -257,12 +291,31 @@ export class FakeMap extends Evented {
   private clampZoom(z: number, max = this.maxZoom) {
     return Math.min(Math.min(max, this.maxZoom), Math.max(this.minZoom, z));
   }
-  jumpTo(o: { center?: LngLatLike; zoom?: number; bearing?: number }, eventData?: object) {
+  jumpTo(o: { center?: LngLatLike; zoom?: number; bearing?: number; pitch?: number }, eventData?: object) {
     if (o.center) this.center = toLngLat(o.center);
     if (o.zoom != null) this.zoom = this.clampZoom(o.zoom);
     const turned = o.bearing != null && o.bearing !== this.bearing;
     if (turned) this.bearing = o.bearing!;
+    const leant = o.pitch != null && Math.min(o.pitch, this.maxPitch) !== this.pitch;
+    if (leant) this.pitch = Math.min(o.pitch!, this.maxPitch);
     this.moved(eventData, true, turned);
+    if (leant) {
+      this.fire("pitch", eventData as Record<string, unknown>);
+      this.fire("pitchend", eventData as Record<string, unknown>);
+    }
+    return this;
+  }
+  getPitch() {
+    return this.pitch;
+  }
+  /** a test's moves land at once, so the map is never caught mid-move */
+  isMoving() {
+    return false;
+  }
+  /** the furthest it may lean; a map leaning further is stood up to it, as MapLibre's is */
+  setMaxPitch(max: number) {
+    this.maxPitch = max;
+    if (this.pitch > max) this.jumpTo({ pitch: max });
     return this;
   }
   getBearing() {
@@ -293,7 +346,7 @@ export class FakeMap extends Evented {
     };
   }
   /** an eased move or a flight, landed at once: a test has no frames to ease through */
-  easeTo(o: { center?: LngLatLike; zoom?: number; bearing?: number }, eventData?: object) {
+  easeTo(o: { center?: LngLatLike; zoom?: number; bearing?: number; pitch?: number }, eventData?: object) {
     return this.jumpTo(o, eventData);
   }
   flyTo(o: { center?: LngLatLike; zoom?: number; bearing?: number }, eventData?: object) {

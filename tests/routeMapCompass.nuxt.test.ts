@@ -48,6 +48,64 @@ describe("the trip map's compass", () => {
     expect(compassIn(root).classList.contains("is-north")).toBe(true);
   });
 
+  // Ryan, 2026-12-09: "an apple trackpad can do rotate with two fingers ... can we too?" WebKit
+  // hands a page the trackpad's two fingers as gesture events, with the turn in degrees
+  // (clockwise is positive) and the pinch as a scale; MapLibre listens for neither.
+  describe("under two fingers on a trackpad", () => {
+    const gesture = (type: string, rotation: number, scale = 1) => {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      return Object.assign(e, { rotation, scale, clientX: 120, clientY: 90 });
+    };
+    const hostIn = (root: HTMLElement) => root.querySelector<HTMLElement>(".routemap__canvas")!;
+
+    it("turns with the fingers, and the page keeps still", async () => {
+      const { root } = await mountRouteMap();
+      const map = mapIn(root)!;
+      const start = gesture("gesturestart", 0);
+      hostIn(root).dispatchEvent(start);
+      expect(start.defaultPrevented).toBe(true);
+      hostIn(root).dispatchEvent(gesture("gesturechange", 40));
+      // the map's ground follows the fingers round: clockwise, which is a bearing to the west of north
+      expect(map.getBearing()).toBeLessThan(-30);
+      expect(map.getBearing()).toBeGreaterThanOrEqual(-40);
+      hostIn(root).dispatchEvent(gesture("gestureend", 40));
+      await nextTick();
+      expect(compassIn(root).classList.contains("is-north")).toBe(false);
+    });
+
+    it("pinches the map nearer without turning it, a wobble of the fingers being no turn", async () => {
+      const { root } = await mountRouteMap();
+      const map = mapIn(root)!;
+      const zoom = map.getZoom();
+      hostIn(root).dispatchEvent(gesture("gesturestart", 0));
+      hostIn(root).dispatchEvent(gesture("gesturechange", 3, 2));
+      expect(map.getZoom()).toBeCloseTo(zoom + 1, 5);
+      expect(map.getBearing()).toBe(0);
+    });
+
+    it("goes back to north when the fingers leave it nearly there", async () => {
+      const { root } = await mountRouteMap();
+      const map = mapIn(root)!;
+      map.setBearing(30);
+      hostIn(root).dispatchEvent(gesture("gesturestart", 0));
+      hostIn(root).dispatchEvent(gesture("gesturechange", 32));
+      expect(map.getBearing()).not.toBe(0);
+      hostIn(root).dispatchEvent(gesture("gestureend", 32));
+      expect(map.getBearing()).toBe(0);
+    });
+
+    it("leaves a phone's two fingers to the map's own touch handling", async () => {
+      const { root } = await mountRouteMap();
+      const map = mapIn(root)!;
+      hostIn(root).dispatchEvent(new Event("touchstart", { bubbles: true }));
+      const start = gesture("gesturestart", 0);
+      hostIn(root).dispatchEvent(start);
+      hostIn(root).dispatchEvent(gesture("gesturechange", 40));
+      expect(start.defaultPrevented).toBe(false);
+      expect(map.getBearing()).toBe(0);
+    });
+  });
+
   it("keeps a turned map turned when a day is picked and framed", async () => {
     const { wrapper, root } = await mountRouteMap({ dayDistancesM: [800] });
     const map = mapIn(root)!;

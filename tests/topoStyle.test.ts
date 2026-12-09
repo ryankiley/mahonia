@@ -215,6 +215,25 @@ describe("the palette", () => {
     expect(layer(out, "boundary_state").layout).toMatchObject({ "line-join": "round" });
   });
 
+  // Ryan, 2026-12-09: "when I zoom all the way in I see map locations like this", a street of
+  // grey shards. Liberty stops its flat buildings at zoom 14 and stands them up as blocks from
+  // there, and on a map that never tilts a block is its roof in the ground's colour and a
+  // sliver of each wall.
+  it("draws a building flat at every zoom, never stood up as a block", () => {
+    const base = style([
+      ["background", "background"],
+      ["building", "fill", "building"],
+      ["building-3d", "fill-extrusion", "building"],
+    ]);
+    base.layers[1] = { ...base.layers[1]!, minzoom: 13, maxzoom: 14 } as LayerSpecification;
+    base.layers[2] = { ...base.layers[2]!, minzoom: 14 } as LayerSpecification;
+    const out = topoStyle(base, { scheme: "light", heights: "m", ...OPTS });
+    expect(layer(out, "building-3d").layout).toMatchObject({ visibility: "none" });
+    expect(layer(out, "building")).toMatchObject({ minzoom: 13 });
+    expect(layer(out, "building").maxzoom).toBeUndefined();
+    expect(layer(out, "building").layout?.visibility).toBeUndefined();
+  });
+
   it("keeps a line cut in the style's own ground colour the new ground's, so a dashed rail stays dashed", () => {
     const base = style([
       ["background", "background"],
