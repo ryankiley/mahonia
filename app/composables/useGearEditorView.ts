@@ -5,6 +5,12 @@ import { chipWeightLabels, filterItemsForPerson, hasUnassignedTopLevel, packCapt
 import { countedForPacking } from "~~/shared/packing";
 import { variantShownIds } from "~~/shared/variantShown";
 
+/** Two sets of chip labels that say the same thing, person for person. */
+function sameLabels(a: Record<string, string>, b: Record<string, string>): boolean {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k]);
+}
+
 /**
  * The editor-wide derived view of a list.
  *
@@ -83,10 +89,16 @@ export function useGearEditorView({
   const filterCaption = computed(() =>
     mode.value === "plan" ? undefined : packCaption(snapshot.value?.people, personFilter.selected.value),
   );
-  const chipWeights = computed<Record<string, string> | undefined>(() => {
+  // The same labels come back as the same object. They're worked out again on every
+  // edit, and a fresh object is a changed prop to every PeopleBar that shows them, one of
+  // which sits in the Trip panel's slot: read there, it re-rendered the whole panel on
+  // each edit while it sat hidden behind Gear, on any list naming people. Most edits
+  // move nobody's weight, so most now change nothing for it.
+  const chipWeights = computed<Record<string, string> | undefined>((prev) => {
     const list = snapshot.value;
     if (!list || !totals.value?.hasWeights || !people.value.length) return undefined;
-    return chipWeightLabels(list, list.displayUnit);
+    const next = chipWeightLabels(list, list.displayUnit);
+    return prev && sameLabels(prev, next) ? prev : next;
   });
   const emptyFilterName = computed(() => {
     const selected = personFilter.selected.value;
