@@ -14,6 +14,7 @@ import { brandOf, itemDisplayName, nameAfterBrand, nameRepeatsBrand, rowDisplayK
   isBareGroup,
   listSummaryBits,
   nextSortOrder,
+  rowCount,
   formatKcal,
   parseKcal,
   parseWeightInput,
@@ -744,5 +745,21 @@ describe("parseKcal — calories as typed", () => {
     expect(parseKcal("-5")).toBe(-5);
     expect(parseKcal("12.5")).toBe(13);
     expect(parseKcal("1,5")).toBe(2);
+  });
+});
+
+describe("rowCount: the rows a folder draws, for its skipped height", () => {
+  it("counts each item and the children nested under it", () => {
+    const top = [{ id: "a" }, { id: "b" }, { id: "c" }];
+    const children = new Map([
+      ["a", [{}, {}]],
+      ["c", [{}]],
+      ["elsewhere", [{}, {}, {}]],
+    ]);
+    expect(rowCount(top, children)).toBe(6);
+  });
+  it("is the items alone without a children map, and nothing for none", () => {
+    expect(rowCount([{ id: "a" }, { id: "b" }])).toBe(2);
+    expect(rowCount([], new Map([["a", [{}]]]))).toBe(0);
   });
 });

@@ -35,6 +35,7 @@ import { forgetClaimedOpen } from "~/composables/useClaimedLists";
 import { resumeHere } from "~/composables/useResumed";
 import type { Item } from "~~/shared/types";
 import { UNASSIGNED } from "~~/shared/people";
+import { rowCount } from "~~/shared/weights";
 import type { EditorMode } from "~/composables/useEditorMode";
 import { CHILDREN_BY_PARENT, PEOPLE_CTX, ROW_FLASH, VARIANT_SHOWN } from "~/components/ItemRow.vue";
 import { useGearEditorView } from "~/composables/useGearEditorView";
@@ -173,6 +174,11 @@ const {
   variantShown,
   view,
 } = useGearEditorView({ flash, askConfirm });
+// the Unfiled section is skipped off screen as a folder's body is (CSS below): its rows
+// for the height guess, and a live drag to stand the skipping down
+const ungroupedRows = computed(() => rowCount(ungrouped.value, childrenByParent.value));
+const itemDnd = useItemDnd();
+const anyItemDrag = computed(() => itemDnd.dragId.value != null);
 
 // THE TRIP SWITCH IS A CROSSFADE, both ways, and nothing here runs it. The view on screen
 // is state (useEditorMode's `shown`, the mode's own view half a fade late) and the fade
@@ -224,8 +230,15 @@ watch(mode, (m, prev) => {
   const body = editorRef.value?.querySelector<HTMLElement>(".editor__body");
   const swap = (m === "pack" && prev === "edit") || (m === "edit" && prev === "pack");
   // in-flight heights are read BEFORE the cancel, so a reversal starts where it's drawn.
-  // rowsOnScreen leaves the rows inside an off-screen group unasked (utils/rowsOnScreen.ts).
-  const rows = body && swap && !motionIsInstant() ? rowsOnScreen([...body.querySelectorAll<HTMLElement>(".item-wrap")], window.innerHeight) : [];
+  // rowsOnScreen leaves the rows inside an off-screen group unasked (utils/rowsOnScreen.ts),
+  // and the sections go in ahead of their rows for the same reason: the rows of a folder
+  // skipped off screen (FolderSection) would each lay the whole folder out to answer.
+  const rows =
+    body && swap && !motionIsInstant()
+      ? rowsOnScreen([...body.querySelectorAll<HTMLElement>(".folder__bodyinner, .editor__ungrouped, .item-wrap")], window.innerHeight).filter(({ el }) =>
+          el.classList.contains("item-wrap"),
+        )
+      : [];
   for (const a of rowFolds) a.cancel();
   rowFolds = [];
   clearEntering();
@@ -1562,7 +1575,14 @@ function onCorrected(res: { status: string; itemName?: string }) {
         <!-- same split as the folders above: presence follows the DATA (v-if — most lists
              have no ungrouped rows and shouldn't carry the section), visibility follows
              the MODE (data-view — so leaving planning doesn't rebuild these rows either) -->
-        <section v-if="ungrouped.length" :key="listKey" data-view="gear" class="panel editor__ungrouped">
+        <section
+          v-if="ungrouped.length"
+          :key="listKey"
+          data-view="gear"
+          class="panel editor__ungrouped"
+          :class="{ 'is-dragpass': anyItemDrag }"
+          :style="{ '--rows': ungroupedRows }"
+        >
           <p class="t-label">Unfiled</p>
           <!-- prev-id follows this section's render order, so the indent affordance
                points at the row actually shown above -->
@@ -1979,6 +1999,18 @@ function onCorrected(res: { status: string; itemName?: string }) {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+}
+/* skipped off screen as a folder's body is, for its reasons and on its guess
+   (FolderSection's .folder__bodyinner; the 60px is this section's padding and label).
+   Its containment clips at the padding edge, outside the padding, so what a row draws
+   past itself only reaches it from an open overlay or a dragged row: those stand it down. */
+.editor__ungrouped {
+  content-visibility: auto;
+  contain-intrinsic-size: auto calc(var(--rows, 0) * var(--row-guess) + 60 * var(--px));
+}
+.editor__ungrouped:has(.popover),
+.editor__ungrouped.is-dragpass {
+  content-visibility: visible;
 }
 /* "Unfiled" is a folder heading in everything but name, so it sits the same
    --space-1 above its first row that a real folder name does (.folder__head, in the

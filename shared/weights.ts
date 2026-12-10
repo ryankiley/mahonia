@@ -443,6 +443,16 @@ export function groupItemsByParent<T extends { parentId?: string | null; sortOrd
 }
 
 /**
+ * How many rows these items draw: each one and the children nested under it (one
+ * level deep). A folder skipped off screen guesses its height from it (FolderSection).
+ */
+export function rowCount(items: readonly { id: string }[], childrenByParent?: ReadonlyMap<string, readonly unknown[]>): number {
+  let n = items.length;
+  if (childrenByParent) for (const it of items) n += childrenByParent.get(it.id)?.length ?? 0;
+  return n;
+}
+
+/**
  * The same rows as last time, handed back as last time's array.
  *
  * Both groupings above build a new Map and a new array per group on every pass, and the

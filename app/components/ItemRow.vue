@@ -3345,11 +3345,9 @@ function dismissFix() {
      box is only what was left showing, so the dots have not moved, and what it gave
      up on the left it takes back on the right, out of the page gutter, where nothing
      else is: padding and a cancelling margin, so the line is laid out as before.
-     --grip-bleed because that is as far as a row can reach: its wrapper is paint-
-     contained and stops there (.item-wrap, atoms/item.scss), and a box that claimed
-     more would be claiming taps it never gets. The box IS the target, so the focus
-     ring drawn round it shows how far a press reaches; the ring itself lands past the
-     containment, which stands down for a row with a focused button (item.scss).
+     --grip-bleed because that is how far the row's own box reaches into the gutter
+     (.item-wrap, atoms/item.scss). The box IS the target, so the focus ring drawn
+     round it shows how far a press reaches.
      margin-left: 0 is against .grip's own pull. */
   .item__trail .item__grip {
     width: calc(var(--touch-target) / 2 - var(--px) + var(--grip-bleed));
