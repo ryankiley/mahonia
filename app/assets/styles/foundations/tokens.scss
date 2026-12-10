@@ -14,41 +14,26 @@
 @use "sass:math";
 @use "sass:list";
 
-// A spring as a CSS easing: (nominal duration, bounce, launch). The duration is the
-// spring's period, about when it has settled; bounce 0 never overshoots, above ~0.2 it
-// shows. Sampled at 49 points over 1.5x the duration so the tail settles — every *-dur
-// token is that 1.5x. $launch is the starting speed in units of the natural speed: 0
-// sets off from rest (a thing with mass), 1 is the exponential ease-out, full speed on
-// the first frame (a response: a colour answering a hover, a pip chasing the pointer).
-// Same closed form as app/utils/spring.ts; a retune changes both.
-@function spring-curve($ms, $bounce: 0, $launch: 0) {
-  $d: math.div($ms, 1000);
-  $w0: math.div(2 * math.$pi, $d);
-  $zeta: 1 - $bounce;
-  $v0: $launch * $w0;
-  $T: $d * 1.5;
-  $n: 48;
-  $pts: ();
-  @for $i from 0 through $n {
-    $t: math.div($i, $n) * $T;
-    $x: 0;
-    @if $zeta >= 1 {
-      // x0 = -1 (a full travel short of the target), velocity v0 toward it
-      $x: (-1 + ($v0 - $w0) * $t) * math.pow(math.$e, -$w0 * $t);
-    } @else {
-      $wd: $w0 * math.sqrt(1 - $zeta * $zeta);
-      $b: math.div($v0 - $zeta * $w0, $wd);
-      $x: math.pow(math.$e, -$zeta * $w0 * $t) * (-1 * math.cos($wd * $t) + $b * math.sin($wd * $t));
-    }
-    // the last sample is pinned to 1 (as springTiming pins its path), so an animation
-    // that holds its end frame rests at the end state and not 0.08% short of it
-    $p: math.div(math.round((1 + $x) * 10000), 10000);
-    @if $i == $n {
-      $p: 1;
-    }
-    $pts: list.append($pts, $p, comma);
-  }
-  @return linear($pts);
+// A spring as a CSS easing: (nominal duration, bounce, launch), and the cubic-bezier
+// fitted to it, which is what it returns. The duration is the spring's period, about
+// when it has settled; bounce 0 never overshoots, above ~0.2 it shows. $launch is the
+// starting speed in units of the natural speed: 0 sets off from rest (a thing with
+// mass), 1 is the exponential ease-out, full speed on the first frame (a response: a
+// colour answering a hover, a pip chasing the pointer). Every *-dur token is 1.5x the
+// duration, so the tail settles.
+// WHY A BEZIER, NOT THE SPRING ITSELF. These were the spring sampled at 49 points into a
+// linear() easing, which is exact, and iOS Safari runs any animation, transition or Web
+// Animation eased by linear() on the main thread: in the Simulator, script running
+// mid-move froze every one of them for as long as it ran, while the same move on a
+// bezier went to the GPU and drew every frame (2026-12-09, WebKit bug 312407). The busy
+// moments are the ones that move most: a switch to Trip froze its fade-in for 100 ms
+// while the map built, on a Mac's CPU. The bezier is the one closest to the spring over
+// those 49 samples, within 2.3% of it everywhere, and a spring that never overshoots
+// gets a bezier that doesn't either. tests/spring.test.ts holds each to its spring and
+// names the refit when a retune leaves one behind. Same closed form as
+// app/utils/spring.ts; a retune changes both.
+@function spring($ms, $bounce, $launch, $curve) {
+  @return $curve;
 }
 
 // A struck spring at rest as a CSS easing: e^(-$decay·t)·sin(2π·$hz·t) over $ms, sampled
@@ -605,14 +590,14 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
   --radius-icon: calc(2 * var(--px));
 
   /* ---- motion: one table of springs ----
-     Every move in the app runs on one of four springs. Each is a (duration, bounce)
-     pair that spring-curve() above samples into a linear() easing at build time, with
+     Every move in the app runs on one of five springs. Each is a (duration, bounce,
+     launch) spring written as the cubic-bezier fitted to it (spring() above), with
      its own *-dur token: a spring's length is part of the spring, so no rule pairs a
      curve with a beat of its own choosing. The duration token is 1.5x the nominal so
      the tail settles; the move looks done at the nominal.
      Roles, not speeds:
        --spring-fade  colour, opacity, shadow: the hover wash, a chip's foreground, a face
-                      fading in. 200ms, no bounce, LAUNCHED (see spring-curve): a
+                      fading in. 200ms, no bounce, LAUNCHED (see spring()): a
                       colour change is a response and starts at full speed.
        --spring-step  small moves in the flow: a chevron turning, a row's second line
                       sliding open, a tooltip, a menu on its way out. 260ms, no bounce.
@@ -633,24 +618,15 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
      Interruptible by construction: these are CSS transitions, so a move caught by a
      second click retargets from the frame it is drawn at. Carrying its speed across
      the catch as well is app/utils/spring.ts, which runs --spring-move in JS. */
-  --spring-fade: #{spring-curve(200, 0, 1)};
+  --spring-fade: #{spring(200, 0, 1, cubic-bezier(0.126, 1.172, 0.295, 0.972))};
   --spring-fade-len: 300ms;
-  --spring-step: #{spring-curve(260, 0)};
+  --spring-step: #{spring(260, 0, 0, cubic-bezier(0.279, 0.468, 0.033, 1.019))};
   --spring-step-len: 390ms;
-  --spring-move: #{spring-curve(420, 0)};
+  --spring-move: #{spring(420, 0, 0, cubic-bezier(0.279, 0.468, 0.033, 1.019))};
   --spring-move-len: 630ms;
-  --spring-pop: #{spring-curve(380, 0.2)};
+  --spring-pop: #{spring(380, 0.2, 0, cubic-bezier(0.287, 0.521, 0.009, 1.174))};
   --spring-pop-len: 570ms;
-  /* THE POP ON THE GPU. iOS Safari runs an animation eased by linear() on the main
-     thread, and one eased by cubic-bezier() on the GPU: in the Simulator, 400 ms of
-     script mid-animation froze a linear() pop for 200–285 ms while the same pop on a
-     bezier drew every frame (2026-12-09). The big number pops as you switch to Trip,
-     which is when the page is busiest, so on a phone it stuttered. This is --spring-pop
-     fitted as a bezier, within 2.3% of it at every point (a third of a pixel on the
-     figure), for a pop that plays while script runs. Run on --spring-pop-dur. A retune
-     of --spring-pop needs a refit: tests/spring.test.ts holds the two together. */
-  --spring-pop-gpu: cubic-bezier(0.287, 0.521, 0.009, 1.174);
-  --spring-track: #{spring-curve(140, 0, 1)};
+  --spring-track: #{spring(140, 0, 1, cubic-bezier(0.126, 1.172, 0.295, 0.972))};
   --spring-track-len: 210ms;
   /* EACH LENGTH UNDER TWO NAMES. *-len above is the spring's length and never changes:
      it is what script reads (springCss) and what the few moves exempt from "no motion"
@@ -674,19 +650,14 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
   --spring-shake: #{shake-curve(500, 6, 7)};
   --spring-shake-dur: 500ms;
   --spring-shake-reach: 8px;
-  /* linear() landed in Safari 17.2 / Firefox 112 — older engines take the closest
-     cubic-bezier rather than dropping to the `linear` keyword.
+  /* The shake is the one curve still a linear(): no bezier swings both ways. linear()
+     landed in Safari 17.2 / Firefox 112, and an older engine gets no shake at all,
+     since half of one is a lurch.
      The test value MUST have two stops. `linear(0)` is not a valid easing (one stop
      doesn't define a curve), so every engine reports it unsupported, `not` flips true,
-     and the fallback applies UNIVERSALLY — the sampled spring would never once run.
+     and the fallback applies UNIVERSALLY: the shake would never once run.
      The portfolio's copy of this guard has that exact bug; don't inherit it. */
   @supports not (animation-timing-function: linear(0, 1)) {
-    --spring-fade: cubic-bezier(0.16, 1, 0.3, 1);
-    --spring-step: cubic-bezier(0.22, 1, 0.36, 1);
-    --spring-move: cubic-bezier(0.22, 1, 0.36, 1);
-    --spring-pop: cubic-bezier(0.34, 1.3, 0.5, 1);
-    --spring-track: cubic-bezier(0.16, 1, 0.3, 1);
-    /* no bezier swings both ways, and half a shake is a lurch: these engines get none */
     --spring-shake: linear;
     --spring-shake-reach: 0px;
   }

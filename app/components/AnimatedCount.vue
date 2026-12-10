@@ -123,11 +123,9 @@ onMounted(play);
    The row's quantity stepper pops its number with the same motion, and a scoped
    @keyframes is renamed per component — kept here, the two would have been two
    copies of one idea. The per-character stagger below stays local: it is what
-   makes this the TOTAL's version of the pop. Eased on --spring-pop-gpu, not
-   --spring-pop: the figure pops as you switch to Trip, while script is busiest, and
-   Safari runs only a bezier-eased pop off the main thread (tokens.scss). */
+   makes this the TOTAL's version of the pop. */
 .acount.is-animating .acount__ch {
-  animation: num-pop var(--spring-pop-dur) var(--spring-pop-gpu) both;
+  animation: num-pop var(--spring-pop-dur) var(--spring-pop) both;
   animation-delay: calc(var(--i, 0) * var(--stagger-ch)); /* 0 for the first char */
 }
 /* a node born after its run began (`born`, above): already in place, never transparent */
