@@ -1,3 +1,5 @@
+import type { ComputedRef } from "vue";
+
 // One-at-a-time overflow menu for item rows. A singleton (like useItemDnd) so the
 // whole list shares ONE open-menu id and ONE set of dismiss listeners — opening a
 // row's ⋯ menu closes any other, and the listeners are bound once for the list rather
@@ -40,3 +42,38 @@ function create() {
 export function useItemMenu() {
   return (singleton ??= create());
 }
+
+/**
+ * When a menu's <Transition> should come into being: the first time the menu opens,
+ * rather than with the component that holds it.
+ *
+ * A closed menu still mounted its Transition, and a Transition is a component of its
+ * own (BaseTransition) with its state, its hooks and its placeholder. Every editor row
+ * holds three or four menus (its unit, its class, its nesting or carrier, and the name
+ * field's suggestions), so a 220-row list built 837 of them at open for popovers nobody
+ * had opened (measured 2026-12-09: 2,097 BaseTransitions in all at that size, 1,260
+ * without them).
+ *
+ * The template puts `v-if="firstOpen.on"` on the Transition and `:appear="firstOpen.appear"`
+ * beside it. The first open then mounts the Transition and its card together, which a
+ * Transition only animates when told to `appear`, and appear plays the enter's own
+ * classes (Vue defaults every appear class and hook to the enter one), so that first open
+ * looks exactly as it did when the Transition was waiting for it: the same classes in the
+ * same frames, and the same transitionrun and transitionstart, checked in Chromium for
+ * each of these menus at desktop and phone widths. Every later open and
+ * close goes through a Transition that already exists, as before.
+ *
+ * `appear` is false for a menu that is ALREADY open when its component mounts (a row
+ * rebuilt for a width change with its menu open): a Transition that existed from the
+ * start played nothing for a card it mounted with, and neither does this. Once on, the
+ * answer stops reading `isOpen` at all, so it never changes again.
+ */
+export function useFirstOpen(isOpen: () => boolean): ComputedRef<{ on: boolean; appear: boolean }> {
+  let mounted = false;
+  onMounted(() => {
+    mounted = true;
+  });
+  let latched: { on: true; appear: boolean } | undefined;
+  return computed(() => latched ?? (isOpen() ? (latched = { on: true, appear: mounted }) : NOT_YET));
+}
+const NOT_YET = { on: false, appear: false } as const;

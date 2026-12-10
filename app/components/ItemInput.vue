@@ -405,6 +405,9 @@ const rows = computed(() =>
 // whose body clips overflow for the collapse animation; the body lifts that clip for
 // as long as a .popover is inside it (atoms/folder.scss)
 const menuVisible = computed(() => props.suggest && open.value && options.value.length > 0);
+// The menu's Transition comes into being the first time it shows (useFirstOpen): every
+// row's name field carries this, and the suggestions open on the one being typed in.
+const menuFirstOpen = useFirstOpen(() => menuVisible.value);
 // WHERE THE MENU OPENS, and how tall it may be, in the room the keyboard leaves
 // (useSuggestPlacement): measured from the menu's anchor, the box its `top: 100%` hangs
 // from, which is ItemRow's name box and not this root, which defers to it.
@@ -826,7 +829,7 @@ const hlVersion = (text: string) => highlightParts(text, sizingText.value);
          inner list, safely inside the card's padding, never over the corners.
          <Transition name="menu"> = the kebab menu's pop-in (fade + spring rise),
          so the two floating menus arrive the same way. -->
-    <Transition name="menu">
+    <Transition v-if="menuFirstOpen.on" name="menu" :appear="menuFirstOpen.appear">
     <!-- sized to the room left on screen, and flipped above when there is none below:
          see useSuggestPlacement -->
     <div

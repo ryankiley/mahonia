@@ -85,6 +85,9 @@ const rootRef = useTemplateRef<HTMLElement>("rootRef");
 // that clip itself for as long as a .popover is inside it (atoms/folder.scss).
 
 useMenuDismiss(open, rootRef);
+// The list's Transition comes into being on the first open (useFirstOpen): every editor
+// row carries one of these for its unit, and few of them are ever opened.
+const firstOpen = useFirstOpen(() => open.value);
 
 const active = computed(() => props.options.find((o) => o.key === props.current) ?? props.options[0]);
 const close = () => (open.value = false);
@@ -116,7 +119,7 @@ function toggle(key: string) {
         <slot name="trigger" :active="active" :open="open" />
       </button>
     </component>
-    <Transition name="menu">
+    <Transition v-if="firstOpen.on" name="menu" :appear="firstOpen.appear">
       <MenuList v-if="open" within class="optmenu__list" :aria-label="label">
         <li v-for="o in options" :key="o.key" role="none">
           <button
