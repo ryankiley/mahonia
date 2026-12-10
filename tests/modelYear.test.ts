@@ -64,6 +64,15 @@ describe("runYearChecks", () => {
     expect(codes([{ ...base, attributes: { year: 2023 }, year_source_url: "https://web.archive.org/web/20230412000000/https://durstongear.com/products/x-mid-pro-2", year_quote: "archived 2023-04-12: Weight 595 g" }])).toEqual([]);
   });
 
+  it("reads a maker's season code as its year, never one inside a product code", () => {
+    const fw26 = { ...base, attributes: { year: 2026 }, year_source_url: "https://us.samaya-equipment.com/products/rad-2-0-ultra-tent" };
+    expect(codes([{ ...fw26, year_quote: "Weighed in its minimum configuration. Verified · FW26" }])).toEqual([]);
+    expect(codes([{ ...base, attributes: { year: 2025 }, quote: "SS25 collection, 105 g" }])).toEqual([]);
+    expect(codes([{ ...fw26, year_quote: "Verified · FW25" }])).toEqual(["year-cite"]);
+    expect(codes([{ ...fw26, year_quote: "Reference RAD2P0UTWFW26" }])).toEqual(["year-cite"]);
+    expect(codes([{ ...base, attributes: { year: 2026 }, quote: "Weight 105 g, ref fw26" }])).toEqual(["year-uncited"]);
+  });
+
   it("refuses a year nothing backs, and a citation that doesn't name it", () => {
     expect(codes([{ ...base, attributes: { year: 2025 } }])).toEqual(["year-uncited"]);
     // a bare year in a quote isn't the model's ("© 2025")
