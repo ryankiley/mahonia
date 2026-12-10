@@ -128,6 +128,45 @@ describe("requireEditHash — one gate, two ways through it", () => {
     expect(gone).toEqual(await refusalOf(gate()));
   });
 
+  // The claim is read beside the session, keyed on the session's row rather than on the
+  // user id the session read returns, and that read applies none of the session's
+  // checks. These are the sessions it would find a user for that the gate must still
+  // refuse: the session read's answer is the one that counts.
+  it("refuses an expired session's claimed code — the same bare 401", async () => {
+    const list = await seedList(db);
+    const { userId, cookie } = await signedInCookie(db, "ryan@example.com");
+    await claimLists(db, userId, [list.editToken]);
+    await db.update(schema.sessions).set({ expiresAt: new Date(Date.now() - 1000) }).where(sql`user_id = ${userId}`);
+
+    const expired = await refusalOf(gate({ cookie, [LIST_CODE_HEADER]: CODE }));
+    expect(expired).toEqual(await refusalOf(gate()));
+  });
+
+  it("refuses a retired session's claimed code — the same bare 401", async () => {
+    const list = await seedList(db);
+    const { userId, cookie } = await signedInCookie(db, "ryan@example.com");
+    await claimLists(db, userId, [list.editToken]);
+    // made before anyone proved the address, and the address has since been proved:
+    // a session like this opens nothing (notRetired)
+    await db.update(schema.sessions).set({ unproven: true }).where(sql`user_id = ${userId}`);
+    await db.update(schema.users).set({ emailVerified: true }).where(sql`id = ${userId}`);
+
+    const retired = await refusalOf(gate({ cookie, [LIST_CODE_HEADER]: CODE }));
+    expect(retired).toEqual(await refusalOf(gate()));
+  });
+
+  it("refuses a code another account claimed — the same bare 401", async () => {
+    const list = await seedList(db);
+    const owner = await signedInCookie(db, "ryan@example.com");
+    await claimLists(db, owner.userId, [list.editToken]);
+    const { cookie } = await signedInCookie(db, "stranger@example.com");
+
+    const theirs = await refusalOf(gate({ cookie, [LIST_CODE_HEADER]: CODE }));
+    expect(theirs).toEqual(await refusalOf(gate()));
+    // and the owner's own session still opens it
+    expect(await requireEditHash(gate({ cookie: owner.cookie, [LIST_CODE_HEADER]: CODE }))).toBe(sha256Hex(list.editToken));
+  });
+
   it("refuses a code with no session behind it", async () => {
     const list = await seedList(db);
     const { userId } = await signedInCookie(db, "ryan@example.com");

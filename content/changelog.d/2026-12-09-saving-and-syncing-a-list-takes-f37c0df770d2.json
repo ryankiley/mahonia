@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-09",
+  "changed": [
+    "Saving and syncing a list takes fewer trips to the database, and pages answer sooner after a quiet spell."
+  ]
+}

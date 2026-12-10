@@ -23,7 +23,7 @@
 import type { H3Event } from "h3";
 import { createError, getHeader } from "h3";
 import { LIST_CODE_HEADER } from "../../shared/links";
-import { resolveSession } from "./authSession";
+import { resolveSession, sessionHashOf, sessionUserId } from "./authSession";
 import { claimedEditHash } from "./claimRepo";
 import { useDb } from "./db";
 import { bearerToken, setNoIndex } from "./http";
@@ -49,15 +49,22 @@ export async function requireEditHash(event: H3Event): Promise<string> {
   if (token) return sha256Hex(token);
 
   const code = (getHeader(event, LIST_CODE_HEADER) || "").trim();
-  if (code) {
-    const user = await resolveSession(event);
-    if (user) {
-      const db = await useDb();
-      const hash = await claimedEditHash(db, user.id, code);
-      // A code this account hasn't claimed falls through to the same 401 as no
-      // credential at all — never a 403, which would confirm the list is real.
-      if (hash) return hash;
-    }
+  const session = sessionHashOf(event);
+  if (code && session) {
+    // The session and the claim are read side by side, not one after the other: the
+    // claim is keyed on the session's own row (sessionUserId) rather than on the user
+    // id the session read would hand back. This is the path every poll of a list
+    // opened through the account takes, every 10 to 30 seconds, and on Neon's HTTP
+    // driver the second read waiting on the first was a round trip each time.
+    //
+    // resolveSession still decides. The claim read checks no expiry and no retired
+    // session, so its answer counts only when the session read found the session live;
+    // for a session it refuses, whatever the claim read found is dropped here.
+    const db = await useDb();
+    const [user, hash] = await Promise.all([resolveSession(event), claimedEditHash(db, sessionUserId(db, session), code)]);
+    // A code this account hasn't claimed falls through to the same 401 as no
+    // credential at all — never a 403, which would confirm the list is real.
+    if (user && hash) return hash;
   }
 
   throw createError({ statusCode: 401, statusMessage: "Missing edit capability" });

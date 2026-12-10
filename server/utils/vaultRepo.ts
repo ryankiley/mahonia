@@ -128,8 +128,14 @@ function toEntry(row: Row): VaultEntry {
  */
 async function withKits(db: Db, vaultId: number, entries: VaultEntry[]): Promise<VaultEntry[]> {
   if (!entries.length) return entries;
+  return applyKits(entries, await vaultKitLinks(db, vaultId));
+}
+
+/** withKits' read: every kit link in the vault, with what each part shows. Needs only
+ *  the vault id, so /gear's read can run it beside its read of the rows. */
+function vaultKitLinks(db: Db, vaultId: number) {
   const part = alias(vaultItems, "part");
-  const links = await db
+  return db
     .select({
       kitId: vaultKitParts.kitId,
       partId: vaultKitParts.partId,
@@ -153,6 +159,10 @@ async function withKits(db: Db, vaultId: number, entries: VaultEntry[]): Promise
       ),
     )
     .orderBy(asc(vaultKitParts.sortOrder), asc(vaultKitParts.partId));
+}
+
+/** withKits' second half: the links read, applied to the entries. */
+function applyKits(entries: VaultEntry[], links: Awaited<ReturnType<typeof vaultKitLinks>>): VaultEntry[] {
   if (!links.length) return entries;
 
   const partsOf = new Map<number, VaultKitPart[]>();
@@ -666,9 +676,16 @@ function keepIfPinned(flag: PgColumn, keep: PgColumn, rule: SQL): SQL {
 }
 
 /** Every live row in a user's vault, most-recently-used first — the /vault page's
- *  read. Small by nature, so it's one unpaginated query. */
+ *  read. Small by nature, so it's one unpaginated query.
+ *
+ *  The kit links are read beside it, not after it: withKits reads the vault's whole set
+ *  of links whatever the rows are (see there), so the read needs only the vault id, and
+ *  on Neon's HTTP driver the two go in one round trip where they took two. The specs
+ *  still wait for the rows, which say whether any piece is linked to the catalog; a
+ *  vault with none reads nothing of it. */
 export async function listVaultItems(db: Db, vaultId: number): Promise<VaultEntry[]> {
-  return withSpecs(db, await withKits(db, vaultId, (await liveRows(db, vaultId)).map(toEntry)));
+  const [rows, links] = await Promise.all([liveRows(db, vaultId), vaultKitLinks(db, vaultId)]);
+  return withSpecs(db, applyKits(rows.map(toEntry), links));
 }
 
 /** Each linked piece's specs, from its catalog row as it reads now (following a merge to
@@ -823,13 +840,15 @@ export async function searchVaultItems(
 ): Promise<VaultEntry[]> {
   // The ranker asks this too; asking first saves the query for a "keep typing".
   if (!enoughToSearch((q ?? "").trim())) return [];
-  const all = await liveRows(db, vaultId);
+  // A search that shows kits reads the vault's kit links beside the rows, as /gear's
+  // read does (listVaultItems): they need only the vault id, not the ranking.
+  const [all, links] = await Promise.all([liveRows(db, vaultId), kits ? vaultKitLinks(db, vaultId) : null]);
   const rows = kits ? all : all.filter((r) => r.kind !== "kit");
   // rank the ROWS, then convert the handful that survive — toEntry allocates two
   // Dates and two ISO strings per row, and the ranker reads neither. `limit` falls
   // back to the autocomplete's six; a search over the connector asks for a page.
   const ranked = rankVaultRows(rows, q, limit).map(toEntry);
-  return kits ? withKits(db, vaultId, ranked) : ranked;
+  return links ? applyKits(ranked, links) : ranked;
 }
 
 /**
