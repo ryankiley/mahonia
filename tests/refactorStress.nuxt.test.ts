@@ -17,6 +17,9 @@ mockNuxtImport("useGearList", () => () => ({
   snapshot,
   totals: computed(() => computeTotals(snapshot.value)),
   updateItem: (id: string, patch: ItemPatch) => applyOps(snapshot.value, [{ t: "updateItem", id, patch }]),
+  // "Clear checks" clears them all as one edit
+  updateItems: (rows: { id: string; patch: ItemPatch }[]) =>
+    applyOps(snapshot.value, rows.map(({ id, patch }) => ({ t: "updateItem" as const, id, patch }))),
 }));
 
 let scope = effectScope();

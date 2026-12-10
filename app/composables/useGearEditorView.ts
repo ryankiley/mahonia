@@ -129,8 +129,10 @@ export function useGearEditorView({
       confirmLabel: "Clear checks",
     }))) return;
     if (!snapshot.value) return;
-    for (const item of filteredItems.value)
-      if (item.packed) controller.updateItem(item.id, { packed: false });
+    // one edit over every packed row (updateItems): the same op per row, in list order
+    controller.updateItems(
+      filteredItems.value.filter((item) => item.packed).map((item) => ({ id: item.id, patch: { packed: false } })),
+    );
   }
 
   return {
