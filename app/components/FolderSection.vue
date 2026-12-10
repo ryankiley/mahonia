@@ -4,7 +4,8 @@ import { SvgIcon } from "~/utils/icon";
 import type { Folder, Item, ListSnapshot } from "~~/shared/types";
 import { MAX_FOLDER_NAME_LEN } from "~~/shared/ops";
 import { tidyText } from "~~/shared/tidyText";
-import { bySortOrder } from "~~/shared/weights";
+import { bySortOrder, rowCount } from "~~/shared/weights";
+import { CHILDREN_BY_PARENT } from "~/components/ItemRow.vue";
 
 // The editor's folder — editable by default, a checklist in packing mode. The
 // share view (/s) renders ReadonlyFolderSection instead, so this component
@@ -34,6 +35,11 @@ const c = useGearList();
 // FolderRows; this component only owns the clip.)
 const dnd = useItemDnd();
 const anyItemDrag = computed(() => dnd.dragId.value != null);
+
+// every row the body draws, nested ones too: what its height is guessed from while it
+// sits off screen and skipped (.folder__bodyinner below)
+const childrenByParent = inject(CHILDREN_BY_PARENT, undefined);
+const rows = computed(() => rowCount(props.items, childrenByParent?.value));
 
 // drag-to-reorder folders via the grip handle (a drop line shows where it lands)
 const fdnd = useFolderDnd();
@@ -135,7 +141,7 @@ function onName(e: Event) {
          inner clips — works on Safari, unlike height:auto/interpolate-size which is
          Chromium-only. The chevron rotates in sync. -->
     <div class="folder__body">
-      <div class="folder__bodyinner" :class="{ 'is-dragpass': anyItemDrag && !collapsed }">
+      <div class="folder__bodyinner" :class="{ 'is-dragpass': anyItemDrag && !collapsed }" :style="{ '--rows': rows }">
         <!-- The rows live one component down — a RENDER boundary, not a visual one
              (FolderRows is a fragment; the DOM here is unchanged). This header
              re-renders on every mode switch (`packed` is real: the name input's
@@ -202,9 +208,47 @@ function onName(e: Event) {
 .folder__bodyinner.is-dragpass {
   overflow: visible;
 }
+
 /* the overlay lift (:has(.popover)) is in atoms/folder.scss — /gear renders this
    same .folder__bodyinner and needs the identical release, and a SCOPED rule only
    ever matched the elements this component rendered */
+
+/* ---- a folder off screen is not laid out --------------------------------------------
+   Typing into a name re-lays out the folder around it, and WebKit re-lays out every row
+   on the page for it: letters arriving after they were typed on an iPhone (Ryan,
+   2026-09-05, a 98-item list). Skipping what is off screen stopped the cost growing with
+   the list. It was each ROW that skipped, on a flat 64px guess, and a stacked row on a
+   phone is ~100px, so the page came in at under half its length and grew as rows were
+   drawn: the scrollbar moved on its own 46 times in one scroll down a 220-row list, and
+   a row jumped to kept moving after it landed, 125-166px, enough for a tap to land on
+   the wrong field (Playwright WebKit, 2026-12-10). True per-row heights still left a row
+   moving 46-61px, since each row's error stands alone. A folder guesses all its rows at
+   once, its row count times --row-guess (atoms/item.scss; 34px for the add-an-item
+   line), and the errors even out: the page within 0.4% of its length, the scrollbar
+   moving once by 3px, a jumped-to row not at all. `auto` keeps the size of a folder
+   once drawn. The cost: a list that is one big folder skips nothing on screen
+   (focusing a field ~25 ms slower at 220 rows in one folder, on an M-series Mac), and
+   a big folder coming into view is drawn all at once. Skipped rows stay in the
+   accessibility tree and come back on focus, find-in-page and scrollIntoView. Print
+   draws every folder (print.scss).
+   Paint containment comes with content-visibility and clips at this box's padding edge,
+   which is exactly where the collapse clip above already cuts, so it must stand down
+   wherever that clip does: an open overlay (atoms/folder.scss lifts the clip for it) and
+   a live drag. */
+.folder__bodyinner {
+  content-visibility: auto;
+  contain-intrinsic-size: auto calc(var(--rows, 0) * var(--row-guess) + 34 * var(--px));
+}
+/* A collapsed body is drawn at no height, and `auto` would remember that, so a folder
+   opened while off screen would sit at nothing until it came into view. No `auto` while
+   collapsed: the remembered size is dropped and the next guess is the row count's. */
+.folder[data-collapsed] .folder__bodyinner {
+  contain-intrinsic-size: calc(var(--rows, 0) * var(--row-guess) + 34 * var(--px));
+}
+.folder__bodyinner:has(.popover),
+.folder__bodyinner.is-dragpass {
+  content-visibility: visible;
+}
 /* packing/checklist mode disables the name input (it's read-only there). Browsers
    grey disabled inputs out (UA -webkit-text-fill-color), so pin it back to primary
    foreground — the folder name should read the same as it does in edit mode. */

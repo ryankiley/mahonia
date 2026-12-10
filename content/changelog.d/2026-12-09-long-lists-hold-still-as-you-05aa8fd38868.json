@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-09",
+  "fixed": [
+    "Long lists hold still as you scroll: the scrollbar no longer jumps, and a row you jump to stays where it lands."
+  ]
+}

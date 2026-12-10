@@ -110,10 +110,11 @@
   // The share views default groups closed and packing collapses too, so without
   // this a printed/PDF'd list would drop every nested child and show only the
   // group's summary row. Un-collapse the grid + release the child clip.
-  // every row renders on paper, whether or not it was on screen (atoms/item.scss
-  // skips the layout of rows off screen), and every day of a trip (TrailPlanPanel
-  // and ReadonlyTrip skip their days the same way)
-  .item-wrap,
+  // every row renders on paper, whether or not it was on screen (FolderSection and
+  // the Unfiled section skip the layout of what is off screen), and every day of a
+  // trip (TrailPlanPanel and ReadonlyTrip skip their days the same way)
+  .folder__bodyinner,
+  .editor__ungrouped,
   .plan__day,
   .trip__day {
     content-visibility: visible !important;

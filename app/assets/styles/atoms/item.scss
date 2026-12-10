@@ -550,66 +550,43 @@ textarea.plan__daynote {
   }
 }
 
-/* ---- rows off screen are not laid out ------------------------------------------
-   Typing into a name re-lays out the folder around it, and WebKit re-lays out every
-   row on the page for it: measured in Playwright WebKit at 600 rows on an M-series Mac,
-   5.6 ms a key in a plain name and 25 ms in a group's content-sized one — on a phone,
-   letters arriving after they were typed (Ryan, 2026-09-05, iPhone, a 98-item list with
-   the autocomplete open). Per-row `contain: layout` / `layout style` and `contain:
-   inline-size` on the folder bodies changed nothing; content-visibility took both to
-   ~3 ms and, the point, stopped the cost growing with the list. `auto 64px` estimates a
-   row never yet rendered and keeps the size of one that has, so the scroll height
-   settles as rows come into view. Skipped rows stay in the accessibility tree and
-   become relevant on focus, find-in-page and scrollIntoView (Safari 18+; the Safari
-   find-in-page gap was fixed in WebKit, March 2025). Print renders every row (print.scss).
-   The editor's rows only: the share views' rows carry no overlays and no typing. */
+/* ---- how tall a row is, as a guess ---------------------------------------------------
+   For what is skipped off screen before it has ever been drawn: a folder's body
+   (FolderSection) and the Unfiled section (GearEditor) guess their height as their row
+   count times this. Measured on a 220-row list: ~71px a row, ~100px stacked on a phone. */
+.editor__body {
+  --row-guess: calc(71 * var(--px));
+}
+@media (max-width: t.$bp-stack) {
+  .editor__body {
+    --row-guess: calc(100 * var(--px));
+  }
+}
+
+/* ---- the row's box reaches into the gutter ----------------------------------------
+   The grip's dots are shifted OUT of the row's right edge by design (.grip in
+   atoms/controls.scss: the glyph's own internal padding goes into the page gutter so the
+   dots sit flush), so the box reaches into the gutter by the shift and pads the same
+   amount back, and the layout does not move. Made for the rows' paint containment,
+   which clipped at this edge and shaved every grip's right column (Ryan, 2026-09-12).
+   That skipping is the folder's now (FolderSection, 2026-12-10), and the reach stays:
+   the grip's tap box (ItemRow's .item__grip) and the drop line are drawn to it. */
 .item-wrap {
-  content-visibility: auto;
-  contain-intrinsic-size: auto calc(64 * var(--px));
-  /* Paint containment comes with content-visibility, and it clips at this box's
-     padding edge. The grip's dots are shifted OUT of the row's right edge by design
-     (.grip in atoms/controls.scss: the glyph's own internal padding goes into the
-     page gutter so the dots sit flush), and a shifted dot that lands a fraction past
-     the edge is shaved off, which is what a phone showed: every row's grip missing
-     its right column while the folder's, in no contained box, kept both (Ryan,
-     2026-09-12). So the box reaches into the gutter by the shift and pads the same
-     amount back, and the layout does not move. */
   padding-inline-end: var(--grip-bleed);
   margin-inline-end: calc(-1 * var(--grip-bleed));
 }
-/* …and on a phone the clip shaves a NESTED row's lit marks the same way, from below.
-   The stacked meta line is a ~23px text line and a mark's ground is --icon-btn, so a
-   lit drop or cookie hangs 4.4px past it top and bottom (the boxes take the full
-   --touch-target and --touch-target-pull them back; the ground is what paints). A
-   top-level row's wrap has 8px of padding under that line to hide it in; a nested row's
-   has none, so the ground's bottom came off flat. Same answer as the grip's: reach by the
-   overhang, give it back. The block is a flex column, so the negative margin can't
-   collapse into the gap. */
+/* …and on a phone a NESTED row's box reaches down the same way. The stacked meta line is
+   a ~23px text line and a mark's ground is --icon-btn, so a lit drop or cookie hangs
+   4.4px past it top and bottom (the boxes take the full --touch-target and
+   --touch-target-pull them back; the ground is what paints). A top-level row's wrap has
+   8px of padding under that line; a nested row's has none, and the row containment cut
+   the ground's bottom off flat. Same answer as the grip's, and kept for the same reason:
+   the box, and the lifted card a drag draws round it, keep their size. The block is a
+   flex column, so the negative margin can't collapse into the gap. */
 @media (max-width: t.$bp-stack) {
   .nest-block > .item-wrap {
     --mark-bleed: calc((var(--icon-btn) - var(--touch-target)) / 2 - var(--touch-target-pull));
     padding-block-end: var(--mark-bleed);
     margin-block-end: calc(-1 * var(--mark-bleed));
   }
-}
-/* …lifted where containment would clip what a row hangs outside its box, since paint
-   containment comes with it (measured: the suggestion menu's lower options became
-   unhittable). A row holding any .popover — autocomplete, unit, ⋯, the class popovers
-   all wear the atom — and :has() sees a nested row's through its parent. The ELEMENT,
-   not aria-expanded: a menu outlives its trigger's state by its leave transition, and
-   keyed on the state the row re-contained 20 ms into the close and cut the card off
-   at the row's edge while it faded (measured, 2026-09-05). And every row while a drag
-   is live, so the held row's shadow paints and the drop targets measure true rather
-   than at a remembered size.
-   And a row with a BUTTON under keyboard focus: its ring is drawn round a --touch-target box
-   that overhangs the row's text line by design, and came out cut flat along the bottom
-   and, for the grip, down the right (Ryan, 2026-11-25: "still clipping at bottom").
-   button, not any :focus-visible: a text field matches that whenever it has focus, and
-   the row being typed in is the one this containment was put here for. */
-.item-wrap:has(.popover),
-.item-wrap:has(button:focus-visible),
-.item-wrap.is-dragging,
-.folder__bodyinner.is-dragpass .item-wrap,
-.nestcollapse.is-lifted .item-wrap {
-  content-visibility: visible;
 }
