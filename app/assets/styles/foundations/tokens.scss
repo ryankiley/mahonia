@@ -641,6 +641,15 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
   --spring-move-len: 630ms;
   --spring-pop: #{spring-curve(380, 0.2)};
   --spring-pop-len: 570ms;
+  /* THE POP ON THE GPU. iOS Safari runs an animation eased by linear() on the main
+     thread, and one eased by cubic-bezier() on the GPU: in the Simulator, 400 ms of
+     script mid-animation froze a linear() pop for 200–285 ms while the same pop on a
+     bezier drew every frame (2026-12-09). The big number pops as you switch to Trip,
+     which is when the page is busiest, so on a phone it stuttered. This is --spring-pop
+     fitted as a bezier, within 2.3% of it at every point (a third of a pixel on the
+     figure), for a pop that plays while script runs. Run on --spring-pop-dur. A retune
+     of --spring-pop needs a refit: tests/spring.test.ts holds the two together. */
+  --spring-pop-gpu: cubic-bezier(0.287, 0.521, 0.009, 1.174);
   --spring-track: #{spring-curve(140, 0, 1)};
   --spring-track-len: 210ms;
   /* EACH LENGTH UNDER TWO NAMES. *-len above is the spring's length and never changes:

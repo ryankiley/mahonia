@@ -2372,8 +2372,9 @@ function dismissFix() {
     transform: translateZ(0);
   }
 }
+/* on the total's curve, --spring-pop-gpu, so the two pops stay one motion */
 .item__qtyfield.is-popping {
-  animation: num-pop var(--spring-pop-dur) var(--spring-pop) both;
+  animation: num-pop var(--spring-pop-dur) var(--spring-pop-gpu) both;
 }
 .item__unit {
   flex: none;
