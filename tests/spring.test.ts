@@ -6,7 +6,7 @@
 // under a millisecond. The reader has to honour the unit it is given.
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cssDurationMs, springAt, springCss, springOf } from "../app/utils/spring";
+import { cssDurationMs, SPRINGS, springAt, springCss, springOf } from "../app/utils/spring";
 
 describe("cssDurationMs — a CSS time, in milliseconds", () => {
   const FALLBACK = 123;
@@ -71,42 +71,91 @@ describe("springCss — the stylesheet's spring, read once", () => {
   });
 });
 
-// --spring-pop-gpu is --spring-pop as a cubic-bezier, the form Safari runs off the main
-// thread (tokens.scss has the measurements). It is a fit, written by hand, so a retune of
-// the pop spring would leave it describing a spring that no longer exists. Both curves
-// are read off the stylesheet and compared the way spring-curve() samples the spring:
-// released from a full travel short, at rest, over 1.5x its nominal length.
-describe("--spring-pop-gpu — the pop spring as a bezier", () => {
+// Each spring token is the cubic-bezier fitted to a spring (tokens.scss, spring()), not
+// the spring itself sampled into a linear(): iOS Safari runs a linear()-eased move on the
+// main thread, and every one froze while script ran. A fit is written by hand, so a
+// retune of the spring would leave its bezier describing a spring that no longer exists.
+// Each is read off the stylesheet and compared the way the spring runs: released a full
+// travel short, at its launch speed, over 1.5x its nominal length, at 49 points. A spring
+// that never overshoots mustn't get a bezier that does. A failure names the refit.
+describe("spring tokens — each the bezier fitted to its spring", () => {
   const tokens = readFileSync(new URL("../app/assets/styles/foundations/tokens.scss", import.meta.url), "utf8");
-  const pop = tokens.match(/--spring-pop:\s*#\{spring-curve\((\d+),\s*([\d.]+)\)\}/);
-  const gpu = tokens.match(/--spring-pop-gpu:\s*cubic-bezier\(([^)]*)\)/);
+  const springs = [
+    ...tokens.matchAll(/--spring-(\w+):\s*#\{spring\((\d+),\s*([\d.]+),\s*([\d.]+),\s*cubic-bezier\(([^)]*)\)\)\}/g),
+  ].map(([, name, ms, bounce, launch, curve]) => ({
+    name: name!,
+    ms: Number(ms),
+    bounce: Number(bounce),
+    launch: Number(launch),
+    curve: curve!.split(",").map(Number),
+  }));
+  type Fit = (typeof springs)[number];
 
-  /** y at x of cubic-bezier(x1, y1, x2, y2), by bisection on x */
-  function bezier([x1, y1, x2, y2]: number[], x: number): number {
+  /** the curve's x and y at parameter t */
+  const at = ([x1, y1, x2, y2]: number[], t: number) => [
+    3 * (1 - t) ** 2 * t * x1! + 3 * (1 - t) * t * t * x2! + t ** 3,
+    3 * (1 - t) ** 2 * t * y1! + 3 * (1 - t) * t * t * y2! + t ** 3,
+  ];
+  /** y at x, by bisection on t */
+  function bezier(curve: number[], x: number): number {
     let lo = 0;
     let hi = 1;
     for (let k = 0; k < 40; k++) {
       const t = (lo + hi) / 2;
-      const xt = 3 * (1 - t) ** 2 * t * x1 + 3 * (1 - t) * t * t * x2 + t ** 3;
-      if (xt < x) lo = t;
+      if (at(curve, t)[0]! < x) lo = t;
       else hi = t;
     }
-    const t = (lo + hi) / 2;
-    return 3 * (1 - t) ** 2 * t * y1 + 3 * (1 - t) * t * t * y2 + t ** 3;
+    return at(curve, (lo + hi) / 2)[1]!;
+  }
+  function worst(curve: number[], { ms, bounce, launch }: Fit): number {
+    const sp = springOf(ms, bounce);
+    const v0 = launch * Math.sqrt(sp.stiffness);
+    let gap = 0;
+    for (let i = 0; i <= 48; i++) {
+      const spring = 1 + springAt(((i / 48) * 1.5 * ms) / 1000, sp, -1, v0);
+      gap = Math.max(gap, Math.abs(bezier(curve, i / 48) - spring));
+    }
+    return gap;
+  }
+  /** how far past the end the curve goes */
+  const overshoot = (curve: number[]) => Math.max(...Array.from({ length: 201 }, (_, i) => at(curve, i / 200)[1]!)) - 1;
+
+  /** the bezier closest to the spring: a seeded search, so a refit reads the same each run */
+  function refit(f: Fit): string {
+    let seed = 1;
+    const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const clamp = (v: number) => Math.min(1, Math.max(0, v));
+    const score = (c: number[]) => worst(c, f) + (f.bounce === 0 ? Math.max(0, overshoot(c) - 0.0005) * 50 : 0);
+    let best = [0.25, 0.5, 0.25, 1];
+    let bestScore = score(best);
+    for (let i = 0; i < 9000; i++) {
+      const step = i < 3000 ? 1 : Math.max(0.1 * 0.999 ** (i - 3000), 0.001);
+      const c = i < 3000 ? [rand(), rand() * 2 - 0.2, rand(), rand() * 0.8 + 0.5] : best.map((v) => v + (rand() * 2 - 1) * step);
+      c[0] = clamp(c[0]!);
+      c[2] = clamp(c[2]!);
+      const s = score(c);
+      if (s < bestScore) [best, bestScore] = [c, s];
+    }
+    return `cubic-bezier(${best.map((v) => +v.toFixed(3)).join(", ")}), ${(worst(best, f) * 100).toFixed(1)}% off`;
   }
 
-  it("stays within 3% of the spring it stands for", () => {
-    expect(pop, "--spring-pop as spring-curve(ms, bounce)").not.toBeNull();
-    expect(gpu, "--spring-pop-gpu as cubic-bezier()").not.toBeNull();
-    const ms = Number(pop![1]);
-    const sp = springOf(ms, Number(pop![2]));
-    const curve = gpu![1].split(",").map(Number);
-    let worst = 0;
-    for (let i = 0; i <= 48; i++) {
-      const x = i / 48;
-      const spring = 1 + springAt((x * 1.5 * ms) / 1000, sp, -1, 0);
-      worst = Math.max(worst, Math.abs(bezier(curve, x) - spring));
+  it("finds every spring the stylesheet runs", () => {
+    expect(springs.map((f) => f.name).sort()).toEqual(["fade", "move", "pop", "step", "track"]);
+  });
+
+  for (const f of springs) {
+    it(`--spring-${f.name} stays within 3% of spring(${f.ms}, ${f.bounce}, ${f.launch})`, () => {
+      const gap = worst(f.curve, f);
+      const over = f.bounce === 0 ? overshoot(f.curve) : 0;
+      if (gap >= 0.03 || over > 0.001)
+        expect.fail(`--spring-${f.name} is ${(gap * 100).toFixed(1)}% off its spring${over > 0.001 ? `, overshooting ${(over * 100).toFixed(1)}%` : ""}; refit: ${refit(f)}`);
+    });
+  }
+
+  it("is the spring app/utils/spring.ts runs, for each it has", () => {
+    for (const [name, [ms, bounce]] of Object.entries(SPRINGS)) {
+      const f = springs.find((s) => s.name === name);
+      expect(f && [f.ms, f.bounce], `--spring-${name}`).toEqual([ms, bounce]);
     }
-    expect(worst).toBeLessThan(0.03);
   });
 });

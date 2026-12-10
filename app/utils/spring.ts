@@ -1,11 +1,11 @@
 // Springs in JS, as (nominal duration, bounce). The stylesheet keeps the motion
-// (spring-curve in tokens.scss); this file is for the one move CSS can't make — one
+// (spring() in tokens.scss, each the cubic-bezier fitted to its spring); this file is for the one move CSS can't make — one
 // caught in flight carrying on at the speed it has (springTiming, run as a Web
 // Animation) — and for a Web Animation that must run on a token's own curve (springCss).
 // Only `move` is run from this table, so only `move` must match its stylesheet curve; a
-// retune of either changes both. The others give springCss a duration when the
-// stylesheet's value can't be read.
-const SPRINGS = { fade: [200, 0], step: [260, 0], move: [420, 0], pop: [380, 0.2] } as const;
+// retune of either changes both (tests/spring.test.ts holds the two tables together).
+// The others give springCss a duration when the stylesheet's value can't be read.
+export const SPRINGS = { fade: [200, 0], step: [260, 0], move: [420, 0], pop: [380, 0.2] } as const;
 type SpringName = keyof typeof SPRINGS;
 
 export interface Spring {
@@ -34,7 +34,10 @@ export function springAt(t: number, { stiffness, damping }: Spring, x0: number, 
 
 /**
  * A spring from progress 0 to 1 that starts at velocity v (progress per ms), as a
- * linear() easing plus the duration it needs. px is the on-screen distance, so the
+ * linear() easing plus the duration it needs. A linear(), unlike the stylesheet's
+ * beziers (tokens.scss, spring()): the curve depends on the speed it is caught at, so
+ * no one bezier fits it. Its caller animates a padding, layout, which runs on the main
+ * thread whatever the curve. px is the on-screen distance, so the
  * path ends when the motion is within half a pixel of landing and stays there. v is
  * capped toward the target at the spring's own natural speed, so a hard throw lands
  * instead of overshooting; away from it there is no cap, since that is precisely the
@@ -57,7 +60,7 @@ export function springTiming(sp: Spring, v = 0, px = 100): { duration: number; e
 
 /**
  * A spring as the stylesheet runs it, for a Web Animation that must match a CSS
- * transition on the same beat: the token's sampled linear() easing and its duration,
+ * transition on the same beat: the token's easing (a bezier) and its duration,
  * read off :root. The fallback is the token's own value, for a read that fails.
  *
  * The duration is the *-len token, not the *-dur a rule writes: *-dur is zeroed on :root
