@@ -320,12 +320,22 @@ export function runResearchChecks(files: readonly ResearchFile[]): Finding[] {
 // `attributes.year`, or in its variant where the catalog holds two years of the product.
 
 /** A year's word in a quote: the year beside something that makes it the model's, within
- *  a few words either side ("2026 model", "new for 2026", "the 2024 Kindle", "MY26"). */
+ *  a few words either side ("2026 model", "new for 2026", "the 2024 Kindle", "MY26"), or a
+ *  season code. */
 function quoteNamesYear(q: string, year: number): boolean {
   const yy = String(year).slice(2);
   if (new RegExp(String.raw`\bMY ?'?(?:${year}|${yy})\b`, "i").test(q)) return true;
+  if (seasonNamesYear(q, year)) return true;
   const CUE = String.raw`(?:model|version|edition|release[ds]?|new|launch(?:ed)?|update[ds]?|redesign(?:ed)?|for)`;
   return new RegExp(String.raw`\b${CUE}\b[^.;]{0,40}?\b${year}\b|\b${year}\b[^.;]{0,40}?\b${CUE}\b`, "i").test(q);
+}
+
+/** A maker's season code, the way a collection is labelled: "FW26", "SS25", "AW 25", "FW2026"
+ *  (2026-12-10: Samaya prints "Verified · FW26" under each figure). Uppercase and standing
+ *  alone, so a SKU that ends in one ("RAD2P0UTWFW26") is a product code, not a label. */
+function seasonNamesYear(q: string, year: number): boolean {
+  const yy = String(year).slice(2);
+  return new RegExp(String.raw`\b(?:SS|FW|AW|FA|SP|SU|HO) ?'?(?:${year}|${yy})\b`).test(q);
 }
 
 /** A year the URL's own slug states: the last path segment, inside a web.archive.org
@@ -368,7 +378,7 @@ export function runYearChecks(files: readonly ResearchFile[]): Finding[] {
       if (yUrl || yQuote) {
         if (!isCitationUrl(yUrl) || !yQuote) err("year-cite", `${where}: year_source_url and year_quote go together (a real URL plus a verbatim quote)`);
         else if (year == null) err("year-cite", `${where}: a year citation with no year`);
-        else if (!yQuote.includes(String(year))) err("year-cite", `${where}: year_quote doesn't name ${year}`);
+        else if (!yQuote.includes(String(year)) && !seasonNamesYear(yQuote, year)) err("year-cite", `${where}: year_quote doesn't name ${year}`);
       }
       if (year != null && !yQuote && !quoteNamesYear(r.quote ?? "", year) && !slugYear(r.source_url, year)) {
         err("year-uncited", `${where}: model year ${year} isn't stated by the quote, the source URL's own slug, or a year_source_url + year_quote`);

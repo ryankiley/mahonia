@@ -122,8 +122,8 @@ export interface ResearchRow {
   // "2026 model", "MY26", "new for 2026", "version", "edition") nor a year in its source
   // URL's own slug states it. The quote names the year: a launch post's words, or a dated
   // source's date beside what it shows ("archived 2023-04-12: Weight 595 g", "Review,
-  // March 2024: the redesigned Mariposa"). Its own pair, not attributes_source_url: 412
-  // rows already cite another axis there.
+  // March 2024: the redesigned Mariposa"), or the maker's season code ("Verified · FW26").
+  // Its own pair, not attributes_source_url: 412 rows already cite another axis there.
   year_source_url?: string | null;
   year_quote?: string | null;
   // What changed, on the newer of two years of one variant that weigh the same: "new

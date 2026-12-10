@@ -10741,7 +10741,7 @@
     {
       "brand": "Samaya Equipment",
       "name": "Samaya2.5 Tent",
-      "attributes": {"persons": 2.5},
+      "attributes": {"persons": 2.5, "year": 2023},
       "category_hint": "shelter",
       "common_name": "tent",
       "weight_value": 1630,
