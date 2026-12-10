@@ -97,6 +97,40 @@ export function useNow(): Ref<Date> {
   return now;
 }
 
+// One live answer to a media query, shared by every caller: the editor's rows each ask
+// whether the row is stacked, and one listener answering 200 of them beats 200.
+const mediaAnswers = new Map<string, Readonly<Ref<boolean>>>();
+export function useMediaQuery(query: string): Readonly<Ref<boolean>> {
+  let answer = mediaAnswers.get(query);
+  if (answer) return answer;
+  const mq = import.meta.client ? window.matchMedia(query) : null;
+  const on = shallowRef(mq?.matches ?? false);
+  mq?.addEventListener("change", (e) => (on.value = e.matches));
+  answer = readonly(on);
+  mediaAnswers.set(query, answer);
+  return answer;
+}
+
+/**
+ * Holds a bare attribute on `el` while `settled` is true: set a tick AFTER each time it
+ * settles, so whatever the settling itself renders sees it off, and dropped at once when
+ * it unsettles, before the render that follows. Written on the element rather than bound
+ * in a template, so the components whose CSS keys off it never re-render for it.
+ */
+export function useSettledAttr(
+  el: Readonly<Ref<HTMLElement | null>>,
+  settled: Readonly<Ref<boolean>>,
+  attr: string,
+): void {
+  let on = false;
+  const put = (v: boolean) => {
+    on = v;
+    el.value?.toggleAttribute(attr, v);
+  };
+  watch(settled, (s) => (s ? nextTick(() => put(settled.value)) : put(false)), { immediate: true });
+  onMounted(() => el.value?.toggleAttribute(attr, on));
+}
+
 /**
  * Call `retry` for as long as `when` holds: something couldn't be asked of the server
  * (the session, My Gear) and is asked again until it answers.

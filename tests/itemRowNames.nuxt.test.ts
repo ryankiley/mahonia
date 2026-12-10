@@ -8,7 +8,7 @@ import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import FolderSection from "~/components/FolderSection.vue";
 import { useItemMenu } from "~/composables/useItemMenu";
-import { mountRowOver } from "./helpers/itemRow";
+import { atWidth, mountRowOver, PHONE, WIDE } from "./helpers/itemRow";
 import type { Item, ListSnapshot } from "~~/shared/types";
 import { blankList, folder, item } from "./helpers/list";
 import { gearListStub, quietVaultAccess } from "./helpers/gearList";
@@ -25,21 +25,26 @@ enableAutoUnmount(afterEach);
 const mountRow = (row: Item) => mountRowOver(snapshot, [{ ...row }]);
 type W = ReturnType<typeof mountRow>;
 const name = (w: W, selector: string) => w.get(selector).attributes("aria-label");
-const names = (w: W) => ({
-  unit: name(w, ".item__unitwrap .optmenu__btn"),
-  cls: name(w, ".item__clsbtn"),
-  nesting: name(w, ".item__nest-btn"),
-  duplicate: name(w, ".item__dup"),
-  remove: name(w, ".item__del"),
-  more: name(w, ".item__morebtn"),
-});
+// the inline set on a wide screen, then the ⋯ that stands in for it on a phone
+async function names(w: W) {
+  const wide = {
+    unit: name(w, ".item__unitwrap .optmenu__btn"),
+    cls: name(w, ".item__clsbtn"),
+    nesting: name(w, ".item__nest-btn"),
+    duplicate: name(w, ".item__dup"),
+    remove: name(w, ".item__del"),
+  };
+  await atWidth(PHONE);
+  return { ...wide, more: name(w, ".item__morebtn") };
+}
 
 describe("a row's controls name the row", () => {
   beforeEach(() => useItemMenu().close());
+  afterEach(() => atWidth(WIDE));
 
-  it("by the item's name", () => {
+  it("by the item's name", async () => {
     const w = mountRow(item({ id: "tent", name: "X-Mid 2", unitWeightMg: 887_000 }));
-    expect(names(w)).toEqual({
+    expect(await names(w)).toEqual({
       unit: "Weight unit for X-Mid 2",
       cls: "Base weight for X-Mid 2",
       nesting: "Group for X-Mid 2",
@@ -49,9 +54,9 @@ describe("a row's controls name the row", () => {
     });
   });
 
-  it("as an item when it has no name yet", () => {
+  it("as an item when it has no name yet", async () => {
     const w = mountRow(item({ id: "blank", unitWeightMg: 100_000 }));
-    expect(names(w)).toEqual({
+    expect(await names(w)).toEqual({
       unit: "Weight unit for this item",
       cls: "Base weight for item",
       nesting: "Group for item",
@@ -74,6 +79,7 @@ describe("a row's controls name the row", () => {
     const w = mountRow(item({ id: "tent", name: "X-Mid 2", unitWeightMg: 887_000 }));
     await w.get(".item__nest-btn").trigger("click");
     expect(w.get('.item__nest [role="menu"]').attributes("aria-label")).toBe("Group");
+    await atWidth(PHONE);
     await w.get(".item__morebtn").trigger("click");
     expect(w.get('.item__more [role="menu"]').attributes("aria-label")).toBe("Item actions");
     // the menu row is visible text, read with the menu's trigger behind it

@@ -115,6 +115,22 @@ describe("each day's stretch of the route", () => {
     expect(got[0]!.fromM).toBeLessThan(40);
     expect(got[1]!.toM).toBeGreaterThan(2 * total - 40);
   });
+
+  // The days are cut again on every edit, against the same decoded line, and where an end
+  // meets it is kept from the cut before. Ends moved about on the one line have to cut the
+  // days exactly as the same ends do on a line seen for the first time.
+  it("cuts the days the same on a line it has cut before as on a new one", () => {
+    const loop = [...route, ...route.slice(0, -1).reverse()];
+    const plans = [
+      [hike(at(0), at(0.04)), hike(at(0.04), at(0))],
+      [hike(at(0.01), at(0.03)), { distanceM: 900 }, hike(at(0.03), at(0.001))],
+      [hike(at(0), at(0.04)), hike(at(0.04), at(0))],
+      [{ distanceM: 1200 }, hike(at(0.02), at(0.035)), hike(at(0.035), at(0.02))],
+    ];
+    for (const days of plans) expect(tripDayRanges(days, loop)).toEqual(tripDayRanges(days, loop.map((p) => ({ ...p }))));
+    // and the same plan twice on the one line is the same answer
+    expect(tripDayRanges(plans[1]!, loop)).toEqual(tripDayRanges(plans[1]!, loop));
+  });
 });
 
 // the chart on a day's hike row: its stretch of the route's profile, at the route's spacing

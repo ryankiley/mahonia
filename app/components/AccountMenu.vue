@@ -212,6 +212,17 @@ watch(offline, (off) => {
         </MenuList>
       </Transition>
     </div>
+    <!-- THE SERVER DRAWS THE CONTROL'S ROOM, not the control. The shape is the browser's
+         to decide (above), so the server-rendered bar had nothing here, and the glyph
+         arriving at hydration grew a compact bar 8px taller (/gear pushed its whole page
+         down) and slid whatever sat before it 40px left (the share page's "Create a
+         list"). An invisible box of the shape's size holds the place: a glyph's in the
+         compact bars, where every shape is one; the signed-out word in the site bar,
+         the shape nearly everyone gets. -->
+    <template #fallback>
+      <span v-if="compact" class="btn btn--icon acct__hold" aria-hidden="true" />
+      <span v-else class="btn btn--link acct__signin acct__hold" aria-hidden="true">Sign in</span>
+    </template>
   </ClientOnly>
 </template>
 
@@ -220,6 +231,9 @@ watch(offline, (off) => {
    this opens and looks exactly like the editor kebab and the read views' menu */
 .acct__signin {
   white-space: nowrap;
+}
+.acct__hold {
+  visibility: hidden;
 }
 /* The offline card's words are the shared .menu__callout (atoms/controls.scss). What is
    this card's own is a measure: a card is as wide as its longest row, and with no rows,

@@ -21,7 +21,7 @@ import type { Ref } from "vue";
  * nesting moves (useGearListNesting, which this builds).
  *
  * Out of useGearList for the reason nesting left it first: none of this knows about
- * syncing. These four dependencies are the whole surface, so what stays behind is the
+ * syncing. These five dependencies are the whole surface, so what stays behind is the
  * engine — sessions, the queue and its flush, the poll, persistence — and this file
  * can be read as what an edit MEANS without wading through how it reaches the server.
  * The controller spreads the result into what it returns, so callers are unchanged.
@@ -30,13 +30,23 @@ interface EditDeps {
   snapshot: Ref<ListSnapshot | null>;
   /** Apply an op optimistically and queue it — the controller's one way in. */
   dispatch: (op: Op) => void;
+  /** Several ops as one edit, in order: exactly a loop of dispatch, with the
+   *  bookkeeping around the reducer done once (see the controller's dispatchAll).
+   *  Left out, that loop itself. */
+  dispatchAll?: (ops: readonly Op[]) => void;
   /** Offer to take a removal (or a paste's additions) back. */
   offerUndo: (label: string, restore: () => void, verb?: "Added" | "Removed") => void;
   /** The row that should take the caret once it renders — see useGearList. */
   pendingBlankId: Ref<string | null>;
 }
 
-export function createEdits({ snapshot, dispatch, offerUndo, pendingBlankId }: EditDeps) {
+export function createEdits({
+  snapshot,
+  dispatch,
+  dispatchAll = (ops) => ops.forEach(dispatch),
+  offerUndo,
+  pendingBlankId,
+}: EditDeps) {
   // The patch type is READ OFF the op rather than restated here. It was a hand-copied
   // duplicate of the same field list, so adding a meta field to the reducer left this
   // wrapper rejecting it — which is exactly what happened when trip dates landed.
@@ -348,17 +358,22 @@ export function createEdits({ snapshot, dispatch, offerUndo, pendingBlankId }: E
     // never news), and the new rows take the gap. Renumbering ALL of them, not just
     // the followers, because sortOrders are not contiguous (deletes leave holes) and a
     // gap counted from src's index would otherwise sort ahead of src itself.
+    // One edit, in this order (dispatchAll). Whether a sibling moves reads only its own
+    // sortOrder, which no other op here changes, so building the ops first sends exactly
+    // what a dispatch apiece did.
     if (items.length) {
       const sibs = siblingItems(snap.items, folderId, parentId).sort(bySortOrder);
       const at = sibs.findIndex((s) => s.id === afterId) + 1;
+      const ops: Op[] = [];
       sibs.forEach((s, i) => {
         const order = i < at ? i : i + items.length;
-        if (s.sortOrder !== order) dispatch({ t: "moveItem", id: s.id, folderId, sortOrder: order, quiet: true });
+        if (s.sortOrder !== order) ops.push({ t: "moveItem", id: s.id, folderId, sortOrder: order, quiet: true });
       });
       items.forEach((item, k) => {
         item.sortOrder = at + k;
-        dispatch({ t: "addItem", item });
+        ops.push({ t: "addItem", item });
       });
+      dispatchAll(ops);
     }
 
     const ids = items.map((i) => i.id);
@@ -476,6 +491,12 @@ export function createEdits({ snapshot, dispatch, offerUndo, pendingBlankId }: E
     if (pendingBlankId.value === id) pendingBlankId.value = null;
     dispatch({ t: "updateItem", id, patch });
   }
+  /** updateItem over several rows as one edit, in order: "Clear checks", a group's
+   *  tick. The same ops a loop of updateItem sends, through dispatchAll. */
+  function updateItems(rows: readonly { id: string; patch: ItemPatch }[]) {
+    for (const { id } of rows) if (pendingBlankId.value === id) pendingBlankId.value = null;
+    dispatchAll(rows.map(({ id, patch }) => ({ t: "updateItem", id, patch })));
+  }
   function removeItem(id: string) {
     const item = snapshot.value?.items.find((i) => i.id === id);
     // removing a parent cascades to its children (reducer) — capture them so undo can
@@ -522,6 +543,7 @@ export function createEdits({ snapshot, dispatch, offerUndo, pendingBlankId }: E
   const { addChild, nestItem, unnest, moveItem, duplicateItem } = createNesting({
     snapshot,
     dispatch,
+    dispatchAll,
     pendingBlankId,
     discardEmpty,
   });
@@ -530,7 +552,7 @@ export function createEdits({ snapshot, dispatch, offerUndo, pendingBlankId }: E
     setMeta, setUnit, addFolder, updateFolder, moveFolderBefore, addDay,
     updateDay, addWaypoint, updateWaypoint, removeWaypoint, reshapeRoute, removeDay,
     addPerson, updatePerson, removePerson, removeFolder, addBlankItem, addVaultItem,
-    addBlankItemAfter, pasteItemsAfter, isEmptyRow, discardEmpty, updateItem, removeItem,
+    addBlankItemAfter, pasteItemsAfter, isEmptyRow, discardEmpty, updateItem, updateItems, removeItem,
     setItemWeight,
     addChild, nestItem, unnest, moveItem, duplicateItem,
   };

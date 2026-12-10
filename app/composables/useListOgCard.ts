@@ -14,7 +14,10 @@ import type { ListSnapshot, Totals } from "~~/shared/types";
 //
 // The image is /og/s's, addressed by the list's share code: the same capability as the
 // read page, whichever surface is asking.
-export function useListOgCard(list: () => ListSnapshot | null, totals: () => Totals | null): void {
+export function useListOgCard(
+  list: () => Pick<ListSnapshot, "title" | "displayUnit" | "shareCode"> | null,
+  totals: () => Totals | null,
+): void {
   const origin = useSiteOrigin();
   const card = computed(() => {
     const [l, t] = [list(), totals()];

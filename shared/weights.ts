@@ -442,6 +442,51 @@ export function groupItemsByParent<T extends { parentId?: string | null; sortOrd
   return byParent;
 }
 
+/**
+ * The same rows as last time, handed back as last time's array.
+ *
+ * Both groupings above build a new Map and a new array per group on every pass, and the
+ * editor reruns them on every structural edit: an add, a delete, a drop, an undo. Each
+ * folder takes its group as a prop and each parent row reads its own children, so a new
+ * array everywhere re-rendered all of them for an edit that touched one. On a 220-row
+ * list of 8 folders and 22 groups, adding one row re-rendered 8 folder headers, 8 row
+ * lists and 22 parent rows (measured 2026-12-09) to change one folder's rows.
+ *
+ * So a group holding exactly the rows it held before, in the same order, is swapped for
+ * the array it was before, and the folder or row reading it sees nothing new and is
+ * skipped. Rows are compared by identity: the snapshot's rows are its reactive proxies,
+ * one per row for the life of the list, so the same row is the same object, and a row
+ * whose fields changed is still the same row (whoever renders it reads those fields
+ * itself). When every group is unchanged and no key came or went, the previous Map
+ * itself comes back, and nothing that reads the grouping recomputes at all: adding a
+ * nested child leaves the folders' grouping exactly as it was.
+ *
+ * `next` is mutated (its unchanged groups replaced) and returned, unless `prev` is.
+ */
+export function keepUnchangedGroups<K, T>(
+  next: Map<K, T[]>,
+  prev: ReadonlyMap<K, T[]> | undefined,
+): Map<K, T[]> {
+  if (!prev) return next;
+  let same = next.size === prev.size;
+  for (const [key, group] of next) {
+    const old = prev.get(key);
+    if (old && sameRows(old, group)) next.set(key, old);
+    else same = false;
+  }
+  return same ? (prev as Map<K, T[]>) : next;
+}
+
+/** `next` when it differs from `prev`, row for row; `prev` when it holds the same rows in
+ *  the same order. The one-list case of keepUnchangedGroups, for the editor's unfiled
+ *  rows, which are a plain list rather than a grouping. */
+export function keepUnchangedRows<T>(next: T[], prev: T[] | undefined): T[] {
+  return prev && sameRows(prev, next) ? prev : next;
+}
+
+const sameRows = <T>(a: readonly T[], b: readonly T[]): boolean =>
+  a.length === b.length && a.every((row, i) => row === b[i]);
+
 /** Sort comparator for anything with a sortOrder (items + folders). */
 export const bySortOrder = (a: { sortOrder: number }, b: { sortOrder: number }): number =>
   a.sortOrder - b.sortOrder;

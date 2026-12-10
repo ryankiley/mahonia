@@ -13,7 +13,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import ItemRow, { ROW_FLASH } from "~/components/ItemRow.vue";
-import { rowProvides } from "./helpers/itemRow";
+import { defineComponent, h } from "vue";
+import { atWidth, PHONE, rowProvides, WIDE } from "./helpers/itemRow";
+import { useSettledAttr } from "~/composables/dom";
 import type { Item } from "~~/shared/types";
 import { vaultNormKey } from "~~/shared/vault";
 import type { CaptureOneResult } from "~/composables/useVault";
@@ -69,8 +71,13 @@ const vaultBtn = (w: ReturnType<typeof mountRow>) => w.find(".item__vault-btn");
 /** Open the row's ⋯ menu — the phone's home for the inline cluster — and say whether
  *  any entry there offers My Gear. */
 async function menuOffersVault(w: ReturnType<typeof mountRow>) {
-  await w.find(".item__morebtn").trigger("click");
-  return w.findAll(".item__more .menu__item").some((b) => b.text().includes("My Gear"));
+  await atWidth(PHONE);
+  try {
+    await w.find(".item__morebtn").trigger("click");
+    return w.findAll(".item__more .menu__item").some((b) => b.text().includes("My Gear"));
+  } finally {
+    await atWidth(WIDE);
+  }
 }
 
 const keyFor = (item: Item) => vaultNormKey(item.brand, item.name, item.variant);
@@ -185,30 +192,34 @@ describe("the save button, against what My Gear actually holds", () => {
     // The vaultin Transition carries no `appear` because "a fresh row (or page)
     // animates nothing". Holding the button back until the vault answers turned
     // the first paint INTO a false→true flip, so opening a list set every worthy
-    // row shining at once — a page-load event the design excludes. The reveal is
-    // armed a tick after the gate first settles, so the first appearance is silent.
-    // the row holds several Transitions (the popovers); this is the button's own
-    const reveal = (v: ReturnType<typeof mountRow>) =>
-      v.findAllComponents({ name: "Transition" }).find((t) => t.props("name") === "vaultin")!;
+    // row shining at once — a page-load event the design excludes. The reveal's
+    // rules only match under the editor root's data-vault-armed, which goes on a
+    // tick after the answer settles, so the first appearance is silent. (One
+    // attribute on the root, not a ref per row: that re-rendered every row twice.)
+    const settled = ref(false);
+    const root = mount(
+      defineComponent(() => {
+        const el = ref<HTMLElement | null>(null);
+        useSettledAttr(el, settled, "data-vault-armed");
+        return () => h("div", { ref: el });
+      }),
+    );
+    const armed = () => root.element.hasAttribute("data-vault-armed");
+    expect(armed()).toBe(false); // disarmed while unanswered
 
-    vaultGearSettled.value = false;
-    const w = mountRow(gear());
-    expect(reveal(w).props("css")).toBe(false); // disarmed while unanswered
-
-    vaultGearSettled.value = true;
+    settled.value = true;
     await nextTick();
-    expect(vaultBtn(w).exists()).toBe(true); // ...arrives without animating
-    expect(reveal(w).props("css")).toBe(false); // still disarmed on that very render
+    expect(armed()).toBe(false); // still disarmed on the render the answer lands in
     // ...and armed just after it, so a later return — the row becoming gear, a key
     // leaving the vault — plays the shine the way it always did
-    await vi.waitFor(() => expect(reveal(w).props("css")).toBe(true));
+    await vi.waitFor(() => expect(armed()).toBe(true));
 
-    // ...and DISARMS again when the answer is withdrawn. `known` returns to false
-    // on every session change, so an arm-only latch let an in-page sign-in play
-    // the whole list's shine at once — the burst this exists to prevent.
-    vaultGearSettled.value = false;
+    // ...and DISARMS again when the answer is withdrawn, before that render. `known`
+    // returns to false on every session change, so an arm-only latch let an in-page
+    // sign-in play the whole list's shine at once — the burst this exists to prevent.
+    settled.value = false;
     await nextTick();
-    expect(reveal(w).props("css")).toBe(false);
+    expect(armed()).toBe(false);
   });
 
   it("says where the way back is when the vault refuses gear you removed", async () => {

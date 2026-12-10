@@ -87,7 +87,12 @@ export function drawableOr(raw: string, fallback: string): string {
  *  satisfies this. */
 export type OgCardSource = Pick<ListSnapshot, "title" | "displayUnit"> & ListData;
 
-export function ogCardModel(list: OgCardSource, totals: Totals = computeTotals(list)): OgCardModel {
+export function ogCardModel(list: Pick<ListSnapshot, "title" | "displayUnit">, totals: Totals): OgCardModel;
+export function ogCardModel(list: OgCardSource, totals?: Totals): OgCardModel;
+export function ogCardModel(
+  list: Pick<ListSnapshot, "title" | "displayUnit">,
+  totals: Totals = computeTotals(list as OgCardSource),
+): OgCardModel {
   // The UNFURL reads in the owner's measurement system — the card and the
   // og:description beside it both, via this same rule — because a share is the
   // owner presenting their pack to their own audience ("18.6 lb", not a

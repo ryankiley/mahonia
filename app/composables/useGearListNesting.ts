@@ -11,7 +11,7 @@ import type { Ref } from "vue";
  * queue, and apart from the other edits (useGearListEdits, which builds this) because
  * the group-wrap semantics are a subject of their own.
  *
- * These four dependencies are the whole surface. `discardEmpty` is the edits' general
+ * These five dependencies are the whole surface. `discardEmpty` is the edits' general
  * "nothing was typed, nothing is lost" rule that several paths share; unwrapEmptied
  * falls through to it rather than reimplementing it.
  *
@@ -24,13 +24,15 @@ import type { Ref } from "vue";
 interface NestingDeps {
   snapshot: Ref<ListSnapshot | null>;
   dispatch: (op: Op) => void;
+  /** Several ops as one edit, in order: exactly a loop of dispatch (useGearList). */
+  dispatchAll: (ops: readonly Op[]) => void;
   /** The row that should take the caret once it renders — see useGearList. */
   pendingBlankId: Ref<string | null>;
   /** The shared "nothing was typed, nothing is lost" removal. */
   discardEmpty: (id: string) => void;
 }
 
-export function createNesting({ snapshot, dispatch, pendingBlankId, discardEmpty }: NestingDeps) {
+export function createNesting({ snapshot, dispatch, dispatchAll, pendingBlankId, discardEmpty }: NestingDeps) {
 // ---- nesting (a nested item is just a normal item carrying a parentId) ----
 // A parent row's weight column shows the GROUP total (own + children) and is
 // read-only, so a row that already HAS a weight would take that weight into
@@ -234,15 +236,22 @@ function moveItem(
   // for an indent tells you nothing you'd act on — so both go out quiet and the
   // history keeps "Moved Sawyer Squeeze to Water" for the one that means something.
   const changedFolder = it.folderId !== folderId;
+  // One edit (dispatchAll). Whether a row needs an op reads only that row's own place,
+  // and no other row's op moves it: a move's cascade only restates its children's
+  // folder, which is already their parent's (a row pulled out of a group sits beside
+  // it here and keeps that folder). So collecting the ops first decides exactly as a
+  // dispatch apiece did, and sends the same ops in the same order.
+  const ops: Op[] = [];
   ordered.forEach((item, i) => {
     if (item.id === id) {
       if (item.folderId !== folderId || (item.parentId ?? null) !== parentId || item.sortOrder !== i)
-        dispatch({ t: "moveItem", id, folderId, parentId, sortOrder: i, ...(changedFolder ? {} : { quiet: true as const }) });
+        ops.push({ t: "moveItem", id, folderId, parentId, sortOrder: i, ...(changedFolder ? {} : { quiet: true as const }) });
     } else if (item.sortOrder !== i) {
       // a sibling shuffled up or down to make room — never news
-      dispatch({ t: "moveItem", id: item.id, folderId, sortOrder: i, quiet: true });
+      ops.push({ t: "moveItem", id: item.id, folderId, sortOrder: i, quiet: true });
     }
   });
+  dispatchAll(ops);
   if (formerParentId && formerParentId !== parentId) unwrapEmptied(formerParentId, id);
 }
 

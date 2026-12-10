@@ -15,7 +15,7 @@
 // body), differing only in the items, the provides and the odd list field — three
 // arguments. The one that still differs in kind, itemPaste's mount over the LIVE
 // controller's snapshot, keeps its own.
-import { isRef, ref, type Ref } from "vue";
+import { isRef, nextTick, ref, type Ref } from "vue";
 import { mount } from "@vue/test-utils";
 import ItemRow, { CHILDREN_BY_PARENT, PEOPLE_CTX, VARIANT_SHOWN } from "../../app/components/ItemRow.vue";
 import { useEditorMode } from "../../app/composables/useEditorMode";
@@ -93,4 +93,15 @@ export function showChecklistFace(): void {
   const em = useEditorMode();
   em.mode.value = "pack";
   em.everPacked.value = true;
+}
+
+/** A row lays out its actions by width: the inline buttons on a wide screen, one ⋯ menu
+ *  below $bp-stack (720px), and never both (ItemRow's `stacked`). happy-dom opens 1024
+ *  wide; this resizes it, and the one media answer every row shares follows on the
+ *  resize, so mounted rows re-render to the other set. */
+export const WIDE = 1024;
+export const PHONE = 375;
+export async function atWidth(width: number): Promise<void> {
+  (window as unknown as { happyDOM: { setViewport(v: { width: number }): void } }).happyDOM.setViewport({ width });
+  await nextTick();
 }

@@ -178,6 +178,7 @@ export function useRouteMapEdit(d: EditDeps) {
   function addLayers(m: GlMap) {
     if (!editing.value || m.getSource(EDIT_LINE)) return;
     for (const id of SOURCES) m.addSource(id, { type: "geojson", data: EMPTY });
+    drafted = false;
     const ink = d.ink();
     /** a line layer over the legs (or the draft) of these kinds; dashed, its caps are butt unless said */
     const line = (
@@ -277,11 +278,21 @@ export function useRouteMapEdit(d: EditDeps) {
     });
     renderDraft();
   }
+  /**
+   * Whether the draft's source holds anything, so an empty draft isn't handed to the map again.
+   * A drag draws no draft, and every move of one, and every answer from the router, drew the
+   * empty draft afresh: a round trip to the map's worker for its tiles each time, for nothing.
+   * Cleared whenever the sources are made, which is with nothing in them.
+   */
+  let drafted = false;
   function renderDraft() {
     if (!d.styled()) return;
-    source(EDIT_DRAFT)?.setData(
-      linesOf([...(sketch.length > 1 ? [{ kind: "sketch", points: sketch }] : []), ...(rubbed.length > 1 ? [{ kind: "erasing", points: rubbed }] : [])]),
-    );
+    const drafts = [...(sketch.length > 1 ? [{ kind: "sketch", points: sketch }] : []), ...(rubbed.length > 1 ? [{ kind: "erasing", points: rubbed }] : [])];
+    if (!drafts.length && !drafted) return;
+    const src = source(EDIT_DRAFT);
+    if (!src) return;
+    src.setData(linesOf(drafts));
+    drafted = drafts.length > 0;
   }
 
   /** Into the edit: on the route there is, or, `fresh`, on a list with none yet, drawing it. */

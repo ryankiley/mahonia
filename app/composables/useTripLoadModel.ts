@@ -1,6 +1,6 @@
 import type { PersonSelection } from "~~/shared/people";
 import type { ListSnapshot, TripDay } from "~~/shared/types";
-import { walkerLoad } from "~~/shared/tripLoad";
+import { walkerLoad, type WalkerLoad } from "~~/shared/tripLoad";
 import { burnDownMg, descentIsDistinct } from "~~/shared/tripPlan";
 import {
   heightUnitFor,
@@ -35,8 +35,19 @@ export function useTripLoadModel({ snapshot, selection, days }: TripLoadModelInp
   const totalAscentM = computed(() => days.value.reduce((sum, day) => sum + (day?.ascentM ?? 0), 0));
 
   // One walker's pack, not every pack on a group list; water stays carried but uneaten.
-  const load = computed(() => walkerLoad(snapshot.value, selection.value));
-  const packMg = computed(() => burnDownMg(load.value.carriedMg, load.value.burnableMg, days.value.length));
+  //
+  // The old answer kept while it's the same three numbers. The load reads every row of the
+  // list, so any edit to the gear works it out again, a name, a note or a tick in Packing as
+  // much as a weight, and a new object each time was a change to everything after it: the
+  // pack on each day, each day's hours and burn, and the plan drawn again, hidden behind Gear
+  // or Packing as it stays once opened. Most gear edits leave the walker's pack as it was.
+  const load = computed<WalkerLoad>((was) => {
+    const next = walkerLoad(snapshot.value, selection.value);
+    return was && was.carriedMg === next.carriedMg && was.burnableMg === next.burnableMg && was.people === next.people ? was : next;
+  });
+  // the count by itself, as the days are a new array on every edit that adds or moves one
+  const dayCount = computed(() => days.value.length);
+  const packMg = computed(() => burnDownMg(load.value.carriedMg, load.value.burnableMg, dayCount.value));
 
   // The walker is device-local rather than part of a shared/exportable list snapshot.
   const body = useBodyWeight(snapshot.value.displayUnit);

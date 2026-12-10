@@ -5,9 +5,10 @@ import { sameRanges, type TripDayRange } from "~~/shared/tripDay";
 import { cumulativeM, decodePolyline, lineToTrail } from "~~/shared/polyline";
 import { dryCarries, longestCarryForDay } from "~~/shared/dryCarry";
 import { dayRangesOf, hikeStretches, isPerHike, trailLines, type TrailLine } from "~~/shared/hikes";
-import { daySum, hikeReadings, type DayProfileStretch, type HikeReading } from "~~/shared/hikeReadings";
+import { daySum, hikeReadings, sameReading, type DayProfileStretch, type HikeReading } from "~~/shared/hikeReadings";
 import { parseProfile } from "~~/shared/profile";
 import { routeLengthM } from "~~/shared/trailDistance";
+import type { DayFacts } from "~~/shared/dayFacts";
 import type { ListSnapshot, TripDay, Waypoint } from "~~/shared/types";
 import type { ComputedRef, Ref } from "vue";
 
@@ -20,6 +21,23 @@ import type { ComputedRef, Ref } from "vue";
  * readable and keeps the panel responsible for laying the answer out.
  */
 export type { DayProfileStretch };
+
+/**
+ * `next`, with `was`'s own element wherever the two say the same thing, and `was` itself when
+ * every one of them does.
+ *
+ * A day's rows are read again whenever any of them changes, because a day's walk is among
+ * them, and so every reading below was a new array after a row's name, note or time had moved
+ * no ground at all. Each new array is a change to whatever reads it: the map took one as a new
+ * route and drew it again from the start (its day lines, their layers, its day-end pins), and
+ * the route's chart and each day's own chart drew their paths again. Kept where they say the
+ * same, so what's drawn from them is drawn again only when it changes.
+ */
+function steady<T>(was: readonly T[] | undefined, next: T[], same: (a: T, b: T) => boolean = Object.is): T[] {
+  if (!was) return next;
+  const out = next.map((x, k) => (k < was.length && same(was[k]!, x) ? was[k]! : x));
+  return out.length === was.length && out.every((x, k) => x === was[k]) ? (was as T[]) : out;
+}
 
 interface TrailPlanRouteController {
   updateDay: (id: string, patch: DayPatch) => void;
@@ -86,12 +104,14 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller, keyOf }:
    * twice is asking for a disagreement. A typed value still wins, and a derived one says
    * nothing until the hike has a distance to take its share of the route by (shownHeightM).
    */
-  const hikes = computed(() => hikeReadings(days.value, stretches.value, { main: mainLine.value, routes: routeLines.value }));
+  const hikes = computed<HikeReading[]>((was) =>
+    steady(was, hikeReadings(days.value, stretches.value, { main: mainLine.value, routes: routeLines.value }), sameReading),
+  );
   /** each day's hikes' readings, in the order they happen */
-  const dayHikes = computed(() => {
+  const dayHikes = computed<HikeReading[][]>((was) => {
     const out: HikeReading[][] = days.value.map(() => []);
     stretches.value.forEach((s, k) => out[s.day]!.push(hikes.value[k]!));
-    return out;
+    return steady(was, out, (a, b) => a.length === b.length && a.every((r, k) => r === b[k]));
   });
   /** a hike's reading, by its walk's id as the day's rows give it */
   const hikeOf = (walkId: string): HikeReading | undefined => {
@@ -100,8 +120,11 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller, keyOf }:
   };
   /** how far each day walks, its hikes together: a stretch's length where its ends placed
    *  it, else the distance typed */
-  const dayDistancesM = computed(() => dayHikes.value.map((hs) => daySum(hs, "distanceM") ?? 0));
-  const dayColors = computed(() => dayColorSequence(days.value.length));
+  const dayDistancesM = computed<number[]>((was) => steady(was, dayHikes.value.map((hs) => daySum(hs, "distanceM") ?? 0)));
+  // by the count alone, which is all the colours are read from: `days` is a new array on
+  // every edit that adds, takes away or reorders a day, and most of those keep the count
+  const dayCount = computed(() => days.value.length);
+  const dayColors = computed(() => dayColorSequence(dayCount.value));
 
   const restFromM = computed(() => ranges.value.at(-1)?.toM ?? 0);
   const hasRest = computed(() => (trailM.value ?? 0) > restFromM.value + 1);
@@ -186,7 +209,9 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller, keyOf }:
   const routeM = computed(() => routeLengthM(trailM.value, dayDistancesM.value));
   /** each day's stretch of the profile, for the chart on its hike row: its one hike's,
    *  null on a day with no ground on it or more than one hike to chart */
-  const dayProfiles = computed(() => dayHikes.value.map((hs) => (hs.length === 1 ? hs[0]!.profile : null)));
+  const dayProfiles = computed<(DayProfileStretch | null)[]>((was) =>
+    steady(was, dayHikes.value.map((hs) => (hs.length === 1 ? hs[0]!.profile : null))),
+  );
   // Each day's climb and descent, its hikes' together. Nothing in the app writes
   // TripDay.descentM, so without the derived figure every day fell back to "descends what
   // it climbs", which is wrong on a route that ends lower than it starts.
@@ -194,7 +219,7 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller, keyOf }:
   const descentFor = (i: number) => daySum(dayHikes.value[i] ?? [], "descentM");
   /** the camp's altitude, the high point, the longest climb and the steepest stretch
    *  (shared/dayFacts) of where each day's walking ends, null on a day with no ground */
-  const facts = computed(() => dayHikes.value.map((hs) => hs.at(-1)?.facts ?? null));
+  const facts = computed<(DayFacts | null)[]>((was) => steady(was, dayHikes.value.map((hs) => hs.at(-1)?.facts ?? null)));
   /**
    * The day the walk finishes, for its facts line and its night row: with a profile, the
    * facts line's finish (finishDayIndex, none while route lies past the last day); without

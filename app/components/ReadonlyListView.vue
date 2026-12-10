@@ -210,6 +210,10 @@ const figure = computed(() => {
             <span v-if="list.authorName" class="view__dot" aria-hidden="true">•</span>
             <span>Edited {{ timeAgo(editedAt, now.getTime()) }}</span>
           </template>
+          <!-- With no byline the line is this time alone, so the server's copy of it was
+               empty and the page below jumped a line down at hydration. A blank keeps it
+               a line tall until the time arrives. -->
+          <template #fallback><span v-if="!list.authorName && editedAt != null" aria-hidden="true">&nbsp;</span></template>
         </ClientOnly>
       </p>
       <!-- With no connection the list is this device's copy, and the page says so once,

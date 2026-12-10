@@ -1,9 +1,15 @@
-import type { Unit } from "~~/shared/types";
+import type { Item, Unit } from "~~/shared/types";
 import { tripHeadline } from "~~/shared/trailDistance";
-import { formatWeight, computeTotals, groupItemsByFolder, groupItemsByParent, ungroupedTopLevel, bySortOrder } from "~~/shared/weights";
+import { formatWeight, computeTotals, groupItemsByFolder, groupItemsByParent, keepUnchangedGroups, keepUnchangedRows, ungroupedTopLevel, bySortOrder } from "~~/shared/weights";
 import { chipWeightLabels, filterItemsForPerson, hasUnassignedTopLevel, packCaption, personName, personSlot, selectionGone, sortedPeople, UNASSIGNED } from "~~/shared/people";
 import { countedForPacking } from "~~/shared/packing";
 import { variantShownIds } from "~~/shared/variantShown";
+
+/** Two sets of chip labels that say the same thing, person for person. */
+function sameLabels(a: Record<string, string>, b: Record<string, string>): boolean {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k]);
+}
 
 /**
  * The editor-wide derived view of a list.
@@ -27,14 +33,25 @@ export function useGearEditorView({
   // its rows (useEditorMode), and no folder re-renders for a switch to or from Trip
   const packed = computed(() => face.value === "pack");
 
-  const ungrouped = computed(() =>
-    snapshot.value ? ungroupedTopLevel(snapshot.value.items) : [],
+  // The three row tables a structural edit rebuilds. Each keeps last time's array for any
+  // group whose rows didn't change (keepUnchangedGroups, shared/weights), so an add, a
+  // delete or a drop re-renders the folder or the group it touched and leaves the rest:
+  // a folder takes its rows as a prop and a parent row reads its own children, and a new
+  // array for every one of them re-rendered every folder and every group for each edit.
+  // The unfiled rows go through the same check because the editor's own template reads
+  // them, so a fresh array after an edit elsewhere was one more reason to re-render it all.
+  const ungrouped = computed((prev?: Item[]) =>
+    keepUnchangedRows(snapshot.value ? ungroupedTopLevel(snapshot.value.items) : [], prev),
   );
   const sortedFolders = computed(() =>
     snapshot.value ? [...snapshot.value.folders].sort(bySortOrder) : [],
   );
-  const itemsByFolder = computed(() => groupItemsByFolder(snapshot.value?.items ?? []));
-  const childrenByParent = computed(() => groupItemsByParent(snapshot.value?.items ?? []));
+  const itemsByFolder = computed((prev?: Map<string, Item[]>) =>
+    keepUnchangedGroups(groupItemsByFolder(snapshot.value?.items ?? []), prev),
+  );
+  const childrenByParent = computed((prev?: Map<string, Item[]>) =>
+    keepUnchangedGroups(groupItemsByParent(snapshot.value?.items ?? []), prev),
+  );
   const variantShown = computed(() => variantShownIds(snapshot.value?.items ?? []));
 
   const personFilter = usePersonFilter();
@@ -72,10 +89,16 @@ export function useGearEditorView({
   const filterCaption = computed(() =>
     mode.value === "plan" ? undefined : packCaption(snapshot.value?.people, personFilter.selected.value),
   );
-  const chipWeights = computed<Record<string, string> | undefined>(() => {
+  // The same labels come back as the same object. They're worked out again on every
+  // edit, and a fresh object is a changed prop to every PeopleBar that shows them, one of
+  // which sits in the Trip panel's slot: read there, it re-rendered the whole panel on
+  // each edit while it sat hidden behind Gear, on any list naming people. Most edits
+  // move nobody's weight, so most now change nothing for it.
+  const chipWeights = computed<Record<string, string> | undefined>((prev) => {
     const list = snapshot.value;
     if (!list || !totals.value?.hasWeights || !people.value.length) return undefined;
-    return chipWeightLabels(list, list.displayUnit);
+    const next = chipWeightLabels(list, list.displayUnit);
+    return prev && sameLabels(prev, next) ? prev : next;
   });
   const emptyFilterName = computed(() => {
     const selected = personFilter.selected.value;
@@ -118,8 +141,10 @@ export function useGearEditorView({
       confirmLabel: "Clear checks",
     }))) return;
     if (!snapshot.value) return;
-    for (const item of filteredItems.value)
-      if (item.packed) controller.updateItem(item.id, { packed: false });
+    // one edit over every packed row (updateItems): the same op per row, in list order
+    controller.updateItems(
+      filteredItems.value.filter((item) => item.packed).map((item) => ({ id: item.id, patch: { packed: false } })),
+    );
   }
 
   return {

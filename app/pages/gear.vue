@@ -564,6 +564,18 @@ const canExport = computed(() => hasGear.value && items.value.length > 0);
 const canShare = computed(() => hasVault.value && !offline.value && canExport.value);
 useMenuDismiss(shareOpen, shareRef);
 watch(shareOpen, (open) => open && share.refresh());
+// The panel's code, fetched when the pointer comes to the glyph or the keyboard does, as
+// the editor's My Gear button fetches its pane: the press then finds it here instead of
+// asking for it. Chrome has usually fetched it already (the page's prefetch hint), but
+// Safari takes no hint, and without the service worker's copy its first open waited a
+// round trip after the press (measured at a 150 ms round trip and 4x CPU: 229 ms from the
+// press to the panel, 19 ms after a quarter second's hover). Same import as the Lazy
+// component's, so the same chunk. A failed fetch is forgotten, so the next reach asks
+// again, and the press's own import is the one that answers for it.
+let sharePanelChunk: Promise<unknown> | undefined;
+function warmSharePanel() {
+  sharePanelChunk ??= import("~/components/VaultSharePanel.vue").catch(() => (sharePanelChunk = undefined));
+}
 function onMenuPick(action: string) {
   if (action === "feedback") return openFeedback();
   if (action !== "import") return void exportGear(action);
@@ -637,6 +649,8 @@ async function exportGear(kind: string) {
                 aria-label="Sharing"
                 aria-haspopup="dialog"
                 :aria-expanded="shareOpen"
+                @pointerenter="warmSharePanel"
+                @focus="warmSharePanel"
                 @click="shareOpen = !shareOpen"
               >
                 <SvgIcon :icon="IconShareAndroid" />
@@ -658,6 +672,9 @@ async function exportGear(kind: string) {
             @open="exporter"
             @pick="onMenuPick"
           />
+          <!-- the ⋯ is there for everyone, so the server holds its place (see AccountMenu's
+               fallback for what an empty slot here cost) -->
+          <template #fallback><span class="btn btn--icon gear__endhold" aria-hidden="true" /></template>
         </ClientOnly>
       </template>
     </SiteTopbar>
@@ -955,8 +972,11 @@ async function exportGear(kind: string) {
     position: static;
   }
 }
-.gear__leadhold {
+.gear__leadhold,
+.gear__endhold {
   visibility: hidden;
+}
+.gear__leadhold {
   padding-inline-end: calc(var(--icon-sm) + var(--space-1));
 }
 /* Signed out there is one thing to do, so the column centres and narrows. Signed in the page is a wide,
