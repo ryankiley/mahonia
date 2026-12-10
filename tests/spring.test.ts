@@ -4,8 +4,9 @@
 // then read 0.39 as milliseconds: truthy, so the fallback never fired and every
 // JS-timed spring (a row's fold, the mode switch's row heights, the map's close) ran in
 // under a millisecond. The reader has to honour the unit it is given.
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cssDurationMs, springCss } from "../app/utils/spring";
+import { cssDurationMs, springAt, springCss, springOf } from "../app/utils/spring";
 
 describe("cssDurationMs — a CSS time, in milliseconds", () => {
   const FALLBACK = 123;
@@ -67,5 +68,45 @@ describe("springCss — the stylesheet's spring, read once", () => {
     expect(springCss("pop")).toEqual(first);
     expect(springCss("pop")).toEqual(first);
     expect(asked).toHaveBeenCalledTimes(1);
+  });
+});
+
+// --spring-pop-gpu is --spring-pop as a cubic-bezier, the form Safari runs off the main
+// thread (tokens.scss has the measurements). It is a fit, written by hand, so a retune of
+// the pop spring would leave it describing a spring that no longer exists. Both curves
+// are read off the stylesheet and compared the way spring-curve() samples the spring:
+// released from a full travel short, at rest, over 1.5x its nominal length.
+describe("--spring-pop-gpu — the pop spring as a bezier", () => {
+  const tokens = readFileSync(new URL("../app/assets/styles/foundations/tokens.scss", import.meta.url), "utf8");
+  const pop = tokens.match(/--spring-pop:\s*#\{spring-curve\((\d+),\s*([\d.]+)\)\}/);
+  const gpu = tokens.match(/--spring-pop-gpu:\s*cubic-bezier\(([^)]*)\)/);
+
+  /** y at x of cubic-bezier(x1, y1, x2, y2), by bisection on x */
+  function bezier([x1, y1, x2, y2]: number[], x: number): number {
+    let lo = 0;
+    let hi = 1;
+    for (let k = 0; k < 40; k++) {
+      const t = (lo + hi) / 2;
+      const xt = 3 * (1 - t) ** 2 * t * x1 + 3 * (1 - t) * t * t * x2 + t ** 3;
+      if (xt < x) lo = t;
+      else hi = t;
+    }
+    const t = (lo + hi) / 2;
+    return 3 * (1 - t) ** 2 * t * y1 + 3 * (1 - t) * t * t * y2 + t ** 3;
+  }
+
+  it("stays within 3% of the spring it stands for", () => {
+    expect(pop, "--spring-pop as spring-curve(ms, bounce)").not.toBeNull();
+    expect(gpu, "--spring-pop-gpu as cubic-bezier()").not.toBeNull();
+    const ms = Number(pop![1]);
+    const sp = springOf(ms, Number(pop![2]));
+    const curve = gpu![1].split(",").map(Number);
+    let worst = 0;
+    for (let i = 0; i <= 48; i++) {
+      const x = i / 48;
+      const spring = 1 + springAt((x * 1.5 * ms) / 1000, sp, -1, 0);
+      worst = Math.max(worst, Math.abs(bezier(curve, x) - spring));
+    }
+    expect(worst).toBeLessThan(0.03);
   });
 });
