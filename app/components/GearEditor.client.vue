@@ -718,6 +718,16 @@ function toggleShare() {
   if (!shareOpen.value && !snapshot.value) return;
   shareOpen.value = !shareOpen.value;
 }
+// The panel's code, asked for when the pointer reaches the Sharing button or focus lands
+// on it, as warmVault does for My Gear: the press then finds it here. Chrome has usually
+// fetched it already from the page's prefetch hint, but Safari takes no hint, and without
+// the service worker's copy its first open waited a round trip after the press. The same
+// import the Lazy component makes, so the same chunk; a failed fetch is forgotten, and the
+// press's own import answers for it.
+let shareChunk: Promise<unknown> | undefined;
+function warmShare() {
+  shareChunk ??= import("~/components/SharePanel.vue").catch(() => (shareChunk = undefined));
+}
 
 // Copy one of the list's two links. A saved list has it already. A list that isn't
 // saved yet (nothing in it, or its first save hasn't landed) is saved by this click,
@@ -1283,6 +1293,8 @@ function onCorrected(res: { status: string; itemName?: string }) {
                 aria-haspopup="dialog"
                 :aria-expanded="shareOpen"
                 :aria-disabled="!snapshot || undefined"
+                @pointerenter="warmShare"
+                @focus="warmShare"
                 @click="toggleShare"
               >
                 <SvgIcon :icon="IconShareAndroid" />
