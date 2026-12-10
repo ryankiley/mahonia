@@ -507,8 +507,8 @@ async function recentPointBy(db: Db, listId: number, actor: EditActor): Promise<
 
 /**
  * The newest recovery point of a list, which a capture demotes: the chain's anchor.
- * Its own function so the autosave can start the read beside its write rather than
- * after it (see applyOpsByEditHash). Only the three columns the demote reads.
+ * Only the three columns the demote reads, not the whole row. Read after the capture's
+ * own write has landed, never beside it (see applyOpsByEditHash for why).
  */
 type Anchor = { id: number; kind: string; snapshot: unknown } | undefined;
 async function newestPoint(db: Db, listId: number): Promise<Anchor> {
@@ -531,8 +531,6 @@ async function captureSnapshot(
   row: ListRow,
   reason: string,
   by: { actor?: EditActor | null; editorUserId?: number | null } = {},
-  /** the anchor, when the caller has already asked for it; a failed read takes no point */
-  anchor: Promise<Anchor> = newestPoint(db, row.id),
 ): Promise<void> {
   try {
     const cur = rowToState(row);
@@ -541,7 +539,7 @@ async function captureSnapshot(
     // it — so only the newest row is ever a full copy. Reconstruction folds
     // newest→target (see shared/snapshotDiff), and pruning only drops the oldest
     // deltas (the anchor is the newest, never pruned) — no rebasing needed.
-    const newest = await anchor;
+    const newest = await newestPoint(db, row.id);
     // The delta is computed from the row we just READ, before either write — so
     // the insert below can never be mistaken for the anchor being demoted.
     const demote =
@@ -1151,26 +1149,6 @@ export async function applyOpsByEditHash(
     const routeGeometry = geometry ?? null; // nulled made it null when absent; the type can't tell
     const geometryChanged = routeGeometry !== (row.routeGeometry ?? null);
 
-    // A batch that takes a recovery point needs two reads for it, the chain's anchor and
-    // who is editing, and neither depends on the write. They start now, beside it, rather
-    // than one after the other once it has landed: the point is still TAKEN only after
-    // the version check is won (captureSnapshot, below), and a lost check wastes the two
-    // reads. The catch only keeps an anchor that the lost check never awaits from
-    // surfacing as an unhandled rejection; captureSnapshot sees the failure itself and
-    // takes no point. (lookupEditor can't reject.)
-    //
-    // The anchor read now runs before this write lands rather than just after. A recovery
-    // point is only ever inserted by a writer that won a version check (an autosave or a
-    // restore), so one that lands between this read and this write's own check belongs
-    // to a writer that moved the version: this check then loses, and the read is thrown
-    // away. What the read can still miss is the point of the writer just BEFORE this one,
-    // while that writer's capture is in flight. It could before too (that capture and
-    // this read were already racing), and the same change shortens that capture by the
-    // round trip it moves this read earlier.
-    const anchor = doSnapshot ? newestPoint(d, row.id) : undefined;
-    anchor?.catch(() => {});
-    const editorUserId = doSnapshot ? lookupEditor(opts.editor) : undefined;
-
     // The catalog rows the echo below is hydrated from are read BESIDE the write, not
     // after it: the ids are known from the state already, and this is the autosave,
     // a round trip saved on every keystroke batch. A lost CAS wastes one cheap read.
@@ -1198,14 +1176,18 @@ export async function applyOpsByEditHash(
       // these listed five identical "Edited"s, because a recovery point stores no
       // description of the change — but the ops that caused it are right here, and
       // they are an exact one. Derived once on write; free to read back.
+      //
+      // Its reads (who is editing, then the chain's anchor) stay AFTER the write, once
+      // per throttle window, though neither depends on it. Started beside the write, the
+      // anchor read could see the same anchor as a restore whose capture is still in
+      // flight on another device, and both would demote it, the second against the wrong
+      // state, so that recovery point would later restore the wrong list. Two round trips
+      // every ten minutes aren't worth widening that.
       if (doSnapshot)
-        await captureSnapshot(
-          d,
-          row,
-          describeChange(ops, before),
-          { actor: opts.actor ?? null, editorUserId: await editorUserId },
-          anchor,
-        );
+        await captureSnapshot(d, row, describeChange(ops, before), {
+          actor: opts.actor ?? null,
+          editorUserId: await lookupEditor(opts.editor),
+        });
       // community intake: stage typed (non-catalog) items touched by this batch so
       // the catalog can grow from real use. Best-effort — never break/slow a save.
       // "Touched" is any patch to what the candidate records: the name, but also the
