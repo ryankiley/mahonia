@@ -721,6 +721,9 @@ const stacked = useMediaQuery("(max-width: 720px)");
 const classRootRef = useTemplateRef<HTMLElement>("classRootRef");
 const classPopRef = useTemplateRef<HTMLElement>("classPopRef");
 const isClassOpen = computed(() => menu.openId.value === `${props.item.id}:class`);
+// the card's Transition exists from its first open on, as the row's menus' do
+// (useFirstOpen): every row has a class mark, and few rows ever open its card
+const classFirstOpen = useFirstOpen(() => isClassOpen.value);
 const { above: classAbove, shift: classShift, place: placeClass } = useMenuPlacement(classPopRef, { fit: "center" });
 // The picture on the mark: what the row counts as. The shirt for worn, and for a
 // consumable whichever of the cookie, the fuel can and the droplet consumableIcon picks.
@@ -1675,7 +1678,7 @@ function dismissFix() {
                   <SvgIcon :icon="classGlyph" />
                 </button>
               </Tooltip>
-              <Transition name="menu">
+              <Transition v-if="classFirstOpen.on" name="menu" :appear="classFirstOpen.appear">
                 <div
                   v-if="isClassOpen"
                   ref="classPopRef"

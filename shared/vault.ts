@@ -250,6 +250,10 @@ function trim(v: string | undefined | null, max: number): string | undefined {
   return s ? s.slice(0, max) : undefined;
 }
 
+// vaultNormKey's remembered answers, joined input to key (see the note there)
+const NORM_KEY_MEMO = new Map<string, string>();
+const NORM_KEY_MEMO_MAX = 4096;
+
 /**
  * The identity of a piece of gear: brand + name + variant, run through the same
  * fold the catalog search uses (NFD → strip diacritics → lowercase → collapse
@@ -260,6 +264,13 @@ function trim(v: string | undefined | null, max: number): string | undefined {
  * to "" and never being kept.
  *
  * Returns "" for a nameless row — callers treat that as "not vault-worthy".
+ *
+ * Remembered per joined string (NORM_KEY_MEMO, above), because the editor asks for the
+ * same keys over and over: every row's key after every edit, when it checks what My Gear
+ * holds of the list (listNormKeys, 700 ms after each change), and every row's twice when
+ * it works out which variants to show. The fold is a pure function of its input, so a
+ * remembered answer is the answer, and the editor pays for each name once rather than
+ * once per row per edit.
  */
 export function vaultNormKey(
   brand: string | undefined | null,
@@ -267,7 +278,18 @@ export function vaultNormKey(
   variant: string | undefined | null,
 ): string {
   if (!(name ?? "").trim()) return "";
-  return foldForSearch([brand, name, variant].filter(Boolean).join(" "));
+  const joined = [brand, name, variant].filter(Boolean).join(" ");
+  let key = NORM_KEY_MEMO.get(joined);
+  if (key === undefined) {
+    key = foldForSearch(joined);
+    // Bounded by forgetting everything at once when full. A list holds at most 1,000
+    // rows (MAX_ITEMS) and the editor asks for two keys a row, with and without the
+    // variant, so a whole list fits with room for what is typed; a server or an import
+    // working through thousands of names keeps a bounded table rather than a growing one.
+    if (NORM_KEY_MEMO.size >= NORM_KEY_MEMO_MAX) NORM_KEY_MEMO.clear();
+    NORM_KEY_MEMO.set(joined, key);
+  }
+  return key;
 }
 
 /** The vault identities a list's rows already hold — the set three surfaces ask

@@ -54,6 +54,9 @@ const rootRef = useTemplateRef<HTMLElement>("rootRef");
 // anchored below them opened off the bottom of the screen — 144px past it, measured.
 const id = computed(() => `${props.rowId}:${props.kind}`);
 const isOpen = computed(() => menu.openId.value === id.value);
+// the card's Transition exists from the first open on (useFirstOpen): a row can hold
+// three of these, and most rows' menus are never opened at all
+const firstOpen = useFirstOpen(() => isOpen.value);
 function toggle() {
   menu.toggle(id.value, rootRef.value);
 }
@@ -88,7 +91,7 @@ function toggle() {
         </slot>
       </button>
     </Tooltip>
-    <Transition name="menu">
+    <Transition v-if="firstOpen.on" name="menu" :appear="firstOpen.appear">
       <MenuList v-if="isOpen" fit="center" :aria-label="menuLabel ?? label">
         <slot />
       </MenuList>

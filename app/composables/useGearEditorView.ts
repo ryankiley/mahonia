@@ -1,6 +1,6 @@
-import type { Unit } from "~~/shared/types";
+import type { Item, Unit } from "~~/shared/types";
 import { tripHeadline } from "~~/shared/trailDistance";
-import { formatWeight, computeTotals, groupItemsByFolder, groupItemsByParent, ungroupedTopLevel, bySortOrder } from "~~/shared/weights";
+import { formatWeight, computeTotals, groupItemsByFolder, groupItemsByParent, keepUnchangedGroups, keepUnchangedRows, ungroupedTopLevel, bySortOrder } from "~~/shared/weights";
 import { chipWeightLabels, filterItemsForPerson, hasUnassignedTopLevel, packCaption, personName, personSlot, selectionGone, sortedPeople, UNASSIGNED } from "~~/shared/people";
 import { countedForPacking } from "~~/shared/packing";
 import { variantShownIds } from "~~/shared/variantShown";
@@ -27,14 +27,25 @@ export function useGearEditorView({
   // its rows (useEditorMode), and no folder re-renders for a switch to or from Trip
   const packed = computed(() => face.value === "pack");
 
-  const ungrouped = computed(() =>
-    snapshot.value ? ungroupedTopLevel(snapshot.value.items) : [],
+  // The three row tables a structural edit rebuilds. Each keeps last time's array for any
+  // group whose rows didn't change (keepUnchangedGroups, shared/weights), so an add, a
+  // delete or a drop re-renders the folder or the group it touched and leaves the rest:
+  // a folder takes its rows as a prop and a parent row reads its own children, and a new
+  // array for every one of them re-rendered every folder and every group for each edit.
+  // The unfiled rows go through the same check because the editor's own template reads
+  // them, so a fresh array after an edit elsewhere was one more reason to re-render it all.
+  const ungrouped = computed((prev?: Item[]) =>
+    keepUnchangedRows(snapshot.value ? ungroupedTopLevel(snapshot.value.items) : [], prev),
   );
   const sortedFolders = computed(() =>
     snapshot.value ? [...snapshot.value.folders].sort(bySortOrder) : [],
   );
-  const itemsByFolder = computed(() => groupItemsByFolder(snapshot.value?.items ?? []));
-  const childrenByParent = computed(() => groupItemsByParent(snapshot.value?.items ?? []));
+  const itemsByFolder = computed((prev?: Map<string, Item[]>) =>
+    keepUnchangedGroups(groupItemsByFolder(snapshot.value?.items ?? []), prev),
+  );
+  const childrenByParent = computed((prev?: Map<string, Item[]>) =>
+    keepUnchangedGroups(groupItemsByParent(snapshot.value?.items ?? []), prev),
+  );
   const variantShown = computed(() => variantShownIds(snapshot.value?.items ?? []));
 
   const personFilter = usePersonFilter();
@@ -118,8 +129,10 @@ export function useGearEditorView({
       confirmLabel: "Clear checks",
     }))) return;
     if (!snapshot.value) return;
-    for (const item of filteredItems.value)
-      if (item.packed) controller.updateItem(item.id, { packed: false });
+    // one edit over every packed row (updateItems): the same op per row, in list order
+    controller.updateItems(
+      filteredItems.value.filter((item) => item.packed).map((item) => ({ id: item.id, patch: { packed: false } })),
+    );
   }
 
   return {

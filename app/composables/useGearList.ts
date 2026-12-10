@@ -939,6 +939,40 @@ function create() {
     scheduleFlush();
   }
 
+  /**
+   * Several ops as one edit, in their order: "Clear checks" over every packed row, a
+   * group's tick, the siblings a drop renumbers, a paste. What dispatch does to each op
+   * happens to each here too, the same reducer over the same ops queued in the same
+   * order under the same stamps, so the list on screen, the device's copy and what the
+   * server is sent come out exactly as a loop of dispatches would leave them. What is
+   * done once instead of once per op is only the bookkeeping that ends in the same
+   * place either way: the poll's wake, the debounced timers (the device copy, the
+   * flush, the My Gear ask), and the registry check, which only a title or unit op can
+   * make stale and none of these carry. Clearing 150 checks spent about a fifth of its
+   * dispatch loop there (3 of 15 ms at 4x CPU, measured 2026-12-09).
+   *
+   * A draft takes its ops one at a time through dispatch: its create starts on the
+   * first op that gives the list real content and the ops after it queue behind that
+   * create, which is dispatch's own logic and not worth a second copy.
+   */
+  function dispatchAll(sent: readonly Op[]) {
+    if (sent.length < 2 || !holdsList()) {
+      for (const op of sent) dispatch(op);
+      return;
+    }
+    if (!snapshot.value) return;
+    // the form the server reads, as in dispatch
+    const ops = sent.map((op) => JSON.parse(JSON.stringify(op)) as Op);
+    wakePoll();
+    applyOps(snapshot.value, ops);
+    persistLocal();
+    if (registryStale()) syncRegistry();
+    queueVaultGear();
+    if (remoteMissing()) return;
+    for (const op of ops) pending.push(stamped(op));
+    scheduleFlush();
+  }
+
   const stamped = (op: Op): StampedOp => ({ ...op, from: stampFrom, seq: ++stampSeq });
 
   function scheduleFlush() {
@@ -1188,7 +1222,7 @@ function create() {
   // Every mutator a component calls (folders, rows, days, pins, people, paste, nesting)
   // lives in useGearListEdits: they answer to the snapshot and the op queue and nothing
   // else, and were the longest stretch of this file that had nothing to do with syncing.
-  const edits = createEdits({ snapshot, dispatch, offerUndo, pendingBlankId });
+  const edits = createEdits({ snapshot, dispatch, dispatchAll, offerUndo, pendingBlankId });
 
   /** Bank one row, because its Save to My Gear was pressed (useVault.captureOne). */
   async function saveItemToVault(id: string): Promise<CaptureOneResult> {
