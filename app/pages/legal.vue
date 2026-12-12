@@ -7,11 +7,9 @@
 // shared/retention.ts, where a change would alter the policy without moving the date;
 // tests/legalRetention.nuxt.test.ts fails while the two disagree.
 
-useHead({
+usePageSeo({
   title: "Legal — Mahonia",
-  meta: [
-    { name: "description", content: "Mahonia’s privacy policy and terms of use, in plain language." },
-  ],
+  description: "Mahonia’s privacy policy and terms of use, in plain language.",
 });
 </script>
 

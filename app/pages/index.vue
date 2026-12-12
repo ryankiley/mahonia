@@ -27,8 +27,9 @@ definePageMeta({ layout: false, middleware: "resume" });
 const resuming = import.meta.client && !!resumeHere();
 
 // Prerendered as an empty shell that resolves on the client, so to a crawler it is a
-// blank homepage: keep it out of the index. The indexable surface stays /about and
-// /legal; the app itself lives behind unguessable links.
+// blank homepage: keep it out of the index, and so out of the sitemap too (shared/site.ts,
+// SITEMAP_PATHS, names the pages that are in it). The app itself lives behind
+// unguessable links.
 useHead({ meta: [{ name: "robots", content: "noindex" }] });
 </script>
 

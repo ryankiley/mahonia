@@ -18,15 +18,9 @@
 // tests/prose-dashes.test.ts holds the dash half of it).
 import { LIST_REAP_STALE_DAYS } from "~~/shared/retention";
 
-useHead({
+usePageSeo({
   title: "Help — Mahonia",
-  meta: [
-    {
-      name: "description",
-      content:
-        "How Mahonia’s links, weights, imports, trip planning, and assistant connector work.",
-    },
-  ],
+  description: "How Mahonia’s links, weights, imports, trip planning, and assistant connector work.",
 });
 </script>
 
@@ -239,6 +233,17 @@ useHead({
           what the day is like. It leaves out walking time and calories, which are estimates about
           you rather than the route. A recorded track can start where you live, so look at where the
           line begins before you share the link.
+        </p>
+
+        <h3>A video of the route</h3>
+        <!-- The one link into /trail-spin from the rest of the site. It is in the sitemap, but
+             a page nothing links to is one search finds late and ranks low, and this is
+             where a reader already has a route file in hand. The link text is the page's
+             own title, which is what it is searched by. -->
+        <p>
+          <NuxtLink to="/trail-spin">Make a video of your route in 3D</NuxtLink> turns a map file
+          into a spinning line and saves it as a short video. It needs no list, and the file stays in
+          your browser.
         </p>
 
         <!-- ================= My Gear ================= -->
