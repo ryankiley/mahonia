@@ -273,14 +273,12 @@ const PAGE_TITLE = "Make a video of your route in 3D";
 const TITLE = `${PAGE_TITLE} — Mahonia`;
 const PAGE_DESCRIPTION =
   "Turn a GPX, KML, TCX or FIT file into a spinning 3D line, and save it as a video: vertical, wide or square. Free, no account, and the file never leaves your browser.";
-// The preview a pasted link unfurls into: the page's own title and description over the site's,
-// and its own card, the example whole at the angle the stage starts from (scripts/spinCard.ts,
-// `npm run og:spin`).
+usePageSeo({ title: TITLE, description: PAGE_DESCRIPTION });
+// The preview a pasted link unfurls into: the page's own title and description over the site's
+// (usePageSeo), and its own card, the example whole at the angle the stage starts from
+// (scripts/spinCard.ts, `npm run og:spin`).
 const previewImage = `${useSiteOrigin()}/og-trail-spin.png`;
 useSeoMeta({
-  description: PAGE_DESCRIPTION,
-  ogTitle: TITLE,
-  ogDescription: PAGE_DESCRIPTION,
   ogImage: previewImage,
   ogImageWidth: 1200,
   ogImageHeight: 630,
@@ -289,7 +287,6 @@ useSeoMeta({
   twitterImage: previewImage,
 });
 useHead({
-  title: TITLE,
   // The ground's scheme goes on the ROOT, as a class with a real rule behind it (the
   // unscoped style block at the foot of this file), not as an inline style. The production
   // build runs the CSS through LightningCSS, which rewrites every light-dark() token into a

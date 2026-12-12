@@ -41,8 +41,9 @@ describe("robots.txt", () => {
   it("…and a sitemap that lists no list, only the pages meant to be found", () => {
     const body = String(sitemap(makeEvent("/sitemap.xml")));
     const locs = [...body.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]);
+    // not "/": the home page says noindex, and a sitemap that lists it asks Google to
+    // index a page that refuses (tests/pageSeo.nuxt.test.ts holds the pages listed)
     expect(locs).toEqual([
-      "http://mahonia.test/",
       "http://mahonia.test/about",
       "http://mahonia.test/help",
       "http://mahonia.test/trail-spin",
@@ -58,6 +59,7 @@ describe("llms.txt", () => {
     // and still steers a fetcher away from the editor shell, which serves it nothing
     expect(body).toContain("The list editor (/e)");
     expect(body).toContain("http://mahonia.test/about");
+    expect(body).toContain("http://mahonia.test/trail-spin");
     expect(body).toContain("https://github.com/ryankiley/mahonia/releases");
   });
 });

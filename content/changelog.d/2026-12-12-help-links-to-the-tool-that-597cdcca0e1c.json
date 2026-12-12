@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-12",
+  "added": [
+    "Help links to the tool that turns a route file into a 3D video."
+  ],
+  "changed": [
+    "A link to About, Help or Legal now previews with that page’s own title and description."
+  ]
+}

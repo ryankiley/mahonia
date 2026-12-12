@@ -28,6 +28,7 @@ export default defineEventHandler((event) => {
     "",
     `- [About](${origin}/about): what Mahonia is and why it exists`,
     `- [Help](${origin}/help): how links, weights, imports, trip planning, and the connector work`,
+    `- [Make a video of your route in 3D](${origin}/trail-spin): a free tool that turns a GPX, KML, TCX or FIT file into a spinning 3D line saved as a video, made in the browser`,
     "- [What's new](https://github.com/ryankiley/mahonia/releases): a release per day that ships something",
     `- [Legal](${origin}/legal): privacy policy and terms of use`,
     "",

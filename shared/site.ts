@@ -36,3 +36,17 @@ export const CANONICAL_ORIGIN = "https://mahonia.app";
 /** The short shared-cache window for a read-only list and its SSR page. */
 export const READ_EDGE_CACHE_CONTROL =
   "public, max-age=0, s-maxage=30, stale-while-revalidate=120";
+
+/**
+ * The pages meant to be found in search: what /sitemap.xml lists. Each is prerendered,
+ * says no noindex, and names itself as canonical (app/composables/usePageSeo.ts);
+ * tests/pageSeo.nuxt.test.ts mounts every one to hold that.
+ *
+ * Not the home page. "/" is the editor, an empty shell until the browser runs it, and it
+ * says noindex (app/pages/index.vue). It was listed here once beside that tag, which asks
+ * Google to index a page the page itself refuses: Search Console reports it as
+ * "Submitted URL marked 'noindex'". Nor a list: the editor and the share views are
+ * capabilities, there is no publishing, and nothing a person makes appears anywhere but
+ * at its own links.
+ */
+export const SITEMAP_PATHS = ["/about", "/help", "/trail-spin"] as const;
