@@ -4,10 +4,12 @@
 //
 // Which points: not round contour levels ("not just 1000ft", Ryan) but the trail's own highs and
 // lows, each one the trail climbs or drops a good share of its relief to and from (a zigzag over
-// the profile), so a bump on a long climb isn't one; and on a route with few of those, not only
-// its top and bottom (Ryan: "I don't only want top and bottom"), the places where its profile
-// bends most, a steep pitch easing onto a shoulder or a gentle approach turning steep
-// (heightMarks). Where they go: just off the line, upright, above a high point and below a low
+// the profile), and 65 ft at least, so a bump on a long climb or a lake loop isn't one; and on a
+// route with few of those, not only its top and bottom (Ryan: "I don't only want top and
+// bottom"), the places where its profile bends most, a steep pitch easing onto a shoulder or a
+// gentle approach turning steep; and on one with few even then, the round heights its longest
+// climbs pass, a 1000 before a 500, round in the reader's unit (heightMarks; Ryan, 2026-12-13:
+// "are we getting enough interesting number points?"). Where they go: just off the line, upright, above a high point and below a low
 // one (above a bend that turns down, below one that turns up), never on it: the line runs on
 // whole, with no gap cut for a number (Ryan: "place the number 'off' the line so it doesn't
 // create gaps"), and never off the frame. How they come: each appears when the pen reaches its
@@ -36,6 +38,11 @@ export interface SpinMark {
   above: boolean;
 }
 
+/** The units a label reads a height in, each by the name it writes after the number, and its
+ *  size in metres: what a round height is round in. */
+export const HEIGHT_UNIT_M = { ft: 0.3048, m: 1 } as const;
+export type HeightUnit = keyof typeof HEIGHT_UNIT_M;
+
 /** At most this many labels: more, and they crowd a 1080p frame. */
 const MAX_MARKS = 12;
 /** A turn in the profile counts when the trail climbs or drops at least this share of its whole
@@ -47,6 +54,10 @@ const SWING_STEP = 0.02;
 /** A route with less relief than this, in metres, has no highs and lows worth a number: a flat
  *  walk's GPS noise. */
 const LEAST_RELIEF_M = 15;
+/** Nor is a turn worth one, or a bend, that the trail climbs or drops less than this many
+ *  metres from (about 65 ft), whatever the relief: a share of a lake loop's relief was a 10 ft
+ *  bump, and Timothy Lake had eleven numbers between 3240 and 3350ft (2026-12-13). */
+const LEAST_SWING_M = 20;
 /** Two labels this near across the map (in the model's units, the route's radius) and this near
  *  in height (a share of the relief) are one place, labelled once: a loop's end, back at its
  *  start; a way back over a summit it already passed. About a label's width where the page draws
@@ -57,6 +68,21 @@ const SAME_HEIGHT = 0.05;
 /** A route with fewer highs and lows than this has the bends in its profile labelled too, the
  *  sharpest first, up to it… */
 const LEAST_MARKS = 5;
+/** On a route still short of LEAST_MARKS once its bends are in, the longest stretch between two
+ *  labels that climbs or drops at least this share of the relief, and LEAST_CROSSING_RUN_M, is
+ *  split where it passes a round height, near its middle, and again, one at a time until there
+ *  are LEAST_MARKS: a long, even climb has no bend to label, and Larch Mountain's 4,000 ft read
+ *  as its foot and its top alone (2026-12-13). After the bends, not before: a bend is the
+ *  trail's own (Angels Landing's Scout Lookout, a dip before the last climb), a round height
+ *  only a ruler's. Not round levels everywhere ("not just 1000ft", Ryan): only a long stretch
+ *  that has nothing else. */
+const CROSSING_RUN = 0.35;
+const LEAST_CROSSING_RUN_M = 100;
+/** The round height splits its stretch within this middle share of it, at the roundest of the
+ *  steps (in the reader's unit) that has one there: a 1000, then a 500, and so on. */
+const CROSSING_MIDDLE = 1 / 3;
+const ROUND_STEPS = [5000, 2000, 1000, 500, 250, 100, 50];
+
 /** …a bend being where the trail strays at least this share of its relief from the straight run
  *  between the points either side of it that already shape the profile (Douglas–Peucker over
  *  the profile, measured up and down)… */
@@ -75,12 +101,14 @@ const BEND_CLEAR_HEIGHT = 0.1;
  * along the line it is (0 to 1, the model's along).
  *
  * The highs and lows first: a zigzag over the profile, where a turn counts once the trail has
- * gone on to climb or drop at least a share of its relief from it (LEAST_SWING), raised until
- * there are few enough to read. Its first and last points count as the ends of the first and
- * last swing. Then, on a route with fewer than LEAST_MARKS of those, the bends in its profile,
- * sharpest first (profileBends), never on a way back (`back`, 1 at a point the walk came back
- * along: the routeSpin's lifted strand), whose bends are the way out's again. A place is labelled
- * once. Empty for a route with too little height (LEAST_RELIEF_M).
+ * gone on to climb or drop at least a share of its relief from it (LEAST_SWING), and
+ * LEAST_SWING_M, raised until there are few enough to read. Its first and last points count as
+ * the ends of the first and last swing. Then, on a route with fewer than LEAST_MARKS of those,
+ * the bends in its profile, sharpest first (profileBends), never on a way back (`back`, 1 at a
+ * point the walk came back along: the routeSpin's lifted strand), whose bends are the way out's
+ * again, and none within LEAST_SWING_M of the labels either side of it. Then, still short, the
+ * round heights (in `unit`, the reader's) that split its longest climbs and drops (roundSplit).
+ * A place is labelled once. Empty for a route with too little height (LEAST_RELIEF_M).
  */
 export function heightMarks(
   metres: ArrayLike<number>,
@@ -88,6 +116,7 @@ export function heightMarks(
   n: ArrayLike<number>,
   along: ArrayLike<number>,
   back?: ArrayLike<number>,
+  unit: HeightUnit = "ft",
 ): SpinMark[] {
   const count = metres.length;
   let [low, high] = [Infinity, -Infinity];
@@ -96,7 +125,7 @@ export function heightMarks(
   if (!(relief >= LEAST_RELIEF_M)) return [];
   let turns: SpinMark[] = [];
   for (let swing = LEAST_SWING; swing <= MOST_SWING + 1e-9; swing += SWING_STEP) {
-    turns = zigzag(metres, relief * swing);
+    turns = zigzag(metres, Math.max(relief * swing, LEAST_SWING_M));
     if (turns.length <= MAX_MARKS) break;
   }
   const kept: SpinMark[] = [];
@@ -105,10 +134,27 @@ export function heightMarks(
   const labelled = (at: number) => near(at, SAME_PLACE, SAME_HEIGHT);
   for (const t of turns) if (!labelled(t.at)) kept.push(t);
   if (kept.length >= LEAST_MARKS) return kept;
-  for (const bend of profileBends(metres, along, relief * LEAST_BEND)) {
+  for (const bend of profileBends(metres, along, Math.max(relief * LEAST_BEND, LEAST_SWING_M))) {
     if (kept.length >= LEAST_MARKS) break;
     if (back?.[bend.at] || kept.some((k) => Math.abs(along[k.at]! - along[bend.at]!) < BEND_APART) || near(bend.at, BEND_CLEAR, BEND_CLEAR_HEIGHT)) continue;
+    if (!apartInHeight(kept, bend.at, metres[bend.at]!)) continue;
     kept.push({ at: bend.at, metres: metres[bend.at]!, above: bend.off > 0 });
+  }
+  // stretches that took no round height, by where they start
+  const tried = new Set<number>();
+  while (kept.length < LEAST_MARKS) {
+    const byAt = [...kept].sort((a, b) => a.at - b.at);
+    const long = Math.max(CROSSING_RUN * relief, LEAST_CROSSING_RUN_M);
+    let run: [SpinMark, SpinMark] | null = null;
+    for (let k = 1; k < byAt.length; k++) {
+      const [a, b] = [byAt[k - 1]!, byAt[k]!];
+      const rise = Math.abs(b.metres - a.metres);
+      if (rise >= long && !tried.has(a.at) && (!run || rise > Math.abs(run[1].metres - run[0].metres))) run = [a, b];
+    }
+    if (!run) break;
+    const c = roundSplit(run[0], run[1], metres, HEIGHT_UNIT_M[unit]);
+    if (c && !back?.[c.at] && !labelled(c.at)) kept.push(c);
+    else tried.add(run[0].at);
   }
   return kept.sort((a, b) => a.at - b.at);
 }
@@ -137,6 +183,38 @@ function profileBends(v: ArrayLike<number>, along: ArrayLike<number>, least: num
     runs.push([a, far], [far, b]);
   }
   return bends.sort((p, q) => Math.abs(q.off) - Math.abs(p.off));
+}
+
+/**
+ * Where the trail between labels `a` and `b` first passes a round height near the middle of its
+ * climb or drop (CROSSING_MIDDLE), the roundest there is (ROUND_STEPS, `unitM` metres to the
+ * reader's unit): its label on the side the trail comes from, below on a climb and above on a
+ * drop, clear of where it goes next, and its height the round one. Null where no step has one.
+ */
+function roundSplit(a: SpinMark, b: SpinMark, v: ArrayLike<number>, unitM: number): SpinMark | null {
+  const up = b.metres > a.metres;
+  const [lo, hi] = [Math.min(a.metres, b.metres), Math.max(a.metres, b.metres)];
+  const edge = ((hi - lo) * (1 - CROSSING_MIDDLE)) / 2;
+  const mid = (lo + hi) / 2;
+  for (const step of ROUND_STEPS) {
+    const size = step * unitM;
+    const level = Math.round(mid / size) * size;
+    if (level < lo + edge || level > hi - edge) continue;
+    for (let i = a.at + 1; i < b.at; i++) if (up ? v[i]! >= level : v[i]! <= level) return { at: i, metres: level, above: !up };
+    return null;
+  }
+  return null;
+}
+
+/** Whether a label at `at`, `height` metres up, says something its neighbours along the line
+ *  don't: LEAST_SWING_M or more from the labels just before it and just after it. */
+function apartInHeight(kept: readonly SpinMark[], at: number, height: number): boolean {
+  let [before, after]: (SpinMark | undefined)[] = [undefined, undefined];
+  for (const k of kept) {
+    if (k.at < at && (!before || k.at > before.at)) before = k;
+    if (k.at > at && (!after || k.at < after.at)) after = k;
+  }
+  return [before, after].every((k) => !k || Math.abs(k.metres - height) >= LEAST_SWING_M);
 }
 
 /** The profile's turns that a swing of `delta` metres or more either side sets apart. */
