@@ -160,7 +160,8 @@ function painterFor(job: SpinVideoJob) {
   const view = spinView(job.model, { width, height });
   const look = { ink: rgbOf(job.ink), ground: rgbOf(job.ground), stops: job.heat ? heartStops(job.ground, gpu.colorSpace) : undefined };
   const length = videoMs(job.turns);
-  const marks = job.marks ? job.model.marks : undefined;
+  const heights = markHeightsIn(job.unit ?? "mi");
+  const marks = job.marks ? job.model.marks?.[heights.unit] : undefined;
   const labelled = marks?.length ? document.createElement("canvas") : null;
   const ctx = labelled?.getContext("2d", { colorSpace: gpu.colorSpace, alpha: false }) ?? null;
   if (labelled) [labelled.width, labelled.height] = [width, height];
@@ -174,7 +175,7 @@ function painterFor(job: SpinVideoJob) {
       ms,
       whole: job.reveal === "whole",
       drawOnMs: job.model.drawOnMs ?? DRAW_ON_MS,
-      ...markHeightsIn(job.unit ?? "mi"),
+      ...heights,
       ink: markInk(job.ink, schemeOn(rgbOf(job.ground)) === "light", !!job.heat),
     });
   };

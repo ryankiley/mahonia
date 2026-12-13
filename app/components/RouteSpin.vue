@@ -188,7 +188,8 @@ function paintMarks(view: ReturnType<typeof spinView>, ratio: number) {
   const canvas = marksRef.value;
   const ctx = canvas?.getContext("2d");
   if (!canvas || !ctx) return;
-  const marks = props.marks ? props.model.marks : undefined;
+  const heights = markHeightsIn(props.unit ?? "mi");
+  const marks = props.marks ? props.model.marks?.[heights.unit] : undefined;
   if (canvas.width !== view.width || canvas.height !== view.height) {
     canvas.width = view.width;
     canvas.height = view.height;
@@ -200,7 +201,7 @@ function paintMarks(view: ReturnType<typeof spinView>, ratio: number) {
     ms: reduce?.matches ? Infinity : clock,
     whole: props.reveal === "whole",
     drawOnMs: props.model.drawOnMs ?? DRAW_ON_MS,
-    ...markHeightsIn(props.unit ?? "mi"),
+    ...heights,
     ink: markInk(props.ink, schemeOn(rgbOf(props.ground)) === "light", !!props.heat),
     least: MIN_MARK_PX * ratio,
   });

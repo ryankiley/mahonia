@@ -20,7 +20,7 @@ import { rgbOf, schemeOn, type Rgb } from "./contrast";
 import type { TrackPoint } from "./gpx";
 import type { GlView } from "./spinGl";
 import { filledElevations } from "./profile";
-import { heightMarks, type SpinMark } from "./spinMarks";
+import { heightMarks, type HeightUnit, type SpinMark } from "./spinMarks";
 
 /** One full turn, in milliseconds. */
 export const SPIN_PERIOD_MS = 10_000;
@@ -204,9 +204,10 @@ export interface SpinModel {
    *  hottest colour mean. Given with heat. */
   heartRate?: { low: number; high: number };
   /** The points a label can mark, its highs and lows and on a route with few the bends in its
-   *  climbs, with the trail's height at each (shared/spinMarks.ts): left out for a route with no
-   *  height to speak of. */
-  marks?: SpinMark[];
+   *  climbs and the round heights they pass, with the trail's height at each
+   *  (shared/spinMarks.ts), for each unit a label reads in: the two differ only in the round
+   *  heights, round in that unit. Left out for a route with no height to speak of. */
+  marks?: Record<HeightUnit, SpinMark[]>;
 }
 
 /**
@@ -512,14 +513,15 @@ export function spinModel(points: readonly TrackPoint[]): SpinModel | null {
   const line = { e: Float64Array.from(e), n: Float64Array.from(n), u: Float64Array.from(u), starts: Uint8Array.from(starts) };
   const back = Uint8Array.from(lifted);
   const timeline = spinTimeline(line, back);
-  const marks = exaggeration ? heightMarks(metres, line.e, line.n, timeline.along, back) : [];
+  const marksIn = (unit: HeightUnit) => heightMarks(metres, line.e, line.n, timeline.along, back, unit);
+  const marks = exaggeration ? { ft: marksIn("ft"), m: marksIn("m") } : null;
   return {
     ...line,
     halfHeight: (high - low) / 2,
     exaggeration,
     ...timeline,
     ...heatOf(pointBeats),
-    ...(marks.length ? { marks } : {}),
+    ...(marks?.ft.length ? { marks } : {}),
   };
 }
 

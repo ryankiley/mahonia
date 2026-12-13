@@ -15,24 +15,33 @@ const walk = (heights: number[], step = 0.01) => ({
 });
 /** heights from `from` to `to` in `count` even steps, both ends included */
 const ramp = (from: number, to: number, count: number) => Array.from({ length: count }, (_, i) => from + ((to - from) * i) / (count - 1));
-const summary = (marks: ReturnType<typeof heightMarks>, metres: ArrayLike<number>) => marks.map((m) => `${m.above ? "above" : "below"} ${Math.round(metres[m.at]!)}`);
+/** each label's side and the height it states, in metres (or, given its size in metres, another
+ *  unit): a round height states its round number, not the trail's height where it passes it */
+const summary = (marks: ReturnType<typeof heightMarks>, _metres?: ArrayLike<number>, unitM = 1) =>
+  marks.map((m) => `${m.above ? "above" : "below"} ${Math.round(m.metres / unitM)}`);
+/** the labels for a route, in metres: round heights round in metres */
+const inMetres = (r: { metres: number[]; e: number[]; n: number[]; along: number[] }, back?: number[]) =>
+  summary(heightMarks(r.metres, r.e, r.n, r.along, back, "m"));
 
 describe("which highs and lows are labelled", () => {
   it("labels a climb's foot, its top and the foot of the drop after it, a high above and a low below", () => {
-    const { metres, e, n, along } = walk([...ramp(1000, 2000, 50), ...ramp(1980, 1200, 40)]);
-    expect(summary(heightMarks(metres, e, n, along), metres)).toEqual(["below 1000", "above 2000", "below 1200"]);
+    // (and, with only three, the round heights that split its climb and its drop)
+    const route = walk([...ramp(1000, 2000, 50), ...ramp(1980, 1200, 40)]);
+    expect(inMetres(route)).toEqual(["below 1000", "below 1500", "above 2000", "above 1500", "below 1200"]);
   });
 
   it("passes over a bump on a long climb: a turn counts only when the trail swings a good share of its relief either side", () => {
-    // 2,000 m up with a 20 m dip half way: 1% of the relief, and no bend in the climb
-    const { metres, e, n, along } = walk([...ramp(500, 1500, 40), ...ramp(1490, 1480, 2), ...ramp(1480, 2500, 40)]);
-    expect(summary(heightMarks(metres, e, n, along), metres)).toEqual(["below 500", "above 2500"]);
+    // 2,000 m up with a 20 m dip half way: 1% of the relief, and no bend in the climb, so its
+    // foot, its top and the round heights between
+    const route = walk([...ramp(500, 1500, 40), ...ramp(1490, 1480, 2), ...ramp(1480, 2500, 40)]);
+    expect(inMetres(route)).toEqual(["below 500", "below 1000", "below 1500", "below 2000", "above 2500"]);
   });
 
   it("labels more than the top and bottom of a single climb: where it eases onto a shoulder, and where it steepens again", () => {
     // steeply up 800 m, gently on 50 m along a shoulder twice as long, steeply up again 750 m
-    const { metres, e, n, along } = walk([...ramp(1000, 1800, 20), ...ramp(1801.25, 1850, 40), ...ramp(1887.5, 2600, 20)]);
-    expect(summary(heightMarks(metres, e, n, along), metres)).toEqual(["below 1000", "above 1800", "below 1850", "above 2600"]);
+    // (and a round height splitting the longest climb left, to make five)
+    const route = walk([...ramp(1000, 1800, 20), ...ramp(1801.25, 1850, 40), ...ramp(1887.5, 2600, 20)]);
+    expect(inMetres(route)).toEqual(["below 1000", "below 1500", "above 1800", "below 1850", "above 2600"]);
   });
 
   it("labels no bend on a way back: its bends are the way out's again", () => {
@@ -42,9 +51,9 @@ describe("which highs and lows are labelled", () => {
     const e = heights.map((_, i) => (i < up.length ? i : 2 * (up.length - 1) - i) * 0.01);
     const along = heights.map((_, i) => i / (heights.length - 1));
     const back = heights.map((_, i) => (i >= up.length ? 1 : 0));
-    const marks = heightMarks(heights, e, e.map(() => 0), along, back);
+    const marks = heightMarks(heights, e, e.map(() => 0), along, back, "m");
     expect(marks.every((m) => m.at < up.length)).toBe(true);
-    expect(summary(marks, heights)).toEqual(["below 1000", "above 1800", "below 1850", "above 2600"]);
+    expect(summary(marks)).toEqual(["below 1000", "below 1500", "above 1800", "below 1850", "above 2600"]);
   });
 
   it("labels a place once: a loop's end, back at its start, isn't labelled twice", () => {
@@ -68,7 +77,9 @@ describe("which highs and lows are labelled", () => {
     const e = [...out.map((_, i) => i * 0.02), ...back.map((_, i) => 1 - (i + 1) * 0.02)];
     const n = [...out.map(() => 0), ...back.map(() => 0.1)];
     const along = metres.map((_, i) => i / (metres.length - 1));
-    expect(summary(heightMarks(metres, e, n, along), metres)).toEqual(["below 1000", "above 2000"]);
+    const marks = heightMarks(metres, e, n, along, undefined, "m");
+    expect(summary(marks).filter((m) => m.startsWith("below 10"))).toEqual(["below 1000"]);
+    expect(marks.every((m) => m.at <= 50)).toBe(true);
   });
 
   it("labels no more than twelve, raising the swing that counts until there are few enough", () => {
@@ -87,12 +98,55 @@ describe("which highs and lows are labelled", () => {
     expect(heightMarks(metres, e, n, along)).toEqual([]);
   });
 
+  it("labels no bump under 20 m (65 ft), however big a share of a flat walk's relief it is", () => {
+    // round a lake, wiggling 6 m up and down, over one 30 m rise and back to the shore
+    const shore = (count: number) => Array.from({ length: count }, (_, i) => (i % 2 ? 1006 : 1000));
+    const route = walk([...shore(16), ...ramp(1000, 1030, 10), ...ramp(1028, 1000, 10), ...shore(16)]);
+    expect(inMetres(route)).toEqual(["below 1000", "above 1030", "below 1000"]);
+  });
+
+  it("labels no bend within 20 m of the labels either side of it: a number saying what the trailhead's says", () => {
+    // 12 m up over a long gentle approach, then steeply up 388 m: where it steepens is a bend,
+    // but its number would say what the trailhead's does, so round heights make five instead
+    const route = walk([...ramp(1000, 1010, 40), ...ramp(1012, 1400, 20)]);
+    expect(inMetres(route)).toEqual(["below 1000", "below 1100", "below 1200", "below 1250", "above 1400"]);
+  });
+
+  it("splits a long, even climb with no bend at the round heights it passes, the roundest near its middle first, to make five", () => {
+    // 50 ft to 4,040 ft and back down the same way, its way back lifted
+    const up = ramp(50 * 0.3048, 4040 * 0.3048, 60);
+    const heights = [...up, ...up.slice(0, -1).reverse()];
+    const e = heights.map((_, i) => (i < up.length ? i : 2 * (up.length - 1) - i) * 0.01);
+    const along = heights.map((_, i) => i / (heights.length - 1));
+    const back = heights.map((_, i) => (i >= up.length ? 1 : 0));
+    const marks = heightMarks(heights, e, e.map(() => 0), along, back);
+    expect(summary(marks, heights, 0.3048)).toEqual(["below 50", "below 1000", "below 2000", "below 3000", "above 4040"]);
+    // each where the trail first reaches it, on the way up
+    for (const m of marks.slice(1, -1)) expect(heights[m.at]!).toBeGreaterThanOrEqual(m.metres);
+    for (const m of marks.slice(1, -1)) expect(heights[m.at - 1]!).toBeLessThan(m.metres);
+  });
+
+  it("rounds a climb's heights in the reader's unit: 1000, 2000 and 3000 ft, or 250, 500 and 750 m", () => {
+    const up = ramp(50 * 0.3048, 4040 * 0.3048, 60);
+    const { metres, e, n, along } = walk(up);
+    expect(summary(heightMarks(metres, e, n, along, undefined, "ft"), metres, 0.3048)).toEqual(["below 50", "below 1000", "below 2000", "below 3000", "above 4040"]);
+    expect(summary(heightMarks(metres, e, n, along, undefined, "m"))).toEqual(["below 15", "below 250", "below 500", "below 750", "above 1231"]);
+  });
+
+  it("labels the trail's own bends before a round height: a dip before the last climb stays", () => {
+    // up 250 m to a lookout, a long way gently down 30 m (less than a turn's share of the
+    // relief), up 240 m more: a round height would make five as well, and comes after
+    const route = walk([...ramp(1300, 1550, 30), ...ramp(1548, 1522, 19), ...ramp(1520, 1760, 25)]);
+    expect(inMetres(route)).toEqual(["below 1300", "below 1400", "above 1550", "below 1520", "above 1760"]);
+  });
+
   it("gives the Timberline Trail its eight: Sandy River at the bottom, the high point on the east side at the top", () => {
     const m = spinModel(spinExampleTrack())!;
-    const feet = m.marks!.map((k) => `${k.above ? "above" : "below"} ${markHeightsIn("mi").heightOf(k.metres)}`);
+    const feet = m.marks!.ft.map((k) => `${k.above ? "above" : "below"} ${markHeightsIn("mi").heightOf(k.metres)}`);
     expect(feet).toEqual(["above 6090", "below 4780", "above 5540", "below 2830", "above 5910", "below 5130", "above 7330", "below 4870"]);
-    // in walking order
-    for (let i = 1; i < m.marks!.length; i++) expect(m.marks![i]!.at).toBeGreaterThan(m.marks![i - 1]!.at);
+    // in walking order, and the same in metres: no round height on a route with its eight
+    for (let i = 1; i < m.marks!.ft.length; i++) expect(m.marks!.ft[i]!.at).toBeGreaterThan(m.marks!.ft[i - 1]!.at);
+    expect(m.marks!.m).toEqual(m.marks!.ft);
   });
 
   it("gives a route without elevation none", () => {
