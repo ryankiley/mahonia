@@ -49,8 +49,10 @@ const SWING_STEP = 0.02;
 const LEAST_RELIEF_M = 15;
 /** Two labels this near across the map (in the model's units, the route's radius) and this near
  *  in height (a share of the relief) are one place, labelled once: a loop's end, back at its
- *  start; a way back over a summit it already passed. */
-const SAME_PLACE = 0.08;
+ *  start; a way back over a summit it already passed. About a label's width where the page draws
+ *  it, so two that would print over each other are one: a trailhead's two lows, its walk out
+ *  starting and its walk in ending a few dozen metres apart, were (Angel's Rest, 2026-12-13). */
+const SAME_PLACE = 0.15;
 const SAME_HEIGHT = 0.05;
 /** A route with fewer highs and lows than this has the bends in its profile labelled too, the
  *  sharpest first, up to it… */

@@ -60,6 +60,17 @@ describe("which highs and lows are labelled", () => {
     expect(marks).toContain("above 2000");
   });
 
+  it("labels a place once where a route's ends don't quite meet: a trailhead's two lows, a label's width apart", () => {
+    // out east up a climb and back down beside it, ending a tenth of the radius from where it began
+    const out = ramp(1000, 2000, 51);
+    const back = ramp(2000, 1010, 51).slice(1);
+    const metres = [...out, ...back];
+    const e = [...out.map((_, i) => i * 0.02), ...back.map((_, i) => 1 - (i + 1) * 0.02)];
+    const n = [...out.map(() => 0), ...back.map(() => 0.1)];
+    const along = metres.map((_, i) => i / (metres.length - 1));
+    expect(summary(heightMarks(metres, e, n, along), metres)).toEqual(["below 1000", "above 2000"]);
+  });
+
   it("labels no more than twelve, raising the swing that counts until there are few enough", () => {
     // twenty climbs of 400 m, each a little higher than the last
     const heights = Array.from({ length: 20 }, (_, k) => [...ramp(1000 + k * 30, 1400 + k * 30, 10), ...ramp(1390 + k * 30, 1010 + k * 30, 10)]).flat();
