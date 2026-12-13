@@ -24,7 +24,7 @@ import { barInks, hexOfRgb, rgbOf, schemeOn } from "~~/shared/contrast";
 import RouteSpin from "~/components/RouteSpin.vue";
 import { spinExampleTrack } from "~/data/spinExample";
 import { IconChevronDownMedium, IconCircleInfo, IconHeart, IconMap, IconWave, IconWriting } from "~/icons/central";
-import { FrameSquareGlyph, FrameVerticalGlyph, FrameWideGlyph, SaveGlyph, VideoGlyph } from "~/icons/mahonia";
+import { FrameSquareGlyph, FrameVerticalGlyph, FrameWideGlyph, MountainGlyph, SaveGlyph, VideoGlyph } from "~/icons/mahonia";
 import { SvgIcon } from "~/utils/icon";
 import { SAVE_PROGRESS_MS } from "~/utils/spinVideo";
 
@@ -218,12 +218,33 @@ const SWATCHES = [
 // what the ramp's two ends mean in beats a minute. Offered only for a route that has a
 // heart rate. Not remembered, like the colours: a new route opens in its heart rate again.
 const heat = ref(false);
-/** the menu's row for it: offered only for a route with a heart rate */
-const heatToggles = computed(() =>
-  spun.value?.model.heat ? [{ key: "heat", label: "Color by heart rate", icon: IconHeart, on: heat.value }] : undefined,
+// THE HIGHS AND LOWS. The route's turning points in height, each labelled with its height just
+// off the line, counting up as the pen reaches it (shared/spinMarks.ts; "Crossings" in Ryan's
+// contour studies, 2026-12-13, the one of them he kept). A row of the same menu, as the heart
+// rate is, and for the same reason: it is how the line appears. Remembered, as the reveal is: a
+// way of making the video, not one route's look. Offered for a route with the height to have
+// highs and lows.
+const [labelled, pickLabelled] = useRememberedChoice<"on" | "off">("gear.spin.marks.v1", "off", (r) =>
+  r === "on" || r === "off" ? r : null,
 );
-/** how a screen reader hears that the line is drawn in it, after the line's own name */
-const heatSpoken = computed(() => (heat.value ? ", colored by heart rate" : ""));
+const marks = computed(() => labelled.value === "on");
+/** the menu's rows for them: each offered only for a route that has one */
+const lineToggles = computed(() => {
+  const model = spun.value?.model;
+  const rows = [
+    ...(model?.marks ? [{ key: "marks", label: "Label highs and lows", icon: MountainGlyph, on: marks.value }] : []),
+    ...(model?.heat ? [{ key: "heat", label: "Color by heart rate", icon: IconHeart, on: heat.value }] : []),
+  ];
+  return rows.length ? rows : undefined;
+});
+function onLineToggle(key: string) {
+  if (key === "heat") heat.value = !heat.value;
+  else if (key === "marks") pickLabelled(marks.value ? "off" : "on");
+}
+/** how a screen reader hears how the line is drawn, after the line's own name */
+const heatSpoken = computed(
+  () => (heat.value ? ", colored by heart rate" : "") + (marks.value && spun.value?.model.marks ? ", its highs and lows labelled" : ""),
+);
 /** the ramp for the ground as a CSS gradient, for the card's key: the stops the GPU blends
  *  the line through, in P3 where the stage draws it so (and CSS can write it) */
 const heatRamp = computed(() => {
@@ -337,7 +358,7 @@ onMounted(() => {
  *  route, shape, length, reveal or colour. A tilt is a look, not a setting (RouteSpin), and
  *  where the turn starts is only where it starts, so neither does. */
 const made = shallowRef<File | null>(null);
-watch([spun, format, turns, reveal, ink, ground, heat], () => (made.value = null));
+watch([spun, format, turns, reveal, ink, ground, heat, marks], () => (made.value = null));
 
 // `?fps` on the address lays a frame-time graph over the page (app/utils/frameMeter.ts): a way
 // to check the stage on a real screen, a 5K display or a phone, with no console to paste into.
@@ -536,6 +557,8 @@ const saveLabel = computed(() => {
           :ink="ink"
           :ground="ground"
           :heat="heat"
+          :marks="!!spun && marks"
+          :unit="unit"
           :reveal="spun ? reveal : EXAMPLE_REVEAL"
           :turns="spun ? turns : EXAMPLE_TURNS"
         />
@@ -586,9 +609,9 @@ const saveLabel = computed(() => {
             :trigger-label="`How the line appears: ${labelOf(REVEALS, reveal)}${heatSpoken}`"
             tooltip
             trigger-class="spin-menu"
-            :toggles="heatToggles"
+            :toggles="lineToggles"
             @pick="pickReveal"
-            @toggle="heat = !heat"
+            @toggle="onLineToggle"
           >
             <template #trigger="{ active, open }">
               <SvgIcon v-if="active?.icon" :icon="active.icon" aria-hidden="true" />
@@ -694,7 +717,7 @@ const saveLabel = computed(() => {
 }
 
 /* THE DOCK (and the line under it): the video, in one plate. Its shape, length and reveal
-   (each a menu showing the choice made, the heart rate a row in the reveal's), and its colors:
+   (each a menu showing the choice made, the labels and the heart rate rows in the reveal's), and its colors:
    the background's alone while the line is drawn in its heart rate. Download is up top.
    Sized and rounded like the portfolio's nav island (ExpandableTabs there): 36px controls
    (--field-h, set on .spin-screen as --dock-control) on 8px of padding, a 52px bar, 4px

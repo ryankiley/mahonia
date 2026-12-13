@@ -208,8 +208,9 @@ export function heightValue(metres: number, unit: DisplayDistanceUnit, step = 1)
 
 /** The one conversion under every height readout: metres into the display unit, held
  *  to `step` (in that unit). heightValue groups it for reading, heightFieldValue keeps
- *  it parseable; neither may convert differently. */
-function heightNumber(metres: number, unit: DisplayDistanceUnit, step: number): number {
+ *  it parseable, /trail-spin's labels count up to it (shared/spinMarks.ts); none may
+ *  convert differently. */
+export function heightNumber(metres: number, unit: DisplayDistanceUnit, step: number): number {
   return Math.round(metres / M_PER_UNIT[heightUnitFor(unit)] / step) * step;
 }
 

@@ -16,13 +16,15 @@
 // centred on the screen and still clear of the bars above and below it. It draws the line
 // with the video's own drawing and ink (the GPU's, shared/spinGl.ts), on a transparent canvas
 // over the page, whose background is the video's ground: the same picture without repainting
-// the ground every frame. The video's SHAPE is not shown here:
+// the ground every frame. Labelled, the route's heights are drawn on a second canvas over that
+// one, as the video draws them over its frames (shared/spinMarks.ts). The video's SHAPE is not shown here:
 // vertical, wide or square is a choice about the file Save makes, and the preview is the
 // route, not a mock-up of a frame. Its TIME is: the stage plays the video's length over and
 // over, so a line that draws itself on draws again each time round, as the saved file will
 // when a player repeats it.
 import { rgbOf } from "~~/shared/contrast";
 import {
+  DRAW_ON_MS,
   drawnAt,
   heartStops,
   pitchFor,
@@ -37,6 +39,8 @@ import {
   type VideoTurns,
 } from "~~/shared/routeSpin";
 import { spinGl, type GlLook, type SpinGl } from "~~/shared/spinGl";
+import { drawMarks } from "~~/shared/spinMarks";
+import type { DisplayDistanceUnit } from "~~/shared/trailDistance";
 import { coast, letGo, sampled, settled, type Sample } from "~/utils/spinThrow";
 
 const props = defineProps<{
@@ -51,6 +55,10 @@ const props = defineProps<{
   /** the video's: how the line appears, and how many turns long it is */
   reveal: SpinReveal;
   turns: VideoTurns;
+  /** whether the route's highs and lows are labelled with their heights (the model's marks,
+   *  shared/spinMarks.ts), in the heights that go with distances in `unit` */
+  marks?: boolean;
+  unit?: DisplayDistanceUnit;
 }>();
 
 /** A drag the stage's full width turns it half way round, the near side following the
@@ -77,6 +85,9 @@ const TILT_SETTLED = 0.001;
  *  1080p frame, where that weight is a hairline. A quarter up from 1.5 with the line's own
  *  weight (routeSpin's LINE_OF_SHORT_SIDE), so the floor keeps step with it. */
 const MIN_LINE_PX = 1.5 * 1.25;
+/** The smallest a label may be, in CSS pixels: a phone's short side is a third of a 1080p
+ *  frame's, where the video's share of it would be too small to read. */
+const MIN_MARK_PX = 10;
 /** Pixel density the stage draws at, at most: a 3x phone fills more than twice the pixels of
  *  a 2x one each frame for a thin line nobody can tell apart. */
 const MAX_RATIO = 2;
@@ -89,6 +100,10 @@ const FIT_DOWN = 0.95;
 
 const roomRef = useTemplateRef<HTMLDivElement>("roomRef");
 const canvasRef = useTemplateRef<HTMLCanvasElement>("canvasRef");
+/** the labels' canvas, over the line's: Canvas2D draws type, the GPU the line */
+const marksRef = useTemplateRef<HTMLCanvasElement>("marksRef");
+/** whether the labels' canvas has anything on it to clear */
+let marked = false;
 let angle = SPIN_START_ANGLE;
 /** how far into the video the stage is, in ms: it starts again from 0 each time round */
 let clock = 0;
@@ -165,6 +180,30 @@ function paint() {
   // any more of it in
   const drawn = reduce?.matches ? 1 : drawnAt(props.reveal, clock, props.model.drawOnMs);
   gpu.draw(props.model, { ...view, angle, drawn }, look.value);
+  paintMarks(view, ratio);
+}
+
+/** The labels over this frame's line, or none, on their own canvas the line's size. */
+function paintMarks(view: ReturnType<typeof spinView>, ratio: number) {
+  const canvas = marksRef.value;
+  const ctx = canvas?.getContext("2d");
+  if (!canvas || !ctx) return;
+  const marks = props.marks ? props.model.marks : undefined;
+  if (canvas.width !== view.width || canvas.height !== view.height) {
+    canvas.width = view.width;
+    canvas.height = view.height;
+  } else if (marked) ctx.clearRect(0, 0, canvas.width, canvas.height);
+  marked = !!marks?.length;
+  if (!marks?.length) return;
+  drawMarks(ctx, props.model, marks, { ...view, angle }, {
+    // held still for reduced motion, each shows its height whole
+    ms: reduce?.matches ? Infinity : clock,
+    whole: props.reveal === "whole",
+    drawOnMs: props.model.drawOnMs ?? DRAW_ON_MS,
+    unit: props.unit ?? "mi",
+    ink: props.ink,
+    least: MIN_MARK_PX * ratio,
+  });
 }
 
 function tick(now: number) {
@@ -297,6 +336,13 @@ watch(
     paint();
   },
 );
+// a still stage shows the labels going on or off now; a spinning one, next frame
+watch(
+  () => [props.marks, props.unit],
+  () => {
+    if (!raf) paint();
+  },
+);
 watch(
   () => props.turns,
   () => (clock %= loopMs()),
@@ -335,6 +381,8 @@ async function record(format: SpinFormat, onProgress: (share: number) => void): 
       ink: props.ink,
       ground: props.ground,
       heat: props.heat,
+      marks: props.marks,
+      unit: props.unit,
       onProgress,
       onLive: () => {
         savingLive = true;
@@ -365,6 +413,7 @@ defineExpose({ record, space });
     @pointercancel="onUp"
   >
     <canvas ref="canvasRef" class="spin__canvas" />
+    <canvas ref="marksRef" class="spin__canvas" aria-hidden="true" />
   </div>
 </template>
 
