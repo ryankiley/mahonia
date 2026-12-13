@@ -11,7 +11,9 @@
 //    to draw is a frame the video repeats. For a browser with no video encoder.
 //
 // Both draw at the format's full size with the stage's own drawing (the GPU's, shared/spinGl.ts),
-// so the two can't come out looking different, nor the stage and the file.
+// so the two can't come out looking different, nor the stage and the file. A video with its
+// highs and lows labelled has the labels drawn over each frame's line, as the stage draws them
+// (shared/spinMarks.ts).
 //
 // It runs on the page, not in a worker. A worker kept the page's thread free while it saved
 // (its longest busy stretch 3 ms rather than about 21), but saved no faster, and Safari's never
@@ -20,8 +22,9 @@
 // page holding 60 fps (Chromium, 2026-11-29), and smooth in Safari by eye. It holds still only
 // for a save recorded as it plays, which a busy page would cost frames (onLive).
 import { mp4Blob, mp4Colour, type Mp4Colour, type Mp4Sample } from "~~/shared/mp4";
-import { rgbOf } from "~~/shared/contrast";
+import { rgbOf, schemeOn } from "~~/shared/contrast";
 import {
+  DRAW_ON_MS,
   drawnAt,
   heartStops,
   spinView,
@@ -35,6 +38,8 @@ import {
   type VideoTurns,
 } from "~~/shared/routeSpin";
 import { spinGl } from "~~/shared/spinGl";
+import { drawMarks, markInk } from "~~/shared/spinMarks";
+import { markHeightsIn, type DisplayDistanceUnit } from "~~/shared/trailDistance";
 
 const VIDEO_FPS = 60;
 /** Line art on a flat ground compresses well; this is generous for 1080p at 60. */
@@ -74,6 +79,10 @@ interface SpinVideoJob {
   ground: string;
   /** whether the line is drawn in its heart rate (the model's heat), in heartStops' ramp for the ground */
   heat?: boolean;
+  /** whether the route's highs and lows are labelled with their heights (the model's marks), in
+   *  the heights that go with distances in `unit` */
+  marks?: boolean;
+  unit?: DisplayDistanceUnit;
   onProgress: (share: number) => void;
   /** told when the save falls back to recording as it plays, the one way a busy page costs
    *  frames in the file: the stage holds still from then on (RouteSpin) */
@@ -135,6 +144,9 @@ export async function saveSpinVideo(job: SpinVideoJob): Promise<Blob> {
  * never shown: `draw(share)` paints the frame that far through the video, at its angle and
  * with as much of the line as it shows by then, over the ground, and kept after it's drawn so
  * the encoder can take it. Null where there's no WebGL2.
+ *
+ * With labels, the frame the encoder takes is a second canvas, Canvas2D in the GPU's colour
+ * space: the line's frame copied onto it, and the labels drawn over that.
  */
 function painterFor(job: SpinVideoJob) {
   const { width, height } = SPIN_FORMATS[job.format];
@@ -148,11 +160,25 @@ function painterFor(job: SpinVideoJob) {
   const view = spinView(job.model, { width, height });
   const look = { ink: rgbOf(job.ink), ground: rgbOf(job.ground), stops: job.heat ? heartStops(job.ground, gpu.colorSpace) : undefined };
   const length = videoMs(job.turns);
+  const marks = job.marks ? job.model.marks : undefined;
+  const labelled = marks?.length ? document.createElement("canvas") : null;
+  const ctx = labelled?.getContext("2d", { colorSpace: gpu.colorSpace, alpha: false }) ?? null;
+  if (labelled) [labelled.width, labelled.height] = [width, height];
   const draw = (share: number) => {
     const ms = share * length;
-    gpu.draw(job.model, { ...view, angle: job.from + spinAngle(ms), drawn: drawnAt(job.reveal, ms, job.model.drawOnMs) }, look);
+    const angle = job.from + spinAngle(ms);
+    gpu.draw(job.model, { ...view, angle, drawn: drawnAt(job.reveal, ms, job.model.drawOnMs) }, look);
+    if (!ctx || !marks) return;
+    ctx.drawImage(canvas, 0, 0);
+    drawMarks(ctx, job.model, marks, { ...view, angle }, {
+      ms,
+      whole: job.reveal === "whole",
+      drawOnMs: job.model.drawOnMs ?? DRAW_ON_MS,
+      ...markHeightsIn(job.unit ?? "mi"),
+      ink: markInk(job.ink, schemeOn(rgbOf(job.ground)) === "light", !!job.heat),
+    });
   };
-  return { canvas, width, height, draw, dispose: () => gpu.dispose() };
+  return { canvas: (ctx && labelled) || canvas, width, height, draw, dispose: () => gpu.dispose() };
 }
 type Painter = NonNullable<ReturnType<typeof painterFor>>;
 

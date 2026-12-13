@@ -20,6 +20,7 @@ import { rgbOf, schemeOn, type Rgb } from "./contrast";
 import type { TrackPoint } from "./gpx";
 import type { GlView } from "./spinGl";
 import { filledElevations } from "./profile";
+import { heightMarks, type SpinMark } from "./spinMarks";
 
 /** One full turn, in milliseconds. */
 export const SPIN_PERIOD_MS = 10_000;
@@ -202,6 +203,10 @@ export interface SpinModel {
   /** The heart rates heat's 0 and 1 stand for, in beats a minute: what the coolest and the
    *  hottest colour mean. Given with heat. */
   heartRate?: { low: number; high: number };
+  /** The points a label can mark, its highs and lows and on a route with few the bends in its
+   *  climbs, with the trail's height at each (shared/spinMarks.ts): left out for a route with no
+   *  height to speak of. */
+  marks?: SpinMark[];
 }
 
 /**
@@ -472,6 +477,8 @@ export function spinModel(points: readonly TrackPoint[]): SpinModel | null {
   const starts: number[] = [];
   const lifted: number[] = [];
   const pointBeats: number[] = [];
+  // the trail's own height at each point, in metres, for its labels: the lift is only drawn
+  const metres: number[] = [];
   const at = (i: number) => [
     (x[i]! - cx) / radius,
     (y[i]! - cy) / radius,
@@ -484,6 +491,7 @@ export function spinModel(points: readonly TrackPoint[]): SpinModel | null {
     starts.push(start ? 1 : 0);
     lifted.push(lift[i]! > 0 ? 1 : 0);
     if (beats) pointBeats.push(beats[i]!);
+    if (z) metres.push(z[i]!);
   };
   const lastIndex = x.length - 1;
   for (let i = 0; i < x.length; i++) {
@@ -502,12 +510,16 @@ export function spinModel(points: readonly TrackPoint[]): SpinModel | null {
   const [low, high] = extent(u);
   for (let i = 0; i < u.length; i++) u[i] = u[i]! - (low + high) / 2;
   const line = { e: Float64Array.from(e), n: Float64Array.from(n), u: Float64Array.from(u), starts: Uint8Array.from(starts) };
+  const back = Uint8Array.from(lifted);
+  const timeline = spinTimeline(line, back);
+  const marks = exaggeration ? heightMarks(metres, line.e, line.n, timeline.along, back) : [];
   return {
     ...line,
     halfHeight: (high - low) / 2,
     exaggeration,
-    ...spinTimeline(line, Uint8Array.from(lifted)),
+    ...timeline,
     ...heatOf(pointBeats),
+    ...(marks.length ? { marks } : {}),
   };
 }
 
