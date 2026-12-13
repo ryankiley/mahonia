@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TrackPoint } from "../shared/gpx";
 import { DRAW_ON_MS, spinModel } from "../shared/routeSpin";
-import { drawMarks, heightMarks, MARK_COUNT_MS, markShown, markText, type MarkView } from "../shared/spinMarks";
+import { drawMarks, heightMarks, MARK_COUNT_MS, markInk, markShown, markText, type MarkView } from "../shared/spinMarks";
 import { heightNumber } from "../shared/trailDistance";
 import { spinExampleTrack } from "../app/data/spinExample";
 
@@ -115,9 +115,9 @@ describe("how a label comes on", () => {
     expect(markText(7330, "mi")).toBe("7330ft");
   });
 
-  it("counts up from the start on a line that appears whole", () => {
-    expect(markShown(2234, 0.9, 0, true, DRAW_ON_MS, "mi")).toBe(7330 - 220);
-    expect(markShown(2234, 0.9, MARK_COUNT_MS, true, DRAW_ON_MS, "mi")).toBe(7330);
+  it("shows its height from the first frame on a line that appears whole, with no count", () => {
+    expect(markShown(2234, 0.9, 0, true, DRAW_ON_MS, "mi")).toBe(7330);
+    expect(markShown(2234, 0.9, MARK_COUNT_MS / 2, true, DRAW_ON_MS, "mi")).toBe(7330);
   });
 
   it("still turns over on a low height", () => {
@@ -169,11 +169,35 @@ describe("where a label goes", () => {
     expect(written[1]!.y).toBeLessThan(450);
   });
 
+  it("keeps a label whole inside the frame where its point is near the edge", () => {
+    const { ctx, written } = page();
+    // the high a whisker in from the left edge and the top, the low the same from the right
+    // and the bottom
+    const edgeView = { ...view, cx: 10, cy: 60, scale: 980 };
+    drawMarks(ctx, { e: [0, 1], n: [0, 0], u: [0.05, -0.96], along: [0.25, 0.75] }, marks, edgeView, how);
+    const edge = 0.5 * 22;
+    expect(written[0]).toEqual({ text: "2000m", x: edge, y: edge + 8 });
+    expect(written[1]).toEqual({ text: "1000m", x: 1000 - edge - 50, y: 1000 - edge });
+  });
+
   it("writes only the labels the pen has reached, padded so the digits count in place", () => {
     const { ctx, written } = page();
     drawMarks(ctx, line, marks, view, { ...how, ms: DRAW_ON_MS / 2, unit: "mi" });
     expect(written).toHaveLength(1);
     // 2,000 m is 6,560 ft; counting from 197 short, as wide as where it lands
     expect(written[0]!.text).toHaveLength("6560ft".length);
+  });
+});
+
+describe("the labels' ink", () => {
+  it("is the line's own", () => {
+    expect(markInk("#ff6a3d", "#ffffff", false)).toBe("#ff6a3d");
+  });
+
+  it("is black on a light ground and white on a dark one while the line is in its heart rate", () => {
+    expect(markInk("#ff6a3d", "#ffffff", true)).toBe("#000000");
+    expect(markInk("#ff6a3d", "#f2e8d5", true)).toBe("#000000");
+    expect(markInk("#ff6a3d", "#10233a", true)).toBe("#ffffff");
+    expect(markInk("#ff6a3d", "#000000", true)).toBe("#ffffff");
   });
 });

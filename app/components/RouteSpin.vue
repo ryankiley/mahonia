@@ -13,15 +13,15 @@
 // The stage fills the ROOM the page gives it (the page's stage, between its bars) and turns
 // the route about the middle of the SCREEN, which that room needn't be centred on: as big a
 // turn as fits round the screen's middle without reaching the room's nearer edge, so it is
-// centred on the screen and still clear of the bars above and below it. It draws the line
-// with the video's own drawing and ink (the GPU's, shared/spinGl.ts), on a transparent canvas
-// over the page, whose background is the video's ground: the same picture without repainting
-// the ground every frame. Labelled, the route's heights are drawn on a second canvas over that
-// one, as the video draws them over its frames (shared/spinMarks.ts). The video's SHAPE is not shown here:
-// vertical, wide or square is a choice about the file Save makes, and the preview is the
+// centred on the screen and still clear of the bars above and below it. It draws the line with
+// the video's own drawing and ink (the GPU's, shared/spinGl.ts), on a transparent canvas over
+// the page, whose background is the video's ground: the same picture without repainting the
+// ground every frame. Labelled, the route's heights are drawn on a second canvas over that one,
+// as the video draws them over its frames (shared/spinMarks.ts). The video's SHAPE is not shown
+// here: vertical, wide or square is a choice about the file Save makes, and the preview is the
 // route, not a mock-up of a frame. Its TIME is: the stage plays the video's length over and
-// over, so a line that draws itself on draws again each time round, as the saved file will
-// when a player repeats it.
+// over, so a line that draws itself on draws again each time round, as the saved file will when
+// a player repeats it.
 import { rgbOf } from "~~/shared/contrast";
 import {
   DRAW_ON_MS,
@@ -39,7 +39,7 @@ import {
   type VideoTurns,
 } from "~~/shared/routeSpin";
 import { spinGl, type GlLook, type SpinGl } from "~~/shared/spinGl";
-import { drawMarks } from "~~/shared/spinMarks";
+import { drawMarks, markInk } from "~~/shared/spinMarks";
 import type { DisplayDistanceUnit } from "~~/shared/trailDistance";
 import { coast, letGo, sampled, settled, type Sample } from "~/utils/spinThrow";
 
@@ -201,7 +201,7 @@ function paintMarks(view: ReturnType<typeof spinView>, ratio: number) {
     whole: props.reveal === "whole",
     drawOnMs: props.model.drawOnMs ?? DRAW_ON_MS,
     unit: props.unit ?? "mi",
-    ink: props.ink,
+    ink: markInk(props.ink, props.ground, !!props.heat),
     least: MIN_MARK_PX * ratio,
   });
 }

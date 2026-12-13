@@ -218,12 +218,12 @@ const SWATCHES = [
 // what the ramp's two ends mean in beats a minute. Offered only for a route that has a
 // heart rate. Not remembered, like the colours: a new route opens in its heart rate again.
 const heat = ref(false);
-// THE HIGHS AND LOWS. The route's turning points in height, each labelled with its height just
-// off the line, counting up as the pen reaches it (shared/spinMarks.ts; "Crossings" in Ryan's
-// contour studies, 2026-12-13, the one of them he kept). A row of the same menu, as the heart
-// rate is, and for the same reason: it is how the line appears. Remembered, as the reveal is: a
-// way of making the video, not one route's look. Offered for a route with the height to have
-// highs and lows.
+// THE HIGHS AND LOWS. The route's turning points in height (and on a route with few, the bends
+// in its climbs), each labelled with its height just off the line, counting up as the pen
+// reaches it (shared/spinMarks.ts; "Crossings" in Ryan's contour studies, 2026-12-13, the one of
+// them he kept). A row of the same menu, as the heart rate is, and for the same reason: it is
+// how the line appears. Remembered, as the reveal is: a way of making the video, not one
+// route's look. Offered for a route with the height to have highs and lows.
 const [labelled, pickLabelled] = useRememberedChoice<"on" | "off">("gear.spin.marks.v1", "off", (r) =>
   r === "on" || r === "off" ? r : null,
 );
@@ -716,14 +716,13 @@ const saveLabel = computed(() => {
   pointer-events: none;
 }
 
-/* THE DOCK (and the line under it): the video, in one plate. Its shape, length and reveal
-   (each a menu showing the choice made, the labels and the heart rate rows in the reveal's), and its colors:
-   the background's alone while the line is drawn in its heart rate. Download is up top.
+/* THE DOCK (and the line under it): the video, in one plate. Its shape, length and reveal (each
+   a menu showing the choice made, the labels and the heart rate rows in the reveal's), and its
+   colors: the background's alone while the line is drawn in its heart rate. Download is up top.
    Sized and rounded like the portfolio's nav island (ExpandableTabs there): 36px controls
-   (--field-h, set on .spin-screen as --dock-control) on 8px of padding, a 52px bar, 4px
-   between controls, every control a pill and the plate's corner its padding plus theirs
-   (18 + 8 = 26), so the curves run parallel. Narrow enough for the smallest phone on one
-   row. */
+   (--field-h, set on .spin-screen as --dock-control) on 8px of padding, a 52px bar, 4px between
+   controls, every control a pill and the plate's corner its padding plus theirs (18 + 8 = 26),
+   so the curves run parallel. Narrow enough for the smallest phone on one row. */
 .spin-screen__dockrow {
   display: flex;
   flex-direction: column;

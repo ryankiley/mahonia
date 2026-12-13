@@ -38,7 +38,7 @@ import {
   type VideoTurns,
 } from "~~/shared/routeSpin";
 import { spinGl } from "~~/shared/spinGl";
-import { drawMarks } from "~~/shared/spinMarks";
+import { drawMarks, markInk } from "~~/shared/spinMarks";
 import type { DisplayDistanceUnit } from "~~/shared/trailDistance";
 
 const VIDEO_FPS = 60;
@@ -175,7 +175,7 @@ function painterFor(job: SpinVideoJob) {
       whole: job.reveal === "whole",
       drawOnMs: job.model.drawOnMs ?? DRAW_ON_MS,
       unit: job.unit ?? "mi",
-      ink: job.ink,
+      ink: markInk(job.ink, job.ground, !!job.heat),
     });
   };
   return { canvas: (ctx && labelled) || canvas, width, height, draw, dispose: () => gpu.dispose() };

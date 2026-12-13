@@ -8,16 +8,20 @@
 // its top and bottom (Ryan: "I don't only want top and bottom"), the places where its profile
 // bends most, a steep pitch easing onto a shoulder or a gentle approach turning steep
 // (heightMarks). Where they go: just off the line, upright, above a high point and below a low
-// one (above a bend that turns down, below one that turns up), never on it: the line runs on whole,
-// with no gap cut for a number (Ryan: "place the number 'off' the line so it doesn't create
-// gaps"). How they come: each appears when the pen reaches its point and counts up the last few
-// per cent to its height in half a second, in monospaced digits so it holds still while it
-// counts (markShown).
+// one (above a bend that turns down, below one that turns up), never on it: the line runs on
+// whole, with no gap cut for a number (Ryan: "place the number 'off' the line so it doesn't
+// create gaps"), and never off the frame. How they come: each appears when the pen reaches its
+// point and counts up the last few per cent to its height in half a second, in monospaced
+// digits so it holds still while it counts (markShown); on a line that appears all at once,
+// they're there at their heights from the first frame, with nothing to arrive with (Ryan,
+// 2026-12-13). In the line's ink, or black or white on its ground while the line is in its
+// heart rate (markInk).
 //
 // Drawn with Canvas2D over the GPU's line (drawMarks): on a canvas of its own over the stage,
 // and onto each of the video's frames after the line (app/utils/spinVideo.ts). So a number is
 // always over the line, whichever stretch is nearer the camera; in one ink that can't be seen,
 // and the GPU's drawing (shared/spinGl.ts) stays the self-contained file the portfolio copies.
+import { rgbOf, schemeOn } from "./contrast";
 import { heightNumber, heightStepFor, heightUnitFor, type DisplayDistanceUnit } from "./trailDistance";
 
 /** A labelled point: which of the model's points (its e, n, u and along), the trail's height
@@ -180,14 +184,16 @@ const reachedAt = (along: number, drawOnMs: number) => drawOnMs * (0.5 - Math.si
  * The number a label shows `ms` into the video (or the stage's loop of it), in the unit heights
  * read in beside distances in `unit` (heightUnitFor), or null before the pen has reached it. It
  * counts up from MARK_COUNT_SHARE short of its height to the height itself over MARK_COUNT_MS,
- * easing in, from when the pen reaches its point (`along`): at the start for a line that
- * appears whole. The height it lands on is held to the step a stated height is (heightStepFor);
- * on the way it turns over every digit.
+ * slowing into place, from when the pen reaches its point (`along`). On a line that appears
+ * whole it is its height throughout: no pen arrives at it to count with. The height it lands
+ * on is held to the step a stated height is (heightStepFor); on the way it turns over every
+ * digit.
  */
 export function markShown(metres: number, along: number, ms: number, whole: boolean, drawOnMs: number, unit: DisplayDistanceUnit): number | null {
-  const from = whole ? 0 : reachedAt(along, drawOnMs);
-  if (ms < from) return null;
   const final = heightNumber(metres, unit, heightStepFor(unit));
+  if (whole) return final;
+  const from = reachedAt(along, drawOnMs);
+  if (ms < from) return null;
   const p = Math.min(1, (ms - from) / MARK_COUNT_MS);
   const eased = 1 - (1 - p) ** 3;
   const span = Math.max(MARK_COUNT_LEAST, Math.round(Math.abs(final) * MARK_COUNT_SHARE));
@@ -203,8 +209,19 @@ const MARK_FONT = `ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", 
 /** Its size, as a share of the frame's short side: about 24 px in a 1080p video, which a phone
  *  showing it full screen draws a little under 9 points tall. */
 const MARK_OF_SHORT_SIDE = 0.022;
-/** How far a label sits off its point, beyond half the line's width, in units of its size. */
+/** How far a label sits off its point, beyond half the line's width, in units of its size… */
 const MARK_GAP = 0.45;
+/** …and how near the frame's edge it may come, in the same units: a point near the edge keeps
+ *  its label whole, slid in from where it would centre. */
+const MARK_EDGE = 0.5;
+
+/**
+ * The labels' ink: the line's own, or, while the line is drawn in its heart rate, black on a
+ * light ground and white on a dark one (Ryan, 2026-12-13): no one colour of the ramp is the
+ * line's, and a ramp colour picked for a label would stand for a heart rate it doesn't mean.
+ */
+export const markInk = (ink: string, ground: string, heat: boolean): string =>
+  !heat ? ink : schemeOn(rgbOf(ground)) === "light" ? "#000000" : "#ffffff";
 
 /** Where a frame puts the line (routeSpin's spinView and the turn): the drawing's own numbers,
  *  in the canvas's pixels. */
@@ -221,10 +238,11 @@ export interface MarkView {
 
 /**
  * The labels on a frame of the line: each the model's mark it stands for, shown once the pen
- * reaches it (markShown, `ms` into the loop), just above its point if a high and below if a low,
- * "above" being the way the frame's up points (over the top, it's down the screen). Upright,
- * centred on its point, in `ink`. `least` is the smallest a label may be, in the canvas's pixels:
- * a phone's stage would draw the video's share of its short side too small to read.
+ * reaches it (markShown, `ms` into the loop), just above its point or just below as the mark
+ * says, "above" being the way the frame's up points (over the top, it's down the screen).
+ * Upright, centred on its point but kept inside the frame, in `ink` (markInk). `least` is the
+ * smallest a label may be, in the canvas's pixels: a phone's stage would draw the video's share
+ * of its short side too small to read.
  */
 export function drawMarks(
   ctx: CanvasRenderingContext2D,
@@ -244,6 +262,8 @@ export function drawMarks(
   // which way up is on screen: down it, seen from over the top
   const upward = up < 0 ? -1 : 1;
   const gap = view.lineWidth / 2 + MARK_GAP * size;
+  const edge = MARK_EDGE * size;
+  const within = (v: number, least: number, most: number) => Math.min(Math.max(v, least), Math.max(least, most));
   for (const m of marks) {
     const shown = markShown(m.metres, line.along[m.at]!, how.ms, how.whole, how.drawOnMs, how.unit);
     if (shown === null) continue;
@@ -257,6 +277,8 @@ export function drawMarks(
     const text = markText(shown, how.unit).padStart(final.length, " ");
     const width = ctx.measureText(final).width;
     const over = m.above === (upward > 0);
-    ctx.fillText(text, x - width / 2, over ? y - gap : y + gap + digits);
+    const left = within(x - width / 2, edge, view.width - edge - width);
+    const baseline = within(over ? y - gap : y + gap + digits, edge + digits, view.height - edge);
+    ctx.fillText(text, left, baseline);
   }
 }

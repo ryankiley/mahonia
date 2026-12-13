@@ -203,8 +203,9 @@ export interface SpinModel {
   /** The heart rates heat's 0 and 1 stand for, in beats a minute: what the coolest and the
    *  hottest colour mean. Given with heat. */
   heartRate?: { low: number; high: number };
-  /** The highs and lows a label can mark, with the trail's height at each (shared/spinMarks.ts):
-   *  left out for a route with no height to speak of. */
+  /** The points a label can mark, its highs and lows and on a route with few the bends in its
+   *  climbs, with the trail's height at each (shared/spinMarks.ts): left out for a route with no
+   *  height to speak of. */
   marks?: SpinMark[];
 }
 
