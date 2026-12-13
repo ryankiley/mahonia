@@ -22,7 +22,7 @@
 // page holding 60 fps (Chromium, 2026-11-29), and smooth in Safari by eye. It holds still only
 // for a save recorded as it plays, which a busy page would cost frames (onLive).
 import { mp4Blob, mp4Colour, type Mp4Colour, type Mp4Sample } from "~~/shared/mp4";
-import { rgbOf } from "~~/shared/contrast";
+import { rgbOf, schemeOn } from "~~/shared/contrast";
 import {
   DRAW_ON_MS,
   drawnAt,
@@ -39,7 +39,7 @@ import {
 } from "~~/shared/routeSpin";
 import { spinGl } from "~~/shared/spinGl";
 import { drawMarks, markInk } from "~~/shared/spinMarks";
-import type { DisplayDistanceUnit } from "~~/shared/trailDistance";
+import { markHeightsIn, type DisplayDistanceUnit } from "~~/shared/trailDistance";
 
 const VIDEO_FPS = 60;
 /** Line art on a flat ground compresses well; this is generous for 1080p at 60. */
@@ -174,8 +174,8 @@ function painterFor(job: SpinVideoJob) {
       ms,
       whole: job.reveal === "whole",
       drawOnMs: job.model.drawOnMs ?? DRAW_ON_MS,
-      unit: job.unit ?? "mi",
-      ink: markInk(job.ink, job.ground, !!job.heat),
+      ...markHeightsIn(job.unit ?? "mi"),
+      ink: markInk(job.ink, schemeOn(rgbOf(job.ground)) === "light", !!job.heat),
     });
   };
   return { canvas: (ctx && labelled) || canvas, width, height, draw, dispose: () => gpu.dispose() };

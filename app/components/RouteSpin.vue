@@ -22,7 +22,7 @@
 // route, not a mock-up of a frame. Its TIME is: the stage plays the video's length over and
 // over, so a line that draws itself on draws again each time round, as the saved file will when
 // a player repeats it.
-import { rgbOf } from "~~/shared/contrast";
+import { rgbOf, schemeOn } from "~~/shared/contrast";
 import {
   DRAW_ON_MS,
   drawnAt,
@@ -40,7 +40,7 @@ import {
 } from "~~/shared/routeSpin";
 import { spinGl, type GlLook, type SpinGl } from "~~/shared/spinGl";
 import { drawMarks, markInk } from "~~/shared/spinMarks";
-import type { DisplayDistanceUnit } from "~~/shared/trailDistance";
+import { markHeightsIn, type DisplayDistanceUnit } from "~~/shared/trailDistance";
 import { coast, letGo, sampled, settled, type Sample } from "~/utils/spinThrow";
 
 const props = defineProps<{
@@ -200,8 +200,8 @@ function paintMarks(view: ReturnType<typeof spinView>, ratio: number) {
     ms: reduce?.matches ? Infinity : clock,
     whole: props.reveal === "whole",
     drawOnMs: props.model.drawOnMs ?? DRAW_ON_MS,
-    unit: props.unit ?? "mi",
-    ink: markInk(props.ink, props.ground, !!props.heat),
+    ...markHeightsIn(props.unit ?? "mi"),
+    ink: markInk(props.ink, schemeOn(rgbOf(props.ground)) === "light", !!props.heat),
     least: MIN_MARK_PX * ratio,
   });
 }

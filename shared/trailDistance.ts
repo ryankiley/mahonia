@@ -208,11 +208,19 @@ export function heightValue(metres: number, unit: DisplayDistanceUnit, step = 1)
 
 /** The one conversion under every height readout: metres into the display unit, held
  *  to `step` (in that unit). heightValue groups it for reading, heightFieldValue keeps
- *  it parseable, /trail-spin's labels count up to it (shared/spinMarks.ts); none may
- *  convert differently. */
-export function heightNumber(metres: number, unit: DisplayDistanceUnit, step: number): number {
+ *  it parseable, /trail-spin's labels count up to it (markHeightsIn); none may convert
+ *  differently. */
+function heightNumber(metres: number, unit: DisplayDistanceUnit, step: number): number {
   return Math.round(metres / M_PER_UNIT[heightUnitFor(unit)] / step) * step;
 }
+
+/** How /trail-spin's labels read a height beside distances in `unit` (shared/spinMarks.ts'
+ *  MarkHeights, which takes it from here so that file can import nothing): the number held to
+ *  the step a stated height is, and the unit's short name set after it ("7330ft"). */
+export const markHeightsIn = (unit: DisplayDistanceUnit) => ({
+  heightOf: (metres: number) => heightNumber(metres, unit, heightStepFor(unit)),
+  unit: heightUnitFor(unit),
+});
 
 /**
  * A height with its unit word — "7,316 ft" — at the STATED step (heightStepFor). The

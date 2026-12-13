@@ -20,9 +20,12 @@
 // Drawn with Canvas2D over the GPU's line (drawMarks): on a canvas of its own over the stage,
 // and onto each of the video's frames after the line (app/utils/spinVideo.ts). So a number is
 // always over the line, whichever stretch is nearer the camera; in one ink that can't be seen,
-// and the GPU's drawing (shared/spinGl.ts) stays the self-contained file the portfolio copies.
-import { rgbOf, schemeOn } from "./contrast";
-import { heightNumber, heightStepFor, heightUnitFor, type DisplayDistanceUnit } from "./trailDistance";
+// and the GPU's drawing (shared/spinGl.ts) stays as it was.
+//
+// Self-contained (no imports), as spinGl is, so the portfolio's hikes tile keeps a copy of this
+// file as it is and its drift check compares the two. So the caller says how a height reads
+// (in Mahonia, trailDistance's markHeightsIn) and whether the ground is light (contrast's
+// schemeOn).
 
 /** A labelled point: which of the model's points (its e, n, u and along), the trail's height
  *  there in metres, and whether its label goes above it (a high, or a bend that turns down) or
@@ -181,27 +184,25 @@ const MARK_COUNT_LEAST = 20;
 const reachedAt = (along: number, drawOnMs: number) => drawOnMs * (0.5 - Math.sin(Math.asin(1 - 2 * Math.min(1, Math.max(0, along))) / 3));
 
 /**
- * The number a label shows `ms` into the video (or the stage's loop of it), in the unit heights
- * read in beside distances in `unit` (heightUnitFor), or null before the pen has reached it. It
- * counts up from MARK_COUNT_SHARE short of its height to the height itself over MARK_COUNT_MS,
- * slowing into place, from when the pen reaches its point (`along`). On a line that appears
- * whole it is its height throughout: no pen arrives at it to count with. The height it lands
- * on is held to the step a stated height is (heightStepFor); on the way it turns over every
- * digit.
+ * The number a label shows `ms` into the video (or the stage's loop of it), or null before the
+ * pen has reached it: `height` is where it lands, in the reader's unit and held to the step a
+ * height is stated in. It counts up from MARK_COUNT_SHARE short of it to it over MARK_COUNT_MS,
+ * slowing into place, from when the pen reaches its point (`along`), turning over every digit
+ * on the way. On a line that appears whole it is its height throughout: no pen arrives at it to
+ * count with.
  */
-export function markShown(metres: number, along: number, ms: number, whole: boolean, drawOnMs: number, unit: DisplayDistanceUnit): number | null {
-  const final = heightNumber(metres, unit, heightStepFor(unit));
-  if (whole) return final;
+export function markShown(height: number, along: number, ms: number, whole: boolean, drawOnMs: number): number | null {
+  if (whole) return height;
   const from = reachedAt(along, drawOnMs);
   if (ms < from) return null;
   const p = Math.min(1, (ms - from) / MARK_COUNT_MS);
   const eased = 1 - (1 - p) ** 3;
-  const span = Math.max(MARK_COUNT_LEAST, Math.round(Math.abs(final) * MARK_COUNT_SHARE));
-  return Math.round(final - span * (1 - eased));
+  const span = Math.max(MARK_COUNT_LEAST, Math.round(Math.abs(height) * MARK_COUNT_SHARE));
+  return Math.round(height - span * (1 - eased));
 }
 
 /** A label's words: the number and its unit, set close ("7330ft"), as a map sets a height. */
-export const markText = (shown: number, unit: DisplayDistanceUnit): string => `${shown}${heightUnitFor(unit)}`;
+export const markText = (shown: number, unit: string): string => `${shown}${unit}`;
 
 /** The labels' type: the system's monospaced face, so every digit is as wide as every other
  *  and a number holds still while it counts. */
@@ -217,11 +218,18 @@ const MARK_EDGE = 0.5;
 
 /**
  * The labels' ink: the line's own, or, while the line is drawn in its heart rate, black on a
- * light ground and white on a dark one (Ryan, 2026-12-13): no one colour of the ramp is the
- * line's, and a ramp colour picked for a label would stand for a heart rate it doesn't mean.
+ * light ground and white on a dark one (`light`: black words read on it; Ryan, 2026-12-13): no
+ * one colour of the ramp is the line's, and a ramp colour picked for a label would stand for a
+ * heart rate it doesn't mean.
  */
-export const markInk = (ink: string, ground: string, heat: boolean): string =>
-  !heat ? ink : schemeOn(rgbOf(ground)) === "light" ? "#000000" : "#ffffff";
+export const markInk = (ink: string, light: boolean, heat: boolean): string => (!heat ? ink : light ? "#000000" : "#ffffff");
+
+/** How a label reads a height: `heightOf` turns the trail's metres into the number it lands on,
+ *  in the reader's unit and held to the step a height is stated in, and `unit` follows it. */
+export interface MarkHeights {
+  heightOf: (metres: number) => number;
+  unit: string;
+}
 
 /** Where a frame puts the line (routeSpin's spinView and the turn): the drawing's own numbers,
  *  in the canvas's pixels. */
@@ -240,16 +248,16 @@ export interface MarkView {
  * The labels on a frame of the line: each the model's mark it stands for, shown once the pen
  * reaches it (markShown, `ms` into the loop), just above its point or just below as the mark
  * says, "above" being the way the frame's up points (over the top, it's down the screen).
- * Upright, centred on its point but kept inside the frame, in `ink` (markInk). `least` is the
- * smallest a label may be, in the canvas's pixels: a phone's stage would draw the video's share
- * of its short side too small to read.
+ * Upright, centred on its point but kept inside the frame, in `ink` (markInk), its height read
+ * as `how` says (MarkHeights). `least` is the smallest a label may be, in the canvas's pixels: a
+ * phone's stage would draw the video's share of its short side too small to read.
  */
 export function drawMarks(
   ctx: CanvasRenderingContext2D,
   line: { e: ArrayLike<number>; n: ArrayLike<number>; u: ArrayLike<number>; along: ArrayLike<number> },
   marks: readonly SpinMark[],
   view: MarkView,
-  how: { ms: number; whole: boolean; drawOnMs: number; unit: DisplayDistanceUnit; ink: string; least?: number },
+  how: MarkHeights & { ms: number; whole: boolean; drawOnMs: number; ink: string; least?: number },
 ): void {
   const size = Math.max(how.least ?? 0, Math.min(view.width, view.height) * MARK_OF_SHORT_SIDE);
   ctx.font = `${size}px ${MARK_FONT}`;
@@ -265,7 +273,8 @@ export function drawMarks(
   const edge = MARK_EDGE * size;
   const within = (v: number, least: number, most: number) => Math.min(Math.max(v, least), Math.max(least, most));
   for (const m of marks) {
-    const shown = markShown(m.metres, line.along[m.at]!, how.ms, how.whole, how.drawOnMs, how.unit);
+    const height = how.heightOf(m.metres);
+    const shown = markShown(height, line.along[m.at]!, how.ms, how.whole, how.drawOnMs);
     if (shown === null) continue;
     const [e, n, u] = [line.e[m.at]!, line.n[m.at]!, line.u[m.at]!];
     // as projectSpin and the GPU's vertex shader put the point
@@ -273,7 +282,7 @@ export function drawMarks(
     const y = view.cy - view.scale * (u * up + (n * cos - e * sin) * away);
     // padded to the height's own width: the digits count in place, right-aligned, and the
     // label never shifts as one drops away
-    const final = markText(markShown(m.metres, 1, Infinity, true, 0, how.unit)!, how.unit);
+    const final = markText(height, how.unit);
     const text = markText(shown, how.unit).padStart(final.length, " ");
     const width = ctx.measureText(final).width;
     const over = m.above === (upward > 0);

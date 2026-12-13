@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { TrackPoint } from "../shared/gpx";
 import { DRAW_ON_MS, spinModel } from "../shared/routeSpin";
 import { drawMarks, heightMarks, MARK_COUNT_MS, markInk, markShown, markText, type MarkView } from "../shared/spinMarks";
-import { heightNumber } from "../shared/trailDistance";
+import { markHeightsIn } from "../shared/trailDistance";
 import { spinExampleTrack } from "../app/data/spinExample";
 
 /** A walk east along a line, its height at each point given, the points `step` apart in the
@@ -78,7 +78,7 @@ describe("which highs and lows are labelled", () => {
 
   it("gives the Timberline Trail its eight: Sandy River at the bottom, the high point on the east side at the top", () => {
     const m = spinModel(spinExampleTrack())!;
-    const feet = m.marks!.map((k) => `${k.above ? "above" : "below"} ${heightNumber(k.metres, "mi", 10)}`);
+    const feet = m.marks!.map((k) => `${k.above ? "above" : "below"} ${markHeightsIn("mi").heightOf(k.metres)}`);
     expect(feet).toEqual(["above 6090", "below 4780", "above 5540", "below 2830", "above 5910", "below 5130", "above 7330", "below 4870"]);
     // in walking order
     for (let i = 1; i < m.marks!.length; i++) expect(m.marks![i]!.at).toBeGreaterThan(m.marks![i - 1]!.at);
@@ -90,18 +90,28 @@ describe("which highs and lows are labelled", () => {
   });
 });
 
+describe("how a label reads a height", () => {
+  it("in feet beside miles, as a stated height is rounded, and in metres beside kilometres", () => {
+    // 2,234 m is 7,329.4 ft: stated to the nearest 10, 7,330
+    const feet = markHeightsIn("mi");
+    expect([feet.heightOf(2234), feet.unit]).toEqual([7330, "ft"]);
+    const metres = markHeightsIn("km");
+    expect([metres.heightOf(2234), metres.unit]).toEqual([2234, "m"]);
+    expect(markText(7330, "ft")).toBe("7330ft");
+  });
+});
+
 describe("how a label comes on", () => {
   // half way along the line, which a line drawn on over DRAW_ON_MS reaches at half of it
   const half = DRAW_ON_MS / 2;
 
   it("isn't there until the pen reaches its point", () => {
-    expect(markShown(2234, 0.5, half - 1, false, DRAW_ON_MS, "mi")).toBeNull();
-    expect(markShown(2234, 0.5, half + 1, false, DRAW_ON_MS, "mi")).not.toBeNull();
+    expect(markShown(7330, 0.5, half - 1, false, DRAW_ON_MS)).toBeNull();
+    expect(markShown(7330, 0.5, half + 1, false, DRAW_ON_MS)).not.toBeNull();
   });
 
-  it("counts up the last few per cent to its height over half a second, and lands on the height as a stated height is rounded", () => {
-    // 2,234 m is 7,329.4 ft: stated to the nearest 10, 7,330
-    const at = (ms: number) => markShown(2234, 0.5, half + ms, false, DRAW_ON_MS, "mi")!;
+  it("counts up the last few per cent to its height over half a second", () => {
+    const at = (ms: number) => markShown(7330, 0.5, half + ms, false, DRAW_ON_MS)!;
     expect(at(0)).toBe(7330 - 220);
     const counted = [0, 100, 200, 300, 400].map(at);
     for (let i = 1; i < counted.length; i++) expect(counted[i]!).toBeGreaterThan(counted[i - 1]!);
@@ -109,20 +119,14 @@ describe("how a label comes on", () => {
     expect(at(60_000)).toBe(7330);
   });
 
-  it("reads in metres beside kilometres", () => {
-    expect(markShown(2234, 0.5, 60_000, false, DRAW_ON_MS, "km")).toBe(2234);
-    expect(markText(2234, "km")).toBe("2234m");
-    expect(markText(7330, "mi")).toBe("7330ft");
-  });
-
   it("shows its height from the first frame on a line that appears whole, with no count", () => {
-    expect(markShown(2234, 0.9, 0, true, DRAW_ON_MS, "mi")).toBe(7330);
-    expect(markShown(2234, 0.9, MARK_COUNT_MS / 2, true, DRAW_ON_MS, "mi")).toBe(7330);
+    expect(markShown(7330, 0.9, 0, true, DRAW_ON_MS)).toBe(7330);
+    expect(markShown(7330, 0.9, MARK_COUNT_MS / 2, true, DRAW_ON_MS)).toBe(7330);
   });
 
   it("still turns over on a low height", () => {
     // 3% of 300 ft is 9; it counts at least 20
-    expect(markShown(91.44, 0.5, half, false, DRAW_ON_MS, "mi")).toBe(300 - 20);
+    expect(markShown(300, 0.5, half, false, DRAW_ON_MS)).toBe(300 - 20);
   });
 });
 
@@ -148,7 +152,7 @@ describe("where a label goes", () => {
     { at: 1, metres: 1000, above: false },
   ];
   const view: MarkView = { width: 1000, height: 1000, scale: 100, cx: 500, cy: 500, pitch: 0, angle: 0, lineWidth: 4 };
-  const how = { ms: 60_000, whole: false, drawOnMs: DRAW_ON_MS, unit: "km" as const, ink: "#fff" };
+  const how = { ms: 60_000, whole: false, drawOnMs: DRAW_ON_MS, ...markHeightsIn("km"), ink: "#fff" };
 
   it("sets a high just above its point and a low just below, upright and centred on it", () => {
     const { ctx, written } = page();
@@ -182,7 +186,7 @@ describe("where a label goes", () => {
 
   it("writes only the labels the pen has reached, padded so the digits count in place", () => {
     const { ctx, written } = page();
-    drawMarks(ctx, line, marks, view, { ...how, ms: DRAW_ON_MS / 2, unit: "mi" });
+    drawMarks(ctx, line, marks, view, { ...how, ms: DRAW_ON_MS / 2, ...markHeightsIn("mi") });
     expect(written).toHaveLength(1);
     // 2,000 m is 6,560 ft; counting from 197 short, as wide as where it lands
     expect(written[0]!.text).toHaveLength("6560ft".length);
@@ -191,13 +195,12 @@ describe("where a label goes", () => {
 
 describe("the labels' ink", () => {
   it("is the line's own", () => {
-    expect(markInk("#ff6a3d", "#ffffff", false)).toBe("#ff6a3d");
+    expect(markInk("#ff6a3d", true, false)).toBe("#ff6a3d");
+    expect(markInk("#ff6a3d", false, false)).toBe("#ff6a3d");
   });
 
   it("is black on a light ground and white on a dark one while the line is in its heart rate", () => {
-    expect(markInk("#ff6a3d", "#ffffff", true)).toBe("#000000");
-    expect(markInk("#ff6a3d", "#f2e8d5", true)).toBe("#000000");
-    expect(markInk("#ff6a3d", "#10233a", true)).toBe("#ffffff");
-    expect(markInk("#ff6a3d", "#000000", true)).toBe("#ffffff");
+    expect(markInk("#ff6a3d", true, true)).toBe("#000000");
+    expect(markInk("#ff6a3d", false, true)).toBe("#ffffff");
   });
 });
