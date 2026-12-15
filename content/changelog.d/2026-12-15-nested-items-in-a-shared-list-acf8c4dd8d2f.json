@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-15",
+  "changed": [
+    "Nested items in a shared list now start expanded, so you can see what's inside a group without opening it."
+  ]
+}
