@@ -881,9 +881,42 @@ input[type="search"]::-webkit-search-decoration {
   flex: 1 1 auto;
 }
 // The section SLIDES rather than snapping: opening Export added 120px to the menu in
-// one frame, which read as the menu flinching. The recipe is the shared .reveal atom
-// below — nothing needed but the wrapper in the template.
+// one frame, which read as the menu flinching. It is .reveal's slide (below), one row
+// of a grid going 0fr↔1fr, but driven by a class and not by <Transition> + v-if,
+// because the folded rows have to stay in the card: the card is `width: max-content`,
+// and a row that only exists while the section is open widens the card on opening
+// (Export's "Copy as plain text", 192 → 206px). A grid row of no height still lays its
+// content out at full width, so the card opens as wide as it will ever be.
 //
+// Hidden as well as folded: `visibility` takes the rows out of the accessibility tree
+// once the fold has finished (MenuSection sets `inert` on it at once, for the clicks
+// and the tab order). Shown at the start of the opening, hidden at the end of the
+// closing, hence the two transitions: each state carries the one that leads into it.
+.menu__sectbody {
+  display: grid;
+  grid-template-rows: minmax(0, 0fr);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--spring-step-dur) var(--spring-step),
+    opacity var(--spring-step-dur) var(--spring-step),
+    visibility 0s linear var(--spring-step-dur);
+}
+.menu__sectbody.is-open {
+  grid-template-rows: minmax(0, 1fr);
+  opacity: 1;
+  visibility: visible;
+  transition:
+    grid-template-rows var(--spring-step-dur) var(--spring-step),
+    opacity var(--spring-step-dur) var(--spring-step),
+    visibility 0s;
+}
+// the clip that lets the box fold: the fold only ever shortens it, never narrows it
+.menu__sectbody > * {
+  min-height: 0;
+  overflow: hidden;
+}
+
 // NO INDENT — an item takes the same --space-3 inset every other row takes. The
 // --space-5 step it used to have was right while these rows were bare: it put their
 // labels where the labels above them start, and a step was the only thing marking
@@ -969,9 +1002,9 @@ input[type="search"]::-webkit-search-decoration {
 //             consumable popovers, the dates panel, the autocomplete. Pops from the
 //             trigger corner. Reach for this by default — if a surface hangs off a
 //             control, it is a menu.
-//   .reveal   in-flow disclosures: a row's note, the ⋯ menu's Export section, the
-//             sharing menu's recent changes. Slides the row open (1fr↔0fr) because
-//             the content is PART of the page, not over it.
+//   .reveal   in-flow disclosures: a row's note, a day of the trip plan, a menu's
+//             folded section (.menu__sectbody, the same slide on a class). Slides the
+//             row open (1fr↔0fr) because the content is PART of the page, not over it.
 //   .ovl      modal scrims (atoms/dialog.scss), with .dlg rising inside them.
 //
 // A fourth family should be a deliberate decision, not a component inventing one.
@@ -1324,10 +1357,11 @@ input[type="search"]::-webkit-search-decoration {
 // NOT height:auto↔0: Safari has no interpolate-size, so that just snaps there. The
 // inner child clips. reduced-motion is handled globally by the duration kill-switch.
 //
-// Lives here rather than in a component because three surfaces now disclose the same
-// way: an item row's note, the editor menu's Export section, and the sharing menu's
-// recent changes. It was scoped to ItemRow, so the other two silently got the class
-// names and none of the transition — a disclosure that snapped instead of sliding.
+// Lives here rather than in a component because several surfaces disclose the same
+// way: an item row's note, the trip plan's days, the account page's Connect. It was
+// scoped to ItemRow, so the others silently got the class names and none of the
+// transition — a disclosure that snapped instead of sliding. A menu's sections slide the
+// same way on a class instead (.menu__sectbody), to keep their folded rows in the card.
 .reveal {
   display: grid;
   grid-template-rows: minmax(0, 1fr);

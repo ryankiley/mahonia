@@ -94,29 +94,29 @@ function run(item: SectionItem) {
         aria-hidden="true"
       />
     </button>
-    <!-- Transition + v-if, NOT a class: .reveal is a transition recipe (it has no
-         open/closed state of its own and defaults to 1fr), so driving it with a class
-         leaves the section permanently expanded and the chevron spinning over nothing.
-         v-if also takes the collapsed items out of the tab order, which a height-0 box
-         would not. -->
-    <Transition name="reveal">
-      <div v-if="open" class="reveal">
-        <slot>
-          <ul class="menu__sectlist" role="group" :aria-label="label">
-            <li v-for="item in items ?? []" :key="item.key ?? item.label" role="none">
-              <button
-                type="button"
-                role="menuitem"
-                class="menu__item menu__sectitem"
-                @click="run(item)"
-              >
-                <SvgIcon :icon="item.icon" aria-hidden="true" />
-                {{ item.label }}
-              </button>
-            </li>
-          </ul>
-        </slot>
-      </div>
-    </Transition>
+    <!-- ALWAYS IN THE CARD, folded to no height while closed (.menu__sectbody,
+         controls.scss), and NOT behind a v-if. The card is as wide as its widest row,
+         and a row that only arrives on opening widened it then: Export's "Copy as
+         plain text" took the shared list's ⋯ from 192 to 206px (Ryan, 2026-12-15).
+         Folded rows still count toward the width, so the card opens at the size it
+         will keep. `inert` does what the v-if did for a keyboard and a screen reader:
+         a closed section's rows can't be focused, pressed or read. -->
+    <div class="menu__sectbody" :class="{ 'is-open': open }" :inert="!open">
+      <slot>
+        <ul class="menu__sectlist" role="group" :aria-label="label">
+          <li v-for="item in items ?? []" :key="item.key ?? item.label" role="none">
+            <button
+              type="button"
+              role="menuitem"
+              class="menu__item menu__sectitem"
+              @click="run(item)"
+            >
+              <SvgIcon :icon="item.icon" aria-hidden="true" />
+              {{ item.label }}
+            </button>
+          </li>
+        </ul>
+      </slot>
+    </div>
   </li>
 </template>
