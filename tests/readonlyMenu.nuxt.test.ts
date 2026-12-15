@@ -13,6 +13,8 @@
 //     views are deliberately decoupled from the editor bundle, so a reader who opens ⋯
 //     for "Copy link" must not fetch four parsers.
 //   · Report is on every shared list, and opens the feedback box.
+//   · a closed Export keeps its rows in the card, so the card is as wide as it will be
+//     when Export opens, and they are inert there: nothing can focus, press or read them.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
@@ -39,8 +41,12 @@ mockNuxtImport("useListExports", () => () => ({
 }));
 mockNuxtImport("useCopyList", () => () => ({ copying, copyList }));
 
+// the rows a reader can reach: a closed section's rows are in the card, but inert
 const rows = (w: ReturnType<typeof mount>) =>
-  w.findAll('[role="menuitem"]').map((b) => b.text().trim());
+  w
+    .findAll('[role="menuitem"]')
+    .filter((b) => !b.element.closest("[inert]"))
+    .map((b) => b.text().trim());
 
 async function openMenu(over: Parameters<typeof blankList>[0] = {}) {
   const w = mount(ReadonlyMenu, {
@@ -60,6 +66,15 @@ describe("the read views' ⋯ menu", () => {
     const head = w.get(".menu__secthead");
     expect(head.text()).toContain("Export");
     expect(head.attributes("aria-expanded")).toBe("false");
+  });
+
+  it("keeps a closed Export's rows in the card, out of reach until it opens", async () => {
+    const w = await openMenu();
+    const folded = () => w.findAll(".menu__sectitem");
+    expect(folded().map((b) => b.text().trim())).toContain("Copy as plain text");
+    expect(folded().every((b) => b.element.closest("[inert]"))).toBe(true);
+    await w.get(".menu__secthead").trigger("click");
+    expect(folded().some((b) => b.element.closest("[inert]"))).toBe(false);
   });
 
   it("draws the export rows from useListExports, not from its own markup", async () => {

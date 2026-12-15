@@ -696,8 +696,8 @@ async function onSignOut() {
                 <SvgIcon :icon="IconChevronDownMedium" class="chev" :class="{ 'is-open': connectOpen }" size="sm" aria-hidden="true" />
               </button>
             </div>
-            <!-- Transition + v-if, as MenuSection does: .reveal is the house disclosure
-                 slide (controls.scss), and v-if takes the closed buttons out of the tab order -->
+            <!-- Transition + v-if: .reveal is the house disclosure slide (controls.scss), and
+                 v-if takes the closed buttons out of the tab order -->
             <Transition name="reveal">
               <div v-if="connectOpen" :id="connectId" class="reveal acct__connect">
                 <div class="acct__connectin">
