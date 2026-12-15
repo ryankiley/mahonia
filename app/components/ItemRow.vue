@@ -630,10 +630,14 @@ const subShown = computed(() => cnameShown.value || noteShown.value || variantSh
 const fitNote = () => fitTextarea(noteRef.value);
 // Both triggers, because either can put text in front of a box that hasn't measured
 // it: a note arriving from outside (the list loading in, a collaborator's edit on the
-// poll), and the field being revealed at all — it is v-if'd, so a stored note's first
-// measurable moment is the tick after `noteShown` turns true.
+// poll), and the field coming into being, which is the moment the template ref gets an
+// element. That is `noteShown` turning true (it is v-if'd), and it is also the edit face
+// being built at all: on a page opened in Packing or Trip that is the first switch to
+// Gear (useEditorMode's latch), long after this row's setup, and a watch on `noteShown`
+// alone left every note on such a page one line high.
 if (needsTextareaFit) {
-  watch([() => props.item.description, noteShown], () => nextTick(fitNote), { immediate: true });
+  watch(() => props.item.description, () => nextTick(fitNote));
+  watch(noteRef, fitNote, { flush: "post" });
 }
 
 const {

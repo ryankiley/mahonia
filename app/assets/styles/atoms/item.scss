@@ -36,9 +36,10 @@
 /* ---- which row face the editor's mode shows -----------------------------------
    The gear↔packing swap, decided HERE and not in ItemRow. Each item renders up to
    two faces — the editable row and the checklist row (.item--check) — and both stay
-   mounted once seen (ItemRow's useEditorMode latches); the editor body's data-face
+   mounted once seen (ItemRow's useEditorMode latches); the editor body's data-rowface
    picks the visible one (the mode, held through Trip, so the rows a switch to Trip
-   fades out keep the face they are fading in). CSS rather than a prop on purpose: as a prop, a mode
+   fades out keep the face they are fading in, and half a fade late, so a row swaps
+   when its height starts to move). CSS rather than a prop on purpose: as a prop, a mode
    switch re-rendered every row on the page just to flip which face displayed —
    ~150 × an ~80-node subtree, a half-second stall on a long list. Flipping one
    attribute up on the body costs a style recalc and nothing else.
@@ -58,11 +59,11 @@
    the atoms, so a phone in packing mode showed every row twice: the checklist face
    with the edit face still standing under it. Specificity arithmetic can't hold
    this line (the next scoped face rule re-runs the race); importance ends it. */
-.editor__body:not([data-face="pack"]) .item--check {
+.editor__body:not([data-rowface="pack"]) .item--check {
   display: none !important;
 }
-.editor__body[data-face="pack"] .item-row:not(.item--check),
-.editor__body[data-face="pack"] .item-nest__add {
+.editor__body[data-rowface="pack"] .item-row:not(.item--check),
+.editor__body[data-rowface="pack"] .item-nest__add {
   display: none !important;
 }
 
@@ -78,9 +79,20 @@
    every row of the list, 190ms of a switch in WebKit on a 190-row list.
    reduced-motion → no row is marked.
    The frame is the shared `fade-in` (main.scss). */
-.editor__body[data-face="pack"] .item-wrap[data-entering] .item--check,
-.editor__body[data-face="edit"] .item-wrap[data-entering] .item-row:not(.item--check) {
+.editor__body[data-rowface="pack"] .item-wrap[data-entering] .item--check,
+.editor__body[data-rowface="edit"] .item-wrap[data-entering] .item-row:not(.item--check) {
   animation: fade-in calc(var(--spring-fade-dur) * 0.9) var(--spring-fade);
+}
+/* …except what lies under the name in a row that OPENS, on the way to Gear: the note,
+   which the checklist face doesn't carry, and on a phone the count-and-weight line the
+   note pushes down (ItemRow's stacked .item__meta; on a wide screen it is display:
+   contents, its parts on the name's line, and draws no box of its own to fade). It
+   fades in as the row's box unfolds, on the box's own spring (GearEditor's row fold,
+   which marks the row "open"), the way every reveal does (.reveal, controls.scss). At
+   the face's pace it stood whole in a row not yet tall enough for it, cut through by
+   the row's edge. */
+.editor__body[data-rowface="edit"] .item-wrap[data-entering="open"] > .item-row :is(.reveal--note, .item__meta) {
+  animation: fade-in var(--spring-move-dur) var(--spring-move);
 }
 
 /* ---- the person filter -----------------------------------------------------------

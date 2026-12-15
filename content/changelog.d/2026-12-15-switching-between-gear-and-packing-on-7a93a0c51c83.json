@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-15",
+  "fixed": [
+    "Switching between Gear and Packing on a list with notes now moves each row in one motion, with no gaps or cut-off notes.",
+    "In Safari, notes on a list opened in Packing or Trip show in full after switching to Gear."
+  ]
+}

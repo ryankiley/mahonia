@@ -4,7 +4,7 @@
 // the mode, leaving Packing for Trip turned every row on screen to its edit face inside
 // the view that was fading out, and a list opened in Packing, which has built no edit
 // faces yet, lost its rows there (Ryan, 2026-12-07: "I've noticed some lag").
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 
 /** the editor's mode as a page builds it, opened with `stored` remembered from last time */
@@ -74,5 +74,96 @@ describe("the gear's face", () => {
     em.mode.value = "pack";
     await nextTick();
     expect(em.face.value).toBe("pack");
+  });
+});
+
+// The face the ROWS wear (useEditorMode's `rowFace`): the face, half a fade late. A row's
+// two faces aren't one height (the edit face carries the note), and its height moves with
+// the switch's other slots, half a fade after the press (atoms/modeswitch.scss). Swapped
+// at the press, the face that arrived sat in the old row's box until then: a checklist
+// row over the gap its note had left, or a note cut through and pressed onto the row's
+// rule (Ryan, 2026-12-15: "when a gear list has notes and I switch to packing, the
+// animation is poor"). So the rows swap when their box starts to move.
+describe("the rows' face", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    delete document.documentElement.dataset.input;
+  });
+  const half = async () => (await import("~/utils/spring")).springCss("fade").duration / 2;
+
+  it("is the face, half a fade after the press", async () => {
+    const em = await openedIn(null);
+    const h = await half();
+    expect(em.rowFace.value).toBe("edit");
+    em.mode.value = "pack";
+    await nextTick();
+    expect(em.face.value).toBe("pack");
+    expect(em.rowFace.value).toBe("edit");
+    vi.advanceTimersByTime(h - 1);
+    expect(em.rowFace.value).toBe("edit");
+    vi.advanceTimersByTime(1);
+    expect(em.rowFace.value).toBe("pack");
+
+    em.mode.value = "edit";
+    await nextTick();
+    expect(em.rowFace.value).toBe("pack");
+    vi.advanceTimersByTime(h);
+    expect(em.rowFace.value).toBe("edit");
+  });
+
+  it("never swaps when the switch is taken back inside that half fade", async () => {
+    const em = await openedIn(null);
+    const h = await half();
+    em.mode.value = "pack";
+    await nextTick();
+    vi.advanceTimersByTime(h / 2);
+    em.mode.value = "edit";
+    await nextTick();
+    for (let i = 0; i < 8; i++) {
+      vi.advanceTimersByTime(h / 2);
+      expect(em.rowFace.value).toBe("edit");
+    }
+  });
+
+  it("swaps at once on a switch with no motion to run", async () => {
+    const em = await openedIn(null);
+    document.documentElement.dataset.input = "keyboard";
+    em.mode.value = "pack";
+    await nextTick();
+    expect(em.rowFace.value).toBe("pack");
+  });
+
+  it("builds a face the rows have never worn when they turn to it, not at the press", async () => {
+    // built at the press it stood hidden for that half fade, and a note measured there by
+    // hand (Safari, dom.ts fitTextarea) took the hidden box's height of nothing
+    const em = await openedIn("pack");
+    const h = await half();
+    expect(em.everEdit.value).toBe(false);
+    em.mode.value = "edit";
+    await nextTick();
+    expect(em.everEdit.value).toBe(false);
+    vi.advanceTimersByTime(h);
+    expect(em.everEdit.value).toBe(true);
+    expect(em.rowFace.value).toBe("edit");
+  });
+
+  it("changes with the view across Trip, under the cover", async () => {
+    const em = await openedIn(null);
+    const h = await half();
+    em.mode.value = "plan";
+    await nextTick();
+    vi.advanceTimersByTime(h);
+    expect(em.shown.value).toBe("plan");
+    expect(em.rowFace.value).toBe("edit");
+    em.mode.value = "pack";
+    await nextTick();
+    expect(em.rowFace.value).toBe("edit");
+    vi.advanceTimersByTime(h);
+    expect(em.shown.value).toBe("gear");
+    expect(em.rowFace.value).toBe("pack");
+    expect(em.everPacked.value).toBe(true);
   });
 });

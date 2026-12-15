@@ -4,12 +4,14 @@
 // is one CSS pass and mounts nothing. Editor-scoped by .editor__body: the share views
 // render none of it.
 //
-// THREE ATTRIBUTES. data-mode is the mode picked: edit, pack or plan. data-face is how
+// FOUR ATTRIBUTES. data-mode is the mode picked: edit, pack or plan. data-face is how
 // the gear looks, edit or pack: the mode, held through Trip (useEditorMode). Everything
 // Gear ↔ Packing swaps is keyed on the face, so a switch to or from Trip changes none of
-// it: the view that leaves fades as it stood, and comes back as it left. data-shown is
-// the view on screen, gear or plan: the mode's own, half a fade late, because the views
-// change places under the crossfade's cover (below).
+// it: the view that leaves fades as it stood, and comes back as it left. data-rowface is
+// the face the rows wear: data-face half a fade late, when the slots start to move,
+// because a row's height is one of them (below). data-shown is the view on screen, gear
+// or plan: the mode's own, half a fade late, because the views change places under the
+// crossfade's cover (below).
 //
 // ONE SEQUENCE, both directions, in four transition values every rule here reads:
 //   --t-out   what leaves fades at once, over half the fade's beat
@@ -176,11 +178,13 @@
    weight has drifted from its catalog link the suggest-a-fix line under the row
    (.item-wrap > .reveal, which leaves with the edit face); the checklist face shows
    the gear type and nothing else. So a row's HEIGHT is one of this switch's slots:
-   GearEditor's row fold (a script on the mode watch, nothing in this file) reads every
+   GearEditor's row fold (a script on the rows' face, nothing in this file) reads every
    on-screen row's height before the swap and after it, and eases each one that
-   changed from the old to the new on --t-slot's timing (the move spring, after
-   --mode-slot), with the other slots. The rows below it move with it rather than
-   jumping a line in one frame. */
+   changed from the old to the new on the move spring, with the other slots. The rows
+   swap at --mode-slot (data-rowface), so the face that arrives starts in a box that
+   starts to move: swapped at the press, it stood a half fade in the old row's box,
+   over the gap a note had left or with the note cut through. The rows below it move
+   with it rather than jumping a line in one frame. */
 
 // ── Gear ↔ Trip: a crossfade ─────────────────────────────────────────────────
 /* THE VIEW THAT ISN'T ON SCREEN is display: none, keyed on the body's data-shown: out
