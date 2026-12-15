@@ -161,10 +161,11 @@ const markTitle = computed(() =>
 const qtyLabel = computed(() =>
   itemQtyLabel(props.item, effClass.value, { hideSingle: true, group: bareGroup.value }),
 );
-// nested groups start CLOSED in a shared list — it reads compact (the group total is
-// shown; expand to see the members). Local + per-view, NEVER persisted, matching
+// nested groups start OPEN in a shared list, like its folders: a reader sees the stakes
+// under the tent without first having to find the chevron (Ryan, 2026-12-15; they had
+// started closed, for a compact read). Local + per-view, NEVER persisted, matching
 // ReadonlyFolderSection (the owner's editor collapse can't bleed into the share).
-const collapsed = ref(true);
+const collapsed = ref(false);
 // The carrier, tagged only on the row that CLAIMS it (a child of a claimed group
 // inherits silently — the editor's checklist face draws the same line), from the
 // list's own people so the share reads exactly what the owner marked.
@@ -184,10 +185,10 @@ const rowPerson = computed(() =>
         <!-- collapse a group of nested items — trails the name like the folder chevron.
              The name text truncates so a long group name never shoves the chevron off. -->
         <NestChevron v-if="isParent" :collapsed="collapsed" :label="item.name || 'group'" @toggle="collapsed = !collapsed" />
-        <!-- …and how many are behind it, while it is shut. A group opens CLOSED here
-             (unlike the editor, which shows its children), so the chevron was the only
-             thing saying anything was in there — a turned-over chevron trailing a name
-             reads as punctuation, not as three rows folded away. The count goes with
+        <!-- …and how many are behind it, while it is shut. Once a reader folds a group,
+             the chevron is the only thing saying anything is in there — a turned-over
+             chevron trailing a name reads as punctuation, not as three rows folded
+             away. The count goes with
              the chevron rather than into the weight column: it is a fact about the
              control, and it leaves with the rows the moment they're on screen. -->
         <span v-if="isParent && collapsed" class="item__rocount">{{ children.length }}</span>
@@ -247,7 +248,7 @@ const rowPerson = computed(() =>
       </p>
     </div>
     <!-- nested items: the same read row, indented one level (their weights sum into the
-         group total shown above). Collapsed by default in the share view. -->
+         group total shown above). Open by default in the share view. -->
     <div v-if="isParent" class="nestcollapse" :data-collapsed="collapsed || null">
       <div class="ro-nest nest-block">
         <ReadonlyItemRow v-for="child in children" :key="child.id" :item="child" nested />
