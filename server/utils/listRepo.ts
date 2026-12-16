@@ -9,7 +9,7 @@ import { listClaims, listSnapshots, lists, type ListRow, users } from "../db/sch
 import { applyOps, isOpObject, MAX_DAYS, MAX_FOLDERS, MAX_ITEMS, MAX_PEOPLE, MAX_ROUTES, MAX_WAYPOINTS, normalizeDay, normalizeFolder, normalizeItem, normalizeMetaFields, normalizePerson, normalizeRoute, normalizeWaypoint, tidyStoredList, type Op, MAX_TITLE_LEN, MAX_DESCRIPTION_LEN } from "../../shared/ops";
 import { UNASSIGNED, uniquifyPersonNames } from "../../shared/people";
 import { freshOps, type StampedOp } from "../../shared/opStamp";
-import { bySortOrder, computeTotals } from "../../shared/weights";
+import { bySortOrder, computeTotals, isBlankRow } from "../../shared/weights";
 import {
   diffListState,
   fullSnapToState,
@@ -793,10 +793,23 @@ async function liveRowByShareCode(code: string): Promise<{ db: Db; row: ListRow 
   return rows[0] ? { db, row: rows[0] } : null;
 }
 
+/**
+ * The list as a reader gets it: rowToSnapshot, less any row nobody has put anything in
+ * (shared/weights' isBlankRow). "Add an item" saves its blank with the next batch, and the
+ * row removes itself on blur; leave the page with the cursor still in it and it never
+ * does, so the list keeps it and the share link drew it as a bare "—". The editor's own
+ * reads keep it (it tidies itself there); every share-code read builds on this one.
+ */
+function readerSnapshot(row: ListRow): ListSnapshot {
+  const snap = rowToSnapshot(row);
+  const items = snap.items.filter((i) => !isBlankRow(i, snap.items));
+  return items.length === snap.items.length ? snap : { ...snap, items };
+}
+
 export async function getByShareCode(code: string): Promise<ListSnapshot | null> {
   const hit = await liveRowByShareCode(code);
   if (!hit) return null;
-  return hydrateForRead(hit.db, rowToSnapshot(hit.row), hit.row.authorUserId);
+  return hydrateForRead(hit.db, readerSnapshot(hit.row), hit.row.authorUserId);
 }
 
 /**
@@ -808,7 +821,7 @@ export async function getByShareCode(code: string): Promise<ListSnapshot | null>
  */
 export async function getCardByShareCode(code: string): Promise<ListSnapshot | null> {
   const hit = await liveRowByShareCode(code);
-  return hit ? rowToSnapshot(hit.row) : null;
+  return hit ? readerSnapshot(hit.row) : null;
 }
 
 /**
@@ -820,7 +833,7 @@ export async function getCardByShareCode(code: string): Promise<ListSnapshot | n
  */
 export async function getTextByShareCode(code: string): Promise<ListSnapshot | null> {
   const hit = await liveRowByShareCode(code);
-  return hit ? hydrateCatalogNames(hit.db, rowToSnapshot(hit.row)) : null;
+  return hit ? hydrateCatalogNames(hit.db, readerSnapshot(hit.row)) : null;
 }
 
 /**
