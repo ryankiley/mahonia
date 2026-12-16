@@ -866,12 +866,6 @@ const effPersonId = computed(() =>
   effectivePersonId(props.item, { personId: props.inheritedPersonId }),
 );
 const rowPerson = computed(() => peopleSorted.value.find((p) => p.id === effPersonId.value));
-// the row's OWN claim — what the carrier tag shows (an inherited child stays
-// untagged, or a six-item group would say the same name seven times), matching
-// ReadonlyItemRow's derivation exactly
-const ownPerson = computed(() =>
-  props.item.personId ? peopleSorted.value.find((p) => p.id === props.item.personId) : undefined,
-);
 // The slot the FILTER matches this row on — always stamped ("u" = unassigned) so
 // the CSS never meets a row without the attribute. Derived from row-local data:
 // it changes when an assignment or the people change, never on a filter flip.
@@ -1203,12 +1197,7 @@ function dismissFix() {
         <SvgIcon v-if="isParent" :icon="IconSquareMinus" class="check__icon check__icon--mixed" aria-hidden="true" />
         <SvgIcon :icon="IconSquareCheck" class="check__icon check__icon--check" aria-hidden="true" />
       </span>
-      <span class="item__cname" :class="{ 'item__cname--group': isParent }"><ItemName :item="item" :group="isParent" /><span v-if="isParent && rowKcal > 0" class="t-muted item__gkcalinline"> · {{ formatKcal(rowKcal) }} kcal</span><!--
-          the carrier, riding the name cell (display-only — this face is a <label>
-          over a checkbox, so a control here would toggle the tick). Only their own
-          claim is tagged: children of a claimed group inherit silently, or a
-          six-item group would say the same name seven times.
-       --><span v-if="ownPerson" class="item__carrier"><span class="swatch item__carrier-dot" :style="{ background: personColor(ownPerson) }" aria-hidden="true" /><span class="item__carrier-name">{{ ownPerson.name }}</span></span><NestChevron
+      <span class="item__cname" :class="{ 'item__cname--group': isParent }"><ItemName :item="item" :group="isParent" /><span v-if="isParent && rowKcal > 0" class="t-muted item__gkcalinline"> · {{ formatKcal(rowKcal) }} kcal</span><NestChevron
           v-if="isParent"
           :collapsed="nestCollapsed"
           :label="item.name || 'group'"
@@ -1233,12 +1222,21 @@ function dismissFix() {
            row's unit chevron, so the figure ends where the field's does whatever the
            unit. A dash for no weight, the field's placeholder. -->
       <span class="t-num item__cweight" :class="{ 'item__cweight--derived': isWater || isParent, 'item__cweight--alone': !isWater && bareGroup }"><span class="item__cweightnum">{{ (isParent ? groupWeight : weightDisplay) || "—" }}</span><span class="t-muted item__cwunit">{{ rowUnit }}</span><span class="item__cwchev" aria-hidden="true" /></span>
-      <!-- the mark where the edit row's is lit: the shared static chip (atoms/item.scss)
-           for worn and consumable, water's fixed droplet. The dashed ring of a row with
-           nothing set is the edit row's control and only that, so nothing stands for it. -->
-      <span v-if="isWater || (classCellShown && rowClass !== 'base')" class="item__cclass">
-        <span v-if="isWater" class="item__clsfixed" role="img" aria-label="Consumable"><SvgIcon :icon="consumableGlyph" /></span>
-        <span v-else class="item__mark item__mark--static" role="img" :aria-label="classTitle"><SvgIcon :icon="classGlyph" /></span>
+      <!-- the edit row's trailing places, read: the mark where its class cell is lit (the
+           shared static chip, atoms/item.scss, for worn and consumable; water's fixed
+           droplet), and on a list that names people the carrier's dot where its person
+           button is, the group's on a row that inherits it, as that button shows. The
+           dashed ring and the person-with-a-pencil of a row with nothing set are the
+           edit row's controls and only that, so nothing stands for them, but the
+           carrier's place stays: the mark in front of it holds still either way. The
+           carrier's name is for paper (print.scss), where a dot's colour may not print
+           and nothing can be hovered. -->
+      <span v-if="isWater || (classCellShown && rowClass !== 'base') || peopleSorted.length" class="item__ctrail">
+        <span v-if="isWater || (classCellShown && rowClass !== 'base')" class="item__cclass">
+          <span v-if="isWater" class="item__clsfixed" role="img" aria-label="Consumable"><SvgIcon :icon="consumableGlyph" /></span>
+          <span v-else class="item__mark item__mark--static" role="img" :aria-label="classTitle"><SvgIcon :icon="classGlyph" /></span>
+        </span>
+        <span v-if="peopleSorted.length" class="item__cperson"><template v-if="rowPerson"><span class="swatch" role="img" :aria-label="personTitle" :title="personTitle" :style="{ background: personColor(rowPerson) }" /><span class="item__cperson-name" aria-hidden="true">{{ rowPerson.name }}</span></template></span>
       </span>
       <!-- the sub-line, the edit face's (.item__subfields) as text: the gear type and the
            variant on one line, the note after them where it fits and on a line of its own
@@ -2182,6 +2180,12 @@ function dismissFix() {
   --row-cols: auto var(--item-cols);
   --row-align: center;
   --row-gap: var(--space-3);
+  /* the edit row's icon button, whose box the trailing places below are measured in:
+     --touch-target on a coarse pointer, as .btn--icon grows there (controls.scss) */
+  --check-btn: var(--icon-btn);
+  @media (pointer: coarse) {
+    --check-btn: var(--touch-target);
+  }
   /* the cells are placed by line, below and in the stacked block: this element also
      carries .item, whose named areas would place them in the edit row's five */
   grid-template-areas: none;
@@ -2216,6 +2220,16 @@ function dismissFix() {
     .item__cclass {
       grid-column: 5;
       grid-row: 1;
+    }
+    /* the carrier's dot where the edit row's person button draws it: that button stands
+       in the actions cluster before duplicate, remove and the grip (each a --check-btn
+       box, --space-1 apart, the grip pulled in by --grip-pull), and right-aligns its dot
+       on the cluster's glyph column, half the glyph's footprint less the dot's in */
+    .item__cperson {
+      grid-column: 6;
+      grid-row: 1;
+      justify-self: end;
+      margin-inline-end: calc(3 * var(--check-btn) + 3 * var(--space-1) - var(--grip-pull) + (var(--icon) - var(--swatch)) / 2);
     }
     .item__csub {
       grid-column: 2;
@@ -2308,9 +2322,14 @@ function dismissFix() {
 .item__cweight--derived .item__cweightnum {
   color: var(--foreground-secondary);
 }
-/* THE MARK, in the edit row's class cell box: --field-h tall at the row's top, so it
-   centres on the name line however tall the sub-line makes the row */
-.item__cclass {
+/* THE MARK AND THE CARRIER, in the edit row's boxes: --field-h tall at the row's top,
+   so they centre on the name line however tall the sub-line makes the row. Their
+   wrapper is the edit row's .item__trail: no box on the grid, one on the phone line. */
+.item__ctrail {
+  display: contents;
+}
+.item__cclass,
+.item__cperson {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2318,6 +2337,14 @@ function dismissFix() {
     align-self: start;
     height: var(--field-h);
   }
+}
+/* the person button's dot, at its size (.item__person-btn .swatch) */
+.item__cperson {
+  --swatch: var(--icon-sm);
+  gap: var(--space-1);
+}
+.item__cperson-name {
+  display: none;
 }
 /* THE SUB-LINE, the edit face's .item__subfields in its own voices (the fields'
    .item__note size, the gear type upright, the variant and the note in the italic
@@ -2385,7 +2412,7 @@ function dismissFix() {
 /* packed = "in the bag", so it reads as done (dimmed), NOT excluded — the check
    mark carries the state; a strikethrough would say "removed/crossed off". */
 .item--done {
-  opacity: 0.5;
+  opacity: var(--opacity-packed);
 }
 
 /* editable */
@@ -2807,7 +2834,9 @@ function dismissFix() {
    weights beside it never move.
    A MENU OPEN ON THE ROW HOLDS THEM TOO, by its trigger's aria-expanded. :focus-within
    was meant to, and doesn't for a mouse: every row trigger prevents mousedown so a
-   focused field keeps its focus, so a clicked trigger never takes it. And .item__nest is
+   focused field keeps its focus, so a clicked trigger never takes it. Not a group's
+   own chevron, which says aria-expanded the whole time its rows are open: every open
+   group stood its four actions and its stepper up for good. And .item__nest is
    the nest menu's ROOT, its open card inside it, so the pointer leaving the row faded
    the card out along with its icon (Ryan, 2026-12-07: "if I mouse away it
    disappears"). */
@@ -2835,10 +2864,10 @@ function dismissFix() {
   .item-row:focus-within .item__nest,
   .item-row:focus-within .item__dup,
   .item-row:focus-within .item__del,
-  .item-row:has([aria-expanded="true"]) .item__vault-btn,
-  .item-row:has([aria-expanded="true"]) .item__nest,
-  .item-row:has([aria-expanded="true"]) .item__dup,
-  .item-row:has([aria-expanded="true"]) .item__del {
+  .item-row:has([aria-expanded="true"]:not(.item__nestcollapse)) .item__vault-btn,
+  .item-row:has([aria-expanded="true"]:not(.item__nestcollapse)) .item__nest,
+  .item-row:has([aria-expanded="true"]:not(.item__nestcollapse)) .item__dup,
+  .item-row:has([aria-expanded="true"]:not(.item__nestcollapse)) .item__del {
     opacity: 1;
   }
 }
@@ -2867,7 +2896,7 @@ function dismissFix() {
   .item__qtybtn {
     transition: opacity var(--spring-fade-dur) var(--spring-fade);
   }
-  .item-row:not(:hover):not(:focus-within):not(:has([aria-expanded="true"])) .item__qtybtn {
+  .item-row:not(:hover):not(:focus-within):not(:has([aria-expanded="true"]:not(.item__nestcollapse))) .item__qtybtn {
     opacity: 0;
   }
 }
@@ -3648,18 +3677,27 @@ function dismissFix() {
   .item__cweight--alone {
     grid-column: 2;
   }
-  /* a mark is --icon-btn tall in a line of text; zero height of its own, it centres
-     on the line without standing it taller (the edit row's line pulls its marks in
-     the same way) */
-  .item__cclass {
+  /* the mark and the carrier where the edit line's trailing cluster has them: each
+     in a --touch-target box, in front of the ⋯ and the grip's places (a box and the
+     grip's half box, .item__trail .item__grip). A mark is --icon-btn tall in a line of
+     text; with no height of its own the pair centres on the line without standing it
+     taller (the edit row's line pulls its marks in the same way). */
+  .item__ctrail {
     grid-column: 4;
     grid-row: 3;
     justify-self: end;
     align-self: center;
     block-size: 0;
+    display: flex;
+    align-items: center;
+    margin-inline-end: calc(var(--touch-target) * 1.5 - var(--px));
+  }
+  .item__cclass,
+  .item__cperson {
+    width: var(--touch-target);
   }
   /* no sub-line: the count · weight line is the second, not the third */
-  .item--check:not(:has(> .item__csub)) > :is(.item__cqty, .item__cweight, .item__cclass) {
+  .item--check:not(:has(> .item__csub)) > :is(.item__cqty, .item__cweight, .item__ctrail) {
     grid-row: 2;
   }
 }

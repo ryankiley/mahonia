@@ -673,6 +673,8 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
   /* a control that can't be used right now: a button, the packing check, a My Gear row
      already on the list. One value; they were 0.3, 0.4 and 0.45. */
   --opacity-disabled: 0.4;
+  /* a packed row on the checklist: in the bag, so it steps back, still readable */
+  --opacity-packed: 0.5;
 
   /* ---- elevation: one floating-surface drop, shared so the lifted row + the toast
      read at the same height and can't drift apart ---- */

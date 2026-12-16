@@ -1,10 +1,12 @@
 {
   "date": "2026-12-15",
   "changed": [
-    "Packing rows now look like Gear rows with a checkbox: counts, weights, notes and gear types stay put when you switch."
+    "Packing rows now look like Gear rows with a checkbox: counts, weights, notes and gear types stay put when you switch.",
+    "On a list with people, Packing shows each item's carrier as their dot where Gear does. A printed checklist still names them."
   ],
   "fixed": [
     "Switching between Gear and Packing on a list with notes now moves each row in one motion, with no gaps or cut-off notes.",
-    "In Safari, notes on a list opened in Packing or Trip show in full after switching to Gear."
+    "In Safari, notes on a list opened in Packing or Trip show in full after switching to Gear.",
+    "An open group's row no longer keeps its count buttons and row actions showing when you aren't pointing at it."
   ]
 }

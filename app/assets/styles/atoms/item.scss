@@ -72,15 +72,16 @@
    has and the other doesn't, on the mode switch's one sequence (modeswitch.scss):
    OUT, at the press (data-face has flipped, data-rowface not yet): the leaving face's own
    marks fade over --t-out. The edit row's unit chevron, empty class ring, trailing
-   cluster, catalog mark and stepper buttons; the checklist's box.
+   cluster (all but a carrier's dot), catalog mark and stepper buttons; the checklist's
+   box.
    SLOT, at the swap: the name and its sub-line slide the checkbox's width from where the
    other face had them, on the move spring the rest of the page moves on. On a phone the
    count · weight line too, which starts at the name's edge on the checklist and at the
    row's on the edit face.
    IN, half a move later: the arriving face's own marks fade in, on the step spring from
    rest, as every arrival does (--t-in).
-   Nothing else fades. The name, the note, the count, the weight and a lit mark are the
-   same text in the same place on both faces; the whole face fading in made all of it
+   Nothing else fades. The name, the note, the count, the weight, a lit mark and a
+   carrier's dot are the same in the same place on both faces; the whole face fading in made all of it
    blink out at the swap and back (Ryan, 2026-12-15: packing should "feel like gear mode
    but with a checkmark").
    The SLOT and IN halves are animations on the rows GearEditor marks for the length of a
@@ -95,7 +96,7 @@
 }
 .editor__body[data-face="pack"][data-rowface="edit"]
   .item-row:not(.item--check)
-  :is(.item__unitchev, .item__clsbtn:not(.item__mark), .item__actions, .item__catnote, .item__qtybtn),
+  :is(.item__unitchev, .item__clsbtn:not(.item__mark), .item__actions > :not(:has(.swatch)), .item__catnote, .item__qtybtn),
 .editor__body[data-face="edit"][data-rowface="pack"] .item--check > .check {
   opacity: 0;
   transition: opacity var(--t-out);
@@ -104,7 +105,7 @@
 .editor__body[data-rowface="edit"]
   .item-wrap[data-entering]
   > .item-row:not(.item--check)
-  :is(.item__unitchev, .item__clsbtn:not(.item__mark), .item__actions, .item__catnote) {
+  :is(.item__unitchev, .item__clsbtn:not(.item__mark), .item__actions > :not(:has(.swatch)), .item__catnote) {
   animation: fade-in var(--spring-step-dur) var(--spring-step) calc(var(--spring-move-dur) / 2) backwards;
 }
 .editor__body[data-rowface="pack"] .item-wrap[data-entering] > .item--check > :is(.item__cname, .item__csub) {
@@ -124,22 +125,29 @@
     --scoot-from: var(--check-scoot);
     animation: row-scoot var(--spring-move-dur) var(--spring-move);
   }
-  /* and a phone's mark is one face's own: the edit line holds it in front of its ⋯ and
-     grip, the checklist at the line's end, so it goes and comes with the face's marks
-     rather than jumping the cluster's width */
-  .editor__body[data-face="pack"][data-rowface="edit"] .item-row:not(.item--check) .item__classcell,
-  .editor__body[data-face="edit"][data-rowface="pack"] .item--check > .item__cclass {
-    opacity: 0;
-    transition: opacity var(--t-out);
-  }
-  .editor__body[data-rowface="pack"] .item-wrap[data-entering] > .item--check > .item__cclass,
-  .editor__body[data-rowface="edit"] .item-wrap[data-entering] > .item-row:not(.item--check) .item__classcell {
-    animation: fade-in var(--spring-step-dur) var(--spring-step) calc(var(--spring-move-dur) / 2) backwards;
-  }
 }
 @keyframes row-scoot {
   from {
     translate: var(--scoot-from) 0;
+  }
+}
+/* A PACKED row steps back on the checklist (.item--done, ItemRow) and stands at full
+   strength on the edit face. It eases between the two with the name's slide; at the
+   swap it snapped, the one row of a half-packed list that still blinked. */
+.editor__body[data-rowface="pack"] .item-wrap[data-entering] > .item--done {
+  animation: row-dim var(--spring-move-dur) var(--spring-move);
+}
+.editor__body[data-rowface="edit"] .item-wrap[data-entering]:has(> .item--done) > .item-row:not(.item--check) {
+  animation: row-undim var(--spring-move-dur) var(--spring-move);
+}
+@keyframes row-dim {
+  from {
+    opacity: 1;
+  }
+}
+@keyframes row-undim {
+  from {
+    opacity: var(--opacity-packed);
   }
 }
 
@@ -475,9 +483,10 @@
 }
 
 /* The carrier tag — who takes this row, as a dot and a name riding the name line.
-   ONE recipe for every face that draws it (the editor's edit + checklist faces and
-   the share views' ReadonlyItemRow), per this file's own header rule: it existed
-   as two hand-mirrored scoped copies for exactly one review cycle. Quiet foreground —
+   The share views' ReadonlyItemRow draws it; the editor's checklist face did too,
+   until it took the edit row's dot in the edit row's place (ItemRow's .item__cperson).
+   Kept here, per this file's own header rule: it existed as two hand-mirrored scoped
+   copies for exactly one review cycle. Quiet foreground —
    the dot is the identity, the name confirms it. */
 /* BASELINE, not centre — and the dot is what steps out of it (align-self below), which
    is the same two-part idiom .head__anchor uses for the trail link's favicon.
