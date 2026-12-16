@@ -578,6 +578,15 @@ describe("what the quiet removals count as content", () => {
     expect(byId(c, "meal")?.needsCooking).toBe(true);
   });
 
+  // the row's own words, beside its name and gear type: a size typed into a row with no
+  // name yet is a row somebody started
+  it("keeps a blank row whose only entry is its size or version", async () => {
+    const c = await open([item({ id: "long", name: "", variant: "Long", sortOrder: 0 })]);
+    c.discardEmpty("long");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(byId(c, "long")?.variant).toBe("Long");
+  });
+
   it("still discards one that really is untouched", async () => {
     const c = await open([item({ id: "blank", name: "", sortOrder: 0 })]);
     c.discardEmpty("blank");

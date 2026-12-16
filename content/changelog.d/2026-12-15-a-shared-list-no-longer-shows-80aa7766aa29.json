@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-15",
+  "fixed": [
+    "A shared list no longer shows an empty row left behind when its page was closed mid-entry.",
+    "A row with only a size or version typed no longer disappears when you click away."
+  ]
+}

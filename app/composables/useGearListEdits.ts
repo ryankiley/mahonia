@@ -11,7 +11,7 @@ import { sortedPeople } from "~~/shared/people";
 import type { Folder, Item, ListSnapshot, Person, Unit, Waypoint, WaypointKind } from "~~/shared/types";
 import type { VaultEntry } from "~~/shared/vault";
 import { vaultRowFields } from "~~/shared/vault";
-import { bySortOrder, carriesContent, entryUnitFromInput, nextSortOrder, parseWeightInput, siblingItems, storedClassification } from "~~/shared/weights";
+import { bySortOrder, entryUnitFromInput, isBlankRow, nextSortOrder, parseWeightInput, siblingItems, storedClassification } from "~~/shared/weights";
 import { createNesting } from "~/composables/useGearListNesting";
 import type { Ref } from "vue";
 
@@ -466,18 +466,12 @@ export function createEdits({
   // in the caller's view, so a stale event can never discard a row with content.
   // The emptiness test on its own, so the row can ask BEFORE it folds away (ItemRow's
   // leave animation runs on the answer, then calls discardEmpty, which asks again).
+  // The test itself is shared/weights' isBlankRow, which the share-code reads also ask, to
+  // leave out a blank that was saved and never blurred.
   function isEmptyRow(id: string): boolean {
-    const it = snapshot.value?.items.find((i) => i.id === id);
-    if (!it) return false;
-    return !(
-      // A NAME, A GEAR TYPE, or anything carriesContent counts (shared/weights — the one
-      // list, shared with unwrapEmptied, which deletes on the same reasoning). Both of
-      // those are the row's own words rather than a value, which is why they are here
-      // and not in the shared predicate: a container is nothing BUT a name, so
-      // unwrapEmptied has to answer the name question the other way round.
-      it.name.trim() !== "" || it.commonName || carriesContent(it) ||
-      snapshot.value?.items.some((c) => c.parentId === id) // has nested children
-    );
+    const items = snapshot.value?.items ?? [];
+    const it = items.find((i) => i.id === id);
+    return !!it && isBlankRow(it, items);
   }
   function discardEmpty(id: string) {
     if (!isEmptyRow(id)) return;

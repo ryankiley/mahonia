@@ -332,7 +332,7 @@ export const isBareGroup = (
  * One list, one place, so the next optional field on Item has a single home. The name is
  * deliberately NOT in it: the two callers disagree about names for good reasons of their
  * own — a blank row with a name is a row, while a container is nothing BUT a name — so
- * each still tests that itself.
+ * each still tests that itself (the blank's side is isBlankRow, below).
  */
 export const carriesContent = (item: Item): boolean =>
   carriesOwnLine(item) ||
@@ -344,6 +344,26 @@ export const carriesContent = (item: Item): boolean =>
   item.wornQty != null ||
   !!item.needsCooking ||
   !!item.packed;
+
+/**
+ * A row nobody has put anything in: the blank "Add an item" drops in, before a word is
+ * typed. Its name, gear type, size and maker are the row's own words, and a row with any
+ * of them is a row somebody started; past those, anything carriesContent counts; and a
+ * row that holds others is never blank.
+ *
+ * The editor's discard-on-blur asks this before it takes a row away (isEmptyRow), and the
+ * share-code reads ask it to leave such a row out (listRepo): the blank is saved with
+ * the next batch like any row, so one abandoned with the cursor still in it (the page
+ * left, the tab closed) never blurs, stays in the list, and a share link drew it as a
+ * bare "—".
+ */
+export const isBlankRow = (item: Item, items: readonly Pick<Item, "parentId">[]): boolean =>
+  item.name.trim() === "" &&
+  !item.commonName &&
+  !item.variant?.trim() &&
+  !item.brand?.trim() &&
+  !carriesContent(item) &&
+  !items.some((c) => c.parentId === item.id);
 
 /** Units of a line that count as worn via the wornQty split.
  *  0 when the split doesn't apply (no wornQty, or effective class ≠ base). */
