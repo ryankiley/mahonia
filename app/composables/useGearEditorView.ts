@@ -3,7 +3,6 @@ import { tripHeadline } from "~~/shared/trailDistance";
 import { formatWeight, computeTotals, groupItemsByFolder, groupItemsByParent, keepUnchangedGroups, keepUnchangedRows, ungroupedTopLevel, bySortOrder } from "~~/shared/weights";
 import { chipWeightLabels, filterItemsForPerson, hasUnassignedTopLevel, packCaption, personName, personSlot, selectionGone, sortedPeople, UNASSIGNED } from "~~/shared/people";
 import { countedForPacking } from "~~/shared/packing";
-import { variantShownIds } from "~~/shared/variantShown";
 
 /** Two sets of chip labels that say the same thing, person for person. */
 function sameLabels(a: Record<string, string>, b: Record<string, string>): boolean {
@@ -53,7 +52,6 @@ export function useGearEditorView({
   const childrenByParent = computed((prev?: Map<string, Item[]>) =>
     keepUnchangedGroups(groupItemsByParent(snapshot.value?.items ?? []), prev),
   );
-  const variantShown = computed(() => variantShownIds(snapshot.value?.items ?? []));
 
   const personFilter = usePersonFilter();
   const people = computed(() => sortedPeople(snapshot.value?.people));
@@ -174,7 +172,6 @@ export function useGearEditorView({
     shown,
     sortedFolders,
     ungrouped,
-    variantShown,
     view,
   };
 }

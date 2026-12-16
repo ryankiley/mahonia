@@ -64,16 +64,15 @@
   @return clamp(#{$min}, calc(#{$min} + (100vw - #{$bp-stack}) * #{math.div($max - $min, 1px)} / #{math.div($bp-full - $bp-stack, 1px)}), calc(#{math.div($max, 1px)} * var(--px)));
 }
 
-// The read/share + packing column TEMPLATES, as a mixin rather than two plain tokens:
-// one LIST can want a different amount track from another (a worn split spells itself
-// out there — "×12 · 11 worn" — where "×999" is the normal measure), and a custom
-// property's var()s are substituted where the property is DECLARED, so overriding a
-// track further down the tree cannot reach a template declared on :root. Instantiated
-// twice: once below for the default, once in atoms/item.scss for the split case. Why
-// each track is what it is lives at the :root include.
+// The read/share column TEMPLATE, as a mixin rather than a plain token: one LIST can
+// want a different amount track from another (a worn split spells itself out there —
+// "×12 · 11 worn" — where "×999" is the normal measure), and a custom property's var()s
+// are substituted where the property is DECLARED, so overriding a track further down the
+// tree cannot reach a template declared on :root. Instantiated twice: once below for the
+// default, once in atoms/item.scss for the split case. Why each track is what it is
+// lives at the :root include.
 @mixin item-cols($qty) {
   --item-cols-ro: minmax(0, 1fr) #{$qty} var(--item-col-weight-ro) var(--icon-btn);
-  --item-cols-pack: auto 1fr #{$qty} var(--item-col-weight-ro);
 }
 
 // The EDIT row's column template: name · qty(+L) · weight+unit · class · actions. A
@@ -960,13 +959,8 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
      parent's.
      The class track is ONE chip wide (a row is worn or consumable, never both) —
      the editor reserves two because both of its toggles are always drawn.
-     PACKING/CHECKLIST (the second template the mixin writes): a checkbox gutter, then
-     the same data tracks, the name again taking the rest. Nothing bounds it the way
-     ReadonlyItemRow bounds the read row — that one is a mode of the EDITOR (you toggle
-     editing↔packing in place), whose rows follow the page column at any width, and a
-     bound on one of the two would slide the weight sideways on every toggle, the
-     horizontal twin of the row-height jump the .item--check min-height comment guards
-     against. */
+     PACKING has no template of its own: its rows are the editor's (--item-cols) with
+     a checkbox gutter in front, so a switch moves no count, weight or mark. */
   @include item-cols(fluid-track(36px, 44px));
   --item-gap: var(--space-4); /* column gap shared by item rows, folder headers + the add row (keeps weights aligned) — 16px so the data columns breathe */
   /* category sparkline (the one data-viz mark — CategoryBar) */

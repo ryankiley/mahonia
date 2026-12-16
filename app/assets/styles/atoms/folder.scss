@@ -229,6 +229,17 @@
 .editor__body[data-rowface="pack"] .folder__actions {
   display: none;
 }
+/* …and on a switch the cluster leaves and arrives as a row's does (atoms/item.scss):
+   out at the press, in half a move after the swap. On the switch's beat rather than a
+   mark of GearEditor's, since a folder heading has no face to swap: a display:none→flex
+   starts the animation at the swap, which is the moment wanted. */
+.editor__body[data-face="pack"][data-rowface="edit"] .folder__actions {
+  opacity: 0;
+  transition: opacity var(--t-out);
+}
+.editor__body.is-rowswitching[data-mode="edit"][data-rowface="edit"] .folder__actions {
+  animation: fade-in var(--spring-step-dur) var(--spring-step) calc(var(--spring-move-dur) / 2) backwards;
+}
 /* the add row's fold on a mode switch: modeswitch.scss */
 /* the delete and the grip rest at the lesser foreground and lift under the pointer — the
    .foreground-quiet atom (controls.scss), on both */

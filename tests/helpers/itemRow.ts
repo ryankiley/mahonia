@@ -17,7 +17,7 @@
 // controller's snapshot, keeps its own.
 import { isRef, nextTick, ref, type Ref } from "vue";
 import { mount } from "@vue/test-utils";
-import ItemRow, { CHILDREN_BY_PARENT, PEOPLE_CTX, VARIANT_SHOWN } from "../../app/components/ItemRow.vue";
+import ItemRow, { CHILDREN_BY_PARENT, PEOPLE_CTX } from "../../app/components/ItemRow.vue";
 import { useEditorMode } from "../../app/composables/useEditorMode";
 import type { Item, ListSnapshot, Person } from "../../shared/types";
 import { blankList } from "./list";
@@ -40,19 +40,13 @@ export const noPeople = (): PeopleCtx => ({ sorted: ref<Person[]>([]), slotById:
  * for them, while a suite whose rows change under the reducer (itemPacking ticks a child
  * and expects its parent's box to follow) has to pass the same live computed GearEditor
  * provides, or the row reads a snapshot of children the reducer never touches.
- *
- * `variantShown` is the third table GearEditor provides (the rows whose variant sits
- * beside the name, shared/variantShown); empty by default, since only the suite about
- * variants cares which rows are in it.
  */
 export const rowProvides = (
   children: Map<string, Item[]> | Ref<Map<string, Item[]>> = new Map(),
   people: PeopleCtx = noPeople(),
-  variantShown: ReadonlySet<string> | Ref<ReadonlySet<string>> = new Set<string>(),
 ) => ({
   [CHILDREN_BY_PARENT as symbol]: isRef(children) ? children : ref(children),
   [PEOPLE_CTX as symbol]: people,
-  [VARIANT_SHOWN as symbol]: isRef(variantShown) ? variantShown : ref(variantShown),
 });
 
 /**

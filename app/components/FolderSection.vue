@@ -181,16 +181,9 @@ function onName(e: Event) {
 .folder--drop-after::after {
   bottom: calc(-0.5 * var(--folder-gap));
 }
-/* same column template as ItemRow so the remove + grip line up with item controls */
-/* packing mode drops the folder's trailing actions, so the header's grid narrows
-   to match the packing item rows. Holds on mobile too — this scoped rule outranks
-   the atom's narrow `--head-cols: 1fr auto` (folder.scss) — which keeps the folder
-   total aligned with item weights there: the checklist ROW itself restacks to
-   `auto auto 1fr` below $bp-stack, but the header keeps the desktop columns and
-   just needs the same right-hand weight track. */
-.folder__head--packed {
-  --head-cols: var(--item-cols-pack);
-}
+/* the header takes ItemRow's column template (--head-cols, atoms/folder.scss) so the
+   remove + grip line up with item controls, in packing too: its rows are the editor's
+   with a checkbox in front, and the header only hides its actions there */
 
 /* the collapse machinery (.folder__body 1fr↔0fr, .folder__bodyinner clip + fade,
    the .folder__chev rotate) is the shared folder atom — atoms/folder.scss */

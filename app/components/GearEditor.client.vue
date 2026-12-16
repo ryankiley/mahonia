@@ -37,7 +37,7 @@ import type { Item } from "~~/shared/types";
 import { UNASSIGNED } from "~~/shared/people";
 import { rowCount } from "~~/shared/weights";
 import type { EditorMode } from "~/composables/useEditorMode";
-import { CHILDREN_BY_PARENT, PEOPLE_CTX, ROW_FLASH, VARIANT_SHOWN } from "~/components/ItemRow.vue";
+import { CHILDREN_BY_PARENT, PEOPLE_CTX, ROW_FLASH } from "~/components/ItemRow.vue";
 import { useGearEditorView } from "~/composables/useGearEditorView";
 import { editorCapability } from "~/utils/editorRoute";
 import {
@@ -172,7 +172,6 @@ const {
   shown,
   sortedFolders,
   ungrouped,
-  variantShown,
   view,
 } = useGearEditorView({ flash, askConfirm });
 // the Unfiled section is skipped off screen as a folder's body is (CSS below): its rows
@@ -191,11 +190,12 @@ const anyItemDrag = computed(() => itemDnd.dragId.value != null);
 // is the entire list, top to bottom: 100ms or more to start a fade and again to end
 // one on a 190-row list, where a cover the colour of the page costs nothing.
 
-// GEAR ↔ PACKING: THE ROWS' HEIGHT. Each row swaps faces in one frame (atoms/item.scss),
-// and its two faces aren't always one height — the edit face has the note on a line of
-// its own and the suggest-a-fix line under the row, the checklist face neither — so a
-// row with a note used to drop or gain a line in one frame and shove every row below
-// it. Here the row's height is one of the switch's slots: read each on-screen row's
+// GEAR ↔ PACKING: THE ROWS' HEIGHT. Each row swaps faces in one frame (atoms/item.scss).
+// The two faces are one design and mostly one height, but not always: the edit face
+// has the suggest-a-fix line under the row, and a long note can wrap a line sooner
+// beside the checkbox. A row that changed height in one frame shoved every row below
+// it (the checklist face once carried no note at all, and every noted row did). Here
+// the row's height is one of the switch's slots: read each on-screen row's
 // height before the render that flips data-rowface, read it again after, and ease every
 // one that changed from the old to the new on the move spring, with the pack bar and the
 // add rows (--t-slot, atoms/modeswitch.scss). The faces swap when the slots start to
@@ -211,9 +211,10 @@ const anyItemDrag = computed(() => itemDnd.dragId.value != null);
 // track — because the thing that changes is how much room the row takes, and only a
 // height says that to the rows under it; it rides frames the slots above are already
 // laying out.
-// THE FACE THAT ARRIVES FADES IN, on the rows that are on screen and no others. The fade
-// is CSS (atoms/item.scss) and the rows it plays on are marked here, data-entering, for
-// as long as it runs. It used to be gated on the switch's beat alone, which started an
+// WHAT ARRIVES FADES IN AND THE NAME SLIDES, on the rows that are on screen and no
+// others: the checkbox or the edit row's marks, and the name the checkbox's width. Both
+// are CSS (atoms/item.scss) and the rows they play on are marked here, data-entering, for
+// as long as they run. It used to be gated on the switch's beat alone, which started an
 // animation on every row of the list, and again on a return from Trip, where the rows
 // arrive under the crossfade's cover and need no fade of their own. A browser pays for
 // an animation on a row it will never draw: in WebKit about half a millisecond each to
@@ -252,18 +253,17 @@ watch([rowFace, shown], ([f, s], [prevF, prevS]) => {
   rowFolds = [];
   clearEntering();
   if (!body || !rows.length) return;
-  // marked before the render that swaps the faces, so the face is styled with its fade
-  // the moment it is displayed, which is what starts it
+  // marked before the render that swaps the faces, so the face is styled with its
+  // animations the moment it is displayed, which is what starts them
   entering = rows.map(({ el }) => el);
   for (const el of entering) el.setAttribute("data-entering", "");
   const { duration, easing } = springCss("move");
-  enteringTimer = setTimeout(clearEntering, Math.max(springCss("fade").duration, duration) + 50);
+  // the slide runs a move; the marks' fade waits half a move and runs a step
+  enteringTimer = setTimeout(clearEntering, Math.max(duration, duration / 2 + springCss("step").duration) + 50);
   nextTick(() => {
     const to = rows.map(({ el }) => el.getBoundingClientRect().height); // every read, then every write
     rows.forEach(({ el, from }, i) => {
       if (!duration || Math.abs(to[i]! - from) < 1) return;
-      // a row that opens fades its sub-line in at the box's pace (atoms/item.scss)
-      if (to[i]! > from) el.dataset.entering = "open";
       rowFolds.push(el.animate([{ height: `${from}px` }, { height: `${to[i]}px` }], { duration, easing }));
     });
   });
@@ -293,7 +293,6 @@ watch(
 onBeforeUnmount(() => foldersOpened?.());
 provide(CHILDREN_BY_PARENT, childrenByParent);
 provide(PEOPLE_CTX, { sorted: people, slotById: personSlotById });
-provide(VARIANT_SHOWN, variantShown);
 provide(ROW_FLASH, flash);
 const NO_ITEMS: Item[] = [];
 
