@@ -23,7 +23,7 @@
      --row-gap   : the gap — one value, or `<row> <col>` on the mobile two-line stacks
    plus its own chrome in its scoped block (edit's named areas, packing's checkbox +
    min-height, read's search link). The column templates themselves are tokens
-   (--item-cols / --item-cols-ro / --item-cols-pack, tokens.scss), shared with the
+   (--item-cols / --item-cols-ro, tokens.scss), shared with the
    folder headers so weights stay aligned. Vertical padding + the divider rhythm come
    from `.folder__items > *` (atoms/folder.scss) — the shared anchor, kept there. */
 .item-row {
@@ -36,9 +36,10 @@
 /* ---- which row face the editor's mode shows -----------------------------------
    The gear↔packing swap, decided HERE and not in ItemRow. Each item renders up to
    two faces — the editable row and the checklist row (.item--check) — and both stay
-   mounted once seen (ItemRow's useEditorMode latches); the editor body's data-face
+   mounted once seen (ItemRow's useEditorMode latches); the editor body's data-rowface
    picks the visible one (the mode, held through Trip, so the rows a switch to Trip
-   fades out keep the face they are fading in). CSS rather than a prop on purpose: as a prop, a mode
+   fades out keep the face they are fading in, and half a fade late, so a row swaps
+   when its height starts to move). CSS rather than a prop on purpose: as a prop, a mode
    switch re-rendered every row on the page just to flip which face displayed —
    ~150 × an ~80-node subtree, a half-second stall on a long list. Flipping one
    attribute up on the body costs a style recalc and nothing else.
@@ -48,9 +49,9 @@
    not-being-mounted did. The nested block's "Add an item" is edit-mode furniture,
    hidden the same way (the gear type / note sub-line and the catalog's mark live
    inside the edit face and go with it) — it used to be a v-if on the same prop,
-   unmounted for the same cost. A row whose
-   faces differ in height (the note) eases to its new height on the
-   switch's slot beat: GearEditor's row fold, see modeswitch.scss. */
+   unmounted for the same cost. The two faces stand the same height; where they
+   don't (a long note that wraps one line sooner beside the checkbox) the row eases to
+   its new height on the switch's slot beat: GearEditor's row fold, see modeswitch.scss. */
 /* !important, like print.scss's chrome-off rule and for the same reason: this is a
    STATE gate, not layout, and it has to beat whatever layout the faces carry. It
    already lost once — ItemRow's mobile stack (`.item-wrap .item:not(.item--check)`,
@@ -58,29 +59,95 @@
    the atoms, so a phone in packing mode showed every row twice: the checklist face
    with the edit face still standing under it. Specificity arithmetic can't hold
    this line (the next scoped face rule re-runs the race); importance ends it. */
-.editor__body:not([data-face="pack"]) .item--check {
+.editor__body:not([data-rowface="pack"]) .item--check {
   display: none !important;
 }
-.editor__body[data-face="pack"] .item-row:not(.item--check),
-.editor__body[data-face="pack"] .item-nest__add {
+.editor__body[data-rowface="pack"] .item-row:not(.item--check),
+.editor__body[data-rowface="pack"] .item-nest__add {
   display: none !important;
 }
 
-/* the entering face fades in, exactly as the old <Transition name="rowmode"> enter
-   did (opacity from 0, 0.9 × the fade spring's beat; the leaving face is dropped
-   instantly, so the two never stack). An ANIMATION, not a transition — display can't
-   transition, but flipping display:none→grid restarts an animation, which is
-   precisely the hook wanted here. On the rows GearEditor marks for the length of a
-   Gear ↔ Packing switch, data-entering: the ones on screen. Not on initial load, not
-   when the latch first mounts a face, not when a new item's row appears, not on a
-   return from Trip (the whole view arrives under the crossfade's cover), and not on a
-   row nobody can see: gated on the switch's beat alone this started an animation on
-   every row of the list, 190ms of a switch in WebKit on a 190-row list.
-   reduced-motion → no row is marked.
-   The frame is the shared `fade-in` (main.scss). */
-.editor__body[data-face="pack"] .item-wrap[data-entering] .item--check,
-.editor__body[data-face="edit"] .item-wrap[data-entering] .item-row:not(.item--check) {
-  animation: fade-in calc(var(--spring-fade-dur) * 0.9) var(--spring-fade);
+/* THE SWITCH, ROW BY ROW. The two faces are one design (the checklist face is the edit
+   row read, with a checkbox in front: ItemRow), so a switch changes only what one face
+   has and the other doesn't, on the mode switch's one sequence (modeswitch.scss):
+   OUT, at the press (data-face has flipped, data-rowface not yet): the leaving face's own
+   marks fade over --t-out. The edit row's unit chevron, empty class ring, trailing
+   cluster (all but a carrier's dot), catalog mark and stepper buttons; the checklist's
+   box.
+   SLOT, at the swap: the name and its sub-line slide the checkbox's width from where the
+   other face had them, on the move spring the rest of the page moves on. On a phone the
+   count · weight line too, which starts at the name's edge on the checklist and at the
+   row's on the edit face.
+   IN, half a move later: the arriving face's own marks fade in, on the step spring from
+   rest, as every arrival does (--t-row-in, which is --t-in counted from the swap).
+   Nothing else fades. The name, the note, the count, the weight, a lit mark and a
+   carrier's dot are the same in the same place on both faces; the whole face fading in
+   made all of it blink out at the swap and back (Ryan, 2026-12-15: packing should "feel like gear mode
+   but with a checkmark").
+   The SLOT and IN halves are animations on the rows GearEditor marks for the length of a
+   switch (data-entering: the ones on screen), because display:none→grid restarts an
+   animation where a transition has nothing to start from. Not on load, not when a latch
+   first mounts a face, not on a row nobody can see, not to or from Trip (the view goes
+   under the crossfade's cover whole). The keyboard zeroes the springs and GearEditor
+   marks no row. The frames are the shared `fade-in` (main.scss) and `row-scoot` below. */
+.editor__body {
+  /* what the name column gives up to the checkbox: its glyph and its gap */
+  --check-scoot: calc(var(--icon) + var(--space-3));
+}
+/* the face that arrives on a marked row, and what the edit row has that the checklist
+   doesn't (its stepper buttons too, which rest hidden and so only ever leave) */
+$to-pack: '.editor__body[data-rowface="pack"] .item-wrap[data-entering] > .item--check';
+$to-edit: '.editor__body[data-rowface="edit"] .item-wrap[data-entering] > .item-row:not(.item--check)';
+$edit-only: ".item__unitchev, .item__clsbtn:not(.item__mark), .item__actions > :not(:has(.swatch)), .item__catnote";
+
+.editor__body[data-face="pack"][data-rowface="edit"] .item-row:not(.item--check) :is(#{$edit-only}, .item__qtybtn),
+.editor__body[data-face="edit"][data-rowface="pack"] .item--check > .check {
+  opacity: 0;
+  transition: opacity var(--t-out);
+}
+#{$to-pack} > .check,
+#{$to-edit} :is(#{$edit-only}) {
+  animation: fade-in var(--t-row-in) backwards;
+}
+#{$to-pack} {
+  --scoot-from: calc(-1 * var(--check-scoot));
+}
+#{$to-edit} {
+  --scoot-from: var(--check-scoot);
+}
+#{$to-pack} > :is(.item__cname, .item__csub),
+#{$to-edit} > .item__name {
+  animation: row-scoot var(--spring-move-dur) var(--spring-move);
+}
+@media (max-width: t.$bp-stack) {
+  #{$to-pack} > :is(.item__cqty, .item__cweight),
+  #{$to-edit} > .item__meta > :is(.item__qty, .item__weight) {
+    animation: row-scoot var(--spring-move-dur) var(--spring-move);
+  }
+}
+@keyframes row-scoot {
+  from {
+    translate: var(--scoot-from) 0;
+  }
+}
+/* A PACKED row steps back on the checklist (.item--done, ItemRow) and stands at full
+   strength on the edit face, the row after it. It eases between the two with the name's
+   slide; at the swap it snapped, the one row of a half-packed list that still blinked. */
+#{$to-pack}.item--done {
+  animation: row-dim var(--spring-move-dur) var(--spring-move);
+}
+.editor__body[data-rowface="edit"] .item-wrap[data-entering] > .item--done + .item-row {
+  animation: row-undim var(--spring-move-dur) var(--spring-move);
+}
+@keyframes row-dim {
+  from {
+    opacity: 1;
+  }
+}
+@keyframes row-undim {
+  from {
+    opacity: var(--opacity-packed);
+  }
 }
 
 /* ---- the person filter -----------------------------------------------------------
@@ -415,9 +482,10 @@
 }
 
 /* The carrier tag — who takes this row, as a dot and a name riding the name line.
-   ONE recipe for every face that draws it (the editor's edit + checklist faces and
-   the share views' ReadonlyItemRow), per this file's own header rule: it existed
-   as two hand-mirrored scoped copies for exactly one review cycle. Quiet foreground —
+   The share views' ReadonlyItemRow draws it; the editor's checklist face did too,
+   until it took the edit row's dot in the edit row's place (ItemRow's .item__cperson).
+   Kept here, per this file's own header rule: it existed as two hand-mirrored scoped
+   copies for exactly one review cycle. Quiet foreground —
    the dot is the identity, the name confirms it. */
 /* BASELINE, not centre — and the dot is what steps out of it (align-self below), which
    is the same two-part idiom .head__anchor uses for the trail link's favicon.

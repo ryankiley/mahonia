@@ -37,7 +37,7 @@ import type { Item } from "~~/shared/types";
 import { UNASSIGNED } from "~~/shared/people";
 import { rowCount } from "~~/shared/weights";
 import type { EditorMode } from "~/composables/useEditorMode";
-import { CHILDREN_BY_PARENT, PEOPLE_CTX, ROW_FLASH, VARIANT_SHOWN } from "~/components/ItemRow.vue";
+import { CHILDREN_BY_PARENT, PEOPLE_CTX, ROW_FLASH } from "~/components/ItemRow.vue";
 import { useGearEditorView } from "~/composables/useGearEditorView";
 import { editorCapability } from "~/utils/editorRoute";
 import {
@@ -168,10 +168,10 @@ const {
   personFilter: pf,
   personFilterAttr,
   personSlotById,
+  rowFace,
   shown,
   sortedFolders,
   ungrouped,
-  variantShown,
   view,
 } = useGearEditorView({ flash, askConfirm });
 // the Unfiled section is skipped off screen as a folder's body is (CSS below): its rows
@@ -190,15 +190,19 @@ const anyItemDrag = computed(() => itemDnd.dragId.value != null);
 // is the entire list, top to bottom: 100ms or more to start a fade and again to end
 // one on a 190-row list, where a cover the colour of the page costs nothing.
 
-// GEAR ↔ PACKING: THE ROWS' HEIGHT. Each row swaps faces in one frame (atoms/item.scss),
-// and its two faces aren't always one height — the edit face has the note on a line of
-// its own and the suggest-a-fix line under the row, the checklist face neither — so a
-// row with a note used to drop or gain a line in one frame and shove every row below
-// it. Here the row's height is one of the switch's slots: read each on-screen row's
-// height before the render that flips data-face, read it again after, and ease every
-// one that changed from the old to the new on --t-slot's timing (the move spring, after
-// --mode-slot, half the fade's beat; atoms/modeswitch.scss), read off the same tokens
-// as the slots' own, with the pack bar and the add rows. The row clips its own overflow
+// GEAR ↔ PACKING: THE ROWS' HEIGHT. Each row swaps faces in one frame (atoms/item.scss).
+// The two faces are one design and mostly one height, but not always: the edit face
+// has the suggest-a-fix line under the row, and a long note can wrap a line sooner
+// beside the checkbox. A row that changed height in one frame shoved every row below
+// it (the checklist face once carried no note at all, and every noted row did). Here
+// the row's height is one of the switch's slots: read each on-screen row's
+// height before the render that flips data-rowface, read it again after, and ease every
+// one that changed from the old to the new on the move spring, with the pack bar and the
+// add rows (--t-slot, atoms/modeswitch.scss). The faces swap when the slots start to
+// move, half a fade after the press (useEditorMode's rowFace), so the fold starts with
+// the swap: swapped at the press, the face that arrived stood in the old row's box for
+// that half fade, a checklist row over the gap its note had left, or a note cut through
+// and pressed onto the rule under it (Ryan, 2026-12-15). The row clips its own overflow
 // already (its content-visibility brings paint containment), so the face that is
 // taller than the row for now is cut at the row's edge, not drawn over the next. Rows
 // off screen keep a remembered size and are skipped. A switch caught mid-fold starts
@@ -207,9 +211,10 @@ const anyItemDrag = computed(() => itemDnd.dragId.value != null);
 // track — because the thing that changes is how much room the row takes, and only a
 // height says that to the rows under it; it rides frames the slots above are already
 // laying out.
-// THE FACE THAT ARRIVES FADES IN, on the rows that are on screen and no others. The fade
-// is CSS (atoms/item.scss) and the rows it plays on are marked here, data-entering, for
-// as long as it runs. It used to be gated on the switch's beat alone, which started an
+// WHAT ARRIVES FADES IN AND THE NAME SLIDES, on the rows that are on screen and no
+// others: the checkbox or the edit row's marks, and the name the checkbox's width. Both
+// are CSS (atoms/item.scss) and the rows they play on are marked here, data-entering, for
+// as long as they run. It used to be gated on the switch's beat alone, which started an
 // animation on every row of the list, and again on a return from Trip, where the rows
 // arrive under the crossfade's cover and need no fade of their own. A browser pays for
 // an animation on a row it will never draw: in WebKit about half a millisecond each to
@@ -225,10 +230,15 @@ function clearEntering() {
 // the map behind Trip, started on the press or the hover that says it's coming, or on the
 // switch itself when a key made it (useMapWarm)
 const warmMap = useMapWarm(() => !!snapshot.value?.routeGeometry);
-watch(mode, (m, prev) => {
+watch(mode, (m) => {
   if (m === "plan") warmMap();
+});
+// on the rows' face, which changes half a fade after the press; across Trip it changes
+// with the view, under the crossfade's cover, and there is nothing to fold
+watch([rowFace, shown], ([f, s], [prevF, prevS]) => {
+  if (f === prevF) return;
   const body = editorRef.value?.querySelector<HTMLElement>(".editor__body");
-  const swap = (m === "pack" && prev === "edit") || (m === "edit" && prev === "pack");
+  const swap = s === "gear" && prevS === "gear";
   // in-flight heights are read BEFORE the cancel, so a reversal starts where it's drawn.
   // rowsOnScreen leaves the rows inside an off-screen group unasked (utils/rowsOnScreen.ts),
   // and the sections go in ahead of their rows for the same reason: the rows of a folder
@@ -243,18 +253,18 @@ watch(mode, (m, prev) => {
   rowFolds = [];
   clearEntering();
   if (!body || !rows.length) return;
-  // marked before the render that swaps the faces, so the face is styled with its fade
-  // the moment it is displayed, which is what starts it
+  // marked before the render that swaps the faces, so the face is styled with its
+  // animations the moment it is displayed, which is what starts them
   entering = rows.map(({ el }) => el);
   for (const el of entering) el.setAttribute("data-entering", "");
-  enteringTimer = setTimeout(clearEntering, springCss("fade").duration + 50);
+  const { duration, easing } = springCss("move");
+  // the slide runs a move; the marks' fade waits half a move and runs a step
+  enteringTimer = setTimeout(clearEntering, Math.max(duration, duration / 2 + springCss("step").duration) + 50);
   nextTick(() => {
-    const delay = springCss("fade").duration / 2;
-    const { duration, easing } = springCss("move");
     const to = rows.map(({ el }) => el.getBoundingClientRect().height); // every read, then every write
     rows.forEach(({ el, from }, i) => {
       if (!duration || Math.abs(to[i]! - from) < 1) return;
-      rowFolds.push(el.animate([{ height: `${from}px` }, { height: `${to[i]}px` }], { delay, duration, easing, fill: "backwards" }));
+      rowFolds.push(el.animate([{ height: `${from}px` }, { height: `${to[i]}px` }], { duration, easing }));
     });
   });
 });
@@ -283,7 +293,6 @@ watch(
 onBeforeUnmount(() => foldersOpened?.());
 provide(CHILDREN_BY_PARENT, childrenByParent);
 provide(PEOPLE_CTX, { sorted: people, slotById: personSlotById });
-provide(VARIANT_SHOWN, variantShown);
 provide(ROW_FLASH, flash);
 const NO_ITEMS: Item[] = [];
 
@@ -1381,10 +1390,11 @@ function onCorrected(res: { status: string; itemName?: string }) {
       </div>
     </header>
 
-    <!-- data-face drives the gear↔packing row swap in CSS (atoms/item.scss) — the rows
+    <!-- data-rowface drives the gear↔packing row swap in CSS (atoms/item.scss) — the rows
          themselves never learn the mode, which is what keeps a switch from re-rendering
-         all of them. It is the mode, held through Trip (useEditorMode): data-mode says
-         which view shows, data-face how the gear looks when it does. is-rowswitching
+         all of them. data-face is the mode, held through Trip (useEditorMode): data-mode
+         says which view shows, data-face how the gear looks when it does, and
+         data-rowface is data-face half a fade late, when the rows' heights move. is-rowswitching
          gates the entering face's fade to actual switches, so a row appearing for any
          other reason (a new item, the first mount) doesn't flash the animation. -->
     <!-- data-filter-person narrows the rows to one person the same way data-face
@@ -1401,6 +1411,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
       :class="{ 'is-rowswitching': modeSwitching, 'has-people': people.length > 0 }"
       :data-mode="mode"
       :data-face="face"
+      :data-rowface="rowFace"
       :data-shown="shown"
       :data-filter-person="personFilterAttr"
     >

@@ -14,7 +14,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
-import { nextTick, ref, type Ref } from "vue";
+import { nextTick, ref } from "vue";
 import ItemName from "~/components/ItemName.vue";
 import ReadonlyItemRow, { READ_ROWS } from "~/components/ReadonlyItemRow.vue";
 import { useEditorMode } from "~/composables/useEditorMode";
@@ -118,8 +118,7 @@ describe("the share view's row", () => {
 });
 
 describe("the editor's row", () => {
-  const mountRow = (row: Item, shown: ReadonlySet<string> | Ref<ReadonlySet<string>> = new Set()) =>
-    mountRowOver(snapshot, [{ ...row }], rowProvides(new Map(), undefined, shown));
+  const mountRow = (row: Item) => mountRowOver(snapshot, [{ ...row }], rowProvides());
 
   beforeEach(() => {
     // both faces in the DOM: which one SHOWS is CSS off the body's data-face, and
@@ -285,43 +284,23 @@ describe("the editor's row", () => {
     expect((w.find(".item__variant-input").element as HTMLInputElement).value).toBe("Long");
   });
 
-  it("puts the variant on the checklist face's sub-line only where it disambiguates, never on the name line", () => {
-    const alone = mountRow(longQuilt());
-    expect(alone.find("label.item--check .iname").text()).toBe("Enlightened Equipment Revelation");
-    expect(alone.find("label.item--check .item__csub").text()).toBe("Quilt");
-    expect(alone.find("label.item--check .item__cvariant").exists()).toBe(false);
-    alone.unmount();
-
-    const twin = mountRow(longQuilt(), new Set(["q1"]));
-    expect(twin.find("label.item--check .iname").text()).toBe("Enlightened Equipment Revelation");
-    expect(twin.find("label.item--check .item__cvariant").text()).toBe("· Long");
-    expect(twin.find("label.item--check .item__csub").text()).toBe("Quilt · Long");
-    twin.unmount();
+  // Packing is the edit row with a checkbox in front, so its sub-line says what the edit
+  // face's fields say: the gear type, the variant beside it, never on the name line.
+  it("puts the variant on the checklist face's sub-line wherever the row has one, never on the name line", () => {
+    const w = mountRow(longQuilt());
+    expect(w.find("label.item--check .iname").text()).toBe("Enlightened Equipment Revelation");
+    expect(w.find("label.item--check .item__cvariant").text()).toBe("Long");
+    expect(w.find("label.item--check .item__csub").text()).toBe("Quilt · Long");
+    w.unmount();
 
     // a variant with no gear type opens the sub-line on its own, without a stray dot
-    const bare = mountRow(longQuilt({ commonName: undefined }), new Set(["q1"]));
+    const bare = mountRow(longQuilt({ commonName: undefined }));
     expect(bare.find("label.item--check .item__csub").text()).toBe("Long");
   });
 
-  it("shows a typed variant on the checklist face of a renamed row when the list names it", () => {
-    const w = mountRow(longQuilt({ name: "Summer quilt", brand: "", nameOverridden: true }), new Set(["q1"]));
+  it("shows a typed variant on the checklist face of a renamed row", () => {
+    const w = mountRow(longQuilt({ name: "Summer quilt", brand: "", nameOverridden: true }));
     expect(w.find("label.item--check .iname").text()).toBe("Summer quilt");
-    expect(w.find("label.item--check .item__cvariant").text()).toBe("· Long");
-  });
-
-  // The row is mounted over its own snapshot FIRST (mountRow), and only the answer set
-  // moves: this case used to mount over whatever row the previous case left in the
-  // shared snapshot and swap it afterwards, which passed only while that leftover
-  // happened to be an unrenamed twin — and failed on its own (`-t`) with no row at all.
-  it("follows the list: a twin arriving later brings the variant out, and leaving takes it back", async () => {
-    const shown = ref<ReadonlySet<string>>(new Set());
-    const w = mountRow(longQuilt(), shown);
-    expect(w.find("label.item--check .item__cvariant").exists()).toBe(false);
-    shown.value = new Set(["q1"]);
-    await w.vm.$nextTick();
-    expect(w.find("label.item--check .item__cvariant").text()).toBe("· Long");
-    shown.value = new Set();
-    await w.vm.$nextTick();
-    expect(w.find("label.item--check .item__cvariant").exists()).toBe(false);
+    expect(w.find("label.item--check .item__cvariant").text()).toBe("Long");
   });
 });

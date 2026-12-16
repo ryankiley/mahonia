@@ -168,15 +168,27 @@ describe("carried by — the row's picker + the filter attribute", () => {
     expect(w.find(".item__person-btn").exists()).toBe(false);
   });
 
-  it("the checklist face tags the row's own claim", async () => {
+  it("the checklist face shows the row's carrier where the edit face does: a dot that says who", async () => {
     // Mount the checklist face by setting the latch DIRECTLY. The singleton's own
     // mode→latch watcher was created inside the first mounted row's setup scope,
     // so it died with that row's unmount — flipping `mode` here would reach nobody.
     showChecklistFace();
     const w = mountRow([item({ personId: "sam" })]);
     await w.vm.$nextTick();
-    const tag = w.get(".item__carrier");
-    expect(tag.text()).toContain("Sam");
+    const tag = w.get(".item--check .item__cperson");
+    expect(tag.get(".swatch").attributes("aria-label")).toBe("Carried by Sam");
+    // the name itself, for the printed sheet
+    expect(tag.text()).toBe("Sam");
+    useEditorMode().mode.value = "edit";
+  });
+
+  it("keeps the carrier's place on a checklist row nobody carries, and names nobody there", async () => {
+    showChecklistFace();
+    const w = mountRow([item()]);
+    await w.vm.$nextTick();
+    const tag = w.get(".item--check .item__cperson");
+    expect(tag.find(".swatch").exists()).toBe(false);
+    expect(tag.text()).toBe("");
     useEditorMode().mode.value = "edit";
   });
 });

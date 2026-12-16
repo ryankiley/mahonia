@@ -26,11 +26,16 @@ let scope = effectScope();
 beforeEach(() => {
   scope = effectScope();
   usePersonFilter().clear();
+  // switches with no motion, as from the keyboard: the folders' packing form follows the
+  // rows' face, which a switch with motion swaps half a fade after the press
+  // (useEditorMode), and the models here are checked in the tick of each switch
+  document.documentElement.dataset.input = "keyboard";
   useEditorMode().mode.value = "edit";
 });
 afterEach(() => {
   scope.stop();
   usePersonFilter().clear();
+  delete document.documentElement.dataset.input;
 });
 
 function largeList(): ListSnapshot {

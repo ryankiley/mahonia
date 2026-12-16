@@ -6,8 +6,8 @@ import { itemDisplayName } from "~~/shared/weights";
 // Renders a product like "Sea to Summit Trek TkII Down Sleeping Bag": brand + model
 // in normal foreground, and nothing else. The VARIANT ("Long, 18F") used to trail it as a
 // dimmed suffix; it now lives on the sub-line under the name, on every face (the
-// editor's beside the gear type, the checklist's and the share row's on the same rule
-// as the editor: see shared/variantShown), so the name line reads the same everywhere.
+// editor's two beside the gear type, the share row's where it tells two rows apart:
+// see shared/variantShown), so the name line reads the same everywhere.
 // A custom-renamed item (nameOverridden) drops the brand and shows just the name.
 //
 // With `search` (the read-only share views), the product name becomes a web-search

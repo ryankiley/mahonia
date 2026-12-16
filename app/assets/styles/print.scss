@@ -154,6 +154,21 @@
     print-color-adjust: exact !important;
   }
 
+  // The checklist's trailing places are measured against the edit row's controls: the
+  // carrier's dot stands in from the edge by the buttons after it, and on the stacked
+  // line the pair leaves room for the ⋯ and the grip. Paper has none of those, so they
+  // go to the edge, and the carrier says its name: a dot's colour may print grey.
+  .item__ctrail,
+  .item__cperson {
+    margin-inline-end: 0 !important;
+  }
+  .item__cperson {
+    width: auto !important;
+  }
+  .item__cperson-name {
+    display: inline !important;
+  }
+
   // item names are web-search links on the read views — on paper the dotted
   // underline is noise, not an affordance
   .iname__link {
