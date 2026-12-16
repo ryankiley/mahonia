@@ -381,7 +381,7 @@ export function runCatalogChecks(rows: CatalogCsvRow[]): Finding[] {
   for (const r of rows) {
     const slug = productSlug(r.brand, r.name);
     if (!isProductSlug(slug)) {
-      err("slug-empty", `${gearLabel(r)}: brand or name folds to no address ("${slug}") — the page needs a Latin spelling`);
+      err("slug-empty", rowKey(r), `${gearLabel(r)}: brand or name folds to no address ("${slug}") — the page needs a Latin spelling`);
       continue;
     }
     const prev = bySlug.get(slug);
@@ -393,7 +393,7 @@ export function runCatalogChecks(rows: CatalogCsvRow[]): Finding[] {
     // one thing telling "Lone Peak 9" from "Lone Peak 9+"
     const ci = (x: string | null) => (x || "").toLowerCase().replace(/\s+/g, " ").trim();
     if (`${ci(r.brand)}|${ci(r.name)}` !== `${ci(prev.brand)}|${ci(prev.name)}`) {
-      err("slug-collision", `${gearLabel(r)} and ${gearLabel(prev)} share the address /catalog/${slug} — two products need two spellings`);
+      err("slug-collision", slug, `${gearLabel(r)} and ${gearLabel(prev)} share the address /catalog/${slug} — two products need two spellings`);
     }
   }
 

@@ -1,8 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import llms from "../server/routes/llms.txt";
 import robots from "../server/routes/robots.txt";
 import sitemap from "../server/routes/sitemap.xml";
 import { makeEvent } from "./helpers/http";
+
+// the product pages come from the server asset in production; here, straight from a map
+vi.mock("../server/utils/catalogPages", () => ({
+  catalogPages: async () =>
+    new Map([
+      ["durston/x-mid-2", { slug: "durston/x-mid-2" }],
+      ["therm-a-rest/neoair-xlite-nxt", { slug: "therm-a-rest/neoair-xlite-nxt" }],
+    ]),
+}));
 
 // The two plain-text files a fetcher reads before it reads anything else, and the
 // one thing about them that is easy to get wrong in either direction.
@@ -38,16 +47,21 @@ describe("robots.txt", () => {
     expect(event.node.res.getHeader("content-type")).toBe("text/plain; charset=utf-8");
   });
 
-  it("…and a sitemap that lists no list, only the pages meant to be found", () => {
-    const body = String(sitemap(makeEvent("/sitemap.xml")));
+  it("…and a sitemap that lists no list, only the pages meant to be found", async () => {
+    const body = String(await sitemap(makeEvent("/sitemap.xml")));
     const locs = [...body.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]);
     // not "/": the home page says noindex, and a sitemap that lists it asks Google to
-    // index a page that refuses (tests/pageSeo.nuxt.test.ts holds the pages listed)
+    // index a page that refuses (tests/pageSeo.nuxt.test.ts holds the pages listed).
+    // Then every catalog product page, from the CSV; a page built from a dateless file
+    // carries no last change.
     expect(locs).toEqual([
       "http://mahonia.test/about",
       "http://mahonia.test/help",
       "http://mahonia.test/trail-spin",
+      "http://mahonia.test/catalog/durston/x-mid-2",
+      "http://mahonia.test/catalog/therm-a-rest/neoair-xlite-nxt",
     ]);
+    expect(body).not.toContain("<lastmod>");
   });
 });
 
@@ -64,23 +78,5 @@ describe("llms.txt", () => {
     // and the catalog pages, by their shape and one example on the request's host
     expect(body).toContain("/catalog/{brand}/{product}");
     expect(body).toContain("http://mahonia.test/catalog/durston/x-mid-2");
-  });
-});
-
-describe("the catalog product pages", () => {
-  // Source canaries, as above: the page is the one thing under /catalog that IS meant
-  // to be indexed (a canonical, no robots tag), its two JSON endpoints are not, and
-  // the pages are prerendered — the rule that keeps a crawler's sweep off the
-  // function and the database (nuxt.config's reasoning).
-  it("are indexable, prerendered, and their JSON isn't", () => {
-    const page = readFileSync(`${ROOT}app/pages/catalog/[brand]/[product].vue`, "utf8");
-    expect(page).toContain('rel: "canonical"');
-    expect(page).not.toMatch(/name: "robots", content: "noindex"/);
-    for (const file of ["server/api/catalog/page.get.ts", "server/api/catalog/product.get.ts"]) {
-      expect(readFileSync(`${ROOT}${file}`, "utf8"), file).toContain("setNoIndex(event)");
-    }
-    const config = readFileSync(`${ROOT}nuxt.config.ts`, "utf8");
-    expect(config).toContain('"/catalog/**": { prerender: true }');
-    expect(config).toContain('"prerender:routes"');
   });
 });

@@ -4,11 +4,12 @@
 // under the same product can't be the one a variant-less press adds.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import handler from "../server/api/catalog/product.get";
+import pageHandler from "../server/api/catalog/page.get";
 import { makeEvent } from "./helpers/http";
 
 const db = vi.hoisted(() => ({ productVariants: vi.fn() }));
 vi.mock("../server/utils/catalog", () => db);
-vi.mock("../server/utils/db", () => ({ useCatalogDb: async () => ({}) }));
+vi.mock("../server/utils/db", () => ({ useDb: async () => ({}) }));
 vi.mock("../server/utils/rateLimit", () => ({ rateLimit: vi.fn(async () => {}) }));
 vi.mock("../server/utils/catalogPages", () => ({
   catalogPages: async () =>
@@ -29,6 +30,15 @@ describe("/api/catalog/product", () => {
     const { product } = await ask("big-agnes/sarvis-vst-2");
     expect(db.productVariants).toHaveBeenCalledWith(expect.anything(), { brand: "Big Agnes", name: "Sarvis VST 2" });
     expect(product.variants.map((v) => v.id)).toEqual([7]);
+  });
+
+  it("keeps its JSON, and the page's, out of search: the page is what gets indexed", async () => {
+    db.productVariants.mockResolvedValue({ brand: "Big Agnes", name: "Sarvis VST 2", commonName: "Tent", categoryHint: "shelter", variants: [row(7, "2P")] });
+    for (const [h, path] of [[handler, "/api/catalog/product"], [pageHandler, "/api/catalog/page"]] as const) {
+      const event = makeEvent(`${path}?slug=big-agnes%2Fsarvis-vst-2`);
+      await h(event);
+      expect(event.node.res.getHeader("x-robots-tag"), path).toBe("noindex");
+    }
   });
 
   it("says no such product for a slug the CSV doesn't hold, or one the database hasn't caught up with", async () => {

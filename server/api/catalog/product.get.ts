@@ -2,7 +2,7 @@ import { defineEventHandler, getQuery } from "h3";
 import { isProductSlug } from "../../../shared/catalogSlug";
 import { productVariants } from "../../utils/catalog";
 import { catalogPages } from "../../utils/catalogPages";
-import { useCatalogDb } from "../../utils/db";
+import { useDb } from "../../utils/db";
 import { notFound, setNoIndex } from "../../utils/http";
 import { rateLimit } from "../../utils/rateLimit";
 
@@ -23,7 +23,7 @@ export default defineEventHandler(async (event) => {
   if (!isProductSlug(slug)) throw notFound("No such product");
   const page = (await catalogPages()).get(slug);
   if (!page) throw notFound("No such product");
-  const product = await productVariants(await useCatalogDb(), { brand: page.brand || undefined, name: page.name });
+  const product = await productVariants(await useDb(), { brand: page.brand || undefined, name: page.name });
   const onPage = new Set(page.variants.map((v) => v.variant ?? ""));
   const variants = product?.variants.filter((v) => onPage.has(v.variant ?? "")) ?? [];
   // the CSV knows it and the database doesn't (yet): a deploy that ran ahead of its reseed

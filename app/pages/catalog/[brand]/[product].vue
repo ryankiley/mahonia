@@ -10,8 +10,8 @@
 // no dates, no session — the HTML is the same for everyone, so it hydrates clean.
 //
 // No recommending on a reference page: no "lighter than", no neighbours, no counts.
-import { HugeiconsIcon } from "~/utils/hugeicon";
-import { ArrowUpRight01Icon } from "@hugeicons/core-free-icons";
+import { SvgIcon } from "~/utils/icon";
+import { IconArrowUpRight } from "~/icons/central";
 import { pageWeightRange, type CatalogPage } from "~~/shared/catalogPages";
 import { displayQuote } from "~~/shared/catalogQuote";
 import { CATALOG_SLUG_SEGMENT } from "~~/shared/catalogSlug";
@@ -86,11 +86,10 @@ const kicker = computed(() =>
 );
 const gramsUnit = (mg: number) => autoUnit(mg, "metric");
 
-// Head. The description says the number, which is what the query asked; the
-// canonical is absolute (useSiteOrigin pins the real origin under the prerender
-// crawler). JSON-LD names the product and its weight in grams for anything that
-// reads structured data; no offers, no ratings — this is a reference, not a shop.
-const origin = useSiteOrigin();
+// Head. The description says the number, which is what the query asked; the title,
+// description, card and canonical are the indexable pages' one head (usePageSeo).
+// JSON-LD names the product and its weight in grams for anything that reads
+// structured data; no offers, no ratings — this is a reference, not a shop.
 // a single figure's provenance, in the label's voice: over a hundred products carry
 // no maker figure at all, and "as the maker cites it" would misattribute every one
 const cited = computed(() => {
@@ -125,20 +124,14 @@ const jsonLd = computed(() => {
     })),
   };
 });
+usePageSeo({ title: `${title.value} weight — Mahonia`, description: description.value });
 useHead(() => ({
-  title: `${title.value} weight — Mahonia`,
-  link: [{ rel: "canonical", href: `${origin}/catalog/${slug.value}` }],
   // "<" escaped inside the JSON (still valid JSON): the words are the catalog's own,
   // but the catalog takes outside rows, and a name carrying a closing script tag
   // would otherwise end the block early on a page served to everyone
   script: [{ type: "application/ld+json", innerHTML: JSON.stringify(jsonLd.value).replace(/</g, "\\u003c") }],
 }));
-useSeoMeta({
-  description: () => description.value,
-  ogTitle: () => title.value,
-  ogDescription: () => description.value,
-  ogType: "article",
-});
+useSeoMeta({ ogType: "article" });
 </script>
 
 <template>
@@ -147,7 +140,7 @@ useSeoMeta({
 
     <main id="main-content" tabindex="-1" class="wrap page">
       <article class="prod">
-        <p v-if="kicker" class="t-sm t-muted prod__kicker">{{ kicker }}</p>
+        <p v-if="kicker" class="t-muted prod__kicker">{{ kicker }}</p>
         <h1 class="t-title view__title">{{ title }}</h1>
 
         <!-- the number the page exists for, in the display role the editor's total
@@ -174,7 +167,7 @@ useSeoMeta({
               >, on
               <a :href="sharedHost.href" class="prod__host" target="_blank" rel="noopener noreferrer"
                 >{{ sharedHost.host
-                }}<HugeiconsIcon :icon="ArrowUpRight01Icon" :size="14" :stroke-width="2" aria-hidden="true" /></a
+                }}<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a
               ></template
             >
           </p>
@@ -182,12 +175,12 @@ useSeoMeta({
           <!-- one variant: the words, set off by a rule, at heading size -->
           <template v-if="!many">
             <blockquote class="prod__quote">{{ displayQuote(variants[0]!.quote) }}</blockquote>
-            <figcaption class="t-sm t-muted prod__from">
+            <figcaption class="t-muted prod__from">
               <template v-if="hosts[0]"
                 >From
                 <a :href="hosts[0].href" class="prod__host" target="_blank" rel="noopener noreferrer"
                   >{{ hosts[0].host
-                  }}<HugeiconsIcon :icon="ArrowUpRight01Icon" :size="14" :stroke-width="2" aria-hidden="true" /></a
+                  }}<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a
                 >.</template
               >
               <template v-else>From {{ variants[0]!.sourceUrl }}.</template>
@@ -203,19 +196,19 @@ useSeoMeta({
                 }}<span class="t-muted prod__wunit">{{ gramsUnit(v.weightMg) }}</span></span
               >
               <NuxtLink
-                class="btn btn--link t-sm prod__rowpack"
+                class="btn btn--link prod__rowpack"
                 :to="{ path: '/e', query: { add: page.slug, variant: v.variant ?? undefined } }"
                 rel="nofollow"
                 >Pack this</NuxtLink
               >
-              <span class="t-sm t-muted prod__rowquote">
+              <span class="t-muted prod__rowquote">
                 {{ displayQuote(v.quote)
                 }}<template v-if="!sharedHost && hosts[i]"
                   >
                   ·
                   <a :href="hosts[i]!.href" class="prod__host" target="_blank" rel="noopener noreferrer"
                     >{{ hosts[i]!.host
-                    }}<HugeiconsIcon :icon="ArrowUpRight01Icon" :size="14" :stroke-width="2" aria-hidden="true" /></a
+                    }}<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a
                   ></template
                 >
               </span>
@@ -230,7 +223,7 @@ useSeoMeta({
 <style scoped lang="scss">
 /* a reading column, like the prose pages: centred in the page's measure */
 .prod {
-  max-width: var(--prose);
+  max-width: var(--container-prose);
   margin-inline: auto;
 }
 .prod__kicker {
@@ -240,13 +233,13 @@ useSeoMeta({
   margin-top: var(--space-6);
   font-size: var(--text-display);
   line-height: 0.95;
-  letter-spacing: var(--track-tight);
+  letter-spacing: var(--tracking-tight);
 }
 .prod__unit {
   margin-left: 0.15em;
   font-size: var(--text-title);
   letter-spacing: 0;
-  color: var(--ink-2);
+  color: var(--foreground-secondary);
 }
 .prod__alt {
   margin-top: var(--space-2);
@@ -263,10 +256,10 @@ useSeoMeta({
 /* the maker's words, set off by a rule beside them rather than quotation marks */
 .prod__quote {
   padding-left: var(--space-4);
-  border-left: 2px solid var(--line-2);
+  border-left: 2px solid var(--border-strong);
   font-size: var(--text-title);
   line-height: var(--leading-tight);
-  letter-spacing: var(--track-tight);
+  letter-spacing: var(--tracking-tight);
   overflow-wrap: anywhere;
 }
 .prod__from {
@@ -277,12 +270,12 @@ useSeoMeta({
   display: inline-flex;
   align-items: baseline;
   gap: 2px;
-  color: var(--ink);
-  border-bottom: 1px solid var(--line-2);
+  color: var(--foreground-primary);
+  border-bottom: 1px solid var(--border-strong);
   transition: border-color var(--spring-fade-dur) var(--spring-fade);
 }
 .prod__host:hover {
-  border-bottom-color: var(--ink-2);
+  border-bottom-color: var(--foreground-secondary);
 }
 .prod__host > svg {
   align-self: center;
@@ -300,7 +293,7 @@ useSeoMeta({
   column-gap: var(--space-4);
   row-gap: var(--space-1);
   padding: var(--space-3) 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border-primary);
 }
 .prod__w {
   text-align: right;
@@ -313,7 +306,7 @@ useSeoMeta({
   text-align: left;
 }
 .prod__rowpack {
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 .prod__rowquote {
   grid-column: 1 / -1;

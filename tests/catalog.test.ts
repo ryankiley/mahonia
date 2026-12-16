@@ -239,7 +239,7 @@ describe("isTrustedSource — citation domain allowlist", () => {
       runCatalogChecks([
         {
           brand: "Maker", name: "Thing", commonName: "Tent", variant: null, attributes: null, attributesUnpublished: [],
-          categoryHint: "shelter", weightMg: 500_000, kcal: null, weightSource: "manufacturer", sourceUrl: `https://${domain}/thing`, searchTerms: null,
+          categoryHint: "shelter", weightMg: 500_000, kcal: null, weightSource: "manufacturer", sourceUrl: `https://${domain}/thing`, quote: null, searchTerms: null,
         },
       ]).some((f) => f.code === "provenance"),
     );

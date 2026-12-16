@@ -4,12 +4,14 @@
 // head, so a link to it unfurls as itself.
 //
 // The sitemap's paths come from SITEMAP_PATHS, so a page added there without a page here
-// fails the first test rather than going out listed and unchecked.
+// fails the first test rather than going out listed and unchecked. The catalog's product
+// pages, which the sitemap lists from the CSV, are held by one of them.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mountSuspended } from "@nuxt/test-utils/runtime";
+import { mountSuspended, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { enableAutoUnmount } from "@vue/test-utils";
 import type { Component } from "vue";
 import About from "~/pages/about.vue";
+import CatalogProduct from "~/pages/catalog/[brand]/[product].vue";
 import Help from "~/pages/help.vue";
 import Legal from "~/pages/legal.vue";
 import TrailSpin from "~/pages/trail-spin.vue";
@@ -22,7 +24,20 @@ const PAGES: Record<string, Component> = {
   "/help": Help,
   "/legal": Legal,
   "/trail-spin": TrailSpin,
+  "/catalog/durston/x-mid-2": CatalogProduct,
 };
+
+// a product page's data, as the CSV-backed endpoint answers it
+registerEndpoint("/api/catalog/page", () => ({
+  page: {
+    slug: "durston/x-mid-2",
+    brand: "Durston",
+    name: "X-Mid 2",
+    commonName: "Tent",
+    categoryHint: "shelter",
+    variants: [{ variant: null, weightMg: 887_000, weightSource: "manufacturer", sourceUrl: "https://durstongear.com/x-mid-2", quote: "Complete Tent: 31.3 oz / 890 g" }],
+  },
+}));
 
 const head = () => {
   const meta = (attr: string, key: string) =>
