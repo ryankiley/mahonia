@@ -26,21 +26,21 @@ const NOT_ON_HIKE = ["place", "lat", "lon"];
 export const DAY_ROWS_SCHEMA = {
   type: "array",
   maxItems: MAX_DAY_ENTRIES,
-  description: "The day's rows in order, as get_list gives them, in place of the ones it has; [] clears. A timed row moves to where its time puts it.",
+  description: "The day’s rows in order, as get_list gives them, in place of the ones it has; [] clears. A timed row moves to where its time puts it.",
   items: {
     type: "object",
     properties: {
       name: { type: "string", description: "What it is: Breakfast, Check in, Bus to Courmayeur." },
-      kind: { type: "string", enum: DAY_ROW_KINDS, description: "hike for the day's walk, one a day; else the place's kind, for its icon. Left out, read off the name." },
-      place: { type: "string", description: "Where it is, by the map's name; for transport, where you board." },
+      kind: { type: "string", enum: DAY_ROW_KINDS, description: "hike for the day’s walk, one a day; else the place’s kind, for its icon. Left out, read off the name." },
+      place: { type: "string", description: "Where it is, by the map’s name; for transport, where you board." },
       lat: { type: "number", description: "Where place is, with lon." },
       lon: { type: "number", description: "With lat." },
       time: { type: "string", description: "24-hour, 07:30." },
-      until: { type: "string", description: "A span's end, after time." },
-      note: { type: "string", description: "The booking, what's included; on the hike, the trailhead's." },
-      trailhead: { type: "object", description: "The hike's start, {name, lat, lon}; with both ends placed the day walks the route between them." },
-      trail_end: { type: "object", description: "The hike's end, {name, lat, lon}." },
-      trail_end_note: { type: "string", description: "The hike's trail end's note." },
+      until: { type: "string", description: "A span’s end, after time." },
+      note: { type: "string", description: "The booking, what’s included; on the hike, the trailhead’s." },
+      trailhead: { type: "object", description: "The hike’s start, {name, lat, lon}; with both ends placed the day walks the route between them." },
+      trail_end: { type: "object", description: "The hike’s end, {name, lat, lon}." },
+      trail_end_note: { type: "string", description: "The hike’s trail end’s note." },
     },
   },
 };
@@ -100,11 +100,11 @@ function parseRow(raw: unknown, at: string): Omit<DayEntry, "id"> | string {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return `${at} must be an object with a name.`;
   const r = raw as Record<string, unknown>;
   const stray = Object.keys(r).filter((k) => !ROW_FIELDS.includes(k));
-  if (stray.length) return `${at}: a row takes ${ROW_FIELDS.join(", ")}; ${stray.map((k) => `"${k}"`).join(", ")} isn't one of them.`;
+  if (stray.length) return `${at}: a row takes ${ROW_FIELDS.join(", ")}; ${stray.map((k) => `"${k}"`).join(", ")} isn’t one of them.`;
   if (r.kind !== undefined && !(DAY_ROW_KINDS as readonly unknown[]).includes(r.kind)) return `${at}: kind is one of ${DAY_ROW_KINDS.join(", ")}, or left out to read it off the name.`;
   const hike = r.kind === HIKE;
   const misplaced = Object.keys(r).filter((k) => r[k] != null && (hike ? NOT_ON_HIKE : HIKE_ONLY).includes(k));
-  if (misplaced.length) return `${at}: ${misplaced.join(", ")} ${hike ? "goes on a place, not the hike; the hike's ends are trailhead and trail_end" : "goes on the hike only (kind: hike)"}.`;
+  if (misplaced.length) return `${at}: ${misplaced.join(", ")} ${hike ? "goes on a place, not the hike; the hike’s ends are trailhead and trail_end" : "goes on the hike only (kind: hike)"}.`;
 
   const text = (key: string, max: number): string | undefined | Error => {
     const v = r[key];
@@ -122,7 +122,7 @@ function parseRow(raw: unknown, at: string): Omit<DayEntry, "id"> | string {
   const time = clock(r.time);
   const until = clock(r.until);
   if (time === null || until === null) return `${at}: a time is on the 24-hour clock, such as 07:30 or 16:45.`;
-  if (until && (!time || until <= time)) return `${at}: until is a span's end, after its time.`;
+  if (until && (!time || until <= time)) return `${at}: until is a span’s end, after its time.`;
   const where = coords(r.lat, r.lon, at);
   if (typeof where === "string") return where;
   const from = hikeEnd(r.trailhead, `${at}'s trailhead`);
@@ -162,7 +162,7 @@ function hikeEnd(raw: unknown, at: string): HikeEnd | undefined | string {
   if (typeof raw !== "object" || Array.isArray(raw)) return `${at} must be an object with a name, and lat and lon when known.`;
   const e = raw as Record<string, unknown>;
   const stray = Object.keys(e).filter((k) => !["name", "lat", "lon"].includes(k));
-  if (stray.length) return `${at} takes name, lat and lon; ${stray.map((k) => `"${k}"`).join(", ")} isn't one of them.`;
+  if (stray.length) return `${at} takes name, lat and lon; ${stray.map((k) => `"${k}"`).join(", ")} isn’t one of them.`;
   if (typeof e.name !== "string" || !e.name.trim()) return `${at} needs a name.`;
   if (e.name.length > MAX_LABEL_LEN) return `${at}'s name holds at most ${MAX_LABEL_LEN} characters.`;
   const where = coords(e.lat, e.lon, at);

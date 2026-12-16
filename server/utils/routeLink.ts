@@ -31,10 +31,10 @@ const FETCH = { maxRedirects: 5, timeoutMs: 15_000, headers: { "user-agent": "Ma
 export async function routeFromLink(raw: unknown): Promise<RouteMeta | string> {
   if (typeof raw !== "string" || !raw.trim()) return "gpx_url must be an http(s) link to a map file.";
   const url = validateExternalUrl(raw.trim());
-  if (!url) return `"${raw}" isn't a public http(s) link; gpx_url takes a link anyone could open.`;
+  if (!url) return `"${raw}" isn’t a public http(s) link; gpx_url takes a link anyone could open.`;
   const res = await safeGet(url, FETCH).catch(() => null);
   const body = res && (await readResponseCapped(res, MAX_GPX_BYTES, "reject").catch(() => null));
-  if (!body) return `Couldn't fetch ${url.href}: it didn't answer in time, answered with an error, or sent the request somewhere private.`;
+  if (!body) return `Couldn’t fetch ${url.href}: it didn’t answer in time, answered with an error, or sent the request somewhere private.`;
   if (!body.ok) return `${url.href} is over ${MAX_GPX_BYTES / 1_000_000} MB, more than the map file import takes.`;
   const read = body.body && (await readRouteFile(new Blob([new Uint8Array(body.body)]), readXmlTree).catch(() => null));
   const line = read && read !== "too-big" ? routeGeometryFromPoints(read.points) : undefined;

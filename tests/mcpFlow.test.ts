@@ -288,7 +288,7 @@ describe("groups and relinking, end to end", () => {
     expect((await call("edit_list", { edit_link: link, add: [{ name: "x", group: monday.id, folder: "Shelter" }] })).text).toContain("another folder");
     expect((await call("edit_list", { edit_link: link, add: [{ name: "x", group: "nope" }] })).text).toContain('No row on this list has the id "nope" to group "x" under');
     // a row under a nested row is two deep, however it is sent
-    expect((await call("edit_list", { edit_link: link, add: [{ name: "x", items: [{ name: "y", items: [{ name: "z" }] }] }] })).text).toContain("can't nest rows of its own");
+    expect((await call("edit_list", { edit_link: link, add: [{ name: "x", items: [{ name: "y", items: [{ name: "z" }] }] }] })).text).toContain("can’t nest rows of its own");
     // every one of those was refused whole
     expect(shape(await read())[0]).toEqual(["Food", [["Monday", ["Bars", "Jerky", "Gummies"]]]]);
   });
@@ -311,7 +311,7 @@ describe("groups and relinking, end to end", () => {
     expect(shape(list)).toEqual([["Food", []], ["Day 1", [["Monday", ["Jerky", "Bars", "Gummies"]]]], ["Unfiled", [["Duplex", ["Stakes"]]]]]);
     expect((await call("edit_list", { edit_link: link, update: [{ id: monday.id, group: find(list, "Duplex").id }] })).text).toContain("rows nested under it");
     const stakes = find(list, "Stakes");
-    expect((await call("edit_list", { edit_link: link, update: [{ id: stakes.id, group: stakes.id }] })).text).toContain("can't be grouped under itself");
+    expect((await call("edit_list", { edit_link: link, update: [{ id: stakes.id, group: stakes.id }] })).text).toContain("can’t be grouped under itself");
     expect((await call("edit_list", { edit_link: link, update: [{ id: stakes.id, group: monday.id, folder: "Food" }] })).text).toContain("give group or folder, not both");
     expect(shape(await read())).toEqual(shape(list));
   });
@@ -338,7 +338,7 @@ describe("groups and relinking, end to end", () => {
     const after = find(await read(), "Revelation");
     expect(after).toMatchObject({ variant: "20F Regular", weight_g: 600 });
     expect(after.catalog_id).toBeUndefined();
-    expect((await call("edit_list", { edit_link: link, update: [{ id: quilt.id, catalog_id: 404 }] })).text).toContain("isn't in the catalog");
+    expect((await call("edit_list", { edit_link: link, update: [{ id: quilt.id, catalog_id: 404 }] })).text).toContain("isn’t in the catalog");
   });
 
   it("removes a group with its rows", async () => {
@@ -978,7 +978,7 @@ describe("a route from a link to its map file", () => {
 
   it.each([
     ["a private address", "http://10.0.0.5/valley.gpx", "public"],
-    ["a file that doesn't come", `${HOST}/missing.gpx`, "Couldn't fetch"],
+    ["a file that doesn't come", `${HOST}/missing.gpx`, "Couldn’t fetch"],
     ["a file over the import's limit", `${HOST}/huge.gpx`, "10 MB"],
     ["a page about a route", `${HOST}/page.html`, "No route could be read"],
     ["a file of pins with no track", `${HOST}/pins.gpx`, "No route could be read"],

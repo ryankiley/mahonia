@@ -306,7 +306,7 @@ describe("the gear tools", () => {
     const before = (await tool("get_my_gear", {}, aliceRead)).data.total;
     const dead = await tool("edit_my_gear", { add: [{ name: "x", catalog_id: 404 }] }, aliceWrite);
     expect(dead.refused).toBe(false);
-    expect((dead.data.results as unknown[])[0]).toMatchObject({ status: "invalid", reason: expect.stringContaining("isn't in the catalog") });
+    expect((dead.data.results as unknown[])[0]).toMatchObject({ status: "invalid", reason: expect.stringContaining("isn’t in the catalog") });
     expect((await tool("edit_my_gear", { update: [{ id: duplexId, catalog_id: 1.5 }] }, aliceWrite)).refused).toBe(true);
     expect((await tool("get_my_gear", {}, aliceRead)).data.total).toBe(before);
   });
@@ -456,10 +456,10 @@ describe("the gear tools", () => {
     const [bivy] = await add({ brand: "Rab", name: "Alpine Bivi" });
     const [heldOther] = await update({ id: bivy!.item!.id, catalog_id: kNext!.id });
     expect(heldOther).toMatchObject({ status: "invalid" });
-    expect(heldOther!.reason).toContain("doesn't look like");
+    expect(heldOther!.reason).toContain("doesn’t look like");
     const [addedOther] = await add({ brand: "Rab", name: "Neutrino Bag", catalog_id: kNext!.id });
     expect(addedOther).toMatchObject({ status: "invalid" });
-    expect(addedOther!.reason).toContain("doesn't look like");
+    expect(addedOther!.reason).toContain("doesn’t look like");
 
     // an update that neither links nor retypes a size reads nothing of the catalog
     const reads = vi.spyOn(db, "select");
@@ -629,7 +629,7 @@ describe("the gear tools", () => {
     expect(piece).toMatchObject({ status: "updated", item: { weight_g: 133 } });
     expect(piece!.item).not.toHaveProperty("kit");
     const notAKit = await tool("edit_my_gear", { update: [{ id: kitId, kit: null }] }, aliceWrite);
-    expect((notAKit.data.updated as { status: string; reason: string }[])[0]).toMatchObject({ status: "invalid", reason: expect.stringContaining("isn't a kit") });
+    expect((notAKit.data.updated as { status: string; reason: string }[])[0]).toMatchObject({ status: "invalid", reason: expect.stringContaining("isn’t a kit") });
     const pot = ((await tool("get_my_gear", { query: "titanium pot" }, aliceRead)).data.gear as { id: number; in_kits: number[]; weight_g: number }[]).find((g) => g.id === potId);
     expect(pot).toMatchObject({ weight_g: 110 });
     expect(pot).not.toHaveProperty("in_kits");
@@ -658,7 +658,7 @@ describe("the gear tools", () => {
     // a value outside its set is named, and nothing of that piece is written
     const bad = await tool("edit_my_gear", { add: [{ name: "Wind shirt", classification: "Worn" }], update: [{ id, weight_g: "410" }] }, aliceWrite);
     expect(bad.refused, bad.text).toBe(false);
-    expect((bad.data.results as { status: string; reason: string }[])[0]).toMatchObject({ status: "invalid", reason: expect.stringContaining("isn't a classification") });
+    expect((bad.data.results as { status: string; reason: string }[])[0]).toMatchObject({ status: "invalid", reason: expect.stringContaining("isn’t a classification") });
     expect((bad.data.updated as { status: string; reason: string }[])[0]).toMatchObject({ status: "invalid", reason: expect.stringContaining("weight_g") });
     expect((await tool("get_my_gear", { query: "wind shirt" }, aliceRead)).data.gear).toEqual([]);
     expect((await tool("edit_my_gear", { add: [{ brand: "Nameless" }] }, aliceWrite)).data.results).toMatchObject([{ status: "invalid", reason: expect.stringContaining("needs a name") }]);
@@ -700,9 +700,9 @@ describe("the gear tools", () => {
       [canId, "updated", undefined],
       [canId, "updated", undefined],
       [stoveId, "updated", undefined],
-      [stoveId, "invalid", "That is a kit, and a kit weighs what its items weigh: give kit.own_weight_g for what it weighs by itself, or change an item's weight. Nothing was changed on it."],
+      [stoveId, "invalid", "That is a kit, and a kit weighs what its items weigh: give kit.own_weight_g for what it weighs by itself, or change an item’s weight. Nothing was changed on it."],
       [stoveId, "updated", undefined],
-      [stoveId, "invalid", "That piece isn't a kit, so there is nothing to turn back. Nothing was changed on it."],
+      [stoveId, "invalid", "That piece isn’t a kit, so there is nothing to turn back. Nothing was changed on it."],
       [999_999, "not_found", undefined],
       [canId, "updated", undefined],
       [canId, "updated", undefined],

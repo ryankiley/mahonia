@@ -10,5 +10,5 @@ export default defineEventHandler((event) => {
   setResponseStatus(event, 405);
   setHeader(event, "Allow", "POST");
   setHeader(event, "Content-Type", "text/plain; charset=utf-8");
-  return "This is Mahonia's MCP endpoint. Add this address to an AI assistant as a connector; it speaks JSON-RPC over POST.\n";
+  return "This is Mahonia’s MCP endpoint. Add this address to an AI assistant as a connector; it speaks JSON-RPC over POST.\n";
 });

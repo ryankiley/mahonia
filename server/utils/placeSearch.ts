@@ -140,6 +140,6 @@ export async function searchPlaces(q: string, near?: LatLon | null): Promise<Pla
   });
   if (!res.ok) throw new Error(`photon answered ${res.status}`);
   const read = await readResponseCapped(res, MAX_BYTES, "reject");
-  if (!read.ok || !read.body) throw new Error("photon's answer was unreadable");
+  if (!read.ok || !read.body) throw new Error("photon’s answer was unreadable");
   return readPhoton(JSON.parse(read.body.toString("utf8")));
 }

@@ -153,22 +153,22 @@ export async function verifyCatalogItem(
   }
   const confirmed = args.weight_confirmed === true;
   const source = args.weight_source ?? "manufacturer";
-  if (!VERIFY_SOURCES.includes(source as (typeof VERIFY_SOURCES)[number])) return `weight_source is manufacturer (the maker's published weight) or measured (weighed on the person's own scale).`;
+  if (!VERIFY_SOURCES.includes(source as (typeof VERIFY_SOURCES)[number])) return `weight_source is manufacturer (the maker’s published weight) or measured (weighed on the person’s own scale).`;
   const sourceUrl = typeof args.source_url === "string" && args.source_url.trim() ? args.source_url.trim() : null;
-  if (sourceUrl && sourceUrl.length > VERIFY_URL_MAX) return `source_url is at most ${VERIFY_URL_MAX} characters; give the page's own address.`;
+  if (sourceUrl && sourceUrl.length > VERIFY_URL_MAX) return `source_url is at most ${VERIFY_URL_MAX} characters; give the page’s own address.`;
   if (sourceUrl && !isHttpUrl(sourceUrl)) return "source_url must be an http or https address.";
   const quote = typeof args.quote === "string" ? tidyQuote(args.quote) : "";
   if (quote.length > VERIFY_QUOTE_MAX) return `quote is at most ${VERIFY_QUOTE_MAX} characters; quote only the line that states the weight.`;
   if (source === "manufacturer") {
-    if (!sourceUrl) return "A manufacturer weight needs source_url, the maker's page that publishes it.";
-    if (!quote) return "A manufacturer weight needs quote, the maker's own line that states the weight.";
+    if (!sourceUrl) return "A manufacturer weight needs source_url, the maker’s page that publishes it.";
+    if (!quote) return "A manufacturer weight needs quote, the maker’s own line that states the weight.";
     if (!quoteBacksWeight(quote, grams)) {
-      return `The quote doesn't state ${grams} g: none of its weights is within 8 g or 5% of it (a fabric's weight per area or a rate doesn't count). Check the number, or quote the line that gives this weight.`;
+      return `The quote doesn’t state ${grams} g: none of its weights is within 8 g or 5% of it (a fabric’s weight per area or a rate doesn’t count). Check the number, or quote the line that gives this weight.`;
     }
   }
   // a scale weight is kept with a line saying so: what the research would cite for a
   // measured row, and what the audit reads as an as-carried figure on a pouch meal
-  const storedQuote = quote || (source === "measured" ? `Weighed on an admin's scale: ${grams} g` : null);
+  const storedQuote = quote || (source === "measured" ? `Weighed on an admin’s scale: ${grams} g` : null);
   const notes = text(args.notes, VERIFY_NOTES_MAX);
   // the model year (shared/catalogAxes.ts says what one is) and where it was read, when the
   // weight's own quote or link doesn't state it; held to the build's rules by the house
@@ -205,12 +205,12 @@ export async function verifyCatalogItem(
   let identity: VerifyIdentity;
   let fresh = false;
   if (args.catalog_id != null) {
-    if (!isCatalogId(args.catalog_id)) return "catalog_id is a catalog row's id, a whole number from search_catalog.";
+    if (!isCatalogId(args.catalog_id)) return "catalog_id is a catalog row’s id, a whole number from search_catalog.";
     [current] = await db.select().from(catalogItems).where(eq(catalogItems.id, args.catalog_id)).limit(1);
     if (!current) return `No catalog row has id ${args.catalog_id}.`;
     // brand, name or variant beside a catalog_id put the row right as it is verified: a
     // community row typed as it was on someone's list rarely meets the house style
-    if (args.name !== undefined && !text(args.name, MAX_ITEM_NAME_LEN)) return "name can't be cleared; leave it out to keep the row's own.";
+    if (args.name !== undefined && !text(args.name, MAX_ITEM_NAME_LEN)) return "name can’t be cleared; leave it out to keep the row’s own.";
     identity = {
       brand: args.brand === undefined ? current.brand : await typedBrand(),
       name: args.name === undefined ? current.name : text(args.name, MAX_ITEM_NAME_LEN),
@@ -218,7 +218,7 @@ export async function verifyCatalogItem(
     };
   } else {
     const name = text(args.name, MAX_ITEM_NAME_LEN);
-    if (!name) return "Give catalog_id for a row in the catalog, or name (with brand, variant, and gear_type) for a product it doesn't have.";
+    if (!name) return "Give catalog_id for a row in the catalog, or name (with brand, variant, and gear_type) for a product it doesn’t have.";
     if (!gearType) return "A new product needs gear_type, what it is (\"Tent\", \"Rain jacket\"), the label a pick fills in.";
     identity = { brand: await typedBrand(), name, variant: typedVariant() };
     const { brand, variant } = identity;
@@ -244,7 +244,7 @@ export async function verifyCatalogItem(
       if (near.length) {
         const ids = [...matches.filter((m) => distinct.includes(m.id)), ...near].map((m) => m.id).join(", ");
         const rows = near.map((m) => `${m.id}, ${itemDisplayName(m.brand, m.name, m.variant)}`);
-        const dont = "don't rename it to get past this.";
+        const dont = "don’t rename it to get past this.";
         if (rows.length === 1) {
           return `Catalog row ${rows[0]}, looks like the same product; pass catalog_id ${near[0]!.id} to verify it, or give the size that tells them apart. If the person confirms it is a different product, send distinct_from: [${ids}]; ${dont}`;
         }
@@ -285,10 +285,10 @@ export async function verifyCatalogItem(
     const measures = source === "measured";
     research = current.seedWeightMg != null;
     if (research && measures) {
-      return `Row ${current.id} comes from Mahonia's research files, which hold the maker's published weight: a weight from the person's own scale belongs on their piece of My Gear (edit_my_gear's weight_g), not on the catalog's row.`;
+      return `Row ${current.id} comes from Mahonia’s research files, which hold the maker’s published weight: a weight from the person’s own scale belongs on their piece of My Gear (edit_my_gear’s weight_g), not on the catalog’s row.`;
     }
     if (research && (renames || retypes)) {
-      return `Row ${current.id} comes from Mahonia's research files: verify_catalog_item can correct its weight and citation from the maker's page, but a new name or gear type belongs in seed/_research.`;
+      return `Row ${current.id} comes from Mahonia’s research files: verify_catalog_item can correct its weight and citation from the maker’s page, but a new name or gear type belongs in seed/_research.`;
     }
   }
 
@@ -310,8 +310,8 @@ export async function verifyCatalogItem(
   const stamp = (y: number | string) => (version ? `"${version}, ${y}"` : `"${y}"`);
   if (current && research && year !== rowYear) {
     return newer && weightMoves
-      ? `Row ${current.id} comes from Mahonia's research files, and a ${year} at ${grams} g beside its ${Number(current.weightMg) / 1000} g is a revision: a row of its own. In seed/_research, stamp the old row's variant with its year, re-cite it to an archived snapshot of its page, and add the ${year} as a new row (scripts/research.ts says how); the seed keeps everyone who picked the old model on it.`
-      : `Row ${current.id} comes from Mahonia's research files: its model year belongs in seed/_research, cited there.`;
+      ? `Row ${current.id} comes from Mahonia’s research files, and a ${year} at ${grams} g beside its ${Number(current.weightMg) / 1000} g is a revision: a row of its own. In seed/_research, stamp the old row’s variant with its year, re-cite it to an archived snapshot of its page, and add the ${year} as a new row (scripts/research.ts says how); the seed keeps everyone who picked the old model on it.`
+      : `Row ${current.id} comes from Mahonia’s research files: its model year belongs in seed/_research, cited there.`;
   }
   if (current && !research && newer && weightMoves && rowYear != null) {
     return `Row ${current.id} is the ${rowYear} model, and a ${year} at ${grams} g is a revision: a row of its own, so everyone who picked the ${rowYear} keeps it. ${statedYear == null ? `Stamp this row first (catalog_id ${current.id}, variant ${stamp(rowYear)}, its own weight), then add` : "Add"} the ${year} as a new product with variant ${stamp(year as number)}.`;
@@ -335,7 +335,7 @@ export async function verifyCatalogItem(
   // A year sent with a weight that moves a row of no known year: the row may be the older
   // model, and the overwrite would carry everyone who picked it onto this one
   if (current && !research && year != null && rowYear == null && weightMoves) {
-    concerns.push(`Row ${current.id} carries no model year, and its ${nowG} g becomes the ${year}'s ${grams} g. If its weight was an older model's, this moves everyone who picked it onto the ${year}: stamp the row with the older year (variant ${stamp("<year>")}) and add the ${year} as a new product instead. If the row was simply wrong, confirm.`);
+    concerns.push(`Row ${current.id} carries no model year, and its ${nowG} g becomes the ${year}'s ${grams} g. If its weight was an older model’s, this moves everyone who picked it onto the ${year}: stamp the row with the older year (variant ${stamp("<year>")}) and add the ${year} as a new product instead. If the row was simply wrong, confirm.`);
   }
   // A scale weight over a maker's published one replaces the maker's figure and its quote
   // for everyone who uses the catalog (the undo keeps both), a row brought back included.
@@ -344,7 +344,7 @@ export async function verifyCatalogItem(
   if (source === "measured" && current?.weightSource === "manufacturer") {
     const page = safeUrl(current.sourceUrl);
     const from = page ? `, from ${displayHost(page)}` : "";
-    warnings.push(`Row ${current.id}, ${itemDisplayName(current.brand, current.name, current.variant)}, carried the maker's published weight (${nowG} g${from}), and this scale weight replaced it, and its quote, for everyone who uses the catalog. If the person meant only their own piece, revert_catalog_edit with edit_id puts the maker's back, and edit_my_gear's weight_g records theirs.`);
+    warnings.push(`Row ${current.id}, ${itemDisplayName(current.brand, current.name, current.variant)}, carried the maker’s published weight (${nowG} g${from}), and this scale weight replaced it, and its quote, for everyone who uses the catalog. If the person meant only their own piece, revert_catalog_edit with edit_id puts the maker’s back, and edit_my_gear’s weight_g records theirs.`);
   }
 
   // the gear type the row will carry: a research row keeps its own as it stands
@@ -362,7 +362,7 @@ export async function verifyCatalogItem(
   // variant reads as every size's, unless the product comes in one size. A size the reader
   // can't place ("Men's 32x30") counts as one.
   if (source === "measured" && soldByOf(label).includes("size") && !namesSize(identity.variant)) {
-    warnings.push(`${label} is sold by size, and this scale weight names none, so it now reads as every size's. Unless it is sold in one size only, send verify_catalog_item again with the row's catalog_id and the size that was weighed in variant ("Men's Medium", "Men's US 9"); if that size is already a row of its own, revert_catalog_edit with edit_id undoes this one instead.`);
+    warnings.push(`${label} is sold by size, and this scale weight names none, so it now reads as every size’s. Unless it is sold in one size only, send verify_catalog_item again with the row’s catalog_id and the size that was weighed in variant ("Men’s Medium", "Men’s US 9"); if that size is already a row of its own, revert_catalog_edit with edit_id undoes this one instead.`);
   }
 
   // ---- the same call twice: the row already stands as asked ----
@@ -398,11 +398,11 @@ export async function verifyCatalogItem(
   if (problems.length) {
     // category is named too: a row filed apart from its gear type's siblings is put right by it
     const fix = research
-      ? "check source_url is the maker's own page and quote its line that states the weight"
+      ? "check source_url is the maker’s own page and quote its line that states the weight"
       : args.catalog_id != null
         ? "pass brand, name, variant, gear_type, or category beside the catalog_id to put the row right"
         : "change the brand, name, variant, gear type, or category";
-    return `The catalog's house style refuses ${display}: ${problems.join(" ")} To fix it, ${fix}, and send it again.`;
+    return `The catalog’s house style refuses ${display}: ${problems.join(" ")} To fix it, ${fix}, and send it again.`;
   }
 
   if (concerns.length && !confirmed) {
@@ -473,7 +473,7 @@ export async function verifyCatalogItem(
     yearSourceUrl: row.yearSourceUrl,
     yearQuote: row.yearQuote,
   };
-  const reason = notes || (source === "measured" ? "Verified: weighed by an admin" : "Verified against the maker's published weight");
+  const reason = notes || (source === "measured" ? "Verified: weighed by an admin" : "Verified against the maker’s published weight");
   const edit = db.$with("edit").as(
     db.insert(catalogEdits).values(editRow(row.id, Number(row.weightMg), weightMg, sourceUrl, reason, undo)).returning({ id: catalogEdits.id }),
   );
@@ -521,7 +521,7 @@ export async function verifyCatalogItem(
  */
 export async function undoCatalogEdit(db: Db, editId: unknown): Promise<{ row: CatalogRow | null; rejected: boolean } | string> {
   // catalog_edits.id is the same PostgreSQL serial range as catalog_items.id
-  if (!isCatalogId(editId)) return "edit_id is a catalog edit's id, a whole number from verify_catalog_item or get_catalog_edits.";
+  if (!isCatalogId(editId)) return "edit_id is a catalog edit’s id, a whole number from verify_catalog_item or get_catalog_edits.";
   const [edit] = await db.select().from(catalogEdits).where(eq(catalogEdits.id, editId)).limit(1);
   if (!edit) return `No catalog edit has id ${editId}.`;
   const rowId = Number(edit.catalogItemId);
@@ -542,7 +542,7 @@ export async function undoCatalogEdit(db: Db, editId: unknown): Promise<{ row: C
     // a verification: once the seed has taken the row over, the research owns it and the
     // snapshot would hand it back to the database
     const [item] = await db.select().from(catalogItems).where(eq(catalogItems.id, rowId)).limit(1);
-    if (item && seedManaged(item)) return `Row ${rowId} now comes from Mahonia's research files; a change to it belongs in seed/_research.`;
+    if (item && seedManaged(item)) return `Row ${rowId} now comes from Mahonia’s research files; a change to it belongs in seed/_research.`;
   }
   // The row and the edit's status are written in ONE statement, both as data-modifying
   // CTEs, and the row read back from the first: written apart, a status write that failed
@@ -571,7 +571,7 @@ export async function undoCatalogEdit(db: Db, editId: unknown): Promise<{ row: C
   } catch (e) {
     // a verification that renamed its row, undone after another row took the old name
     if (!isUniqueViolation(e)) throw e;
-    return `Edit ${editId} renamed its row, and another row now has the old name, so it can't be put back. Rename one of them first.`;
+    return `Edit ${editId} renamed its row, and another row now has the old name, so it can’t be put back. Rename one of them first.`;
   }
   if (!row) return `Row ${rowId} has changed since edit ${editId}, so there is nothing of it to undo; verify the row again to set its weight.`;
   return { row, rejected: false };
