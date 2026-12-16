@@ -37,15 +37,16 @@
   color: var(--foreground-primary);
 }
 
-/* The gaps are margins, not the whitespace between the tags: Vue's compiler
-   condenses a newline between elements away entirely, so relying on it ran the
-   brand into the name ("SmartwoolHike Classic…"). Same 0.4ch a flex `gap` gave. */
+/* The gaps are spaces in the TEXT, written as {{ " " }} against the tags in the markup
+   (VaultGearRow, VaultPane), not the whitespace between them: Vue's compiler condenses a
+   newline between elements away entirely, which once ran the brand into the name on
+   screen ("SmartwoolHike Classic…"). They were margins after that, 0.4ch, which drew
+   the gap but left none in the text, so a row selected and copied off a shared My Gear
+   page read "SmartwoolHike Classic". A space is the same width to within a pixel. */
 .gear__brand {
-  margin-right: 0.4ch;
   color: var(--foreground-secondary);
 }
 .gear__variant {
-  margin-left: 0.4ch;
   font-style: italic;
   color: var(--foreground-tertiary);
 }

@@ -10,7 +10,7 @@ mockNuxtImport("useVaultAccess", () => () => ({
   hasVault: ref(true),
   vaultFetch: async () => ({
     items: [
-      { id: 1, brand: "Goldwin", name: "MT Gany Light Tapered Pants", commonName: "Hiking pants", weightMg: 171_000, normKey: "goldwin|mt gany light tapered pants|" },
+      { id: 1, brand: "Goldwin", name: "MT Gany Light Tapered Pants", variant: "Medium", commonName: "Hiking pants", weightMg: 171_000, normKey: "goldwin|mt gany light tapered pants|" },
       { id: 2, brand: "Goldwin", name: "Goldwin 0 3L Jacket", commonName: "Rain jacket", weightMg: 420_000, normKey: "goldwin|goldwin 0 3l jacket|" },
     ],
   }),
@@ -32,10 +32,20 @@ describe("a brand in the My Gear pane", () => {
     const pane = mount(VaultPane, { props: { width: 368 }, attachTo: document.body });
     await flushPromises();
     await nextTick();
-    // the brand's element, then the name's: the gap between them is the stylesheet's
+    // the brand's element, then the name's, a space apart in the text (the next test)
     const rows = pane.findAll(".gear__name").map((n) => [n.find(".gear__brand").text(), n.find(".gear__brand + span").text()]);
     expect(rows).toContainEqual(["Goldwin", "MT Gany Light Tapered Pants"]);
     expect(rows).toContainEqual(["Goldwin", "0 3L Jacket"]);
     for (const name of pane.findAll(".gear__name")) expect(name.attributes("title")).not.toContain("Goldwin Goldwin");
+  });
+
+  // the gaps are spaces in the text, not margins, so a selected row copies as it reads
+  it("reads with its spaces in the text", async () => {
+    const pane = mount(VaultPane, { props: { width: 368 }, attachTo: document.body });
+    await flushPromises();
+    await nextTick();
+    const names = pane.findAll(".gear__name").map((n) => n.element.textContent);
+    expect(names).toContain("Goldwin MT Gany Light Tapered Pants · Medium");
+    expect(names).toContain("Goldwin 0 3L Jacket");
   });
 });

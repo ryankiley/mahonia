@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-15",
+  "fixed": [
+    "Copying a gear row from My Gear or a shared gear page now keeps the spaces between the maker, the model and the size."
+  ]
+}
