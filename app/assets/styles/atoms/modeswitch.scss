@@ -39,6 +39,9 @@
   --mode-end: calc(var(--mode-slot) + var(--spring-move-dur));
   --t-slot: var(--spring-move-dur) var(--spring-move) var(--mode-slot);
   --t-in: var(--spring-step-dur) var(--spring-step) var(--mode-in);
+  /* the same arrival counted from the rows' swap, which is --mode-slot after the press:
+     what a row's own marks and a folder's actions fade in on (atoms/item.scss, folder.scss) */
+  --t-row-in: var(--spring-step-dur) var(--spring-step) calc(var(--spring-move-dur) / 2);
   /* Gear ↔ Trip has no slot to wait out, so the view that arrives keeps the shorter
      wait it has always had (half a fade, half a step) and the fade spring */
   --t-view-in: var(--spring-fade-dur) var(--spring-fade) calc(var(--spring-fade-dur) / 2 + var(--spring-step-dur) / 2);

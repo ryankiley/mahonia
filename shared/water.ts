@@ -146,12 +146,12 @@ export function waterVolumeLabel(item: { qty: number; unitWeightMg: number }): s
 }
 
 /**
- * The static (read-only + checklist) views' amount label: water's "amount" is its
+ * The read-only views' amount label: water's "amount" is its
  * volume in litres (matching the editable row's litres field), so it reads "2 L"
  * rather than a meaningless "×1"; everything else keeps its ×quantity. Pass the
  * row's effective classification to surface a worn split ("×3 · 1 worn").
  *
- * `hideSingle` blanks a plain "×1" — the read views and the packing checklist take it, because a quantity of
+ * `hideSingle` blanks a plain "×1" — the read views take it, because a quantity of
  * one is the default and a column where nearly every cell says the same thing is a
  * column that has to be read past to find the rows that actually carry a count. A
  * split still speaks ("×3 · 1 worn"), and so does water.
@@ -160,8 +160,7 @@ export function waterVolumeLabel(item: { qty: number; unitWeightMg: number }): s
  * column shows the group TOTAL — own line plus the children's — so the count that would
  * sit beside it multiplies a figure it is already inside; and on a bare group it
  * multiplies zero. The editor drops the whole cell there for the same reason; this is
- * that one rule in the label the static views share, so the checklist and the read row
- * can't drift.
+ * that one rule in the label the read rows share.
  *
  * It is the CALLER that decides which rows qualify, via isBareGroup (shared/weights). A
  * group that carries a line of its own keeps its label — these views cannot heal what

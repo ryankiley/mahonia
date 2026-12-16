@@ -1231,7 +1231,7 @@ function dismissFix() {
            carrier's place stays: the mark in front of it holds still either way. The
            carrier's name is for paper (print.scss), where a dot's colour may not print
            and nothing can be hovered. -->
-      <span v-if="isWater || (classCellShown && rowClass !== 'base') || peopleSorted.length" class="item__ctrail">
+      <span class="item__ctrail">
         <span v-if="isWater || (classCellShown && rowClass !== 'base')" class="item__cclass">
           <span v-if="isWater" class="item__clsfixed" role="img" aria-label="Consumable"><SvgIcon :icon="consumableGlyph" /></span>
           <span v-else class="item__mark item__mark--static" role="img" :aria-label="classTitle"><SvgIcon :icon="classGlyph" /></span>

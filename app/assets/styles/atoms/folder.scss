@@ -221,8 +221,8 @@
   gap: var(--space-1);
 }
 /* packing hides the folder's editing chrome — the actions cluster and the add row.
-   CSS off the editor body's data-rowface (it goes with the rows) rather than the v-ifs these used to be, for the
-   same reason as the item-row faces (atoms/item.scss): mounting fourteen of these
+   CSS off the editor body's data-rowface (it goes with the rows) rather than the v-ifs
+   these used to be, for the same reason as the item-row faces (atoms/item.scss): mounting fourteen of these
    clusters back was most of what a packing→gear switch still paid once the rows
    stopped re-rendering. Editor-scoped: the share views' folder headers render no
    .editor__body, so this can't touch them. */
@@ -238,7 +238,7 @@
   transition: opacity var(--t-out);
 }
 .editor__body.is-rowswitching[data-mode="edit"][data-rowface="edit"] .folder__actions {
-  animation: fade-in var(--spring-step-dur) var(--spring-step) calc(var(--spring-move-dur) / 2) backwards;
+  animation: fade-in var(--t-row-in) backwards;
 }
 /* the add row's fold on a mode switch: modeswitch.scss */
 /* the delete and the grip rest at the lesser foreground and lift under the pointer — the
