@@ -26,6 +26,10 @@ export const CATALOG_CSV_HEADERS = [
   "weight_mg",
   "weight_source",
   "source_url",
+  // the maker's own words for the weight, verbatim from the cited page — what the
+  // product page shows beside the figure (app/pages/catalog). After the provenance
+  // triplet it cites, before kcal (food's own citation stays on the research row).
+  "quote",
   // per-unit food energy — food rows only, blank elsewhere. Last so the
   // weight/provenance triplet stays contiguous; blank rows just gain a comma.
   "kcal",
@@ -170,6 +174,9 @@ export interface CatalogCsvRow {
   kcal: number | null;
   weightSource: string;
   sourceUrl: string | null;
+  // The cited page's own words for the weight (see CATALOG_CSV_HEADERS): what the
+  // product page shows. The build writes it on every row.
+  quote: string | null;
   // Derived (not a CSV column): the extra words this row is searchable by —
   // category noun + locale/synonym aliases. See scripts/searchTerms.ts.
   searchTerms: string | null;
@@ -195,6 +202,7 @@ export function csvToCatalogRows(text: string): CatalogCsvRow[] {
   const iSrc = idx("weight_source");
   const iUrl = idx("source_url");
   const iKcal = idx("kcal");
+  const iQuote = idx("quote");
   const iAttr = idx("attributes");
   const iUnpub = idx("attributes_unpublished");
 
@@ -242,6 +250,7 @@ export function csvToCatalogRows(text: string): CatalogCsvRow[] {
       kcal,
       weightSource,
       sourceUrl: blankToNull(cells[iUrl]),
+      quote: blankToNull(cells[iQuote]),
       searchTerms: buildSearchTerms(name, categoryHint, commonName),
     });
   }

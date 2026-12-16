@@ -58,7 +58,7 @@
       "weight_unit": "oz",
       "weight_source": "manufacturer",
       "source_url": "https://web.archive.org/web/20221209030426id_/https://enlightenedequipment.com/copy-of-enigma-850-30-1-regular-regular-graphite-7d-salmon-7d-6144-3-1/",
-      "quote": "product_attributes JSON: \"weight\":{\"formatted\":\"17.94 Ounces\",\"value\":17.94},\"base\":true (EE's own Enigma 850 30F Regular/Regular SKU page; matches outdoorline.eu table Regular/Regular 850 = 510 g / 17.94 oz)"
+      "quote": "17.94 Ounces"
     },
     {
       "brand": "Nemo",
@@ -86,7 +86,7 @@
       "weight_secondary": "3.8 oz",
       "weight_source": "manufacturer",
       "source_url": "https://web.archive.org/web/20200311095059id_/https://www.rei.com/product/148246/rei-co-op-magma-30-sleeping-bag-mens",
-      "quote": "specs JSON: {\"name\":\"Weight\", ... \"sizeValueMap\":{\"Regular - Left Zip\":[\"1 lb. 3.8 oz.\"],\"Long - Left Zip\":[\"1 lb. 6 oz.\"]}} (REI Co-op product page, Regular = 1 lb. 3.8 oz.)"
+      "quote": "Weight: Regular - Left Zip 1 lb. 3.8 oz.; Long - Left Zip 1 lb. 6 oz."
     },
     {
       "brand": "Sea to Summit",

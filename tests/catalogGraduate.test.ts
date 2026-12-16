@@ -249,7 +249,7 @@ describe("catalog:graduate, what the database says about the research", () => {
 
   it("reads the research's weight and link, not a visitor's correction the verification replaced", async () => {
     const db = await createTestDb(CATALOG_DDL);
-    const research = { brand: "Zpacks", name: "Duplex", commonName: "Tent", variant: null, attributes: {}, attributesUnpublished: [], categoryHint: "shelter", weightMg: 539_000, kcal: null, weightSource: "manufacturer", sourceUrl: "https://zpacks.com/products/duplex-tent", searchTerms: "tent shelter" };
+    const research = { brand: "Zpacks", name: "Duplex", commonName: "Tent", variant: null, attributes: {}, attributesUnpublished: [], categoryHint: "shelter", weightMg: 539_000, kcal: null, weightSource: "manufacturer", sourceUrl: "https://zpacks.com/products/duplex-tent", quote: null, searchTerms: "tent shelter" };
     await upsertSeedRows(db, [research]);
     const [row] = await db.select().from(schema.catalogItems);
     // a visitor's cited correction, kept by the next reseed, then an admin's verification
