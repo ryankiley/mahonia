@@ -200,7 +200,7 @@ function progressFor(job: SpinVideoJob) {
 /** The promise, or an error once STALL_MS has passed without it. */
 function within<T>(promise: Promise<T>, what: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(`${what} didn't answer`)), STALL_MS)));
+  const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(`${what} didn’t answer`)), STALL_MS)));
   return Promise.race([promise, late]).finally(() => clearTimeout(timer));
 }
 
@@ -215,7 +215,7 @@ async function avcConfig(width: number, height: number): Promise<VideoEncoderCon
       avc: { format: "avc" },
     };
     try {
-      if ((await within(VideoEncoder.isConfigSupported(config), "the encoder's support check")).supported) return config;
+      if ((await within(VideoEncoder.isConfigSupported(config), "the encoder’s support check")).supported) return config;
     } catch {
       // a codec string this browser can't parse is a no, not an error
     }
@@ -302,7 +302,7 @@ async function encodeFrames(job: SpinVideoJob, paint: Painter): Promise<Blob | n
       }
       report(i / frames);
     }
-    await within(encoder.flush(), "the encoder's last frames");
+    await within(encoder.flush(), "the encoder’s last frames");
   } finally {
     if (encoder.state !== "closed") encoder.close();
   }

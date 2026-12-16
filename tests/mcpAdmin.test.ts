@@ -254,7 +254,7 @@ describe("what it refuses", () => {
     expect(await refusal({ ...base, weight_g: 1022, category: "spaceship" })).toContain("category");
     expect(await refusal({ catalog_id: community, weight_g: 1022, quote: "1022 g" })).toContain("source_url");
     expect(await refusal({ catalog_id: community, weight_g: 1022, source_url: DURSTON })).toContain("quote");
-    expect(await refusal({ catalog_id: community, weight_g: 1022, source_url: DURSTON, quote: "Weight: 1,200 g" })).toContain("doesn't state 1022 g");
+    expect(await refusal({ catalog_id: community, weight_g: 1022, source_url: DURSTON, quote: "Weight: 1,200 g" })).toContain("doesn’t state 1022 g");
     expect(await refusal({ catalog_id: 3_000_000_000, weight_g: 1022, weight_source: "measured" })).toContain("catalog_id");
     expect(await refusal({ catalog_id: 999_999, weight_g: 1022, weight_source: "measured" })).toContain("No catalog row");
     expect(await refusal({ catalog_id: merged, weight_g: 539, weight_source: "measured" })).toContain(`retired into row ${duplex}`);
@@ -263,7 +263,7 @@ describe("what it refuses", () => {
   });
 
   it("leaves a research row's name and gear type to the research, and a scale weight to My Gear", async () => {
-    expect(await refusal({ catalog_id: duplex, weight_g: 539, weight_source: "measured" })).toContain("edit_my_gear's weight_g");
+    expect(await refusal({ catalog_id: duplex, weight_g: 539, weight_source: "measured" })).toContain("edit_my_gear’s weight_g");
     const cite = { catalog_id: duplex, weight_g: 539, source_url: "https://zpacks.com/duplex", quote: "Weight 19.0 oz / 539 g" };
     expect(await refusal({ ...cite, name: "Duplex Classic" })).toContain("seed/_research");
     expect(await refusal({ ...cite, variant: "Olive" })).toContain("seed/_research");
@@ -277,7 +277,7 @@ describe("what it refuses", () => {
     const built = buildSearchTerms("Plasma 1000 Down Jacket", "clothing", "Down jacket");
     const row = await seedCatalogRow(db, { brand: "Montbell", name: "Plasma 1000 Down Jacket", variant: "Men's Medium", commonName: "Down jacket", categoryHint: "clothing", searchTerms: built, weightMg: 136_078, weightSource: "manufacturer", sourceUrl: montbell, verified: true });
     // its quote is held to the one rule every quote is: a weight it doesn't state is refused
-    expect(await refusal({ catalog_id: row.id, weight_g: 139, source_url: montbell, quote: "Average Weight 4.4 oz, fill weight 50 g" })).toContain("doesn't state 139 g");
+    expect(await refusal({ catalog_id: row.id, weight_g: 139, source_url: montbell, quote: "Average Weight 4.4 oz, fill weight 50 g" })).toContain("doesn’t state 139 g");
     const first = await verify({ catalog_id: row.id, weight_g: 138, source_url: montbell, quote: "Average Weight 138g" });
     expect(first.refused, first.text).toBe(false);
     // stamped like any verification; the gear type, kind and search terms stay the build's,
@@ -288,7 +288,7 @@ describe("what it refuses", () => {
     const cite = { catalog_id: row.id, weight_g: 138, source_url: montbell, quote: "Average Weight 138g" };
     expect(await refusal({ ...cite, name: "Plasma 1000 Down Parka" })).toContain("seed/_research");
     expect(await refusal({ ...cite, gear_type: "Insulated jacket" })).toContain("seed/_research");
-    expect(await refusal({ catalog_id: row.id, weight_g: 141, weight_source: "measured" })).toContain("edit_my_gear's weight_g");
+    expect(await refusal({ catalog_id: row.id, weight_g: 141, weight_source: "measured" })).toContain("edit_my_gear’s weight_g");
     // a second correction naming the row's own gear type leaves it, and the search terms, be;
     // its ounce figure backs it, as it would any row's (the research files read ounces too)
     const second = await verify({ ...cite, gear_type: "down jacket", weight_g: 139, quote: "Average Weight 4.9 oz, fill weight 50 g" });
@@ -337,7 +337,7 @@ describe("the edit history, undoing a verification, and corrections after one", 
     // the older one can't go first: it would throw the newer one away unseen
     expect((await revert(first.data.edit_id)).text).toContain(`newer applied edit, ${second.data.edit_id}`);
     expect((await revert(second.data.edit_id)).refused).toBe(false);
-    expect(await catalogRow(db, row.id)).toMatchObject({ weightMg: 370_000, verified: true, verifiedBy: admin, weightSource: "measured", sourceQuote: "Weighed on an admin's scale: 370 g" });
+    expect(await catalogRow(db, row.id)).toMatchObject({ weightMg: 370_000, verified: true, verifiedBy: admin, weightSource: "measured", sourceQuote: "Weighed on an admin’s scale: 370 g" });
   });
 
   it("retires a product the verification added, and adding it again brings it back", async () => {
@@ -544,7 +544,7 @@ describe("the rules a chat doesn't have to be told", () => {
     const taker = await seedCatalogRow(db, { ...typed, weightMg: 161_000 });
     const undo = await adminCall("revert_catalog_edit", { edit_id: renamed.data.edit_id });
     expect(undo.refused).toBe(true);
-    expect(undo.text).toBe(`Edit ${renamed.data.edit_id} renamed its row, and another row now has the old name, so it can't be put back. Rename one of them first.`);
+    expect(undo.text).toBe(`Edit ${renamed.data.edit_id} renamed its row, and another row now has the old name, so it can’t be put back. Rename one of them first.`);
     // nothing moved: the edit still stands, and each row keeps what it held
     const [edit] = await db.select().from(schema.catalogEdits).where(eq(schema.catalogEdits.id, renamed.data.edit_id));
     expect(edit!.status).toBe("applied");
@@ -557,10 +557,10 @@ describe("the rules a chat doesn't have to be told", () => {
     const done = await verify({ catalog_id: row.id, weight_g: 60, weight_source: "measured" });
     expect(done.refused, done.text).toBe(false);
     expect(done.data.warnings).toHaveLength(1);
-    expect(done.data.warnings![0]).toContain("maker's published weight (85.05 g, from rei.com)");
+    expect(done.data.warnings![0]).toContain("maker’s published weight (85.05 g, from rei.com)");
     expect(done.data.warnings![0]).toContain("revert_catalog_edit");
     // the maker's quote goes (the undo keeps it); the product page stays as the row's link
-    expect(await catalogRow(db, row.id)).toMatchObject({ weightMg: 60_000, weightSource: "measured", sourceQuote: "Weighed on an admin's scale: 60 g", sourceUrl: "https://www.rei.com/product/201969" });
+    expect(await catalogRow(db, row.id)).toMatchObject({ weightMg: 60_000, weightSource: "measured", sourceQuote: "Weighed on an admin’s scale: 60 g", sourceUrl: "https://www.rei.com/product/201969" });
     expect((await adminCall("revert_catalog_edit", { edit_id: done.data.edit_id })).refused).toBe(false);
     expect(await catalogRow(db, row.id)).toMatchObject({ weightMg: 85_050, weightSource: "manufacturer", sourceQuote: "Weight: 3 ounces" });
     // scale weights again: over the first, the second has nothing to warn of
@@ -598,7 +598,7 @@ describe("the rules a chat doesn't have to be told", () => {
     const near = await verify(args);
     expect(near.refused).toBe(true);
     expect(near.text).toContain(`distinct_from: [${gore.id}]`);
-    expect(near.text).toContain("don't rename it");
+    expect(near.text).toContain("don’t rename it");
     // another row's id says nothing about this one
     expect((await verify({ ...args, distinct_from: [duplex] })).text).toContain(`Catalog row ${gore.id}`);
     expect((await verify({ ...args, distinct_from: gore.id })).text).toContain("distinct_from lists");
@@ -621,11 +621,11 @@ describe("the rules a chat doesn't have to be told", () => {
     const held = await verify({ catalog_id: row.id, weight_g: 50, weight_source: "measured" });
     expect(held.refused).toBe(true);
     expect(held.text).toContain("more than 30%");
-    expect(held.text).not.toMatch(/maker's published weight|sold by size/);
+    expect(held.text).not.toMatch(/maker[’']s published weight|sold by size/);
     expect(await catalogRow(db, row.id)).toMatchObject({ weightMg: 100_000 });
     const done = await verify({ catalog_id: row.id, weight_g: 50, weight_source: "measured", weight_confirmed: true });
     expect(done.refused, done.text).toBe(false);
-    expect(done.data.warnings).toEqual([expect.stringContaining("maker's published weight"), expect.stringContaining("sold by size")]);
+    expect(done.data.warnings).toEqual([expect.stringContaining("maker’s published weight"), expect.stringContaining("sold by size")]);
   });
 
   it("warns of a scale weight over a maker's on a row it brings back, too", async () => {
@@ -633,7 +633,7 @@ describe("the rules a chat doesn't have to be told", () => {
     // 80 g is under the range for shelter, which still waits for the person; the maker's weight doesn't
     const done = await verify({ catalog_id: row.id, weight_g: 80, weight_source: "measured", weight_confirmed: true });
     expect(done.refused, done.text).toBe(false);
-    expect(done.data).toMatchObject({ revived: true, warnings: [expect.stringContaining("maker's published weight")] });
+    expect(done.data).toMatchObject({ revived: true, warnings: [expect.stringContaining("maker’s published weight")] });
   });
 
   it("takes any size a person names in a scale weight's variant, and warns only when there is none", async () => {
@@ -689,7 +689,7 @@ describe("the rules a chat doesn't have to be told", () => {
     // 1.0 oz is 28 g, within 8 g of 34: read as a weight, the quote would have backed it
     const done = await verify({ brand: "STAN", name: "DCF Square Purse", variant: "Medium", gear_type: "Wallet", weight_g: 34, source_url: "https://stanstore.official.ec/items/69875220", quote: "Fabric: DCF 1.0 oz/yd²" });
     expect(done.refused).toBe(true);
-    expect(done.text).toContain("doesn't state 34 g");
+    expect(done.text).toContain("doesn’t state 34 g");
   });
 
   it("refuses a maker's weight cited to a review site, and a tent stored at its trail weight", async () => {
@@ -750,7 +750,7 @@ describe("linking the person's own piece in the same call", () => {
     expect(await db.select().from(schema.catalogItems).where(eq(schema.catalogItems.name, "Fly Creek HV UL2"))).toEqual([]);
     // the same maker, but names that share no word, is another product too
     const unrelated = await adminCall(TOOL, { brand: "Houdini", name: "Pace Pants", gear_type: "Hiking pants", weight_g: 250, weight_source: "measured", variant: "Men's Medium", gear_id: shoe });
-    expect(unrelated.text).toContain("doesn't look like");
+    expect(unrelated.text).toContain("doesn’t look like");
 
     const large = await seedCatalogRow(db, { brand: "Patagonia", name: "Quandary Pants", variant: "Large", commonName: "Hiking pants", categoryHint: "clothing", weightMg: 300_000 });
     const medium = await addPiece({ brand: "Patagonia", name: "Quandary Pants", variant: "Medium", gear_type: "Hiking pants" });

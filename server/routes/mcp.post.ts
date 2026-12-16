@@ -161,10 +161,10 @@ export default defineEventHandler(async (event) => {
       }
     }
     if (args != null && (typeof args !== "object" || Array.isArray(args))) {
-      return error(id, -32602, "arguments must be an object of the tool's parameters");
+      return error(id, -32602, "arguments must be an object of the tool’s parameters");
     }
     if (budgetUnknown) {
-      return result(id, toolFailure("Mahonia couldn't check its request budget just now, so nothing was run. Try again in a minute."));
+      return result(id, toolFailure("Mahonia couldn’t check its request budget just now, so nothing was run. Try again in a minute."));
     }
   }
 
@@ -191,7 +191,7 @@ export default defineEventHandler(async (event) => {
         identity = await resolveBearer(await useDb(), bearer);
       } catch (e) {
         console.error("[mcp bearer]", e);
-        return result(id, toolFailure("Mahonia couldn't check the sign-in just now, so nothing was run. Try again in a minute."));
+        return result(id, toolFailure("Mahonia couldn’t check the sign-in just now, so nothing was run. Try again in a minute."));
       }
       event.context.connector = identity;
     }
@@ -288,7 +288,7 @@ async function runTool(event: H3Event, name: string, args: unknown) {
           ? "Not found."
           : status === 409
             ? "The list was being saved from an open editor at the same moment, so nothing was changed; send the same call again."
-            : "That didn't work; the request was well formed but the server could not complete it.";
+            : "That didn’t work; the request was well formed but the server could not complete it.";
     return toolFailure(text);
   }
 }

@@ -1537,7 +1537,7 @@ function dismissFix() {
             kind="catalog"
             :label="`Catalog: ${catalogShown}`"
             :trigger-label="`Catalog: ${catalogShown}, for ${item.name || 'this item'}`"
-            menu-label="The catalog's weight"
+            menu-label="The catalog’s weight"
             trigger-class="item__catnote-btn"
             tooltip
           >

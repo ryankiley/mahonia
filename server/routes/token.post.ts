@@ -48,7 +48,7 @@ export default defineEventHandler(async (event) => {
     return oauthError(event, "invalid_grant", "That code was issued to a different client or redirect_uri.");
   }
   if (pkceChallenge(body.code_verifier) !== code.codeChallenge) {
-    return oauthError(event, "invalid_grant", "code_verifier does not match the code's challenge.");
+    return oauthError(event, "invalid_grant", "code_verifier does not match the code’s challenge.");
   }
   return issueAppTokens(db, { userId: code.userId, clientId: code.clientId, label: code.clientName, scope: code.scope, unproven: code.unproven });
 });

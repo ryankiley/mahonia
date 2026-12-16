@@ -314,7 +314,7 @@ function setUp(gl: WebGL2RenderingContext) {
   gl.linkProgram(program);
   for (const shader of shaders) gl.deleteShader(shader);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    console.warn("The route's line won't draw:", gl.getProgramInfoLog(program));
+    console.warn("The route’s line won’t draw:", gl.getProgramInfoLog(program));
     return null;
   }
   gl.useProgram(program);

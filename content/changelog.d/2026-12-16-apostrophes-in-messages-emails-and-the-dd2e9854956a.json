@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-16",
+  "changed": [
+    "Apostrophes in messages, emails and the connector’s replies are now the curly typographic kind."
+  ]
+}

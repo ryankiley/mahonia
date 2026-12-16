@@ -108,8 +108,8 @@ function body(
   // it is an undo — see the block above `closing`. Same machinery, two different
   // things happening, and the welcome copy has to work for two different readers.
   const lead = welcome
-    ? "A Mahonia account was created with this address, and a passkey was set up on it. If that was you, there's nothing to do. This address is how you get back in if you lose the device holding that passkey."
-    : "Here's your sign-in link for Mahonia.";
+    ? "A Mahonia account was created with this address, and a passkey was set up on it. If that was you, there’s nothing to do. This address is how you get back in if you lose the device holding that passkey."
+    : "Here’s your sign-in link for Mahonia.";
   // The welcome CTA says what the link DOES, because for one of its two readers
   // clicking is the wrong move: it would remove the passkey they just enrolled.
   // "Sign in from this device too", which this used to say, invited exactly that.
@@ -123,8 +123,8 @@ function body(
   // clicking does: see claimUnverifiedAccount in authSession.ts, which is the
   // promise these sentences are making.
   const closing = welcome
-    ? "If it wasn't you, someone else set up a passkey with your address. Use the link above. Signing in removes their passkey, signs them out, and leaves the account yours."
-    : "If you didn't ask to sign in, you can ignore this; nothing has changed on your account.";
+    ? "If it wasn’t you, someone else set up a passkey with your address. Use the link above. Signing in removes their passkey, signs them out, and leaves the account yours."
+    : "If you didn’t ask to sign in, you can ignore this; nothing has changed on your account.";
   return {
     // Says what happened rather than congratulating anyone: the subject line is
     // what decides whether the person under attack opens this at all.
@@ -134,7 +134,7 @@ function body(
       `<p><a href="${safe}">${esc(cta)}</a></p>`,
       `<p>It works once and expires in ${esc(expiresIn)}.</p>`,
       `<p>${esc(closing)}</p>`,
-      `<p style="color:#666">If the link doesn't work, paste this into your browser:<br>${safe}</p>`,
+      `<p style="color:#666">If the link doesn’t work, paste this into your browser:<br>${safe}</p>`,
     ].join("\n"),
     text: [
       lead,
@@ -218,7 +218,7 @@ export async function sendMagicLink({
     subject,
     html,
     text,
-    `\n[auth] Sign-in link for ${to} (no RESEND_API_KEY set, so it's printed instead of emailed):\n${url}\n`,
+    `\n[auth] Sign-in link for ${to} (no RESEND_API_KEY set, so it’s printed instead of emailed):\n${url}\n`,
   );
 }
 
@@ -240,7 +240,7 @@ export async function sendPasskeyAddedNotice(to: string, label: string | null): 
   const which = label ? `“${label}”` : "A new passkey";
   const lead = `${which} was added to your Mahonia account.`;
   const closing =
-    "If that was you, there's nothing to do. If it wasn't, open your account page and remove it, and remove any passkey you don't recognize while you're there.";
+    "If that was you, there’s nothing to do. If it wasn’t, open your account page and remove it, and remove any passkey you don’t recognize while you’re there.";
   await deliver(
     to,
     "A passkey was added to your Mahonia account",

@@ -153,7 +153,7 @@ export async function writtenByAnotherPostgres(
   const runs = String((rows[0] as { server_version?: unknown } | undefined)?.server_version ?? "").split(".")[0];
   if (!runs || runs === wrote) return undefined;
   return new Error(
-    `The local database in ${dir} was written by PostgreSQL ${wrote}, and the installed PGlite runs PostgreSQL ${runs}, which can't read it. ` +
+    `The local database in ${dir} was written by PostgreSQL ${wrote}, and the installed PGlite runs PostgreSQL ${runs}, which can’t read it. ` +
       `Move or delete that folder and start again: the schema is rebuilt on first use, and \`npm run seed\` refills the catalog.`,
   );
 }
