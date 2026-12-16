@@ -628,13 +628,16 @@ const targetOptions = computed(() => folders.value.map((f) => ({ key: f.id, labe
             <span class="gear__main">
               <!-- the full name on hover, for the rows the ellipsis cut short -->
               <span class="gear__name t-clip" :title="itemDisplayName(entry.brand, entry.name, entry.variant)">
-                <span v-if="brandOf(entry.brand, entry.name)" class="gear__brand"
-                  ><span v-for="(p, pi) in hl(brandOf(entry.brand, entry.name) ?? '')" :key="pi" :class="{ 'vp__hl': p.on }">{{ p.t }}</span></span
+                <!-- the gaps are spaces in the text (atoms/gear.scss) -->
+                <template v-if="brandOf(entry.brand, entry.name)"
+                  ><span class="gear__brand"
+                    ><span v-for="(p, pi) in hl(brandOf(entry.brand, entry.name) ?? '')" :key="pi" :class="{ 'vp__hl': p.on }">{{ p.t }}</span></span
+                  >{{ " " }}</template
                 >
                 <span
                   ><span v-for="(p, pi) in hl(nameAfterBrand(entry.brand, entry.name))" :key="pi" :class="{ 'vp__hl': p.on }">{{ p.t }}</span></span
                 >
-                <span v-if="entry.variant" class="gear__variant"><span class="sep">·</span> {{ entry.variant }}</span>
+                <template v-if="entry.variant">{{ " " }}<span class="gear__variant"><span class="sep">·</span> {{ entry.variant }}</span></template>
               </span>
               <!-- the row can't be added again, so it says so plainly. A COUNT was
                    the right label when a second copy was allowed; now that one row

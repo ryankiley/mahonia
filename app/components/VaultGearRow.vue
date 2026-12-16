@@ -142,10 +142,11 @@ const meta = computed(() => {
            to tell them apart without opening the dialog -->
       <p class="gear__name t-clip" :title="displayName">
         <!-- the brand once, in its own foreground: where the name already opens with it
-             ("Apple Watch"), those words of the name are the brand -->
-        <span v-if="brandOf(entry.brand, entry.name)" class="gear__brand">{{ brandOf(entry.brand, entry.name) }}</span>
+             ("Apple Watch"), those words of the name are the brand. The gaps are spaces
+             in the text (atoms/gear.scss), so a selected row copies as it reads. -->
+        <template v-if="brandOf(entry.brand, entry.name)"><span class="gear__brand">{{ brandOf(entry.brand, entry.name) }}</span>{{ " " }}</template>
         <span>{{ nameAfterBrand(entry.brand, entry.name) }}</span>
-        <span v-if="entry.variant" class="gear__variant"><span class="sep">·</span> {{ entry.variant }}</span>
+        <template v-if="entry.variant">{{ " " }}<span class="gear__variant"><span class="sep">·</span> {{ entry.variant }}</span></template>
       </p>
       <!-- the sub-line: the gear type, the calories and calories for the weight on
            food, then what it cost (see `meta`) -->
