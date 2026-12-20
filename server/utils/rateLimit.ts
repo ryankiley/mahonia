@@ -259,6 +259,11 @@ const RATE_LIMITS = {
   // handful; this caps what one address can make us ask of a service we're asked to be
   // fair to.
   "place-search": 60,
+  // a trip day's typical conditions, ten calls to Open-Meteo's archive on every miss. A
+  // trip asks once per dated day when its Trip tab opens, and the edge answers the same
+  // point and date for a month, so a long trip spends a few dozen; this caps what one
+  // address can make us ask of a free service.
+  "conditions": 60,
   // vault: capture is a debounced background write from an open editor (one per few
   // seconds at worst); search is per-keystroke, like the catalog's, so it carries the
   // same order of budget. Capture and a hand-typed add (gear-write) are the two

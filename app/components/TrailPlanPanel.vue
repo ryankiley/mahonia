@@ -296,11 +296,13 @@ const dayCarries = computed(() =>
 
 // Where a point on the route is, the forecast where each day ends, and each day's
 // daylight: the share page's Trip view reads the same (app/composables/useRouteReadings).
-const { dayEndPoints, dayForecasts, dayDaylight, daySunTimes } = useRouteReadings({
+const { dayEndPoints, dayForecasts, dayDaylight, daySunTimes, dayConditions } = useRouteReadings({
   geometry: () => props.snapshot.routeGeometry,
   ranges: () => ranges.value,
   startDate: () => props.snapshot.startDate,
   trailM: () => props.snapshot.trailDistanceM,
+  dayHeights: () => facts.value.map((f, i) => (f && dayDistancesM.value[i] ? f.campM : null)),
+  unit: () => distanceUnit.value,
 });
 
 // ---- the light ----
@@ -1082,7 +1084,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              what the whole day burns, walking and resting. How far, how long, the climb and
              the ground are the hike's, and sit under its row in the list (Ryan, 2026-12-06:
              "relevant data there instead of the day top"). -->
-        <div v-if="walksNowhere(d, i) || daySunTimes[i] || estimates[i] || dayForecasts[i]" class="plan__data tripday__data">
+        <div v-if="walksNowhere(d, i) || daySunTimes[i] || estimates[i] || dayConditions[i] || dayForecasts[i]" class="plan__data tripday__data">
           <!-- A DAY THAT WALKS NOWHERE SAYS SO, in words where its figures would be, the
                footsteps in the distance cell's place. Text, not a control that looks like
                one: it was a pill that filled when on, a toggle reading as a statement, and
@@ -1143,6 +1145,20 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               <button type="button" class="plan__est" :aria-label="`About ${formatKcal(roundKcal(estimates[i]!.totalKcal))} kcal burned`">
                 <SvgIcon :icon="IconFire2" class="tripday__gl" aria-hidden="true" />
                 <span class="t-num">~{{ formatKcal(roundKcal(estimates[i]!.totalKcal)) }} <span class="t-muted">kcal</span></span>
+              </button>
+            </Tooltip>
+          </span>
+
+          <!-- What the day's date is usually like where it ends, from past years' weather
+               at the camp's height (shared/conditions.ts): the list is packed against it
+               months before any forecast exists. Its glyph is a thermometer, never a
+               sky it doesn't know (useRouteReadings); "Usually" says what it is, and the tip
+               says the rest. Nothing until it has come back. -->
+          <span v-if="dayConditions[i]" class="plan__cell tripday__cell">
+            <Tooltip :text="dayConditions[i]!.tip" preferred-placement="top">
+              <button type="button" class="plan__est">
+                <SvgIcon :icon="dayConditions[i]!.icon" class="tripday__gl" aria-hidden="true" />
+                <span class="t-num">{{ dayConditions[i]!.line }}</span>
               </button>
             </Tooltip>
           </span>

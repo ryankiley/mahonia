@@ -78,11 +78,13 @@ const { here, toggle: toggleHere } = useHere({
   unit: distanceUnit,
   focusDay,
 });
-const { dayForecasts, daySunTimes } = useRouteReadings({
+const { dayForecasts, daySunTimes, dayConditions } = useRouteReadings({
   geometry: () => props.list.routeGeometry,
   ranges: () => ranges.value,
   startDate: () => props.list.startDate,
   trailM: () => props.list.trailDistanceM,
+  dayHeights: () => facts.value.map((f, i) => (f && dayDistancesM.value[i] ? f.campM : null)),
+  unit: () => distanceUnit.value,
 });
 
 const nightOf = (i: number) =>
@@ -277,10 +279,11 @@ const tripId = useId();
         <!-- THE DAY'S OWN FIGURES, the editor's cells (plan__data): a day off says so, in
              the words its owner ticked, as does a day past the route's end with nothing in
              it; any other has the light there is to walk in, the sun coming up and going
-             down each before its time, and the forecast where the day ends. How far, the
-             climb and the ground are the hike's, under its row in the list below. The
-             editor's burn is the owner's own (their body weight), so it isn't here. -->
-        <div v-if="walksNowhere(i) || daySunTimes[i] || dayForecasts[i]" class="tripday__data">
+             down each before its time, what its date is usually like and the forecast where
+             the day ends. How far, the climb and the ground are the hike's, under its row in
+             the list below. The editor's burn is the owner's own (their body weight), so it
+             isn't here. -->
+        <div v-if="walksNowhere(i) || daySunTimes[i] || dayConditions[i] || dayForecasts[i]" class="tripday__data">
           <span v-if="walksNowhere(i)" class="tripday__cell">
             <SvgIcon :icon="IconFootsteps" class="tripday__gl" aria-hidden="true" />
             <span>No walking</span>
@@ -299,6 +302,12 @@ const tripId = useId();
                 <SvgIcon :icon="IconSun" class="tripday__gl" aria-hidden="true" />
                 <span class="t-num">{{ daySunTimes[i]!.text }}</span>
               </template>
+            </span>
+            <!-- what the date is usually like there, the editor's line; "Usually" says it
+                 isn't a forecast -->
+            <span v-if="dayConditions[i]" class="tripday__cell">
+              <SvgIcon :icon="dayConditions[i]!.icon" class="tripday__gl" aria-hidden="true" />
+              <span class="t-num">{{ dayConditions[i]!.line }}</span>
             </span>
             <span v-if="dayForecasts[i]" class="tripday__cell">
               <a

@@ -1,12 +1,18 @@
 import { shiftIsoDate } from "~~/shared/calendar";
+import { conditionsAsk, conditionsLine, conditionsQuery, conditionsTip, type TypicalConditions } from "~~/shared/conditions";
 import { polarDay, sunClock, sunDay, type SunDay } from "~~/shared/daylight";
 import { forecastLink } from "~~/shared/forecast";
 import { cumulativeM, decodePolyline, formatLatLon, lineToTrail, pointAlong, type LatLon } from "~~/shared/polyline";
+import type { DisplayDistanceUnit } from "~~/shared/trailDistance";
+import { IconThermostat } from "~/icons/central";
 
 /**
  * What the route's line answers about a trip: where a point along it actually is, the
  * forecast where each day ends, and each day's daylight. The editor's Trip tab and the
  * share page's Trip view both read these, so they live once.
+ *
+ * And one thing it ASKS for: what each day's date is usually like where it ends, from past
+ * years' weather (shared/conditions.ts), fetched from our own server once per day.
  *
  * WHERE a point is gets worked out rather than looked up. A waypoint stores a DISTANCE and
  * no coordinate: the array on its own says "camp at 6.2 miles", and only the route
@@ -20,6 +26,10 @@ export function useRouteReadings(input: {
   startDate: () => string | undefined;
   /** the trail's own length, the days' metres; the line measures short of it */
   trailM?: () => number | undefined;
+  /** the height in metres where each day ends, from the profile; null where it has none */
+  dayHeights?: () => readonly (number | null | undefined)[];
+  /** the list's system, for the conditions' degrees and the camp's height */
+  unit?: () => DisplayDistanceUnit;
 }) {
   const points = computed(() => {
     const g = input.geometry();
@@ -89,7 +99,52 @@ export function useRouteReadings(input: {
     }),
   );
 
-  return { coordOf, dayEndPoints, dayForecasts, dayDaylight, daySunTimes };
+  /**
+   * What each day's date is usually like where it ends, as its line, its tip and its glyph:
+   * "Usually 7–21°C, rain 1 day in 3", beside a thermometer, never a sun or a cloud, which
+   * would claim a sky the figures don't know (Ryan, 2026-12-20: "Use central icons"). Asked
+   * of /api/conditions once per question, and only on a dated list with a route; a day still
+   * waiting, or whose answer failed, has null and shows nothing rather than a guess.
+   */
+  const conditionsAsks = computed(() => {
+    const start = input.startDate();
+    const heights = input.dayHeights?.() ?? [];
+    return dayEndPoints.value.map((at, i) => {
+      if (!start || !at) return null;
+      const ask = conditionsAsk(at, shiftIsoDate(start, i), heights[i]);
+      return ask ? { ask, query: conditionsQuery(ask) } : null;
+    });
+  });
+  if (import.meta.client)
+    watch(conditionsAsks, (asks) => asks.forEach((a) => a && askConditions(a.query)), { immediate: true });
+  const dayConditions = computed(() => {
+    const unit = input.unit?.() ?? "mi";
+    return conditionsAsks.value.map((a) => {
+      const c = a ? conditionsKnown.get(a.query) : null;
+      if (!a || !c) return null;
+      return { line: conditionsLine(c, unit), tip: conditionsTip(c, unit), icon: IconThermostat };
+    });
+  });
+
+  return { coordOf, dayEndPoints, dayForecasts, dayDaylight, daySunTimes, dayConditions };
+}
+
+// Every view's answers, kept for the page's life: a question is asked once, however many
+// times the Trip tab opens. A failure is forgotten, so the next change to the days asks again.
+const conditionsAsked = new Set<string>();
+const conditionsKnown = reactive(new Map<string, TypicalConditions | null>());
+// ONE AT A TIME, in day order: each question the edge hasn't answered is ten to the
+// archive, which refuses a burst (server/utils/conditions.ts), so a long trip's days fill
+// in down the page rather than all failing together.
+let conditionsTurn: Promise<unknown> = Promise.resolve();
+function askConditions(query: string) {
+  if (conditionsAsked.has(query)) return;
+  conditionsAsked.add(query);
+  conditionsTurn = conditionsTurn.then(() =>
+    $fetch<{ conditions: TypicalConditions | null }>(`/api/conditions?${query}`)
+      .then((r) => conditionsKnown.set(query, r.conditions))
+      .catch(() => conditionsAsked.delete(query)),
+  );
 }
 
 // One table for every view, loaded once.
