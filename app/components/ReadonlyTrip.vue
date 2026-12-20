@@ -303,7 +303,7 @@ const tripId = useId();
                 <span class="t-num">{{ daySunTimes[i]!.text }}</span>
               </template>
             </span>
-            <!-- what the date is usually like there, or from nine days out its forecast:
+            <!-- what the date is usually like there, or once it's close enough its forecast:
                  the editor's line, its first word saying which -->
             <span v-if="dayConditions[i]" class="tripday__cell">
               <span class="t-num">{{ dayConditions[i]!.line }}</span>

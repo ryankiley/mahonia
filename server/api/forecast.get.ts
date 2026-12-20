@@ -1,19 +1,38 @@
 import { createError, defineEventHandler, getQuery, setHeader } from "h3";
-import { readPointAsk } from "../../shared/conditions";
+import { readPointAsk, type PointAsk } from "../../shared/conditions";
+import { inNwsCoverage } from "../../shared/forecast";
 import { setNoIndex } from "../utils/http";
 import { metForecast } from "../utils/metForecast";
+import { nwsForecast } from "../utils/nwsForecast";
 import { rateLimit } from "../utils/rateLimit";
 
-// `?lat=&lon=&height=`: the next nine days' forecast where a trip day ends, by local day
+// `?lat=&lon=&height=`: the forecast where a trip day ends, by local day
 // (shared/forecastDays.ts), for the days close enough to have one. Public and read-only,
 // like the conditions beside it.
 //
-// AT THE EDGE UNTIL IT EXPIRES. MET Norway asks that a point not be asked about again
-// before its answer's Expires (half an hour to a few hours on), so that is how long the
-// edge keeps it, and never less than half an hour. A failure is never cached: it answers
-// 502, and the day keeps its typical line.
+// WHOSE FORECAST. The National Weather Service's where weather.gov forecasts the point (the
+// same test the "See forecast" link uses, shared/forecast.ts), MET Norway's everywhere else,
+// and MET Norway's too whenever weather.gov fails or has no days, so a US day still gets a
+// forecast on weather.gov's bad afternoons. The answer says whose it is.
+//
+// AT THE EDGE UNTIL IT EXPIRES. Both say how long an answer holds (MET Norway asks that a
+// point not be asked about again before then), half an hour to a few hours on, so that is
+// how long the edge keeps it, and never less than half an hour. A failure is never cached:
+// it answers 502, and the day keeps its typical line.
 const MIN_EDGE_S = 1_800;
 const MAX_EDGE_S = 10_800;
+
+async function forecastAt(ask: PointAsk) {
+  if (inNwsCoverage(ask)) {
+    try {
+      const nws = await nwsForecast(ask);
+      if (nws.forecast?.days.length) return nws;
+    } catch {
+      // MET Norway's, below
+    }
+  }
+  return metForecast(ask);
+}
 
 export default defineEventHandler(async (event) => {
   // before anything that sets a cache header, so a 429 is never cached at the edge
@@ -25,7 +44,7 @@ export default defineEventHandler(async (event) => {
 
   let answer;
   try {
-    answer = await metForecast(ask);
+    answer = await forecastAt(ask);
   } catch {
     throw createError({ statusCode: 502, statusMessage: "The forecast is unavailable" });
   }

@@ -1151,8 +1151,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 
           <!-- What the day's date is usually like where it ends, from past years' weather
                at the camp's height (shared/conditions.ts): the list is packed against it
-               months before any forecast exists. From nine days out, the forecast there
-               takes its place (shared/forecastDays.ts). WORDS, like the forecast's link,
+               months before any forecast exists. Once the day is close enough (a week out in
+               the US, nine days elsewhere), the forecast there takes its place
+               (shared/forecastDays.ts). WORDS, like the forecast's link,
                and no weather glyph, which would read as a promise; the first word, "Usually"
                or "Forecast", says which it is, and the tip says the rest. Nothing until it
                has come back. -->

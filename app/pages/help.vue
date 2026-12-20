@@ -191,7 +191,7 @@ usePageSeo({
           <li>
             Each day shows its distance, climb and descent, walking time, sunrise and sunset,
             calories, what its date is usually like there from past years’ weather (its forecast,
-            from nine days out), and a link to the full forecast. Marking water on the route adds
+            from a week out in the US and nine days elsewhere), and a link to the full forecast. Marking water on the route adds
             the day’s longest dry carry.
           </li>
           <li>

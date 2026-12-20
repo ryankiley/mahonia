@@ -1,5 +1,6 @@
-// A trip day's forecast (shared/forecastDays.ts says when one is shown and why), asked of
-// MET Norway's Locationforecast: api.met.no, free and keyless, commercial use allowed,
+// A trip day's forecast outside the United States, and inside it whenever weather.gov fails
+// (shared/forecastDays.ts says when one is shown and why), asked of MET Norway's
+// Locationforecast: api.met.no, free and keyless, commercial use allowed,
 // data CC BY 4.0 / NLOD ("Data from MET Norway", on the Legal page and in the line's tip).
 //
 // Its terms, which shape this: a User-Agent that says who is asking and how to reach them,

@@ -1,20 +1,28 @@
 import { degreeRange, WET_DAY_MM, type TypicalConditions, conditionsLine } from "./conditions";
+import { inNwsCoverage } from "./forecast";
+import type { LatLon } from "./polyline";
 import type { DisplayDistanceUnit } from "./trailDistance";
 
 /**
  * THE FORECAST, IN THE APP, for a trip day close enough to have one: its low, its high and
- * what will fall, where the day ends, from MET Norway's point forecast (the data behind
- * yr.no), asked by our server (server/utils/metForecast.ts).
+ * what will fall, where the day ends, asked by our server from whoever forecasts that ground
+ * best. Inside the United States that is the National Weather Service
+ * (server/utils/nwsForecast.ts): its grid is fine enough that a camp's cell sits at about the
+ * camp's own height, and it is the forecast the day's "See forecast" link opens there, so the
+ * line and the page agree. Everywhere else, and whenever weather.gov doesn't answer, it is
+ * MET Norway's point forecast, the data behind yr.no (server/utils/metForecast.ts).
  *
  * A forecast is worth having the week before a trip and nothing after it, so it is never
- * kept: not on the list, not past the page's life. A day within FORECAST_DAYS of today asks
- * for one, and shows it in place of its typical conditions (shared/conditions.ts) once it
- * comes back; every other day, and any day whose forecast doesn't come, keeps its typical
- * line. The "See forecast" link (shared/forecast.ts) stays beside it for the hour by hour.
+ * kept: not on the list, not past the page's life. A day within its forecast's reach of
+ * today asks for one, and shows it in place of its typical conditions (shared/conditions.ts)
+ * once it comes back; every other day, and any day whose forecast doesn't come, keeps its
+ * typical line. The "See forecast" link (shared/forecast.ts) stays beside it for the hour by
+ * hour.
  */
 
-/** how far ahead a day asks: the forecast runs about nine and a half days */
-export const FORECAST_DAYS = 9;
+/** how far ahead a day asks: weather.gov's forecast runs a week, MET Norway's about nine and a half days */
+const NWS_DAYS = 7;
+const MET_DAYS = 9;
 /** a local day the forecast covers fewer hours of than this is left out, not guessed */
 const MIN_HOURS = 12;
 
@@ -27,7 +35,11 @@ export interface ForecastDay {
   wetMm: number;
 }
 
+/** whose forecast: the National Weather Service's, or MET Norway's */
+export type ForecastSource = "nws" | "met";
+
 export interface Forecast {
+  source: ForecastSource;
   /** when the forecast was made, ISO */
   madeAt: string;
   days: ForecastDay[];
@@ -46,6 +58,31 @@ interface MetStep {
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const HOUR_MS = 3_600_000;
 
+/** A day being read: its lowest and highest temperature, what falls, and how many of its hours were read. */
+interface DayReading {
+  low: number;
+  high: number;
+  wet: number;
+  hours: number;
+}
+
+/** The days read, in date order; a local day covered by fewer than MIN_HOURS is left out, not guessed. */
+function daysOf(byDay: Map<string, DayReading>): ForecastDay[] {
+  const days: ForecastDay[] = [];
+  for (const [date, d] of [...byDay].sort(([a], [b]) => a.localeCompare(b))) {
+    if (d.hours < MIN_HOURS || !Number.isFinite(d.low) || !Number.isFinite(d.high)) continue;
+    days.push({ date, lowC: Math.round(d.low * 10) / 10, highC: Math.round(d.high * 10) / 10, wetMm: Math.round(d.wet * 10) / 10 });
+  }
+  return days;
+}
+
+/** the day for a date, started if it's new */
+function dayIn(byDay: Map<string, DayReading>, date: string): DayReading {
+  let d = byDay.get(date);
+  if (!d) byDay.set(date, (d = { low: Infinity, high: -Infinity, wet: 0, hours: 0 }));
+  return d;
+}
+
 /**
  * MET Norway's answer read into local days. Its steps are hourly for the first two or three
  * days and six-hourly after, so an hourly step gives its instant temperature and its next
@@ -60,15 +97,13 @@ export function readMetForecast(json: unknown, zone: string): Forecast | null {
   if (!madeAt || !steps.length) return null;
   const dayOf = localDate(zone);
 
-  const byDay = new Map<string, { low: number; high: number; wet: number; hours: number }>();
+  const byDay = new Map<string, DayReading>();
   const add = (at: number, hours: number, low: number | null, high: number | null, wet: number | null) => {
-    const date = dayOf(at);
-    const d = byDay.get(date) ?? { low: Infinity, high: -Infinity, wet: 0, hours: 0 };
+    const d = dayIn(byDay, dayOf(at));
     if (low != null) d.low = Math.min(d.low, low);
     if (high != null) d.high = Math.max(d.high, high);
     d.wet += wet ?? 0;
     d.hours += hours;
-    byDay.set(date, d);
   };
 
   // a step's period is the time to the next; the last step's is the one before it
@@ -91,12 +126,79 @@ export function readMetForecast(json: unknown, zone: string): Forecast | null {
     }
   }
 
-  const days: ForecastDay[] = [];
-  for (const [date, d] of [...byDay].sort(([a], [b]) => a.localeCompare(b))) {
-    if (d.hours < MIN_HOURS || !Number.isFinite(d.low) || !Number.isFinite(d.high)) continue;
-    days.push({ date, lowC: Math.round(d.low * 10) / 10, highC: Math.round(d.high * 10) / 10, wetMm: Math.round(d.wet * 10) / 10 });
+  return { source: "met", madeAt, days: daysOf(byDay) };
+}
+
+/** One of weather.gov's gridpoint series: values over ISO intervals, in its unit. */
+interface NwsSeries {
+  uom?: unknown;
+  values?: { validTime?: unknown; value?: unknown }[];
+}
+
+/** an ISO 8601 interval, "2027-07-14T14:00:00+00:00/PT13H", as its start and length in ms; weather.gov writes days, hours and minutes */
+function interval(text: unknown): [number, number] | null {
+  if (typeof text !== "string") return null;
+  const [start, length] = text.split("/");
+  const at = Date.parse(start ?? "");
+  const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?$/.exec(length ?? "");
+  if (Number.isNaN(at) || !m) return null;
+  const ms = ((Number(m[1] ?? 0) * 24 + Number(m[2] ?? 0)) * 60 + Number(m[3] ?? 0)) * 60_000;
+  return ms > 0 ? [at, ms] : null;
+}
+
+/** a series' values, if it's in the unit expected; another unit is left unread, not guessed at */
+function seriesIn(series: NwsSeries | undefined, uom: string) {
+  return series?.uom === uom && Array.isArray(series.values) ? series.values : null;
+}
+
+/**
+ * weather.gov's gridpoint data read into local days. Its highs and lows come as periods, a
+ * daytime high and an overnight low, each counted on the local date its middle falls on, so
+ * a night's low is the morning's it ends in. A period under six hours is a fragment at the
+ * forecast's edge and is left out. What falls comes in periods of a few hours, shared out
+ * over them by the hour, and those hours are what count toward MIN_HOURS. `zone` is the grid
+ * cell's own, from weather.gov.
+ */
+export function readNwsForecast(json: unknown, zone: string): Forecast | null {
+  const props = (
+    json as {
+      properties?: { updateTime?: unknown; maxTemperature?: NwsSeries; minTemperature?: NwsSeries; quantitativePrecipitation?: NwsSeries };
+    } | null
+  )?.properties;
+  const madeAt = typeof props?.updateTime === "string" ? props.updateTime : null;
+  const highs = seriesIn(props?.maxTemperature, "wmoUnit:degC");
+  const lows = seriesIn(props?.minTemperature, "wmoUnit:degC");
+  const wet = seriesIn(props?.quantitativePrecipitation, "wmoUnit:mm");
+  if (!madeAt || !highs || !lows || !wet) return null;
+  const dayOf = localDate(zone);
+  const byDay = new Map<string, DayReading>();
+
+  for (const [values, isHigh] of [
+    [highs, true],
+    [lows, false],
+  ] as const) {
+    for (const v of values) {
+      const span = interval(v.validTime);
+      const t = num(v.value);
+      if (!span || t == null || span[1] < 6 * HOUR_MS) continue;
+      const d = dayIn(byDay, dayOf(span[0] + span[1] / 2));
+      if (isHigh) d.high = Math.max(d.high, t);
+      else d.low = Math.min(d.low, t);
+    }
   }
-  return { madeAt, days };
+  for (const v of wet) {
+    const span = interval(v.validTime);
+    const mm = num(v.value);
+    if (!span || mm == null) continue;
+    const hours = Math.max(1, Math.round(span[1] / HOUR_MS));
+    for (let h = 0; h < hours; h++) {
+      // each hour on the date its middle falls on
+      const d = dayIn(byDay, dayOf(span[0] + (h + 0.5) * HOUR_MS));
+      d.wet += mm / hours;
+      d.hours += 1;
+    }
+  }
+  return { source: "nws", madeAt, days: daysOf(byDay) };
 }
 
 /** an instant's calendar date in a zone, "2027-07-14" (en-CA writes dates that way) */
@@ -110,9 +212,14 @@ function localDate(zone: string): (ms: number) => string {
   return (ms) => fmt.format(ms);
 }
 
-/** Whether a trip day's date is close enough to ask for a forecast: today to FORECAST_DAYS on. */
-export function inForecastRange(date: string, today: string, plus: (iso: string, days: number) => string): boolean {
-  return date >= today && date <= plus(today, FORECAST_DAYS);
+/** How many days ahead the forecast for a point runs: a week where weather.gov forecasts it, nine days elsewhere. */
+export function forecastReach(at: LatLon): number {
+  return inNwsCoverage(at) ? NWS_DAYS : MET_DAYS;
+}
+
+/** Whether a trip day's date is close enough to ask for a forecast: today to `reach` days on. */
+export function inForecastRange(date: string, today: string, plus: (iso: string, days: number) => string, reach: number): boolean {
+  return date >= today && date <= plus(today, reach);
 }
 
 // ---- in words ----
@@ -139,13 +246,14 @@ const DATE_WORDS = new Intl.DateTimeFormat("en-US", { month: "long", day: "numer
  */
 export function forecastTip(
   d: ForecastDay,
-  madeAt: string,
+  forecast: Pick<Forecast, "source" | "madeAt">,
   unit: DisplayDistanceUnit,
   height: string | null,
   typical: TypicalConditions | null,
 ): string {
+  const whose = forecast.source === "nws" ? "The National Weather Service’s" : "MET Norway’s";
   const date = DATE_WORDS.format(new Date(`${d.date}T00:00:00Z`));
-  const made = MADE_AT.format(new Date(madeAt));
+  const made = MADE_AT.format(new Date(forecast.madeAt));
   const usually = typical ? ` ${conditionsLine(typical, unit)} on this date.` : "";
-  return `MET Norway’s forecast for ${date} where the day ends${height ? `, at ${height}` : ""}, made ${made}.${usually}`;
+  return `${whose} forecast for ${date} where the day ends${height ? `, at ${height}` : ""}, made ${made}.${usually}`;
 }
