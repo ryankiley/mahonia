@@ -109,7 +109,8 @@ export function useRouteReadings(input: {
    * The glyph is what the forecast says the day looks like (forecastLook): thunder, rain,
    * snow, or a dry day's sun or cloud, read from the forecaster's own sky (Ryan, 2026-12-20:
    * "Use central icons", then yes to reading the sky). A typical line, and a forecast that
-   * doesn't say how cloudy, wear a thermometer: past years have no one sky, and a sun or cloud
+   * doesn't say how cloudy or (past the end of a weather.gov office's rain forecast) what
+   * falls, wear a thermometer: past years have no one sky, and a sun or cloud
    * the figures don't know would claim one (the forecast link's glyph was turned down for
    * that). A day still waiting, or whose answers failed, has null and shows nothing rather
    * than a guess; a forecast that fails leaves the typical line.

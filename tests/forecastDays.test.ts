@@ -317,6 +317,31 @@ describe("reading the National Weather Service's forecast into days", () => {
     expect(got?.days).toEqual([{ date: "2027-07-14", lowC: 4.2, highC: 23.9, wetMm: 0 }]);
   });
 
+  // Ryan, 2026-12-20, "Fill them in": Gray and Caribou in Maine and Marquette in Michigan
+  // forecast what falls three days out and their temperatures and sky seven
+  it("keeps a day past the end of what falls with its temperatures, saying nothing of rain", () => {
+    const got = readNwsForecast(
+      nws({
+        lows: [
+          ["2027-07-14T02:00:00+00:00/PT14H", 4.2],
+          ["2027-07-15T02:00:00+00:00/PT14H", 6],
+        ],
+        highs: [
+          ["2027-07-14T14:00:00+00:00/PT13H", 23.9],
+          ["2027-07-15T14:00:00+00:00/PT13H", 21],
+        ],
+        // what falls covers July 14 and stops there; the sky covers both days, and half of July 16
+        wet: [["2027-07-14T07:00:00+00:00/P1D", 2]],
+        sky: [["2027-07-14T07:00:00+00:00/P2DT12H", 20]],
+      }),
+      "America/Los_Angeles",
+    );
+    expect(got?.days).toEqual([
+      { date: "2027-07-14", lowC: 4.2, highC: 23.9, wetMm: 2, cloudPct: 20 },
+      { date: "2027-07-15", lowC: 6, highC: 21, wetMm: null, cloudPct: 20 },
+    ]);
+  });
+
   it("reads nothing out of an answer in other units, or one that isn't an answer", () => {
     expect(readNwsForecast(nws({ tempUnit: "wmoUnit:degF" }), "America/Los_Angeles")).toBeNull();
     expect(readNwsForecast({ properties: {} }, "America/Los_Angeles")).toBeNull();
@@ -352,6 +377,16 @@ describe("in words", () => {
     expect(forecastShownLine(day({ wetMm: 0, cloudPct: 5 }), "km")).toBe("5–14°C");
     expect(forecastShownLine(day({ wetMm: 0, thunder: true }), "km")).toBe("5–14°C");
     expect(forecastShownLine(day({ wetMm: 0 }), "km")).toBe("5–14°C, dry");
+  });
+
+  it("says a day's temperatures alone, beside a thermometer, where the forecast doesn't yet say what falls", () => {
+    const later = day({ wetMm: null, cloudPct: 5 });
+    expect(forecastFalls(later)).toBeNull();
+    expect(forecastLook(later)).toBeNull();
+    expect(forecastShownLine(later, "km")).toBe("5–14°C");
+    expect(forecastLine(later, "mi")).toBe("Forecast 41–58°F");
+    // thunder, which weather.gov forecasts all week, still shows
+    expect(forecastLook(day({ wetMm: null, thunder: true }))).toBe("thunder");
   });
 
   it("names snow without an amount, which is of water and would read as its depth", () => {
