@@ -20,7 +20,7 @@ usePageSeo({
     <main id="main-content" tabindex="-1" class="wrap page">
       <div class="prose">
         <h1 class="t-title">Legal</h1>
-        <p class="t-muted">Last updated December 8, 2026</p>
+        <p class="t-muted">Last updated December 19, 2026</p>
         <p>
           How Mahonia handles your data, and the terms for using it. Jump to
           <a href="#privacy">Privacy</a> or <a href="#terms">Terms</a>.
@@ -157,6 +157,14 @@ usePageSeo({
           you or your list goes with it, and the request comes from Mahonia’s server, not your
           browser. A place you pick keeps its position on the list, and anyone you share the list
           with can open it in Google Maps.
+        </p>
+        <p>
+          On a list with a route and dates, each trip day says what its date is usually like
+          where it ends. For that, Mahonia’s server asks <strong>Open-Meteo</strong>’s archive of
+          past weather about roughly where the day ends, rounded to about a kilometre, its height,
+          and the month and day. It never sends the year, the list, or anything about you, and
+          the request comes from Mahonia’s server, not your browser. The figures are worked out
+          from Open-Meteo’s data (CC BY 4.0), which comes from the ECMWF’s ERA5 reanalysis.
         </p>
 
         <h3>Keeping and deleting your data</h3>
