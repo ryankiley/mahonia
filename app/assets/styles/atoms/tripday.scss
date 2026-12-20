@@ -100,12 +100,11 @@
     margin-left: 0;
   }
 }
-/* the day's forecast link, a cell among its figures: a word and its leaving arrow, the
-   arrow centred on the word and no taller than the line */
+/* the day's forecast link, a cell among its figures: the site's name, underlined like
+   the app's other links off-site (.link sets the colour and the soft rule) */
 .tripday__forecast {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-half);
+  text-decoration-line: underline;
+  text-underline-offset: var(--underline-offset);
 }
 /* a figure's glyph, a step back of the figure it marks */
 .tripday__gl {

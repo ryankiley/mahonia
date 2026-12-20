@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconArrowUpRight, IconDrop, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown } from "~/icons/central";
+import { IconDrop, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown } from "~/icons/central";
 import { StairsGlyph } from "~/icons/mahonia";
 import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { SvgIcon } from "~/utils/icon";
@@ -316,7 +316,7 @@ const tripId = useId();
                 target="_blank"
                 rel="noopener noreferrer"
                 :aria-label="`Forecast where day ${i + 1} ends, on ${dayForecasts[i]!.site}`"
-              >{{ dayForecasts[i]!.site }}<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
+              >{{ dayForecasts[i]!.site }}</a>
             </span>
           </template>
         </div>

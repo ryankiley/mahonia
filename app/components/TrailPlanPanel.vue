@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconArrowUpRight, IconDotGrid2x3, IconDraw, IconDrop, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
+import { IconDotGrid2x3, IconDraw, IconDrop, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
 import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { clockIcon } from "~/utils/clockIcon";
 import { StairsGlyph } from "~/icons/mahonia";
@@ -1171,9 +1171,10 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                columns with kcal"), and only on a day close enough to have one (Ryan,
                2026-12-20), for the hour by hour the line doesn't carry. On somebody else's
                site, in a new tab, and named for it: weather.gov inside the US, yr.no
-               elsewhere, since "See forecast" beside "Forecast …" said forecast twice. WORDS,
-               not a weather glyph: the line beside it already wears the day's. The arrow is
-               the link's own mark; it leaves the app. -->
+               elsewhere, since "See forecast" beside "Forecast …" said forecast twice. Just
+               underlined, like the app's other links off-site (Ryan, 2026-12-20: "what if we
+               just underline the text link"), with no arrow or glyph: the line beside it
+               already wears the day's. -->
           <span v-if="dayForecasts[i]" class="plan__cell tripday__cell">
             <a
               class="link tripday__forecast"
@@ -1181,7 +1182,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               target="_blank"
               rel="noopener noreferrer"
               :aria-label="`Forecast where day ${i + 1} ends, on ${dayForecasts[i]!.site}`"
-            >{{ dayForecasts[i]!.site }}<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
+            >{{ dayForecasts[i]!.site }}</a>
           </span>
           </template>
         </div>
