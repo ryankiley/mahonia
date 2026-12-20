@@ -153,12 +153,12 @@ usePageSeo({
           When you type into a trip day’s “Add a place”, Mahonia’s server sends what you’ve typed
           to <strong>Photon</strong>, komoot’s search of OpenStreetMap, to suggest places by that
           name. On a list with a route it also sends roughly where that day ends, rounded to about a
-          kilometre, so the inn in this valley comes before one in the next country. Nothing about
-          you or your list goes with it, and the request comes from Mahonia’s server, not your
-          browser. A place you pick keeps its position on the list, and anyone you share the list
-          with can open it in Google Maps. When the Trip tab’s map opens on a list with no route
-          yet, Mahonia’s server also sends Photon the trail’s name, or the list’s name, so the map
-          can open where the trail is.
+          kilometer, so the inn in this valley comes before one in the next country. When the Trip
+          tab’s map opens with no route and no places on it yet, the server sends Photon the
+          trail’s name, or the list’s name, so the map can open where the trail is. Those words and
+          that rough position are all Photon gets: nothing that says who you are, and the request
+          comes from Mahonia’s server, not your browser. A place you pick keeps its position on the
+          list, and anyone you share the list with can open it in Google Maps.
         </p>
 
         <h3>Keeping and deleting your data</h3>

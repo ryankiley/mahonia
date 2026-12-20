@@ -28,22 +28,16 @@ const fromPx = (x: number, y: number) => {
 const drawn = new Map<string, { features: { geometry: { coordinates: unknown } }[] }>();
 /** the map's zoom: close in, unless a test takes it out (the pixels above stay two metres) */
 let zoom = 15;
-/** what waits for the camera to come to rest */
-let atRest: (() => void)[] = [];
-/** a move the edit asks of the camera lands at once, as a test has no frames to ease through;
- *  held, it is under way until `rest()` */
-let holdMoves = false;
-const rest = () => atRest.splice(0).forEach((fn) => fn());
-const easeTo = vi.fn((o: { zoom?: number }) => {
-  zoom = o.zoom ?? zoom;
-  if (!holdMoves) rest();
-});
+/** a zoom the edit asks of the camera lands at once, as a test has no frames to ease through;
+ *  the map is caught mid-zoom only where a test says so */
+let zooming = false;
+const easeTo = vi.fn((o: { zoom?: number }) => void (zoom = o.zoom ?? zoom));
 const map = {
   project: ([lon, lat]: [number, number]) => toPx(lon, lat),
   unproject: ([x, y]: [number, number]) => fromPx(x, y),
   getZoom: () => zoom,
+  isZooming: () => zooming,
   easeTo,
-  once: (type: string, fn: () => void) => void (type === "moveend" && atRest.push(fn)),
   getCenter: () => ({ lat: at(0, 0).lat, lng: at(0, 0).lon }),
   getCanvas: () => ({ style: {} }),
   dragPan: { enable: () => {}, disable: () => {} },
@@ -113,8 +107,7 @@ afterEach(() => {
   live?.cancel();
   live = null;
   zoom = 15;
-  atRest = [];
-  holdMoves = false;
+  zooming = false;
   easeTo.mockClear();
   vi.mocked(routeOnMapTrails).mockReset();
   vi.mocked(snapToMapTrails).mockReset();
@@ -420,10 +413,10 @@ describe("a pen press too far out to draw", () => {
 
   it("draws nothing on a press while it's still zooming, as a phone's tap presses twice", async () => {
     zoom = 9;
-    holdMoves = true;
     const edit = (live = editing([], vi.fn(), true));
     press(edit, [[400, 300]]);
-    // part-way in, and past where the pen draws: the mouse press a tap becomes, as it lifts
+    // still zooming, and past where the pen draws: the mouse press a tap becomes, as it lifts
+    zooming = true;
     const down = press(edit, [
       [400, 300],
       [500, 300],
@@ -433,7 +426,7 @@ describe("a pen press too far out to draw", () => {
     expect(easeTo).toHaveBeenCalledTimes(1);
     await new Promise((r) => setTimeout(r, 0));
     expect(snapToMapTrails).not.toHaveBeenCalled();
-    rest();
+    zooming = false;
     vi.mocked(snapToMapTrails).mockImplementation(async (_origin, pts) => ({ stretches: [{ points: [...pts], onTrail: true }] }) as never);
     await gesture(edit, across(300, 900, 300));
     expect(edit.canUndo.value).toBe(true);

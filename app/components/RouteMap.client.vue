@@ -32,8 +32,9 @@ import type { LatLon } from "~~/shared/routeCodec";
 import type { Reshaped } from "~~/shared/routeEdit";
 import { useRouteMapEdit } from "~/composables/useRouteMapEdit";
 import { HIKE_END_ICON, PLACE_KIND_META } from "~/utils/placeKinds";
-import { mapsHref, mapStops, type MapPlace, type MapStop, type PlaceHit } from "~~/shared/places";
-import { mapView } from "~/utils/mapOpening";
+import { mapsHref, mapStops, type MapPlace, type MapStop } from "~~/shared/places";
+import { FLY_MS, trailHit, TRAILS_ZOOM } from "~/utils/mapOpening";
+import { findPlaces } from "~/utils/findPlaces";
 import { isLoneRouteEnd, isRouteEnd, MAX_LABEL_LEN } from "~~/shared/ops";
 import { nearestAlongM, pointAlong, sliceAlong } from "~~/shared/polyline";
 import { SvgIcon, type IconNode } from "~/utils/icon";
@@ -152,11 +153,8 @@ const props = defineProps<{
   /** A list with no route yet, its walk to be drawn: the map opens out, drawing, as it loads.
    *  Left without a line, it says `closed`. */
   drawFirst?: boolean;
-  /**
-   * What to look for on a map with nothing of its own to frame, no route and no place that knows
-   * where it is: the trail's name, or the list's (utils/mapOpening's trailSearchName). Asked of
-   * the place search as the map opens, and the map goes to the first place it finds (findTrail).
-   */
+  /** what a map with no route and no located place looks for, to open where the trail is
+   *  (findTrail): the trail's name, or the list's */
   trailName?: string | null;
 }>();
 
@@ -340,10 +338,13 @@ async function startEdit(fresh = false) {
  * Told apart by the move's own event: every move this file makes carries OURS (MapLibre hands
  * a camera call's last argument to the events it fires), and every other move — a drag, a
  * pinch, the +/− buttons, a keyboard arrow — doesn't. Watching the outcome rather than the
- * input is what makes that list complete without enumerating it.
+ * input is what makes that list complete without enumerating it. A move that left the camera
+ * where it was is nobody's (cameraNow, in draw).
  */
 let touched = false;
 const OURS = { ours: true };
+/** where the camera stands, as two are compared: its middle, zoom, bearing and lean */
+const cameraNow = (m: GlMap) => [m.getCenter().lng, m.getCenter().lat, m.getZoom(), m.getBearing(), m.getPitch()];
 /** An animated move of ours still under way (frame, showHere), until it lands. */
 let flying = false;
 
@@ -351,34 +352,21 @@ let flying = false;
 const MAX_ZOOM = 17;
 /** a picked day, or you, framed no closer than a valley: a day can be one hotel, a point */
 const NEAR_ZOOM = 14;
-/** a fly's length, as the old raster map's was */
-const FLY_MS = 600;
 
 /**
  * Put the whole TRACK in view — not the legs, which would crop the ground no day claims —
  * or, with a day picked under the map, that day: its leg and its places near it, or its
- * places alone on a day that walks nowhere (dayView).
- *
- * With no route, what else the map has, first that it has (utils/mapOpening's mapView): the
- * places that know where they are, then the trail the place search found by its name (findTrail),
- * then the whole world. It used to go straight to the world, which is where "Draw the route on
- * the map" opened (a first-time walkthrough, 2026-12-20).
+ * places alone on a day that walks nowhere (dayView). With no route, what else it has (framing),
+ * and with nothing at all, the whole world.
  *
  * `animate`, for a pick: the map flies there rather than cutting. A map the reader has turned
  * stays turned: the fit is made at its bearing (fitTo).
  */
 function frame(animate = false) {
   if (!map) return;
-  const view = mapView({
-    route: dayView() ?? trackView(),
-    routeZoom: props.focusDay == null ? MAX_ZOOM : NEAR_ZOOM,
-    places: props.places ?? [],
-    nearZoom: NEAR_ZOOM,
-    found: trailAt,
-  });
-  if (!view) return void map.jumpTo({ center: [0, 0], zoom: 1 }, OURS);
-  if ("at" in view) return void map.jumpTo({ center: [view.at.lon, view.at.lat], zoom: view.zoom }, OURS);
-  const cam = fitTo(view.fit, clearPadding(view.fit, 16, view.maxZoom), view.maxZoom);
+  const f = framing();
+  if (!f) return void map.jumpTo({ center: [0, 0], zoom: 1 }, OURS);
+  const cam = fitTo(f.box, clearPadding(f.box, 16, f.maxZoom), f.maxZoom);
   if (!cam) return;
   if (animate && !motionIsInstant()) {
     flying = true;
@@ -389,30 +377,26 @@ function frame(animate = false) {
 }
 
 /**
- * THE TRAIL, FOUND BY ITS NAME, for a map that opens with nothing of its own to frame: no route
- * and no place that knows where it is (Ryan, 2026-12-20, of the map opening on the whole world:
- * "Jump to the trail's name"). The name (the trailName prop) is asked of our own place search, the
- * one a day's "Add a place" asks (server/api/places.get.ts, Photon behind it), so the browser still
- * fetches nothing but this site and the map's two hosts; the trail's link is never fetched. Asked
- * as the map starts to load, so an answer that beats MapLibre is where the map first stands; one
- * that comes later moves it there, unless the reader has moved it first. Nothing found, or the
- * search down, and the map stays on the world, as before. Never your location: that waits for
- * its button.
+ * What the map frames, first that it has: the route or the picked day, the places that know where
+ * they are, the trail found by its name (findTrail); null for none, which is the whole world.
  */
+function framing(): { box: LngLatBox; maxZoom: number } | null {
+  const route = dayView() ?? trackView();
+  if (route) return { box: route, maxZoom: props.focusDay == null ? MAX_ZOOM : NEAR_ZOOM };
+  const placed = boxOf(props.places ?? []);
+  if (placed) return { box: placed, maxZoom: NEAR_ZOOM };
+  return trailAt ? { box: boxOf([trailAt])!, maxZoom: TRAILS_ZOOM } : null;
+}
+
+/** THE TRAIL, FOUND BY ITS NAME (trailName) in our own place search, for a map with no route and no
+ *  located place: framed if the answer can only be the trail (trailHit), on a map still ours and still. */
 let trailAt: { lat: number; lon: number } | null = null;
 async function findTrail() {
   const q = props.trailName?.trim();
   if (!q || points.value.length >= 2 || props.places?.length) return;
-  let hit: PlaceHit | undefined;
-  try {
-    hit = (await $fetch<{ places: PlaceHit[] }>("/api/places", { query: { q } })).places[0];
-  } catch {
-    return;
-  }
-  if (!hit || disposed) return;
-  trailAt = { lat: hit.lat, lon: hit.lon };
-  // only onto a map still showing nothing of its own, and still ours to move
-  if (map && !touched && points.value.length < 2 && !props.places?.length) frame();
+  const hits = await findPlaces(q).catch(() => null);
+  trailAt = hits && trailHit(q, hits);
+  if (trailAt && map && !disposed && !touched && !map.isMoving()) frame();
 }
 
 /**
@@ -2289,12 +2273,11 @@ function cameraAt(c: Camera, x: number, y: number): Camera {
   const [px, py] = mapPoint(x, y);
   return { center: m.unproject([host.clientWidth - px, host.clientHeight - py]), zoom: c.zoom };
 }
-/** the route framed (or the picked day), as frame() would, inside a box `outer` in from the
- *  map's edges (the page's map, as a closing map lands in it) */
+/** what the map frames (framing), as frame() would, inside a box `outer` in from the map's
+ *  edges (the page's map, as a closing map lands in it) */
 function fitCamera(outer: Pad = NO_PAD): Camera | null {
-  const view = dayView() ?? trackView();
-  const maxZoom = props.focusDay == null ? MAX_ZOOM : NEAR_ZOOM;
-  const cam = view ? fitTo(view, clearPadding(view, 16, maxZoom, outer), maxZoom) : undefined;
+  const f = framing();
+  const cam = f ? fitTo(f.box, clearPadding(f.box, 16, f.maxZoom, outer), f.maxZoom) : undefined;
   return cam?.center && cam.zoom != null ? { center: cam.center, zoom: cam.zoom } : null;
 }
 /** a camera move on the clip's beat and curve */
@@ -2614,8 +2597,6 @@ function onMapError(e: object) {
 async function draw() {
   const mapHost = host.value;
   if (!mapHost) return;
-  // beside MapLibre, not after it: an answer that beats the map is where it first stands
-  void findTrail();
   // MapLibre reads the container's size at construction. TrailPlanPanel lives behind a
   // v-if, so on the tick this mounts the element can still be zero-height. nextTick, then
   // resize, then watch the box for good.
@@ -2661,6 +2642,8 @@ async function draw() {
     return;
   }
   const m = map;
+  // asked as the style starts to load, so an answer that beats it is where the map first stands
+  void findTrail();
   // the dial follows the map round, and the pins' names look again, as a turn moves them past
   // one another
   m.on("rotate", () => {
@@ -2681,16 +2664,14 @@ async function draw() {
   m.on("style.load", addOurLayers);
   m.on("error", onMapError);
   if (held) holdGround(m);
-  // A move before the first ground has loaded is MapLibre's, never the reader's: on a camera
-  // nothing has moved yet, which is a map with nothing to frame left on the world, MapLibre puts
-  // the style's own camera as the style loads, with none of our marks. Counted as the reader's,
-  // it kept the trail the name search found (findTrail) off a map nobody had touched, on every
-  // first open. Ours is heard after MapLibre's own listener, so it rises once that move is done.
-  let grounded = false;
-  m.once("style.load", () => (grounded = true));
+  // A move not ours that moved the camera is the reader's. MapLibre's jump to each style's camera,
+  // on a map left on the world, goes nowhere: OpenFreeMap's styles have none.
+  let rested = cameraNow(m);
   m.on("moveend", (e) => {
+    const was = rested;
+    rested = cameraNow(m);
     if ((e as { ours?: boolean }).ours) flying = false;
-    else if (grounded) touched = true;
+    else if (rested.some((v, i) => v !== was[i])) touched = true;
     checkLost();
   });
   m.on("zoom", queueDeclutter);

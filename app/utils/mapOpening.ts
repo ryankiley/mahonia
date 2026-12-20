@@ -1,53 +1,55 @@
-import { PLACE_QUERY_MAX, PLACE_QUERY_MIN } from "~~/shared/places";
+import { PLACE_QUERY_MIN, type PlaceHit } from "~~/shared/places";
+import { haversineM } from "~~/shared/routeCodec";
 import { parseTrailLink } from "~~/shared/trailLink";
-import { boxOf, type LngLatBox } from "./mapGeo";
+import { listName } from "./listSummary";
 
-// WHERE THE TRIP MAP OPENS, on a list that has little or nothing to show on it yet.
-//
-// A list with no route opened its map on the whole world (a first-time walkthrough, 2026-12-20:
-// "Draw the route on the map" opened on the globe, and the pen panned it at county zoom). The map
-// has more to go on than that: a day's places that know where they are, and failing those the
-// trail's own name, which the place search can find. Here as plain functions, apart from the map,
-// and light: the panel that names the trail (TrailPlanPanel) loads this without MapLibre.
+// WHERE THE TRIP MAP OPENS on a list with no route and no place that knows where it is: at the
+// trail, found by its name. Plain functions apart from the map, and light: the panel that names
+// the trail (TrailPlanPanel) loads this without MapLibre.
 
 type At = { lat: number; lon: number };
 
-/** Where the map's own paths show, most of them (shared/trails/tiles: z13 holds a good part of
- *  z14's footpaths, and the topo layer draws them from 10): close enough to see a trail to draw. */
+/** Where a found trail, or a pen pressed from far out, takes the map: close enough to see the
+ *  paths the topo draws, and to draw along them. */
 export const TRAILS_ZOOM = 13;
+/** a flight's length, the map's own and the pen's zoom in alike, as the old raster map's was */
+export const FLY_MS = 600;
 
 /**
- * What the map frames, first that it has:
- *   - the route (or the day picked under it), as RouteMap's trackView and dayView box it, no
- *     closer than `routeZoom`;
- *   - with no route, the places that know where they are, no closer than `nearZoom`, which is
- *     where a lone hotel is framed;
- *   - with none of those, the trail the place search `found` by its name, at TRAILS_ZOOM;
- *   - and with nothing at all, null: the whole world.
- */
-export type MapView = { fit: LngLatBox; maxZoom: number } | { at: At; zoom: number } | null;
-export function mapView(o: { route: LngLatBox | null; routeZoom: number; places: readonly At[]; nearZoom: number; found: At | null }): MapView {
-  if (o.route) return { fit: o.route, maxZoom: o.routeZoom };
-  const placed = boxOf(o.places);
-  if (placed) return { fit: placed, maxZoom: o.nearZoom };
-  if (o.found) return { at: o.found, zoom: TRAILS_ZOOM };
-  return null;
-}
-
-/**
- * The name a map with nothing on it looks for (mapView's `found`): the trail's, as the list
- * shows it (its label, or the name read off its link), else the list's own title. Null when
- * neither names a place: a link whose path says nothing is named by its bare host
- * ("caltopo.com"), which is no place, and nor is a list never named. Long enough for the place
- * search to answer (PLACE_QUERY_MIN), and no longer than it reads.
- *
- * Only the name. The link itself is never fetched (shared/trailLink says why it can't be).
+ * The name a map with nothing on it looks for: the trail's, as the list shows it (its label, or the
+ * name read off its link), else the list's own. Null when neither names a place: a link whose path
+ * says nothing is named by its bare host ("caltopo.com"), and a list never named names nothing.
+ * Only the name: the link itself is never fetched (shared/trailLink says why it can't be).
  */
 export function trailSearchName(meta: { trailUrl?: string; trailLabel?: string; title?: string }): string | null {
   const link = parseTrailLink(meta.trailUrl, meta.trailLabel);
   // a name cut short wears an ellipsis, which is no part of it
   const trail = link && link.name !== link.host ? link.name.replace(/…$/, "").trim() : "";
-  const title = meta.title?.trim() ?? "";
-  const name = (trail || (title === "Untitled list" ? "" : title)).slice(0, PLACE_QUERY_MAX).trim();
+  const name = trail || listName(meta.title);
   return name.length >= PLACE_QUERY_MIN ? name : null;
+}
+
+/** a name as two are compared: its case and accents, and its hyphens, punctuation and spaces, folded */
+const folded = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+/** how far apart the places of one name may be and still be the one trail */
+const ONE_PLACE_M = 50_000;
+
+/**
+ * Where the place search found the trail called `name`, or null where its answer could be the
+ * wrong place. Only places of exactly that name count, and only when they all stand near the
+ * first: "Timberline Trail" answers streets in five states, and the first is no likelier the
+ * trail than the rest.
+ */
+export function trailHit(name: string, hits: readonly PlaceHit[]): At | null {
+  const want = folded(name);
+  const same = hits.filter((h) => folded(h.name) === want);
+  const first = same[0];
+  if (!first || same.some((h) => haversineM(first, h) > ONE_PLACE_M)) return null;
+  return { lat: first.lat, lon: first.lon };
 }

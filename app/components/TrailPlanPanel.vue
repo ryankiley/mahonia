@@ -264,7 +264,7 @@ watch(
     if (g) drawingRoute.value = false;
   },
 );
-/** What that empty map looks for, to open where the trail is: the trail's name, or the list's. */
+/** the name that empty map looks for (RouteMap's trailName) */
 const trailName = computed(() => trailSearchName(props.snapshot));
 
 // "Show my location": where the phone is, and where that puts you in the plan. Kept on

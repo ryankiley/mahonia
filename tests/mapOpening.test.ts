@@ -1,44 +1,32 @@
-// Where the trip map opens on a list with little or nothing on it yet (a first-time walkthrough,
-// 2026-12-20: "Draw the route on the map" opened on the whole world). First that it has: the
-// route, the day's places that know where they are, the trail found by its name, the world.
+// Where the trip map opens on a list with no route and no place that knows where it is: at the
+// trail, found by its name, and only where the place search's answer can't be the wrong place.
 import { describe, expect, it } from "vitest";
-import { mapView, trailSearchName, TRAILS_ZOOM } from "~/utils/mapOpening";
-import type { LngLatBox } from "~/utils/mapGeo";
+import { trailHit, trailSearchName } from "~/utils/mapOpening";
+import { PHOTON } from "./helpers/photonHits";
 
-const ROUTE: LngLatBox = [
-  [-121.7, 45.37],
-  [-121.67, 45.39],
-];
-const HOTEL = { lat: 45.92, lon: 6.87 };
-const BUS = { lat: 45.79, lon: 6.97 };
-const FOUND = { lat: 40.1, lon: -124.0 };
-const view = (o: { route?: LngLatBox | null; places?: { lat: number; lon: number }[]; found?: { lat: number; lon: number } | null }) =>
-  mapView({ route: o.route ?? null, routeZoom: 17, places: o.places ?? [], nearZoom: 14, found: o.found ?? null });
+describe("the trail the place search found", () => {
+  const found = (q: string) => trailHit(q, PHOTON[q]!);
 
-describe("where the map opens", () => {
-  it("frames the route when there is one, whatever else there is", () => {
-    expect(view({ route: ROUTE, places: [HOTEL], found: FOUND })).toEqual({ fit: ROUTE, maxZoom: 17 });
+  it("is the one place of exactly that name", () => {
+    expect(found("Lost Coast Trail")).toEqual({ lat: 40.17805, lon: -124.24038 });
+    // not "West Highland Way alternative", nor the stretch with its Gaelic name after it
+    expect(found("West Highland Way")).toEqual({ lat: 56.42285, lon: -4.6782 });
   });
 
-  it("with no route, frames the places that know where they are, no closer than near", () => {
-    expect(view({ places: [HOTEL, BUS], found: FOUND })).toEqual({
-      fit: [
-        [6.87, 45.79],
-        [6.97, 45.92],
-      ],
-      maxZoom: 14,
-    });
-    // one place: a box of no size, which a fit takes as close in as it may go
-    expect(view({ places: [HOTEL] })).toEqual({ fit: [[6.87, 45.92], [6.87, 45.92]], maxZoom: 14 });
+  it("is the first of a name's places that stand together, its case and hyphens aside", () => {
+    // "Tour du Mont-Blanc" at Saint-Gervais and "tour du mont-blanc" at Les Contamines, 9 km apart
+    expect(found("Tour du Mont Blanc")).toEqual({ lat: 45.86872, lon: 6.76103 });
+    const at = { detail: "", lat: 42.6, lon: -5.6 };
+    expect(trailHit("camino  frances", [{ name: "Camino Francés", ...at }])).toEqual({ lat: 42.6, lon: -5.6 });
   });
 
-  it("with no route and no places, stands over the trail its name found, where the paths show", () => {
-    expect(view({ found: FOUND })).toEqual({ at: FOUND, zoom: TRAILS_ZOOM });
-    expect(TRAILS_ZOOM).toBe(13);
+  it("is nowhere when the name stands in places far apart: streets of it in other states", () => {
+    for (const q of ["Timberline Trail", "Wonderland Trail", "John Muir Trail", "Pacific Crest Trail"]) expect(found(q)).toBeNull();
   });
 
-  it("with nothing at all, is the world", () => {
-    expect(view({})).toBeNull();
+  it("is nowhere when nothing found has the name", () => {
+    expect(found("Summer gear list")).toBeNull();
+    expect(trailHit("Lost Coast Trail", [])).toBeNull();
   });
 });
 
@@ -59,8 +47,14 @@ describe("the name it looks for", () => {
     expect(trailSearchName({ title: "  Wonderland Trail " })).toBe("Wonderland Trail");
   });
 
+  it("is a copied list's title without the copy's mark", () => {
+    expect(trailSearchName({ title: "Lost Coast Trail (copy)" })).toBe("Lost Coast Trail");
+    expect(trailSearchName({ title: "Lost Coast Trail (copy) (copy)" })).toBe("Lost Coast Trail");
+  });
+
   it("is nothing for a list never named, or a name too short to search", () => {
     expect(trailSearchName({ title: "Untitled list" })).toBeNull();
+    expect(trailSearchName({ title: "Untitled list (copy)" })).toBeNull();
     expect(trailSearchName({ title: "" })).toBeNull();
     expect(trailSearchName({})).toBeNull();
     expect(trailSearchName({ title: "LC" })).toBeNull();

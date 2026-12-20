@@ -7,7 +7,7 @@ import { cumulativeM, type LatLon } from "~~/shared/routeCodec";
 import { metresPerPixel } from "~~/shared/trails/grid";
 import type { Stretch } from "~~/shared/trails/match";
 import { routeOnMapTrails, snapToMapTrails } from "~/utils/trails";
-import { TRAILS_ZOOM } from "~/utils/mapOpening";
+import { FLY_MS, TRAILS_ZOOM } from "~/utils/mapOpening";
 import { motionIsInstant } from "~/plugins/inputModality.client";
 
 /**
@@ -57,8 +57,6 @@ const DRAW_ZOOM = 10;
  * would land somewhere nobody pressed.
  */
 const ZOOM_IN_STEP = 6;
-/** how long that zoom takes, as long as the map's own flights (RouteMap's FLY_MS) */
-const ZOOM_IN_MS = 600;
 
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 const linesOf = (lines: { kind: string; points: LatLon[] }[]): FeatureCollection => ({
@@ -479,11 +477,13 @@ export function useRouteMapEdit(d: EditDeps) {
     const ll = { lat: e.lngLat.lat, lon: e.lngLat.lng };
     const press: Press = { x0: at.clientX, y0: at.clientY, moved: false, free: free.value || !!oe.altKey };
     let act: Act | null;
-    if (tool.value === "draw" && (zoomingIn || !drawable())) {
+    if (tool.value === "draw" && (m.isZooming() || !drawable())) {
       // Too far out to draw: the press takes the map in, to where it was made, and doesn't pan it
-      // (MapLibre pans a press nobody claims). The next stroke draws, once the map is there.
+      // (MapLibre pans a press nobody claims). The next stroke draws, once the map is there. A
+      // press while it's still zooming draws nothing and starts no other zoom: a tap on a phone
+      // is a touch and then, as it lifts, the mouse press the browser makes of it.
       e.preventDefault();
-      if (!zoomingIn) zoomInAt(m, ll);
+      if (!m.isZooming()) zoomInAt(m, ll);
       return;
     }
     if (tool.value === "draw") act = drawing(press, m, ll);
@@ -556,13 +556,6 @@ export function useRouteMapEdit(d: EditDeps) {
   // ---- the three tools ----
 
   /**
-   * A pen press's zoom (zoomInAt) still under way. A press meanwhile draws nothing and starts no
-   * other zoom: a tap on a phone is a touch and then, as it lifts, the mouse press the browser
-   * makes of it, which would otherwise land part-way in, past DRAW_ZOOM, and open a stroke
-   * nobody is drawing.
-   */
-  let zoomingIn = false;
-  /**
    * A pen press further out than it draws, taken in toward: centred on where it was pressed, at the
    * zoom where the map's paths show (TRAILS_ZOOM), or ZOOM_IN_STEP closer from a long way out. A
    * stroke across a whole range is more of the map's trails than a sketch is matched over, and
@@ -572,9 +565,7 @@ export function useRouteMapEdit(d: EditDeps) {
    */
   function zoomInAt(m: GlMap, at: LatLon) {
     const zoom = Math.min(TRAILS_ZOOM, m.getZoom() + ZOOM_IN_STEP);
-    zoomingIn = true;
-    m.once("moveend", () => (zoomingIn = false));
-    m.easeTo({ center: [at.lon, at.lat], zoom, duration: motionIsInstant() ? 0 : ZOOM_IN_MS });
+    m.easeTo({ center: [at.lon, at.lat], zoom, duration: motionIsInstant() ? 0 : FLY_MS });
   }
 
   /** THE PENCIL: the stroke gathered as the finger moves, and put into the route as it lifts
