@@ -1,6 +1,7 @@
-// A trip day's typical conditions (shared/conditions.ts says what they are and why), read
-// from Open-Meteo's archive of past weather: archive-api.open-meteo.com, free and keyless
-// for a non-commercial app, data CC BY 4.0 (credited on the Legal page).
+// A trip day's typical conditions (shared/conditions.ts says what they are and why), and what
+// a day that's over had (shared/pastWeather.ts), read from Open-Meteo's archive of past
+// weather: archive-api.open-meteo.com, free and keyless for a non-commercial app, data CC BY
+// 4.0 (credited on the Legal page).
 //
 // The archive answers one run of dates a question, and bills a run longer than two weeks
 // as several calls, so ten years are ten questions of fifteen days. It refuses a burst
@@ -16,8 +17,11 @@ import {
   summarizeConditions,
   type ConditionsAsk,
   type DaySample,
+  type PointAsk,
   type TypicalConditions,
 } from "../../shared/conditions";
+import { readArchiveDays, type ForecastDay } from "../../shared/forecastDays";
+import type { PastAsk } from "../../shared/pastWeather";
 import { readResponseCapped } from "./http";
 
 const ARCHIVE = "https://archive-api.open-meteo.com/v1/archive";
@@ -32,21 +36,31 @@ const RETRY_MS = 400;
 // this is answering something else.
 const MAX_BYTES = 64 * 1024;
 
-/** The archive's URL for one year's fifteen days around the date. */
-export function archiveUrl(ask: ConditionsAsk, year: number): string {
-  const { start, end } = conditionsWindow(ask.monthDay, year);
+/** The archive's URL for a point's dates, first to last, and the series asked. */
+function archiveQuestion(at: PointAsk, start: string, end: string, series: ["daily" | "hourly", string]): string {
   const u = new URL(ARCHIVE);
-  u.searchParams.set("latitude", String(ask.lat));
-  u.searchParams.set("longitude", String(ask.lon));
+  u.searchParams.set("latitude", String(at.lat));
+  u.searchParams.set("longitude", String(at.lon));
   u.searchParams.set("start_date", start);
   u.searchParams.set("end_date", end);
-  u.searchParams.set("daily", "temperature_2m_min,temperature_2m_max,precipitation_sum");
+  u.searchParams.set(...series);
   // the day as it's lived there, midnight to midnight local, not in Greenwich
   u.searchParams.set("timezone", "auto");
   // the camp's height, which the archive corrects its temperatures to; without it, the
   // archive's own terrain at the point
-  if (ask.heightM != null) u.searchParams.set("elevation", String(ask.heightM));
+  if (at.heightM != null) u.searchParams.set("elevation", String(at.heightM));
   return u.toString();
+}
+
+/** The archive's URL for one year's fifteen days around the date. */
+export function archiveUrl(ask: ConditionsAsk, year: number): string {
+  const { start, end } = conditionsWindow(ask.monthDay, year);
+  return archiveQuestion(ask, start, end, ["daily", "temperature_2m_min,temperature_2m_max,precipitation_sum"]);
+}
+
+/** The archive's URL for a day that's over, hour by hour (shared/forecastDays.ts readArchiveDays). */
+export function pastUrl(ask: PastAsk): string {
+  return archiveQuestion(ask, ask.date, ask.date, ["hourly", "temperature_2m,precipitation,cloud_cover"]);
 }
 
 /** The archive's answer read into days, a day missing any of its three figures left out. */
@@ -67,9 +81,10 @@ export function readArchive(json: unknown): DaySample[] {
 type Wait = (ms: number) => Promise<void>;
 const sleep: Wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
-async function archiveYear(ask: ConditionsAsk, year: number, wait: Wait): Promise<DaySample[]> {
+/** One question to the archive, its answer parsed; a refusal is asked again a little later. */
+async function askArchive(url: string, wait: Wait): Promise<unknown> {
   for (let attempt = 0; ; attempt++) {
-    const res = await fetch(archiveUrl(ask, year), {
+    const res = await fetch(url, {
       headers: { "user-agent": USER_AGENT, accept: "application/json" },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -79,15 +94,23 @@ async function archiveYear(ask: ConditionsAsk, year: number, wait: Wait): Promis
       await wait(RETRY_MS * (attempt + 1) + Math.random() * RETRY_MS);
       continue;
     }
-    return readYear(res);
+    if (!res.ok) throw new Error(`open-meteo answered ${res.status}`);
+    const read = await readResponseCapped(res, MAX_BYTES, "reject");
+    if (!read.ok || !read.body) throw new Error("open-meteo’s answer was unreadable");
+    return JSON.parse(read.body.toString("utf8"));
   }
 }
 
-async function readYear(res: Response): Promise<DaySample[]> {
-  if (!res.ok) throw new Error(`open-meteo answered ${res.status}`);
-  const read = await readResponseCapped(res, MAX_BYTES, "reject");
-  if (!read.ok || !read.body) throw new Error("open-meteo’s answer was unreadable");
-  return readArchive(JSON.parse(read.body.toString("utf8")));
+const archiveYear = async (ask: ConditionsAsk, year: number, wait: Wait): Promise<DaySample[]> =>
+  readArchive(await askArchive(archiveUrl(ask, year), wait));
+
+/**
+ * What a day that's over had where it ended (shared/pastWeather.ts), or null where the archive
+ * has too little of it: one question, its hours read into the local day. Throws when the
+ * question fails, so the route can answer 502.
+ */
+export async function pastWeather(ask: PastAsk, { wait = sleep }: { wait?: Wait } = {}): Promise<ForecastDay | null> {
+  return readArchiveDays(await askArchive(pastUrl(ask), wait)).find((d) => d.date === ask.date) ?? null;
 }
 
 /**

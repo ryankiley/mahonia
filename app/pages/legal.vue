@@ -160,11 +160,13 @@ usePageSeo({
         </p>
         <p>
           On a list with a route and dates, each trip day says what its date is usually like
-          where it ends. For that, Mahonia’s server asks <strong>Open-Meteo</strong>’s archive of
-          past weather about roughly where the day ends, rounded to about a kilometre, its height,
-          and the month and day. It never sends the year, the list, or anything about you, and
-          the request comes from Mahonia’s server, not your browser. The figures are worked out
-          from Open-Meteo’s data (CC BY 4.0), which comes from the ECMWF’s ERA5 reanalysis.
+          where it ends, and once the day is over, what its weather was. For that, Mahonia’s
+          server asks <strong>Open-Meteo</strong>’s archive of past weather about roughly where
+          the day ends, rounded to about a kilometre, and its height: for what’s usual, with the
+          month and day and never the year; for a day that’s over, with its date. It never sends
+          the list or anything about you, and the request comes from Mahonia’s server, not your
+          browser. The figures are worked out from Open-Meteo’s data (CC BY 4.0), which comes from
+          the ECMWF’s ERA5 reanalysis and, for the last few days, weather models.
         </p>
         <p>
           For a trip day close enough to have a forecast, Mahonia’s server also asks for the

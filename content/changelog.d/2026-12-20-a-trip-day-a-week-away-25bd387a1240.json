@@ -2,7 +2,8 @@
   "date": "2026-12-20",
   "added": [
     "Trip days within a week (nine days outside the US) show the forecast where they end, with a glyph for sun, cloud, rain, snow or thunder.",
-    "In the US, a trip day names any severe weather warning in force where it ends, such as a winter storm warning."
+    "In the US, a trip day names any severe weather warning in force where it ends, such as a winter storm warning.",
+    "Once a trip day is over, it shows the weather it actually had where it ended, so a trip still says what it was like."
   ],
   "changed": [
     "See forecast is gone: a forecast day’s weather links to the full forecast instead."

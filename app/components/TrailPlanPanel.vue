@@ -1165,25 +1165,35 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                underlined?"), and has no tip: whose forecast it is, the link already says, and
                the usual range beside it wasn't worth a hover (Ryan, 2026-12-20: "I don't know
                if the tooltip is really helpful"). Until the line comes back, that link is the
-               word "Forecast". -->
+               word "Forecast".
+               Once the day is over, what it had there takes the place of both
+               (shared/pastWeather.ts), in the forecast's figures and glyph, plain, with no
+               link or tip (Ryan, 2026-12-20: "I'd like to keep that weather listed on a trip
+               after the fact"). -->
           <span v-if="dayWeather[i]" class="plan__cell tripday__cell">
             <a
-              v-if="dayWeather[i]!.link"
+              v-if="dayWeather[i]!.href"
               class="tripday__forecast"
-              :href="dayWeather[i]!.link!.href"
+              :href="dayWeather[i]!.href!"
               target="_blank"
               rel="noopener noreferrer"
-              :aria-label="dayWeather[i]!.link!.label"
+              :aria-label="dayWeather[i]!.label"
             >
               <SvgIcon v-if="dayWeather[i]!.icon" :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
               <span class="t-num prose-link">{{ dayWeather[i]!.line }}</span>
             </a>
-            <Tooltip v-else :text="dayWeather[i]!.tip ?? ''" preferred-placement="top">
-              <button type="button" class="plan__est">
-                <SvgIcon v-if="dayWeather[i]!.icon" :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
+            <Tooltip v-else-if="dayWeather[i]!.tip" :text="dayWeather[i]!.tip!" preferred-placement="top">
+              <button type="button" class="plan__est" :aria-label="dayWeather[i]!.label">
+                <SvgIcon :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
                 <span class="t-num">{{ dayWeather[i]!.line }}</span>
               </button>
             </Tooltip>
+            <!-- a day that's over: what it had there, its words in full for a screen reader -->
+            <template v-else>
+              <SvgIcon :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
+              <span class="visually-hidden">{{ dayWeather[i]!.label }}</span>
+              <span class="t-num" aria-hidden="true">{{ dayWeather[i]!.line }}</span>
+            </template>
           </span>
           <!-- A warning in force where the day ends, weather.gov's severe ones inside the US
                (Ryan, 2026-12-20: "can we pull in significant weather events?"): its own

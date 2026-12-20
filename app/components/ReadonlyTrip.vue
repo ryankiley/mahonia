@@ -278,8 +278,8 @@ const tripId = useId();
         <!-- THE DAY'S OWN FIGURES, the editor's cells (plan__data): a day off says so, in
              the words its owner ticked, as does a day past the route's end with nothing in
              it; any other has the light there is to walk in, the sun coming up and going
-             down each before its time, what its date is usually like and the forecast where
-             the day ends. How far, the climb and the ground are the hike's, under its row in
+             down each before its time, and its weather where the day ends: what its date is
+             usually like, its forecast, or once it's over what it had. How far, the climb and the ground are the hike's, under its row in
              the list below. The editor's burn is the owner's own (their body weight), so it
              isn't here. -->
         <div v-if="walksNowhere(i) || daySunTimes[i] || dayWeather[i]" class="tripday__data">
@@ -302,24 +302,26 @@ const tripId = useId();
                 <span class="t-num">{{ daySunTimes[i]!.text }}</span>
               </template>
             </span>
-            <!-- what the date is usually like there, or once it's close enough its forecast:
-                 the editor's line and glyph, "Usually" marking a typical line, and on a day
-                 close enough to have a forecast the link to the full one, underlined -->
+            <!-- what the date is usually like there, its forecast once it's close enough, and
+                 what it had once it's over: the editor's line and glyph, "Usually" marking a
+                 typical line, and on a day close enough to have a forecast the link to the
+                 full one, underlined -->
             <span v-if="dayWeather[i]" class="tripday__cell">
               <a
-                v-if="dayWeather[i]!.link"
+                v-if="dayWeather[i]!.href"
                 class="tripday__forecast"
-                :href="dayWeather[i]!.link!.href"
+                :href="dayWeather[i]!.href!"
                 target="_blank"
                 rel="noopener noreferrer"
-                :aria-label="dayWeather[i]!.link!.label"
+                :aria-label="dayWeather[i]!.label"
               >
                 <SvgIcon v-if="dayWeather[i]!.icon" :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
                 <span class="t-num prose-link">{{ dayWeather[i]!.line }}</span>
               </a>
               <template v-else>
-                <SvgIcon v-if="dayWeather[i]!.icon" :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
-                <span class="t-num">{{ dayWeather[i]!.line }}</span>
+                <SvgIcon :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
+                <span class="visually-hidden">{{ dayWeather[i]!.label }}</span>
+                <span class="t-num" aria-hidden="true">{{ dayWeather[i]!.line }}</span>
               </template>
             </span>
             <!-- a warning in force there, as the editor shows it -->

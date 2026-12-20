@@ -367,10 +367,10 @@ describe("in words", () => {
   const look = (d: ForecastDay) => forecastWords(d, "km").look;
 
   it("says the forecast's range and what will fall, in the list's system, in as few words as it takes", () => {
-    expect(said(day(), "km")).toBe("Forecast 5–14°C, 6 mm rain");
-    expect(said(day(), "mi")).toBe("Forecast 41–58°F, 0.2 in rain");
-    expect(said(day({ wetMm: 0.8 }), "km")).toBe("Forecast 5–14°C, dry");
-    expect(said(day({ wetMm: 1.1 }), "mi")).toBe("Forecast 41–58°F, 0.1 in rain");
+    expect(said(day(), "km")).toBe("5–14°C, 6 mm rain");
+    expect(said(day(), "mi")).toBe("41–58°F, 0.2 in rain");
+    expect(said(day({ wetMm: 0.8 }), "km")).toBe("5–14°C, dry");
+    expect(said(day({ wetMm: 1.1 }), "mi")).toBe("41–58°F, 0.1 in rain");
   });
 
   it("shows only what the glyph doesn't: the range, a rain's amount, and dry beside a thermometer", () => {
@@ -387,14 +387,14 @@ describe("in words", () => {
     expect(forecastFalls(later)).toBeNull();
     expect(look(later)).toBeNull();
     expect(shown(later, "km")).toBe("5–14°C");
-    expect(said(later, "mi")).toBe("Forecast 41–58°F");
+    expect(said(later, "mi")).toBe("41–58°F");
     // thunder, which weather.gov forecasts all week, still shows
     expect(look(day({ wetMm: null, thunder: true }))).toBe("thunder");
   });
 
   it("names snow without an amount, which is of water and would read as its depth", () => {
-    expect(said(day({ lowC: -2, highC: 3 }), "km")).toBe("Forecast \u22122 to 3°C, rain or snow");
-    expect(said(day({ lowC: -14.4, highC: -9.4 }), "mi")).toBe("Forecast 6–15°F, snow");
+    expect(said(day({ lowC: -2, highC: 3 }), "km")).toBe("\u22122 to 3°C, rain or snow");
+    expect(said(day({ lowC: -14.4, highC: -9.4 }), "mi")).toBe("6–15°F, snow");
   });
 
   it("says what falls the way the glyph shows it: dry, rain, rain or snow near freezing, snow below it", () => {

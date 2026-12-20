@@ -326,6 +326,41 @@ export function readNwsForecast(json: unknown, zone: string): Forecast | null {
   return { source: "nws", madeAt, days: daysOf(byDay) };
 }
 
+/**
+ * Open-Meteo's archive of what the weather was, hour by hour, read into local days the way a
+ * forecast is, for a trip day that's over (shared/pastWeather.ts): the day's lowest and
+ * highest hour, what fell, and its daytime's cloud. Asked with `timezone=auto`, the archive
+ * writes each hour on the place's own clock, "2026-12-19T08:00", so its date and hour are
+ * read straight off it. No thunder: the archive doesn't say.
+ */
+export function readArchiveDays(json: unknown): ForecastDay[] {
+  const hourly = (json as { hourly?: Record<string, unknown> } | null)?.hourly;
+  const col = (k: string) => (Array.isArray(hourly?.[k]) ? (hourly[k] as unknown[]) : []);
+  const [temps, wet, cover] = [col("temperature_2m"), col("precipitation"), col("cloud_cover")];
+  const byDay = new Map<string, DayReading>();
+  col("time").forEach((time, i) => {
+    if (typeof time !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:/.test(time)) return;
+    const d = dayIn(byDay, time.slice(0, 10));
+    const t = num(temps[i]);
+    if (t != null) {
+      d.low = Math.min(d.low, t);
+      d.high = Math.max(d.high, t);
+    }
+    const mm = num(wet[i]);
+    if (mm != null) {
+      d.wet += mm;
+      d.wetHours += 1;
+    }
+    const hour = Number(time.slice(11, 13));
+    const pct = num(cover[i]);
+    if (pct != null && hour >= DAYTIME_FROM && hour < DAYTIME_TO) {
+      d.cloud += pct;
+      d.cloudHours += 1;
+    }
+  });
+  return daysOf(byDay);
+}
+
 /** an instant on a zone's clocks: its date, "2027-07-14", and its hour, 0 to 23 */
 interface LocalHour {
   date: string;
@@ -450,12 +485,13 @@ function rainAmount(wetMm: number, unit: DisplayDistanceUnit): string {
 }
 
 /**
- * A forecast day in words, with its glyph's look, all read from one reading of what falls.
+ * A forecast day in words, or a day that's over (readArchiveDays), with its glyph's look, all
+ * read from one reading of what falls.
  *
- * `said` is the whole of it, for a screen reader, which doesn't see the glyph: "Forecast
- * 5–14°C, 6 mm rain", "Forecast 6–15°F, snow", and "Forecast 8–20°F" on a day it doesn't yet
- * say what falls. Snow and rain or snow have no amount, since a forecast's millimetres are of
- * water and would read as the snow's depth.
+ * `said` is the whole of it, for a screen reader, which doesn't see the glyph, put after
+ * "Forecast" or "Was": "5–14°C, 6 mm rain", "6–15°F, snow", and "8–20°F" on a day it doesn't
+ * yet say what falls. Snow and rain or snow have no amount, since a forecast's millimetres are
+ * of water and would read as the snow's depth.
  *
  * `shown` is what the glyph doesn't already say (Ryan, 2026-12-20: "If we show an icon for
  * the forecast, I don't think we need to also say what it is"): "5–14°C, 6 mm" beside the
@@ -474,6 +510,6 @@ export function forecastWords(d: ForecastDay, unit: DisplayDistanceUnit): { look
   return {
     look,
     shown: shown ? `${range}, ${shown}` : range,
-    said: `Forecast ${range}${said ? `, ${said}` : ""}`,
+    said: said ? `${range}, ${said}` : range,
   };
 }

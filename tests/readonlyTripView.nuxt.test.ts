@@ -41,6 +41,9 @@ registerEndpoint("/api/forecast", (event) => {
   };
 });
 
+// What a day that's over had where it ended: a wet day, the same everywhere.
+registerEndpoint("/api/past-weather", (event) => ({ day: { date: String(getQuery(event).date), lowC: 5.2, highC: 14.4, wetMm: 6.3, cloudPct: 90 } }));
+
 // the page's own wiring: the view-model's props, bound whole, and the reader's unit picks
 const mountView = (list: ListSnapshot) =>
   mount(
@@ -285,7 +288,7 @@ describe("a shared day's night", () => {
     const days = await openTrip(mountView(list));
     await vi.waitFor(async () => {
       await flushPromises();
-      // each day's forecast is asked in its turn, one after another
+      // the days' forecasts are asked together, and come back in any order
       expect(days.slice(0, 2).every((d) => d.find(".tripday__alert").exists())).toBe(true);
     });
     expect(days[0]!.get(".tripday__alert").text()).toBe("Winter Storm Warning");
@@ -295,6 +298,33 @@ describe("a shared day's night", () => {
     const link = days[0]!.get(".tripday__forecast");
     expect(link.text()).toMatch(/^-?\d.*°/);
     expect(link.attributes("aria-label")).toMatch(/^Forecast .*, snow, on weather\.gov$/);
+  });
+
+  // Ryan, 2026-12-20: "I'd like to keep that weather listed on a trip after the fact"
+  it("shows what a day that's over had where it ended, plain, with its words in full for a screen reader", async () => {
+    const start = shiftIsoDate(TODAY, -3);
+    const list = blankList({
+      startDate: start,
+      endDate: shiftIsoDate(start, 1),
+      trailDistanceM: 16_000,
+      routeGeometry: encodePolyline([{ lat: 45.9, lon: 6.8 }, { lat: 45.95, lon: 6.9 }]),
+      days: [
+        { id: "d1", sortOrder: 0, distanceM: 8000 },
+        { id: "d2", sortOrder: 1, distanceM: 8000 },
+      ],
+    });
+    const days = await openTrip(mountView(list));
+    const weather = (d: DOMWrapper<Element>) => d.findAll(".tripday__data .tripday__cell").find((c) => c.text().includes("Was "));
+    await vi.waitFor(async () => {
+      await flushPromises();
+      expect(days.every((d) => weather(d))).toBe(true);
+    });
+    for (const day of days) {
+      expect(day.find(".tripday__forecast").exists()).toBe(false);
+      // beside the rain, its range and how much fell; the rest is the glyph's to say
+      expect(weather(day)!.get(".t-num").text()).toMatch(/^\d+–\d+°[CF], [\d.]+ (mm|in)$/);
+      expect(weather(day)!.get(".visually-hidden").text()).toMatch(/^Was \d+–\d+°[CF], [\d.]+ (mm|in) rain$/);
+    }
   });
 
   it("lists a day's places off the route by name, under the day, and the night it ends in last", async () => {
