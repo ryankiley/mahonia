@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconArrowUpRight, IconDrop, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown } from "~/icons/central";
+import { IconDrop, IconExclamationTriangle, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown } from "~/icons/central";
 import { StairsGlyph } from "~/icons/mahonia";
 import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { SvgIcon } from "~/utils/icon";
@@ -45,6 +45,7 @@ const snapshot = toRef(props, "list");
 const distanceUnit = computed(() => resolveDistanceUnit(props.list.trailDistanceUnit));
 
 const {
+  campM,
   climbFor,
   dayCarries,
   dayColors,
@@ -78,12 +79,12 @@ const { here, toggle: toggleHere } = useHere({
   unit: distanceUnit,
   focusDay,
 });
-const { dayForecasts, daySunTimes, dayConditions } = useRouteReadings({
+const { daySunTimes, dayWeather } = useRouteReadings({
   geometry: () => props.list.routeGeometry,
   ranges: () => ranges.value,
   startDate: () => props.list.startDate,
   trailM: () => props.list.trailDistanceM,
-  dayHeights: () => facts.value.map((f, i) => (f && dayDistancesM.value[i] ? f.campM : null)),
+  dayHeights: () => campM.value,
   unit: () => distanceUnit.value,
 });
 
@@ -110,9 +111,7 @@ const dayFactLines = computed(() =>
   facts.value.map((f, i) => (f && dayDistancesM.value[i] ? factLinesFor(f, distanceUnit.value) : [])),
 );
 /** where each walking day's trail ends, as a height, as the editor's */
-const campHeights = computed(() =>
-  facts.value.map((f, i) => (f && dayDistancesM.value[i] ? heightWithUnit(f.campM, distanceUnit.value) : null)),
-);
+const campHeights = computed(() => campM.value.map((m) => (m == null ? null : heightWithUnit(m, distanceUnit.value))));
 
 /** a day off, or, on a list with a route, one the route doesn't reach and nothing was
  *  typed into: the editor's walksNowhere (TrailPlanPanel), which says why */
@@ -279,11 +278,11 @@ const tripId = useId();
         <!-- THE DAY'S OWN FIGURES, the editor's cells (plan__data): a day off says so, in
              the words its owner ticked, as does a day past the route's end with nothing in
              it; any other has the light there is to walk in, the sun coming up and going
-             down each before its time, what its date is usually like and the forecast where
-             the day ends. How far, the climb and the ground are the hike's, under its row in
+             down each before its time, and its weather where the day ends: what its date is
+             usually like, its forecast, or once it's over what it had. How far, the climb and the ground are the hike's, under its row in
              the list below. The editor's burn is the owner's own (their body weight), so it
              isn't here. -->
-        <div v-if="walksNowhere(i) || daySunTimes[i] || dayConditions[i] || dayForecasts[i]" class="tripday__data">
+        <div v-if="walksNowhere(i) || daySunTimes[i] || dayWeather[i]" class="tripday__data">
           <span v-if="walksNowhere(i)" class="tripday__cell">
             <SvgIcon :icon="IconFootsteps" class="tripday__gl" aria-hidden="true" />
             <span>No walking</span>
@@ -303,20 +302,32 @@ const tripId = useId();
                 <span class="t-num">{{ daySunTimes[i]!.text }}</span>
               </template>
             </span>
-            <!-- what the date is usually like there, the editor's line; "Usually" says it
-                 isn't a forecast -->
-            <span v-if="dayConditions[i]" class="tripday__cell">
-              <SvgIcon :icon="dayConditions[i]!.icon" class="tripday__gl" aria-hidden="true" />
-              <span class="t-num">{{ dayConditions[i]!.line }}</span>
-            </span>
-            <span v-if="dayForecasts[i]" class="tripday__cell">
+            <!-- what the date is usually like there, its forecast once it's close enough, and
+                 what it had once it's over: the editor's line and glyph, "Usually" marking a
+                 typical line, and on a day close enough to have a forecast the link to the
+                 full one, underlined -->
+            <span v-if="dayWeather[i]" class="tripday__cell">
               <a
-                class="link tripday__forecast"
-                :href="dayForecasts[i]!.href"
+                v-if="dayWeather[i]!.href"
+                class="tripday__forecast"
+                :href="dayWeather[i]!.href!"
                 target="_blank"
                 rel="noopener noreferrer"
-                :aria-label="`Forecast where day ${i + 1} ends, on ${dayForecasts[i]!.site}`"
-              >See forecast<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
+                :aria-label="dayWeather[i]!.label"
+              >
+                <SvgIcon v-if="dayWeather[i]!.icon" :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
+                <span class="t-num prose-link">{{ dayWeather[i]!.line }}</span>
+              </a>
+              <template v-else>
+                <SvgIcon :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
+                <span class="visually-hidden">{{ dayWeather[i]!.label }}</span>
+                <span class="t-num" aria-hidden="true">{{ dayWeather[i]!.line }}</span>
+              </template>
+            </span>
+            <!-- a warning in force there, as the editor shows it -->
+            <span v-if="dayWeather[i]?.alert" class="tripday__cell tripday__alert">
+              <SvgIcon :icon="IconExclamationTriangle" class="tripday__gl" aria-hidden="true" />
+              <span class="t-num">{{ dayWeather[i]!.alert }}</span>
             </span>
           </template>
         </div>

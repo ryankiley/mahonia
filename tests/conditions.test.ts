@@ -41,7 +41,7 @@ describe("the question", () => {
   it("is rounded to a kilometre, ten metres and a day of the year, and never carries the year", () => {
     const ask = conditionsAsk(refugeDeMiage, "2027-07-14", 1558.6);
     expect(ask).toEqual({ lat: 45.85, lon: 6.75, monthDay: "07-14", heightM: 1560 });
-    expect(conditionsQuery(ask!)).toBe("lat=45.85&lon=6.75&date=07-14&height=1560");
+    expect(conditionsQuery(ask!)).toBe("lat=45.85&lon=6.75&height=1560&date=07-14");
   });
 
   it("goes without a height the route doesn't have, or one no camp could be at", () => {

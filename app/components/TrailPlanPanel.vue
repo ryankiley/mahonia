@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconArrowUpRight, IconDotGrid2x3, IconDraw, IconDrop, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
+import { IconDotGrid2x3, IconDraw, IconExclamationTriangle, IconDrop, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
 import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { clockIcon } from "~/utils/clockIcon";
 import { StairsGlyph } from "~/icons/mahonia";
@@ -219,6 +219,7 @@ const tripHours = computed(() => estimates.value.reduce((s, e) => s + (e?.hours 
 // profile, map, waypoint rows and boundary drags, while this component lays all of
 // those answers out. Keep that model in one composable rather than between view blocks.
 const {
+  campM,
   climbFor,
   dayCarries: carryOf,
   dayHikes,
@@ -282,9 +283,7 @@ const { here, toggle: toggleHere } = useHere({
  *  doesn't rebuild them */
 const dayFactLines = computed(() => facts.value.map((f) => (f ? factLinesFor(f, distanceUnit.value) : [])));
 /** where each walking day's trail ends, as a height, for its night's row or the hike's */
-const campHeights = computed(() =>
-  facts.value.map((f, i) => (f && dayDistancesM.value[i] ? heightWithUnit(f.campM, distanceUnit.value) : null)),
-);
+const campHeights = computed(() => campM.value.map((m) => (m == null ? null : heightWithUnit(m, distanceUnit.value))));
 
 // ---- the longest dry carry (useTrailPlanRoute's), and its hours at this pace ----
 const dayHours = computed(() => estimates.value.map((e) => e?.hours));
@@ -294,14 +293,14 @@ const dayCarries = computed(() =>
   carryOf.value.map((carry) => (carry ? { carry, hours: carryHours(carry, ranges.value, dayHours.value) } : null)),
 );
 
-// Where a point on the route is, the forecast where each day ends, and each day's
+// Where a point on the route is, the weather where each day ends, and each day's
 // daylight: the share page's Trip view reads the same (app/composables/useRouteReadings).
-const { dayEndPoints, dayForecasts, dayDaylight, daySunTimes, dayConditions } = useRouteReadings({
+const { dayEndPoints, dayDaylight, daySunTimes, dayWeather } = useRouteReadings({
   geometry: () => props.snapshot.routeGeometry,
   ranges: () => ranges.value,
   startDate: () => props.snapshot.startDate,
   trailM: () => props.snapshot.trailDistanceM,
-  dayHeights: () => facts.value.map((f, i) => (f && dayDistancesM.value[i] ? f.campM : null)),
+  dayHeights: () => campM.value,
   unit: () => distanceUnit.value,
 });
 
@@ -1084,7 +1083,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              what the whole day burns, walking and resting. How far, how long, the climb and
              the ground are the hike's, and sit under its row in the list (Ryan, 2026-12-06:
              "relevant data there instead of the day top"). -->
-        <div v-if="walksNowhere(d, i) || daySunTimes[i] || estimates[i] || dayConditions[i] || dayForecasts[i]" class="plan__data tripday__data">
+        <div v-if="walksNowhere(d, i) || daySunTimes[i] || estimates[i] || dayWeather[i]" class="plan__data tripday__data">
           <!-- A DAY THAT WALKS NOWHERE SAYS SO, in words where its figures would be, the
                footsteps in the distance cell's place. Text, not a control that looks like
                one: it was a pill that filled when on, a toggle reading as a statement, and
@@ -1151,32 +1150,60 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 
           <!-- What the day's date is usually like where it ends, from past years' weather
                at the camp's height (shared/conditions.ts): the list is packed against it
-               months before any forecast exists. Its glyph is a thermometer, never a
-               sky it doesn't know (useRouteReadings); "Usually" says what it is, and the tip
-               says the rest. Nothing until it has come back. -->
-          <span v-if="dayConditions[i]" class="plan__cell tripday__cell">
-            <Tooltip :text="dayConditions[i]!.tip" preferred-placement="top">
-              <button type="button" class="plan__est">
-                <SvgIcon :icon="dayConditions[i]!.icon" class="tripday__gl" aria-hidden="true" />
-                <span class="t-num">{{ dayConditions[i]!.line }}</span>
-              </button>
-            </Tooltip>
-          </span>
-
-          <!-- The forecast where the day ends, back among the day's own figures now the
-               hike's have left them (Ryan, 2026-12-06: "move forcast back into the row
-               columns with kcal"). On somebody else's site, in a new tab: weather.gov
-               inside the US, yr.no elsewhere. WORDS, not a weather glyph: a sun or a cloud
-               would read as the day's weather. The arrow is the link's own mark; it leaves
-               the app. -->
-          <span v-if="dayForecasts[i]" class="plan__cell tripday__cell">
+               months before any forecast exists. Once the day is close enough (a week out in
+               the US, nine days elsewhere), the forecast there takes its place
+               (shared/forecastDays.ts). Its glyph is the forecast's own look, thunder,
+               rain, snow, sun or cloud, and a thermometer where there's no sky to show
+               (useRouteReadings), and the line leaves out what the glyph shows. "Usually"
+               marks a typical line; a forecast is its bare figures, underlined as the link
+               (Ryan, 2026-12-20: "do we need the word "forecast"?"). A typical line's tip
+               says the years and the cold night it's read from.
+               On a day close enough to have a forecast the line IS the link to the full one,
+               on weather.gov inside the US and yr.no elsewhere, for the hour by hour, the
+               wind and any warning, underlined as the legal and about pages' links are
+               (.prose-link; Ryan, 2026-12-20: "Shouldn't the weather itself just be
+               underlined?"), and has no tip: whose forecast it is, the link already says, and
+               the usual range beside it wasn't worth a hover (Ryan, 2026-12-20: "I don't know
+               if the tooltip is really helpful"). Until the line comes back, that link is the
+               word "Forecast".
+               Once the day is over, what it had there takes the place of both
+               (shared/pastWeather.ts), in the forecast's figures and glyph, plain, with no
+               link or tip (Ryan, 2026-12-20: "I'd like to keep that weather listed on a trip
+               after the fact"). -->
+          <span v-if="dayWeather[i]" class="plan__cell tripday__cell">
             <a
-              class="link tripday__forecast"
-              :href="dayForecasts[i]!.href"
+              v-if="dayWeather[i]!.href"
+              class="tripday__forecast"
+              :href="dayWeather[i]!.href!"
               target="_blank"
               rel="noopener noreferrer"
-              :aria-label="`Forecast where day ${i + 1} ends, on ${dayForecasts[i]!.site}`"
-            >See forecast<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
+              :aria-label="dayWeather[i]!.label"
+            >
+              <SvgIcon v-if="dayWeather[i]!.icon" :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
+              <span class="t-num prose-link">{{ dayWeather[i]!.line }}</span>
+            </a>
+            <Tooltip v-else-if="dayWeather[i]!.tip" :text="dayWeather[i]!.tip!" preferred-placement="top">
+              <button type="button" class="plan__est" :aria-label="dayWeather[i]!.label">
+                <SvgIcon :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
+                <span class="t-num">{{ dayWeather[i]!.line }}</span>
+              </button>
+            </Tooltip>
+            <!-- a day that's over: what it had there, its words in full for a screen reader -->
+            <template v-else>
+              <SvgIcon :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
+              <span class="visually-hidden">{{ dayWeather[i]!.label }}</span>
+              <span class="t-num" aria-hidden="true">{{ dayWeather[i]!.line }}</span>
+            </template>
+          </span>
+          <!-- A warning in force where the day ends, weather.gov's severe ones inside the US
+               (Ryan, 2026-12-20: "can we pull in significant weather events?"): its own
+               name, and on the day it ends, when. Stepped forward to full foreground, glyph
+               and words, the same move as a walk that runs past the light: the chrome is
+               monochrome, and --danger is spent on destruction alone. No tip and no link of
+               its own: the forecast link beside it opens a page that leads with it. -->
+          <span v-if="dayWeather[i]?.alert" class="plan__cell tripday__cell tripday__alert">
+            <SvgIcon :icon="IconExclamationTriangle" class="tripday__gl" aria-hidden="true" />
+            <span class="t-num">{{ dayWeather[i]!.alert }}</span>
           </span>
           </template>
         </div>

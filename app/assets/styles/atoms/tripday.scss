@@ -100,12 +100,34 @@
     margin-left: 0;
   }
 }
-/* the day's forecast link, a cell among its figures: a word and its leaving arrow, the
-   arrow centred on the word and no taller than the line */
+/* THE DAY'S WEATHER AS A LINK to the full forecast: the glyph, then the line, underlined
+   as the legal and about pages' links are (.prose-link's hairline rule, not the font's
+   underline) but in the row's own ink, deepening the way they do when it's pointed at */
 .tripday__forecast {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-half);
+  gap: var(--space-1);
+  color: inherit;
+}
+.tripday__forecast .prose-link {
+  color: inherit;
+}
+.tripday__forecast:focus-visible .prose-link {
+  color: var(--foreground-primary);
+  border-bottom-color: var(--foreground-secondary);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tripday__forecast:hover .prose-link {
+    color: var(--foreground-primary);
+    border-bottom-color: var(--foreground-secondary);
+  }
+}
+/* A WARNING IN FORCE where the day ends: glyph and words stepped forward to full
+   foreground, the emphasis every caution here takes (the chrome is monochrome, and
+   --danger is spent on destruction alone) */
+.tripday__alert,
+.tripday__alert .tripday__gl {
+  color: var(--foreground-primary);
 }
 /* a figure's glyph, a step back of the figure it marks */
 .tripday__gl {
