@@ -1153,13 +1153,14 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                at the camp's height (shared/conditions.ts): the list is packed against it
                months before any forecast exists. Once the day is close enough (a week out in
                the US, nine days elsewhere), the forecast there takes its place
-               (shared/forecastDays.ts). WORDS, like the forecast's link,
-               and no weather glyph, which would read as a promise; the first word, "Usually"
-               or "Forecast", says which it is, and the tip says the rest. Nothing until it
-               has come back. -->
+               (shared/forecastDays.ts). Its glyph is a thermometer, or the rain or
+               snow a forecast says will fall, never a sky it doesn't know
+               (useRouteReadings); the first word, "Usually" or "Forecast", says which it
+               is, and the tip says the rest. Nothing until it has come back. -->
           <span v-if="dayConditions[i]" class="plan__cell tripday__cell">
             <Tooltip :text="dayConditions[i]!.tip" preferred-placement="top">
               <button type="button" class="plan__est">
+                <SvgIcon :icon="dayConditions[i]!.icon" class="tripday__gl" aria-hidden="true" />
                 <span class="t-num">{{ dayConditions[i]!.line }}</span>
               </button>
             </Tooltip>

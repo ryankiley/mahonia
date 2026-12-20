@@ -227,19 +227,13 @@ export function conditionsLine(c: TypicalConditions, unit: DisplayDistanceUnit):
   return `Usually ${degreeRange(c.lowC, c.highC, unit)}, ${wetWords(c)}`;
 }
 
-const MONTH_DAY_WORDS = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
-
 /**
- * What the line is, said once in full: which date, where and at what height, from which
- * years, the cold end, and that it's the past, not a forecast. `height` is the camp's,
- * as the page already states it ("1,560 m"), or null where the route has none.
+ * What the line is, in a tip as short as the day's others: that it's past weather, from
+ * which years, and the cold end, "Past weather, 2016 to 2025. One night in ten went below
+ * 33°F." The years are written out with "to", since a dash could break across the tip's
+ * lines; the method (the middle of two weeks around the date, at the camp's height) is the
+ * help page's to say.
  */
-export function conditionsTip(c: TypicalConditions, monthDay: string, unit: DisplayDistanceUnit, height: string | null): string {
-  const date = MONTH_DAY_WORDS.format(new Date(`${dateInYear(monthDay, 2000)}T00:00:00Z`));
-  return (
-    `What ${date} is usually like where the day ends${height ? `, at ${height}` : ""}: ` +
-    `the middle low and high of the two weeks around it, from ${c.from} to ${c.to}. ` +
-    `One night in ten went below ${degrees(c.coldC, unit)}. ` +
-    "Past weather from Open-Meteo, not a forecast."
-  );
+export function conditionsTip(c: TypicalConditions, unit: DisplayDistanceUnit): string {
+  return `Past weather, ${c.from} to ${c.to}. One night in ten went below ${degrees(c.coldC, unit)}.`;
 }

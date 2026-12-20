@@ -2,9 +2,10 @@ import { isoDate, shiftIsoDate } from "~~/shared/calendar";
 import { conditionsAsk, conditionsLine, conditionsQuery, conditionsTip, pointQuery, type TypicalConditions } from "~~/shared/conditions";
 import { polarDay, sunClock, sunDay, type SunDay } from "~~/shared/daylight";
 import { forecastLink } from "~~/shared/forecast";
-import { forecastLine, forecastReach, forecastTip, inForecastRange, type Forecast } from "~~/shared/forecastDays";
+import { forecastFalls, forecastLine, forecastReach, forecastTip, inForecastRange, type Forecast } from "~~/shared/forecastDays";
+import { IconCloudSnow, IconRainy, IconThermostat } from "~/icons/central";
 import { cumulativeM, decodePolyline, formatLatLon, lineToTrail, pointAlong, type LatLon } from "~~/shared/polyline";
-import { heightWithUnit, type DisplayDistanceUnit } from "~~/shared/trailDistance";
+import type { DisplayDistanceUnit } from "~~/shared/trailDistance";
 
 /**
  * What the route's line answers about a trip: where a point along it actually is, the
@@ -102,7 +103,7 @@ export function useRouteReadings(input: {
   );
 
   /**
-   * What each day's weather is, as its line and its tip, on a dated list with a route:
+   * What each day's weather is, as its line, its tip and its glyph, on a dated list with a route:
    *
    * - "Usually 7–21°C, rain 1 day in 3", what the date is usually like there, for every day
    *   (/api/conditions).
@@ -110,8 +111,11 @@ export function useRouteReadings(input: {
    *   week on in the US, nine days elsewhere), once the forecast there has come back
    *   (/api/forecast). Never kept past the page.
    *
-   * A day still waiting, or whose answers failed, has null and shows nothing rather than a
-   * guess; a forecast that fails leaves the typical line.
+   * The glyph is a thermometer, or the rain or snow a forecast says will fall: never a sun or
+   * a cloud on its own, which would claim a sky the figures don't know (Ryan, 2026-12-20:
+   * "Use central icons", after the forecast link's glyph was turned down for not matching the
+   * real conditions). A day still waiting, or whose answers failed, has null and shows
+   * nothing rather than a guess; a forecast that fails leaves the typical line.
    */
   // today on the reader's calendar, once: a page left open overnight asks on its next load
   const today = isoDate(new Date());
@@ -128,7 +132,6 @@ export function useRouteReadings(input: {
         date,
         query: conditionsQuery(ask),
         forecastQuery: inForecastRange(date, today, shiftIsoDate, forecastReach(ask)) ? pointQuery(ask) : null,
-        heightM: heights[i],
       };
     });
   });
@@ -148,11 +151,14 @@ export function useRouteReadings(input: {
     return weatherAsks.value.map((a) => {
       if (!a) return null;
       const typical = conditionsKnown.get(a.query) ?? null;
-      const height = a.heightM != null && Number.isFinite(a.heightM) ? heightWithUnit(a.heightM, unit) : null;
       const forecast = a.forecastQuery ? forecastKnown.get(a.forecastQuery) : null;
       const day = forecast?.days.find((d) => d.date === a.date);
-      if (forecast && day) return { line: forecastLine(day, unit), tip: forecastTip(day, forecast, unit, height, typical) };
-      return typical ? { line: conditionsLine(typical, unit), tip: conditionsTip(typical, a.ask.monthDay, unit, height) } : null;
+      if (forecast && day) {
+        const falls = forecastFalls(day);
+        const icon = falls === "rain" ? IconRainy : falls === "rain or snow" ? IconCloudSnow : IconThermostat;
+        return { line: forecastLine(day, unit), tip: forecastTip(forecast, unit, typical), icon };
+      }
+      return typical ? { line: conditionsLine(typical, unit), tip: conditionsTip(typical, unit), icon: IconThermostat } : null;
     });
   });
 

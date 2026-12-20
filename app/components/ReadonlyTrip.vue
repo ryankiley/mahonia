@@ -304,8 +304,9 @@ const tripId = useId();
               </template>
             </span>
             <!-- what the date is usually like there, or once it's close enough its forecast:
-                 the editor's line, its first word saying which -->
+                 the editor's line and glyph, its first word saying which -->
             <span v-if="dayConditions[i]" class="tripday__cell">
+              <SvgIcon :icon="dayConditions[i]!.icon" class="tripday__gl" aria-hidden="true" />
               <span class="t-num">{{ dayConditions[i]!.line }}</span>
             </span>
             <span v-if="dayForecasts[i]" class="tripday__cell">

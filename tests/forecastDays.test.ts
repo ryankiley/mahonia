@@ -5,6 +5,7 @@ import { nwsForecast } from "../server/utils/nwsForecast";
 import { shiftIsoDate } from "../shared/calendar";
 import type { TypicalConditions } from "../shared/conditions";
 import {
+  forecastFalls,
   forecastLine,
   forecastReach,
   forecastTip,
@@ -234,17 +235,18 @@ describe("in words", () => {
     expect(forecastLine(day({ lowC: -2, highC: 3 }), "km")).toBe("Forecast \u22122 to 3°C, 6 mm of rain or snow");
   });
 
-  it("says whose forecast it is, for when and where, when it was made, and what the date usually is", () => {
+  it("says in a short tip whose forecast it is, when it was made, and what the date usually is", () => {
     const typical: TypicalConditions = { from: 2016, to: 2025, lowC: 7.4, highC: 20.6, coldC: 3.2, wetShare: 0.33 };
-    expect(forecastTip(day(), { source: "met", madeAt: "2027-07-12T05:17:11Z" }, "km", "1,560 m", typical)).toMatch(
-      /^MET Norway’s forecast for July 14 where the day ends, at 1,560 m, made Jul 1[12],? (at )?\d{1,2}:\d\d\s[AP]M\. Usually 7–21°C, rain 1 day in 3 on this date\.$/,
+    expect(forecastTip({ source: "met", madeAt: "2027-07-12T05:17:11Z" }, "km", typical)).toMatch(
+      /^Made by MET Norway, Jul 1[12],? (at )?\d{1,2}:\d\d\s[AP]M\. Usually 7–21°C\.$/,
     );
-    expect(forecastTip(day(), { source: "met", madeAt: "2027-07-12T05:17:11Z" }, "km", null, null)).toMatch(
-      /^MET Norway’s forecast for July 14 where the day ends, made [^.]+\.$/,
+    expect(forecastTip({ source: "nws", madeAt: "2027-07-12T13:41:02+00:00" }, "mi", null)).toMatch(
+      /^Made by the National Weather Service, Jul 12,? (at )?\d{1,2}:\d\d\s[AP]M\.$/,
     );
-    expect(forecastTip(day(), { source: "nws", madeAt: "2027-07-12T13:41:02+00:00" }, "mi", "8,690 ft", null)).toMatch(
-      /^The National Weather Service’s forecast for July 14 where the day ends, at 8,690 ft, made [^.]+\.$/,
-    );
+  });
+
+  it("says what falls the way the glyph shows it: dry, rain, or rain or snow near freezing", () => {
+    expect([day({ wetMm: 0.9 }), day(), day({ lowC: 1 })].map(forecastFalls)).toEqual(["dry", "rain", "rain or snow"]);
   });
 });
 
