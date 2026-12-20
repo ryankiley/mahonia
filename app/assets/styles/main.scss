@@ -182,13 +182,27 @@
    own bar (GearEditor) each carried this block scoped, byte-identical. It sticks so the
    nav + actions stay in reach through a long list; print.scss unsticks it — with
    !important, since @use'd modules are emitted ahead of this file and its `.topbar` is
-   no more specific than this one. Each bar's INNER row (gap, padding) stays its own. */
+   no more specific than this one. Each bar's INNER row keeps its own gap. */
 .topbar {
   position: sticky;
   top: 0;
   z-index: var(--z-topbar);
   background: var(--background-primary);
   border-bottom: 1px solid var(--border-primary);
+}
+/* ONE HEIGHT FOR EVERY BAR, whatever is in it: --topbar-h, hairline included. The
+   editor's bar was as tall as its icon buttons and the site bar had no floor, so /about,
+   /legal and /help, whose row is only words (a 24px line), stood 8px shorter than a list
+   on a desktop and 20px shorter on a phone, and the rule under the bar jumped going
+   between them. The same floor keeps the editor's bar from shrinking while its icon
+   cluster stands down for a load (Ryan, on iOS and desktop Safari: "the header seems to
+   move position").
+   The HEIGHT sets the bar, not the padding: the row is centred in it, and the padding is
+   only a floor for a row that wraps on a narrow screen, so it is the smaller step. */
+.topbar > .topbar__inner {
+  /* the hairline under the bar is its last pixel */
+  min-height: calc(var(--topbar-h) - 1px);
+  padding-block: var(--space-2);
 }
 
 /* The page-title step — a LIST's own name as the read view's <h1>: 700 where every
