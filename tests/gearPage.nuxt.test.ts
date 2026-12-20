@@ -31,6 +31,12 @@ mockNuxtImport("useVaultAccess", () => () => ({
 
 const storage = stubLocalStorage();
 
+// The page opens in the unit of the list last opened here, else the one the browser's
+// region weighs in (shared/startingUnits). This browser has no lists and the test
+// environment says en-US, which is ounces; the figures below are in grams, so it reads
+// as a German browser. Defined outright, not spied, so restoreAllMocks leaves it be.
+Object.defineProperty(navigator, "languages", { configurable: true, get: () => ["de-DE"] });
+
 const entry = (id: number, name: string): VaultEntry =>
   vaultRow({ id, name, brand: "Brand", weightMg: 250_000, normKey: `brand|${name.toLowerCase()}|` });
 

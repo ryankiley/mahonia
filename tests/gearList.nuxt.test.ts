@@ -849,6 +849,43 @@ describe("useGearList — a rotate that lands after the editor moved on", () => 
 // ---------------------------------------------------------------------------
 // a draft whose first save fails
 // ---------------------------------------------------------------------------
+describe("useGearList — the units a new list starts in", () => {
+  // the browser's language list, as each case sets it
+  let languages: string[] = [];
+  let spy: { mockRestore: () => void };
+  beforeEach(() => {
+    languages = [];
+    spy = vi.spyOn(navigator, "languages", "get").mockImplementation(() => languages);
+    listResponse = snapshotFor("Original"); // a list kept in grams
+    // "Your lists" is held in memory past the storage the outer beforeEach clears, and
+    // the cases before these leave lists in it
+    useMyLists().entries.value = [];
+  });
+  afterEach(() => spy.mockRestore());
+
+  it("starts a US reader with no list here in ounces and miles", () => {
+    languages = ["en-US", "en"];
+    const c = useGearList();
+    c.startDraft();
+    expect(c.snapshot.value).toMatchObject({ displayUnit: "oz", trailDistanceUnit: "mi" });
+  });
+
+  it("starts a German reader with no list here in grams and kilometres", () => {
+    languages = ["de-DE", "de"];
+    const c = useGearList();
+    c.startDraft();
+    expect(c.snapshot.value).toMatchObject({ displayUnit: "g", trailDistanceUnit: "km" });
+  });
+
+  it("starts in the weight unit of the list last opened here, whatever the region", async () => {
+    languages = ["en-US"];
+    const c = await opened();
+    c.dispose();
+    c.startDraft();
+    expect(c.snapshot.value).toMatchObject({ displayUnit: "g", trailDistanceUnit: "mi" });
+  });
+});
+
 describe("useGearList — a draft whose first save fails", () => {
   it("doesn't replay what was typed during the failed save over what was typed after", async () => {
     const c = useGearList();

@@ -3,6 +3,7 @@ import { IconBackpack, IconBlockSortAscending, IconBlockSortDescending, IconChev
 import { counted, formatCount, pluralNoun } from "~~/shared/tidyText";
 import { SvgIcon } from "~/utils/icon";
 import type { Unit } from "~~/shared/types";
+import { startingUnits } from "~~/shared/startingUnits";
 import type { VaultEntry } from "~~/shared/vault";
 import type { VaultOpResult } from "~/composables/useVaultList";
 import { gearFamilyLabel, type GearGlyph } from "~~/shared/gearGlyph";
@@ -454,13 +455,13 @@ function onItemSaved(item: VaultEntry) {
 
 // ---- units ---------------------------------------------------------------
 // The vault has no list to inherit a unit from, so it takes its default from the
-// most recent list on this device (whatever you already work in), and there is no
-// page-wide picker to override it: each row picks its own unit. It inherits that
-// list's UNIT, not just its system, so a list kept in kg opens the vault in kg.
+// most recent list on this device (whatever you already work in), else the browser's
+// region's (shared/startingUnits), and there is no page-wide picker to override it:
+// each row picks its own unit. It inherits that list's UNIT, not just its system, so
+// a list kept in kg opens the vault in kg.
 const unit = ref<Unit>("g");
 onMounted(() => {
-  const recent = [...useMyLists().entries.value].sort((a, b) => b.lastOpened - a.lastOpened)[0];
-  unit.value = recent?.displayUnit ?? "g";
+  unit.value = startingUnits(useMyLists().newestUnit()).displayUnit;
 });
 
 // ---- remove + undo -------------------------------------------------------
