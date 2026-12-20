@@ -4,7 +4,9 @@ import { listClaims, lists, listSnapshots } from "../server/db/schema";
 import { ACCOUNT_DDL } from "../server/utils/accountSchema";
 import { LISTS_DDL, SNAPSHOTS_DDL } from "../server/utils/db";
 import { purgeDeletedLists, reapAbandonedLists } from "../server/utils/listRepo";
-import type { ListData } from "../shared/types";
+import { STARTER_FOLDERS } from "../shared/categories";
+import { holdsTrip } from "../shared/localList";
+import type { ListData, ListMeta, TripDay } from "../shared/types";
 import { createTestDb, makeList, type TestDb } from "./helpers/db";
 
 // Repo against a fresh in-memory PGlite (mirrors discovery.test.ts), with the
@@ -113,6 +115,86 @@ describe("reapAbandonedLists — soft-deletes near-empty abandoned lists", () =>
     expect((await reapAbandonedLists(db, { limit: 2 })).reaped).toBe(2);
     expect((await reapAbandonedLists(db, { limit: 2 })).reaped).toBe(1);
     expect((await reapAbandonedLists(db, { limit: 2 })).reaped).toBe(0);
+  });
+});
+
+// A list that holds a trip is a list being made, not one left behind, however few items
+// it has: some people set the trail, the dates and the days before any gear (Ryan,
+// 2026-12-20). The reap says holdsTrip in SQL, so each case below is run through both,
+// and the two have to agree.
+describe("reapAbandonedLists — keeps a list that holds a trip", () => {
+  type Case = [what: string, meta: Partial<ListMeta>, data?: Partial<ListData>];
+  const day = (d: Partial<TripDay>): Partial<ListData> => ({ days: [{ id: "d1", sortOrder: 0, ...d }] });
+  const trips: Case[] = [
+    ["a trail link", { trailUrl: "https://www.alltrails.com/trail/us/california/lost-coast-trail" }],
+    ["a link's title", { trailLabel: "Lost Coast Trail" }],
+    ["a typed distance", { trailDistanceM: 40_000 }],
+    ["a route's profile", { trailProfile: "10,40,25" }],
+    ["a drawn route", { routeGeometry: "_p~iF~ps|U_ulLnnqC_mqNvxq`@" }],
+    ["a start date", { startDate: "2027-06-01" }],
+    ["an end date", { endDate: "2027-06-04" }],
+    ["a trail of a trip of several", {}, { routes: [{ id: "r1", name: "Angels Landing", geometry: "_p~iF~ps|U_ulLnnqC", distanceM: 8_000 }] }],
+    ["a day's distance", {}, day({ distanceM: 13_700 })],
+    ["a day's climb", {}, day({ ascentM: 600 })],
+    ["a day's descent", {}, day({ descentM: 450 })],
+    ["where a night is", {}, day({ label: "Cooskie Creek" })],
+    ["a day's title", {}, day({ title: "Along the black sands" })],
+    ["a day's note", {}, day({ note: "Cross Sea Lion Gulch at low tide" })],
+    ["a row on a day", {}, day({ entries: [{ id: "e1", label: "Shuttle to Black Sands" }] })],
+    ["a rest day", {}, day({ rest: true })],
+    ["a night in a hut", {}, day({ night: "hut" })],
+  ];
+  // every seeded list has a title too (seed names it), so a title alone is covered here
+  const notTrips: Case[] = [
+    ["nothing", {}],
+    ["the people coming", {}, { people: [{ id: "p1", name: "Sam", sortOrder: 0 }] }],
+    [
+      "the starter folders",
+      {},
+      { folders: STARTER_FOLDERS.map((p, i) => ({ id: `f${i}`, name: p.name, defaultClassification: p.defaultClassification, sortOrder: i })) },
+    ],
+    ["a day added and left empty", {}, day({})],
+    ["the distance's unit", { trailDistanceUnit: "km" }],
+  ];
+
+  /** Seeds each case as a list untouched for a year with no item, reaps, and names the
+   *  cases whose list went. */
+  const reapedOf = async (cases: Case[], items: ListData["items"] = []) => {
+    const db = await createTestDb(LISTS_DDL, SNAPSHOTS_DDL);
+    const ids = new Map<number, string>();
+    for (const [what, meta, data] of cases) {
+      const row = await seed(db, {
+        updatedAt: new Date(Date.now() - 365 * DAY),
+        itemCount: items.length,
+        ...meta,
+        data: { folders: [], items, ...data },
+      });
+      ids.set(row.id, what);
+    }
+    await reapAbandonedLists(db);
+    const live = new Set(await liveIds(db));
+    return [...ids].filter(([id]) => !live.has(id)).map(([, what]) => what);
+  };
+  const tripOf = ([, meta, data]: Case) => holdsTrip({ ...meta, ...data });
+
+  it("keeps a list with no item that holds a trip, however stale", async () => {
+    for (const c of trips) expect(tripOf(c), c[0]).toBe(true);
+    expect(await reapedOf(trips)).toEqual([]);
+  });
+
+  it("keeps a one-item list that holds a trip", async () => {
+    expect(await reapedOf(trips, oneItem.items)).toEqual([]);
+  });
+
+  it("still reaps a list whose only content is a title, people, folders, an empty day or a unit", async () => {
+    for (const c of notTrips) expect(tripOf(c), c[0]).toBe(false);
+    expect(await reapedOf(notTrips)).toEqual(notTrips.map(([what]) => what));
+  });
+
+  it("isn't stopped by a list whose days or routes aren't lists", async () => {
+    const odd = { days: "Cooskie Creek", routes: 3 } as unknown as Partial<ListData>;
+    // whether that one goes or stays, the sweep runs on and takes the empty list beside it
+    expect(await reapedOf([["days and routes that aren't lists", {}, odd], ["nothing", {}]])).toContain("nothing");
   });
 });
 

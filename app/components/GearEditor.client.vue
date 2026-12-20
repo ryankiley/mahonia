@@ -94,7 +94,7 @@ const keylessCode = c.keylessCode;
 // intro so the bare-domain landing isn't a nameless editor, plus a pointer back to
 // saved lists for anyone who has them (the editor otherwise only reaches "Your
 // lists" via the footer). shareCode/items are reactive, so it recedes the moment
-// the first real item lands (which is also when the draft gets its shareCode).
+// the first real item lands, or the draft is saved and gets its shareCode.
 const savedCount = computed(() => my.entries.value.length);
 const isFirstRun = computed(() => {
   const s = snapshot.value;

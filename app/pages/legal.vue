@@ -20,7 +20,7 @@ usePageSeo({
     <main id="main-content" tabindex="-1" class="wrap page">
       <div class="prose">
         <h1 class="t-title">Legal</h1>
-        <p class="t-muted">Last updated December 8, 2026</p>
+        <p class="t-muted">Last updated December 20, 2026</p>
         <p>
           How Mahonia handles your data, and the terms for using it. Jump to
           <a href="#privacy">Privacy</a> or <a href="#terms">Terms</a>.
@@ -37,9 +37,9 @@ usePageSeo({
 
         <h3>Where your data lives</h3>
         <p>
-          Your list titles, folders, items, notes, and weights are saved in your browser, and synced
-          to the server once a list has real content. An empty draft you never add anything to is
-          never sent anywhere.
+          Your list titles, folders, items, notes, weights, and trips are saved in your browser, and
+          synced to the server once a list has an item with a name or a weight, or a trail, dates, or
+          a day filled in. An empty draft you never add anything to is never sent anywhere.
         </p>
         <p>
           A synced list is private: unlisted, not indexed, and openable only by someone you give the
@@ -183,8 +183,10 @@ usePageSeo({
           </li>
         </ul>
         <p>
-          Some things are also cleaned up automatically. A list with one item or none that hasn’t been edited for
-          <strong>30 days</strong> is removed; a list with two items or more never expires. A list
+          Some things are also cleaned up automatically. A list that hasn’t been edited for
+          <strong>30 days</strong> is removed if it has one item or none and no trail, dates, or day
+          filled in. A list with two items or more, or with a trail, dates, or a day filled in, never
+          expires. A list
           you delete, or one that’s cleaned up, is held for <strong>90 days</strong> before it’s
           deleted for good, so if you’ve lost one, email me and I’ll see what can be recovered.
         </p>

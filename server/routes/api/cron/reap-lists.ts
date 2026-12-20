@@ -6,7 +6,7 @@ import { refreshStaleFavicons } from "../../../utils/trailFavicon";
 import { setNoIndex } from "../../../utils/http";
 
 // Nightly list-maintenance job (registered in vercel.json). Three stages:
-//   1. REAP  — soft-delete abandoned lists (<= 1 item, untouched for
+//   1. REAP  — soft-delete abandoned lists (<= 1 item, no trip, untouched for
 //              LIST_REAP_STALE_DAYS; see reapAbandonedLists in
 //              server/utils/listRepo.ts) so the table
 //              can't be padded indefinitely with contentless rows.

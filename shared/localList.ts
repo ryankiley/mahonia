@@ -12,7 +12,7 @@
 // the share views, none of which edit anything.
 
 import type { Op } from "./ops";
-import type { ListSnapshot } from "./types";
+import type { ListSnapshot, TripDay } from "./types";
 
 /** A list persisted to this browser's IndexedDB so its edits survive a reload. */
 export interface LocalListRecord {
@@ -26,18 +26,54 @@ export interface LocalListRecord {
 }
 
 /**
- * A list "has content" once any ITEM carries a name or a weight — nothing else counts.
- * The editor doesn't persist a draft (or count it as a keepable list) until then, so
- * opening the site and bouncing leaves no row behind; the sync line reads the same
- * gate to say "Saved on device" only when there's something saved.
+ * A list "has content" once any ITEM carries a name or a weight, or once it holds a
+ * TRIP (holdsTrip). The editor doesn't save a draft to the server, links and all,
+ * until then, so opening the site and bouncing leaves no row behind; the sync line
+ * reads the same gate to say "Saved on device" only when there's something saved.
  *
- * Deliberately NOT counted: a title, and a trail link. Both are things you can set
- * while circling a list you never actually make, and a pack list with no gear in it
- * isn't a pack list. A link-only draft still shows its site mark — ListHead asks
- * /api/trail-favicon directly, so nothing about the icon depends on having a row.
+ * A trip counts because a trip is often where a list starts: a first-time user set the
+ * trail, the dates and the days' miles, drew the route, and had no links to any of it
+ * until they added an item (Ryan, 2026-12-20: "Yes, save it").
+ *
+ * Deliberately NOT counted: a title, the people coming, and the starter folders. Each is
+ * something you can set while circling a list you never actually make. Asking for a
+ * link saves a list whatever it holds (useGearList's saveDraft).
  */
-export function hasRealContent(s: Pick<ListSnapshot, "items">): boolean {
-  return s.items.some((i) => i.name.trim() !== "" || i.unitWeightMg > 0);
+export function hasRealContent(s: ContentFields): boolean {
+  return s.items.some((i) => i.name.trim() !== "" || i.unitWeightMg > 0) || holdsTrip(s);
+}
+
+/** What hasRealContent reads: the items, and what holdsTrip reads. */
+export type ContentFields = Pick<ListSnapshot, "items"> & TripFields;
+
+/** What holdsTrip reads: the trail's fields, the dates, the days and the trails of a
+ *  trip of several. All optional on a list, as they are on ListSnapshot. */
+export type TripFields = Pick<
+  ListSnapshot,
+  "trailUrl" | "trailLabel" | "trailDistanceM" | "trailProfile" | "routeGeometry" | "startDate" | "endDate" | "days" | "routes"
+>;
+
+/**
+ * Whether a list holds a trip someone planned: a trail (its link, a typed distance, a
+ * route drawn or read off a file, a trail of a trip of several), the trip's dates, or a
+ * day with something put on it (a distance, a climb, where the night is or what kind
+ * of night it is, a title, a note, a row, a rest day). A day added and left empty doesn't count, and neither does
+ * the distance's unit, which is a way of reading a number and not the number.
+ *
+ * The nightly reap keeps such a list however few items it holds, and says this same
+ * rule in SQL (TRIP_IN_SQL in server/utils/listRepo.ts); tests/reapLists.test.ts
+ * holds the two to each other.
+ */
+export function holdsTrip(s: TripFields): boolean {
+  const trail = !!(s.trailUrl || s.trailLabel || s.trailProfile || s.routeGeometry || s.routes?.length);
+  return trail || (s.trailDistanceM ?? 0) > 0 || !!(s.startDate || s.endDate) || !!s.days?.some(dayHoldsSomething);
+}
+
+/** A day someone put something on (see holdsTrip). Text is stored trimmed and absent
+ *  when blank (normalizeDay), so a present string is a typed one. */
+function dayHoldsSomething(d: TripDay): boolean {
+  const figures = [d.distanceM, d.ascentM, d.descentM].some((m) => (m ?? 0) > 0);
+  return figures || !!(d.label || d.title || d.note || d.entries?.length || d.rest || d.night);
 }
 
 /** Fixed key for the single in-progress, not-yet-saved draft (one at a time). */

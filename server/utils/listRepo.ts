@@ -1247,25 +1247,60 @@ export async function applyOpsByEditHash(
 }
 
 // ---- maintenance: reap near-empty abandoned lists -------------------------
-// A pack list with 0 or 1 items isn't a real list — the editor won't even create a
-// server row until a list has real content (useGearList.hasRealContent), so these
-// are fully-emptied drafts or direct-API junk. Left alone they only accrete,
-// padding the table and burning slug/share-code space. A nightly cron soft-deletes
-// the stale ones.
+// A list with 0 or 1 items and no trip isn't a real list — the editor won't even
+// create a server row until a list has real content (hasRealContent in
+// shared/localList), so these are fully-emptied drafts, a link asked for and never
+// used, or direct-API junk. Left alone they only accrete, padding the table and
+// burning slug/share-code space. A nightly cron soft-deletes the stale ones.
 //
-// The CONTENT test is item count (<= 1): a real list (2+ items) is NEVER eligible,
-// however old — staleness is NOT grounds to delete a real list (a finished list can
-// sit untouched forever and must survive). Staleness (updated_at) is only a
-// debounce so we don't reap a near-empty list that's being actively built right
-// now. Soft-delete (deleted_at, mirroring the rest of the schema) drops the row from
-// every live query, frees the slug/share_code/edit_token (the unique indexes are WHERE
-// deleted_at IS NULL), and stays reversible. The window is LIST_REAP_STALE_DAYS.
+// The CONTENT test is item count (<= 1) and the trip (TRIP_IN_SQL): a real list (2+
+// items, or a trip with any number) is NEVER eligible, however old — staleness is NOT
+// grounds to delete a real list (a finished list can sit untouched forever and must
+// survive). Staleness (updated_at) is only a debounce so we don't reap a near-empty
+// list that's being actively built right now. Soft-delete (deleted_at, mirroring the
+// rest of the schema) drops the row from every live query, frees the
+// slug/share_code/edit_token (the unique indexes are WHERE deleted_at IS NULL), and
+// stays reversible. The window is LIST_REAP_STALE_DAYS.
+
+/** A trail of a trip of several, as a JSON path over a list's `data`. */
+const ROUTE_HELD = "lax $.routes[*]";
 
 /**
- * Soft-delete near-empty abandoned lists (<= 1 item, untouched for `staleDays`).
- * Real lists (2+ items) are never eligible, however stale. Batched (`limit`) so one
- * run can never issue an unbounded delete — a backlog just drains over successive
- * nights. Returns how many were reaped.
+ * A day someone put something on, as a JSON path over a list's `data`: holdsTrip's
+ * dayHoldsSomething (shared/localList). It asks whether each field is THERE, where the
+ * JS asks whether it's filled, and for every day the reducer stores the two are the
+ * same question, because normalizeDay keeps no blank text, no zero figure, no empty
+ * rows and no `rest: false`. On anything else the path only ever keeps a list the JS
+ * would let go, never the other way round. Lax, so a `days` that isn't an array, or
+ * isn't there, is no day rather than an error that stops the sweep.
+ */
+const DAY_PUT_ON =
+  "lax $.days[*] ? (exists(@.distanceM) || exists(@.ascentM) || exists(@.descentM) || exists(@.label) || exists(@.title) || exists(@.note) || exists(@.entries[*]) || exists(@.rest) || exists(@.night))";
+
+/**
+ * holdsTrip (shared/localList) in SQL: a trail (its link and title, a typed distance, a
+ * route and its profile, a trail of a trip of several), the trip's dates, or a day
+ * someone put something on. The reap keeps a list that holds one, however few items it
+ * has: a trip planned before any gear is a list being made, not a list left behind.
+ * tests/reapLists.test.ts runs both over the same lists.
+ */
+const TRIP_IN_SQL = sql`(
+  coalesce(${lists.trailUrl}, '') <> ''
+  OR coalesce(${lists.trailLabel}, '') <> ''
+  OR coalesce(${lists.trailDistanceM}, 0) > 0
+  OR coalesce(${lists.trailProfile}, '') <> ''
+  OR coalesce(${lists.routeGeometry}, '') <> ''
+  OR coalesce(${lists.startDate}, '') <> ''
+  OR coalesce(${lists.endDate}, '') <> ''
+  OR jsonb_path_exists(${lists.data}, ${ROUTE_HELD}::jsonpath)
+  OR jsonb_path_exists(${lists.data}, ${DAY_PUT_ON}::jsonpath)
+)`;
+
+/**
+ * Soft-delete near-empty abandoned lists (<= 1 item, no trip, untouched for
+ * `staleDays`). Real lists (2+ items, or a trip) are never eligible, however stale.
+ * Batched (`limit`) so one run can never issue an unbounded delete — a backlog just
+ * drains over successive nights. Returns how many were reaped.
  */
 export async function reapAbandonedLists(
   d: Db,
@@ -1276,7 +1311,11 @@ export async function reapAbandonedLists(
   // One statement: a bounded subquery picks the eligible ids and the UPDATE
   // soft-deletes them, counted via RETURNING. The jsonb_array_length guard is
   // belt-and-suspenders: reap only rows whose ACTUAL item array holds <= 1 item, so
-  // a drifted item_count rollup can't cause a real (2+ item) list to be reaped.
+  // a drifted item_count rollup can't cause a real (2+ item) list to be reaped. The
+  // trip test reads columns and `data` the reap index doesn't hold, so like the
+  // length guard it's a recheck on the rows the index has already narrowed to; a
+  // trip-only list sits in that index for good and is rechecked each night, a cheap
+  // read per list.
   const eligible = d
     .select({ id: lists.id })
     .from(lists)
@@ -1285,6 +1324,7 @@ export async function reapAbandonedLists(
         isLive(),
         lte(lists.itemCount, 1),
         sql`jsonb_array_length(coalesce(${lists.data} -> 'items', '[]'::jsonb)) <= 1`,
+        sql`NOT ${TRIP_IN_SQL}`,
         lt(lists.updatedAt, cutoff),
       ),
     )

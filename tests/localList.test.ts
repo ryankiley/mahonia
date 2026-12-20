@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DRAFT_KEY, claimedLocalKey, copyReadableBy, localKey } from "../shared/localList";
-import { rebaseOnto } from "../shared/ops";
+import { DRAFT_KEY, claimedLocalKey, copyReadableBy, hasRealContent, localKey } from "../shared/localList";
+import { STARTER_FOLDERS } from "../shared/categories";
+import { applyOps, rebaseOnto, type Op } from "../shared/ops";
 import type { ListSnapshot } from "../shared/types";
 
 // A small authoritative snapshot, as the server would return it.
@@ -16,6 +17,62 @@ const server = (): ListSnapshot => ({
   shareCode: "abc",
   slug: "trip",
   version: 3,
+});
+
+// A new list as the editor opens it (startDraft): the starter folders, no item, no title,
+// then the edits a person makes, through the reducer as the editor makes them.
+const draftAfter = (ops: Op[]): ListSnapshot => {
+  const s: ListSnapshot = {
+    title: "",
+    description: "",
+    displayUnit: "g",
+    folders: STARTER_FOLDERS.map((p, i) => ({ id: `f${i}`, name: p.name, colorKey: p.colorKey, defaultClassification: p.defaultClassification, sortOrder: i })),
+    items: [],
+    shareCode: "",
+    slug: "",
+    version: 0,
+  };
+  applyOps(s, ops);
+  return s;
+};
+
+// The gate on a draft's first save, which is when it gets its links. A first-time user
+// who builds the trip first (the trail, the dates, the days) gets them then, as one who
+// adds an item does.
+describe("hasRealContent — what saves a new list", () => {
+  it("counts an item with a name or a weight, and not a blank one", () => {
+    const item = { id: "i1", folderId: "f0", name: "", unitWeightMg: 0, qty: 1, classification: null, sortOrder: 0 };
+    expect(hasRealContent(draftAfter([{ t: "addItem", item }]))).toBe(false);
+    expect(hasRealContent(draftAfter([{ t: "addItem", item: { ...item, name: "Tent" } }]))).toBe(true);
+    expect(hasRealContent(draftAfter([{ t: "addItem", item: { ...item, unitWeightMg: 900_000 } }]))).toBe(true);
+  });
+
+  it("counts a trip with no item in it", () => {
+    const trips: [string, Op[]][] = [
+      ["a trail link", [{ t: "setMeta", patch: { trailUrl: "https://www.alltrails.com/trail/us/california/lost-coast-trail" } }]],
+      ["a typed distance", [{ t: "setMeta", patch: { trailDistanceM: 40_000 } }]],
+      ["the trip's dates", [{ t: "setMeta", patch: { startDate: "2027-06-01", endDate: "2027-06-04" } }]],
+      ["a drawn route", [{ t: "setMeta", patch: { routeGeometry: "_p~iF~ps|U_ulLnnqC_mqNvxq`@" } }]],
+      ["a day's distance", [{ t: "addDay", day: { id: "d1", sortOrder: 0, distanceM: 13_700 } }]],
+      ["a day's climb", [{ t: "addDay", day: { id: "d1", sortOrder: 0, ascentM: 600 } }]],
+      ["where a night is", [{ t: "addDay", day: { id: "d1", sortOrder: 0, label: "Cooskie Creek" } }]],
+      ["a day's title", [{ t: "addDay", day: { id: "d1", sortOrder: 0, title: "Along the black sands" } }]],
+      ["a day's note", [{ t: "addDay", day: { id: "d1", sortOrder: 0, note: "Cross Sea Lion Gulch at low tide" } }]],
+      ["a row on a day", [{ t: "addDay", day: { id: "d1", sortOrder: 0, entries: [{ id: "e1", label: "Shuttle to Black Sands" }] } }]],
+    ];
+    for (const [what, ops] of trips) expect(hasRealContent(draftAfter(ops)), what).toBe(true);
+  });
+
+  it("doesn't count a title, the people coming, the starter folders or an empty day", () => {
+    const none: [string, Op[]][] = [
+      ["nothing at all", []],
+      ["a title", [{ t: "setMeta", patch: { title: "Lost Coast, June" } }]],
+      ["the people coming", [{ t: "addPerson", person: { id: "p1", name: "Sam", sortOrder: 0 } }]],
+      ["a day added and left empty", [{ t: "addDay", day: { id: "d1", sortOrder: 0 } }]],
+      ["the distance's unit", [{ t: "setMeta", patch: { trailDistanceUnit: "km" } }]],
+    ];
+    for (const [what, ops] of none) expect(hasRealContent(draftAfter(ops)), what).toBe(false);
+  });
 });
 
 describe("localKey", () => {

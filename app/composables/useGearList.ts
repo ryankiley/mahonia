@@ -810,8 +810,8 @@ function create() {
    * Save a draft NOW because someone asked for one of its links, whatever it holds.
    * The first-real-content rule is about not leaving a row behind for a visitor who
    * only looked; asking for a link is the plainest statement that this list is meant
-   * to exist, and a trip set up with a title, a trail and its people, sent round for
-   * everyone to add their gear to, has no item in it yet. Resolves to whether there
+   * to exist, and a list set up with a title and the people coming, sent round for
+   * everyone to add their gear to, holds nothing the rule counts yet. Resolves to whether there
    * is a list to link to: false offline, and false when the create fails (the caller
    * says so; nothing here retries an empty draft).
    */
