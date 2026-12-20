@@ -264,6 +264,9 @@ const RATE_LIMITS = {
   // point and date for a month, so a long trip spends a few dozen; this caps what one
   // address can make us ask of a free service.
   "conditions": 60,
+  // the forecast where a trip day ends, for the days within nine of today: one call to MET
+  // Norway on a miss, and the edge keeps each answer until it expires
+  "forecast": 60,
   // vault: capture is a debounced background write from an open editor (one per few
   // seconds at worst); search is per-keystroke, like the catalog's, so it carries the
   // same order of budget. Capture and a hand-typed add (gear-write) are the two

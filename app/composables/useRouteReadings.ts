@@ -1,7 +1,8 @@
-import { shiftIsoDate } from "~~/shared/calendar";
-import { conditionsAsk, conditionsLine, conditionsQuery, conditionsTip, type TypicalConditions } from "~~/shared/conditions";
+import { isoDate, shiftIsoDate } from "~~/shared/calendar";
+import { conditionsAsk, conditionsLine, conditionsQuery, conditionsTip, pointQuery, type TypicalConditions } from "~~/shared/conditions";
 import { polarDay, sunClock, sunDay, type SunDay } from "~~/shared/daylight";
 import { forecastLink } from "~~/shared/forecast";
+import { forecastLine, forecastTip, inForecastRange, type Forecast } from "~~/shared/forecastDays";
 import { cumulativeM, decodePolyline, formatLatLon, lineToTrail, pointAlong, type LatLon } from "~~/shared/polyline";
 import { heightWithUnit, type DisplayDistanceUnit } from "~~/shared/trailDistance";
 
@@ -10,8 +11,9 @@ import { heightWithUnit, type DisplayDistanceUnit } from "~~/shared/trailDistanc
  * forecast where each day ends, and each day's daylight. The editor's Trip tab and the
  * share page's Trip view both read these, so they live once.
  *
- * And one thing it ASKS for: what each day's date is usually like where it ends, from past
- * years' weather (shared/conditions.ts), fetched from our own server once per day.
+ * And what it ASKS for, of our own server, once per day: what each day's date is usually
+ * like where it ends, from past years' weather (shared/conditions.ts), and, for a day close
+ * enough to have one, the forecast there (shared/forecastDays.ts).
  *
  * WHERE a point is gets worked out rather than looked up. A waypoint stores a DISTANCE and
  * no coordinate: the array on its own says "camp at 6.2 miles", and only the route
@@ -50,9 +52,10 @@ export function useRouteReadings(input: {
   const dayEndPoints = computed(() => input.ranges().map((r) => (r.toM > r.fromM ? dayPointAt(r.toM) : null)));
 
   /**
-   * A forecast for where each day ends — the camp, or the finish on the last day: a LINK,
-   * never a fetch (shared/forecast.ts), so nothing is asked of any weather service until
-   * somebody opens it. A day that owns no ground has no end to forecast.
+   * A link to the forecast where each day ends (the camp, or the finish on the last day), on
+   * somebody else's site (shared/forecast.ts), for the hour by hour. A day that owns no
+   * ground has no end to forecast. The figures the line under the date shows are
+   * dayConditions'.
    */
   const dayForecasts = computed(() => dayEndPoints.value.map((at) => (at ? forecastLink(at) : null)));
 
@@ -99,29 +102,56 @@ export function useRouteReadings(input: {
   );
 
   /**
-   * What each day's date is usually like where it ends, as its line and its tip: "Usually
-   * 7–21°C, rain 1 day in 3". Asked of /api/conditions once per question, and only on a
-   * dated list with a route; a day still waiting, or whose answer failed, has null and
-   * shows nothing rather than a guess.
+   * What each day's weather is, as its line and its tip, on a dated list with a route:
+   *
+   * - "Usually 7–21°C, rain 1 day in 3", what the date is usually like there, for every day
+   *   (/api/conditions).
+   * - "Forecast 5–14°C, 6 mm of rain" in its place for a day from today to nine days on,
+   *   once the forecast there has come back (/api/forecast). Never kept past the page.
+   *
+   * A day still waiting, or whose answers failed, has null and shows nothing rather than a
+   * guess; a forecast that fails leaves the typical line.
    */
-  const conditionsAsks = computed(() => {
+  // today on the reader's calendar, once: a page left open overnight asks on its next load
+  const today = isoDate(new Date());
+  const weatherAsks = computed(() => {
     const start = input.startDate();
     const heights = input.dayHeights?.() ?? [];
     return dayEndPoints.value.map((at, i) => {
       if (!start || !at) return null;
-      const ask = conditionsAsk(at, shiftIsoDate(start, i), heights[i]);
-      return ask ? { ask, query: conditionsQuery(ask), heightM: heights[i] } : null;
+      const date = shiftIsoDate(start, i);
+      const ask = conditionsAsk(at, date, heights[i]);
+      if (!ask) return null;
+      return {
+        ask,
+        date,
+        query: conditionsQuery(ask),
+        forecastQuery: inForecastRange(date, today, shiftIsoDate) ? pointQuery(ask) : null,
+        heightM: heights[i],
+      };
     });
   });
   if (import.meta.client)
-    watch(conditionsAsks, (asks) => asks.forEach((a) => a && askConditions(a.query)), { immediate: true });
+    watch(
+      weatherAsks,
+      (asks) =>
+        asks.forEach((a) => {
+          if (!a) return;
+          if (a.forecastQuery) askForecast(a.forecastQuery);
+          askConditions(a.query);
+        }),
+      { immediate: true },
+    );
   const dayConditions = computed(() => {
     const unit = input.unit?.() ?? "mi";
-    return conditionsAsks.value.map((a) => {
-      const c = a ? conditionsKnown.get(a.query) : null;
-      if (!a || !c) return null;
+    return weatherAsks.value.map((a) => {
+      if (!a) return null;
+      const typical = conditionsKnown.get(a.query) ?? null;
       const height = a.heightM != null && Number.isFinite(a.heightM) ? heightWithUnit(a.heightM, unit) : null;
-      return { line: conditionsLine(c, unit), tip: conditionsTip(c, a.ask.monthDay, unit, height) };
+      const forecast = a.forecastQuery ? forecastKnown.get(a.forecastQuery) : null;
+      const day = forecast?.days.find((d) => d.date === a.date);
+      if (forecast && day) return { line: forecastLine(day, unit), tip: forecastTip(day, forecast.madeAt, unit, height, typical) };
+      return typical ? { line: conditionsLine(typical, unit), tip: conditionsTip(typical, a.ask.monthDay, unit, height) } : null;
     });
   });
 
@@ -143,6 +173,21 @@ function askConditions(query: string) {
     $fetch<{ conditions: TypicalConditions | null }>(`/api/conditions?${query}`)
       .then((r) => conditionsKnown.set(query, r.conditions))
       .catch(() => conditionsAsked.delete(query)),
+  );
+}
+
+// The forecasts, the same way and in a turn of their own: one call to MET Norway each, so
+// they don't wait behind the archive's.
+const forecastAsked = new Set<string>();
+const forecastKnown = reactive(new Map<string, Forecast | null>());
+let forecastTurn: Promise<unknown> = Promise.resolve();
+function askForecast(query: string) {
+  if (forecastAsked.has(query)) return;
+  forecastAsked.add(query);
+  forecastTurn = forecastTurn.then(() =>
+    $fetch<{ forecast: Forecast | null }>(`/api/forecast?${query}`)
+      .then((r) => forecastKnown.set(query, r.forecast))
+      .catch(() => forecastAsked.delete(query)),
   );
 }
 

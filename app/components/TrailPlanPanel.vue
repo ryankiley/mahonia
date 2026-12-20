@@ -1151,9 +1151,11 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 
           <!-- What the day's date is usually like where it ends, from past years' weather
                at the camp's height (shared/conditions.ts): the list is packed against it
-               months before any forecast exists. WORDS, like the forecast's link, and no
-               weather glyph, which would read as the day's weather; "Usually" says what it
-               is, and the tip says the rest. Nothing until it has come back. -->
+               months before any forecast exists. From nine days out, the forecast there
+               takes its place (shared/forecastDays.ts). WORDS, like the forecast's link,
+               and no weather glyph, which would read as a promise; the first word, "Usually"
+               or "Forecast", says which it is, and the tip says the rest. Nothing until it
+               has come back. -->
           <span v-if="dayConditions[i]" class="plan__cell tripday__cell">
             <Tooltip :text="dayConditions[i]!.tip" preferred-placement="top">
               <button type="button" class="plan__est">

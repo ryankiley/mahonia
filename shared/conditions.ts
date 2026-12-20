@@ -47,14 +47,18 @@ export interface TypicalConditions {
   wetShare: number;
 }
 
-/** What is asked: where, which day of the year, and at what height. */
-export interface ConditionsAsk {
+/** Where a day ends, as it's sent: the point and its height, rounded (pointAsk). */
+export interface PointAsk {
   lat: number;
   lon: number;
+  /** the camp's height in metres, to ten; without it the service uses its own terrain's */
+  heightM?: number;
+}
+
+/** What is asked of the past: where, at what height, and which day of the year. */
+export interface ConditionsAsk extends PointAsk {
   /** "07-14": the date without its year, which is never sent */
   monthDay: string;
-  /** the camp's height in metres, to ten; without it the archive uses its own terrain's */
-  heightM?: number;
 }
 
 const MONTH_DAY = /^(\d\d)-(\d\d)$/;
@@ -70,37 +74,52 @@ const round = (n: number, places: number) => {
 };
 
 /**
- * The question for a day, ROUNDED: the coordinate to two places (about a kilometre, still
- * finer than the archive's grid), the height to ten metres (a few hundredths of a degree),
- * and the date to its month and day. Two lists camping in one place on one date ask one
- * question, which the edge answers once, and the trip's year never leaves the browser.
+ * Where a day ends, ROUNDED: the coordinate to two places (about a kilometre, still finer
+ * than either weather service's grid) and the height to ten metres (a few hundredths of a
+ * degree). Two lists camping in one place ask one question, which the edge answers once.
  */
-export function conditionsAsk(at: LatLon, isoDate: string, heightM?: number | null): ConditionsAsk | null {
-  const monthDay = isoDate.slice(5, 10);
-  if (!isLatLon(at.lat, at.lon) || !validMonthDay(monthDay)) return null;
-  const ask: ConditionsAsk = { lat: round(at.lat, 2), lon: round(at.lon, 2), monthDay };
+export function pointAsk(at: LatLon, heightM?: number | null): PointAsk | null {
+  if (!isLatLon(at.lat, at.lon)) return null;
+  const ask: PointAsk = { lat: round(at.lat, 2), lon: round(at.lon, 2) };
   if (heightM != null && Number.isFinite(heightM) && heightM >= HEIGHT_MIN_M && heightM <= HEIGHT_MAX_M) {
     ask.heightM = Math.round(heightM / 10) * 10;
   }
   return ask;
 }
 
-/** The ask as /api/conditions's query, in one order, so one question is one URL at the edge. */
+/** The question for a day's past: its point, and the date to its month and day, so the trip's
+ *  year never leaves the browser. */
+export function conditionsAsk(at: LatLon, isoDate: string, heightM?: number | null): ConditionsAsk | null {
+  const monthDay = isoDate.slice(5, 10);
+  const point = pointAsk(at, heightM);
+  return point && validMonthDay(monthDay) ? { ...point, monthDay } : null;
+}
+
+/** A point as a query, in one order, so one question is one URL at the edge. */
+export function pointQuery(p: PointAsk): string {
+  const q = `lat=${p.lat}&lon=${p.lon}`;
+  return p.heightM == null ? q : `${q}&height=${p.heightM}`;
+}
+
+/** The ask as /api/conditions's query. */
 export function conditionsQuery(ask: ConditionsAsk): string {
   const q = `lat=${ask.lat}&lon=${ask.lon}&date=${ask.monthDay}`;
   return ask.heightM == null ? q : `${q}&height=${ask.heightM}`;
 }
 
+const queryNum = (v: unknown) => (typeof v === "string" && v.trim() ? Number(v) : NaN);
+
+/** A route's side of pointQuery: the point read back, rounded again, or null. */
+export function readPointAsk(query: Record<string, unknown>): PointAsk | null {
+  const height = queryNum(query.height);
+  return pointAsk({ lat: queryNum(query.lat), lon: queryNum(query.lon) }, Number.isFinite(height) ? height : null);
+}
+
 /** The route's side of conditionsQuery: the query read back, rounded again, or null. */
 export function readConditionsAsk(query: Record<string, unknown>): ConditionsAsk | null {
-  const num = (v: unknown) => (typeof v === "string" && v.trim() ? Number(v) : NaN);
-  const date = typeof query.date === "string" ? query.date : "";
-  const height = num(query.height);
-  return conditionsAsk(
-    { lat: num(query.lat), lon: num(query.lon) },
-    `0000-${date}`,
-    Number.isFinite(height) ? height : null,
-  );
+  const point = readPointAsk(query);
+  const monthDay = typeof query.date === "string" ? query.date : "";
+  return point && validMonthDay(monthDay) ? { ...point, monthDay } : null;
 }
 
 function validMonthDay(md: string): boolean {
@@ -177,7 +196,7 @@ export function degrees(c: number, unit: DisplayDistanceUnit): string {
 }
 
 /** "7–21°C", or "−3 to 5°C" where a minus sign would sit against the dash */
-function degreeRange(lowC: number, highC: number, unit: DisplayDistanceUnit): string {
+export function degreeRange(lowC: number, highC: number, unit: DisplayDistanceUnit): string {
   const lo = degrees(lowC, unit);
   const hi = degrees(highC, unit);
   const [loN, loU] = [lo.slice(0, -2), lo.slice(-2)];

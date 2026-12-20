@@ -1,13 +1,14 @@
 import type { LatLon } from "./polyline";
 
 /**
- * Where a day's "Forecast" link goes: a link, never a fetch.
+ * Where a day's "See forecast" link goes: somebody else's point forecast for the camp, for
+ * the hour by hour.
  *
  * A forecast is worth having the week before a trip and worthless on a list that outlives
- * it, so the app neither asks for one nor keeps one. It builds the URL of somebody else's
- * point forecast for the camp and lets the owner open it. Nothing leaves the browser until
- * they do, and then only the coordinate, rounded to three places (about 100 m, finer than
- * either site's grid, coarser than the route itself).
+ * it, so the app never keeps one. The day's own line shows the figures for a day close
+ * enough to have them (shared/forecastDays.ts), and this link opens the whole of it. The
+ * link sends nothing until it's opened, and then only the coordinate, rounded to three
+ * places (about 100 m, finer than either site's grid, coarser than the route itself).
  *
  * Two sites by coverage. Inside the United States the National Weather Service's point
  * forecast is the one American hikers already read, made by the office that covers that

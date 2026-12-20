@@ -166,6 +166,12 @@ usePageSeo({
           the request comes from Mahonia’s server, not your browser. The figures are worked out
           from Open-Meteo’s data (CC BY 4.0), which comes from the ECMWF’s ERA5 reanalysis.
         </p>
+        <p>
+          For a trip day from today to nine days ahead, Mahonia’s server also asks
+          <strong>MET Norway</strong> for the forecast there, sending the same rounded position and
+          height and nothing else. The forecast is shown, never kept. Data from MET Norway
+          (CC BY 4.0).
+        </p>
 
         <h3>Keeping and deleting your data</h3>
         <p>Removing things is mostly in your hands:</p>
