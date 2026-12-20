@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-20",
+  "fixed": [
+    "A trip map with no route opens at the trail when its name points to one place, and a pen press zoomed out zooms in instead of panning."
+  ]
+}

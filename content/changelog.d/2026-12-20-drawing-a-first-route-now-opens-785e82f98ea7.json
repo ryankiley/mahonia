@@ -1,6 +1,0 @@
-{
-  "date": "2026-12-20",
-  "fixed": [
-    "Drawing a first route now opens the map at the trail, and a pen press while zoomed out zooms in there instead of panning."
-  ]
-}
