@@ -136,7 +136,7 @@ describe("in words", () => {
   });
 
   it("says how often it's wet the way a person would", () => {
-    const words = (wetShare: number, lowC = 8) => wetWords({ wetShare, lowC });
+    const words = (wetShare: number, lowC = 8, highC = 20) => wetWords({ wetShare, lowC, highC });
     expect(words(0.02)).toBe("rarely rains");
     expect(words(0.02, 0)).toBe("rarely rains or snows");
     expect(words(0.1)).toBe("rain 1 day in 10");
@@ -146,6 +146,9 @@ describe("in words", () => {
     expect(words(0.74)).toBe("rain 3 days in 4");
     expect(words(0.9)).toBe("rain most days");
     expect(words(0.33, 1)).toBe("rain or snow 1 day in 3");
+    // below freezing all day, it's snow, as the forecast says
+    expect(words(0.33, -9, 0)).toBe("snow 1 day in 3");
+    expect(words(0.02, -9, -2)).toBe("rarely snows");
   });
 
   it("says in a short tip which years, and the cold end", () => {
