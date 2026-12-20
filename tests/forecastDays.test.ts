@@ -7,6 +7,7 @@ import type { TypicalConditions } from "../shared/conditions";
 import {
   forecastFalls,
   forecastLine,
+  forecastLook,
   forecastReach,
   forecastTip,
   inForecastRange,
@@ -34,12 +35,21 @@ function met({
   sixHourly = 0,
   temp = (_i: number) => 10,
   rain = (_i: number) => 0,
+  cloud,
+  symbol = () => "cloudy",
+  sixCloud,
+  sixSymbol = () => "cloudy",
 }: {
   from: string;
   hourly: number;
   sixHourly?: number;
   temp?: (i: number) => number;
   rain?: (i: number) => number;
+  /** an hourly step's cloud cover, percent; none given, none in the answer */
+  cloud?: (i: number) => number;
+  symbol?: (i: number) => string;
+  sixCloud?: (j: number) => number;
+  sixSymbol?: (j: number) => string;
 }) {
   const start = Date.parse(from);
   const steps: unknown[] = [];
@@ -47,10 +57,13 @@ function met({
     steps.push({
       time: iso(start + i * HOUR),
       data: {
-        instant: { details: { air_temperature: temp(i) } },
-        next_1_hours: { details: { precipitation_amount: rain(i) } },
+        instant: { details: { air_temperature: temp(i), ...(cloud ? { cloud_area_fraction: cloud(i) } : {}) } },
+        next_1_hours: { summary: { symbol_code: symbol(i) }, details: { precipitation_amount: rain(i) } },
         // an hourly step carries its next six hours too, which must not be counted again
-        next_6_hours: { details: { air_temperature_min: -40, air_temperature_max: 40, precipitation_amount: 99 } },
+        next_6_hours: {
+          summary: { symbol_code: "heavyrainandthunder" },
+          details: { air_temperature_min: -40, air_temperature_max: 40, precipitation_amount: 99 },
+        },
       },
     });
   }
@@ -59,8 +72,11 @@ function met({
     steps.push({
       time: iso(at),
       data: {
-        instant: { details: { air_temperature: 0 } },
-        next_6_hours: { details: { air_temperature_min: 2 + j, air_temperature_max: 12 + j, precipitation_amount: 1.5 } },
+        instant: { details: { air_temperature: 0, ...(sixCloud ? { cloud_area_fraction: sixCloud(j) } : {}) } },
+        next_6_hours: {
+          summary: { symbol_code: sixSymbol(j) },
+          details: { air_temperature_min: 2 + j, air_temperature_max: 12 + j, precipitation_amount: 1.5 },
+        },
       },
     });
   }
@@ -101,6 +117,44 @@ describe("reading MET Norway's forecast into days", () => {
     expect(more?.days.map((d) => d.date)).toEqual(["2027-07-14", "2027-07-15"]);
   });
 
+  // from local midnight in Chamonix, so an hourly step's index is its hour there
+  it("reads a day's sky over its daytime, 8 AM to 6 PM, and its thunder in any hour", () => {
+    const got = readMetForecast(
+      met({
+        from: "2027-07-13T22:00:00Z",
+        hourly: 24,
+        // clear from 8 to 1, overcast from 1 to 6, and overcast all night, which isn't counted
+        cloud: (i) => (i >= 8 && i < 13 ? 0 : 100),
+        symbol: (i) => (i === 21 ? "rainshowersandthunder_night" : "cloudy"),
+      }),
+      "Europe/Paris",
+    );
+    expect(got?.days).toEqual([{ date: "2027-07-14", lowC: 10, highC: 10, wetMm: 0, cloudPct: 50, thunder: true }]);
+  });
+
+  it("holds a six-hour step's cloud until the next, and reads its thunder from its own six hours", () => {
+    // steps at local midnight, 6 AM, noon and 6 PM: 8 to noon is the 6 AM step's, noon to 6 the noon step's
+    const got = readMetForecast(
+      met({
+        from: "2027-07-13T22:00:00Z",
+        hourly: 0,
+        sixHourly: 4,
+        sixCloud: (j) => [100, 20, 40, 100][j]!,
+        sixSymbol: (j) => (j === 2 ? "lightrainandthunder" : "partlycloudy_day"),
+      }),
+      "Europe/Paris",
+    );
+    expect(got?.days).toEqual([{ date: "2027-07-14", lowC: 2, highC: 15, wetMm: 6, cloudPct: 32, thunder: true }]);
+  });
+
+  it("gives a day no sky when the forecast covers too little of its daytime", () => {
+    // from local midnight, to 1 PM (five daytime hours) and to noon (four)
+    const five = readMetForecast(met({ from: "2027-07-13T22:00:00Z", hourly: 13, cloud: () => 70 }), "Europe/Paris");
+    expect(five?.days.map((d) => d.cloudPct)).toEqual([70]);
+    const four = readMetForecast(met({ from: "2027-07-13T22:00:00Z", hourly: 12, cloud: () => 70 }), "Europe/Paris");
+    expect(four?.days).toEqual([{ date: "2027-07-14", lowC: 10, highC: 10, wetMm: 0 }]);
+  });
+
   it("reads days in Greenwich where the zone is unknown, and nothing out of an answer that isn't one", () => {
     expect(readMetForecast(met({ from: "2027-07-14T00:00:00Z", hourly: 24 }), "Not/AZone")?.days.map((d) => d.date)).toEqual([
       "2027-07-14",
@@ -116,19 +170,27 @@ function nws({
   lows = [],
   wet = [],
   tempUnit = "wmoUnit:degC",
+  sky,
+  skyUnit = "wmoUnit:percent",
+  weather = [],
 }: {
   highs?: [string, number][];
   lows?: [string, number][];
   wet?: [string, number][];
   tempUnit?: string;
+  sky?: [string, number][];
+  skyUnit?: string;
+  weather?: [string, { coverage: string | null; weather: string | null }[]][];
 }) {
-  const series = (uom: string, values: [string, number][]) => ({ uom, values: values.map(([validTime, value]) => ({ validTime, value })) });
+  const series = <T>(uom: string | undefined, values: [string, T][]) => ({ uom, values: values.map(([validTime, value]) => ({ validTime, value })) });
   return {
     properties: {
       updateTime: "2027-07-12T13:41:02+00:00",
       maxTemperature: series(tempUnit, highs),
       minTemperature: series(tempUnit, lows),
       quantitativePrecipitation: series("wmoUnit:mm", wet),
+      ...(sky ? { skyCover: series(skyUnit, sky) } : {}),
+      weather: series(undefined, weather),
     },
   };
 }
@@ -206,6 +268,54 @@ describe("reading the National Weather Service's forecast into days", () => {
     expect(got?.days).toEqual([{ date: "2027-07-15", lowC: 5, highC: 21, wetMm: 0 }]);
   });
 
+  // July 14 in the Sierra: 8 AM there is 15:00 in Greenwich
+  const JULY_14_SKY = {
+    lows: [["2027-07-14T02:00:00+00:00/PT14H", 4.2]] as [string, number][],
+    highs: [["2027-07-14T14:00:00+00:00/PT13H", 23.9]] as [string, number][],
+    wet: [["2027-07-14T07:00:00+00:00/P1D", 0]] as [string, number][],
+    // overcast till 8, a few clouds till 1, then mostly cloudy
+    sky: [
+      ["2027-07-14T07:00:00+00:00/PT8H", 100],
+      ["2027-07-14T15:00:00+00:00/PT5H", 10],
+      ["2027-07-14T20:00:00+00:00/PT5H", 90],
+    ] as [string, number][],
+  };
+
+  it("reads a day's sky over its daytime, and thunderstorms at least as likely as not", () => {
+    const got = readNwsForecast(
+      nws({
+        ...JULY_14_SKY,
+        weather: [
+          ["2027-07-14T07:00:00+00:00/PT14H", [{ coverage: null, weather: null }]],
+          [
+            "2027-07-14T21:00:00+00:00/PT6H",
+            [
+              { coverage: "patchy", weather: "fog" },
+              { coverage: "chance", weather: "thunderstorms" },
+            ],
+          ],
+        ],
+      }),
+      "America/Los_Angeles",
+    );
+    expect(got?.days).toEqual([{ date: "2027-07-14", lowC: 4.2, highC: 23.9, wetMm: 0, cloudPct: 50, thunder: true }]);
+  });
+
+  it("leaves out a slight chance or isolated storm, and a sky in another unit, but keeps the day", () => {
+    const got = readNwsForecast(
+      nws({
+        ...JULY_14_SKY,
+        skyUnit: "wmoUnit:okta",
+        weather: [
+          ["2027-07-14T21:00:00+00:00/PT3H", [{ coverage: "slight_chance", weather: "thunderstorms" }]],
+          ["2027-07-15T00:00:00+00:00/PT3H", [{ coverage: "isolated", weather: "thunderstorms" }]],
+        ],
+      }),
+      "America/Los_Angeles",
+    );
+    expect(got?.days).toEqual([{ date: "2027-07-14", lowC: 4.2, highC: 23.9, wetMm: 0 }]);
+  });
+
   it("reads nothing out of an answer in other units, or one that isn't an answer", () => {
     expect(readNwsForecast(nws({ tempUnit: "wmoUnit:degF" }), "America/Los_Angeles")).toBeNull();
     expect(readNwsForecast({ properties: {} }, "America/Los_Angeles")).toBeNull();
@@ -247,6 +357,19 @@ describe("in words", () => {
 
   it("says what falls the way the glyph shows it: dry, rain, or rain or snow near freezing", () => {
     expect([day({ wetMm: 0.9 }), day(), day({ lowC: 1 })].map(forecastFalls)).toEqual(["dry", "rain", "rain or snow"]);
+  });
+
+  it("looks like thunder wherever it's forecast, then what falls, then a dry day's sky in weather.gov's bands", () => {
+    expect(forecastLook(day({ thunder: true }))).toBe("thunder");
+    expect(forecastLook(day({ thunder: true, wetMm: 0 }))).toBe("thunder");
+    expect(forecastLook(day({ cloudPct: 0 }))).toBe("rain");
+    expect(forecastLook(day({ lowC: -1, cloudPct: 0 }))).toBe("rain or snow");
+    const dry = (cloudPct: number) => forecastLook(day({ wetMm: 0, cloudPct }));
+    expect([0, 37, 38, 62, 63, 100].map(dry)).toEqual(["sunny", "sunny", "partly cloudy", "partly cloudy", "cloudy", "cloudy"]);
+  });
+
+  it("claims no sky for a dry day whose forecast doesn't say how cloudy", () => {
+    expect(forecastLook(day({ wetMm: 0 }))).toBeNull();
   });
 });
 

@@ -1153,8 +1153,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                at the camp's height (shared/conditions.ts): the list is packed against it
                months before any forecast exists. Once the day is close enough (a week out in
                the US, nine days elsewhere), the forecast there takes its place
-               (shared/forecastDays.ts). Its glyph is a thermometer, or the rain or
-               snow a forecast says will fall, never a sky it doesn't know
+               (shared/forecastDays.ts). Its glyph is the forecast's own look, thunder,
+               rain, snow, sun or cloud, and a thermometer where there's no sky to show
                (useRouteReadings); the first word, "Usually" or "Forecast", says which it
                is, and the tip says the rest. Nothing until it has come back. -->
           <span v-if="dayConditions[i]" class="plan__cell tripday__cell">
@@ -1168,10 +1168,11 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 
           <!-- The forecast where the day ends, back among the day's own figures now the
                hike's have left them (Ryan, 2026-12-06: "move forcast back into the row
-               columns with kcal"). On somebody else's site, in a new tab: weather.gov
-               inside the US, yr.no elsewhere. WORDS, not a weather glyph: a sun or a cloud
-               would read as the day's weather. The arrow is the link's own mark; it leaves
-               the app. -->
+               columns with kcal"), and only on a day close enough to have one (Ryan,
+               2026-12-20), for the hour by hour the line doesn't carry. On somebody else's
+               site, in a new tab: weather.gov inside the US, yr.no elsewhere. WORDS, not a
+               weather glyph: the line beside it already wears the day's. The arrow is the
+               link's own mark; it leaves the app. -->
           <span v-if="dayForecasts[i]" class="plan__cell tripday__cell">
             <a
               class="link tripday__forecast"

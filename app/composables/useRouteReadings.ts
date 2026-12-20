@@ -2,8 +2,9 @@ import { isoDate, shiftIsoDate } from "~~/shared/calendar";
 import { conditionsAsk, conditionsLine, conditionsQuery, conditionsTip, pointQuery, type TypicalConditions } from "~~/shared/conditions";
 import { polarDay, sunClock, sunDay, type SunDay } from "~~/shared/daylight";
 import { forecastLink } from "~~/shared/forecast";
-import { forecastFalls, forecastLine, forecastReach, forecastTip, inForecastRange, type Forecast } from "~~/shared/forecastDays";
-import { IconCloudSnow, IconRainy, IconThermostat } from "~/icons/central";
+import { forecastLine, forecastLook, forecastReach, forecastTip, inForecastRange, type Forecast, type ForecastLook } from "~~/shared/forecastDays";
+import { IconCloud, IconCloudSnow, IconCloudySun, IconRainy, IconSun, IconThermostat, IconThunder } from "~/icons/central";
+import type { IconNode } from "~/utils/icon";
 import { cumulativeM, decodePolyline, formatLatLon, lineToTrail, pointAlong, type LatLon } from "~~/shared/polyline";
 import type { DisplayDistanceUnit } from "~~/shared/trailDistance";
 
@@ -51,14 +52,6 @@ export function useRouteReadings(input: {
 
   /** where each day ends on the earth, or null for a day that owns no ground */
   const dayEndPoints = computed(() => input.ranges().map((r) => (r.toM > r.fromM ? dayPointAt(r.toM) : null)));
-
-  /**
-   * A link to the forecast where each day ends (the camp, or the finish on the last day), on
-   * somebody else's site (shared/forecast.ts), for the hour by hour. A day that owns no
-   * ground has no end to forecast. The figures the line under the date shows are
-   * dayConditions'.
-   */
-  const dayForecasts = computed(() => dayEndPoints.value.map((at) => (at ? forecastLink(at) : null)));
 
   /**
    * Each day's Sun: sunrise to sunset at the middle of the day's stretch, on the day's date
@@ -111,11 +104,13 @@ export function useRouteReadings(input: {
    *   week on in the US, nine days elsewhere), once the forecast there has come back
    *   (/api/forecast). Never kept past the page.
    *
-   * The glyph is a thermometer, or the rain or snow a forecast says will fall: never a sun or
-   * a cloud on its own, which would claim a sky the figures don't know (Ryan, 2026-12-20:
-   * "Use central icons", after the forecast link's glyph was turned down for not matching the
-   * real conditions). A day still waiting, or whose answers failed, has null and shows
-   * nothing rather than a guess; a forecast that fails leaves the typical line.
+   * The glyph is what the forecast says the day looks like (forecastLook): thunder, rain,
+   * snow, or a dry day's sun or cloud, read from the forecaster's own sky (Ryan, 2026-12-20:
+   * "Use central icons", then yes to reading the sky). A typical line, and a forecast that
+   * doesn't say how cloudy, wear a thermometer: past years have no one sky, and a sun or cloud
+   * the figures don't know would claim one (the forecast link's glyph was turned down for
+   * that). A day still waiting, or whose answers failed, has null and shows nothing rather
+   * than a guess; a forecast that fails leaves the typical line.
    */
   // today on the reader's calendar, once: a page left open overnight asks on its next load
   const today = isoDate(new Date());
@@ -146,6 +141,14 @@ export function useRouteReadings(input: {
         }),
       { immediate: true },
     );
+  /**
+   * A link to the forecast where each day ends (the camp, or the finish on the last day), on
+   * somebody else's site (shared/forecast.ts), for the hour by hour, the wind and any warning,
+   * which the day's line doesn't carry. Only on a day close enough to have a forecast (Ryan,
+   * 2026-12-20): further out the page shows this week's, for dates that aren't the trip's.
+   */
+  const dayForecasts = computed(() => dayEndPoints.value.map((at, i) => (at && weatherAsks.value[i]?.forecastQuery ? forecastLink(at) : null)));
+
   const dayConditions = computed(() => {
     const unit = input.unit?.() ?? "mi";
     return weatherAsks.value.map((a) => {
@@ -154,9 +157,8 @@ export function useRouteReadings(input: {
       const forecast = a.forecastQuery ? forecastKnown.get(a.forecastQuery) : null;
       const day = forecast?.days.find((d) => d.date === a.date);
       if (forecast && day) {
-        const falls = forecastFalls(day);
-        const icon = falls === "rain" ? IconRainy : falls === "rain or snow" ? IconCloudSnow : IconThermostat;
-        return { line: forecastLine(day, unit), tip: forecastTip(forecast, unit, typical), icon };
+        const look = forecastLook(day);
+        return { line: forecastLine(day, unit), tip: forecastTip(forecast, unit, typical), icon: look ? LOOK_GLYPHS[look] : IconThermostat };
       }
       return typical ? { line: conditionsLine(typical, unit), tip: conditionsTip(typical, unit), icon: IconThermostat } : null;
     });
@@ -164,6 +166,16 @@ export function useRouteReadings(input: {
 
   return { coordOf, dayEndPoints, dayForecasts, dayDaylight, daySunTimes, dayConditions };
 }
+
+/** each look's glyph, from central icons: a bolt for thunder, which has no cloud of its own there */
+const LOOK_GLYPHS: Record<ForecastLook, IconNode> = {
+  thunder: IconThunder,
+  rain: IconRainy,
+  "rain or snow": IconCloudSnow,
+  sunny: IconSun,
+  "partly cloudy": IconCloudySun,
+  cloudy: IconCloud,
+};
 
 // Every view's answers, kept for the page's life: a question is asked once, however many
 // times the Trip tab opens. A failure is forgotten, so the next change to the days asks again.

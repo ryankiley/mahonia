@@ -17,6 +17,7 @@ import type { DayEntry, ListSnapshot, Unit } from "~~/shared/types";
 import type { DisplayDistanceUnit } from "~~/shared/trailDistance";
 import type { PersonSelection } from "~~/shared/people";
 import { encodePolyline } from "~~/shared/polyline";
+import { isoDate, shiftIsoDate } from "~~/shared/calendar";
 import { blankList, item } from "./helpers/list";
 
 enableAutoUnmount(afterEach);
@@ -220,6 +221,29 @@ describe("a shared day's night", () => {
     const days = await openTrip(mountView(list));
     expect(days[0]!.text()).not.toContain("No walking");
     expect(days[1]!.findAll(".tripday__data .tripday__cell").map((f) => f.text())).toEqual(["No walking"]);
+  });
+
+  // Ryan, 2026-12-20, yes to keeping it only on a day close enough to have a forecast:
+  // further out, the page it opens is this week's weather, for dates that aren't the trip's
+  it("links the forecast where a day ends only on a day close enough to have one", async () => {
+    const from = (start: string) =>
+      blankList({
+        startDate: start,
+        endDate: shiftIsoDate(start, 1),
+        trailDistanceM: 16_000,
+        routeGeometry: encodePolyline([{ lat: 45.9, lon: 6.8 }, { lat: 45.95, lon: 6.9 }]),
+        days: [
+          { id: "d1", sortOrder: 0, distanceM: 8000 },
+          { id: "d2", sortOrder: 1, distanceM: 8000 },
+        ],
+      });
+    const today = isoDate(new Date());
+    // Chamonix's forecast runs nine days: the ninth and tenth days from today straddle its end
+    const links = async (start: string) =>
+      (await openTrip(mountView(from(start)))).map((d) => d.find(".tripday__forecast").exists());
+    expect(await links(today)).toEqual([true, true]);
+    expect(await links(shiftIsoDate(today, 9))).toEqual([true, false]);
+    expect(await links(shiftIsoDate(today, 30))).toEqual([false, false]);
   });
 
   it("lists a day's places off the route by name, under the day, and the night it ends in last", async () => {
