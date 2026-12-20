@@ -170,8 +170,20 @@ export class FakeMap extends Evented {
       this.fire("click", { point, lngLat: this.unproject([point.x, point.y]), originalEvent: e });
     });
     fake.maps.push(this);
+    // where MapLibre's map is made: its options' camera, held inside its limits
+    this.zoom = this.clampZoom(0);
+    // MapLibre's own, its constructor's first listener: a camera nothing has moved yet takes the
+    // style's as the style loads, a move carrying nobody's event data. A map left where it was
+    // made, on the world, is one; a reader's move it is not.
+    this.on("style.load", () => {
+      if (!this.unmodified) return;
+      const { center, zoom, bearing, pitch } = (this.styles.at(-1) ?? {}) as { center?: LngLatLike; zoom?: number; bearing?: number; pitch?: number };
+      this.jumpTo({ center, zoom, bearing, pitch });
+    });
     this.setStyle(options.style as Record<string, unknown>);
   }
+  /** no move since it was made has changed the camera (MapLibre's renderedState.unmodified) */
+  private unmodified = true;
 
   // ---- the style: loaded a beat after it's set, as MapLibre's is
   setStyle(style: Record<string, unknown>, _opts?: unknown) {
@@ -292,12 +304,14 @@ export class FakeMap extends Evented {
     return Math.min(Math.min(max, this.maxZoom), Math.max(this.minZoom, z));
   }
   jumpTo(o: { center?: LngLatLike; zoom?: number; bearing?: number; pitch?: number }, eventData?: object) {
+    const was = { ...this.center, zoom: this.zoom, bearing: this.bearing, pitch: this.pitch };
     if (o.center) this.center = toLngLat(o.center);
     if (o.zoom != null) this.zoom = this.clampZoom(o.zoom);
     const turned = o.bearing != null && o.bearing !== this.bearing;
     if (turned) this.bearing = o.bearing!;
     const leant = o.pitch != null && Math.min(o.pitch, this.maxPitch) !== this.pitch;
     if (leant) this.pitch = Math.min(o.pitch!, this.maxPitch);
+    if (was.lng !== this.center.lng || was.lat !== this.center.lat || was.zoom !== this.zoom || turned || leant) this.unmodified = false;
     this.moved(eventData, true, turned);
     if (leant) {
       this.fire("pitch", eventData as Record<string, unknown>);
@@ -323,6 +337,7 @@ export class FakeMap extends Evented {
   }
   /** a turn, as a reader's drag makes one: no zoom, and no eventData of ours */
   setBearing(b: number, eventData?: object) {
+    if (b !== this.bearing) this.unmodified = false;
     this.bearing = b;
     this.moved(eventData, false, true);
     return this;

@@ -2681,9 +2681,16 @@ async function draw() {
   m.on("style.load", addOurLayers);
   m.on("error", onMapError);
   if (held) holdGround(m);
+  // A move before the first ground has loaded is MapLibre's, never the reader's: on a camera
+  // nothing has moved yet, which is a map with nothing to frame left on the world, MapLibre puts
+  // the style's own camera as the style loads, with none of our marks. Counted as the reader's,
+  // it kept the trail the name search found (findTrail) off a map nobody had touched, on every
+  // first open. Ours is heard after MapLibre's own listener, so it rises once that move is done.
+  let grounded = false;
+  m.once("style.load", () => (grounded = true));
   m.on("moveend", (e) => {
     if ((e as { ours?: boolean }).ours) flying = false;
-    else touched = true;
+    else if (grounded) touched = true;
     checkLost();
   });
   m.on("zoom", queueDeclutter);
