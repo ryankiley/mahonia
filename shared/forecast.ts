@@ -1,7 +1,7 @@
 import type { LatLon } from "./polyline";
 
 /**
- * Where a day's "See forecast" link goes: somebody else's point forecast for the camp, for
+ * Where a day's forecast link goes, named for its site: somebody else's point forecast for the camp, for
  * the hour by hour.
  *
  * A forecast is worth having the week before a trip and worthless on a list that outlives

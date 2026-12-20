@@ -9,7 +9,7 @@ import type { DisplayDistanceUnit } from "./trailDistance";
  * A gear list is packed against conditions, and it's packed weeks or months out, when a
  * forecast says nothing. What a place usually does in that week of the year, at the
  * camp's height, is the figure a list is built against, and it doesn't go stale on a list
- * that outlives its trip. (The day's "See forecast" link is still the real thing for the
+ * that outlives its trip. (The day's forecast link is still the real thing for the
  * week before: shared/forecast.ts.)
  *
  * THE SOURCE is Open-Meteo's archive of past weather (ERA5 and ERA5-Land reanalysis),

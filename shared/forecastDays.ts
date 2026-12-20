@@ -9,7 +9,7 @@ import type { DisplayDistanceUnit } from "./trailDistance";
  * asked by our server from whoever forecasts that ground
  * best. Inside the United States that is the National Weather Service
  * (server/utils/nwsForecast.ts): its grid is fine enough that a camp's cell sits at about the
- * camp's own height, and it is the forecast the day's "See forecast" link opens there, so the
+ * camp's own height, and it is the forecast the day's weather.gov link opens there, so the
  * line and the page agree. Everywhere else, and whenever weather.gov doesn't answer, it is
  * MET Norway's point forecast, the data behind yr.no (server/utils/metForecast.ts).
  *
@@ -17,7 +17,7 @@ import type { DisplayDistanceUnit } from "./trailDistance";
  * kept: not on the list, not past the page's life. A day within its forecast's reach of
  * today asks for one, and shows it in place of its typical conditions (shared/conditions.ts)
  * once it comes back; every other day, and any day whose forecast doesn't come, keeps its
- * typical line. The "See forecast" link (shared/forecast.ts) stays beside a day close enough
+ * typical line. The link to the forecaster's site (shared/forecast.ts) stays beside a day close enough
  * to have a forecast, for the hour by hour, the wind and any warning.
  */
 

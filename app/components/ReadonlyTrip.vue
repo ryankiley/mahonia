@@ -316,7 +316,7 @@ const tripId = useId();
                 target="_blank"
                 rel="noopener noreferrer"
                 :aria-label="`Forecast where day ${i + 1} ends, on ${dayForecasts[i]!.site}`"
-              >See forecast<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
+              >{{ dayForecasts[i]!.site }}<SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
             </span>
           </template>
         </div>

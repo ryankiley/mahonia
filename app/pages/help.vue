@@ -190,9 +190,9 @@ usePageSeo({
           </li>
           <li>
             Each day shows its distance, climb and descent, walking time, sunrise and sunset,
-            calories, what its date is usually like there from past years’ weather (its forecast,
-            from a week out in the US and nine days elsewhere), and a link to the full forecast. Marking water on the route adds
-            the day’s longest dry carry.
+            calories, and its usual weather. Within a week of the day (nine days outside the US),
+            that becomes the forecast, with a link to the full one. Marking water on the route
+            adds the day’s longest dry carry.
           </li>
           <li>
             On the trail, the arrow on the map shows where you are: the day you’re on, how far
