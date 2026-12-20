@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { UNASSIGNED } from "../shared/people";
-import { walkerLoad } from "../shared/tripLoad";
+import { walkerKcal, walkerLoad } from "../shared/tripLoad";
 import type { Item, Person } from "../shared/types";
 import { folder, item, snapshotFor } from "./helpers/list";
 
@@ -65,5 +65,20 @@ describe("walkerLoad: the pack the planning view walks with", () => {
       crew.slice(0, 1),
     );
     expect(walkerLoad(worn, "sam").carriedMg).toBe(kg(6));
+  });
+});
+
+describe("walkerKcal: the food set beside the burn", () => {
+  const fed = (kcal: number, id: string, personId?: string): Item => ({ ...foodRow(id, kg(1), personId), kcal });
+  it("is the walker's own food on their chip, and the list's shared evenly on Everyone", () => {
+    const group = list([fed(3000, "a", "sam"), fed(1500, "b", "alex"), fed(1500, "c", "jo")], crew);
+    expect(walkerKcal(group, "sam")).toBe(3000);
+    expect(walkerKcal(group, null)).toBe(2000);
+    expect(walkerKcal(group, UNASSIGNED)).toBe(2000);
+    expect(walkerKcal(list([fed(590, "a")]), null)).toBe(590);
+  });
+
+  it("says nothing where no row says its calories", () => {
+    expect(walkerKcal(threePacks, null)).toBeNull();
   });
 });

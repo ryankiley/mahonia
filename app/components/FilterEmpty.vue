@@ -3,13 +3,16 @@
 // it — was one recipe written twice (editor + share view) with its own copy of
 // the wrapping rule each time. Only a real person can reach it: both surfaces
 // widen an emptied Unassigned view on their own before this ever renders.
+import { isMe } from "~~/shared/people";
+
 defineProps<{ name: string }>();
 defineEmits<{ clear: [] }>();
 </script>
 
 <template>
   <p class="t-muted filterempty">
-    Nothing is {{ name }}’s yet.
+    <!-- "mine" for the reader's own chip, never "Me’s" (shared/people isMe) -->
+    Nothing is {{ isMe(name) ? "mine" : `${name}’s` }} yet.
     <button type="button" class="btn btn--quiet filterempty__clear" @click="$emit('clear')">Show everyone</button>
   </p>
 </template>

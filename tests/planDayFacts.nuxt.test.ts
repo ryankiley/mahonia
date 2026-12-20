@@ -60,10 +60,12 @@ describe("a day's facts", () => {
 
   // the height alone: the air against the trip's trailhead was a guess about a place days
   // behind, under a forecast link that says the real thing
-  it("put the night's height on the night's own row, with no temperature", () => {
-    const sub = mountPlan().get(".plan__day .wprow:last-child .wprow__sub");
-    expect(sub.text()).toBe("600 m");
+  // The night with no name of its own is the trail end's (Ryan, 2026-12-20: camp joins
+  // trail end), so its height is on that row
+  it("put the night's height on the trail end's row it's spent at, with no temperature", () => {
+    const sub = mountPlan().get(".plan__day .plan__entry--trailend .wprow__sub");
     expect(sub.findAll(".plan__fig").map((f) => f.text())).toEqual(["600 m"]);
+    expect(sub.text()).not.toMatch(/°/);
   });
 
   // a day whose hotel has a row of its own said where you sleep twice: the night row goes,
@@ -77,7 +79,8 @@ describe("a day's facts", () => {
         { id: "d2", sortOrder: 1, distanceM: 12_000 },
       ],
     });
-    const night = mount(TrailPlanPanel, { props: { snapshot: two(), personFilter: null } });
+    // a night named somewhere else, on its own row
+    const night = mount(TrailPlanPanel, { props: { snapshot: { ...two(), days: two().days!.map((d, i) => (i ? d : { ...d, label: "Bivouac" })) }, personFilter: null } });
     const nightRow = night.get('input[aria-label="Name for the night at the end of day 1"]').element.closest("li")!;
     const read = nightRow.querySelector(".wprow__sub")!.textContent!.trim();
     expect(read).toMatch(/^[\d,]+ m$/);
@@ -86,8 +89,8 @@ describe("a day's facts", () => {
     const day = w.findAll(".plan__day")[0]!;
     expect(day.find('input[aria-label^="Name for the night"]').exists()).toBe(false);
     expect(day.get(".plan__entry--trailend .wprow__sub .plan__fig").text()).toBe(read);
-    // the finish isn't a night, so the last day keeps its row
-    expect(w.findAll(".plan__day")[1]!.find('input[aria-label^="Name for the finish"]').exists()).toBe(true);
+    // the finish isn't a night, so the last day keeps its flag, on its trail end's row
+    expect(w.findAll(".plan__day")[1]!.get(".plan__entry--trailend").find('[aria-label="The finish"]').exists()).toBe(true);
   });
 
   it("say nothing for a day with no distance", () => {

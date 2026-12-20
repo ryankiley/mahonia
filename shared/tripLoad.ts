@@ -47,3 +47,23 @@ export function walkerLoad(
     people,
   };
 }
+
+/**
+ * The food the walker carries, in kcal, for the Trip tab to set beside the day's estimated
+ * burn (2026-12-20 walkthrough: Gear said 590 kcal and 98 a day; Trip said ~2,700 burned on
+ * day 1; nothing put the two together). The same walker walkerLoad walks with: a person's
+ * own food on their chip, the list's shared evenly on Everyone. Null where no row says its
+ * calories, which is no figure rather than a zero. An observation, never a warning: the
+ * burn is good to about ±20% and the food is what was logged (Ryan, 2026-11-23: "a
+ * confident wrong number is worse than an honest ratio").
+ */
+export function walkerKcal(
+  list: Pick<ListSnapshot, "items" | "folders" | "people">,
+  selection: PersonSelection,
+): number | null {
+  const own = selection && selection !== UNASSIGNED ? selection : null;
+  const totals = computeTotals({ folders: list.folders, items: own ? filterItemsForPerson(list.items, own) : list.items });
+  if (!totals.hasKcal || !(totals.kcalTotal > 0)) return null;
+  const named = list.people?.length ?? 0;
+  return Math.round(totals.kcalTotal / (!own && named > 1 ? named : 1));
+}

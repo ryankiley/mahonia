@@ -18,6 +18,7 @@ import { formatHours, guessDayTimes, newRowIndex } from "~~/shared/dayTimes";
 import { guessPlaceKind, locatedPlaces, placeKindOf, placeOf, TRAIL_END, trailEndIdOf, TRAILHEAD, type PickedPlace } from "~~/shared/places";
 import { HIKE_END_ICON, placeWhat } from "~/utils/placeKinds";
 import { snapAlong } from "~~/shared/polyline";
+import { walkerKcal } from "~~/shared/tripLoad";
 import { DAYLIGHT_MARGIN_H, formatDaylight, lightIsShort } from "~~/shared/daylight";
 import { bySortOrder, formatKcal, formatWeight } from "~~/shared/weights";
 import {
@@ -86,6 +87,19 @@ const days = computed(() => {
 });
 // the day picked under the map, for the map, the profile and the days below (DayKey)
 const focusDay = useDayFocus(() => days.value.length);
+// ...for the visit, as useDayFocus means it to be: this panel stays mounted behind Gear and
+// Packing (GearEditor's everPlan), so a pick outlived a trip to the gear, and a newcomer
+// back on Trip found two of three days gone (2026-12-20 walkthrough). Every return starts
+// on all of them. Watched, not passed in: a prop would re-render the hidden panel each
+// switch, which GearEditor's slot comment measures. The person chips stay shared between
+// the tabs, which is their design.
+const { mode: editorMode } = useEditorMode();
+watch(
+  () => editorMode.value === "plan",
+  (onTrip) => {
+    if (!onTrip) focusDay.value = null;
+  },
+);
 
 /**
  * One more day on the trip — by moving the END DATE, when there is one.
@@ -215,6 +229,11 @@ const tripKcal = computed(() =>
   estimates.value.reduce((s, e) => s + (e?.totalKcal ?? 0), 0),
 );
 const tripHours = computed(() => estimates.value.reduce((s, e) => s + (e?.hours ?? 0), 0));
+/** the food the walker carries, beside the burn (shared/tripLoad walkerKcal) */
+const foodKcal = computed(() => walkerKcal(props.snapshot, props.personFilter));
+/** the unit the calorie chips read in: one person's, which both are, said where the list
+ *  names several (the walkthrough asked whether the burn was the group's) */
+const kcalUnit = computed(() => (load.value.people > 1 ? "kcal a person" : "kcal"));
 
 // Route allocation has a separate lifecycle from this visual panel: it drives the
 // profile, map, waypoint rows and boundary drags, while this component lays all of
@@ -1007,7 +1026,11 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       <FigureChip v-if="tripHours > 0" label="Walking time" :value="formatHours(tripHours)" />
       <!-- formatKcal, as every other calorie figure: it pins the locale the share views
            are rendered in, where a bare toLocaleString() took the browser's -->
-      <FigureChip v-if="tripHours > 0" label="Estimated burn" :value="formatKcal(roundKcal(tripKcal))" unit="kcal" />
+      <FigureChip v-if="tripHours > 0" label="Estimated burn" :value="formatKcal(roundKcal(tripKcal))" :unit="kcalUnit" />
+      <!-- THE FOOD, beside what it's eaten against: what the walker carries, as logged,
+           in the same unit. Side by side and no more, never coloured: the burn is an
+           estimate, and the two set together say enough (shared/tripLoad walkerKcal). -->
+      <FigureChip v-if="tripHours > 0 && foodKcal" label="Food packed" :value="formatKcal(foodKcal)" :unit="kcalUnit" />
     </div>
     <!-- Whose walk: the person chips, under the figures they choose, where the gear
          view has them under its own. The editor fills it; a list naming nobody leaves
@@ -1127,7 +1150,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
         <header class="folder__head folder__head--plain">
           <div class="folder__title">
             <input
-              class="field folder__name"
+              class="field folder__name plan__daytitle"
               :value="d?.title ?? ''"
               placeholder="Add a title"
               :maxlength="MAX_LABEL_LEN"
@@ -1700,6 +1723,12 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__note {
   color: var(--foreground-tertiary);
   max-width: 46ch;
+}
+/* An untitled day's "Add a title" in a heading's weight read as the day's title, and the
+   day as one called "Add a title" (2026-12-20 walkthrough): the prompt at the body's weight,
+   the title typed over it at the heading's. */
+.plan__daytitle::placeholder {
+  font-weight: var(--font-weight-regular);
 }
 .plan__replaced {
   color: var(--foreground-secondary);

@@ -185,12 +185,16 @@ usePageSeo({
             map.
           </li>
           <li>
-            Name where each day ends, and pick camp, hut, or hotel from its icon. Tick “No walking”
-            for a day you arrive or rest.
+            Name where each day’s hike ends. That’s where you sleep, unless you pick “Sleep
+            somewhere else” on its row; pick camp, hut, or hotel from its icon. The next day starts
+            where it ends. Type 0 as the distance for a day you arrive or rest, and it says “No
+            walking”.
           </li>
           <li>
             Each day shows its distance, climb and descent, walking time, sunrise and sunset,
             calories, and a link to the forecast. Marking water on the route adds the day’s longest dry carry.
+            A sight picked with “Add a place” near the day’s stretch of route goes on the route, at
+            its distance.
           </li>
           <li>
             On the trail, the arrow on the map shows where you are: the day you’re on, how far
@@ -217,7 +221,8 @@ usePageSeo({
           </li>
           <li>
             Calories use your body weight if you give it, under Your weight in the ⋯ menu, and are
-            good to about 20%. Your weight stays on this device.
+            good to about 20%. Your weight stays on this device. Food packed, beside them, is the
+            calories logged on the list’s food, one person’s share where the list names several.
           </li>
           <li>
             Climb comes from the heights in the map file. A file with none, a route you drew, and
@@ -230,8 +235,8 @@ usePageSeo({
         <p>
           A read-only link shows the trip as the Trip tab does: the elevation profile, the map with
           its route line and waypoints, and each day’s distance, climb, note, where you sleep, and
-          what the day is like. It leaves out walking time and calories, which are estimates about
-          you rather than the route. A recorded track can start where you live, so look at where the
+          what the day is like, with its walking time. It leaves out calories and your weight,
+          which are about you rather than the route. A recorded track can start where you live, so look at where the
           line begins before you share the link.
         </p>
 
