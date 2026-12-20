@@ -189,12 +189,12 @@ function degreeRange(lowC: number, highC: number, unit: DisplayDistanceUnit): st
 /**
  * How often it's wet, as a person says it: "rain 1 day in 3", "rain 2 days in 3", "rarely
  * rains". Where the middle low is about freezing, what falls may be snow, so it says
- * "rain or snow".
+ * "rain or snow"; where the middle high is below it too, "snow".
  */
-export function wetWords(c: Pick<TypicalConditions, "wetShare" | "lowC">): string {
-  const what = c.lowC <= 1 ? "rain or snow" : "rain";
+export function wetWords(c: Pick<TypicalConditions, "wetShare" | "lowC" | "highC">): string {
+  const what = c.highC <= 0 ? "snow" : c.lowC <= 1 ? "rain or snow" : "rain";
   const p = c.wetShare;
-  if (p < 0.05) return c.lowC <= 1 ? "rarely rains or snows" : "rarely rains";
+  if (p < 0.05) return what === "snow" ? "rarely snows" : what === "rain" ? "rarely rains" : "rarely rains or snows";
   if (p > 0.85) return `${what} most days`;
   if (p <= 0.5) return `${what} 1 day in ${Math.round(1 / p)}`;
   // past half, the nearest of the fractions a person says
