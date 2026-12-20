@@ -1,13 +1,17 @@
 import { eq, sql } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { listClaims, lists, listSnapshots } from "../server/db/schema";
 import { ACCOUNT_DDL } from "../server/utils/accountSchema";
 import { LISTS_DDL, SNAPSHOTS_DDL } from "../server/utils/db";
-import { purgeDeletedLists, reapAbandonedLists } from "../server/utils/listRepo";
+import { createList, purgeDeletedLists, reapAbandonedLists } from "../server/utils/listRepo";
 import { STARTER_FOLDERS } from "../shared/categories";
-import { holdsTrip } from "../shared/localList";
-import type { ListData, ListMeta, TripDay } from "../shared/types";
+import { hasRealContent } from "../shared/localList";
+import { applyOps, type DayPatch, type Op } from "../shared/ops";
+import { pickListMeta, stateData, type ListData, type ListSnapshot } from "../shared/types";
 import { createTestDb, makeList, type TestDb } from "./helpers/db";
+import { dbState } from "./helpers/dbMock";
+
+vi.mock("../server/utils/db", async (o) => (await import("./helpers/dbMock")).mockDbModule(o));
 
 // Repo against a fresh in-memory PGlite (mirrors discovery.test.ts), with the
 // snapshots table too — the purge cascades into it.
@@ -23,6 +27,17 @@ const twoItems: ListData = {
     { id: "i1", folderId: null, name: "Tent", unitWeightMg: 500_000, qty: 1, classification: null, sortOrder: 0 },
     { id: "i2", folderId: null, name: "Quilt", unitWeightMg: 400_000, qty: 1, classification: null, sortOrder: 1 },
   ],
+};
+
+// A new list as the editor opens it (startDraft): the starter folders, no item, no title,
+// then the edits a person makes, through the reducer as the editor makes them.
+const draftAfter = (ops: Op[]): ListSnapshot => {
+  const folders = STARTER_FOLDERS.map((p, i) => ({
+    id: `f${i}`, name: p.name, colorKey: p.colorKey, defaultClassification: p.defaultClassification, sortOrder: i,
+  }));
+  const s: ListSnapshot = { title: "", description: "", displayUnit: "g", folders, items: [], shareCode: "", slug: "", version: 0 };
+  applyOps(s, ops);
+  return s;
 };
 
 let seq = 0;
@@ -118,83 +133,83 @@ describe("reapAbandonedLists — soft-deletes near-empty abandoned lists", () =>
   });
 });
 
-// A list that holds a trip is a list being made, not one left behind, however few items
-// it has: some people set the trail, the dates and the days before any gear (Ryan,
-// 2026-12-20). The reap says holdsTrip in SQL, so each case below is run through both,
-// and the two have to agree.
-describe("reapAbandonedLists — keeps a list that holds a trip", () => {
-  type Case = [what: string, meta: Partial<ListMeta>, data?: Partial<ListData>];
-  const day = (d: Partial<TripDay>): Partial<ListData> => ({ days: [{ id: "d1", sortOrder: 0, ...d }] });
-  const trips: Case[] = [
-    ["a trail link", { trailUrl: "https://www.alltrails.com/trail/us/california/lost-coast-trail" }],
-    ["a link's title", { trailLabel: "Lost Coast Trail" }],
-    ["a typed distance", { trailDistanceM: 40_000 }],
-    ["a route's profile", { trailProfile: "10,40,25" }],
-    ["a drawn route", { routeGeometry: "_p~iF~ps|U_ulLnnqC_mqNvxq`@" }],
-    ["a start date", { startDate: "2027-06-01" }],
-    ["an end date", { endDate: "2027-06-04" }],
-    ["a trail of a trip of several", {}, { routes: [{ id: "r1", name: "Angels Landing", geometry: "_p~iF~ps|U_ulLnnqC", distanceM: 8_000 }] }],
-    ["a day's distance", {}, day({ distanceM: 13_700 })],
-    ["a day's climb", {}, day({ ascentM: 600 })],
-    ["a day's descent", {}, day({ descentM: 450 })],
-    ["where a night is", {}, day({ label: "Cooskie Creek" })],
-    ["a day's title", {}, day({ title: "Along the black sands" })],
-    ["a day's note", {}, day({ note: "Cross Sea Lion Gulch at low tide" })],
-    ["a row on a day", {}, day({ entries: [{ id: "e1", label: "Shuttle to Black Sands" }] })],
-    ["a rest day", {}, day({ rest: true })],
-    ["a night in a hut", {}, day({ night: "hut" })],
+// A trip is the one thing besides gear that saves a new list (hasRealContent), and the
+// reap keeps a list that holds one however few items it has (holdsTrip in
+// shared/localList). One table for both: each case is the edits the app sends, run
+// through the reducer onto a new draft and stored as the draft's first save stores it.
+describe("a trip saves a new list and keeps it from the reap", () => {
+  const LINK = "https://www.alltrails.com/trail/us/california/lost-coast-trail";
+  const ROUTE = "_p~iF~ps|U_ulLnnqC_mqNvxq`@";
+  const meta = (patch: Extract<Op, { t: "setMeta" }>["patch"]): Op[] => [{ t: "setMeta", patch }];
+  // as the Trip tab makes a day: added empty, then filled in
+  const day = (patch?: DayPatch): Op[] => [
+    { t: "addDay", day: { id: "d1", sortOrder: 0 } },
+    ...(patch ? [{ t: "updateDay", id: "d1", patch } as const] : []),
   ];
-  // every seeded list has a title too (seed names it), so a title alone is covered here
-  const notTrips: Case[] = [
-    ["nothing", {}],
-    ["the people coming", {}, { people: [{ id: "p1", name: "Sam", sortOrder: 0 }] }],
-    [
-      "the starter folders",
-      {},
-      { folders: STARTER_FOLDERS.map((p, i) => ({ id: `f${i}`, name: p.name, defaultClassification: p.defaultClassification, sortOrder: i })) },
-    ],
-    ["a day added and left empty", {}, day({})],
-    ["the distance's unit", { trailDistanceUnit: "km" }],
+  const cases: [what: string, ops: Op[], trip: boolean][] = [
+    ["nothing", [], false],
+    ["a title", meta({ title: "Lost Coast, June" }), false],
+    ["the people coming", [{ t: "addPerson", person: { id: "p1", name: "Sam", sortOrder: 0 } }], false],
+    ["a trail link alone", meta({ trailUrl: LINK }), false],
+    ["a link and its title", meta({ trailUrl: LINK, trailLabel: "Lost Coast Trail" }), false],
+    // the range picker stores the start on the first press (ListHead's commitDates)
+    ["a start date alone", meta({ startDate: "2027-06-01", endDate: "" }), false],
+    ["both dates", meta({ startDate: "2027-06-01", endDate: "2027-06-04" }), true],
+    ["the distance's unit", meta({ trailDistanceUnit: "km" }), false],
+    ["a typed distance", meta({ trailDistanceM: 40_000 }), true],
+    ["a route", meta({ routeGeometry: ROUTE }), true],
+    ["a route's profile", meta({ trailProfile: "10,40,25" }), true],
+    ["a trail of a trip of several", [{ t: "addRoute", route: { id: "r1", geometry: ROUTE, distanceM: 8_000 } }], true],
+    ["an empty added day", day(), false],
+    ["a day with only a rest flag", day({ rest: true }), true],
+    ["a day's distance", day({ distanceM: 13_700 }), true],
+    ["where a night is", day({ label: "Cooskie Creek" }), true],
+    ["a night in a hut", day({ night: "hut" }), true],
+    ["a day's title", day({ title: "Along the black sands" }), true],
+    ["a day's note", day({ note: "Cross Sea Lion Gulch at low tide" }), true],
+    ["a row on a day", day({ entries: [{ id: "e1", label: "Shuttle to Black Sands" }] }), true],
   ];
+  const notTrips = cases.filter(([, , trip]) => !trip).map(([what]) => what).sort();
 
-  /** Seeds each case as a list untouched for a year with no item, reaps, and names the
+  /** Each case's draft after `first` and its own edits, saved as the app saves it (the
+   *  create body, over the wire) and left a year untouched; then the reap. Names the
    *  cases whose list went. */
-  const reapedOf = async (cases: Case[], items: ListData["items"] = []) => {
-    const db = await createTestDb(LISTS_DDL, SNAPSHOTS_DDL);
-    const ids = new Map<number, string>();
-    for (const [what, meta, data] of cases) {
-      const row = await seed(db, {
-        updatedAt: new Date(Date.now() - 365 * DAY),
-        itemCount: items.length,
-        ...meta,
-        data: { folders: [], items, ...data },
-      });
-      ids.set(row.id, what);
+  const reapedAfter = async (first: Op[]) => {
+    const db = (dbState.db = await createTestDb(LISTS_DDL, SNAPSHOTS_DDL));
+    const whatByCode = new Map<string, string>();
+    for (const [what, ops] of cases) {
+      const s = draftAfter([...first, ...ops]);
+      const { snapshot } = await createList(JSON.parse(JSON.stringify({ ...pickListMeta(s), data: stateData(s) })));
+      whatByCode.set(snapshot.shareCode, what);
     }
+    await db.update(lists).set({ updatedAt: new Date(Date.now() - 365 * DAY) });
     await reapAbandonedLists(db);
-    const live = new Set(await liveIds(db));
-    return [...ids].filter(([id]) => !live.has(id)).map(([, what]) => what);
+    const rows = await db.select({ code: lists.shareCode, deletedAt: lists.deletedAt }).from(lists);
+    return rows.filter((r) => r.deletedAt).map((r) => whatByCode.get(r.code)!).sort();
   };
-  const tripOf = ([, meta, data]: Case) => holdsTrip({ ...meta, ...data });
 
-  it("keeps a list with no item that holds a trip, however stale", async () => {
-    for (const c of trips) expect(tripOf(c), c[0]).toBe(true);
-    expect(await reapedOf(trips)).toEqual([]);
+  it("saves a new list once it holds a trip", () => {
+    for (const [what, ops, trip] of cases) expect(hasRealContent(draftAfter(ops)), what).toBe(trip);
   });
 
-  it("keeps a one-item list that holds a trip", async () => {
-    expect(await reapedOf(trips, oneItem.items)).toEqual([]);
+  it("keeps a list that holds a trip, however stale, and reaps one that doesn't", async () => {
+    expect(await reapedAfter([])).toEqual(notTrips);
   });
 
-  it("still reaps a list whose only content is a title, people, folders, an empty day or a unit", async () => {
-    for (const c of notTrips) expect(tripOf(c), c[0]).toBe(false);
-    expect(await reapedOf(notTrips)).toEqual(notTrips.map(([what]) => what));
+  it("does the same with one item on the list", async () => {
+    const tent = { id: "i1", folderId: "f0", name: "Tent", unitWeightMg: 900_000, qty: 1, classification: null, sortOrder: 0 };
+    expect(await reapedAfter([{ t: "addItem", item: tent }])).toEqual(notTrips);
   });
 
   it("isn't stopped by a list whose days or routes aren't lists", async () => {
-    const odd = { days: "Cooskie Creek", routes: 3 } as unknown as Partial<ListData>;
+    const db = await createTestDb(LISTS_DDL, SNAPSHOTS_DDL);
+    const year = new Date(Date.now() - 365 * DAY);
+    const odd = { folders: [], items: [], days: "Cooskie Creek", routes: 3 } as unknown as ListData;
+    await seed(db, { updatedAt: year, data: odd });
     // whether that one goes or stays, the sweep runs on and takes the empty list beside it
-    expect(await reapedOf([["days and routes that aren't lists", {}, odd], ["nothing", {}]])).toContain("nothing");
+    const empty = await seed(db, { updatedAt: year });
+    await reapAbandonedLists(db);
+    expect(await liveIds(db)).not.toContain(empty.id);
   });
 });
 

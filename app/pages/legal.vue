@@ -38,8 +38,10 @@ usePageSeo({
         <h3>Where your data lives</h3>
         <p>
           Your list titles, folders, items, notes, weights, and trips are saved in your browser, and
-          synced to the server once a list has an item with a name or a weight, or a trail, dates, or
-          a day filled in. An empty draft you never add anything to is never sent anywhere.
+          synced to the server once a list has an item with a name or a weight or holds a trip, or once
+          you copy one of its links. Holding a trip means having a route or the trail’s distance, both
+          of the trip’s dates, or a day filled in; a trail link on its own doesn’t count. A draft you
+          never add anything to, and never copy a link from, is never sent anywhere.
         </p>
         <p>
           A synced list is private: unlisted, not indexed, and openable only by someone you give the
@@ -184,9 +186,9 @@ usePageSeo({
         </ul>
         <p>
           Some things are also cleaned up automatically. A list that hasn’t been edited for
-          <strong>30 days</strong> is removed if it has one item or none and no trail, dates, or day
-          filled in. A list with two items or more, or with a trail, dates, or a day filled in, never
-          expires. A list
+          <strong>30 days</strong> is removed if it has one item or none and holds no trip: no route or
+          trail distance, no day filled in, and not both of the trip’s dates. A list with two items or
+          more, or that holds a trip, never expires. A list
           you delete, or one that’s cleaned up, is held for <strong>90 days</strong> before it’s
           deleted for good, so if you’ve lost one, email me and I’ll see what can be recovered.
         </p>

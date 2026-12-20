@@ -988,18 +988,23 @@ describe("useGearList — a draft saved because its link was asked for", () => {
 // ---------------------------------------------------------------------------
 // a draft that holds a trip and no gear
 // ---------------------------------------------------------------------------
-// A first-time user who builds the trip before the gear, the trail and the days' miles,
-// used to have no links to any of it until they added an item. A trip is content now
-// (hasRealContent), so the edit that makes one saves the list.
+// A first-time user who builds the trip before the gear used to have no links to any of
+// it until they added an item. A trip is content now (hasRealContent), so the edit that
+// makes one saves the list.
 describe("useGearList — a draft saved by its trip", () => {
   beforeEach(() => {
     useMyLists().forget("created-edit-token"); // an earlier case made one by this token
   });
 
-  it("saves a list once it has a trail, with no item in it", async () => {
+  it("saves a list once both its dates are set, and not on the first", async () => {
     const c = useGearList();
     c.startDraft();
-    c.setMeta({ trailUrl: "https://www.alltrails.com/trail/us/california/lost-coast-trail" });
+    // as the range picker commits them, the start on the first press
+    c.setMeta({ startDate: "2027-06-01", endDate: "" });
+    await new Promise((r) => setTimeout(r, 60));
+    expect(createCalls).toBe(0);
+
+    c.setMeta({ startDate: "2027-06-01", endDate: "2027-06-04" });
     await vi.waitFor(() => expect(c.editToken).toBe("created-edit-token"));
     expect(createCalls).toBe(1);
     expect(useMyLists().entries.value.some((e) => e.editToken === "created-edit-token")).toBe(true);

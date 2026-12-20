@@ -21,6 +21,7 @@ import { CLAIMED_LIST_CAP, LIST_META_KEYS, stateData } from "../../shared/types"
 import type { CatalogSearchResult } from "../../shared/catalogSearch";
 import type { ChangeAuthor, Item, ListData, ListMeta, ListMetaKey, ListSnapshot, ListState, SnapshotMeta, Totals } from "../../shared/types";
 import { normalizeShareCode } from "../../shared/links";
+import { DAY_KEYS } from "../../shared/localList";
 import { LIST_PURGE_GRACE_DAYS, LIST_REAP_STALE_DAYS } from "../../shared/retention";
 import { isRecord } from "../../shared/record";
 import { MAX_SUMMARY_LEN, summarizeOps } from "../../shared/changeSummary";
@@ -28,7 +29,7 @@ import { normalizeDistanceUnit } from "../../shared/trailDistance";
 import { normalizeRouteGeometry } from "../../shared/polyline";
 import { tidyProse, tidyText } from "../../shared/tidyText";
 import { displayHost, normalizeTrailUrl, safeUrl } from "../../shared/trailLink";
-import { atomically, isUniqueViolation, useDb, type Db } from "./db";
+import { atomically, isUniqueViolation, NO_TRIP_IN_COLUMNS, useDb, type Db } from "./db";
 import { getFavicon, warmFavicon } from "./trailFavicon";
 import { liveCatalogRows } from "./catalog";
 import { unitOf } from "./vaultRepo";
@@ -1253,48 +1254,22 @@ export async function applyOpsByEditHash(
 // used, or direct-API junk. Left alone they only accrete, padding the table and
 // burning slug/share-code space. A nightly cron soft-deletes the stale ones.
 //
-// The CONTENT test is item count (<= 1) and the trip (TRIP_IN_SQL): a real list (2+
-// items, or a trip with any number) is NEVER eligible, however old — staleness is NOT
-// grounds to delete a real list (a finished list can sit untouched forever and must
-// survive). Staleness (updated_at) is only a debounce so we don't reap a near-empty
-// list that's being actively built right now. Soft-delete (deleted_at, mirroring the
-// rest of the schema) drops the row from every live query, frees the
-// slug/share_code/edit_token (the unique indexes are WHERE deleted_at IS NULL), and
-// stays reversible. The window is LIST_REAP_STALE_DAYS.
-
-/** A trail of a trip of several, as a JSON path over a list's `data`. */
-const ROUTE_HELD = "lax $.routes[*]";
+// The CONTENT test is item count (<= 1) and the trip (holdsTrip in shared/localList):
+// a real list (2+ items, or a trip with any number) is NEVER eligible, however old —
+// staleness is NOT grounds to delete a real list (a finished list can sit untouched
+// forever and must survive). Staleness (updated_at) is only a debounce so we don't
+// reap a near-empty list that's being actively built right now. Soft-delete
+// (deleted_at, mirroring the rest of the schema) drops the row from every live query,
+// frees the slug/share_code/edit_token (the unique indexes are WHERE deleted_at IS
+// NULL), and stays reversible. The window is LIST_REAP_STALE_DAYS.
 
 /**
- * A day someone put something on, as a JSON path over a list's `data`: holdsTrip's
- * dayHoldsSomething (shared/localList). It asks whether each field is THERE, where the
- * JS asks whether it's filled, and for every day the reducer stores the two are the
- * same question, because normalizeDay keeps no blank text, no zero figure, no empty
- * rows and no `rest: false`. On anything else the path only ever keeps a list the JS
- * would let go, never the other way round. Lax, so a `days` that isn't an array, or
- * isn't there, is no day rather than an error that stops the sweep.
+ * holdsTrip's half that reads `data` (shared/localList), as one JSON path: a trail of a
+ * trip of several, or a day with something on it. Lax, so a `days` or `routes` that
+ * isn't an array, or isn't there, is no trip rather than an error that stops the sweep.
  */
-const DAY_PUT_ON =
-  "lax $.days[*] ? (exists(@.distanceM) || exists(@.ascentM) || exists(@.descentM) || exists(@.label) || exists(@.title) || exists(@.note) || exists(@.entries[*]) || exists(@.rest) || exists(@.night))";
-
-/**
- * holdsTrip (shared/localList) in SQL: a trail (its link and title, a typed distance, a
- * route and its profile, a trail of a trip of several), the trip's dates, or a day
- * someone put something on. The reap keeps a list that holds one, however few items it
- * has: a trip planned before any gear is a list being made, not a list left behind.
- * tests/reapLists.test.ts runs both over the same lists.
- */
-const TRIP_IN_SQL = sql`(
-  coalesce(${lists.trailUrl}, '') <> ''
-  OR coalesce(${lists.trailLabel}, '') <> ''
-  OR coalesce(${lists.trailDistanceM}, 0) > 0
-  OR coalesce(${lists.trailProfile}, '') <> ''
-  OR coalesce(${lists.routeGeometry}, '') <> ''
-  OR coalesce(${lists.startDate}, '') <> ''
-  OR coalesce(${lists.endDate}, '') <> ''
-  OR jsonb_path_exists(${lists.data}, ${ROUTE_HELD}::jsonpath)
-  OR jsonb_path_exists(${lists.data}, ${DAY_PUT_ON}::jsonpath)
-)`;
+const TRIP_IN_DATA =
+  `lax $ ? (exists(@.routes[*]) || exists(@.days[*] ? (${DAY_KEYS.map((k) => `exists(@.${k})`).join(" || ")})))`;
 
 /**
  * Soft-delete near-empty abandoned lists (<= 1 item, no trip, untouched for
@@ -1312,10 +1287,8 @@ export async function reapAbandonedLists(
   // soft-deletes them, counted via RETURNING. The jsonb_array_length guard is
   // belt-and-suspenders: reap only rows whose ACTUAL item array holds <= 1 item, so
   // a drifted item_count rollup can't cause a real (2+ item) list to be reaped. The
-  // trip test reads columns and `data` the reap index doesn't hold, so like the
-  // length guard it's a recheck on the rows the index has already narrowed to; a
-  // trip-only list sits in that index for good and is rechecked each night, a cheap
-  // read per list.
+  // trip's columns are the reap index's own predicate (NO_TRIP_IN_COLUMNS); its half
+  // in `data` is, like the length guard, a recheck on the rows the index yields.
   const eligible = d
     .select({ id: lists.id })
     .from(lists)
@@ -1323,8 +1296,9 @@ export async function reapAbandonedLists(
       and(
         isLive(),
         lte(lists.itemCount, 1),
+        sql.raw(NO_TRIP_IN_COLUMNS),
         sql`jsonb_array_length(coalesce(${lists.data} -> 'items', '[]'::jsonb)) <= 1`,
-        sql`NOT ${TRIP_IN_SQL}`,
+        sql`NOT jsonb_path_exists(${lists.data}, ${TRIP_IN_DATA}::jsonpath)`,
         lt(lists.updatedAt, cutoff),
       ),
     )
