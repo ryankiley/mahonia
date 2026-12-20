@@ -1,5 +1,5 @@
 import type { Ref } from "vue";
-import type { ListSnapshot, MyListEntry } from "~~/shared/types";
+import type { ListSnapshot, MyListEntry, Unit } from "~~/shared/types";
 import { recallJson, remember } from "../utils/remember";
 
 // No-login "My Lists": the registry of edit tokens this browser holds. This is
@@ -205,5 +205,11 @@ export function useMyLists() {
   const tokenFor = (shareCode: string): string | undefined =>
     entries.value.find((e) => e.shareCode === shareCode)?.editToken;
 
-  return { entries, upsert, touch, forget, forgetSuperseded, deleteList, registerCreated, entryFromSnapshot, tokenFor };
+  /** The weight unit of the list last opened here: the unit this person works in, for
+   *  what has no list of its own to read one from (a new list, My Gear). */
+  const newestUnit = (): Unit | undefined =>
+    entries.value.reduce<MyListEntry | undefined>((a, e) => (!a || e.lastOpened > a.lastOpened ? e : a), undefined)
+      ?.displayUnit;
+
+  return { entries, upsert, touch, forget, forgetSuperseded, deleteList, registerCreated, entryFromSnapshot, tokenFor, newestUnit };
 }
