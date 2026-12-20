@@ -3,6 +3,7 @@ import { newSessionStamp, type StampedOp } from "~~/shared/opStamp";
 import { applyOps, tidyStoredList, rebaseOnto } from "~~/shared/ops";
 import { uid } from "~~/shared/id";
 import { STARTER_FOLDERS } from "~~/shared/categories";
+import { startingUnits } from "~~/shared/startingUnits";
 import { LIST_CODE_HEADER, editLinkPath, normalizeShareCode } from "~~/shared/links";
 import { DRAFT_KEY, claimedLocalKey, hasRealContent, localKey } from "~~/shared/localList";
 import { reconcileSnapshot } from "~~/shared/reconcile";
@@ -770,7 +771,9 @@ function create() {
       // unchanged — the blank only exists while the draft is unnamed.
       title: "",
       description: "",
-      displayUnit: "g",
+      // the units this person works in, else the browser's region's (shared/startingUnits);
+      // set on the draft so the list saves them, and reads the same for everyone it's sent to
+      ...startingUnits(myLists.newestUnit()),
       folders,
       items: [],
       shareCode: "",
