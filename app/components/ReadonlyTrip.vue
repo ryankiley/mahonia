@@ -304,19 +304,24 @@ const tripId = useId();
               </template>
             </span>
             <!-- what the date is usually like there, or once it's close enough its forecast:
-                 the editor's line and glyph, its first word saying which -->
-            <span v-if="dayConditions[i]" class="tripday__cell">
-              <SvgIcon :icon="dayConditions[i]!.icon" class="tripday__gl" aria-hidden="true" />
-              <span class="t-num">{{ dayConditions[i]!.line }}</span>
-            </span>
-            <span v-if="dayForecasts[i]" class="tripday__cell">
+                 the editor's line and glyph, its first word saying which, and on a day close
+                 enough to have a forecast the link to the full one, underlined -->
+            <span v-if="dayConditions[i] || dayForecasts[i]" class="tripday__cell">
               <a
-                class="link tripday__forecast"
+                v-if="dayForecasts[i]"
+                class="tripday__forecast"
                 :href="dayForecasts[i]!.href"
                 target="_blank"
                 rel="noopener noreferrer"
-                :aria-label="`Forecast where day ${i + 1} ends, on ${dayForecasts[i]!.site}`"
-              >{{ dayForecasts[i]!.site }}</a>
+                :aria-label="`${dayConditions[i]?.said ?? 'Forecast'}, on ${dayForecasts[i]!.site}`"
+              >
+                <SvgIcon v-if="dayConditions[i]" :icon="dayConditions[i]!.icon" class="tripday__gl" aria-hidden="true" />
+                <span class="t-num prose-link">{{ dayConditions[i]?.line ?? "Forecast" }}</span>
+              </a>
+              <template v-else>
+                <SvgIcon :icon="dayConditions[i]!.icon" class="tripday__gl" aria-hidden="true" />
+                <span class="t-num">{{ dayConditions[i]!.line }}</span>
+              </template>
             </span>
           </template>
         </div>

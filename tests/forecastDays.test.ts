@@ -8,6 +8,7 @@ import {
   forecastFalls,
   forecastLine,
   forecastLook,
+  forecastShownLine,
   forecastReach,
   forecastTip,
   inForecastRange,
@@ -342,6 +343,15 @@ describe("in words", () => {
     expect(forecastLine(day(), "mi")).toBe("Forecast 41–58°F, 0.2 in rain");
     expect(forecastLine(day({ wetMm: 0.8 }), "km")).toBe("Forecast 5–14°C, dry");
     expect(forecastLine(day({ wetMm: 1.1 }), "mi")).toBe("Forecast 41–58°F, 0.1 in rain");
+  });
+
+  it("shows only what the glyph doesn't: the range, a rain's amount, and dry beside a thermometer", () => {
+    expect(forecastShownLine(day(), "km")).toBe("Forecast 5–14°C, 6 mm");
+    expect(forecastShownLine(day({ thunder: true }), "mi")).toBe("Forecast 41–58°F, 0.2 in");
+    expect(forecastShownLine(day({ lowC: -14.4, highC: -9.4 }), "mi")).toBe("Forecast 6–15°F");
+    expect(forecastShownLine(day({ wetMm: 0, cloudPct: 5 }), "km")).toBe("Forecast 5–14°C");
+    expect(forecastShownLine(day({ wetMm: 0, thunder: true }), "km")).toBe("Forecast 5–14°C");
+    expect(forecastShownLine(day({ wetMm: 0 }), "km")).toBe("Forecast 5–14°C, dry");
   });
 
   it("names snow without an amount, which is of water and would read as its depth", () => {

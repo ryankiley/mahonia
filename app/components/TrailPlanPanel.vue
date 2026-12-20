@@ -1155,34 +1155,31 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                the US, nine days elsewhere), the forecast there takes its place
                (shared/forecastDays.ts). Its glyph is the forecast's own look, thunder,
                rain, snow, sun or cloud, and a thermometer where there's no sky to show
-               (useRouteReadings); the first word, "Usually" or "Forecast", says which it
-               is, and the tip says the rest. Nothing until it has come back. -->
-          <span v-if="dayConditions[i]" class="plan__cell tripday__cell">
-            <Tooltip :text="dayConditions[i]!.tip" preferred-placement="top">
-              <button type="button" class="plan__est">
+               (useRouteReadings), and the line leaves out what the glyph shows; the first
+               word, "Usually" or "Forecast", says which it is, and the tip says the rest.
+               On a day close enough to have a forecast the line IS the link to the full one,
+               on weather.gov inside the US and yr.no elsewhere, for the hour by hour, the
+               wind and any warning, underlined as the legal and about pages' links are
+               (.prose-link; Ryan, 2026-12-20: "Shouldn't the weather itself just be
+               underlined?"). Until the line comes back, that link is the word "Forecast". -->
+          <span v-if="dayConditions[i] || dayForecasts[i]" class="plan__cell tripday__cell">
+            <Tooltip :text="dayConditions[i]?.tip ?? ''" :disabled="!dayConditions[i]" preferred-placement="top">
+              <a
+                v-if="dayForecasts[i]"
+                class="plan__est tripday__forecast"
+                :href="dayForecasts[i]!.href"
+                target="_blank"
+                rel="noopener noreferrer"
+                :aria-label="`${dayConditions[i]?.said ?? 'Forecast'}, on ${dayForecasts[i]!.site}`"
+              >
+                <SvgIcon v-if="dayConditions[i]" :icon="dayConditions[i]!.icon" class="tripday__gl" aria-hidden="true" />
+                <span class="t-num prose-link">{{ dayConditions[i]?.line ?? "Forecast" }}</span>
+              </a>
+              <button v-else type="button" class="plan__est" :aria-label="dayConditions[i]!.said">
                 <SvgIcon :icon="dayConditions[i]!.icon" class="tripday__gl" aria-hidden="true" />
                 <span class="t-num">{{ dayConditions[i]!.line }}</span>
               </button>
             </Tooltip>
-          </span>
-
-          <!-- The forecast where the day ends, back among the day's own figures now the
-               hike's have left them (Ryan, 2026-12-06: "move forcast back into the row
-               columns with kcal"), and only on a day close enough to have one (Ryan,
-               2026-12-20), for the hour by hour the line doesn't carry. On somebody else's
-               site, in a new tab, and named for it: weather.gov inside the US, yr.no
-               elsewhere, since "See forecast" beside "Forecast …" said forecast twice. Just
-               underlined, like the app's other links off-site (Ryan, 2026-12-20: "what if we
-               just underline the text link"), with no arrow or glyph: the line beside it
-               already wears the day's. -->
-          <span v-if="dayForecasts[i]" class="plan__cell tripday__cell">
-            <a
-              class="link tripday__forecast"
-              :href="dayForecasts[i]!.href"
-              target="_blank"
-              rel="noopener noreferrer"
-              :aria-label="`Forecast where day ${i + 1} ends, on ${dayForecasts[i]!.site}`"
-            >{{ dayForecasts[i]!.site }}</a>
           </span>
           </template>
         </div>
@@ -1820,6 +1817,10 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   gap: var(--space-1);
   color: inherit;
   cursor: help;
+}
+/* the day's weather, when it links to the full forecast: it goes somewhere */
+.plan__est[href] {
+  cursor: pointer;
 }
 /* The light, when the walk runs past it: the figure and its sun step FORWARD to full
    foreground, from the row's figure ink. Not --danger: that token is spent on destruction

@@ -4,6 +4,6 @@
     "Trip days within a week (nine days outside the US) show the forecast where they end, with a glyph for sun, cloud, rain, snow or thunder."
   ],
   "changed": [
-    "The forecast link shows only on days close enough to have a forecast, and is named for its site."
+    "See forecast is gone: a forecast day’s weather links to the full forecast instead."
   ]
 }

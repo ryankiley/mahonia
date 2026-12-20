@@ -191,7 +191,7 @@ usePageSeo({
           <li>
             Each day shows its distance, climb and descent, walking time, sunrise and sunset,
             calories, and its usual weather. Within a week of the day (nine days outside the US),
-            that becomes the forecast, with a link to the full one. Marking water on the route
+            that becomes the forecast, which links to the full one. Marking water on the route
             adds the day’s longest dry carry.
           </li>
           <li>

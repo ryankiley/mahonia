@@ -343,21 +343,32 @@ export function forecastLook(d: ForecastDay): ForecastLook | null {
   return d.cloudPct < SUNNY_BELOW ? "sunny" : d.cloudPct < PARTLY_BELOW ? "partly cloudy" : "cloudy";
 }
 
-/**
- * What falls, in the list's system: "dry", "6 mm rain", "0.2 in rain", or "snow" and "rain or
- * snow" with no amount, since a forecast's millimetres are of water and would read as the
- * snow's depth.
- */
-function wetAmount(d: ForecastDay, unit: DisplayDistanceUnit): string {
-  const falls = forecastFalls(d);
-  if (falls !== "rain") return falls;
-  const amount = unit === "mi" ? `${Math.max(0.1, Math.round(d.wetMm / 2.54) / 10)} in` : `${Math.round(d.wetMm)} mm`;
-  return `${amount} rain`;
+/** how much rain, in the list's system: "6 mm", "0.2 in" */
+function rainAmount(d: ForecastDay, unit: DisplayDistanceUnit): string {
+  return unit === "mi" ? `${Math.max(0.1, Math.round(d.wetMm / 2.54) / 10)} in` : `${Math.round(d.wetMm)} mm`;
 }
 
-/** The day's line, in place of its typical one, in as few words as it takes: "Forecast 5–14°C, 6 mm rain". */
+/**
+ * The day's whole forecast in words, for a screen reader, which doesn't see the glyph:
+ * "Forecast 5–14°C, 6 mm rain", "Forecast 6–15°F, snow". Snow and rain or snow have no
+ * amount, since a forecast's millimetres are of water and would read as the snow's depth.
+ */
 export function forecastLine(d: ForecastDay, unit: DisplayDistanceUnit): string {
-  return `Forecast ${degreeRange(d.lowC, d.highC, unit)}, ${wetAmount(d, unit)}`;
+  const falls = forecastFalls(d);
+  return `Forecast ${degreeRange(d.lowC, d.highC, unit)}, ${falls === "rain" ? `${rainAmount(d, unit)} rain` : falls}`;
+}
+
+/**
+ * The line as it's shown, beside a glyph that already says what the day looks like (Ryan,
+ * 2026-12-20: "If we show an icon for the forecast, I don't think we need to also say what
+ * it is"): "Forecast 5–14°C, 6 mm" beside the rain, "Forecast 6–15°F" beside snow, a sun or
+ * a bolt. "dry" is said only beside a thermometer, which shows no sky.
+ */
+export function forecastShownLine(d: ForecastDay, unit: DisplayDistanceUnit): string {
+  const range = `Forecast ${degreeRange(d.lowC, d.highC, unit)}`;
+  const falls = forecastFalls(d);
+  if (falls === "rain") return `${range}, ${rainAmount(d, unit)}`;
+  return forecastLook(d) ? range : `${range}, ${falls}`;
 }
 
 /**

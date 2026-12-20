@@ -100,11 +100,27 @@
     margin-left: 0;
   }
 }
-/* the day's forecast link, a cell among its figures: the site's name, underlined like
-   the app's other links off-site (.link sets the colour and the soft rule) */
+/* THE DAY'S WEATHER AS A LINK to the full forecast: the glyph, then the line, underlined
+   as the legal and about pages' links are (.prose-link's hairline rule, not the font's
+   underline) but in the row's own ink, deepening the way they do when it's pointed at */
 .tripday__forecast {
-  text-decoration-line: underline;
-  text-underline-offset: var(--underline-offset);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: inherit;
+}
+.tripday__forecast .prose-link {
+  color: inherit;
+}
+.tripday__forecast:focus-visible .prose-link {
+  color: var(--foreground-primary);
+  border-bottom-color: var(--foreground-secondary);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tripday__forecast:hover .prose-link {
+    color: var(--foreground-primary);
+    border-bottom-color: var(--foreground-secondary);
+  }
 }
 /* a figure's glyph, a step back of the figure it marks */
 .tripday__gl {

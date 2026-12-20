@@ -242,6 +242,10 @@ describe("a shared day's night", () => {
     const links = async (start: string) =>
       (await openTrip(mountView(from(start)))).map((d) => d.find(".tripday__forecast").exists());
     expect(await links(today)).toEqual([true, true]);
+    // before its weather has come back, the link is the word, and says where it goes
+    const [first] = await openTrip(mountView(from(today)));
+    expect(first!.get(".tripday__forecast").text()).toBe("Forecast");
+    expect(first!.get(".tripday__forecast").attributes("aria-label")).toBe("Forecast, on yr.no");
     expect(await links(shiftIsoDate(today, 9))).toEqual([true, false]);
     expect(await links(shiftIsoDate(today, 30))).toEqual([false, false]);
   });

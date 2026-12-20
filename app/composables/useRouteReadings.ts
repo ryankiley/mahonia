@@ -2,7 +2,7 @@ import { isoDate, shiftIsoDate } from "~~/shared/calendar";
 import { conditionsAsk, conditionsLine, conditionsQuery, conditionsTip, pointQuery, type TypicalConditions } from "~~/shared/conditions";
 import { polarDay, sunClock, sunDay, type SunDay } from "~~/shared/daylight";
 import { forecastLink } from "~~/shared/forecast";
-import { forecastLine, forecastLook, forecastReach, forecastTip, inForecastRange, type Forecast, type ForecastLook } from "~~/shared/forecastDays";
+import { forecastLine, forecastLook, forecastReach, forecastShownLine, forecastTip, inForecastRange, type Forecast, type ForecastLook } from "~~/shared/forecastDays";
 import { IconCloud, IconCloudSnow, IconCloudySun, IconRainy, IconSun, IconThermostat, IconThunder } from "~/icons/central";
 import type { IconNode } from "~/utils/icon";
 import { cumulativeM, decodePolyline, formatLatLon, lineToTrail, pointAlong, type LatLon } from "~~/shared/polyline";
@@ -96,13 +96,15 @@ export function useRouteReadings(input: {
   );
 
   /**
-   * What each day's weather is, as its line, its tip and its glyph, on a dated list with a route:
+   * What each day's weather is, as its line, its words for a screen reader (`said`), its tip
+   * and its glyph, on a dated list with a route:
    *
    * - "Usually 7–21°C, rain 1 day in 3", what the date is usually like there, for every day
    *   (/api/conditions).
-   * - "Forecast 5–14°C, 6 mm rain" in its place for a day close enough to have one (a
-   *   week on in the US, nine days elsewhere), once the forecast there has come back
-   *   (/api/forecast). Never kept past the page.
+   * - "Forecast 5–14°C, 6 mm" in its place for a day close enough to have one (a week on in
+   *   the US, nine days elsewhere), once the forecast there has come back (/api/forecast),
+   *   leaving out what its glyph shows; `said` keeps it ("6 mm rain"). Never kept past the
+   *   page.
    *
    * The glyph is what the forecast says the day looks like (forecastLook): thunder, rain,
    * snow, or a dry day's sun or cloud, read from the forecaster's own sky (Ryan, 2026-12-20:
@@ -158,9 +160,16 @@ export function useRouteReadings(input: {
       const day = forecast?.days.find((d) => d.date === a.date);
       if (forecast && day) {
         const look = forecastLook(day);
-        return { line: forecastLine(day, unit), tip: forecastTip(forecast, unit, typical), icon: look ? LOOK_GLYPHS[look] : IconThermostat };
+        return {
+          line: forecastShownLine(day, unit),
+          said: forecastLine(day, unit),
+          tip: forecastTip(forecast, unit, typical),
+          icon: look ? LOOK_GLYPHS[look] : IconThermostat,
+        };
       }
-      return typical ? { line: conditionsLine(typical, unit), tip: conditionsTip(typical, unit), icon: IconThermostat } : null;
+      if (!typical) return null;
+      const line = conditionsLine(typical, unit);
+      return { line, said: line, tip: conditionsTip(typical, unit), icon: IconThermostat };
     });
   });
 
