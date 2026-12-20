@@ -219,6 +219,7 @@ const tripHours = computed(() => estimates.value.reduce((s, e) => s + (e?.hours 
 // profile, map, waypoint rows and boundary drags, while this component lays all of
 // those answers out. Keep that model in one composable rather than between view blocks.
 const {
+  campM,
   climbFor,
   dayCarries: carryOf,
   dayHikes,
@@ -282,9 +283,7 @@ const { here, toggle: toggleHere } = useHere({
  *  doesn't rebuild them */
 const dayFactLines = computed(() => facts.value.map((f) => (f ? factLinesFor(f, distanceUnit.value) : [])));
 /** where each walking day's trail ends, as a height, for its night's row or the hike's */
-const campHeights = computed(() =>
-  facts.value.map((f, i) => (f && dayDistancesM.value[i] ? heightWithUnit(f.campM, distanceUnit.value) : null)),
-);
+const campHeights = computed(() => campM.value.map((m) => (m == null ? null : heightWithUnit(m, distanceUnit.value))));
 
 // ---- the longest dry carry (useTrailPlanRoute's), and its hours at this pace ----
 const dayHours = computed(() => estimates.value.map((e) => e?.hours));
@@ -294,14 +293,14 @@ const dayCarries = computed(() =>
   carryOf.value.map((carry) => (carry ? { carry, hours: carryHours(carry, ranges.value, dayHours.value) } : null)),
 );
 
-// Where a point on the route is, the forecast where each day ends, and each day's
+// Where a point on the route is, the weather where each day ends, and each day's
 // daylight: the share page's Trip view reads the same (app/composables/useRouteReadings).
-const { dayEndPoints, dayForecasts, dayDaylight, daySunTimes, dayConditions, dayAlerts } = useRouteReadings({
+const { dayEndPoints, dayDaylight, daySunTimes, dayWeather } = useRouteReadings({
   geometry: () => props.snapshot.routeGeometry,
   ranges: () => ranges.value,
   startDate: () => props.snapshot.startDate,
   trailM: () => props.snapshot.trailDistanceM,
-  dayHeights: () => facts.value.map((f, i) => (f && dayDistancesM.value[i] ? f.campM : null)),
+  dayHeights: () => campM.value,
   unit: () => distanceUnit.value,
 });
 
@@ -1084,7 +1083,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              what the whole day burns, walking and resting. How far, how long, the climb and
              the ground are the hike's, and sit under its row in the list (Ryan, 2026-12-06:
              "relevant data there instead of the day top"). -->
-        <div v-if="walksNowhere(d, i) || daySunTimes[i] || estimates[i] || dayConditions[i] || dayForecasts[i] || dayAlerts[i]" class="plan__data tripday__data">
+        <div v-if="walksNowhere(d, i) || daySunTimes[i] || estimates[i] || dayWeather[i]" class="plan__data tripday__data">
           <!-- A DAY THAT WALKS NOWHERE SAYS SO, in words where its figures would be, the
                footsteps in the distance cell's place. Text, not a control that looks like
                one: it was a pill that filled when on, a toggle reading as a statement, and
@@ -1167,22 +1166,22 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                the usual range beside it wasn't worth a hover (Ryan, 2026-12-20: "I don't know
                if the tooltip is really helpful"). Until the line comes back, that link is the
                word "Forecast". -->
-          <span v-if="dayConditions[i] || dayForecasts[i]" class="plan__cell tripday__cell">
+          <span v-if="dayWeather[i]" class="plan__cell tripday__cell">
             <a
-              v-if="dayForecasts[i]"
+              v-if="dayWeather[i]!.link"
               class="tripday__forecast"
-              :href="dayForecasts[i]!.href"
+              :href="dayWeather[i]!.link!.href"
               target="_blank"
               rel="noopener noreferrer"
-              :aria-label="`${dayConditions[i]?.said ?? 'Forecast'}, on ${dayForecasts[i]!.site}`"
+              :aria-label="dayWeather[i]!.link!.label"
             >
-              <SvgIcon v-if="dayConditions[i]" :icon="dayConditions[i]!.icon" class="tripday__gl" aria-hidden="true" />
-              <span class="t-num prose-link">{{ dayConditions[i]?.line ?? "Forecast" }}</span>
+              <SvgIcon v-if="dayWeather[i]!.icon" :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
+              <span class="t-num prose-link">{{ dayWeather[i]!.line }}</span>
             </a>
-            <Tooltip v-else :text="dayConditions[i]!.tip ?? ''" preferred-placement="top">
-              <button type="button" class="plan__est" :aria-label="dayConditions[i]!.said">
-                <SvgIcon :icon="dayConditions[i]!.icon" class="tripday__gl" aria-hidden="true" />
-                <span class="t-num">{{ dayConditions[i]!.line }}</span>
+            <Tooltip v-else :text="dayWeather[i]!.tip ?? ''" preferred-placement="top">
+              <button type="button" class="plan__est">
+                <SvgIcon v-if="dayWeather[i]!.icon" :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
+                <span class="t-num">{{ dayWeather[i]!.line }}</span>
               </button>
             </Tooltip>
           </span>
@@ -1192,9 +1191,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                and words, the same move as a walk that runs past the light: the chrome is
                monochrome, and --danger is spent on destruction alone. No tip and no link of
                its own: the forecast link beside it opens a page that leads with it. -->
-          <span v-if="dayAlerts[i]" class="plan__cell tripday__cell tripday__alert">
+          <span v-if="dayWeather[i]?.alert" class="plan__cell tripday__cell tripday__alert">
             <SvgIcon :icon="IconExclamationTriangle" class="tripday__gl" aria-hidden="true" />
-            <span class="t-num">{{ dayAlerts[i] }}</span>
+            <span class="t-num">{{ dayWeather[i]!.alert }}</span>
           </span>
           </template>
         </div>

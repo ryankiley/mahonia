@@ -1,7 +1,7 @@
 // A trip day's forecast outside the United States, and inside it whenever weather.gov fails
 // (shared/forecastDays.ts says when one is shown and why), asked of MET Norway's
 // Locationforecast: api.met.no, free and keyless, commercial use allowed,
-// data CC BY 4.0 / NLOD ("Data from MET Norway", on the Legal page and in the line's tip).
+// data CC BY 4.0 / NLOD ("Data from MET Norway", on the Legal page).
 //
 // Its terms, which shape this: a User-Agent that says who is asking and how to reach them,
 // coordinates to at most four decimals (ours are two), at most 20 requests a second, and

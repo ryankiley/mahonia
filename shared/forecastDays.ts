@@ -1,4 +1,5 @@
-import { degreeRange, WET_DAY_MM } from "./conditions";
+import { shiftIsoDate } from "./calendar";
+import { degreeRange, whatFalls, WET_DAY_MM, type Precip } from "./conditions";
 import { formatClock } from "./daylight";
 import { inNwsCoverage } from "./forecast";
 import type { LatLon } from "./polyline";
@@ -18,8 +19,8 @@ import type { DisplayDistanceUnit } from "./trailDistance";
  * kept: not on the list, not past the page's life. A day within its forecast's reach of
  * today asks for one, and shows it in place of its typical conditions (shared/conditions.ts)
  * once it comes back; every other day, and any day whose forecast doesn't come, keeps its
- * typical line. The link to the forecaster's site (shared/forecast.ts) stays beside a day close enough
- * to have a forecast, for the hour by hour, the wind and any warning.
+ * typical line. On a day close enough to have one, the line is the link to the forecaster's
+ * own page (shared/forecast.ts), for the hour by hour, the wind and any warning.
  *
  * Inside the United States the answer also carries the warnings in force there
  * (readNwsAlerts): weather.gov's severe and extreme ones, the winter storms, floods, high
@@ -61,11 +62,9 @@ export interface ForecastDay {
   thunder?: true;
 }
 
-/** whose forecast: the National Weather Service's, or MET Norway's */
-export type ForecastSource = "nws" | "met";
-
 export interface Forecast {
-  source: ForecastSource;
+  /** whose forecast: the National Weather Service's, or MET Norway's */
+  source: "nws" | "met";
   /** when the forecast was made, ISO */
   madeAt: string;
   days: ForecastDay[];
@@ -104,14 +103,14 @@ const HOUR_MS = 3_600_000;
 
 /**
  * A day being read: its lowest and highest temperature, what falls and how many of its hours
- * that covers, how many hours its sky covers (all day, weather.gov's only: what tells a day
+ * that covers (wetHours), how many hours its sky covers (all day, weather.gov's only: what tells a day
  * past the end of its rain forecast from a fragment), its daytime's cloud and its thunder.
  */
 interface DayReading {
   low: number;
   high: number;
   wet: number;
-  hours: number;
+  wetHours: number;
   skyHours: number;
   cloud: number;
   cloudHours: number;
@@ -126,12 +125,12 @@ interface DayReading {
 function daysOf(byDay: Map<string, DayReading>): ForecastDay[] {
   const days: ForecastDay[] = [];
   for (const [date, d] of [...byDay].sort(([a], [b]) => a.localeCompare(b))) {
-    if (Math.max(d.hours, d.skyHours) < MIN_HOURS || !Number.isFinite(d.low) || !Number.isFinite(d.high)) continue;
+    if (Math.max(d.wetHours, d.skyHours) < MIN_HOURS || !Number.isFinite(d.low) || !Number.isFinite(d.high)) continue;
     days.push({
       date,
       lowC: Math.round(d.low * 10) / 10,
       highC: Math.round(d.high * 10) / 10,
-      wetMm: d.hours >= MIN_HOURS ? Math.round(d.wet * 10) / 10 : null,
+      wetMm: d.wetHours >= MIN_HOURS ? Math.round(d.wet * 10) / 10 : null,
       ...(d.cloudHours >= MIN_SKY_HOURS ? { cloudPct: Math.round(d.cloud / d.cloudHours) } : {}),
       ...(d.thunder ? { thunder: true as const } : {}),
     });
@@ -142,17 +141,18 @@ function daysOf(byDay: Map<string, DayReading>): ForecastDay[] {
 /** the day for a date, started if it's new */
 function dayIn(byDay: Map<string, DayReading>, date: string): DayReading {
   let d = byDay.get(date);
-  if (!d) byDay.set(date, (d = { low: Infinity, high: -Infinity, wet: 0, hours: 0, skyHours: 0, cloud: 0, cloudHours: 0, thunder: false }));
+  if (!d) byDay.set(date, (d = { low: Infinity, high: -Infinity, wet: 0, wetHours: 0, skyHours: 0, cloud: 0, cloudHours: 0, thunder: false }));
   return d;
 }
 
 /**
- * The hours of a span, each on the local date and hour its middle falls on: how a reading
- * that holds over a few hours (a step's cloud, a period's thunderstorms) lands on the days.
+ * The hours of a span, each on the local date and hour its middle falls on, with how many
+ * there are: how a reading that holds over a few hours (a step's cloud, a period's rain or
+ * thunderstorms) lands on the days.
  */
-function eachHour(clock: (ms: number) => LocalHour, start: number, ms: number, visit: (at: LocalHour) => void) {
+function eachHour(clock: (ms: number) => LocalHour, start: number, ms: number, visit: (at: LocalHour, hours: number) => void) {
   const hours = Math.max(1, Math.round(ms / HOUR_MS));
-  for (let h = 0; h < hours; h++) visit(clock(start + (h + 0.5) * HOUR_MS));
+  for (let h = 0; h < hours; h++) visit(clock(start + (h + 0.5) * HOUR_MS), hours);
 }
 
 /** a cloud cover held over a span, counted toward each daytime hour it covers */
@@ -192,7 +192,7 @@ export function readMetForecast(json: unknown, zone: string): Forecast | null {
     if (low != null) d.low = Math.min(d.low, low);
     if (high != null) d.high = Math.max(d.high, high);
     d.wet += wet ?? 0;
-    d.hours += hours;
+    d.wetHours += hours;
   };
 
   // a step's period is the time to the next; the last step's is the one before it
@@ -302,13 +302,11 @@ export function readNwsForecast(json: unknown, zone: string): Forecast | null {
     const span = interval(v.validTime);
     const mm = num(v.value);
     if (!span || mm == null) continue;
-    const hours = Math.max(1, Math.round(span[1] / HOUR_MS));
-    for (let h = 0; h < hours; h++) {
-      // each hour on the date its middle falls on
-      const d = dayIn(byDay, dayOf(span[0] + (h + 0.5) * HOUR_MS));
+    eachHour(clock, span[0], span[1], ({ date }, hours) => {
+      const d = dayIn(byDay, date);
       d.wet += mm / hours;
-      d.hours += 1;
-    }
+      d.wetHours += 1;
+    });
   }
   // the sky and the thunder say more of a day than its figures, but a forecast without them is
   // still one. The sky runs the whole week where what falls may stop after three days (as at
@@ -419,75 +417,63 @@ export function forecastReach(at: LatLon): number {
 }
 
 /** Whether a trip day's date is close enough to ask for a forecast: today to `reach` days on. */
-export function inForecastRange(date: string, today: string, plus: (iso: string, days: number) => string, reach: number): boolean {
-  return date >= today && date <= plus(today, reach);
+export function inForecastRange(date: string, today: string, reach: number): boolean {
+  return date >= today && date <= shiftIsoDate(today, reach);
 }
 
 // ---- in words ----
 
 /**
- * what the day's forecast says falls: nothing under a millimetre, snow when it stays below
- * freezing, rain or snow when the low is near it; null on a day it doesn't yet say
+ * what the day's forecast says falls: nothing under a millimetre, else what its low and high
+ * make it, as the typical line says it (whatFalls); null on a day it doesn't yet say
  */
-export type Falls = "dry" | "rain" | "rain or snow" | "snow";
+export type Falls = "dry" | Precip;
 export function forecastFalls(d: ForecastDay): Falls | null {
   if (d.wetMm == null) return null;
-  if (d.wetMm < WET_DAY_MM) return "dry";
-  if (d.highC <= 0) return "snow";
-  return d.lowC <= 1 ? "rain or snow" : "rain";
+  return d.wetMm < WET_DAY_MM ? "dry" : whatFalls(d.lowC, d.highC);
 }
 
 /**
  * What the day looks like, for its glyph: thunder first, wherever it's forecast, since it's
  * what sends a walker off a ridge; then what falls; then a dry day's sky, sunny, partly
- * cloudy or cloudy by how much of its daytime is cloud, in weather.gov's own bands. Null for a
- * dry day whose forecast doesn't say how cloudy, so its glyph claims no sky.
+ * cloudy or cloudy by how much of its daytime is cloud, in weather.gov's own bands. Null on a
+ * day whose forecast doesn't yet say what falls, or doesn't say how cloudy a dry day is: a sun
+ * or a cloud would claim what it doesn't know, so its glyph is a thermometer.
  */
-export type ForecastLook = Exclude<Falls, "dry"> | "thunder" | "sunny" | "partly cloudy" | "cloudy";
-export function forecastLook(d: ForecastDay): ForecastLook | null {
-  if (d.thunder) return "thunder";
-  const falls = forecastFalls(d);
-  // what falls, and null where the forecast doesn't yet say: a sun or cloud would claim it dry
-  if (falls !== "dry") return falls;
-  if (d.cloudPct == null) return null;
-  return d.cloudPct < SUNNY_BELOW ? "sunny" : d.cloudPct < PARTLY_BELOW ? "partly cloudy" : "cloudy";
-}
+export type ForecastLook = Precip | "thunder" | "sunny" | "partly cloudy" | "cloudy";
+const skyOf = (cloudPct: number | undefined): ForecastLook | null =>
+  cloudPct == null ? null : cloudPct < SUNNY_BELOW ? "sunny" : cloudPct < PARTLY_BELOW ? "partly cloudy" : "cloudy";
 
 /** how much rain, in the list's system: "6 mm", "0.2 in" */
 function rainAmount(wetMm: number, unit: DisplayDistanceUnit): string {
   return unit === "mi" ? `${Math.max(0.1, Math.round(wetMm / 2.54) / 10)} in` : `${Math.round(wetMm)} mm`;
 }
 
-/** what falls in a few words, the rain with its amount: "6 mm rain", "snow", "dry"; null where it isn't yet forecast */
-function fallsWords(d: ForecastDay, unit: DisplayDistanceUnit): string | null {
-  const falls = forecastFalls(d);
-  return falls === "rain" ? `${rainAmount(d.wetMm!, unit)} rain` : falls;
-}
-
 /**
- * The day's whole forecast in words, for a screen reader, which doesn't see the glyph:
- * "Forecast 5–14°C, 6 mm rain", "Forecast 6–15°F, snow", and "Forecast 8–20°F" on a day
- * it doesn't yet say what falls. Snow and rain or snow have no amount, since a forecast's
- * millimetres are of water and would read as the snow's depth.
+ * A forecast day in words, with its glyph's look, all read from one reading of what falls.
+ *
+ * `said` is the whole of it, for a screen reader, which doesn't see the glyph: "Forecast
+ * 5–14°C, 6 mm rain", "Forecast 6–15°F, snow", and "Forecast 8–20°F" on a day it doesn't yet
+ * say what falls. Snow and rain or snow have no amount, since a forecast's millimetres are of
+ * water and would read as the snow's depth.
+ *
+ * `shown` is what the glyph doesn't already say (Ryan, 2026-12-20: "If we show an icon for
+ * the forecast, I don't think we need to also say what it is"): "5–14°C, 6 mm" beside the
+ * rain, "6–15°F" beside snow, a sun or a bolt, and "dry" only beside a thermometer, which
+ * shows no sky. Not "Forecast" either (Ryan, the same day: "do we need the word
+ * "forecast"?"): a typical line says "Usually", and this one is underlined as the link to the
+ * forecast, so bare figures can only be it.
  */
-export function forecastLine(d: ForecastDay, unit: DisplayDistanceUnit): string {
-  const words = fallsWords(d, unit);
-  return `Forecast ${degreeRange(d.lowC, d.highC, unit)}${words ? `, ${words}` : ""}`;
-}
-
-/**
- * The line as it's shown, beside a glyph that already says what the day looks like (Ryan,
- * 2026-12-20: "If we show an icon for the forecast, I don't think we need to also say what
- * it is"): "5–14°C, 6 mm" beside the rain, "6–15°F" beside snow, a sun or a bolt. "dry" is
- * said only beside a thermometer, which shows no sky. Not "Forecast" either (Ryan, the same
- * day: "do we need the word "forecast"?"): a typical line says "Usually", and this one is
- * underlined as the link to the forecast, so bare figures can only be it.
- */
-export function forecastShownLine(d: ForecastDay, unit: DisplayDistanceUnit): string {
+export function forecastWords(d: ForecastDay, unit: DisplayDistanceUnit): { look: ForecastLook | null; shown: string; said: string } {
   const range = degreeRange(d.lowC, d.highC, unit);
   const falls = forecastFalls(d);
-  if (falls === "rain") return `${range}, ${rainAmount(d.wetMm!, unit)}`;
-  // a day not yet forecast to fall or stay dry says its temperatures, beside a thermometer
-  return forecastLook(d) || falls == null ? range : `${range}, ${falls}`;
+  const look = d.thunder ? "thunder" : falls !== "dry" ? falls : skyOf(d.cloudPct);
+  const rain = falls === "rain" ? rainAmount(d.wetMm!, unit) : null;
+  const said = rain ? `${rain} rain` : falls;
+  const shown = rain ?? (look ? null : falls);
+  return {
+    look,
+    shown: shown ? `${range}, ${shown}` : range,
+    said: `Forecast ${range}${said ? `, ${said}` : ""}`,
+  };
 }
-

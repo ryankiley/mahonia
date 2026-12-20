@@ -2,14 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import handler from "../server/api/forecast.get";
 import { metForecast, metUrl } from "../server/utils/metForecast";
 import { nwsForecast } from "../server/utils/nwsForecast";
-import { shiftIsoDate } from "../shared/calendar";
 import {
   alertLine,
   forecastFalls,
-  forecastLine,
-  forecastLook,
-  forecastShownLine,
   forecastReach,
+  forecastWords,
   inForecastRange,
   readMetForecast,
   readNwsAlerts,
@@ -28,6 +25,8 @@ afterEach(() => vi.unstubAllGlobals());
 
 const HOUR = 3_600_000;
 const iso = (ms: number) => new Date(ms).toISOString().replace(".000Z", "Z");
+/** an answer that holds until `expires`, as both forecasters say it */
+const expiring = (body: unknown, expires: number) => ({ ...jsonResponse(body), headers: new Headers({ expires: new Date(expires).toUTCString() }) });
 
 /** MET Norway's shape: `hourly` steps an hour apart from `from`, then six-hourly ones. */
 function met({
@@ -354,7 +353,7 @@ describe("which days ask", () => {
     const tuolumne = forecastReach({ lat: 37.87, lon: -119.36 });
     const chamonix = forecastReach({ lat: 45.92, lon: 6.87 });
     expect([tuolumne, chamonix]).toEqual([7, 9]);
-    const within = (date: string, reach: number) => inForecastRange(date, "2027-07-10", shiftIsoDate, reach);
+    const within = (date: string, reach: number) => inForecastRange(date, "2027-07-10", reach);
     expect(["2027-07-09", "2027-07-10", "2027-07-17", "2027-07-18"].map((d) => within(d, tuolumne))).toEqual([false, true, true, false]);
     expect(["2027-07-19", "2027-07-20"].map((d) => within(d, chamonix))).toEqual([true, false]);
   });
@@ -362,36 +361,40 @@ describe("which days ask", () => {
 
 describe("in words", () => {
   const day = (over: Partial<ForecastDay> = {}): ForecastDay => ({ date: "2027-07-14", lowC: 5.2, highC: 14.4, wetMm: 6.3, ...over });
+  type Unit = Parameters<typeof forecastWords>[1];
+  const said = (d: ForecastDay, unit: Unit) => forecastWords(d, unit).said;
+  const shown = (d: ForecastDay, unit: Unit) => forecastWords(d, unit).shown;
+  const look = (d: ForecastDay) => forecastWords(d, "km").look;
 
   it("says the forecast's range and what will fall, in the list's system, in as few words as it takes", () => {
-    expect(forecastLine(day(), "km")).toBe("Forecast 5–14°C, 6 mm rain");
-    expect(forecastLine(day(), "mi")).toBe("Forecast 41–58°F, 0.2 in rain");
-    expect(forecastLine(day({ wetMm: 0.8 }), "km")).toBe("Forecast 5–14°C, dry");
-    expect(forecastLine(day({ wetMm: 1.1 }), "mi")).toBe("Forecast 41–58°F, 0.1 in rain");
+    expect(said(day(), "km")).toBe("Forecast 5–14°C, 6 mm rain");
+    expect(said(day(), "mi")).toBe("Forecast 41–58°F, 0.2 in rain");
+    expect(said(day({ wetMm: 0.8 }), "km")).toBe("Forecast 5–14°C, dry");
+    expect(said(day({ wetMm: 1.1 }), "mi")).toBe("Forecast 41–58°F, 0.1 in rain");
   });
 
   it("shows only what the glyph doesn't: the range, a rain's amount, and dry beside a thermometer", () => {
-    expect(forecastShownLine(day(), "km")).toBe("5–14°C, 6 mm");
-    expect(forecastShownLine(day({ thunder: true }), "mi")).toBe("41–58°F, 0.2 in");
-    expect(forecastShownLine(day({ lowC: -14.4, highC: -9.4 }), "mi")).toBe("6–15°F");
-    expect(forecastShownLine(day({ wetMm: 0, cloudPct: 5 }), "km")).toBe("5–14°C");
-    expect(forecastShownLine(day({ wetMm: 0, thunder: true }), "km")).toBe("5–14°C");
-    expect(forecastShownLine(day({ wetMm: 0 }), "km")).toBe("5–14°C, dry");
+    expect(shown(day(), "km")).toBe("5–14°C, 6 mm");
+    expect(shown(day({ thunder: true }), "mi")).toBe("41–58°F, 0.2 in");
+    expect(shown(day({ lowC: -14.4, highC: -9.4 }), "mi")).toBe("6–15°F");
+    expect(shown(day({ wetMm: 0, cloudPct: 5 }), "km")).toBe("5–14°C");
+    expect(shown(day({ wetMm: 0, thunder: true }), "km")).toBe("5–14°C");
+    expect(shown(day({ wetMm: 0 }), "km")).toBe("5–14°C, dry");
   });
 
   it("says a day's temperatures alone, beside a thermometer, where the forecast doesn't yet say what falls", () => {
     const later = day({ wetMm: null, cloudPct: 5 });
     expect(forecastFalls(later)).toBeNull();
-    expect(forecastLook(later)).toBeNull();
-    expect(forecastShownLine(later, "km")).toBe("5–14°C");
-    expect(forecastLine(later, "mi")).toBe("Forecast 41–58°F");
+    expect(look(later)).toBeNull();
+    expect(shown(later, "km")).toBe("5–14°C");
+    expect(said(later, "mi")).toBe("Forecast 41–58°F");
     // thunder, which weather.gov forecasts all week, still shows
-    expect(forecastLook(day({ wetMm: null, thunder: true }))).toBe("thunder");
+    expect(look(day({ wetMm: null, thunder: true }))).toBe("thunder");
   });
 
   it("names snow without an amount, which is of water and would read as its depth", () => {
-    expect(forecastLine(day({ lowC: -2, highC: 3 }), "km")).toBe("Forecast \u22122 to 3°C, rain or snow");
-    expect(forecastLine(day({ lowC: -14.4, highC: -9.4 }), "mi")).toBe("Forecast 6–15°F, snow");
+    expect(said(day({ lowC: -2, highC: 3 }), "km")).toBe("Forecast \u22122 to 3°C, rain or snow");
+    expect(said(day({ lowC: -14.4, highC: -9.4 }), "mi")).toBe("Forecast 6–15°F, snow");
   });
 
   it("says what falls the way the glyph shows it: dry, rain, rain or snow near freezing, snow below it", () => {
@@ -404,17 +407,17 @@ describe("in words", () => {
   });
 
   it("looks like thunder wherever it's forecast, then what falls, then a dry day's sky in weather.gov's bands", () => {
-    expect(forecastLook(day({ thunder: true }))).toBe("thunder");
-    expect(forecastLook(day({ thunder: true, wetMm: 0 }))).toBe("thunder");
-    expect(forecastLook(day({ cloudPct: 0 }))).toBe("rain");
-    expect(forecastLook(day({ lowC: -1, cloudPct: 0 }))).toBe("rain or snow");
-    expect(forecastLook(day({ lowC: -9, highC: -2, cloudPct: 0 }))).toBe("snow");
-    const dry = (cloudPct: number) => forecastLook(day({ wetMm: 0, cloudPct }));
+    expect(look(day({ thunder: true }))).toBe("thunder");
+    expect(look(day({ thunder: true, wetMm: 0 }))).toBe("thunder");
+    expect(look(day({ cloudPct: 0 }))).toBe("rain");
+    expect(look(day({ lowC: -1, cloudPct: 0 }))).toBe("rain or snow");
+    expect(look(day({ lowC: -9, highC: -2, cloudPct: 0 }))).toBe("snow");
+    const dry = (cloudPct: number) => look(day({ wetMm: 0, cloudPct }));
     expect([0, 37, 38, 62, 63, 100].map(dry)).toEqual(["sunny", "sunny", "partly cloudy", "partly cloudy", "cloudy", "cloudy"]);
   });
 
   it("claims no sky for a dry day whose forecast doesn't say how cloudy", () => {
-    expect(forecastLook(day({ wetMm: 0 }))).toBeNull();
+    expect(look(day({ wetMm: 0 }))).toBeNull();
   });
 });
 
@@ -430,7 +433,7 @@ describe("asking MET Norway", () => {
     let agent = "";
     vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
       agent = new Headers(init.headers).get("user-agent") ?? "";
-      return { ...jsonResponse(met({ from: "2027-07-13T22:00:00Z", hourly: 24 })), headers: new Headers({ expires: "Mon, 12 Jul 2027 06:00:00 GMT" }) } as Response;
+      return expiring(met({ from: "2027-07-13T22:00:00Z", hourly: 24 }), Date.parse("Mon, 12 Jul 2027 06:00:00 GMT")) as Response;
     });
     const got = await metForecast({ lat: 45.85, lon: 6.75, heightM: 1560 });
     expect(agent).toMatch(/^Mahonia\/1\.0 \(\+https:\/\/mahonia\.app/);
@@ -513,7 +516,7 @@ describe("asking the National Weather Service", () => {
       const h = new Headers(init.headers);
       asked.push({ url, agent: h.get("user-agent") ?? "", accept: h.get("accept") ?? "" });
       const body = url.includes("/points/") ? NWS_POINT : JULY_14;
-      return { ...jsonResponse(body), headers: new Headers({ expires: "Mon, 12 Jul 2027 14:41:02 GMT" }) } as Response;
+      return expiring(body, Date.parse("Mon, 12 Jul 2027 14:41:02 GMT")) as Response;
     });
     const got = await nwsForecast({ lat: 37.87, lon: -119.36, heightM: 2650 });
     expect(asked.map((a) => a.url)).toEqual([
@@ -541,11 +544,7 @@ describe("the forecast route", () => {
     const event = makeEvent(`/api/forecast?${qs}`);
     return { event, answer: handler(event) };
   };
-  const answering = (expires: number) =>
-    vi.stubGlobal("fetch", async () => ({
-      ...jsonResponse(met({ from: "2027-07-13T22:00:00Z", hourly: 24 })),
-      headers: new Headers({ expires: new Date(expires).toUTCString() }),
-    }));
+  const answering = (expires: number) => stubFetch(() => expiring(met({ from: "2027-07-13T22:00:00Z", hourly: 24 }), expires));
 
   it("answers the days and keeps them at the edge until the forecast expires", async () => {
     answering(Date.now() + 2 * HOUR);
@@ -595,11 +594,8 @@ describe("the forecast route", () => {
   });
 
   it("carries the warnings in force at a US point, and keeps an answer whose warnings didn't come only half an hour", async () => {
-    const answeringNws = (alerts: Partial<Response> | null) =>
-      vi.stubGlobal("fetch", async (url: string) => {
-        if (url.includes("/alerts/")) return alerts;
-        return { ...jsonResponse(url.includes("/points/") ? NWS_POINT : JULY_14), headers: new Headers({ expires: new Date(Date.now() + 2 * HOUR).toUTCString() }) };
-      });
+    const answeringNws = (alerts: Partial<Response>) =>
+      stubFetch((url) => (url.includes("/alerts/") ? alerts : expiring(url.includes("/points/") ? NWS_POINT : JULY_14, Date.now() + 2 * HOUR)));
     answeringNws(jsonResponse({ features: [alert({ onset: "2027-07-14T09:00:00-07:00", ends: "2027-07-14T18:00:00-07:00" })] }));
     const warned = get("lat=37.87&lon=-119.36");
     expect((await warned.answer).forecast?.alerts?.map((a) => [a.event, a.from])).toEqual([["Winter Storm Warning", "2027-07-14"]]);

@@ -18,26 +18,25 @@ import { rateLimit } from "../utils/rateLimit";
 //
 // AT THE EDGE UNTIL IT EXPIRES. Both say how long an answer holds (MET Norway asks that a
 // point not be asked about again before then), half an hour to a few hours on, so that is
-// how long the edge keeps it, and never less than half an hour. A failure is never cached:
-// it answers 502, and the day keeps its typical line. A US point's answer carries the
-// warnings in force there too (server/utils/nwsForecast.ts); one whose warnings didn't come,
-// weather.gov's alerts failing or its forecast falling back to MET Norway's, is kept only the
-// half hour, so a warning missed is asked about again soon.
+// how long the edge keeps it, and never less than half an hour; an answer that says no
+// Expires is kept just the half hour. A failure is never cached: it answers 502, and the day
+// keeps its typical line. A US point's answer carries the warnings in force there too
+// (server/utils/nwsForecast.ts); one whose warnings didn't come, weather.gov's alerts failing
+// or its forecast falling back to MET Norway's, says no Expires, so a warning missed is asked
+// about again soon.
 const MIN_EDGE_S = 1_800;
 const MAX_EDGE_S = 10_800;
 
-async function forecastAt(ask: PointAsk): Promise<{ forecast: Forecast | null; expires: number | null; alertsFailed: boolean }> {
-  if (inNwsCoverage(ask)) {
-    try {
-      const nws = await nwsForecast(ask);
-      if (nws.forecast?.days.length) return nws;
-    } catch {
-      // MET Norway's, below
-    }
-    // a US point answered without weather.gov has no warnings, which it may well have
-    return { ...(await metForecast(ask)), alertsFailed: true };
+async function forecastAt(ask: PointAsk): Promise<{ forecast: Forecast | null; expires: number | null }> {
+  if (!inNwsCoverage(ask)) return metForecast(ask);
+  try {
+    const nws = await nwsForecast(ask);
+    if (nws.forecast?.days.length) return nws;
+  } catch {
+    // MET Norway's, below
   }
-  return { ...(await metForecast(ask)), alertsFailed: false };
+  // a US point answered without weather.gov has no warnings, which it may well have
+  return { ...(await metForecast(ask)), expires: null };
 }
 
 export default defineEventHandler(async (event) => {
@@ -55,7 +54,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 502, statusMessage: "The forecast is unavailable" });
   }
   const untilExpires = answer.expires == null ? 0 : Math.ceil((answer.expires - Date.now()) / 1000);
-  const edge = answer.alertsFailed ? MIN_EDGE_S : Math.min(MAX_EDGE_S, Math.max(MIN_EDGE_S, untilExpires));
+  const edge = Math.min(MAX_EDGE_S, Math.max(MIN_EDGE_S, untilExpires));
   setHeader(event, "Cache-Control", `public, max-age=600, s-maxage=${edge}`);
   return { forecast: answer.forecast };
 });

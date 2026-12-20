@@ -45,6 +45,7 @@ const snapshot = toRef(props, "list");
 const distanceUnit = computed(() => resolveDistanceUnit(props.list.trailDistanceUnit));
 
 const {
+  campM,
   climbFor,
   dayCarries,
   dayColors,
@@ -78,12 +79,12 @@ const { here, toggle: toggleHere } = useHere({
   unit: distanceUnit,
   focusDay,
 });
-const { dayForecasts, daySunTimes, dayConditions, dayAlerts } = useRouteReadings({
+const { daySunTimes, dayWeather } = useRouteReadings({
   geometry: () => props.list.routeGeometry,
   ranges: () => ranges.value,
   startDate: () => props.list.startDate,
   trailM: () => props.list.trailDistanceM,
-  dayHeights: () => facts.value.map((f, i) => (f && dayDistancesM.value[i] ? f.campM : null)),
+  dayHeights: () => campM.value,
   unit: () => distanceUnit.value,
 });
 
@@ -110,9 +111,7 @@ const dayFactLines = computed(() =>
   facts.value.map((f, i) => (f && dayDistancesM.value[i] ? factLinesFor(f, distanceUnit.value) : [])),
 );
 /** where each walking day's trail ends, as a height, as the editor's */
-const campHeights = computed(() =>
-  facts.value.map((f, i) => (f && dayDistancesM.value[i] ? heightWithUnit(f.campM, distanceUnit.value) : null)),
-);
+const campHeights = computed(() => campM.value.map((m) => (m == null ? null : heightWithUnit(m, distanceUnit.value))));
 
 /** a day off, or, on a list with a route, one the route doesn't reach and nothing was
  *  typed into: the editor's walksNowhere (TrailPlanPanel), which says why */
@@ -283,7 +282,7 @@ const tripId = useId();
              the day ends. How far, the climb and the ground are the hike's, under its row in
              the list below. The editor's burn is the owner's own (their body weight), so it
              isn't here. -->
-        <div v-if="walksNowhere(i) || daySunTimes[i] || dayConditions[i] || dayForecasts[i] || dayAlerts[i]" class="tripday__data">
+        <div v-if="walksNowhere(i) || daySunTimes[i] || dayWeather[i]" class="tripday__data">
           <span v-if="walksNowhere(i)" class="tripday__cell">
             <SvgIcon :icon="IconFootsteps" class="tripday__gl" aria-hidden="true" />
             <span>No walking</span>
@@ -306,27 +305,27 @@ const tripId = useId();
             <!-- what the date is usually like there, or once it's close enough its forecast:
                  the editor's line and glyph, "Usually" marking a typical line, and on a day
                  close enough to have a forecast the link to the full one, underlined -->
-            <span v-if="dayConditions[i] || dayForecasts[i]" class="tripday__cell">
+            <span v-if="dayWeather[i]" class="tripday__cell">
               <a
-                v-if="dayForecasts[i]"
+                v-if="dayWeather[i]!.link"
                 class="tripday__forecast"
-                :href="dayForecasts[i]!.href"
+                :href="dayWeather[i]!.link!.href"
                 target="_blank"
                 rel="noopener noreferrer"
-                :aria-label="`${dayConditions[i]?.said ?? 'Forecast'}, on ${dayForecasts[i]!.site}`"
+                :aria-label="dayWeather[i]!.link!.label"
               >
-                <SvgIcon v-if="dayConditions[i]" :icon="dayConditions[i]!.icon" class="tripday__gl" aria-hidden="true" />
-                <span class="t-num prose-link">{{ dayConditions[i]?.line ?? "Forecast" }}</span>
+                <SvgIcon v-if="dayWeather[i]!.icon" :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
+                <span class="t-num prose-link">{{ dayWeather[i]!.line }}</span>
               </a>
               <template v-else>
-                <SvgIcon :icon="dayConditions[i]!.icon" class="tripday__gl" aria-hidden="true" />
-                <span class="t-num">{{ dayConditions[i]!.line }}</span>
+                <SvgIcon v-if="dayWeather[i]!.icon" :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
+                <span class="t-num">{{ dayWeather[i]!.line }}</span>
               </template>
             </span>
             <!-- a warning in force there, as the editor shows it -->
-            <span v-if="dayAlerts[i]" class="tripday__cell tripday__alert">
+            <span v-if="dayWeather[i]?.alert" class="tripday__cell tripday__alert">
               <SvgIcon :icon="IconExclamationTriangle" class="tripday__gl" aria-hidden="true" />
-              <span class="t-num">{{ dayAlerts[i] }}</span>
+              <span class="t-num">{{ dayWeather[i]!.alert }}</span>
             </span>
           </template>
         </div>

@@ -2,7 +2,7 @@ import { isoDate, shiftIsoDate } from "~~/shared/calendar";
 import { conditionsAsk, conditionsLine, conditionsQuery, conditionsTip, pointQuery, type TypicalConditions } from "~~/shared/conditions";
 import { polarDay, sunClock, sunDay, type SunDay } from "~~/shared/daylight";
 import { forecastLink } from "~~/shared/forecast";
-import { alertLine, forecastLine, forecastLook, forecastReach, forecastShownLine, inForecastRange, type Forecast, type ForecastLook } from "~~/shared/forecastDays";
+import { alertLine, forecastReach, forecastWords, inForecastRange, type Forecast, type ForecastLook } from "~~/shared/forecastDays";
 import { IconCloud, IconCloudSnow, IconCloudySun, IconRainy, IconSun, IconThermostat, IconThunder } from "~/icons/central";
 import type { IconNode } from "~/utils/icon";
 import { cumulativeM, decodePolyline, formatLatLon, lineToTrail, pointAlong, type LatLon } from "~~/shared/polyline";
@@ -96,24 +96,31 @@ export function useRouteReadings(input: {
   );
 
   /**
-   * What each day's weather is, as its line, its words for a screen reader (`said`), its tip
-   * (a typical line's only) and its glyph, on a dated list with a route:
+   * Each day's weather, all its cell needs, on a dated list with a route:
    *
-   * - "Usually 7–21°C, rain 1 day in 3", what the date is usually like there, for every day
-   *   (/api/conditions).
-   * - "5–14°C, 6 mm" in its place for a day close enough to have one (a week on in the US,
-   *   nine days elsewhere), once the forecast there has come back (/api/forecast), leaving
-   *   out what its glyph shows; `said` keeps it all ("Forecast 5–14°C, 6 mm rain"). Never
-   *   kept past the page.
+   * - `line`: "Usually 7–21°C, rain 1 day in 3", what the date is usually like there, for
+   *   every day (/api/conditions), with its `tip`, the years read and the cold night. In its
+   *   place, on a day close enough to have one (a week on in the US, nine days elsewhere),
+   *   "5–14°C, 6 mm", the forecast there once it has come back (/api/forecast), leaving out
+   *   what its glyph shows (forecastWords). Never kept past the page.
+   * - `link`: on that same day, the line is the link to the whole forecast on somebody
+   *   else's site (shared/forecast.ts), for the hour by hour, the wind and any warning, and
+   *   has no tip. Its label is the line in full for a screen reader, with whose it is
+   *   ("Forecast 5–14°C, 6 mm rain, on weather.gov"). Only on such a day (Ryan,
+   *   2026-12-20): further out the page shows this week's, for dates that aren't the trip's.
+   *   Until a line comes back, the link is the word "Forecast".
+   * - `alert`: the warnings in force where the day ends, in a few words ("Winter Storm
+   *   Warning until 4:00 PM"), from the same answer as its forecast: weather.gov's severe
+   *   ones, inside the US (shared/forecastDays.ts readNwsAlerts). Null on a day with none.
    *
-   * The glyph is what the forecast says the day looks like (forecastLook): thunder, rain,
-   * snow, or a dry day's sun or cloud, read from the forecaster's own sky (Ryan, 2026-12-20:
-   * "Use central icons", then yes to reading the sky). A typical line, and a forecast that
-   * doesn't say how cloudy or (past the end of a weather.gov office's rain forecast) what
-   * falls, wear a thermometer: past years have no one sky, and a sun or cloud
-   * the figures don't know would claim one (the forecast link's glyph was turned down for
-   * that). A day still waiting, or whose answers failed, has null and shows nothing rather
-   * than a guess; a forecast that fails leaves the typical line.
+   * The glyph is what the forecast says the day looks like: thunder, rain, snow, or a dry
+   * day's sun or cloud, read from the forecaster's own sky (Ryan, 2026-12-20: "Use central
+   * icons", then yes to reading the sky). A typical line, and a forecast that doesn't say how
+   * cloudy or (past the end of a weather.gov office's rain forecast) what falls, wear a
+   * thermometer: past years have no one sky, and a sun or cloud the figures don't know would
+   * claim one (the forecast link's glyph was turned down for that). A day with nothing to say
+   * yet, or whose answers failed, is null and shows nothing rather than a guess; a forecast
+   * that fails leaves the typical line.
    */
   // today on the reader's calendar, once: a page left open overnight asks on its next load
   const today = isoDate(new Date());
@@ -126,10 +133,10 @@ export function useRouteReadings(input: {
       const ask = conditionsAsk(at, date, heights[i]);
       if (!ask) return null;
       return {
-        ask,
+        at,
         date,
         query: conditionsQuery(ask),
-        forecastQuery: inForecastRange(date, today, shiftIsoDate, forecastReach(ask)) ? pointQuery(ask) : null,
+        forecastQuery: inForecastRange(date, today, forecastReach(ask)) ? pointQuery(ask) : null,
       };
     });
   });
@@ -139,56 +146,35 @@ export function useRouteReadings(input: {
       (asks) =>
         asks.forEach((a) => {
           if (!a) return;
-          if (a.forecastQuery) askForecast(a.forecastQuery);
-          askConditions(a.query);
+          if (a.forecastQuery) forecasts.ask(a.forecastQuery);
+          conditions.ask(a.query);
         }),
       { immediate: true },
     );
-  /**
-   * A link to the forecast where each day ends (the camp, or the finish on the last day), on
-   * somebody else's site (shared/forecast.ts), for the hour by hour, the wind and any warning,
-   * which the day's line doesn't carry. Only on a day close enough to have a forecast (Ryan,
-   * 2026-12-20): further out the page shows this week's, for dates that aren't the trip's.
-   */
-  const dayForecasts = computed(() => dayEndPoints.value.map((at, i) => (at && weatherAsks.value[i]?.forecastQuery ? forecastLink(at) : null)));
-
-  const dayConditions = computed(() => {
+  const dayWeather = computed(() => {
     const unit = input.unit?.() ?? "mi";
-    return weatherAsks.value.map((a) => {
+    return weatherAsks.value.map((a): DayWeather | null => {
       if (!a) return null;
-      const typical = conditionsKnown.get(a.query) ?? null;
-      const forecast = a.forecastQuery ? forecastKnown.get(a.forecastQuery) : null;
-      const day = forecast?.days.find((d) => d.date === a.date);
-      if (forecast && day) {
-        const look = forecastLook(day);
-        return {
-          line: forecastShownLine(day, unit),
-          said: forecastLine(day, unit),
-          // no tip: the line is the link to the forecast, which says whose it is
-          tip: null,
-          icon: look ? LOOK_GLYPHS[look] : IconThermostat,
-        };
+      const typical = conditions.known.get(a.query);
+      if (!a.forecastQuery) {
+        return typical ? { line: conditionsLine(typical, unit), icon: IconThermostat, tip: conditionsTip(typical, unit), link: null, alert: null } : null;
       }
-      if (!typical) return null;
-      const line = conditionsLine(typical, unit);
-      return { line, said: line, tip: conditionsTip(typical, unit), icon: IconThermostat };
+      const forecast = forecasts.known.get(a.forecastQuery);
+      const day = forecast?.days.find((d) => d.date === a.date);
+      const told = day ? forecastWords(day, unit) : null;
+      const usual = typical ? conditionsLine(typical, unit) : null;
+      const { href, site } = forecastLink(a.at);
+      return {
+        line: told?.shown ?? usual ?? "Forecast",
+        icon: told ? (told.look ? LOOK_GLYPHS[told.look] : IconThermostat) : usual ? IconThermostat : null,
+        tip: null,
+        link: { href, label: `${told?.said ?? usual ?? "Forecast"}, on ${site}` },
+        alert: forecast?.alerts ? alertLine(forecast.alerts, a.date) : null,
+      };
     });
   });
 
-  /**
-   * The warnings in force where each day ends, in a few words ("Winter Storm Warning until
-   * 4:00 PM"), from the same answer as its forecast: weather.gov's severe ones, inside the US
-   * (shared/forecastDays.ts readNwsAlerts). Null on a day with none, and on every day the
-   * forecast hasn't reached or that's outside the US.
-   */
-  const dayAlerts = computed(() =>
-    weatherAsks.value.map((a) => {
-      const alerts = a?.forecastQuery ? forecastKnown.get(a.forecastQuery)?.alerts : undefined;
-      return alerts ? alertLine(alerts, a!.date) : null;
-    }),
-  );
-
-  return { coordOf, dayEndPoints, dayForecasts, dayDaylight, daySunTimes, dayConditions, dayAlerts };
+  return { coordOf, dayEndPoints, dayDaylight, daySunTimes, dayWeather };
 }
 
 /** each look's glyph, from central icons: a bolt for thunder, which has no cloud of its own there */
@@ -202,38 +188,49 @@ const LOOK_GLYPHS: Record<ForecastLook, IconNode> = {
   cloudy: IconCloud,
 };
 
-// Every view's answers, kept for the page's life: a question is asked once, however many
-// times the Trip tab opens. A failure is forgotten, so the next change to the days asks again.
-const conditionsAsked = new Set<string>();
-const conditionsKnown = reactive(new Map<string, TypicalConditions | null>());
+/** A trip day's weather cell, as useRouteReadings's dayWeather says it. */
+export interface DayWeather {
+  line: string;
+  /** null until a line comes back */
+  icon: IconNode | null;
+  /** a typical line's years and cold night; a line that links has none */
+  tip: string | null;
+  link: { href: string; label: string } | null;
+  alert: string | null;
+}
+
+/**
+ * Answers from one of our own routes, kept for the page's life and shared by every view: a
+ * question is asked once, however many times the Trip tab opens, and a failure is forgotten,
+ * so the next change to the days asks again. One at a time, each question waits for the
+ * answer before it.
+ */
+function answerBook<T>(path: string, key: string, oneAtATime: boolean) {
+  const asked = new Set<string>();
+  // an answer is replaced, never changed inside, so only the map itself is watched
+  const known = shallowReactive(new Map<string, T | null>());
+  let turn: Promise<unknown> = Promise.resolve();
+  const ask = (query: string) => {
+    if (asked.has(query)) return;
+    asked.add(query);
+    const go = () =>
+      $fetch<Record<string, T | null>>(`${path}?${query}`)
+        .then((r) => known.set(query, r[key] ?? null))
+        .catch(() => asked.delete(query));
+    if (oneAtATime) turn = turn.then(go);
+    else void go();
+  };
+  return { known, ask };
+}
+
 // ONE AT A TIME, in day order: each question the edge hasn't answered is ten to the
 // archive, which refuses a burst (server/utils/conditions.ts), so a long trip's days fill
 // in down the page rather than all failing together.
-let conditionsTurn: Promise<unknown> = Promise.resolve();
-function askConditions(query: string) {
-  if (conditionsAsked.has(query)) return;
-  conditionsAsked.add(query);
-  conditionsTurn = conditionsTurn.then(() =>
-    $fetch<{ conditions: TypicalConditions | null }>(`/api/conditions?${query}`)
-      .then((r) => conditionsKnown.set(query, r.conditions))
-      .catch(() => conditionsAsked.delete(query)),
-  );
-}
-
-// The forecasts, the same way and in a turn of their own, so they don't wait behind the
-// archive's.
-const forecastAsked = new Set<string>();
-const forecastKnown = reactive(new Map<string, Forecast | null>());
-let forecastTurn: Promise<unknown> = Promise.resolve();
-function askForecast(query: string) {
-  if (forecastAsked.has(query)) return;
-  forecastAsked.add(query);
-  forecastTurn = forecastTurn.then(() =>
-    $fetch<{ forecast: Forecast | null }>(`/api/forecast?${query}`)
-      .then((r) => forecastKnown.set(query, r.forecast))
-      .catch(() => forecastAsked.delete(query)),
-  );
-}
+const conditions = answerBook<TypicalConditions>("/api/conditions", "conditions", true);
+// ALL AT ONCE: a trip asks for ten at most, each one to three calls upstream on a miss,
+// well inside MET Norway's twenty a second and the route's sixty a minute, so a week's
+// forecasts are back as soon as the slowest rather than one after another.
+const forecasts = answerBook<Forecast>("/api/forecast", "forecast", false);
 
 // One table for every view, loaded once.
 const zoneOf = shallowRef<((lat: number, lon: number) => string) | null>(null);

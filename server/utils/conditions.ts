@@ -1,7 +1,6 @@
 // A trip day's typical conditions (shared/conditions.ts says what they are and why), read
 // from Open-Meteo's archive of past weather: archive-api.open-meteo.com, free and keyless
-// for a non-commercial app, data CC BY 4.0 (credited on the Legal page and in the line's
-// own tip).
+// for a non-commercial app, data CC BY 4.0 (credited on the Legal page).
 //
 // The archive answers one run of dates a question, and bills a run longer than two weeks
 // as several calls, so ten years are ten questions of fifteen days. It refuses a burst

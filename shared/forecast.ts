@@ -1,8 +1,8 @@
 import type { LatLon } from "./polyline";
 
 /**
- * Where a day's forecast link goes, named for its site: somebody else's point forecast for the camp, for
- * the hour by hour.
+ * Where a day's forecast link goes: somebody else's point forecast for the camp, for the hour
+ * by hour. The day's line is the link, and its label names the site.
  *
  * A forecast is worth having the week before a trip and worthless on a list that outlives
  * it, so the app never keeps one. The day's own line shows the figures for a day close

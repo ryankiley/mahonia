@@ -220,6 +220,8 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller, keyOf }:
   /** the camp's altitude, the high point, the longest climb and the steepest stretch
    *  (shared/dayFacts) of where each day's walking ends, null on a day with no ground */
   const facts = computed<(DayFacts | null)[]>((was) => steady(was, dayHikes.value.map((hs) => hs.at(-1)?.facts ?? null)));
+  /** where each walking day's trail ends, as a height in metres: its night's, and its weather's */
+  const campM = computed(() => facts.value.map((f, i) => (f && dayDistancesM.value[i] ? f.campM : null)));
   /**
    * The day the walk finishes, for its facts line and its night row: with a profile, the
    * facts line's finish (finishDayIndex, none while route lies past the last day); without
@@ -244,6 +246,7 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller, keyOf }:
     dayCarries,
     descentFor,
     facts,
+    campM,
     finishIndex,
     profile,
     routeM,
