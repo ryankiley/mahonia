@@ -796,6 +796,14 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
   /* icon-button box — the dense desktop chrome. The fixed actions track below
      multiplies it, so resizing the button here resizes the track with it. */
   --icon-btn: calc(32 * var(--px));
+  /* THE TOP BAR'S HEIGHT, its hairline included, and on the 8px grid: an icon button
+     with 12px either side under a mouse (32 + 24 = 56), and 64 under a finger, where
+     the button grows to --touch-target (44 + 10 either side; 44 + 24 would be 68, plus
+     the hairline 69). Every bar takes it, the editor's and the site's (main.scss). */
+  --topbar-h: calc(var(--icon-btn) + 2 * var(--space-3));
+  @media (pointer: coarse) {
+    --topbar-h: calc(64 * var(--px));
+  }
   /* THE ICON SCALE: one token per SvgIcon size step, and the only place the sizes are
      stated (the class for a step reads its token). --icon is md, THE GLYPH:
      the default, beside 16px text, named plainly so the maths written against it
