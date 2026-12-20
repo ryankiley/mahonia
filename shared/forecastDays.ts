@@ -320,10 +320,11 @@ export function inForecastRange(date: string, today: string, plus: (iso: string,
 
 // ---- in words ----
 
-/** what the day's forecast says falls: nothing under a millimetre, and rain or snow where the low is near freezing */
-export type Falls = "dry" | "rain" | "rain or snow";
+/** what the day's forecast says falls: nothing under a millimetre, snow when it stays below freezing, rain or snow when the low is near it */
+export type Falls = "dry" | "rain" | "rain or snow" | "snow";
 export function forecastFalls(d: ForecastDay): Falls {
   if (d.wetMm < WET_DAY_MM) return "dry";
+  if (d.highC <= 0) return "snow";
   return d.lowC <= 1 ? "rain or snow" : "rain";
 }
 
@@ -342,33 +343,29 @@ export function forecastLook(d: ForecastDay): ForecastLook | null {
   return d.cloudPct < SUNNY_BELOW ? "sunny" : d.cloudPct < PARTLY_BELOW ? "partly cloudy" : "cloudy";
 }
 
-/** what falls, in the list's system: "dry" under a millimetre, else "6 mm of rain", "0.2 in of rain or snow" */
+/**
+ * What falls, in the list's system: "dry", "6 mm rain", "0.2 in rain", or "snow" and "rain or
+ * snow" with no amount, since a forecast's millimetres are of water and would read as the
+ * snow's depth.
+ */
 function wetAmount(d: ForecastDay, unit: DisplayDistanceUnit): string {
   const falls = forecastFalls(d);
-  if (falls === "dry") return falls;
+  if (falls !== "rain") return falls;
   const amount = unit === "mi" ? `${Math.max(0.1, Math.round(d.wetMm / 2.54) / 10)} in` : `${Math.round(d.wetMm)} mm`;
-  return `${amount} of ${falls}`;
+  return `${amount} rain`;
 }
 
-/** The day's line, in place of its typical one: "Forecast 5–14°C, 6 mm of rain". */
+/** The day's line, in place of its typical one, in as few words as it takes: "Forecast 5–14°C, 6 mm rain". */
 export function forecastLine(d: ForecastDay, unit: DisplayDistanceUnit): string {
   return `Forecast ${degreeRange(d.lowC, d.highC, unit)}, ${wetAmount(d, unit)}`;
 }
 
-const MADE_AT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-
 /**
- * Whose forecast and when it was made (on the reader's own clock), then what the date is
- * usually like, so the comparison is one look away: "Made by the National Weather Service,
- * Dec 19, 11:56 PM. Usually 21–33°F." Short, like the day's other tips; the day's heading
- * already says the date, and the line where.
+ * Whose forecast, then what the date is usually like, so the comparison is one look away:
+ * "NWS forecast. Usually 21–33°F." (Ryan, 2026-12-20: "Language is still too wordy".) When
+ * it was made is left out: it's never more than a few hours old.
  */
-export function forecastTip(
-  forecast: Pick<Forecast, "source" | "madeAt">,
-  unit: DisplayDistanceUnit,
-  typical: TypicalConditions | null,
-): string {
-  const whose = forecast.source === "nws" ? "the National Weather Service" : "MET Norway";
-  const made = MADE_AT.format(new Date(forecast.madeAt));
-  return `Made by ${whose}, ${made}.${typical ? ` Usually ${degreeRange(typical.lowC, typical.highC, unit)}.` : ""}`;
+export function forecastTip(forecast: Pick<Forecast, "source">, unit: DisplayDistanceUnit, typical: TypicalConditions | null): string {
+  const whose = forecast.source === "nws" ? "NWS" : "MET Norway";
+  return `${whose} forecast.${typical ? ` Usually ${degreeRange(typical.lowC, typical.highC, unit)}.` : ""}`;
 }

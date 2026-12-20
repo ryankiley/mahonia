@@ -337,26 +337,31 @@ describe("which days ask", () => {
 describe("in words", () => {
   const day = (over: Partial<ForecastDay> = {}): ForecastDay => ({ date: "2027-07-14", lowC: 5.2, highC: 14.4, wetMm: 6.3, ...over });
 
-  it("says the forecast's range and what will fall, in the list's system", () => {
-    expect(forecastLine(day(), "km")).toBe("Forecast 5–14°C, 6 mm of rain");
-    expect(forecastLine(day(), "mi")).toBe("Forecast 41–58°F, 0.2 in of rain");
+  it("says the forecast's range and what will fall, in the list's system, in as few words as it takes", () => {
+    expect(forecastLine(day(), "km")).toBe("Forecast 5–14°C, 6 mm rain");
+    expect(forecastLine(day(), "mi")).toBe("Forecast 41–58°F, 0.2 in rain");
     expect(forecastLine(day({ wetMm: 0.8 }), "km")).toBe("Forecast 5–14°C, dry");
-    expect(forecastLine(day({ wetMm: 1.1 }), "mi")).toBe("Forecast 41–58°F, 0.1 in of rain");
-    expect(forecastLine(day({ lowC: -2, highC: 3 }), "km")).toBe("Forecast \u22122 to 3°C, 6 mm of rain or snow");
+    expect(forecastLine(day({ wetMm: 1.1 }), "mi")).toBe("Forecast 41–58°F, 0.1 in rain");
   });
 
-  it("says in a short tip whose forecast it is, when it was made, and what the date usually is", () => {
+  it("names snow without an amount, which is of water and would read as its depth", () => {
+    expect(forecastLine(day({ lowC: -2, highC: 3 }), "km")).toBe("Forecast \u22122 to 3°C, rain or snow");
+    expect(forecastLine(day({ lowC: -14.4, highC: -9.4 }), "mi")).toBe("Forecast 6–15°F, snow");
+  });
+
+  it("says in a short tip whose forecast it is and what the date usually is", () => {
     const typical: TypicalConditions = { from: 2016, to: 2025, lowC: 7.4, highC: 20.6, coldC: 3.2, wetShare: 0.33 };
-    expect(forecastTip({ source: "met", madeAt: "2027-07-12T05:17:11Z" }, "km", typical)).toMatch(
-      /^Made by MET Norway, Jul 1[12],? (at )?\d{1,2}:\d\d\s[AP]M\. Usually 7–21°C\.$/,
-    );
-    expect(forecastTip({ source: "nws", madeAt: "2027-07-12T13:41:02+00:00" }, "mi", null)).toMatch(
-      /^Made by the National Weather Service, Jul 12,? (at )?\d{1,2}:\d\d\s[AP]M\.$/,
-    );
+    expect(forecastTip({ source: "met" }, "km", typical)).toBe("MET Norway forecast. Usually 7–21°C.");
+    expect(forecastTip({ source: "nws" }, "mi", null)).toBe("NWS forecast.");
   });
 
-  it("says what falls the way the glyph shows it: dry, rain, or rain or snow near freezing", () => {
-    expect([day({ wetMm: 0.9 }), day(), day({ lowC: 1 })].map(forecastFalls)).toEqual(["dry", "rain", "rain or snow"]);
+  it("says what falls the way the glyph shows it: dry, rain, rain or snow near freezing, snow below it", () => {
+    expect([day({ wetMm: 0.9 }), day(), day({ lowC: 1 }), day({ lowC: -5, highC: 0 })].map(forecastFalls)).toEqual([
+      "dry",
+      "rain",
+      "rain or snow",
+      "snow",
+    ]);
   });
 
   it("looks like thunder wherever it's forecast, then what falls, then a dry day's sky in weather.gov's bands", () => {
@@ -364,6 +369,7 @@ describe("in words", () => {
     expect(forecastLook(day({ thunder: true, wetMm: 0 }))).toBe("thunder");
     expect(forecastLook(day({ cloudPct: 0 }))).toBe("rain");
     expect(forecastLook(day({ lowC: -1, cloudPct: 0 }))).toBe("rain or snow");
+    expect(forecastLook(day({ lowC: -9, highC: -2, cloudPct: 0 }))).toBe("snow");
     const dry = (cloudPct: number) => forecastLook(day({ wetMm: 0, cloudPct }));
     expect([0, 37, 38, 62, 63, 100].map(dry)).toEqual(["sunny", "sunny", "partly cloudy", "partly cloudy", "cloudy", "cloudy"]);
   });

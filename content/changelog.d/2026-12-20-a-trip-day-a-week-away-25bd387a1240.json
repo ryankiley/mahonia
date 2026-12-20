@@ -1,10 +1,9 @@
 {
   "date": "2026-12-20",
   "added": [
-    "A trip day a week away or less (nine days outside the US) now shows the forecast where it ends in place of what the date is usually like.",
-    "A forecast day’s line wears a glyph for what’s forecast: sun, cloud, rain, snow or thunder."
+    "Trip days within a week (nine days outside the US) show the forecast where they end, with a glyph for sun, cloud, rain, snow or thunder."
   ],
   "changed": [
-    "The See forecast link now shows only on trip days close enough to have a forecast."
+    "See forecast shows only on days close enough to have a forecast."
   ]
 }

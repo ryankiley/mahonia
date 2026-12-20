@@ -100,7 +100,7 @@ export function useRouteReadings(input: {
    *
    * - "Usually 7–21°C, rain 1 day in 3", what the date is usually like there, for every day
    *   (/api/conditions).
-   * - "Forecast 5–14°C, 6 mm of rain" in its place for a day close enough to have one (a
+   * - "Forecast 5–14°C, 6 mm rain" in its place for a day close enough to have one (a
    *   week on in the US, nine days elsewhere), once the forecast there has come back
    *   (/api/forecast). Never kept past the page.
    *
@@ -172,6 +172,7 @@ const LOOK_GLYPHS: Record<ForecastLook, IconNode> = {
   thunder: IconThunder,
   rain: IconRainy,
   "rain or snow": IconCloudSnow,
+  snow: IconCloudSnow,
   sunny: IconSun,
   "partly cloudy": IconCloudySun,
   cloudy: IconCloud,
