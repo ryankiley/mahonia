@@ -32,7 +32,8 @@ import type { LatLon } from "~~/shared/routeCodec";
 import type { Reshaped } from "~~/shared/routeEdit";
 import { useRouteMapEdit } from "~/composables/useRouteMapEdit";
 import { HIKE_END_ICON, PLACE_KIND_META } from "~/utils/placeKinds";
-import { mapsHref, mapStops, type MapPlace, type MapStop } from "~~/shared/places";
+import { mapsHref, mapStops, type MapPlace, type MapStop, type PlaceHit } from "~~/shared/places";
+import { mapView } from "~/utils/mapOpening";
 import { isLoneRouteEnd, isRouteEnd, MAX_LABEL_LEN } from "~~/shared/ops";
 import { nearestAlongM, pointAlong, sliceAlong } from "~~/shared/polyline";
 import { SvgIcon, type IconNode } from "~/utils/icon";
@@ -151,6 +152,12 @@ const props = defineProps<{
   /** A list with no route yet, its walk to be drawn: the map opens out, drawing, as it loads.
    *  Left without a line, it says `closed`. */
   drawFirst?: boolean;
+  /**
+   * What to look for on a map with nothing of its own to frame, no route and no place that knows
+   * where it is: the trail's name, or the list's (utils/mapOpening's trailSearchName). Asked of
+   * the place search as the map opens, and the map goes to the first place it finds (findTrail).
+   */
+  trailName?: string | null;
 }>();
 
 const emit = defineEmits<{
@@ -352,18 +359,26 @@ const FLY_MS = 600;
  * or, with a day picked under the map, that day: its leg and its places near it, or its
  * places alone on a day that walks nowhere (dayView).
  *
+ * With no route, what else the map has, first that it has (utils/mapOpening's mapView): the
+ * places that know where they are, then the trail the place search found by its name (findTrail),
+ * then the whole world. It used to go straight to the world, which is where "Draw the route on
+ * the map" opened (a first-time walkthrough, 2026-12-20).
+ *
  * `animate`, for a pick: the map flies there rather than cutting. A map the reader has turned
  * stays turned: the fit is made at its bearing (fitTo).
  */
 function frame(animate = false) {
   if (!map) return;
-  const view = dayView() ?? trackView();
-  if (!view) {
-    map.jumpTo({ center: [0, 0], zoom: 1 }, OURS);
-    return;
-  }
-  const maxZoom = props.focusDay == null ? MAX_ZOOM : NEAR_ZOOM;
-  const cam = fitTo(view, clearPadding(view, 16, maxZoom), maxZoom);
+  const view = mapView({
+    route: dayView() ?? trackView(),
+    routeZoom: props.focusDay == null ? MAX_ZOOM : NEAR_ZOOM,
+    places: props.places ?? [],
+    nearZoom: NEAR_ZOOM,
+    found: trailAt,
+  });
+  if (!view) return void map.jumpTo({ center: [0, 0], zoom: 1 }, OURS);
+  if ("at" in view) return void map.jumpTo({ center: [view.at.lon, view.at.lat], zoom: view.zoom }, OURS);
+  const cam = fitTo(view.fit, clearPadding(view.fit, 16, view.maxZoom), view.maxZoom);
   if (!cam) return;
   if (animate && !motionIsInstant()) {
     flying = true;
@@ -371,6 +386,33 @@ function frame(animate = false) {
     return;
   }
   map.jumpTo(cam, OURS);
+}
+
+/**
+ * THE TRAIL, FOUND BY ITS NAME, for a map that opens with nothing of its own to frame: no route
+ * and no place that knows where it is (Ryan, 2026-12-20, of the map opening on the whole world:
+ * "Jump to the trail's name"). The name (the trailName prop) is asked of our own place search, the
+ * one a day's "Add a place" asks (server/api/places.get.ts, Photon behind it), so the browser still
+ * fetches nothing but this site and the map's two hosts; the trail's link is never fetched. Asked
+ * as the map starts to load, so an answer that beats MapLibre is where the map first stands; one
+ * that comes later moves it there, unless the reader has moved it first. Nothing found, or the
+ * search down, and the map stays on the world, as before. Never your location: that waits for
+ * its button.
+ */
+let trailAt: { lat: number; lon: number } | null = null;
+async function findTrail() {
+  const q = props.trailName?.trim();
+  if (!q || points.value.length >= 2 || props.places?.length) return;
+  let hit: PlaceHit | undefined;
+  try {
+    hit = (await $fetch<{ places: PlaceHit[] }>("/api/places", { query: { q } })).places[0];
+  } catch {
+    return;
+  }
+  if (!hit || disposed) return;
+  trailAt = { lat: hit.lat, lon: hit.lon };
+  // only onto a map still showing nothing of its own, and still ours to move
+  if (map && !touched && points.value.length < 2 && !props.places?.length) frame();
 }
 
 /**
@@ -2572,6 +2614,8 @@ function onMapError(e: object) {
 async function draw() {
   const mapHost = host.value;
   if (!mapHost) return;
+  // beside MapLibre, not after it: an answer that beats the map is where it first stands
+  void findTrail();
   // MapLibre reads the container's size at construction. TrailPlanPanel lives behind a
   // v-if, so on the tick this mounts the element can still be zero-height. nextTick, then
   // resize, then watch the box for good.
@@ -2644,6 +2688,8 @@ async function draw() {
   });
   m.on("zoom", queueDeclutter);
   m.on("zoomend", syncZoom);
+  // and the edit's bar says what the pen does at the zoom it has come to (useRouteMapEdit)
+  m.on("zoomend", edit.onZoomEnd);
   m.on("click", onMapClick);
   m.on("mousemove", onHover);
   // a press while the route is being edited takes hold of it (useRouteMapEdit)

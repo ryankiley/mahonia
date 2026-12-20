@@ -20,7 +20,7 @@ usePageSeo({
     <main id="main-content" tabindex="-1" class="wrap page">
       <div class="prose">
         <h1 class="t-title">Legal</h1>
-        <p class="t-muted">Last updated December 8, 2026</p>
+        <p class="t-muted">Last updated December 20, 2026</p>
         <p>
           How Mahonia handles your data, and the terms for using it. Jump to
           <a href="#privacy">Privacy</a> or <a href="#terms">Terms</a>.
@@ -156,7 +156,9 @@ usePageSeo({
           kilometre, so the inn in this valley comes before one in the next country. Nothing about
           you or your list goes with it, and the request comes from Mahonia’s server, not your
           browser. A place you pick keeps its position on the list, and anyone you share the list
-          with can open it in Google Maps.
+          with can open it in Google Maps. When the Trip tab’s map opens on a list with no route
+          yet, Mahonia’s server also sends Photon the trail’s name, or the list’s name, so the map
+          can open where the trail is.
         </p>
 
         <h3>Keeping and deleting your data</h3>
