@@ -148,9 +148,9 @@ describe("in words", () => {
     expect(words(0.33, 1)).toBe("rain or snow 1 day in 3");
   });
 
-  it("says in a short tip that it's past weather, from when, and the cold end", () => {
-    expect(conditionsTip(typical(), "km")).toBe("Past weather, 2016 to 2025. One night in ten went below 3°C.");
-    expect(conditionsTip(typical(), "mi")).toBe("Past weather, 2016 to 2025. One night in ten went below 38°F.");
+  it("says in a short tip which years, and the cold end", () => {
+    expect(conditionsTip(typical(), "km")).toBe("From 2016 to 2025. 1 night in 10 below 3°C.");
+    expect(conditionsTip(typical(), "mi")).toBe("From 2016 to 2025. 1 night in 10 below 38°F.");
   });
 });
 

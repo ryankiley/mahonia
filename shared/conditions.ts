@@ -209,12 +209,12 @@ export function conditionsLine(c: TypicalConditions, unit: DisplayDistanceUnit):
 }
 
 /**
- * What the line is, in a tip as short as the day's others: that it's past weather, from
- * which years, and the cold end, "Past weather, 2016 to 2025. One night in ten went below
- * 33°F." The years are written out with "to", since a dash could break across the tip's
+ * What the line is, in as few words as the day's other tips: which years, and the cold end,
+ * "From 2016 to 2025. 1 night in 10 below 33°F." (Ryan, 2026-12-20: "Language is still too
+ * wordy".) The years are written out with "to", since a dash could break across the tip's
  * lines; the method (the middle of two weeks around the date, at the camp's height) is the
  * help page's to say.
  */
 export function conditionsTip(c: TypicalConditions, unit: DisplayDistanceUnit): string {
-  return `Past weather, ${c.from} to ${c.to}. One night in ten went below ${degrees(c.coldC, unit)}.`;
+  return `From ${c.from} to ${c.to}. 1 night in 10 below ${degrees(c.coldC, unit)}.`;
 }
