@@ -3,14 +3,12 @@ import handler from "../server/api/forecast.get";
 import { metForecast, metUrl } from "../server/utils/metForecast";
 import { nwsForecast } from "../server/utils/nwsForecast";
 import { shiftIsoDate } from "../shared/calendar";
-import type { TypicalConditions } from "../shared/conditions";
 import {
   forecastFalls,
   forecastLine,
   forecastLook,
   forecastShownLine,
   forecastReach,
-  forecastTip,
   inForecastRange,
   readMetForecast,
   readNwsForecast,
@@ -357,12 +355,6 @@ describe("in words", () => {
   it("names snow without an amount, which is of water and would read as its depth", () => {
     expect(forecastLine(day({ lowC: -2, highC: 3 }), "km")).toBe("Forecast \u22122 to 3°C, rain or snow");
     expect(forecastLine(day({ lowC: -14.4, highC: -9.4 }), "mi")).toBe("Forecast 6–15°F, snow");
-  });
-
-  it("says in a short tip whose forecast it is and what the date usually is", () => {
-    const typical: TypicalConditions = { from: 2016, to: 2025, lowC: 7.4, highC: 20.6, coldC: 3.2, wetShare: 0.33 };
-    expect(forecastTip({ source: "met" }, "km", typical)).toBe("MET Norway forecast. Usually 7–21°C.");
-    expect(forecastTip({ source: "nws" }, "mi", null)).toBe("NWS forecast.");
   });
 
   it("says what falls the way the glyph shows it: dry, rain, rain or snow near freezing, snow below it", () => {

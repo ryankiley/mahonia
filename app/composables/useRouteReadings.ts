@@ -2,7 +2,7 @@ import { isoDate, shiftIsoDate } from "~~/shared/calendar";
 import { conditionsAsk, conditionsLine, conditionsQuery, conditionsTip, pointQuery, type TypicalConditions } from "~~/shared/conditions";
 import { polarDay, sunClock, sunDay, type SunDay } from "~~/shared/daylight";
 import { forecastLink } from "~~/shared/forecast";
-import { forecastLine, forecastLook, forecastReach, forecastShownLine, forecastTip, inForecastRange, type Forecast, type ForecastLook } from "~~/shared/forecastDays";
+import { forecastLine, forecastLook, forecastReach, forecastShownLine, inForecastRange, type Forecast, type ForecastLook } from "~~/shared/forecastDays";
 import { IconCloud, IconCloudSnow, IconCloudySun, IconRainy, IconSun, IconThermostat, IconThunder } from "~/icons/central";
 import type { IconNode } from "~/utils/icon";
 import { cumulativeM, decodePolyline, formatLatLon, lineToTrail, pointAlong, type LatLon } from "~~/shared/polyline";
@@ -97,7 +97,7 @@ export function useRouteReadings(input: {
 
   /**
    * What each day's weather is, as its line, its words for a screen reader (`said`), its tip
-   * and its glyph, on a dated list with a route:
+   * (a typical line's only) and its glyph, on a dated list with a route:
    *
    * - "Usually 7–21°C, rain 1 day in 3", what the date is usually like there, for every day
    *   (/api/conditions).
@@ -163,7 +163,8 @@ export function useRouteReadings(input: {
         return {
           line: forecastShownLine(day, unit),
           said: forecastLine(day, unit),
-          tip: forecastTip(forecast, unit, typical),
+          // no tip: the line is the link to the forecast, which says whose it is
+          tip: null,
           icon: look ? LOOK_GLYPHS[look] : IconThermostat,
         };
       }

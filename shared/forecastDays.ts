@@ -1,4 +1,4 @@
-import { degreeRange, WET_DAY_MM, type TypicalConditions } from "./conditions";
+import { degreeRange, WET_DAY_MM } from "./conditions";
 import { inNwsCoverage } from "./forecast";
 import type { LatLon } from "./polyline";
 import type { DisplayDistanceUnit } from "./trailDistance";
@@ -371,12 +371,3 @@ export function forecastShownLine(d: ForecastDay, unit: DisplayDistanceUnit): st
   return forecastLook(d) ? range : `${range}, ${falls}`;
 }
 
-/**
- * Whose forecast, then what the date is usually like, so the comparison is one look away:
- * "NWS forecast. Usually 21–33°F." (Ryan, 2026-12-20: "Language is still too wordy".) When
- * it was made is left out: it's never more than a few hours old.
- */
-export function forecastTip(forecast: Pick<Forecast, "source">, unit: DisplayDistanceUnit, typical: TypicalConditions | null): string {
-  const whose = forecast.source === "nws" ? "NWS" : "MET Norway";
-  return `${whose} forecast.${typical ? ` Usually ${degreeRange(typical.lowC, typical.highC, unit)}.` : ""}`;
-}
