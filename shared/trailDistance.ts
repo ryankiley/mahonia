@@ -401,6 +401,16 @@ export function bodyWeightFieldValue(grams: number | undefined, unit: BodyWeight
 }
 
 /**
+ * Whether a route's measured length says something different from the distance somebody
+ * typed before there was a route: by more than 2% of it, and never less than 100 m. Two
+ * honest measurements of one trail differ by about that much, so a typed "8.2" beside a
+ * measured 8.23 is the same figure, and replacing it is no news.
+ */
+export function differsFromTyped(typedM: number, measuredM: number): boolean {
+  return Math.abs(measuredM - typedM) > Math.max(100, typedM * 0.02);
+}
+
+/**
  * The route's length as a denominator: the stated distance, or the days' sum where
  * they have been given more than it. The plan's headline, the shared view's itinerary
  * and the profile's day cuts all size against this same figure.

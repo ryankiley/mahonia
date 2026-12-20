@@ -23,14 +23,14 @@ const pin = (id: string, alongM: number) => ({ id, kind: "water", alongM }) as W
 
 function saving(over: Partial<ListSnapshot>, pins: Waypoint[] = []) {
   const controller = { setMeta: vi.fn(), reshapeRoute: vi.fn() };
-  const save = useRouteSave({
+  const { saveRoute: save, replaced } = useRouteSave({
     snapshot: ref(snapshotFor(over)),
     ranges: ref<TripDayRange[]>([]),
     stored: computed<TripDay[]>(() => []),
     waypoints: ref(pins),
     controller,
   });
-  return { save, controller };
+  return { save, controller, replaced };
 }
 
 describe("saving a route drawn on the map", () => {
@@ -52,6 +52,27 @@ describe("saving a route drawn on the map", () => {
       trailAscentM: 250,
       trailDescentM: 50,
     });
+  });
+
+  it("says when a first route's length takes the place of a typed distance", async () => {
+    heightsOnMapTerrain.mockResolvedValue([1000, 1000]);
+    const draw = async (over: Partial<ListSnapshot>) => {
+      const s = saving(over);
+      const ed = new RouteEditor([]);
+      ed.begin();
+      ed.extend([{ points: [P(0, 0), P(1000, 0)], onTrail: true }], "end");
+      ed.commit();
+      const r = reshape([], ed.legs, undefined);
+      await s.save([], r);
+      return { ...s, r };
+    };
+    // 25 km typed, a kilometre drawn: said, with both figures
+    const typed = await draw({ trailDistanceM: 25_000 });
+    expect(typed.replaced.value).toEqual({ wasM: 25_000, nowM: typed.r.trailM });
+    // the same figure as typed, near enough, is no news
+    expect((await draw({ trailDistanceM: 1_010 })).replaced.value).toBeNull();
+    // nor is nothing typed
+    expect((await draw({})).replaced.value).toBeNull();
   });
 
   it("keeps the pins of a reshaped route where they stand, and reads the new stretch's heights", async () => {

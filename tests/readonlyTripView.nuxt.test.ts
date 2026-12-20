@@ -16,7 +16,7 @@ import { StairsGlyph } from "~/icons/mahonia";
 import type { DayEntry, ListSnapshot, Unit } from "~~/shared/types";
 import type { DisplayDistanceUnit } from "~~/shared/trailDistance";
 import type { PersonSelection } from "~~/shared/people";
-import { encodePolyline } from "~~/shared/polyline";
+import { cumulativeM, encodePolyline } from "~~/shared/polyline";
 import { blankList, item } from "./helpers/list";
 
 enableAutoUnmount(afterEach);
@@ -222,6 +222,62 @@ describe("a shared day's night", () => {
     expect(days[1]!.findAll(".tripday__data .tripday__cell").map((f) => f.text())).toEqual(["No walking"]);
   });
 
+  // a 3-day trip whose Day 3 nobody had typed into yet showed two days on its link
+  it("shows every day the dates cover, as the editor does, the untouched ones too", async () => {
+    const list = blankList({
+      startDate: "2026-07-01",
+      endDate: "2026-07-03",
+      days: [{ id: "d1", sortOrder: 0, distanceM: 8000 }],
+    });
+    const days = await openTrip(mountView(list));
+    expect(days).toHaveLength(3);
+    expect(days[2]!.get(".tripday__heading").text()).toBe("Day 3");
+    expect(days[2]!.text()).toContain("July 3");
+  });
+
+  // the editor's Trip tab leaves the trail's own length out of the head row, under a
+  // headline that is the trip's length; the link said 8.5 mi under 17
+  it("leaves the trail's length out of the header on the Trip view, as the editor does", async () => {
+    const list = blankList({
+      trailDistanceM: 8000,
+      trailUrl: "https://example.com/trail",
+      trailLabel: "Coast Trail",
+      days: [
+        { id: "d1", sortOrder: 0, distanceM: 8000 },
+        { id: "d2", sortOrder: 1, distanceM: 8000 },
+      ],
+    });
+    const w = mountView(list);
+    expect(w.find(".view__dist").exists()).toBe(true);
+    await openTrip(w);
+    expect(w.find(".view__dist").exists()).toBe(false);
+  });
+
+  // (Ryan, 2026-12-20, on day 1 listing Trailhead, Trailhead 0.0 mi, End 8.5 mi and Trail
+  // end: "this one has bothered me a bit"), on the share page as on the editor's
+  it("says the route's own ends in the day's Trailhead and Trail end, and its night there too", async () => {
+    const line = [{ lat: 45.9, lon: 6.8 }, { lat: 45.95, lon: 6.9 }];
+    // a pin's distance is the line's own; the route's ends are at its two ends
+    const lineM = Math.round(cumulativeM(line).at(-1)!);
+    const list = blankList({
+      startDate: "2026-07-01",
+      endDate: "2026-07-01",
+      trailDistanceM: 8000,
+      routeGeometry: encodePolyline(line),
+      waypoints: [
+        { id: "route-start", kind: "trailhead", alongM: 0 },
+        { id: "w1", kind: "water", alongM: Math.round(lineM / 2), label: "Spring" },
+        { id: "route-end", kind: "end", alongM: lineM },
+      ],
+      days: [{ id: "d1", sortOrder: 0, distanceM: 8000, label: "Lac Blanc", entries: [{ id: "w", label: "Hike", kind: "walk", to: { label: "Lac Blanc" } }] }],
+    });
+    const [day] = await openTrip(mountView(list));
+    const rows = day!.findAll(".trip__pins .trip__row");
+    expect(rows.map((r) => r.get(".trip__what").text())).toEqual(["Trailhead", "Water: Spring", "Finish: Trail end"]);
+    expect(rows[0]!.find(".trip__atdist").exists()).toBe(true);
+    expect(rows[2]!.find(".trip__atdist").exists()).toBe(true);
+  });
+
   it("lists a day's places off the route by name, under the day, and the night it ends in last", async () => {
     const list = trip();
     list.days![1] = { ...list.days![1]!, entries: [{ id: "e1", label: "Bus from Les Houches" }, { id: "e2", label: "Bakery" }] };
@@ -308,9 +364,8 @@ describe("a shared day's times", () => {
     const days = await openTrip(mountView(day([{ id: "w", label: "Hike", kind: "walk", time: "07:30" }])));
     expect(times(days[0]!)).toEqual([
       ["Trailhead", "7:30 AM"],
-      ["Trail end", "Reached about 10:30 to 11:00 AM"],
-      // the night has no time, in the editor either
-      ["Camp", ""],
+      // the night with no name of its own is the trail end's, on its row (nightIsTrailEnd)
+      ["Camp: Trail end", "Reached about 10:30 to 11:00 AM"],
     ]);
     expect(days[0]!.findAll(".trip__when.trip__guess")).toHaveLength(0);
   });

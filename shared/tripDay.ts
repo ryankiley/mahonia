@@ -176,6 +176,20 @@ export function dayStay(d: Pick<TripDay, "entries"> | null | undefined): DayEntr
   return d?.entries?.findLast(sleepsAt);
 }
 
+/** whether two typed names name one place: case and spacing aside */
+export const sameName = (a: string | undefined, b: string | undefined) =>
+  !!a?.trim() && a.trim().toLowerCase() === b?.trim().toLowerCase();
+
+/**
+ * CAMP JOINS TRAIL END (Ryan, 2026-12-20, from the first-use walkthrough: "Trail end" and
+ * "Where you sleep" asked a newcomer for one name twice): whether a day's night is where its
+ * last hike ends, so the trail end's row says it and the night has no row of its own. A night
+ * with no name, or the trail end's; one named anywhere else is a place of its own. The editor
+ * and the share page both read the day by this.
+ */
+export const nightIsTrailEnd = (d: Pick<TripDay, "label"> | null | undefined, lastWalk: Pick<DayEntry, "to">) =>
+  !d?.label?.trim() || sameName(d.label, lastWalk.to?.label);
+
 // ---- WHERE A DAY WALKS ----
 
 /** the day's walk, when it is stored: the one row a day's ends are kept on */

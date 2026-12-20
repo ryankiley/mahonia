@@ -71,3 +71,15 @@ describe("a day picked under the map, on the profile", () => {
   });
 });
 
+
+// Days typed past the route's end (a drawn route short of the plan): the profile is the
+// route's, so the first day owns all of it and a day wholly past the end draws nothing.
+// Sizing the chart to the days' sum laid the route's profile under days it never reached.
+describe("days typed past the route's end", () => {
+  it("draw the route under the days that reach it, and nothing for the rest", () => {
+    const w = mount(TrailProfile, {
+      props: { profile, dayDistancesM: [5500, 4000], distanceUnit: "km", totalDistanceM: 5000, facts: false },
+    });
+    expect(w.findAll(".tprofile__ridge")).toHaveLength(1);
+  });
+});

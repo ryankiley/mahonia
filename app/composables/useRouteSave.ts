@@ -1,8 +1,9 @@
-import type { ComputedRef, Ref } from "vue";
+import { ref, watch, type ComputedRef, type Ref } from "vue";
 import { decodePolyline, sliceAlong } from "~~/shared/polyline";
 import { parseProfile, profileOf, profileToString } from "~~/shared/profile";
 import type { LatLon } from "~~/shared/routeCodec";
 import { carryPlan, spliceHeights, type Reshaped } from "~~/shared/routeEdit";
+import { differsFromTyped } from "~~/shared/trailDistance";
 import type { TripDayRange } from "~~/shared/tripDay";
 
 import type { ListSnapshot, TripDay, Waypoint } from "~~/shared/types";
@@ -38,9 +39,24 @@ interface RouteSaveInput {
  *
  * A FIRST ROUTE, drawn on a list that had none, is a new route as an imported file is: set
  * alone, so the list seeds its two ends, and the days keep the distances typed into them.
+ * Its length takes the place of a distance typed before there was a route, and `replaced`
+ * says so, as an imported file's does (useGpxImport): 25 mi became 8.5 without a word, and
+ * the only way to notice was to remember the old number. Said with no way to keep the old
+ * figure, which a file's notice offers: the list's distance is also the drawn line's
+ * scale (shared/polyline lineToTrail), and 25 mi kept under 8.5 mi of line would stretch
+ * every pin and day on it by three. Drawing on is how to get the rest.
  */
 export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }: RouteSaveInput) {
   const origin = useRuntimeConfig().public.mapElevationOrigin;
+  /** a typed distance a first drawn route's length just took the place of */
+  const replaced = ref<{ wasM: number; nowM: number } | null>(null);
+  // about the figure the drawing wrote; once the distance is anything else, nothing to say
+  watch(
+    () => snapshot.value.trailDistanceM,
+    (d) => {
+      if (replaced.value && d !== replaced.value.nowM) replaced.value = null;
+    },
+  );
 
   async function heightsFor(oldLine: readonly LatLon[], r: Reshaped) {
     const s = snapshot.value;
@@ -78,7 +94,7 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }
     }
   }
 
-  return async function saveRoute(oldLine: LatLon[], r: Reshaped): Promise<void> {
+  async function saveRoute(oldLine: LatLon[], r: Reshaped): Promise<void> {
     const heights = await heightsFor(oldLine, r);
     const patch = {
       routeGeometry: r.geometry,
@@ -87,7 +103,14 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }
         ? { trailProfile: profileToString(heights.profile) ?? "", trailAscentM: heights.ascentM, trailDescentM: heights.descentM }
         : {}),
     };
-    if (oldLine.length < 2) return controller.setMeta(patch);
+    if (oldLine.length < 2) {
+      // read before the write: a distance with no route behind it is one somebody typed
+      const before = snapshot.value;
+      const typedM = !before.trailProfile && !before.routeGeometry ? before.trailDistanceM : undefined;
+      controller.setMeta(patch);
+      replaced.value = typedM && differsFromTyped(typedM, r.trailM) ? { wasM: typedM, nowM: r.trailM } : null;
+      return;
+    }
     // read after the heights arrive: a day typed meanwhile is the one carried
     const typed = ranges.value.flatMap((range, i) => {
       const day = stored.value[i];
@@ -97,5 +120,7 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }
     });
     const plan = carryPlan(r, waypoints.value, typed);
     controller.reshapeRoute(patch, plan.pins, plan.days);
-  };
+  }
+
+  return { saveRoute, replaced };
 }

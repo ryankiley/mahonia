@@ -12,6 +12,10 @@ import type { DayFacts } from "~~/shared/dayFacts";
 import type { ListSnapshot, TripDay, Waypoint } from "~~/shared/types";
 import type { ComputedRef, Ref } from "vue";
 
+/** How near a day's start or end the route's own trailhead or end pin has to be for the
+ *  day's row to say it: a readout's step, the precision the distance column reads to. */
+const ROUTE_END_FOLD_M = 100;
+
 /**
  * The route-facing state of a trip plan.
  *
@@ -162,6 +166,35 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller, keyOf }:
     return { byDay, rest };
   });
 
+  /**
+   * THE ROUTE'S OWN ENDS, in the rows that already say them (Ryan, 2026-12-20: day 1 listed
+   * Trailhead, Trailhead 0.0 mi, End 8.5 mi and Trail end, four rows for two places). The
+   * route's trailhead pin on the ground a day starts from is that day's Trailhead, and its
+   * end pin where a day stops is that day's Trail end: each lends the row its distance, and
+   * its own row goes from the day. Within a readout's step (ROUTE_END_FOLD_M), the precision
+   * the column reads to. A route end anywhere else on a day (a day typed past where a drawn
+   * route stops) is a place of its own, and keeps its row. Both stay on the map.
+   */
+  const foldedEnds = computed(() =>
+    ranges.value.map((r, i) => {
+      const pins = grouped.value.byDay[i] ?? [];
+      if (!(r.toM > r.fromM)) return { start: undefined, end: undefined };
+      const near = (w: Waypoint, m: number) => Math.abs(onTrail(w.alongM) - m) <= ROUTE_END_FOLD_M;
+      return {
+        start: pins.find((w) => w.kind === "trailhead" && near(w, r.fromM)),
+        end: pins.find((w) => w.kind === "end" && near(w, r.toM)),
+      };
+    }),
+  );
+  /** each day's pins as its rows list them: the route's ends its Trailhead and Trail end
+   *  carry (foldedEnds) left out */
+  const dayPins = computed(() =>
+    grouped.value.byDay.map((pins, i) => {
+      const { start, end } = foldedEnds.value[i] ?? {};
+      return start || end ? pins.filter((w) => w !== start && w !== end) : pins;
+    }),
+  );
+
   const traceM = ref<number | null>(null);
   /** the cursor read where it's drawn, by the map's own watcher: a page that passed the
    *  value would re-render whole on every pointer move over a chart */
@@ -238,6 +271,8 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller, keyOf }:
   return {
     climbFor,
     dayHikes,
+    dayPins,
+    foldedEnds,
     hikeOf,
     perHike,
     stretches,

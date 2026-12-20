@@ -6,7 +6,6 @@ import {
   formatDistancePadded,
   heightUnitFor,
   heightValue,
-  routeLengthM,
   type DisplayDistanceUnit,
 } from "~~/shared/trailDistance";
 import { dayRanges, descentIsDistinct } from "~~/shared/tripPlan";
@@ -43,6 +42,7 @@ const props = withDefaults(defineProps<{
    *  ends starts where its bus left it (shared/tripDay tripDayRanges) */
   ranges?: { fromM: number; toM: number }[];
   distanceUnit: DisplayDistanceUnit;
+  /** the length the profile is sampled over: the route's, never the days' sum past it */
   totalDistanceM: number;
   /** the route's climb and drop, at FULL track resolution — see ListMeta.trailAscentM */
   ascentM?: number;
@@ -145,8 +145,10 @@ const daySpans = computed(() => {
   // The ROUTE's length is the denominator, not the sum of the days — so a day covering 4
   // miles of a 20-mile route owns a fifth of the picture, and the sixteen miles nobody has
   // claimed yet stay visibly unclaimed. Sizing to the sum instead would stretch that one
-  // day across the whole chart and quietly assert a plan that doesn't exist.
-  const total = routeLengthM(props.totalDistanceM, props.dayDistancesM);
+  // day across the whole chart and quietly assert a plan that doesn't exist. Nor the
+  // larger of the two: days typed past the route's end have no profile to draw, and sizing
+  // to them laid an 8.5-mile profile under 17 miles of days.
+  const total = props.totalDistanceM;
   if (!(total > 0)) return [];
   const toX = (m: number) => (Math.min(m, total) / total) * VB_W;
   // the same cut the map's legs and the panel's pins use (shared/tripDay tripDayRanges)
@@ -154,8 +156,9 @@ const daySpans = computed(() => {
   const spans: { index: number; xa: number; xb: number }[] = [];
   let claimed = 0;
   ranges.forEach((r, k) => {
-    // a blank day owns no ground, so it has no stretch to draw
-    if (!(r.toM > r.fromM)) return;
+    // a blank day owns no ground, so it has no stretch to draw, and nor does a day wholly
+    // past the route's end
+    if (!(r.toM > r.fromM) || r.fromM >= total) return;
     // ground between two days that nobody walks (the bus between them) is unclaimed, grey
     // as the tail is
     if (r.fromM > claimed + 1) spans.push({ index: -1, xa: toX(claimed), xb: toX(r.fromM) });

@@ -71,8 +71,11 @@ export function hikeReadings(
   for (const [key, ks] of groups) {
     const line = key === "" ? lines.main! : lines.routes.get(key)!;
     const ranges = ks.map((k) => stretches[k]!);
-    // the chart's length: a one-trail list's days can walk past the trail's own end
-    const chartM = key === "" ? routeLengthM(line.trailM, distances) : (line.trailM ?? 0);
+    // the chart's length: the trail's, which its profile is sampled over. A one-trail list's
+    // days can walk past the trail's end, and that ground has no profile to chart, so a day
+    // there gets none rather than a stretched piece of the trail's. Only a trail with no
+    // length known sizes it by the days.
+    const chartM = line.trailM || (key === "" ? routeLengthM(line.trailM, distances) : 0);
     const climbs = dayClimbsForRanges(line.profile, ranges, line.trailM, line.ascentM);
     const facts = dayFactsForRanges(line.profile, line.trailM, ranges, line.ascentM);
     ks.forEach((k, j) => {

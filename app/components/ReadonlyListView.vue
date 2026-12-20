@@ -130,9 +130,12 @@ const VIEW_MODES = [
 const days = computed(() => props.list?.days ?? []);
 const distanceUnit = computed(() => resolveDistanceUnit(props.list?.trailDistanceUnit));
 // the route's length, for the trail line up in the header — same helper the editor's
-// head row formats with, so a shared list quotes the distance its owner sees
+// head row formats with, so a shared list quotes the distance its owner sees. Not on the
+// Trip view, where the editor's head row leaves it out too (ListHead's distanceIsHeadline):
+// the big figure there is the trip's length, and the trail's own beside it read as a
+// second answer (8.5 mi under a 17 mi headline).
 const distanceLabel = computed(() =>
-  props.list?.trailDistanceM ? formatDistance(props.list.trailDistanceM, distanceUnit.value) : "",
+  props.list?.trailDistanceM && view.value !== "trip" ? formatDistance(props.list.trailDistanceM, distanceUnit.value) : "",
 );
 const profile = computed(() => parseProfile(props.list?.trailProfile));
 // Nothing to show is nothing to draw — a list with no days and no route keeps the shape
