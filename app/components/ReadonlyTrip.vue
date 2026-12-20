@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconDrop, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown } from "~/icons/central";
+import { IconDrop, IconExclamationTriangle, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown } from "~/icons/central";
 import { StairsGlyph } from "~/icons/mahonia";
 import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { SvgIcon } from "~/utils/icon";
@@ -78,7 +78,7 @@ const { here, toggle: toggleHere } = useHere({
   unit: distanceUnit,
   focusDay,
 });
-const { dayForecasts, daySunTimes, dayConditions } = useRouteReadings({
+const { dayForecasts, daySunTimes, dayConditions, dayAlerts } = useRouteReadings({
   geometry: () => props.list.routeGeometry,
   ranges: () => ranges.value,
   startDate: () => props.list.startDate,
@@ -283,7 +283,7 @@ const tripId = useId();
              the day ends. How far, the climb and the ground are the hike's, under its row in
              the list below. The editor's burn is the owner's own (their body weight), so it
              isn't here. -->
-        <div v-if="walksNowhere(i) || daySunTimes[i] || dayConditions[i] || dayForecasts[i]" class="tripday__data">
+        <div v-if="walksNowhere(i) || daySunTimes[i] || dayConditions[i] || dayForecasts[i] || dayAlerts[i]" class="tripday__data">
           <span v-if="walksNowhere(i)" class="tripday__cell">
             <SvgIcon :icon="IconFootsteps" class="tripday__gl" aria-hidden="true" />
             <span>No walking</span>
@@ -304,8 +304,8 @@ const tripId = useId();
               </template>
             </span>
             <!-- what the date is usually like there, or once it's close enough its forecast:
-                 the editor's line and glyph, its first word saying which, and on a day close
-                 enough to have a forecast the link to the full one, underlined -->
+                 the editor's line and glyph, "Usually" marking a typical line, and on a day
+                 close enough to have a forecast the link to the full one, underlined -->
             <span v-if="dayConditions[i] || dayForecasts[i]" class="tripday__cell">
               <a
                 v-if="dayForecasts[i]"
@@ -322,6 +322,11 @@ const tripId = useId();
                 <SvgIcon :icon="dayConditions[i]!.icon" class="tripday__gl" aria-hidden="true" />
                 <span class="t-num">{{ dayConditions[i]!.line }}</span>
               </template>
+            </span>
+            <!-- a warning in force there, as the editor shows it -->
+            <span v-if="dayAlerts[i]" class="tripday__cell tripday__alert">
+              <SvgIcon :icon="IconExclamationTriangle" class="tripday__gl" aria-hidden="true" />
+              <span class="t-num">{{ dayAlerts[i] }}</span>
             </span>
           </template>
         </div>

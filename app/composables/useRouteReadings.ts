@@ -2,7 +2,7 @@ import { isoDate, shiftIsoDate } from "~~/shared/calendar";
 import { conditionsAsk, conditionsLine, conditionsQuery, conditionsTip, pointQuery, type TypicalConditions } from "~~/shared/conditions";
 import { polarDay, sunClock, sunDay, type SunDay } from "~~/shared/daylight";
 import { forecastLink } from "~~/shared/forecast";
-import { forecastLine, forecastLook, forecastReach, forecastShownLine, inForecastRange, type Forecast, type ForecastLook } from "~~/shared/forecastDays";
+import { alertLine, forecastLine, forecastLook, forecastReach, forecastShownLine, inForecastRange, type Forecast, type ForecastLook } from "~~/shared/forecastDays";
 import { IconCloud, IconCloudSnow, IconCloudySun, IconRainy, IconSun, IconThermostat, IconThunder } from "~/icons/central";
 import type { IconNode } from "~/utils/icon";
 import { cumulativeM, decodePolyline, formatLatLon, lineToTrail, pointAlong, type LatLon } from "~~/shared/polyline";
@@ -101,10 +101,10 @@ export function useRouteReadings(input: {
    *
    * - "Usually 7–21°C, rain 1 day in 3", what the date is usually like there, for every day
    *   (/api/conditions).
-   * - "Forecast 5–14°C, 6 mm" in its place for a day close enough to have one (a week on in
-   *   the US, nine days elsewhere), once the forecast there has come back (/api/forecast),
-   *   leaving out what its glyph shows; `said` keeps it ("6 mm rain"). Never kept past the
-   *   page.
+   * - "5–14°C, 6 mm" in its place for a day close enough to have one (a week on in the US,
+   *   nine days elsewhere), once the forecast there has come back (/api/forecast), leaving
+   *   out what its glyph shows; `said` keeps it all ("Forecast 5–14°C, 6 mm rain"). Never
+   *   kept past the page.
    *
    * The glyph is what the forecast says the day looks like (forecastLook): thunder, rain,
    * snow, or a dry day's sun or cloud, read from the forecaster's own sky (Ryan, 2026-12-20:
@@ -174,7 +174,20 @@ export function useRouteReadings(input: {
     });
   });
 
-  return { coordOf, dayEndPoints, dayForecasts, dayDaylight, daySunTimes, dayConditions };
+  /**
+   * The warnings in force where each day ends, in a few words ("Winter Storm Warning until
+   * 4:00 PM"), from the same answer as its forecast: weather.gov's severe ones, inside the US
+   * (shared/forecastDays.ts readNwsAlerts). Null on a day with none, and on every day the
+   * forecast hasn't reached or that's outside the US.
+   */
+  const dayAlerts = computed(() =>
+    weatherAsks.value.map((a) => {
+      const alerts = a?.forecastQuery ? forecastKnown.get(a.forecastQuery)?.alerts : undefined;
+      return alerts ? alertLine(alerts, a!.date) : null;
+    }),
+  );
+
+  return { coordOf, dayEndPoints, dayForecasts, dayDaylight, daySunTimes, dayConditions, dayAlerts };
 }
 
 /** each look's glyph, from central icons: a bolt for thunder, which has no cloud of its own there */

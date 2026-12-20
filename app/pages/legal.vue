@@ -169,7 +169,8 @@ usePageSeo({
         <p>
           For a trip day close enough to have a forecast, Mahonia’s server also asks for the
           forecast there: inside the United States, up to a week ahead, the
-          <strong>National Weather Service</strong>, sent the same rounded position; elsewhere, up to
+          <strong>National Weather Service</strong>, sent the same rounded position, for the
+          forecast and any warnings in force there; elsewhere, up to
           nine days ahead, or whenever the Weather Service doesn’t answer,
           <strong>MET Norway</strong>, sent the rounded position and height. Neither is sent anything
           else, and the forecast is shown, never kept. Data from MET Norway (CC BY 4.0).

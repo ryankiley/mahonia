@@ -4,6 +4,7 @@ import { metForecast, metUrl } from "../server/utils/metForecast";
 import { nwsForecast } from "../server/utils/nwsForecast";
 import { shiftIsoDate } from "../shared/calendar";
 import {
+  alertLine,
   forecastFalls,
   forecastLine,
   forecastLook,
@@ -11,6 +12,7 @@ import {
   forecastReach,
   inForecastRange,
   readMetForecast,
+  readNwsAlerts,
   readNwsForecast,
   type ForecastDay,
 } from "../shared/forecastDays";
@@ -344,12 +346,12 @@ describe("in words", () => {
   });
 
   it("shows only what the glyph doesn't: the range, a rain's amount, and dry beside a thermometer", () => {
-    expect(forecastShownLine(day(), "km")).toBe("Forecast 5–14°C, 6 mm");
-    expect(forecastShownLine(day({ thunder: true }), "mi")).toBe("Forecast 41–58°F, 0.2 in");
-    expect(forecastShownLine(day({ lowC: -14.4, highC: -9.4 }), "mi")).toBe("Forecast 6–15°F");
-    expect(forecastShownLine(day({ wetMm: 0, cloudPct: 5 }), "km")).toBe("Forecast 5–14°C");
-    expect(forecastShownLine(day({ wetMm: 0, thunder: true }), "km")).toBe("Forecast 5–14°C");
-    expect(forecastShownLine(day({ wetMm: 0 }), "km")).toBe("Forecast 5–14°C, dry");
+    expect(forecastShownLine(day(), "km")).toBe("5–14°C, 6 mm");
+    expect(forecastShownLine(day({ thunder: true }), "mi")).toBe("41–58°F, 0.2 in");
+    expect(forecastShownLine(day({ lowC: -14.4, highC: -9.4 }), "mi")).toBe("6–15°F");
+    expect(forecastShownLine(day({ wetMm: 0, cloudPct: 5 }), "km")).toBe("5–14°C");
+    expect(forecastShownLine(day({ wetMm: 0, thunder: true }), "km")).toBe("5–14°C");
+    expect(forecastShownLine(day({ wetMm: 0 }), "km")).toBe("5–14°C, dry");
   });
 
   it("names snow without an amount, which is of water and would read as its depth", () => {
@@ -402,6 +404,73 @@ describe("asking MET Norway", () => {
   });
 });
 
+/** weather.gov's shape for an alert in force, as /alerts/active?point= answers it */
+const alert = (p: Record<string, unknown>) => ({
+  properties: { status: "Actual", messageType: "Update", category: "Met", severity: "Severe", event: "Winter Storm Warning", ...p },
+});
+// the one weather.gov had in force at Lyell Canyon on 2026-12-20, as it gave it
+const WINTER_STORM = alert({ onset: "2026-12-20T11:17:00-08:00", ends: "2026-12-21T16:00:00-08:00", expires: "2026-12-20T20:00:00-08:00" });
+
+describe("reading weather.gov's alerts into the days they touch", () => {
+  // Ryan, 2026-12-20: "can we pull in significant weather events?"
+  it("runs a warning from its onset to its end on the zone's own dates, and says when it ends", () => {
+    expect(readNwsAlerts({ features: [WINTER_STORM] }, "America/Los_Angeles")).toEqual([
+      { event: "Winter Storm Warning", from: "2026-12-20", to: "2026-12-21", until: Date.parse("2026-12-22T00:00:00Z"), zone: "America/Los_Angeles" },
+    ]);
+  });
+
+  it("keeps only the severe and extreme ones of weather or fire, actually issued and not cancelled", () => {
+    const kept = readNwsAlerts(
+      {
+        features: [
+          WINTER_STORM,
+          alert({ event: "Winter Weather Advisory", severity: "Moderate", onset: "2026-12-20T11:00:00-08:00", ends: "2026-12-21T16:00:00-08:00" }),
+          alert({ event: "Red Flag Warning", category: "Fire", onset: "2026-12-20T11:00:00-08:00", ends: "2026-12-20T20:00:00-08:00" }),
+          alert({ event: "Child Abduction Emergency", category: "Rescue", severity: "Extreme", onset: "2026-12-20T11:00:00-08:00", ends: "2026-12-21T11:00:00-08:00" }),
+          alert({ event: "Flash Flood Warning", status: "Test", onset: "2026-12-20T11:00:00-08:00", ends: "2026-12-21T11:00:00-08:00" }),
+          alert({ event: "High Wind Warning", messageType: "Cancel", onset: "2026-12-20T11:00:00-08:00", ends: "2026-12-21T11:00:00-08:00" }),
+        ],
+      },
+      "America/Los_Angeles",
+    );
+    expect(kept.map((a) => a.event)).toEqual(["Red Flag Warning", "Winter Storm Warning"]);
+  });
+
+  it("makes one of a warning given for two zones, over both, and runs one ending at midnight to the end of the day before", () => {
+    const [one] = readNwsAlerts(
+      {
+        features: [
+          WINTER_STORM,
+          alert({ onset: "2026-12-20T09:00:00-08:00", ends: "2026-12-22T00:00:00-08:00", expires: "2026-12-20T20:00:00-08:00" }),
+        ],
+      },
+      "America/Los_Angeles",
+    );
+    expect(one).toMatchObject({ from: "2026-12-20", to: "2026-12-21", until: null });
+  });
+
+  it("shows a warning with no end to when its message expires, without saying until", () => {
+    const [open] = readNwsAlerts({ features: [alert({ onset: "2026-12-20T11:17:00-08:00", ends: null, expires: "2026-12-21T08:00:00-08:00" })] }, "America/Los_Angeles");
+    expect(open).toMatchObject({ from: "2026-12-20", to: "2026-12-21", until: null });
+  });
+
+  it("reads nothing out of an answer that isn't one, or an alert with no time it holds", () => {
+    expect(readNwsAlerts(null, "America/Los_Angeles")).toEqual([]);
+    expect(readNwsAlerts({ features: "none" }, "America/Los_Angeles")).toEqual([]);
+    expect(readNwsAlerts({ features: [alert({ onset: "soon" }), alert({ onset: "2026-12-21T11:00:00-08:00", ends: "2026-12-20T11:00:00-08:00" })] }, "America/Los_Angeles")).toEqual([]);
+  });
+
+  it("names a day's warnings in the order they began, with the time on the day one ends, on the place's clocks", () => {
+    const alerts = readNwsAlerts(
+      { features: [WINTER_STORM, alert({ event: "High Wind Warning", onset: "2026-12-21T04:00:00-08:00", ends: "2026-12-21T10:30:00-08:00" })] },
+      "America/Los_Angeles",
+    );
+    expect(alertLine(alerts, "2026-12-20", "en-US")).toBe("Winter Storm Warning");
+    expect(alertLine(alerts, "2026-12-21", "en-US")).toBe("Winter Storm Warning until 4:00 PM, High Wind Warning until 10:30 AM");
+    expect(alertLine(alerts, "2026-12-22", "en-US")).toBeNull();
+  });
+});
+
 describe("asking the National Weather Service", () => {
   it("finds the point's grid cell, reads its days in the cell's zone, and keeps the cell's Expires", async () => {
     const asked: { url: string; agent: string; accept: string }[] = [];
@@ -412,7 +481,11 @@ describe("asking the National Weather Service", () => {
       return { ...jsonResponse(body), headers: new Headers({ expires: "Mon, 12 Jul 2027 14:41:02 GMT" }) } as Response;
     });
     const got = await nwsForecast({ lat: 37.87, lon: -119.36, heightM: 2650 });
-    expect(asked.map((a) => a.url)).toEqual(["https://api.weather.gov/points/37.87,-119.36", "https://api.weather.gov/gridpoints/HNX/76,147"]);
+    expect(asked.map((a) => a.url)).toEqual([
+      "https://api.weather.gov/alerts/active?point=37.87,-119.36",
+      "https://api.weather.gov/points/37.87,-119.36",
+      "https://api.weather.gov/gridpoints/HNX/76,147",
+    ]);
     expect(asked.every((a) => /^Mahonia\/1\.0 \(\+https:\/\/mahonia\.app/.test(a.agent) && a.accept === "application/geo+json")).toBe(true);
     expect(got.forecast?.source).toBe("nws");
     expect(got.forecast?.days.map((d) => d.date)).toEqual(["2027-07-14"]);
@@ -422,7 +495,7 @@ describe("asking the National Weather Service", () => {
   it("follows a grid cell only on weather.gov, and fails a point it doesn't forecast", async () => {
     const fetched = stubFetch(() => jsonResponse({ properties: { forecastGridData: "https://elsewhere.example/gridpoints/HNX/76,147" } }));
     await expect(nwsForecast({ lat: 37.87, lon: -119.36 })).rejects.toThrow();
-    expect(fetched).toHaveLength(1);
+    expect(fetched.filter((u) => !u.includes("/alerts/"))).toHaveLength(1);
     stubFetch(() => ({ ...jsonResponse({ status: 404 }), ok: false, status: 404 }));
     await expect(nwsForecast({ lat: 37.87, lon: -119.36 })).rejects.toThrow();
   });
@@ -469,7 +542,7 @@ describe("the forecast route", () => {
     const fetched = stubFetch((url) => jsonResponse(url.includes("/points/") ? NWS_POINT : JULY_14));
     const got = await get("lat=37.8731&lon=-119.3577&height=2650").answer;
     expect(got.forecast?.source).toBe("nws");
-    expect(fetched.length).toBe(2);
+    expect(fetched.length).toBe(3);
     expect(fetched.every((u) => u.startsWith("https://api.weather.gov/"))).toBe(true);
   });
 
@@ -480,10 +553,33 @@ describe("the forecast route", () => {
     expect(failing.at(-1)).toMatch(/^https:\/\/api\.met\.no\/.*altitude=2650/);
     const empty = stubFetch((url) => jsonResponse(url.includes("/points/") ? NWS_POINT : url.includes("weather.gov") ? nws({}) : metDays));
     expect((await get("lat=37.87&lon=-119.36").answer).forecast?.source).toBe("met");
-    expect(empty).toHaveLength(3);
+    expect(empty).toHaveLength(4);
     const abroad = stubFetch(() => jsonResponse(metDays));
     await get("lat=45.85&lon=6.75").answer;
     expect(abroad.every((u) => u.startsWith("https://api.met.no/"))).toBe(true);
+  });
+
+  it("carries the warnings in force at a US point, and keeps an answer whose warnings didn't come only half an hour", async () => {
+    const answeringNws = (alerts: Partial<Response> | null) =>
+      vi.stubGlobal("fetch", async (url: string) => {
+        if (url.includes("/alerts/")) return alerts;
+        return { ...jsonResponse(url.includes("/points/") ? NWS_POINT : JULY_14), headers: new Headers({ expires: new Date(Date.now() + 2 * HOUR).toUTCString() }) };
+      });
+    answeringNws(jsonResponse({ features: [alert({ onset: "2027-07-14T09:00:00-07:00", ends: "2027-07-14T18:00:00-07:00" })] }));
+    const warned = get("lat=37.87&lon=-119.36");
+    expect((await warned.answer).forecast?.alerts?.map((a) => [a.event, a.from])).toEqual([["Winter Storm Warning", "2027-07-14"]]);
+    expect(String(warned.event.node.res.getHeader("cache-control"))).not.toContain("s-maxage=1800");
+    answeringNws({ ...jsonResponse({}), ok: false, status: 503 });
+    const unwarned = get("lat=37.87&lon=-119.36");
+    const got = await unwarned.answer;
+    expect(got.forecast?.days).toHaveLength(1);
+    expect(got.forecast?.alerts).toBeUndefined();
+    expect(String(unwarned.event.node.res.getHeader("cache-control"))).toContain("s-maxage=1800");
+    // weather.gov down altogether: MET Norway's forecast, and no warnings for long either
+    answering(Date.now() + 2 * HOUR);
+    const fellBack = get("lat=37.87&lon=-119.36");
+    await fellBack.answer;
+    expect(String(fellBack.event.node.res.getHeader("cache-control"))).toContain("s-maxage=1800");
   });
 
   it("refuses a question without a point, and answers a failure with 502 and caches nothing", async () => {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconDotGrid2x3, IconDraw, IconDrop, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
+import { IconDotGrid2x3, IconDraw, IconExclamationTriangle, IconDrop, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
 import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { clockIcon } from "~/utils/clockIcon";
 import { StairsGlyph } from "~/icons/mahonia";
@@ -296,7 +296,7 @@ const dayCarries = computed(() =>
 
 // Where a point on the route is, the forecast where each day ends, and each day's
 // daylight: the share page's Trip view reads the same (app/composables/useRouteReadings).
-const { dayEndPoints, dayForecasts, dayDaylight, daySunTimes, dayConditions } = useRouteReadings({
+const { dayEndPoints, dayForecasts, dayDaylight, daySunTimes, dayConditions, dayAlerts } = useRouteReadings({
   geometry: () => props.snapshot.routeGeometry,
   ranges: () => ranges.value,
   startDate: () => props.snapshot.startDate,
@@ -1084,7 +1084,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              what the whole day burns, walking and resting. How far, how long, the climb and
              the ground are the hike's, and sit under its row in the list (Ryan, 2026-12-06:
              "relevant data there instead of the day top"). -->
-        <div v-if="walksNowhere(d, i) || daySunTimes[i] || estimates[i] || dayConditions[i] || dayForecasts[i]" class="plan__data tripday__data">
+        <div v-if="walksNowhere(d, i) || daySunTimes[i] || estimates[i] || dayConditions[i] || dayForecasts[i] || dayAlerts[i]" class="plan__data tripday__data">
           <!-- A DAY THAT WALKS NOWHERE SAYS SO, in words where its figures would be, the
                footsteps in the distance cell's place. Text, not a control that looks like
                one: it was a pill that filled when on, a toggle reading as a statement, and
@@ -1155,9 +1155,10 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                the US, nine days elsewhere), the forecast there takes its place
                (shared/forecastDays.ts). Its glyph is the forecast's own look, thunder,
                rain, snow, sun or cloud, and a thermometer where there's no sky to show
-               (useRouteReadings), and the line leaves out what the glyph shows; the first
-               word, "Usually" or "Forecast", says which it is. A typical line's tip says the
-               years and the cold night it's read from.
+               (useRouteReadings), and the line leaves out what the glyph shows. "Usually"
+               marks a typical line; a forecast is its bare figures, underlined as the link
+               (Ryan, 2026-12-20: "do we need the word "forecast"?"). A typical line's tip
+               says the years and the cold night it's read from.
                On a day close enough to have a forecast the line IS the link to the full one,
                on weather.gov inside the US and yr.no elsewhere, for the hour by hour, the
                wind and any warning, underlined as the legal and about pages' links are
@@ -1184,6 +1185,16 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 <span class="t-num">{{ dayConditions[i]!.line }}</span>
               </button>
             </Tooltip>
+          </span>
+          <!-- A warning in force where the day ends, weather.gov's severe ones inside the US
+               (Ryan, 2026-12-20: "can we pull in significant weather events?"): its own
+               name, and on the day it ends, when. Stepped forward to full foreground, glyph
+               and words, the same move as a walk that runs past the light: the chrome is
+               monochrome, and --danger is spent on destruction alone. No tip and no link of
+               its own: the forecast link beside it opens a page that leads with it. -->
+          <span v-if="dayAlerts[i]" class="plan__cell tripday__cell tripday__alert">
+            <SvgIcon :icon="IconExclamationTriangle" class="tripday__gl" aria-hidden="true" />
+            <span class="t-num">{{ dayAlerts[i] }}</span>
           </span>
           </template>
         </div>

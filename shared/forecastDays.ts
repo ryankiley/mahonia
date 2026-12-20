@@ -1,4 +1,5 @@
 import { degreeRange, WET_DAY_MM } from "./conditions";
+import { formatClock } from "./daylight";
 import { inNwsCoverage } from "./forecast";
 import type { LatLon } from "./polyline";
 import type { DisplayDistanceUnit } from "./trailDistance";
@@ -19,6 +20,12 @@ import type { DisplayDistanceUnit } from "./trailDistance";
  * once it comes back; every other day, and any day whose forecast doesn't come, keeps its
  * typical line. The link to the forecaster's site (shared/forecast.ts) stays beside a day close enough
  * to have a forecast, for the hour by hour, the wind and any warning.
+ *
+ * Inside the United States the answer also carries the warnings in force there
+ * (readNwsAlerts): weather.gov's severe and extreme ones, the winter storms, floods, high
+ * winds and fires a day should be changed for (Ryan, 2026-12-20: "can we pull in significant
+ * weather events?"), each named on the trip days it touches. Elsewhere there is no one source
+ * as good, so a day says nothing rather than half of it.
  */
 
 /** how far ahead a day asks: weather.gov's forecast runs a week, MET Norway's about nine and a half days */
@@ -58,6 +65,21 @@ export interface Forecast {
   /** when the forecast was made, ISO */
   madeAt: string;
   days: ForecastDay[];
+  /** the warnings in force there, weather.gov's only; absent where there are none or none were read */
+  alerts?: ForecastAlert[];
+}
+
+/** A warning in force where a day ends, on the local dates it touches. */
+export interface ForecastAlert {
+  /** weather.gov's name for it, "Winter Storm Warning" */
+  event: string;
+  /** the first and last local dates it's in force on, "2026-12-21" */
+  from: string;
+  to: string;
+  /** when it ends, ms, where that's partway through its last date; null when it runs to that date's end or its end isn't known */
+  until: number | null;
+  /** the IANA zone its dates and end are on */
+  zone: string;
 }
 
 /** One step of MET Norway's timeseries, as much of it as is read. */
@@ -308,6 +330,71 @@ function localClock(zone: string): (ms: number) => LocalHour {
   };
 }
 
+/** the alerts worth a trip day's room: weather.gov's two highest severities, of weather or fire, actually issued */
+const ALERT_SEVERITIES = new Set(["Severe", "Extreme"]);
+const ALERT_CATEGORIES = new Set(["Met", "Fire"]);
+
+/** One of weather.gov's active alerts, as much of it as is read. */
+interface NwsAlert {
+  status?: unknown;
+  messageType?: unknown;
+  category?: unknown;
+  severity?: unknown;
+  event?: unknown;
+  onset?: unknown;
+  effective?: unknown;
+  ends?: unknown;
+  expires?: unknown;
+}
+
+/**
+ * weather.gov's alerts in force at a point (/alerts/active?point=) read into the local dates
+ * each touches. Only the severe and extreme ones of weather or fire that were actually issued:
+ * an advisory or a special statement is most days somewhere, and a day that always says
+ * something says nothing (a Winter Weather Advisory is left out, a Winter Storm Warning kept;
+ * an AMBER alert, relayed by the same feed, is no category of ours). An alert runs from its
+ * onset to its end; with no end given it is shown to when its message expires, without an
+ * "until", since the hazard may outlast it. Two alerts of one name (the same warning for two
+ * zones the point sits on) are one, over both spans. `zone` is the grid cell's own.
+ */
+export function readNwsAlerts(json: unknown, zone: string): ForecastAlert[] {
+  const features = (json as { features?: unknown } | null)?.features;
+  if (!Array.isArray(features)) return [];
+  const spans = new Map<string, { start: number; end: number; known: boolean }>();
+  for (const f of features as { properties?: NwsAlert }[]) {
+    const p = f?.properties;
+    if (!p || p.status !== "Actual" || p.messageType === "Cancel" || typeof p.event !== "string") continue;
+    if (!ALERT_SEVERITIES.has(p.severity as string) || !ALERT_CATEGORIES.has(p.category as string)) continue;
+    const time = (v: unknown) => (typeof v === "string" ? Date.parse(v) : NaN);
+    const start = Number.isNaN(time(p.onset)) ? time(p.effective) : time(p.onset);
+    const known = !Number.isNaN(time(p.ends));
+    const end = known ? time(p.ends) : time(p.expires);
+    if (Number.isNaN(start) || Number.isNaN(end) || end <= start) continue;
+    const had = spans.get(p.event);
+    spans.set(p.event, had ? { start: Math.min(had.start, start), end: Math.max(had.end, end), known: had.known && known } : { start, end, known });
+  }
+  const clock = localClock(zone);
+  return [...spans]
+    .map(([event, { start, end, known }]) => {
+      const last = clock(end - 1).date;
+      // an end on the stroke of midnight runs to the end of the date before it
+      const partway = clock(end).date === last;
+      return { event, from: clock(start).date, to: last, until: known && partway ? end : null, zone };
+    })
+    .sort((a, b) => a.from.localeCompare(b.from) || a.event.localeCompare(b.event));
+}
+
+/**
+ * The warnings on a trip day, in a few words: "Winter Storm Warning", and on the day it ends
+ * "Winter Storm Warning until 4:00 PM", on the place's clocks read the reader's way (as the
+ * day's sunrise is); two at once, both, with a comma. Null on a day with none.
+ */
+export function alertLine(alerts: readonly ForecastAlert[], date: string, locale?: string): string | null {
+  const on = alerts.filter((a) => a.from <= date && date <= a.to);
+  if (!on.length) return null;
+  return on.map((a) => (a.until != null && a.to === date ? `${a.event} until ${formatClock(a.until, a.zone, locale)}` : a.event)).join(", ");
+}
+
 /** How many days ahead the forecast for a point runs: a week where weather.gov forecasts it, nine days elsewhere. */
 export function forecastReach(at: LatLon): number {
   return inNwsCoverage(at) ? NWS_DAYS : MET_DAYS;
@@ -361,11 +448,13 @@ export function forecastLine(d: ForecastDay, unit: DisplayDistanceUnit): string 
 /**
  * The line as it's shown, beside a glyph that already says what the day looks like (Ryan,
  * 2026-12-20: "If we show an icon for the forecast, I don't think we need to also say what
- * it is"): "Forecast 5–14°C, 6 mm" beside the rain, "Forecast 6–15°F" beside snow, a sun or
- * a bolt. "dry" is said only beside a thermometer, which shows no sky.
+ * it is"): "5–14°C, 6 mm" beside the rain, "6–15°F" beside snow, a sun or a bolt. "dry" is
+ * said only beside a thermometer, which shows no sky. Not "Forecast" either (Ryan, the same
+ * day: "do we need the word "forecast"?"): a typical line says "Usually", and this one is
+ * underlined as the link to the forecast, so bare figures can only be it.
  */
 export function forecastShownLine(d: ForecastDay, unit: DisplayDistanceUnit): string {
-  const range = `Forecast ${degreeRange(d.lowC, d.highC, unit)}`;
+  const range = degreeRange(d.lowC, d.highC, unit);
   const falls = forecastFalls(d);
   if (falls === "rain") return `${range}, ${rainAmount(d, unit)}`;
   return forecastLook(d) ? range : `${range}, ${falls}`;

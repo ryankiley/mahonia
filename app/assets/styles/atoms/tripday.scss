@@ -122,6 +122,13 @@
     border-bottom-color: var(--foreground-secondary);
   }
 }
+/* A WARNING IN FORCE where the day ends: glyph and words stepped forward to full
+   foreground, the emphasis every caution here takes (the chrome is monochrome, and
+   --danger is spent on destruction alone) */
+.tripday__alert,
+.tripday__alert .tripday__gl {
+  color: var(--foreground-primary);
+}
 /* a figure's glyph, a step back of the figure it marks */
 .tripday__gl {
   flex: none;

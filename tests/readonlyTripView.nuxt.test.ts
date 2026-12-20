@@ -7,6 +7,8 @@
 // is what's checked (a test DOM lays nothing out). The climb wore an up-right arrow where
 // the editor's day row wears the stairs.
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { registerEndpoint } from "@nuxt/test-utils/runtime";
+import { createError, getQuery } from "h3";
 import { enableAutoUnmount, flushPromises, mount, type DOMWrapper, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, h, ref } from "vue";
 import ReadonlyListView from "~/components/ReadonlyListView.vue";
@@ -21,6 +23,23 @@ import { isoDate, shiftIsoDate } from "~~/shared/calendar";
 import { blankList, item } from "./helpers/list";
 
 enableAutoUnmount(afterEach);
+
+// The forecast where a day ends, answered only for points in the US west (Yosemite's high
+// country) and with a winter storm on today and tomorrow; everywhere else the forecast fails,
+// so a day keeps its link's placeholder.
+const TODAY = isoDate(new Date());
+registerEndpoint("/api/forecast", (event) => {
+  if (Number(getQuery(event).lon) > -100) throw createError({ statusCode: 502 });
+  const until = Date.parse(`${shiftIsoDate(TODAY, 1)}T16:00:00-08:00`);
+  return {
+    forecast: {
+      source: "nws",
+      madeAt: new Date().toISOString(),
+      days: [{ date: TODAY, lowC: -14.4, highC: -9.4, wetMm: 12 }],
+      alerts: [{ event: "Winter Storm Warning", from: TODAY, to: shiftIsoDate(TODAY, 1), until, zone: "America/Los_Angeles" }],
+    },
+  };
+});
 
 // the page's own wiring: the view-model's props, bound whole, and the reader's unit picks
 const mountView = (list: ListSnapshot) =>
@@ -248,6 +267,34 @@ describe("a shared day's night", () => {
     expect(first!.get(".tripday__forecast").attributes("aria-label")).toBe("Forecast, on yr.no");
     expect(await links(shiftIsoDate(today, 9))).toEqual([true, false]);
     expect(await links(shiftIsoDate(today, 30))).toEqual([false, false]);
+  });
+
+  // Ryan, 2026-12-20: "can we pull in significant weather events?"
+  it("names a warning in force where a day ends on each day it touches, and the forecast in bare figures", async () => {
+    const list = blankList({
+      startDate: TODAY,
+      endDate: shiftIsoDate(TODAY, 2),
+      trailDistanceM: 24_000,
+      routeGeometry: encodePolyline([{ lat: 37.79, lon: -119.27 }, { lat: 37.8, lon: -119.25 }]),
+      days: [
+        { id: "d1", sortOrder: 0, distanceM: 8000 },
+        { id: "d2", sortOrder: 1, distanceM: 8000 },
+        { id: "d3", sortOrder: 2, distanceM: 8000 },
+      ],
+    });
+    const days = await openTrip(mountView(list));
+    await vi.waitFor(async () => {
+      await flushPromises();
+      // each day's forecast is asked in its turn, one after another
+      expect(days.slice(0, 2).every((d) => d.find(".tripday__alert").exists())).toBe(true);
+    });
+    expect(days[0]!.get(".tripday__alert").text()).toBe("Winter Storm Warning");
+    expect(days[1]!.get(".tripday__alert").text()).toMatch(/^Winter Storm Warning until 4:00/);
+    expect(days[2]!.find(".tripday__alert").exists()).toBe(false);
+    // the line beside the snow is its figures alone; a screen reader hears what they are
+    const link = days[0]!.get(".tripday__forecast");
+    expect(link.text()).toMatch(/^-?\d.*°/);
+    expect(link.attributes("aria-label")).toMatch(/^Forecast .*, snow, on weather\.gov$/);
   });
 
   it("lists a day's places off the route by name, under the day, and the night it ends in last", async () => {
