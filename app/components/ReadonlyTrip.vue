@@ -306,6 +306,7 @@ const tripId = useId();
             <!-- what the date is usually like there, the editor's line; "Usually" says it
                  isn't a forecast -->
             <span v-if="dayConditions[i]" class="tripday__cell">
+              <SvgIcon :icon="dayConditions[i]!.icon" class="tripday__gl" aria-hidden="true" />
               <span class="t-num">{{ dayConditions[i]!.line }}</span>
             </span>
             <span v-if="dayForecasts[i]" class="tripday__cell">

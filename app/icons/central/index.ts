@@ -126,6 +126,7 @@ export { IconSunriseArrowUp } from "./IconSunriseArrowUp";
 export { IconSunsetArrowDown } from "./IconSunsetArrowDown";
 export { IconTextIndentLeft } from "./IconTextIndentLeft";
 export { IconTextIndentRight } from "./IconTextIndentRight";
+export { IconThermostat } from "./IconThermostat";
 export { IconThread } from "./IconThread";
 export { IconToolbox } from "./IconToolbox";
 export { IconTrainFrontView } from "./IconTrainFrontView";

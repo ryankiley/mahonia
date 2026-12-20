@@ -148,12 +148,9 @@ describe("in words", () => {
     expect(words(0.33, 1)).toBe("rain or snow 1 day in 3");
   });
 
-  it("says in the tip what it is, where, from when, the cold end, and that it isn't a forecast", () => {
-    expect(conditionsTip(typical(), "07-14", "km", "1,560 m")).toBe(
-      "What July 14 is usually like where the day ends, at 1,560 m: the middle low and high of the two weeks " +
-        "around it, from 2016 to 2025. One night in ten went below 3°C. Past weather from Open-Meteo, not a forecast.",
-    );
-    expect(conditionsTip(typical(), "02-29", "mi", null)).toMatch(/^What February 29 is usually like where the day ends: /);
+  it("says in a short tip that it's past weather, from when, and the cold end", () => {
+    expect(conditionsTip(typical(), "km")).toBe("Past weather, 2016 to 2025. One night in ten went below 3°C.");
+    expect(conditionsTip(typical(), "mi")).toBe("Past weather, 2016 to 2025. One night in ten went below 38°F.");
   });
 });
 

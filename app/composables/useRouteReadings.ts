@@ -3,7 +3,8 @@ import { conditionsAsk, conditionsLine, conditionsQuery, conditionsTip, type Typ
 import { polarDay, sunClock, sunDay, type SunDay } from "~~/shared/daylight";
 import { forecastLink } from "~~/shared/forecast";
 import { cumulativeM, decodePolyline, formatLatLon, lineToTrail, pointAlong, type LatLon } from "~~/shared/polyline";
-import { heightWithUnit, type DisplayDistanceUnit } from "~~/shared/trailDistance";
+import type { DisplayDistanceUnit } from "~~/shared/trailDistance";
+import { IconThermostat } from "~/icons/central";
 
 /**
  * What the route's line answers about a trip: where a point along it actually is, the
@@ -99,10 +100,11 @@ export function useRouteReadings(input: {
   );
 
   /**
-   * What each day's date is usually like where it ends, as its line and its tip: "Usually
-   * 7–21°C, rain 1 day in 3". Asked of /api/conditions once per question, and only on a
-   * dated list with a route; a day still waiting, or whose answer failed, has null and
-   * shows nothing rather than a guess.
+   * What each day's date is usually like where it ends, as its line, its tip and its glyph:
+   * "Usually 7–21°C, rain 1 day in 3", beside a thermometer, never a sun or a cloud, which
+   * would claim a sky the figures don't know (Ryan, 2026-12-20: "Use central icons"). Asked
+   * of /api/conditions once per question, and only on a dated list with a route; a day still
+   * waiting, or whose answer failed, has null and shows nothing rather than a guess.
    */
   const conditionsAsks = computed(() => {
     const start = input.startDate();
@@ -110,7 +112,7 @@ export function useRouteReadings(input: {
     return dayEndPoints.value.map((at, i) => {
       if (!start || !at) return null;
       const ask = conditionsAsk(at, shiftIsoDate(start, i), heights[i]);
-      return ask ? { ask, query: conditionsQuery(ask), heightM: heights[i] } : null;
+      return ask ? { ask, query: conditionsQuery(ask) } : null;
     });
   });
   if (import.meta.client)
@@ -120,8 +122,7 @@ export function useRouteReadings(input: {
     return conditionsAsks.value.map((a) => {
       const c = a ? conditionsKnown.get(a.query) : null;
       if (!a || !c) return null;
-      const height = a.heightM != null && Number.isFinite(a.heightM) ? heightWithUnit(a.heightM, unit) : null;
-      return { line: conditionsLine(c, unit), tip: conditionsTip(c, a.ask.monthDay, unit, height) };
+      return { line: conditionsLine(c, unit), tip: conditionsTip(c, unit), icon: IconThermostat };
     });
   });
 
