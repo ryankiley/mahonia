@@ -8,10 +8,9 @@ import { ROW_FLASH } from "~/components/ItemRow.vue";
 // A TRAIL LINK'S NAME AND THE CARD IT RAISES, with the destination and what can be done to
 // it: the list's own, under its title (ListHead), and a hike's (HikeTrail). The name is the
 // `trigger` slot; the card is up on hover, on focus, and while `pinned`. It hangs from the
-// nearest positioned box, whose width bounds it. The default slot stands in the
-// destination's place where there is no one link.
+// nearest positioned box, whose width bounds it.
 const props = defineProps<{
-  link: TrailLink | null;
+  link: TrailLink;
   /** the site's mark, or null for the globe */
   icon: string | null;
   pinned: boolean;
@@ -49,7 +48,7 @@ watch(laidOut, (up) => up && props.onDemand && place(), { flush: "post" });
 // characters that fit are the ones that say which trail it is. The href is
 // untouched; this is only the label. See displayUrl in shared/trailLink.
 const cardUrl = computed(() => {
-  const u = safeUrl(props.link?.href);
+  const u = safeUrl(props.link.href);
   return u ? displayUrl(u) : "";
 });
 
@@ -59,7 +58,7 @@ const cardUrl = computed(() => {
 // inject, the way a row reaches it (ROW_FLASH, ItemRow).
 const flash = inject(ROW_FLASH, () => {});
 async function copyLink() {
-  if (props.link) flash((await copyText(props.link.href)) ? "Trail link copied" : COPY_FAILED);
+  flash((await copyText(props.link.href)) ? "Trail link copied" : COPY_FAILED);
 }
 </script>
 
@@ -77,8 +76,6 @@ async function copyLink() {
       class="linkcard popover"
       :class="{ 'is-pinned': pinned, 'is-above': above }"
     >
-      <slot />
-      <template v-if="link">
       <img
         v-if="icon"
         class="linkcard__icon"
@@ -108,7 +105,6 @@ async function copyLink() {
              spindly. -->
         <SvgIcon :icon="IconSquareBehindSquare1" size="sm" :stroke-width="1" aria-hidden="true" />
       </button>
-      </template>
       <!-- no Remove here: removal lives one level in, behind Edit (the fields row
            below carries it). Keeping a destructive action out of a surface that
            appears on hover is also just safer. -->

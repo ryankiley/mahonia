@@ -69,7 +69,6 @@ const icon = useSiteIcon(() => link.value?.href);
           type="button"
           class="link hiketrail__btn"
           :aria-expanded="surface === 'card'"
-          data-trail-link
           @click="surface = surface === 'card' ? null : 'card'"
         >
           <SiteName :href="link.href" :name="link.name" />

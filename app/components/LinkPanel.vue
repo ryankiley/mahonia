@@ -12,6 +12,8 @@ const props = defineProps<{
   open: boolean;
   /** the whole set of fields, on a link that exists */
   edit: boolean;
+  /** no link here to set: the slots' fields alone (ListHead, on a trip of several trails) */
+  linkless?: boolean;
   /** what the link reads as with no title of its own */
   name?: string;
 }>();
@@ -64,33 +66,35 @@ function onFocusOut(e: FocusEvent) {
       <!-- No lede. Two sentences sat here saying what a link does and what a file
            does, and how the file is read; Ryan: "too complex". The labels say the
            first, and the (?) beside the file row says the rest. -->
-      <!-- TWO ways in now, which is why the affordance above says "Add a trail" rather
-           than naming either of them. A LINK is the common one, so it stays first and
-           unadorned. A GPX is the richer one — it carries the distance and the shape of
-           the climb, which no link can — but it asks you to find a file, so it sits
-           second and says what it gives you rather than what it is.
-           The field itself is still a URL and nothing else: type="url", https://
-           placeholder. "Link", not "Page or URL", which offered a choice that isn't
-           there. -->
-      <label class="well-label linkpanel__label" :for="`${state.id}-url`">Link</label>
-      <input
-        :id="`${state.id}-url`"
-        class="well well--compact linkpanel__input"
-        type="url"
-        inputmode="url"
-        placeholder="https://"
-        autocorrect="off"
-        spellcheck="false"
-        :value="state.url.value"
-        :aria-invalid="state.url.error ? true : undefined"
-        :aria-describedby="state.url.error ? `${state.id}-urlerr` : undefined"
-        @input="state.onUrlInput"
-        @change="state.url.change"
-        @keydown.enter="state.commitAndClose"
-      />
-      <!-- the Link field's own line, directly under it and in the map file's error
-           style: under "Import map file" it read as a word about the file -->
-      <p v-if="state.url.error" :id="`${state.id}-urlerr`" class="linkpanel__note" role="alert">{{ state.url.error }}</p>
+      <template v-if="!linkless">
+        <!-- TWO ways in now, which is why the affordance above says "Add a trail" rather
+             than naming either of them. A LINK is the common one, so it stays first and
+             unadorned. A GPX is the richer one — it carries the distance and the shape of
+             the climb, which no link can — but it asks you to find a file, so it sits
+             second and says what it gives you rather than what it is.
+             The field itself is still a URL and nothing else: type="url", https://
+             placeholder. "Link", not "Page or URL", which offered a choice that isn't
+             there. -->
+        <label class="well-label linkpanel__label" :for="`${state.id}-url`">Link</label>
+        <input
+          :id="`${state.id}-url`"
+          class="well well--compact linkpanel__input"
+          type="url"
+          inputmode="url"
+          placeholder="https://"
+          autocorrect="off"
+          spellcheck="false"
+          :value="state.url.value"
+          :aria-invalid="state.url.error ? true : undefined"
+          :aria-describedby="state.url.error ? `${state.id}-urlerr` : undefined"
+          @input="state.onUrlInput"
+          @change="state.url.change"
+          @keydown.enter="state.commitAndClose"
+        />
+        <!-- the Link field's own line, directly under it and in the map file's error
+             style: under "Import map file" it read as a word about the file -->
+        <p v-if="state.url.error" :id="`${state.id}-urlerr`" class="linkpanel__note" role="alert">{{ state.url.error }}</p>
+      </template>
 
       <slot name="file" />
 

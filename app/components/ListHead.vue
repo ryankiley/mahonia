@@ -49,15 +49,12 @@ const props = withDefaults(
   { distanceIsHeadline: false },
 );
 
-const emit = defineEmits<{ trails: [] }>();
-// A trip whose hikes link to two trails or more says how many here, and its card goes to
-// their days: one link would pass for the whole trip (shared/tripDay trailCount). A link
-// set here before then is kept, in Edit, and is back when the hikes' links are one or none.
+// A trip whose hikes link to two trails or more says how many here: one link would pass for
+// the whole trip (shared/tripDay trailCount). Pressed, it opens the panel at what is still
+// the whole trip's, a map file and a distance, with no card and no link to edit on the way
+// (Ryan, 2026-12-21, of a card with "Show on their days" and "Edit": "this confuses me").
+// A link set here before then is kept, and is back when the hikes' links are one or none.
 const trails = computed(() => trailCount(props.snapshot.days));
-function showTrails() {
-  surface.value = null;
-  emit("trails");
-}
 
 const c = useGearList();
 // Everything that hangs off this row overlaps in the same space, so which one is up is
@@ -448,7 +445,7 @@ function openFields(next: "add" | "edit") {
            atoms/controls.scss. -->
       <Transition name="trailswap" mode="out-in">
       <button
-        v-if="!link && trails < 2"
+        v-if="!link || trails > 1"
         type="button"
         class="btn btn--quiet head__add"
         :aria-expanded="open"
@@ -465,13 +462,13 @@ function openFields(next: "add" | "edit") {
         <!-- A distance with no link reads in the slot, as a set date does beside it: a
              fact rather than an invitation, and still the way into the panel (where the
              link can be added and the distance changed or cleared). -->
-        {{ distanceLabel ?? "Add a trail" }}
+        {{ trails > 1 ? [counted(trails, "trail"), distanceLabel].filter(Boolean).join(" · ") : (distanceLabel ?? "Add a trail") }}
       </button>
 
       <!-- the resolved link: the site's mark + the trail's name. No hostname — the mark
            identifies the site, an opaque URL falls back to showing the hostname AS the
            name, and the card below carries the destination in full. -->
-      <LinkCard v-else class="head__anchor" :link="trails > 1 ? null : link" :icon="icon" :pinned="pinned" :open="open" :panel-id="panel.id" @edit="openFields(link ? 'edit' : 'add')">
+      <LinkCard v-else class="head__anchor" :link="link" :icon="icon" :pinned="pinned" :open="open" :panel-id="panel.id" @edit="openFields('edit')">
         <template #trigger>
         <!-- A BUTTON, not a link: in the editor this opens the card rather than
              navigating. Tapping the name used to leave the page, which on a phone (no
@@ -488,9 +485,8 @@ function openFields(next: "add" | "edit") {
           <!-- every link carries a mark. The site's own once we've cached it; a globe
                until then — some hosts block the fetch outright. Same 20px box (--icon)
                either way, so nothing shifts when the real icon arrives. -->
-          <SvgIcon v-if="trails > 1" :icon="IconMapPin" class="head__icon head__icon--fallback" aria-hidden="true" />
           <img
-            v-else-if="icon"
+            v-if="icon"
             class="head__icon"
             :src="icon"
             alt=""
@@ -498,14 +494,13 @@ function openFields(next: "add" | "edit") {
             height="20"
           />
           <SvgIcon :icon="IconGlobe2" v-else class="head__icon head__icon--fallback" aria-hidden="true" />
-          <span class="t-clip">{{ trails > 1 ? counted(trails, "trail") : link?.name }}</span>
+          <span class="t-clip">{{ link.name }}</span>
           <!-- The one fact about the route that isn't in its name. Muted and after the
                name, so it reads as a detail OF the trail rather than a second link;
                absent entirely until it's set, like every other optional field here. -->
           <span v-if="distanceLabel" class="head__dist">{{ distanceLabel }}</span>
         </button>
         </template>
-        <button v-if="trails > 1" type="button" class="btn btn--quiet linkcard__btn" @click="showTrails">Show on their days</button>
       </LinkCard>
       </Transition>
 
@@ -565,7 +560,7 @@ function openFields(next: "add" | "edit") {
            No "Done": the inputs commit on change (blur/Enter) like every
            other field in the editor, so a confirm button would only be confirming
            something already saved. -->
-      <LinkPanel :state="panel" :open="open" :edit="mode === 'edit'" :name="link?.name" @remove="remove">
+      <LinkPanel :state="panel" :open="open" :linkless="trails > 1" :edit="mode === 'edit'" :name="link?.name" @remove="remove">
         <template #file>
           <p class="head__gpx">
             <label class="head__gpxbtn">
@@ -924,6 +919,11 @@ img.head__icon {
    as part of the input. */
 .linkpanel__input + .head__gpx {
   margin-block-start: var(--space-2);
+}
+/* with no link field over it (trails > 1) the file row leads, and the distance under it is
+   still a field of its own */
+.head__gpx ~ .linkpanel__label {
+  margin-block-start: var(--space-4);
 }
 /* over the (?)'s press area, which reaches past the gap between them */
 .head__gpxbtn {
