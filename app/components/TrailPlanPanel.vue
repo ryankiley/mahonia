@@ -4,13 +4,12 @@ import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { clockIcon } from "~/utils/clockIcon";
 import { StairsGlyph } from "~/icons/mahonia";
 import { SvgIcon } from "~/utils/icon";
-import type { Directive } from "vue";
 import type { DayEntry, HikeEnd, ListSnapshot, NightKind, PlaceKind, TripDay } from "~~/shared/types";
 import { uid as newId } from "~~/shared/id";
 import type { PersonSelection } from "~~/shared/people";
 import { estimateHikes, restingKcal } from "~~/shared/tripPlan";
 import { carryHours } from "~~/shared/dryCarry";
-import { MAX_DAYS, MAX_LABEL_LEN, MAX_NOTE_LEN, type DayPatch } from "~~/shared/ops";
+import { MAX_DAYS, MAX_LABEL_LEN, type DayPatch } from "~~/shared/ops";
 import { shiftIsoDate } from "~~/shared/calendar";
 import { dayDate, dayLabel, dayStay, dayTimeline, END_OFF_ROUTE_M, isWalk, moveDayRow, nightKindOf, placeByTime, shownDayCount, tripDayRanges } from "~~/shared/tripDay";
 import { formatClockSpan, parseClockSpan } from "~~/shared/clockTime";
@@ -31,7 +30,7 @@ import {
   heightWithUnit,
   parseDistanceM,
 } from "~~/shared/trailDistance";
-import { fitTextarea, gripStep, refocusGrip } from "~/composables/dom";
+import { gripStep, refocusGrip } from "~/composables/dom";
 import { createPointerDrag } from "~/utils/pointerDrag";
 import { useTrailPlanRoute } from "~/composables/useTrailPlanRoute";
 import { useRouteSave } from "~/composables/useRouteSave";
@@ -874,11 +873,6 @@ function commitDayNote(d: TripDay | null, i: number, e: Event) {
   const note = typed(e);
   patchDay(d, i, { note }, !note);
 }
-// The note grows to fit its text: natively through field-sizing, by hand where that is
-// missing, and fitTextarea is the gate (a no-op where it isn't needed). On mount AND on
-// update, because a note can arrive from outside (the list loading, a collaborator's
-// edit) and a folded day only mounts its note when it opens.
-const vFit: Directive<HTMLTextAreaElement> = { mounted: (el) => fitTextarea(el), updated: (el) => fitTextarea(el) };
 
 // A height, typed or read, grouped ("3,930") like every other number on the panel, feet
 // to the nearest 10 (heightValue at heightStepFor). The climb's field showed it bare so
@@ -1125,20 +1119,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              Enter commits rather than opening a line, like every field in the editor. A
              ghost day becomes real on its first note, as on its first distance. -->
         <div class="plan__daynoteline tripday__noteline">
-          <textarea
-            v-fit
-            class="plan__daynote"
-            rows="1"
-            :maxlength="MAX_NOTE_LEN"
-            :value="d?.note ?? ''"
-            placeholder="Add a note"
-            :aria-label="`Note for day ${i + 1}`"
-            spellcheck="true"
-            @input="fitTextarea($event.target as HTMLTextAreaElement)"
-            @keydown.enter.prevent="($event.target as HTMLTextAreaElement).blur()"
-            @change="commitDayNote(d, i, $event)"
-          />
-          <NoteLinks :text="d?.note" />
+          <NoteField :value="d?.note" voice="plan__daynote" :label="`Note for day ${i + 1}`" @change="commitDayNote(d, i, $event)" />
         </div>
         <!-- THE DAY'S OWN FIGURES, what isn't the hike's: the light there is to walk in, and
              what the whole day burns, walking and resting. How far, how long, the climb and
@@ -1396,24 +1377,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 </span>
                 <Transition name="reveal">
                   <div v-if="e.note || notingPlace === e.id" class="reveal plan__subpart plan__placenote">
-                    <textarea
-                      v-fit
-                      class="item__note"
-                      rows="1"
-                      :maxlength="MAX_NOTE_LEN"
-                      :value="e.note ?? ''"
-                      placeholder="Add a note"
-                      :aria-label="isWalk(e) ? `Note for the trailhead on day ${i + 1}` : `Note for ${e.label}`"
-                      spellcheck="true"
-                      @input="fitTextarea($event.target as HTMLTextAreaElement)"
-                      @keydown.enter.prevent="($event.target as HTMLTextAreaElement).blur()"
-                      @change="noteEntry(i, e.id, $event)"
-                    />
+                    <NoteField :value="e.note" voice="item__note" :label="isWalk(e) ? `Note for the trailhead on day ${i + 1}` : `Note for ${e.label}`" @change="noteEntry(i, e.id, $event)" />
                   </div>
                 </Transition>
-                <!-- a number in the note, to call, or an address, to open: after the fold, which
-                     holds one child -->
-                <NoteLinks :text="e.note" />
               </div>
               <!-- THE HIKE'S FIGURES, under its name and not at the top of the day (Ryan,
                    2026-12-06: "still looking for that hike row edit with relevant data
@@ -1564,22 +1530,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                        row is being edited -->
                   <Transition name="reveal">
                     <div v-if="e.endNote || notingPlace === trailEndIdOf(e.id)" class="reveal plan__subpart plan__placenote">
-                      <textarea
-                        v-fit
-                        class="item__note"
-                        rows="1"
-                        :maxlength="MAX_NOTE_LEN"
-                        :value="e.endNote ?? ''"
-                        placeholder="Add a note"
-                        :aria-label="`Note for the trail end on day ${i + 1}`"
-                        spellcheck="true"
-                        @input="fitTextarea($event.target as HTMLTextAreaElement)"
-                        @keydown.enter.prevent="($event.target as HTMLTextAreaElement).blur()"
-                        @change="noteEntry(i, e.id, $event, 'endNote')"
-                      />
+                      <NoteField :value="e.endNote" voice="item__note" :label="`Note for the trail end on day ${i + 1}`" @change="noteEntry(i, e.id, $event, 'endNote')" />
                     </div>
                   </Transition>
-                  <NoteLinks :text="e.endNote" />
                 </div>
               </li>
             </template>
@@ -1840,41 +1793,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    its size are set here: --text-lead, a step over body and under the heading (see the
    token). Over 16px, so a phone still never zooms on focus; the snug leading because an
    18px line at the body's 1.5 opens wide gaps between a note's lines. */
-/* the day's note, and a glyph after it for each number or web address it holds
-   (NoteLinks), in the note's own line so the glyph stands on its first line. Room is
-   kept for one glyph; two or more beside a note that fills its line go under it, on a
-   line of their own, as a place's do (.plan__placesub), rather than squeezing the note
-   into a column on a phone. */
-.plan__daynoteline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-}
-.plan__daynote {
-  display: block;
+.plan__daynoteline :deep(.plan__daynote) {
   font-size: var(--text-lead);
   line-height: var(--leading-snug);
-}
-/* a note that holds a number or an address hugs its words and leaves a glyph's room
-   beside it, so the glyph sits where one line ends and on the last line of a note that
-   wraps */
-.plan__daynoteline {
-  /* the day's delete button's width, so the glyph stands under it */
-  --notelink-w: var(--icon-btn);
-}
-@media (pointer: coarse) {
-  .plan__daynoteline {
-    --notelink-w: var(--touch-target);
-  }
-}
-.plan__daynoteline:has(> .notelinks) > .plan__daynote {
-  max-width: calc(100% - var(--notelink-w));
-}
-@supports (field-sizing: content) {
-  .plan__daynoteline:has(> .notelinks) > .plan__daynote {
-    width: auto;
-    min-width: 2ch;
-  }
 }
 /* the row's data, as glyph-and-figure pairs — an item row's grammar at day scale */
 /* EACH CELL AS WIDE AS WHAT IT HOLDS, and one even gap between them.
@@ -2040,15 +1961,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__placenote {
   flex: 1 1 auto;
 }
-/* a note that holds a number or an address leaves room beside it for its glyph
-   (NoteLinks) as wide as the row's delete column, so the glyph stays on the note's last
-   line, under the delete */
-.plan__placesub {
-  --notelink-w: var(--wprow-btn);
-}
-.plan__placesub:has(> .notelinks) > .plan__subpart + .plan__placenote {
-  max-width: calc(100% + var(--sub-sep) - var(--notelink-w));
-}
 /* the hike's two rows' common names, which aren't typed: the name field's box and line, so
    they sit as a typed name does */
 .plan__fixedname {
@@ -2144,7 +2056,11 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   color: var(--foreground-tertiary);
 }
 @supports (field-sizing: content) {
-  .plan__subpart + .plan__placenote > textarea.item__note {
+  .plan__subpart + .plan__placenote > .notefield {
+    width: fit-content;
+    max-width: 100%;
+  }
+  .plan__subpart + .plan__placenote :deep(textarea.item__note) {
     width: auto;
     min-width: 2ch;
     max-width: 100%;
