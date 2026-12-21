@@ -22,9 +22,9 @@
 // the comparison band named as a rule of thumb and nothing more.
 
 import { UNASSIGNED, type PersonSelection } from "./people";
-import type { ListMeta, Person, Totals } from "./types";
+import type { ListData, ListMeta, Person, Totals } from "./types";
 import { DAY_MS, utcMidnight } from "./calendar";
-import { formatDistance, resolveDistanceUnit } from "./trailDistance";
+import { formatDistance, resolveDistanceUnit, tripLengthM } from "./trailDistance";
 
 /** How a day's calorie figure reads against the planning band. */
 export type FoodReading = "light" | "typical" | "generous";
@@ -107,7 +107,7 @@ export interface FoodPlan {
  */
 export function foodPlan(
   totals: Pick<Totals, "kcalTotal" | "hasKcal">,
-  meta: Pick<ListMeta, "startDate" | "endDate" | "trailDistanceM" | "trailDistanceUnit">,
+  meta: Pick<ListMeta, "startDate" | "endDate" | "trailDistanceM" | "trailDistanceUnit"> & Partial<Pick<ListMeta, "routeGeometry"> & Pick<ListData, "days">>,
   people = 1,
 ): FoodPlan | null {
   if (!totals.hasKcal || totals.kcalTotal <= 0) return null;
@@ -123,7 +123,7 @@ export function foodPlan(
         ? "generous"
         : "typical";
 
-  const distance = meta.trailDistanceM;
+  const distance = tripLengthM(meta);
   const perDayDistance = distance
     ? formatDistance(Math.round(distance / days), resolveDistanceUnit(meta.trailDistanceUnit))
     : null;

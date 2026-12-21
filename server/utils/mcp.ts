@@ -451,7 +451,7 @@ const MCP_TOOL_REGISTRY: RegisteredMcpTool[] = [
             end_date: { type: "string", description: "YYYY-MM-DD, or an empty string to clear." },
             trail_url: { type: "string", maxLength: MAX_TRAIL_URL_LEN, description: "An http(s) link, or an empty string to clear the trail and what came with it (label, climb, route). A distance stays; clear it with trail_distance_km: 0." },
             trail_label: { type: "string", maxLength: MAX_TRAIL_LABEL_LEN, description: "What to call the trail, when the link’s own name won’t do; it needs a trail link. An empty string clears it." },
-            trail_distance_km: { type: "number", minimum: 0, maximum: MAX_DISTANCE_M / 1000, description: "Stored in metres and shown in the list’s own distance unit." },
+            trail_distance_km: { type: "number", minimum: 0, maximum: MAX_DISTANCE_M / 1000, description: "Stored in metres and shown in the list’s own distance unit. On a trip whose hikes link to several trails, the days’ distances are the total instead." },
             gpx_url: GPX_URL_ARG,
             segments: SEGMENTS_ARG,
           },

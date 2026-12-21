@@ -1,22 +1,15 @@
 <script setup lang="ts">
-import type { Ref } from "vue";
 import { IconChevronDownMedium, IconGlobe2, IconMapPin, IconPencil2 } from "~/icons/central";
 import { datesIcon } from "~/utils/datesIcon";
 import { SvgIcon } from "~/utils/icon";
 import { MAX_TITLE_LEN } from "~~/shared/ops";
 import {
-  distanceAsTyped,
   distanceFieldValue,
   parseDistanceM,
   resolveDistanceUnit,
 } from "~~/shared/trailDistance";
 import { parseTrailLink, trailCount, CLEARS_WITH_LINK } from "~~/shared/trailLink";
 import { counted } from "~~/shared/tidyText";
-// shared/gpx is deliberately absent here AND in useGpxImport, which now owns the
-// reading — it is reached through `await import()` inside onGpx, so the file reader
-// isn't on the first load of a list nobody imports into. Not even MAX_GPX_BYTES: one
-// named import is enough to drag the whole module back onto that path, which is the
-// easy way to undo this without noticing.
 import type { ListSnapshot } from "~~/shared/types";
 import { textDraft } from "~/composables/useLinkPanel";
 
@@ -33,11 +26,12 @@ import { textDraft } from "~/composables/useLinkPanel";
 // order matches visual order and tab order follows the eye.
 const props = defineProps<{ snapshot: ListSnapshot }>();
 
-// A trip whose hikes link to two trails or more says how many here: one link would pass for
-// the whole trip (shared/trailLink trailCount). Pressed, it opens the panel at what is still
-// the whole trip's, a map file and a distance, with no card and no link to edit on the way
-// (Ryan, 2026-12-21, of a card with "Show on their days" and "Edit": "this confuses me").
-// A link set here before then is kept, and is back when the hikes' links are one or none.
+// A trip whose hikes link to two trails or more says how many here, as a plain fact: one link
+// would pass for the whole trip (shared/trailLink trailCount), and there is nothing left
+// here to set. How far it goes is its days together (shared/trailDistance tripLengthM), and
+// a map file goes in on the Trip tab, beside drawing one (Ryan, 2026-12-21: "that top area
+// seems like it's been outgrown a bit"). A link or a distance set here before then is kept,
+// and is back when the hikes' links are one or none.
 const trails = computed(() => trailCount(props.snapshot.days));
 
 const c = useGearList();
@@ -178,78 +172,8 @@ const panel = useLinkPanel({
   hide: () => closeTrail(),
 });
 
-// ---- the other way in: a GPX ----
-// The whole reader — file sniffing, the dialects, the pin offer — is
-// useGpxImport. It only ever needed the snapshot and two of the editor's verbs,
-// so it lives on its own rather than in the middle of a component that lays out
-// a title and some dates. The reasoning about CSP, dedup and route ends went
-// with it.
-//
-// And it loads on the CLICK that needs it, not with the page. The file reader
-// (shared/gpx) was already behind an `await import()` inside the composable; the
-// composable itself — with the polyline and profile geometry it decodes a route
-// through — still rode the editor's first load, ~2.5 KB brotli for every visitor
-// to a list nobody imports into. So this is a facade: the three pieces of state
-// the template reads, and the two verbs, over an implementation that is fetched
-// the first time a file is chosen. Nothing here names the module statically — a
-// single import (even a type-only one is safe; a value is not) would drag it back
-// onto the first load without a word said, the same trap the shared/gpx note above
-// describes. The refs are computeds over the lazy instance so the template's
-// bindings are the same as before: the notices (gpxNotice) are writable, because
-// "No thanks" and "OK" are assignments.
-type GpxImpl = ReturnType<typeof import("~/composables/useGpxImport")["useGpxImport"]>;
-const gpxImpl = shallowRef<GpxImpl | null>(null);
-const gpxLoading = ref(false);
-// The implementation is built after an `await`, outside setup, where a watcher it
-// creates (it drops a stale pin offer when the list changes under it) would belong to
-// no component and outlive this one. A scope made HERE, in setup, nests in the
-// component's own and is disposed with it; the lazy build runs inside that scope.
-const gpxScope = effectScope();
-// read here, in setup: the lazy build below runs after an await, where a Nuxt composable
-// has lost its instance and reads an empty config
-const mapOrigins = {
-  trailOrigin: useRuntimeConfig().public.mapStyleOrigin,
-  elevationOrigin: useRuntimeConfig().public.mapElevationOrigin,
-};
-const gpxError = computed(() => gpxImpl.value?.gpxError.value ?? "");
-const gpxBusy = computed(() => gpxLoading.value || (gpxImpl.value?.gpxBusy.value ?? false));
-// one of the reader's notices, null until the reader is loaded
-const gpxNotice = <T>(of: (impl: GpxImpl) => Ref<T | null>) =>
-  computed<T | null>({
-    get: () => (gpxImpl.value ? of(gpxImpl.value).value : null),
-    set: (v) => {
-      if (gpxImpl.value) of(gpxImpl.value).value = v;
-    },
-  });
-const pending = gpxNotice((impl) => impl.pending);
-async function loadGpx(): Promise<GpxImpl> {
-  if (gpxImpl.value) return gpxImpl.value;
-  gpxLoading.value = true;
-  try {
-    const { useGpxImport } = await import("~/composables/useGpxImport");
-    // a second change event during the fetch lands here too; the first build wins
-    return (gpxImpl.value ??= gpxScope.run(() => useGpxImport(c, mapOrigins))!);
-  } finally {
-    gpxLoading.value = false;
-  }
-}
-async function onGpx(e: Event) {
-  const impl = await loadGpx();
-  // the <input>'s files are still there after the await — nothing has cleared them;
-  // the reader clears the input itself, once it has the file
-  return impl.onGpx(e);
-}
-const confirmPins = () => gpxImpl.value?.confirmPins();
-// the typed distance a file's own took the place of (useGpxImport says when), read in
-// the unit the field beside it is in; "OK" is an assignment, like the offer's "No thanks"
-const replaced = gpxNotice((impl) => impl.replaced);
-const keepTyped = () => gpxImpl.value?.keepTyped();
-const gpxSnapping = computed(() => gpxImpl.value?.gpxStage.value === "snapping");
-// what became of the file's line: snapped, with the file's own a tap away, or kept as it was
-const snapped = gpxNotice((impl) => impl.snapped);
-const keepFileLine = () => gpxImpl.value?.keepFileLine();
-// a figure in the notice, as the field under it writes it (shared/trailDistance distanceAsTyped)
-const asTyped = (m: number) => distanceAsTyped(m, distanceUnit.value);
+// The other way in, a map file, whose reader loads on the click that needs it (useRouteFile)
+const routeFile = useRouteFile();
 
 // ---- distance ----
 // The route's length, typed. It can't be read off the linked page — see the note atop
@@ -421,8 +345,12 @@ function openFields(next: "add" | "edit") {
            else, so it reads as the same interface moving. See the motion note in
            atoms/controls.scss. -->
       <Transition name="trailswap" mode="out-in">
+      <span v-if="trails > 1" class="head__count">
+        <SvgIcon :icon="IconMapPin" aria-hidden="true" />
+        {{ counted(trails, "trail") }}
+      </span>
       <button
-        v-if="!link || trails > 1"
+        v-else-if="!link"
         type="button"
         class="btn btn--quiet head__add"
         :aria-expanded="open"
@@ -439,7 +367,7 @@ function openFields(next: "add" | "edit") {
         <!-- No distance here, on any tab: it's the Trip tab's big number, and this row saying
              it on the others only read as two tabs disagreeing (Ryan, 2026-12-21: "I don't
              like that distance is not on trip page but on gear"). -->
-        {{ trails > 1 ? counted(trails, "trail") : "Add a trail" }}
+        Add a trail
       </button>
 
       <!-- the resolved link: the site's mark + the trail's name. No hostname — the mark
@@ -533,59 +461,9 @@ function openFields(next: "add" | "edit") {
            No "Done": the inputs commit on change (blur/Enter) like every
            other field in the editor, so a confirm button would only be confirming
            something already saved. -->
-      <LinkPanel :state="panel" :open="open" :linkless="trails > 1" :edit="mode === 'edit'" :name="link?.name" @remove="remove">
+      <LinkPanel v-if="trails < 2" :state="panel" :open="open" :edit="mode === 'edit'" :name="link?.name" @remove="remove">
         <template #file>
-          <p class="head__gpx">
-            <label class="head__gpxbtn">
-              <input type="file" :accept="ROUTE_FILE_ACCEPT" @change="onGpx" />
-              {{ gpxBusy ? (gpxSnapping ? "Snapping to trails…" : "Reading…") : snapshot.trailProfile ? "Replace map file" : "Import map file" }}
-            </label>
-            <span class="head__gpxwhy">
-              <HelpTip
-                text="GPX, KML, KMZ, TCX, FIT, GeoJSON, or GeoRSS. Gives the route’s distance and climb. The file stays in your browser."
-                label="Which map files can be read"
-                placement="bottom"
-                size="sm"
-              />
-            </span>
-          </p>
-          <p v-if="gpxError" class="linkpanel__note" role="alert">{{ gpxError }}</p>
-          <!-- An OFFER, not an import. The route is already in by the time this appears —
-               this is only the pins the file also carried, as many as the list still has room
-               for, and they wait because a file can hold thousands and undoing them would be
-               one tap each. Phrased with the count so the answer is informed: "add 11" is a
-               different question from "add 98" — and 98 is what a yes will do, not a guess. -->
-          <p v-if="pending" class="linkpanel__note">
-            This route can add {{ counted(pending.pins.length, "waypoint") }}.
-            <button type="button" class="head__gpxyes" @click="confirmPins">Add them</button>
-            <button type="button" class="head__gpxno foreground-quiet" @click="pending = null">No thanks</button>
-          </p>
-          <!-- A NOTICE, with the way back in it. The file's distance is already in the
-               field above; this says it took the place of one that was typed, and holds
-               that figure for as long as the line is here. The same quiet sentence and
-               text buttons as the offer, which it can stand beside. -->
-          <!-- What became of the file's line. Snapped, with the file's own line one tap away for
-               as long as the route is the snapped one; or kept as the file drew it, and why. -->
-          <p v-if="snapped?.kind === 'snapped'" class="linkpanel__note">
-            Moved onto the map’s trails.
-            <button type="button" class="head__gpxyes" @click="keepFileLine">Use the file’s line</button>
-            <button type="button" class="head__gpxno foreground-quiet" @click="snapped = null">OK</button>
-          </p>
-          <p v-else-if="snapped" class="linkpanel__note">
-            {{
-              snapped.kind === "unreached"
-                ? "Couldn’t reach the map’s trails, so the file’s line is kept."
-                : snapped.kind === "long"
-                  ? "Too long to match to the map’s trails, so the file’s line is kept."
-                  : "Few of the map’s trails along this route, so the file’s line is kept."
-            }}
-            <button type="button" class="head__gpxno foreground-quiet" @click="snapped = null">OK</button>
-          </p>
-          <p v-if="replaced" class="linkpanel__note">
-            Distance changed from {{ asTyped(replaced.wasM) }} to the file’s {{ asTyped(replaced.nowM) }}.
-            <button type="button" class="head__gpxyes" @click="keepTyped">Keep {{ asTyped(replaced.wasM) }}</button>
-            <button type="button" class="head__gpxno foreground-quiet" @click="replaced = null">OK</button>
-          </p>
+          <RouteFileField :state="routeFile" :has-route="!!snapshot.trailProfile" :unit="distanceUnit" class="head__file" />
         </template>
           <!-- The distance is in BOTH modes: it's the trip's length, and a trip has one
                whether or not it has a link (Ryan, 2026-11-10: "we shouldn't hide distance
@@ -852,6 +730,15 @@ img.head__icon {
     opacity var(--spring-fade-dur) var(--spring-fade),
     color var(--spring-fade-dur) var(--spring-fade);
 }
+/* how many trails, where the affordance would be and laid out as it is: a fact, so nothing
+   answers a pointer, as the share page's (ReadonlyListView .view__dates) */
+.head__count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--foreground-tertiary);
+  white-space: nowrap;
+}
 /* Hover-capable pointers only. On touch there IS no hover, so these stay painted —
    hiding them would leave phone users with no way to reach the field at all. Opacity,
    not display, so nothing reflows as the affordance comes and goes. */
@@ -879,60 +766,15 @@ img.head__icon {
 .head__distunit {
   flex: none;
 }
-.head__gpx {
-  padding-inline: var(--space-2);
-  display: flex;
-  align-items: center;
-  color: var(--foreground-tertiary);
-}
 /* The file row is the URL field's second way in, so it hangs off that field at the
    label's own tight step (8) rather than the 16 that separates one pair from the next —
    but it does need SOME air: with none it sat flush on the field's bottom edge and read
-   as part of the input. */
-.linkpanel__input + .head__gpx {
+   as part of the input. The words' edge, a step in from the fields' (LinkPanel, TWO EDGES). */
+.head__file {
+  padding-inline: var(--space-2);
+}
+.linkpanel__input + .head__file {
   margin-block-start: var(--space-2);
-}
-/* with no link field over it (trails > 1) the file row leads, and the distance under it is
-   still a field of its own */
-.head__gpx ~ .linkpanel__label {
-  margin-block-start: var(--space-4);
-}
-/* over the (?)'s press area, which reaches past the gap between them */
-.head__gpxbtn {
-  position: relative;
-  z-index: 1;
-  color: var(--foreground-secondary);
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: var(--underline-offset);
-}
-/* the input is the label's, so the whole phrase is the target and no bare file chrome
-   lands in a panel built out of the app's own fields */
-.head__gpxbtn input {
-  display: none;
-}
-/* the (?) that replaced a line of caveats (HelpTip) */
-.head__gpxwhy {
-  display: inline-flex;
-  margin-left: var(--space-1);
-}
-/* The two answers to the pins offer. Text buttons rather than real ones: this sits inside
-   a sentence in a quiet panel, and a pair of chrome buttons here would outweigh the
-   "Import map file" affordance that caused it. Same treatment as head__gpxbtn, which is
-   the other thing in this panel you click to make something happen. */
-.head__gpxyes,
-.head__gpxno {
-  text-decoration: underline;
-  text-underline-offset: var(--underline-offset);
-}
-/* the yes stands at primary foreground, so it has nowhere to lift to; the no rests a step
-   back and lifts to meet it — .foreground-quiet (atoms/controls.scss), in the markup */
-.head__gpxyes {
-  margin-left: var(--space-1);
-  color: var(--foreground-primary);
-}
-.head__gpxno {
-  margin-left: var(--space-2);
 }
 /* dates — a sibling of the trail affordance in the same meta row, so it needs its
    own positioning context for the panel below (the row's belongs to the trail one) */
