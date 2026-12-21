@@ -1,5 +1,5 @@
 import { dayColorSequence } from "~~/shared/categories";
-import { cumulativeM, decodePolyline, lineToTrail, sliceAlong, type LatLon } from "~~/shared/polyline";
+import { cumulativeM, decodePolyline, jumpsOnTrailM, lineToTrail, sliceAlong, type LatLon } from "~~/shared/polyline";
 import { dayRanges, nextOwnedDay } from "~~/shared/tripPlan";
 import type { TripDayRange } from "~~/shared/tripDay";
 import type { Ref } from "vue";
@@ -60,12 +60,17 @@ export function useRouteMapGeometry({ geometry, dayDistancesM, ranges: placedRan
   const boundaries = computed(() => {
     const distances = dayDistancesM.value;
     const total = onTrail(routeLengthM.value);
+    const jumps = jumpsOnTrailM(points.value, trailM?.value, cum.value);
     const out: { index: number; alongM: number; minM: number; maxM: number }[] = [];
-    ranges.value.forEach(({ fromM, toM, placed }, index) => {
+    ranges.value.forEach(({ fromM, toM, placed, assigned }, index) => {
       if (!(distances[index]! > 0)) return;
       const nextIndex = nextOwnedDay(distances, index);
       // a day its walk's ends place ends where they say; dragging would only be undone
       if (placed || (nextIndex >= 0 && ranges.value[nextIndex]?.placed)) return;
+      // days that say which segments they walk trade ground only inside one they share: past
+      // its end is another day's segment
+      const next = ranges.value[nextIndex];
+      if (assigned && (!next || Math.abs(next.fromM - toM) > 1 || jumps.some((j) => Math.abs(j - toM) <= 1))) return;
       const minM = fromM + 200;
       if (nextIndex < 0) {
         if (toM < total - 200 && minM < total)

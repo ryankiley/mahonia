@@ -50,7 +50,8 @@ import { typeScale } from "~/utils/typeScale";
 // up with aria-describedby.
 const { text, preferredPlacement = "top", disabled = false } = defineProps<{
   text: string;
-  preferredPlacement?: "top" | "bottom";
+  /** `right`, for a control in a column, whose neighbours are over and under it */
+  preferredPlacement?: "top" | "bottom" | "right";
   /**
    * Suppress the tooltip while its trigger has already said the same thing another
    * way — a toggle that has opened its own popover, say. Two floating surfaces off
@@ -64,7 +65,7 @@ const { text, preferredPlacement = "top", disabled = false } = defineProps<{
 const triggerRef = useTemplateRef<HTMLElement>("triggerRef");
 const tooltipRef = useTemplateRef<HTMLElement>("tooltipRef");
 const isVisible = ref(false);
-const placement = ref<"top" | "bottom">(preferredPlacement);
+const placement = ref<"top" | "bottom" | "right">(preferredPlacement);
 const tooltipId = useId();
 // only the two computed values — `position: fixed` and `pointer-events: none` are
 // constant, so they live in the stylesheet with the rest of the popup's looks
@@ -111,6 +112,11 @@ function positionTooltip() {
   const offset = OFFSET * scale;
   const pad = EDGE_PADDING * scale;
   const bounds = getHorizontalBounds(pad);
+
+  if (preferredPlacement === "right") {
+    tooltipStyle.value = { left: `${trigger.right + offset}px`, top: `${Math.max(pad, trigger.top + (trigger.height - height) / 2)}px` };
+    return;
+  }
 
   // Flip to the other side only when the preferred one can't hold the popup.
   const needed = height + offset + pad;

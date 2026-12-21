@@ -10,6 +10,7 @@ import { clockMinutes } from "./clockTime";
 import { naturalTime } from "./dayTimes";
 import { placeKindOf } from "./places";
 import { cumulativeM, jumpsAlongM, type LatLon, lineToTrail, snapAlong } from "./polyline";
+import { saysPieces } from "./routeDays";
 import { dayRanges, type DayRange } from "./tripPlan";
 import { DAY_WALK, SLEEP_KINDS, type DayEntry, type ListMeta, type TripDay } from "./types";
 import { tripDays } from "./foodPlan";
@@ -222,14 +223,15 @@ export const END_OFF_ROUTE_M = 2000;
 const MIN_WALK_M = 200;
 
 /** A day's stretch of the route, `placed` where its walk's two ends put it there, `piece`
- *  where it walks on to the end of a piece of a route in pieces, having no distance of its own */
-export type TripDayRange = DayRange & { placed?: true; piece?: true };
+ *  where it walks a piece of a route in pieces, or its share of one, having no distance of its
+ *  own, and `assigned` where it says which it walks (TripDay.pieces) */
+export type TripDayRange = DayRange & { placed?: true; piece?: true; assigned?: true };
 
 /** whether two days' stretches are the same ground, so a reader can keep the old array
  *  and nothing drawn from it redraws */
 export const sameRanges = (a: readonly TripDayRange[], b: readonly TripDayRange[]) =>
   a.length === b.length &&
-  a.every((r, i) => r.fromM === b[i]!.fromM && r.toM === b[i]!.toM && r.placed === b[i]!.placed && r.piece === b[i]!.piece);
+  a.every((r, i) => r.fromM === b[i]!.fromM && r.toM === b[i]!.toM && r.placed === b[i]!.placed && r.piece === b[i]!.piece && r.assigned === b[i]!.assigned);
 
 /**
  * A route's metres along, and where on it each walk end it has been asked about meets it,
@@ -287,9 +289,15 @@ function snapOnce(points: readonly LatLon[], spine: Spine, at: LatLon, afterM: n
  * A day that comes within a metre of a piece's end is at it: a typed distance is whole metres
  * and a piece's end isn't, and the half metre over was the next area's first, on the map and in
  * the day's figures.
+ *
+ * WHERE THE DAYS SAY WHICH PIECES THEY WALK (TripDay.pieces, shared/routeDays), each walks
+ * those: from where the days before it left the first, to the end of the last. Days sharing a
+ * piece split what's left of it, a typed distance as typed and the rest evenly, until somebody
+ * drags the line between them. The other days own no ground, so an arrival with nothing typed
+ * doesn't take the first area; nor does a rest day.
  */
 export function tripDayRanges(
-  days: readonly (Pick<TripDay, "distanceM" | "entries" | "rest"> | null | undefined)[],
+  days: readonly (Pick<TripDay, "distanceM" | "entries" | "rest" | "pieces"> | null | undefined)[],
   points: readonly LatLon[],
   trailM?: number,
 ): TripDayRange[] {
@@ -298,19 +306,53 @@ export function tripDayRanges(
   const cum = spine.cum;
   // the ends are found on the line and the days are in the trail's metres (lineToTrail)
   const scale = lineToTrail(cum.at(-1)!, trailM);
-  // where each piece ends, in the trail's metres; one piece is no say in where a day ends
-  const pieceEnds = spine.jumps.length ? [...spine.jumps, cum.at(-1)!].map((m) => m * scale) : [];
+  // where each piece ends, in the trail's metres
+  const ends = [...spine.jumps, cum.at(-1)!].map((m) => m * scale);
+  // one piece is no say in where a day ends
+  const pieceEnds = spine.jumps.length ? ends : [];
   const orEnd = (m: number) => pieceEnds.find((end) => Math.abs(end - m) <= 1) ?? m;
+  const said = saysPieces(days);
+  /** how far along each piece the days so far have come */
+  const reached = [0, ...ends.slice(0, -1)];
+  /** the pieces day `i` walks, of those the route has */
+  const piecesOf = (i: number) => (days[i]?.rest ? [] : (days[i]?.pieces ?? []).filter((k) => k < ends.length));
+  const assigned = (i: number, runM: number): TripDayRange => {
+    const left = piecesOf(i).filter((k) => ends[k]! - reached[k]! > 1);
+    if (!left.length) return { fromM: runM, toM: runM };
+    const fromM = reached[left[0]!]!;
+    const last = left.at(-1)!;
+    const typed = days[i]!.distanceM;
+    let toM = ends[last]!;
+    if (typed != null) toM = orEnd(Math.min(toM, fromM + typed));
+    else {
+      // the days still to come on any of these pieces take their share of what's left
+      const sharing = days.flatMap((later, j) => (j > i && !hikeEnds(later) && piecesOf(j).includes(last) ? [later!.distanceM] : []));
+      const typedLater = sharing.reduce<number>((m, v) => m + (v ?? 0), 0);
+      const blanks = 1 + sharing.filter((v) => v == null).length;
+      if (sharing.length) toM = fromM + Math.max(0, toM - fromM - typedLater) / blanks;
+    }
+    return { fromM, toM, assigned: true, ...(typed == null ? { piece: true } : {}) };
+  };
+  /** the pieces a stretch walked, walked that far */
+  const reach = (r: TripDayRange) => {
+    for (const k of ends.keys()) if (r.fromM < ends[k]! - 1 && r.toM > reached[k]!) reached[k] = Math.min(ends[k]!, r.toM);
+    return r;
+  };
   let run = 0;
   let floor = 0;
-  return days.map((d) => {
-    const ends = hikeEnds(d);
-    const a = ends ? snapOnce(points, spine, ends.from, floor) : null;
-    const b = a && a.offM <= END_OFF_ROUTE_M ? snapOnce(points, spine, ends!.to, a.alongM) : null;
+  return days.map((d, i) => {
+    const picked = hikeEnds(d);
+    const a = picked ? snapOnce(points, spine, picked.from, floor) : null;
+    const b = a && a.offM <= END_OFF_ROUTE_M ? snapOnce(points, spine, picked!.to, a.alongM) : null;
     if (a && b && b.offM <= END_OFF_ROUTE_M && b.alongM - a.alongM >= MIN_WALK_M) {
       run = orEnd(b.alongM * scale);
       floor = a.alongM;
-      return { fromM: orEnd(a.alongM * scale), toM: run, placed: true };
+      return reach({ fromM: orEnd(a.alongM * scale), toM: run, placed: true });
+    }
+    if (said) {
+      const r = reach(assigned(i, run));
+      run = r.toM;
+      return r;
     }
     const fromM = run;
     const end = pieceEnds.find((e) => e > run);

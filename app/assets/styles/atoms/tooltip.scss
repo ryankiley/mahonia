@@ -38,6 +38,9 @@
 .tooltip[data-placement="bottom"] {
   --tooltip-rise: -6px;
 }
+.tooltip[data-placement="right"] {
+  --tooltip-rise: 0px;
+}
 
 // Inverted foreground — the one surface here that flips the page's own colours, so a
 // tooltip never reads as another panel. --radius-2 (not the in-flow --radius-1)

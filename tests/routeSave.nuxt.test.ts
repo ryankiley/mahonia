@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { computed, ref } from "vue";
 import { useRouteSave } from "~/composables/useRouteSave";
-import { encodePolyline } from "~~/shared/polyline";
+import { cumulativeM, decodePolyline, encodePolyline, routePieces } from "~~/shared/polyline";
 import { profileToString } from "~~/shared/profileCodec";
 import type { LatLon } from "~~/shared/routeCodec";
 import { reshape, RouteEditor } from "~~/shared/routeEdit";
@@ -25,7 +25,7 @@ function saving(over: Partial<ListSnapshot>, pins: Waypoint[] = []) {
   const snapshot = ref(snapshotFor(over));
   // the list's own meta change, as the editor's applies it
   const setMeta = vi.fn((patch: Partial<ListSnapshot>) => void (snapshot.value = { ...snapshot.value, ...patch }));
-  const controller = { setMeta, reshapeRoute: vi.fn() };
+  const controller = { setMeta, reshapeRoute: vi.fn(), sayPieces: vi.fn() };
   const { saveRoute: save, replaced } = useRouteSave({
     snapshot,
     ranges: ref<TripDayRange[]>([]),
@@ -35,6 +35,54 @@ function saving(over: Partial<ListSnapshot>, pins: Waypoint[] = []) {
   });
   return { save, controller, replaced, snapshot };
 }
+
+describe("saving the days that walk each segment", () => {
+  const first = east(2000);
+  const second = east(1000).map((p) => ({ ...p, lat: p.lat - 0.3 }));
+  /** the first area's line, and the second's drawn after it */
+  const edited = () => {
+    const ed = new RouteEditor(first);
+    ed.begin();
+    ed.addPiece([{ points: second, onTrail: true }]);
+    ed.commit();
+    return reshape(first, ed.legs, undefined);
+  };
+  const lengths = (geometry: string) => routePieces(decodePolyline(geometry)).map((p) => Math.round(cumulativeM(p).at(-1)! / 100));
+
+  it("tells each day its own once the line is in", async () => {
+    heightsOnMapTerrain.mockResolvedValue([1000, 1000]);
+    const { save, controller } = saving({ routeGeometry: encodePolyline(first) }, [pin("spring", 500)]);
+    await save(first, edited(), [[1, 2], [3]]);
+    expect(lengths(controller.reshapeRoute.mock.calls[0]![0].routeGeometry)).toEqual([20, 10]);
+    expect(controller.sayPieces.mock.calls).toEqual([[[[1, 2], [3]]]]);
+    expect(controller.sayPieces.mock.invocationCallOrder[0]).toBeGreaterThan(controller.reshapeRoute.mock.invocationCallOrder[0]!);
+  });
+
+  it("puts a segment walked first at the front, the pins of the rest with it", async () => {
+    heightsOnMapTerrain.mockResolvedValue([1000, 1000]);
+    const { save, controller } = saving({ routeGeometry: encodePolyline(first) }, [{ ...pin("head", 0), kind: "trailhead", label: "First area" }, pin("spring", 500), { ...pin("finish", 1990), kind: "end" }]);
+    await save(first, edited(), [[2, 3], [0]]);
+    const [patch, pins] = controller.reshapeRoute.mock.calls[0]!;
+    expect(lengths(patch.routeGeometry)).toEqual([10, 20]);
+    // 500 m along its own line still, after the kilometre now before it
+    const before = cumulativeM(routePieces(decodePolyline(patch.routeGeometry))[0]!).at(-1)!;
+    expect(Math.abs(pins.find((p: Waypoint) => p.id === "spring").alongM - before - 500)).toBeLessThan(2);
+    // the route still has its two ends, where it starts and finishes now
+    const ends = ["trailhead", "end"].map((kind) => pins.filter((p: Waypoint) => p.kind === kind));
+    expect(ends.map((e) => e.length)).toEqual([1, 1]);
+    expect(ends[0]![0]).toMatchObject({ alongM: 0 });
+    expect(ends[0]![0].label).toBeUndefined();
+    expect(Math.abs(ends[1]![0].alongM - cumulativeM(decodePolyline(patch.routeGeometry)).at(-1)!)).toBeLessThan(15);
+    expect(controller.sayPieces.mock.calls).toEqual([[[[0], [2, 3]]]]);
+  });
+
+  it("leaves the days alone where nobody said", async () => {
+    heightsOnMapTerrain.mockResolvedValue([1000, 1000]);
+    const { save, controller } = saving({ routeGeometry: encodePolyline(first) });
+    await save(first, edited());
+    expect(controller.sayPieces).not.toHaveBeenCalled();
+  });
+});
 
 describe("saving a route drawn on the map", () => {
   it("puts a first route in as a new one, its climb from the ground", async () => {

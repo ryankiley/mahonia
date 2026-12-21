@@ -26,6 +26,8 @@ import {
   IconStepForwards,
 } from "~/icons/central";
 import type { LatLon } from "~~/shared/routeCodec";
+import type { PieceDays } from "~~/shared/routeDays";
+import { inDayOrder } from "~~/shared/routeSegments";
 import type { Reshaped } from "~~/shared/routeEdit";
 import { useRouteMapEdit } from "~/composables/useRouteMapEdit";
 import { HIKE_END_ICON, PLACE_KIND_META } from "~/utils/placeKinds";
@@ -155,7 +157,10 @@ const props = defineProps<{
    * made of it, resolving once the list holds it. Absent, the route can't be edited here: a
    * share link's map, or a trip whose hikes each walk their own trail.
    */
-  saveRoute?: (oldLine: LatLon[], r: Reshaped) => Promise<void>;
+  saveRoute?: (oldLine: LatLon[], r: Reshaped, days?: readonly PieceDays[]) => Promise<void>;
+  /** the days that walk each of the route's segments as an edit begins, and whether the list
+   *  says so itself (useRouteMapEdit) */
+  segmentDays?: () => { of: readonly PieceDays[]; said: boolean };
   /** A list with no route yet, its walk to be drawn: the map opens out, drawing, as it loads.
    *  Left without a line, it says `closed`. */
   drawFirst?: boolean;
@@ -315,9 +320,11 @@ const edit = useRouteMapEdit({
   reachPx: () => TAP_REACH_PX(),
   mapPoint,
   ink: () => inkOf("var(--map-route-edit)"),
-  save: (oldLine, r) => {
-    ownLine = r.geometry;
-    return props.saveRoute!(oldLine, r);
+  days: () => props.segmentDays?.() ?? { of: [], said: false },
+  save: (oldLine, r, days) => {
+    // as the list will hold it: its segments in the order they're walked (useRouteSave)
+    ownLine = inDayOrder({ routeGeometry: r.geometry }, days ?? [], []).route.routeGeometry;
+    return props.saveRoute!(oldLine, r, days);
   },
   redraw: () => {
     renderLegs();
@@ -2113,32 +2120,43 @@ onBeforeUnmount(() => {
           </div>
           <template v-if="editing">
             <div class="routemap__bar routemap__tools" role="toolbar" aria-label="Route editing">
-              <button type="button" :aria-pressed="edit.tool.value === 'drag'" aria-label="Drag the line" title="Drag the line" @click="edit.setTool('drag')">
-                <SvgIcon :icon="IconCursor1" aria-hidden="true" />
-              </button>
-              <button type="button" :aria-pressed="edit.tool.value === 'draw'" aria-label="Draw a line" title="Draw a line" @click="edit.setTool('draw')">
-                <SvgIcon :icon="IconDraw" aria-hidden="true" />
-              </button>
-              <button type="button" :aria-pressed="edit.tool.value === 'erase'" aria-label="Erase part of the line" title="Erase part of the line" @click="edit.setTool('erase')">
-                <SvgIcon :icon="IconEraser" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                :aria-pressed="edit.free.value"
-                aria-label="Draw straight, off the trails"
-                title="Straight, off the trails (or hold ⌥)"
-                @click="edit.free.value = !edit.free.value"
-              >
-                <SvgIcon :icon="IconRuler" aria-hidden="true" />
-              </button>
+              <Tooltip text="Drag the line onto a trail. Tap a point to take it out." preferred-placement="right">
+                <button type="button" :aria-pressed="edit.tool.value === 'drag'" aria-label="Drag the line" @click="edit.setTool('drag')">
+                  <SvgIcon :icon="IconCursor1" aria-hidden="true" />
+                </button>
+              </Tooltip>
+              <Tooltip :text="edit.segmentCount.value ? 'Draw from the route back onto it, or on from an end.' : 'Draw the hike along the trails.'" preferred-placement="right">
+                <button type="button" :aria-pressed="edit.tool.value === 'draw'" aria-label="Draw a line" @click="edit.setTool('draw')">
+                  <SvgIcon :icon="IconDraw" aria-hidden="true" />
+                </button>
+              </Tooltip>
+              <Tooltip text="Drag along the line to erase it, or tap between two points." preferred-placement="right">
+                <button type="button" :aria-pressed="edit.tool.value === 'erase'" aria-label="Erase part of the line" @click="edit.setTool('erase')">
+                  <SvgIcon :icon="IconEraser" aria-hidden="true" />
+                </button>
+              </Tooltip>
+              <Tooltip text="Draw straight, off the trails (or hold ⌥)" preferred-placement="right">
+                <button
+                  type="button"
+                  :aria-pressed="edit.free.value"
+                  aria-label="Draw straight, off the trails"
+                  @click="edit.free.value = !edit.free.value"
+                >
+                  <SvgIcon :icon="IconRuler" aria-hidden="true" />
+                </button>
+              </Tooltip>
             </div>
             <div class="routemap__bar">
-              <button type="button" aria-label="Undo" title="Undo (⌘Z)" :disabled="!edit.canUndo.value" @click="edit.undo()">
-                <SvgIcon :icon="IconStepBack" aria-hidden="true" />
-              </button>
-              <button type="button" aria-label="Redo" title="Redo (⇧⌘Z)" :disabled="!edit.canRedo.value" @click="edit.redo()">
-                <SvgIcon :icon="IconStepForwards" aria-hidden="true" />
-              </button>
+              <Tooltip text="Undo (⌘Z)" preferred-placement="right">
+                <button type="button" aria-label="Undo" :disabled="!edit.canUndo.value" @click="edit.undo()">
+                  <SvgIcon :icon="IconStepBack" aria-hidden="true" />
+                </button>
+              </Tooltip>
+              <Tooltip text="Redo (⇧⌘Z)" preferred-placement="right">
+                <button type="button" aria-label="Redo" :disabled="!edit.canRedo.value" @click="edit.redo()">
+                  <SvgIcon :icon="IconStepForwards" aria-hidden="true" />
+                </button>
+              </Tooltip>
             </div>
           </template>
         </div>
@@ -2199,16 +2217,39 @@ onBeforeUnmount(() => {
            stays in sight with the map filling the window, which is how it's read on a
            phone on the trail. At the foot, in the middle, clear of the credit's corner. -->
       <p v-if="here?.message && !editing" class="routemap__here" role="status">{{ here.message }}</p>
-      <!-- EDITING THE ROUTE (useRouteMapEdit): at the foot, what to do and the way out. Its
+      <!-- EDITING THE ROUTE (useRouteMapEdit): at the foot, its segments and the way out. Its
            tools are in the left column, under the zoom. -->
       <div v-if="editing" class="routemap__editbar">
         <!-- Nothing here says a route is being found: the line says so itself, straight and
              dashed to the finger until its way along the trails comes, and words or a dimmed
              Done flashed in and out on every move of a drag (Ryan, 2026-12-08: "the finding a
              trail state can flash in too much"). Done pressed meanwhile waits for it. -->
+        <RouteSegments
+          v-if="edit.segmentCount.value > 1"
+          :segments="edit.segments.value"
+          :days="dayDistancesM.length"
+          :unit="distanceUnit ?? 'km'"
+          :disabled="edit.saving.value"
+          @assign="edit.setDays"
+          @light="edit.light"
+        />
+        <!-- only what the edit has to say: how a tool works is its tooltip's -->
         <p class="routemap__editnote" role="status">{{ edit.note.value }}</p>
-        <button type="button" class="btn btn--ghost" :disabled="edit.saving.value" @click="edit.cancel()">Cancel</button>
-        <button type="button" class="btn btn--primary" :disabled="edit.saving.value" @click="edit.done()">Done</button>
+        <div class="routemap__editactions">
+          <Tooltip v-if="edit.segmentCount.value" text="Draw a separate line">
+            <button
+              type="button"
+              class="btn routemap__newsegment"
+              :aria-pressed="edit.tool.value === 'segment'"
+              :disabled="edit.saving.value"
+              @click="edit.setTool(edit.tool.value === 'segment' ? 'draw' : 'segment')"
+            >
+              New segment
+            </button>
+          </Tooltip>
+          <button type="button" class="btn btn--ghost" :disabled="edit.saving.value" @click="edit.cancel()">Cancel</button>
+          <button type="button" class="btn btn--primary" :disabled="edit.saving.value" @click="edit.done()">Done</button>
+        </div>
       </div>
     </div>
     <!-- The FAILURE, and only that: it is the reason the picture above looks wrong, and it
@@ -2444,7 +2485,7 @@ onBeforeUnmount(() => {
   align-items: flex-start;
 }
 
-.routemap__bar > button {
+.routemap__bar button {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2461,7 +2502,7 @@ onBeforeUnmount(() => {
 // THE GLYPH'S GREY is its ink faded as one piece (tokens.scss has the why): a glyph, the compass's
 // letter. A button wearing a colour of its own, the tool in use or the location while it shows,
 // wears it whole.
-:is(.routemap__bar > button, .routemap__credit-toggle) > svg,
+:is(.routemap__bar button, .routemap__credit-toggle) > svg,
 .routemap__tilt-word,
 .routemap__facing {
   opacity: var(--map-control-glyph-opacity);
@@ -2470,7 +2511,7 @@ onBeforeUnmount(() => {
 // "make the hairline between the buttons not go full width"): it parts two buttons inside one
 // bar, rather than cutting the bar in two. Drawn over the lower button's top edge, so it takes
 // no height and the glyphs stay centred in their squares.
-.routemap__bar > button + button {
+.routemap__bar > * + * {
   position: relative;
 
   &::before {
@@ -2491,9 +2532,12 @@ onBeforeUnmount(() => {
   border-bottom-left-radius: var(--routemap-radius);
   border-bottom-right-radius: var(--routemap-radius);
 }
+.routemap__bar > .tooltip-trigger > button {
+  border-radius: inherit;
+}
 // a button with nothing to do is faded: zoomed all the way in or out, nothing to undo, the
 // expand button while the route is being edited
-.routemap__bar > button:disabled {
+.routemap__bar button:disabled {
   cursor: default;
 
   svg {
@@ -2545,7 +2589,7 @@ onBeforeUnmount(() => {
 // sits ON the map, so a latched grey square stayed visible over the ground for the
 // whole time you then spent panning around.
 @media (hover: hover) and (pointer: fine) {
-  .routemap__bar > button:not(:disabled):hover {
+  .routemap__bar button:not(:disabled):hover {
     background: var(--map-control-hover);
   }
 }
@@ -2684,8 +2728,8 @@ onBeforeUnmount(() => {
 
 // EDITING THE ROUTE (useRouteMapEdit), in the expanded map only. Its tools are bars in the left
 // column, under the zoom (.routemap__bar); the one in use wears the edit's colour. At the foot,
-// what to do and the way out, where the location line would stand (it gives way while editing).
-.routemap__tools > button[aria-pressed="true"] {
+// its segments and the way out, where the location line would stand (it gives way while editing).
+.routemap__tools button[aria-pressed="true"] {
   background: var(--map-control-selected);
   color: var(--map-route-edit);
 
@@ -2698,26 +2742,62 @@ onBeforeUnmount(() => {
   z-index: 1;
   bottom: var(--routemap-bottom);
   left: var(--routemap-left);
-  right: calc(var(--routemap-right) + var(--routemap-credit-h) + var(--routemap-inset));
+  // to the right edge, over the credit's (i) on a phone (Ryan, 2026-12-21), which is back once
+  // the edit is left
+  right: var(--routemap-right);
   display: flex;
-  align-items: center;
-  gap: var(--space-2);
+  flex-direction: column;
+  gap: var(--space-1);
   width: fit-content;
-  max-width: calc(100% - 2 * var(--routemap-inset));
+  max-width: min(calc(100% - 2 * var(--routemap-inset)), calc(560 * var(--px)));
   margin: 0 auto;
-  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
-  border-radius: var(--routemap-radius);
+  padding: var(--space-2);
+  // Done's round end, and the padding round it
+  border-radius: calc(var(--control-h) / 2 + var(--space-2));
   color: var(--map-foreground-primary);
 }
+// a phone's is the map's width, inset as the tools over it are
+@media (max-width: 480px) {
+  .routemap__editbar {
+    width: auto;
+  }
+}
+// what it says takes the bar's width, never widens it
 .routemap__editnote {
-  flex: 1 1 auto;
+  width: 0;
+  min-width: 100%;
   margin: 0;
+  padding: var(--space-1) var(--space-2);
   font-size: var(--text-chrome);
   line-height: var(--leading-snug);
   text-wrap: pretty;
+
+  &:empty {
+    display: none;
+  }
 }
-.routemap__editbar > .btn {
-  flex: none;
+.routemap__editactions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+
+  > .tooltip-trigger {
+    margin-right: auto;
+  }
+  .btn {
+    padding-inline: var(--space-4);
+    font-size: var(--text-chrome);
+    white-space: nowrap;
+  }
+  // its word in line with the segments over it
+  .routemap__newsegment {
+    padding-inline: var(--space-2);
+  }
+}
+.routemap__newsegment[aria-pressed="true"] {
+  background: var(--map-control-selected);
+  color: var(--map-route-edit);
 }
 // While editing, the pins stand aside: Done puts them back where they belong on the new line.
 .routemap.is-editing .routemap__pin {

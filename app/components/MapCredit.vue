@@ -13,7 +13,8 @@ const creditId = useId();
   <!-- THE CREDIT, bottom right, and the corner is not a free choice: it is a licence
        requirement — OpenStreetMap's data, OpenMapTiles' schema, OpenFreeMap's tiles and
        Mapterhorn's elevation — so it is the one thing on this map that must never be
-       covered. Open on this browser's first map, then folded to its (i) (useMapCredit says
+       covered. The one exception is a phone's edit bar, while a route is being edited (Ryan,
+       2026-12-21). Open on this browser's first map, then folded to its (i) (useMapCredit says
        when). Every name links to its terms. The breaks fall inside the tags: Vue drops
        whitespace between two elements when it holds a line break, so a name ending one
        line ran into the next ("OpenFreeMap© OpenMapTiles"). -->

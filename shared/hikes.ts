@@ -19,7 +19,7 @@ import { parseProfile } from "./profileCodec";
 import { isWalk, tripDayRanges, walkIdOf, type TripDayRange } from "./tripDay";
 import type { DayEntry, ListData, ListMeta, Route, TripDay } from "./types";
 
-type Day = Pick<TripDay, "id" | "distanceM" | "ascentM" | "descentM" | "entries" | "rest"> | null | undefined;
+type Day = Pick<TripDay, "id" | "distanceM" | "ascentM" | "descentM" | "entries" | "rest" | "pieces"> | null | undefined;
 
 /** whether a list is a trip of several trails, each hike on its own (ListData.routes) */
 export const isPerHike = (list: Pick<ListData, "routes"> | null | undefined) => !!list?.routes?.length;
@@ -133,7 +133,8 @@ export function hikeStretches<D extends Day>(
     rest: days[h.day]?.rest,
   });
   if (!lines.routes.size) {
-    const ranges = tripDayRanges(hikes.map(asDay), lines.main, lines.trailM);
+    // the segments a day names are the list's own route's: not one of several trails', below
+    const ranges = tripDayRanges(hikes.map((h) => ({ ...asDay(h), pieces: days[h.day]?.pieces })), lines.main, lines.trailM);
     return hikes.map((h, k) => ({ ...h, ...ranges[k]! }));
   }
   const out: HikeStretch[] = hikes.map((h) => ({ ...h, fromM: 0, toM: 0 }));
@@ -167,6 +168,7 @@ export function dayRangesOf(stretches: readonly HikeStretch[], days: number): Tr
     d.toM = s.toM;
     if (s.placed) d.placed = true;
     if (s.piece) d.piece = true;
+    if (s.assigned) d.assigned = true;
   }
   return out;
 }

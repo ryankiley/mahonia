@@ -3,6 +3,8 @@ import { decodePolyline, routePieces, sliceAlong } from "~~/shared/polyline";
 import { parseProfile, profileToString } from "~~/shared/profile";
 import type { LatLon } from "~~/shared/routeCodec";
 import { carryPlan, spliceHeights, type Reshaped } from "~~/shared/routeEdit";
+import type { PieceDays } from "~~/shared/routeDays";
+import { inDayOrder } from "~~/shared/routeSegments";
 import { differsFromTyped } from "~~/shared/trailDistance";
 import type { TripDayRange } from "~~/shared/tripDay";
 import type { ListSnapshot, TripDay, Waypoint } from "~~/shared/types";
@@ -27,6 +29,8 @@ interface RouteSaveInput {
   controller: {
     setMeta: (patch: RoutePatch) => void;
     reshapeRoute: (patch: RoutePatch, pins: readonly Waypoint[], days: readonly { id: string; distanceM: number }[]) => void;
+    /** each segment's days, in the order of the line the list now holds */
+    sayPieces: (of: readonly PieceDays[]) => void;
   };
 }
 
@@ -40,6 +44,10 @@ interface RouteSaveInput {
  * everything the edit didn't touch. A route with no heights of its own takes them from the
  * ground whole. With the ground out of reach, a redrawn stretch's heights run straight between
  * its two ends and the climb stays as it was: the line is still saved, which is the edit.
+ *
+ * THE SEGMENTS' DAYS (shared/routeDays), where the list says them or the edit did: the line goes
+ * in with its segments in the order they're walked, so one drawn last and walked first is first,
+ * and then each day is told which are its own.
  *
  * A FIRST ROUTE, drawn on a list that had none, is a new route as an imported file is: set
  * alone, so the list seeds its two ends, and the days keep the distances typed into them.
@@ -95,7 +103,7 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }
     }
   }
 
-  async function saveRoute(oldLine: LatLon[], r: Reshaped): Promise<void> {
+  async function saveRoute(oldLine: LatLon[], r: Reshaped, of?: readonly PieceDays[]): Promise<void> {
     const heights = await heightsFor(oldLine, r);
     const patch: RoutePatch = {
       routeGeometry: r.geometry,
@@ -108,7 +116,9 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }
       // read before the write: a distance with no route behind it is one somebody typed
       const before = snapshot.value;
       const typedM = before.trailProfile ? undefined : before.trailDistanceM;
-      controller.setMeta(patch);
+      const first = inDayOrder(patch, of ?? [], []);
+      controller.setMeta(first.route);
+      if (of) controller.sayPieces(first.days);
       said.value = typedM && differsFromTyped(typedM, r.trailM) ? { wasM: typedM, nowM: r.trailM } : null;
       return;
     }
@@ -120,7 +130,9 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }
         : [];
     });
     const plan = carryPlan(r, waypoints.value, typed);
-    controller.reshapeRoute(patch, plan.pins, plan.days);
+    const sorted = inDayOrder(patch, of ?? [], plan.pins);
+    controller.reshapeRoute(sorted.route, sorted.pins, plan.days);
+    if (of) controller.sayPieces(sorted.days);
   }
 
   return { saveRoute, replaced };
