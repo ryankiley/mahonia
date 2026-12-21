@@ -2,7 +2,7 @@ import type { DayPatch } from "~~/shared/ops";
 import { dayColorSequence } from "~~/shared/categories";
 import { dayEnds as endsForDays, lastOwnedDayIndex, nextOwnedDay } from "~~/shared/tripPlan";
 import { dayStay, isWalk, nightIsTrailEnd, sameRanges, type TripDayRange } from "~~/shared/tripDay";
-import { cumulativeM, decodePolyline, lineToTrail, snapAlong, type LatLon } from "~~/shared/polyline";
+import { cumulativeM, decodePolyline, jumpsOnTrailM, lineToTrail, snapAlong, type LatLon } from "~~/shared/polyline";
 import { dryCarries, longestCarryForDay } from "~~/shared/dryCarry";
 import { dayRangesOf, hikeStretches, isPerHike, trailLines, type TrailLine } from "~~/shared/hikes";
 import { daySum, hikeReadings, sameReading, type DayProfileStretch, type HikeReading } from "~~/shared/hikeReadings";
@@ -107,6 +107,8 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller, keyOf }:
   const lineCum = computed(() => cumulativeM(routePoints.value));
   const scale = computed(() => lineToTrail(lineCum.value.at(-1) ?? 0, trailM.value));
   const onTrail = (alongM: number) => alongM * scale.value;
+  /** where a route in pieces breaks, in the days' metres; empty on a route of one line */
+  const jumpsM = computed<number[]>((was) => steady(was, jumpsOnTrailM(routePoints.value, trailM.value, lineCum.value)));
   /** where a point meets day `i`'s own stretch of the route, in the line's metres as a pin
    *  is placed, and how far off it is; null on a day with no ground */
   const snapOnDay = (i: number, at: LatLon) => {
@@ -122,7 +124,7 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller, keyOf }:
   const mainLine = computed((): TrailLine | undefined =>
     perHike.value
       ? undefined
-      : { points: routePoints.value, trailM: trailM.value, profile: profile.value, ascentM: snapshot.value.trailAscentM },
+      : { points: routePoints.value, trailM: trailM.value, jumpsM: jumpsM.value, profile: profile.value, ascentM: snapshot.value.trailAscentM },
   );
   /**
    * What each hike is like, read off the trail it walks (shared/hikeReadings): how far,
@@ -328,7 +330,7 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller, keyOf }:
   // trailhead with it. The editor adds the hours, which are its pace model's.
   const waterPins = computed(() => waypoints.value.filter((waypoint) => waypoint.kind === "water"));
   const carries = computed(() =>
-    dryCarries(waterPins.value.map((w) => ({ ...w, alongM: onTrail(w.alongM) })), routeM.value),
+    dryCarries(waterPins.value.map((w) => ({ ...w, alongM: onTrail(w.alongM) })), routeM.value, jumpsM.value),
   );
   const dayCarries = computed(() => ranges.value.map((range) => longestCarryForDay(carries.value, range)));
 
@@ -348,6 +350,7 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller, keyOf }:
     finishIndex,
     profile,
     profileM,
+    jumpsM,
     dayColors,
     dayDistancesM,
     dayProfiles,

@@ -47,6 +47,7 @@ function setup() {
       ranges: ref(RANGES),
       profile: ref([1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700]),
       profileM: ref(6990),
+      jumpsM: ref([]),
       unit: ref("km" as const),
       focusDay,
     }),

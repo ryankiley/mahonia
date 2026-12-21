@@ -244,6 +244,7 @@ const {
   perHike,
   profile,
   profileM,
+  jumpsM,
   ranges,
   restFromM,
   routeFinishM,
@@ -285,6 +286,7 @@ const { here, toggle: toggleHere } = useHere({
   ranges,
   profile,
   profileM,
+  jumpsM,
   unit: distanceUnit,
   focusDay,
 });
@@ -402,7 +404,7 @@ const opened = ref(new Set<number>());
  */
 function walksNowhere(d: TripDay | null, i: number): boolean {
   if (opened.value.has(i)) return false;
-  return !!d?.rest || (!!props.snapshot.routeGeometry && !d?.distanceM && climbFor(i) == null);
+  return !!d?.rest || (!!props.snapshot.routeGeometry && !dayDistancesM.value[i] && climbFor(i) == null);
 }
 // "No walking", pressed: the figures it stands in for, to type a distance into.
 function openWalking(i: number) {
@@ -621,6 +623,9 @@ const dayGuesses = computed(() =>
  *  it (Ryan, 2026-12-06: "remove this one since it's on the graph"): placed by its ends,
  *  so it's a readout and not a field to type */
 const distanceOnChart = (i: number) => !!(ranges.value[i]?.placed && dayProfiles.value[i]);
+/** how far a day with no distance typed walks on a route in separate pieces: the piece it's on
+ *  (shared/tripDay), said in the field a distance can still be typed into; "" on any other */
+const pieceDistance = (i: number) => (ranges.value[i]?.piece ? distanceValue(dayDistancesM.value[i]) : "");
 /** a row's guessed time as it reads, "~7:30 AM", or "" where it has one or there's none */
 const guessText = (i: number, id: string) => dayGuesses.value[i]?.get(id) ?? "";
 /** when the hike reaches its trail end: plain from a typed trailhead time, a guess from a
@@ -968,6 +973,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :ranges="ranges"
       :distance-unit="distanceUnit"
       :total-distance-m="profileM"
+      :jumps-m="jumpsM"
       :ascent-m="snapshot.trailAscentM"
       :descent-m="snapshot.trailDescentM"
       :facts="false"
@@ -1437,9 +1443,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                       class="plan__time"
                       inputmode="decimal"
                       :value="distanceValue(d?.distanceM)"
-                      :size="Math.max(1, distanceValue(d?.distanceM).length)"
+                      :size="Math.max(1, (distanceValue(d?.distanceM) || pieceDistance(i)).length)"
                       :aria-label="`Distance on day ${i + 1}, in ${distanceUnit}`"
-                      placeholder="—"
+                      :placeholder="pieceDistance(i) || '—'"
                       @change="commitDayDistance(d, i, $event)"
                     />
                     <span>{{ distanceUnit }}</span>

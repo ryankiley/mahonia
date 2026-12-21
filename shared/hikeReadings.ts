@@ -13,12 +13,13 @@ import { shownHeightM } from "./tripPlan";
 import type { TripDay } from "./types";
 
 /** a hike's stretch of its trail's profile, for the chart on its row (DayProfile): the
- *  heights, where along the trail it starts, and its length, as the one cut the chart
- *  takes */
+ *  heights, where along the trail it starts, its length, as the one cut the chart takes, and
+ *  where it breaks, from its own start (TrailLine.jumpsM) */
 export interface DayProfileStretch {
   profile: number[];
   fromM: number;
   lengthsM: [number];
+  jumpsM: number[];
 }
 
 export interface HikeReading {
@@ -40,7 +41,8 @@ type Day = Pick<TripDay, "id" | "distanceM" | "ascentM" | "descentM" | "entries"
  * Each hike's reading, in the order of `stretches`.
  *
  * On a one-trail list (`main` given), exactly as the Trip tab has always read a day: a
- * walk placed by its ends walks its stretch, any other its typed distance, and the climb,
+ * walk placed by its ends walks its stretch, as does one walking on to the end of a piece of
+ * a route in pieces (shared/tripDay), any other its typed distance, and the climb,
  * the facts and the chart come off the list's own route. On a trip of several, a hike
  * on a trail of its own walks its stretch of that trail unless a distance was typed: there
  * the figure the owner gave wins, as a typed climb always has, and the stretch stays
@@ -54,7 +56,7 @@ export function hikeReadings(
   const typed = (s: HikeStretch, k: "distanceM" | "ascentM" | "descentM") => typedOf(days[s.day], s.walk, k);
   const distances = stretches.map((s) =>
     lines.main
-      ? s.placed
+      ? s.placed || s.piece
         ? s.toM - s.fromM
         : typed(s, "distanceM")
       : (typed(s, "distanceM") ?? (s.routeId ? s.toM - s.fromM : undefined)),
@@ -75,8 +77,8 @@ export function hikeReadings(
     // there gets none rather than a stretched piece of the trail's. Only a trail with no
     // length known sizes it by the days.
     const chartM = line.trailM || (key === "" ? distances.reduce<number>((sum, d) => sum + (d ?? 0), 0) : 0);
-    const climbs = dayClimbsForRanges(line.profile, ranges, line.trailM, line.ascentM);
-    const facts = dayFactsForRanges(line.profile, line.trailM, ranges, line.ascentM);
+    const climbs = dayClimbsForRanges(line.profile, ranges, line.trailM, line.ascentM, line.jumpsM);
+    const facts = dayFactsForRanges(line.profile, line.trailM, ranges, line.ascentM, line.jumpsM);
     ks.forEach((k, j) => {
       const r = ranges[j]!;
       const h = out[k]!;
@@ -87,8 +89,10 @@ export function hikeReadings(
       h.ascentM = shownHeightM(typed(r, "ascentM"), walked, measured ? climbs[j]?.ascentM : undefined);
       h.descentM = shownHeightM(typed(r, "descentM"), walked, measured ? climbs[j]?.descentM : undefined);
       h.facts = facts[j] ?? null;
-      const stretch = profileStretch(line.profile, chartM, r.fromM, r.toM);
-      h.profile = stretch.length ? { profile: stretch, fromM: r.fromM, lengthsM: [Math.min(r.toM, chartM) - r.fromM] } : null;
+      const toM = Math.min(r.toM, chartM);
+      const stretch = profileStretch(line.profile, chartM, r.fromM, toM, line.jumpsM);
+      const jumpsM = line.jumpsM.filter((m) => m > r.fromM && m < toM).map((m) => m - r.fromM);
+      h.profile = stretch.length ? { profile: stretch, fromM: r.fromM, lengthsM: [toM - r.fromM], jumpsM } : null;
     });
   }
   return out;

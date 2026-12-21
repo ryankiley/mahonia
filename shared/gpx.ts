@@ -21,8 +21,7 @@
 // climbs per day, grade bands — lives in profile.ts precisely so this file can stay off
 // that path. Import FROM profile.ts freely; never make profile.ts import from here.
 import { bpmOf, fitRoute, isFit } from "./fit";
-import { segmentAt, validLatLon } from "./polyline";
-import { haversineM } from "./routeCodec";
+import { cutAt, haversineM, joinPieces, MAX_ROUTE_PIECES, pieceStarts, routePieces, segmentAt, validLatLon } from "./polyline";
 import { CLIMB_SAMPLE_M, filledElevations, resampleByDistance, totalClimb } from "./profile";
 import type { WaypointKind } from "./types";
 
@@ -34,6 +33,55 @@ export interface TrackPoint {
   lon: number;
   ele?: number;
   hr?: number;
+  /** the first point of a track after the file's first: the route's pieces (routeCodec's
+   *  PIECES), which nothing walks between */
+  jump?: true;
+}
+
+/**
+ * A file's TRACKS, each its own piece of the route (Ryan, 2026-12-21: "a file with several
+ * tracks becomes several segments"): a GPX's <trk>s and <rte>s, a KML's placemarks, a GeoJSON's
+ * features, a TCX's activities and courses. A file of two days' walks in two places is two
+ * lines, never one with the drive between them drawn in.
+ *
+ * Only whole tracks part. A track's own segments (a GPX <trkseg>, a KML MultiGeometry's lines,
+ * a GeoJSON MultiLineString's) are the pauses of one recording or the ways one trail is mapped
+ * in, and stay joined, as they always were.
+ *
+ * Each reader below marks where a new track starts (`jump`) as it goes; this tidies what it
+ * marked: a track of one fix is no line and is left out, and past MAX_ROUTE_PIECES the tracks
+ * after are joined onto the last.
+ */
+function asPieces(points: TrackPoint[]): TrackPoint[] {
+  if (!pieceStarts(points).length) return points;
+  const pieces = routePieces(points).filter((piece) => piece.length > 1);
+  return joinPieces([...pieces.slice(0, MAX_ROUTE_PIECES - 1), pieces.slice(MAX_ROUTE_PIECES - 1).flat()]);
+}
+
+/**
+ * The element `el` sits in that is one of these (lower-cased local names), or null: which
+ * track a point belongs to, so a reader knows where a new one starts.
+ */
+function ownerOf(el: Element, names: ReadonlySet<string>): Element | null {
+  for (let at = el.parentElement; at; at = at.parentElement) if (names.has(at.localName.toLowerCase())) return at;
+  return null;
+}
+
+/** Points pushed track by track: the first point pushed after the track changes starts a new
+ *  piece (asPieces), whichever points of a track were refused before it. */
+function trackWriter(out: TrackPoint[]) {
+  let owner: unknown;
+  let fresh = false;
+  return {
+    track(next: unknown) {
+      if (next !== owner) fresh = out.length > 0;
+      owner = next;
+    },
+    push(p: TrackPoint) {
+      out.push(fresh ? { ...p, jump: true } : p);
+      fresh = false;
+    },
+  };
 }
 
 export interface GpxStats {
@@ -83,6 +131,9 @@ export function gpxPoints(doc: Document): TrackPoint[] {
   const track = byLocalName(doc, "trkpt");
   const nodes = track.length ? track : byLocalName(doc, "rtept");
   const out: TrackPoint[] = [];
+  // each <trk> or <rte> its own piece (asPieces); a track's <trkseg>s join
+  const tracks = trackWriter(out);
+  const owners = new Set([track.length ? "trk" : "rte"]);
   const add = (n: Element) => {
     const lat = finiteTextNumber(n.getAttribute("lat"));
     const lon = finiteTextNumber(n.getAttribute("lon"));
@@ -91,9 +142,10 @@ export function gpxPoints(doc: Document): TrackPoint[] {
     // (<gpxtpx:hr>, which Strava, Coros and most others write too), else an older exporter's
     // <heartrate>. Only on a track: a planned route has nobody's heart in it.
     const read = localTexts(n, track.length ? ["ele", "hr", "heartrate"] : ["ele"]);
-    out.push(trackPoint(lat, lon, read.ele, read.hr ?? read.heartrate));
+    tracks.push(trackPoint(lat, lon, read.ele, read.hr ?? read.heartrate));
   };
   for (const n of nodes) {
+    tracks.track(ownerOf(n, owners));
     add(n);
     // A route a Garmin planned (BaseCamp, Explore, a device's own routing) is a handful
     // of via points as <rtept>, with the path between each and the next, snapped to the
@@ -105,7 +157,7 @@ export function gpxPoints(doc: Document): TrackPoint[] {
   // named `line`, and a GPX file's style extension is one: <line><color>000000</color>
   // <opacity>0.7</opacity>…</line> holds a valid latitude and longitude as far as a
   // number pair goes, and read first it replaced the whole track with that one point.
-  return out.length ? out : georssPoints(doc);
+  return out.length ? asPieces(out) : georssPoints(doc);
 }
 
 /** A pin the file already carried, before it is projected onto the route. */
@@ -434,13 +486,17 @@ function georssPoints(doc: Document): TrackPoint[] {
  * trailheads and features. Concatenating all twelve stitched each marker into the route and
  * turned a 39.8-mile loop into 58.5, which is the kind of wrong that looks plausible.
  *
- * Several LineStrings ARE joined, because a KML track is often split into segments — the
- * same concession gpxPoints makes for multi-segment tracks. A `<Point>` never is.
+ * Several LineStrings in one placemark ARE joined, because a KML track is often split into
+ * segments — the same concession gpxPoints makes for multi-segment tracks. Each placemark's
+ * line is a track of its own, a piece of the route (asPieces). A `<Point>` never is read.
  */
 function kmlPoints(doc: Document): TrackPoint[] {
   const lines = kmlLinePoints(doc);
-  return lines.length ? lines : kmlTrackPoints(doc);
+  return asPieces(lines.length ? lines : kmlTrackPoints(doc));
 }
+
+/** what holds one KML track: its placemark */
+const KML_TRACK = new Set(["placemark"]);
 
 /**
  * A KML TRACK, as Google Earth, Google My Tracks, OsmAnd and Locus record one: a
@@ -451,11 +507,13 @@ function kmlPoints(doc: Document): TrackPoint[] {
  */
 function kmlTrackPoints(doc: Document): TrackPoint[] {
   const out: TrackPoint[] = [];
+  const tracks = trackWriter(out);
   for (const coord of byLocalName(doc, "coord")) {
     if (coord.parentElement?.localName.toLowerCase() !== "track") continue;
+    tracks.track(ownerOf(coord, KML_TRACK));
     const [lon, lat, ele] = (coord.textContent ?? "").trim().split(/\s+/).map(finiteTextNumber);
     if (!validLatLon(lat!, lon!)) continue;
-    out.push(Number.isFinite(ele) ? { lat: lat!, lon: lon!, ele } : { lat: lat!, lon: lon! });
+    tracks.push(Number.isFinite(ele) ? { lat: lat!, lon: lon!, ele } : { lat: lat!, lon: lon! });
   }
   return out;
 }
@@ -463,10 +521,12 @@ function kmlTrackPoints(doc: Document): TrackPoint[] {
 /** A KML's LINES: the `<coordinates>` of its LineStrings (see kmlPoints). */
 function kmlLinePoints(doc: Document): TrackPoint[] {
   const out: TrackPoint[] = [];
+  const tracks = trackWriter(out);
   const LINES = new Set(["linestring", "linearring", "track"]);
   for (const block of byLocalName(doc, "coordinates")) {
     // a marker's coordinates hang off <Point>; only a line's are route geometry
     if (!LINES.has(block.parentElement?.localName.toLowerCase() ?? "")) continue;
+    tracks.track(ownerOf(block, KML_TRACK));
     // a space either side of a comma inside a tuple is against the spec and written anyway
     // (Google Earth reads it, so its makers never found out); closed up, the tuples still
     // split on the whitespace between them
@@ -477,11 +537,14 @@ function kmlLinePoints(doc: Document): TrackPoint[] {
       const lat = finiteTextNumber(rawLat);
       const ele = finiteTextNumber(rawEle);
       if (!validLatLon(lat, lon)) continue;
-      out.push(Number.isFinite(ele) ? { lat, lon, ele } : { lat, lon });
+      tracks.push(Number.isFinite(ele) ? { lat, lon, ele } : { lat, lon });
     }
   }
   return out;
 }
+
+/** what holds one TCX track: an activity, or a course */
+const TCX_TRACK = new Set(["activity", "course"]);
 
 /**
  * TCX / Garmin Training Center. Lat and lon are child ELEMENTS rather than attributes, and
@@ -489,7 +552,9 @@ function kmlLinePoints(doc: Document): TrackPoint[] {
  */
 function tcxPoints(doc: Document): TrackPoint[] {
   const out: TrackPoint[] = [];
+  const tracks = trackWriter(out);
   for (const n of byLocalName(doc, "Trackpoint")) {
+    tracks.track(ownerOf(n, TCX_TRACK));
     const read = localTexts(n, ["LatitudeDegrees", "LongitudeDegrees", "AltitudeMeters", "HeartRateBpm"]);
     const lat = finiteTextNumber(read.latitudedegrees);
     const lon = finiteTextNumber(read.longitudedegrees);
@@ -498,9 +563,9 @@ function tcxPoints(doc: Document): TrackPoint[] {
     // genuine sea-level reading (trackPoint does). Otherwise one incomplete TCX point invents
     // a descent to sea level and makes the whole profile look measured.
     // <HeartRateBpm><Value>142</Value></HeartRateBpm>: the element's text is its one value's
-    out.push(trackPoint(lat, lon, read.altitudemeters, read.heartratebpm));
+    tracks.push(trackPoint(lat, lon, read.altitudemeters, read.heartratebpm));
   }
-  return out;
+  return asPieces(out);
 }
 
 /**
@@ -513,9 +578,13 @@ function tcxPoints(doc: Document): TrackPoint[] {
  * Refuses rather than salvages, like everything else that takes a file here: a member that
  * isn't a pair of finite numbers is skipped, and a document with no recognisable geometry
  * yields nothing rather than a partial line.
+ *
+ * Each feature is a track of its own, a piece of the route (asPieces); a MultiLineString's
+ * lines, or a bare geometry's, join.
  */
 export function geoJsonPoints(raw: unknown): TrackPoint[] {
   const out: TrackPoint[] = [];
+  const tracks = trackWriter(out);
   const addLine = (coords: unknown) => {
     if (!Array.isArray(coords)) return;
     for (const pos of coords) {
@@ -523,12 +592,13 @@ export function geoJsonPoints(raw: unknown): TrackPoint[] {
       const [lon, lat, ele] = pos as number[];
       if (typeof lat !== "number" || typeof lon !== "number") continue;
       if (!validLatLon(lat, lon)) continue;
-      out.push(typeof ele === "number" && Number.isFinite(ele) ? { lat, lon, ele } : { lat, lon });
+      tracks.push(typeof ele === "number" && Number.isFinite(ele) ? { lat, lon, ele } : { lat, lon });
     }
   };
   const walk = (node: unknown, depth = 0) => {
     if (!node || typeof node !== "object" || depth > 6) return;
     const n = node as Record<string, unknown>;
+    if (n.type === "Feature") tracks.track(n);
     if (n.type === "LineString") addLine(n.coordinates);
     else if (n.type === "MultiLineString" && Array.isArray(n.coordinates)) n.coordinates.forEach(addLine);
     if (n.geometry) walk(n.geometry, depth + 1);
@@ -536,7 +606,7 @@ export function geoJsonPoints(raw: unknown): TrackPoint[] {
     if (Array.isArray(n.geometries)) n.geometries.forEach((g) => walk(g, depth + 1));
   };
   walk(raw);
-  return out;
+  return asPieces(out);
 }
 
 /**
@@ -594,10 +664,11 @@ function resampleEvery(cumulative: number[], elevations: number[], stepM: number
 export function gpxStats(points: readonly TrackPoint[]): GpxStats | null {
   if (points.length < 2 || points.some((p) => !validLatLon(p.lat, p.lon))) return null;
 
+  // nothing is walked from one track to the next (asPieces): the step to a jump is no metres
   const cumulative: number[] = [0];
   let distanceM = 0;
   for (let i = 1; i < points.length; i++) {
-    distanceM += haversineM(points[i - 1]!, points[i]!);
+    if (!points[i]!.jump) distanceM += haversineM(points[i - 1]!, points[i]!);
     cumulative.push(distanceM);
   }
   if (!(distanceM > 0)) return null;
@@ -618,8 +689,17 @@ export function gpxStats(points: readonly TrackPoint[]): GpxStats | null {
     // note there). A track sampled every second is resampled to that spacing first; a
     // sparser one is measured as it is, since interpolating it finer would only undo the
     // smoothing its exporter already did.
+    //
+    // TRACK BY TRACK, and summed: the step from one track's last height to the next one's
+    // first is no climb anybody makes.
     const dense = distanceM / (withEle.length - 1) < CLIMB_SAMPLE_M;
-    ({ ascentM, descentM } = totalClimb(dense ? resampleEvery(cumulative, withEle, CLIMB_SAMPLE_M) : withEle));
+    for (const [a, b] of cutAt(0, pieceStarts(points), points.length)) {
+      const cum = cumulative.slice(a, b).map((m) => m - cumulative[a]!);
+      const ele = withEle.slice(a, b);
+      const climb = totalClimb(dense ? resampleEvery(cum, ele, CLIMB_SAMPLE_M) : ele);
+      ascentM += climb.ascentM;
+      descentM += climb.descentM;
+    }
     profile = resampleByDistance(cumulative, withEle);
   }
 

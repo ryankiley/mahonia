@@ -194,7 +194,7 @@ describe("a reshaped line", () => {
     // file's heights, which the splice lifts it to meet
     const run = Array.from({ length: 90 }, (_, i) => 980 + 100 * Math.sin((Math.PI * i) / 89));
     const replaced = Array.from({ length: 56 }, () => 980);
-    const out = spliceHeights(r, old, [run], [replaced]);
+    const out = spliceHeights(r, old, [run], [[replaced]]);
     expect(out.ascentM).toBeCloseTo(140, -1);
     expect(out.descentM).toBeCloseTo(140, -1);
     expect(out.profile).toHaveLength(240);
@@ -328,7 +328,7 @@ describe("rubbing out a stretch", () => {
     // the last kilometre climbed 150 m and came down 50, by the ground's heights
     const profile = Array.from({ length: 240 }, (_, i) => (i < 160 ? 1000 : 1000 + Math.min(150, (i - 160) * 4)));
     const gone = [...Array.from({ length: 40 }, (_, i) => 1000 + (150 * i) / 39), ...Array.from({ length: 16 }, (_, i) => 1150 - (50 * (i + 1)) / 16)];
-    const out = spliceHeights(r, { profile, trailM: 3000, ascentM: 400, descentM: 300 }, [[]], [gone]);
+    const out = spliceHeights(r, { profile, trailM: 3000, ascentM: 400, descentM: 300 }, [[]], [[gone]]);
     // to within what the climb's smoothing makes of the ground's 150 m and 50 m
     expect(Math.abs(out.ascentM - 250)).toBeLessThan(15);
     expect(Math.abs(out.descentM - 250)).toBeLessThan(15);

@@ -9,7 +9,7 @@ import { DAY_MS, utcMidnight } from "./calendar";
 import { clockMinutes } from "./clockTime";
 import { naturalTime } from "./dayTimes";
 import { placeKindOf } from "./places";
-import { cumulativeM, type LatLon, lineToTrail, snapAlong } from "./polyline";
+import { cumulativeM, jumpsAlongM, type LatLon, lineToTrail, snapAlong } from "./polyline";
 import { dayRanges, type DayRange } from "./tripPlan";
 import { DAY_WALK, SLEEP_KINDS, type DayEntry, type ListMeta, type TripDay } from "./types";
 import { tripDays } from "./foodPlan";
@@ -221,13 +221,15 @@ export const END_OFF_ROUTE_M = 2000;
 /** a day shorter than this between its ends is two picks of one place, not a walk */
 const MIN_WALK_M = 200;
 
-/** A day's stretch of the route, `placed` where its walk's two ends put it there */
-export type TripDayRange = DayRange & { placed?: true };
+/** A day's stretch of the route, `placed` where its walk's two ends put it there, `piece`
+ *  where it walks on to the end of a piece of a route in pieces, having no distance of its own */
+export type TripDayRange = DayRange & { placed?: true; piece?: true };
 
 /** whether two days' stretches are the same ground, so a reader can keep the old array
  *  and nothing drawn from it redraws */
 export const sameRanges = (a: readonly TripDayRange[], b: readonly TripDayRange[]) =>
-  a.length === b.length && a.every((r, i) => r.fromM === b[i]!.fromM && r.toM === b[i]!.toM && r.placed === b[i]!.placed);
+  a.length === b.length &&
+  a.every((r, i) => r.fromM === b[i]!.fromM && r.toM === b[i]!.toM && r.placed === b[i]!.placed && r.piece === b[i]!.piece);
 
 /**
  * A route's metres along, and where on it each walk end it has been asked about meets it,
@@ -242,13 +244,16 @@ export const sameRanges = (a: readonly TripDayRange[], b: readonly TripDayRange[
  * coordinate looked for from the same point on, and the line is the same line.
  */
 type Snap = ReturnType<typeof snapAlong>;
-type Spine = { cum: number[]; snaps: Map<string, Snap> };
+type Spine = { cum: number[]; snaps: Map<string, Snap>; jumps: number[] };
 const spines = new WeakMap<readonly LatLon[], Spine>();
 /** the most answers kept for one route: an owner moving ends about adds a few each time */
 const SNAPS_KEPT = 256;
 function spineOf(points: readonly LatLon[]): Spine {
   let spine = spines.get(points);
-  if (!spine) spines.set(points, (spine = { cum: cumulativeM(points), snaps: new Map() }));
+  if (!spine) {
+    const cum = cumulativeM(points);
+    spines.set(points, (spine = { cum, snaps: new Map(), jumps: jumpsAlongM(points, cum) }));
+  }
   return spine;
 }
 function snapOnce(points: readonly LatLon[], spine: Spine, at: LatLon, afterM: number): Snap {
@@ -273,9 +278,18 @@ function snapOnce(points: readonly LatLon[], spine: Spine, at: LatLon, afterM: n
  * its own start: a loop finishes where it began, and the last afternoon is the finish,
  * not the first morning. An end too far off the route to place, or a pair that would
  * walk backwards, leaves the day on its typed distance.
+ *
+ * ONE PIECE A DAY, on a route in pieces (routeCodec's PIECES: a file of a track a day, the
+ * Kuju one day and Aso the next): a day that walks with no distance of its own walks on to
+ * the end of the piece it's on, and from a piece's end, the whole of the next. A route of one
+ * line says nothing about where a day stops, so there a blank day owns no ground, as ever. A
+ * rest day walks nowhere, and a typed distance is walked as typed, the jump counting nothing.
+ * A day that comes within a metre of a piece's end is at it: a typed distance is whole metres
+ * and a piece's end isn't, and the half metre over was the next area's first, on the map and in
+ * the day's figures.
  */
 export function tripDayRanges(
-  days: readonly (Pick<TripDay, "distanceM" | "entries"> | null | undefined)[],
+  days: readonly (Pick<TripDay, "distanceM" | "entries" | "rest"> | null | undefined)[],
   points: readonly LatLon[],
   trailM?: number,
 ): TripDayRange[] {
@@ -284,6 +298,9 @@ export function tripDayRanges(
   const cum = spine.cum;
   // the ends are found on the line and the days are in the trail's metres (lineToTrail)
   const scale = lineToTrail(cum.at(-1)!, trailM);
+  // where each piece ends, in the trail's metres; one piece is no say in where a day ends
+  const pieceEnds = spine.jumps.length ? [...spine.jumps, cum.at(-1)!].map((m) => m * scale) : [];
+  const orEnd = (m: number) => pieceEnds.find((end) => Math.abs(end - m) <= 1) ?? m;
   let run = 0;
   let floor = 0;
   return days.map((d) => {
@@ -291,12 +308,17 @@ export function tripDayRanges(
     const a = ends ? snapOnce(points, spine, ends.from, floor) : null;
     const b = a && a.offM <= END_OFF_ROUTE_M ? snapOnce(points, spine, ends!.to, a.alongM) : null;
     if (a && b && b.offM <= END_OFF_ROUTE_M && b.alongM - a.alongM >= MIN_WALK_M) {
-      run = b.alongM * scale;
+      run = orEnd(b.alongM * scale);
       floor = a.alongM;
-      return { fromM: a.alongM * scale, toM: b.alongM * scale, placed: true };
+      return { fromM: orEnd(a.alongM * scale), toM: run, placed: true };
     }
     const fromM = run;
-    run += d?.distanceM ?? 0;
+    const end = pieceEnds.find((e) => e > run);
+    if (d?.distanceM == null && !d?.rest && end != null) {
+      run = end;
+      return { fromM, toM: run, piece: true };
+    }
+    run = orEnd(run + (d?.distanceM ?? 0));
     return { fromM, toM: run };
   });
 }

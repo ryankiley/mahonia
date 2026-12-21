@@ -3,6 +3,7 @@ import { Window } from "happy-dom";
 import { fileRouteName, filePins, geoJsonName, geoJsonPoints, gpxPoints, gpxStats, haversineM, MAX_GPX_BYTES, readRouteFile, zipMember, type TrackPoint } from "../shared/gpx";
 import { CLIMB_SAMPLE_M, GRADE_HARD_PCT, GRADE_MODERATE_PCT, PROFILE_SAMPLES, dayClimbs, dayClimbsForRanges, filledElevations, gradeRuns, gradeSpread, parseProfile, profileToString, segmentClimbs, smooth } from "../shared/profile";
 import { readXmlTree } from "../server/utils/xmlTree";
+import { parseXml } from "./helpers/xml";
 import { zipEntries } from "./helpers/zip";
 
 // A track that walks due east along a parallel, so the distances are easy to reason
@@ -386,9 +387,8 @@ describe("gradeRuns — how hard the ground is", () => {
 // And every file read here is read a second time by the server's reader (xmlTree.ts, which
 // the connector's gpx_url hands the same readers), which has to find the same track and the
 // same pins in it: the readers keep to what both parsers give, and this is what holds them to it.
-const parser = new (new Window().DOMParser)();
 const xml = (s: string) => {
-  const doc = parser.parseFromString(s, "application/xml") as unknown as Document;
+  const doc = parseXml(s);
   const tree = readXmlTree(s);
   expect(tree && { points: gpxPoints(tree), pins: filePins(tree) }).toEqual({ points: gpxPoints(doc), pins: filePins(doc) });
   return doc;

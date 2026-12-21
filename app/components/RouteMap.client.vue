@@ -52,7 +52,7 @@ import { namesToShow, pinsToDot, type Box } from "~/utils/mapDeclutter";
 import { daysAlong, inFocus } from "~/utils/mapFocus";
 import { loadMapKit, type MapKit } from "~/utils/mapKit";
 import { bareStyle, BLOCKS, GROUND_SOURCE, groundColour, routeUnder, TERRAIN, topoStyle, VEIL, veiled, type Held, type MapScheme } from "~/utils/topoStyle";
-import { boxHas, boxOf, boxWith, circleRing, padBox, screenAt, type LngLatBox } from "~/utils/mapGeo";
+import { boxHas, boxOf, boxWith, circleRing, lineGeometry, padBox, screenAt, type LngLatBox } from "~/utils/mapGeo";
 import { resolveColour } from "~/utils/cssColour";
 import { routeOutline } from "~/utils/routeOutline";
 import { spring, springAt, springCss } from "~/utils/spring";
@@ -326,6 +326,13 @@ async function startEdit(fresh = false) {
   creditOpen.value = false;
   if (!expanded.value) await setExpanded(true);
   edit.start(fresh);
+  // The edit's own bar takes the location line's place along the foot, and stands there only from
+  // here: the opening's glide, just begun, is turned to a frame clear of it, or a route in two
+  // areas opened with the lower one under the bar.
+  if (!editing.value || touched || points.value.length < 2) return;
+  await nextTick();
+  const to = editing.value && !touched ? fitCamera() : null;
+  if (to) glide(to, moveMs());
 }
 
 /**
@@ -401,18 +408,19 @@ async function findTrail() {
 
 /**
  * How far in from the map's edges a fit puts what it frames: `m` all round, and at the foot
- * clear of the location line while it shows, which sits along the bottom in the middle.
- * Without it, the day the first fix flies to could put the blue dot and the day's last pin
- * under the line about them. A pin stands above its point, so only its dot has to clear it.
- * Measured rather than known, as the line wraps to two on a narrow phone.
+ * clear of the location line while it shows, which sits along the bottom in the middle, or of
+ * an edit's bar in its place. Without it, the day the first fix flies to could put the blue
+ * dot and the day's last pin under the line about them. A pin stands above its point, so only
+ * its dot has to clear it. Measured rather than known, as the line wraps to two on a narrow
+ * phone.
  */
 function fitPadding(m: number) {
   const under = readoutHeight();
   return { top: m, right: m, bottom: under ? Math.max(m, under + DOT_PX) : m, left: m };
 }
-/** how far up from the map's foot the location line reaches, or 0 with none showing */
+/** how far up from the map's foot the location line reaches, or an edit's bar, or 0 with neither */
 function readoutHeight(): number {
-  const line = floating(".routemap__here")[0];
+  const line = floating(editing.value ? ".routemap__editbar" : ".routemap__here")[0];
   return map && line ? map.getContainer().clientHeight - line.y : 0;
 }
 
@@ -1715,10 +1723,10 @@ function renderLegs() {
   if (!map || !styled) return;
   const m = map;
   // while the route is being edited, the edit's line is the route (useRouteMapEdit)
-  const track = editing.value ? [] : points.value.map((p) => [p.lon, p.lat]);
+  const track = editing.value ? [] : points.value;
   source(ROUTE)?.setData({
     type: "FeatureCollection",
-    features: track.length >= 2 ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: track } }] : [],
+    features: track.length >= 2 ? [{ type: "Feature", properties: {}, geometry: lineGeometry(track) }] : [],
   });
   for (const day of legDays) for (const id of [legId(day), casingId(day)]) if (m.getLayer(id)) m.removeLayer(id);
   const legs = editing.value ? [] : dayLegs.value;
@@ -1727,7 +1735,7 @@ function renderLegs() {
     features: legs.map((l) => ({
       type: "Feature",
       properties: { day: l.day - 1 },
-      geometry: { type: "LineString", coordinates: l.points.map((p) => [p.lon, p.lat]) },
+      geometry: lineGeometry(l.points),
     })),
   });
   legDays = legs.map((l) => l.day - 1);

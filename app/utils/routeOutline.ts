@@ -2,7 +2,7 @@
 // two times the trip map has nothing to draw with (RouteMap's "unloaded" and "none"), where the
 // line itself is still ours to show.
 
-type At = { lat: number; lon: number };
+type At = { lat: number; lon: number; jump?: true };
 
 // Web Mercator, as a fraction of the world: 0..1 across and down
 const mx = (lon: number) => (lon + 180) / 360;
@@ -39,6 +39,7 @@ export function routeOutline(track: readonly At[]): RouteOutline | null {
   const n = (v: number) => +(v * k).toFixed(1);
   return {
     viewBox: `0 0 ${Math.max(1, n(w))} ${Math.max(1, n(h))}`,
-    path: (points) => points.map((p, i) => `${i ? "L" : "M"}${n(mx(p.lon) - x0)} ${n(my(p.lat) - y0)}`).join(""),
+    // a route in pieces is drawn a piece at a time: a jump starts a new line (shared/routeCodec)
+    path: (points) => points.map((p, i) => `${i && !p.jump ? "L" : "M"}${n(mx(p.lon) - x0)} ${n(my(p.lat) - y0)}`).join(""),
   };
 }

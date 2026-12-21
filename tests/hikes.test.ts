@@ -27,7 +27,7 @@ describe("on a list that follows one trail", () => {
   const trailM = 5_000;
   const profile = hills(80);
   const ascentM = 900;
-  const main: TrailLine = { points, trailM, profile, ascentM };
+  const main: TrailLine = { points, trailM, jumpsM: [], profile, ascentM };
   // a Tour du Mont Blanc in small: typed days, a day placed by its ends, a typed climb, a
   // day off, a day nobody has touched yet, and one walked past the trail's end
   const days: (TripDay | null)[] = [
@@ -70,7 +70,7 @@ describe("on a list that follows one trail", () => {
         // each day's chart is its stretch of the trail's own profile, never the profile
         // stretched over days typed past the trail's end
         const stretch = profileStretch(profile, trailM, r.fromM, r.toM);
-        return stretch.length ? { profile: stretch, fromM: r.fromM, lengthsM: [Math.min(r.toM, trailM) - r.fromM] } : null;
+        return stretch.length ? { profile: stretch, fromM: r.fromM, lengthsM: [Math.min(r.toM, trailM) - r.fromM], jumpsM: [] } : null;
       }),
     );
     // the typed climb stands, and a day off or untouched claims none
@@ -95,7 +95,7 @@ describe("on a trail the days walk past the end of", () => {
   const points = line(0);
   const trailM = 5_000;
   const profile = hills(80);
-  const main: TrailLine = { points, trailM, profile, ascentM: 900 };
+  const main: TrailLine = { points, trailM, jumpsM: [], profile, ascentM: 900 };
   const read = (days: TripDay[]) => hikeReadings(days, hikeStretches(days, { main: points, trailM, routes: new Map() }), { main, routes: new Map() });
   // day 1 typed a little past the end, as a drawn route a little short of the plan leaves it
   const alone = read([day("d1", { distanceM: 5_500 })]);

@@ -17,6 +17,7 @@
 // dryCarries returns nothing then, so a day says "add a water pin" rather than showing
 // the route's length as though it were a carry.
 
+import { cutAt } from "./polyline";
 import type { DayRange } from "./tripPlan";
 
 export interface WaterSource {
@@ -46,15 +47,26 @@ const SAME_SOURCE_M = 5;
  * the route's length, which is where the finish is. Pins off the route (past its end,
  * or negative) are ignored rather than clamped: a pin past the finish is a data error,
  * not a source a metre from the end.
+ *
+ * `jumpsM` is where a route in pieces breaks (shared/routeCodec's PIECES). Each piece is a walk
+ * of its own, with a trailhead and a finish: nobody carries water from the last spring of one
+ * area to the first of the next. A piece with no water pins says nothing, as a route with none
+ * does.
  */
-export function dryCarries(waterPins: readonly { alongM: number; label?: string }[], routeM: number): DryCarry[] {
-  if (!(routeM > 0)) return [];
+export function dryCarries(waterPins: readonly { alongM: number; label?: string }[], routeM: number, jumpsM: readonly number[] = []): DryCarry[] {
+  return cutAt(0, jumpsM, routeM).flatMap(([fromM, toM]) => pieceCarries(waterPins, fromM, toM));
+}
+
+/** The carries of one piece, from its trailhead to its finish. A pin at a break is at the end of
+ *  the piece before it, as the map draws it (pointAlong). */
+function pieceCarries(waterPins: readonly { alongM: number; label?: string }[], startM: number, endM: number): DryCarry[] {
+  if (!(endM > startM)) return [];
   const water = waterPins
-    .filter((p) => Number.isFinite(p.alongM) && p.alongM >= 0 && p.alongM <= routeM)
+    .filter((p) => Number.isFinite(p.alongM) && (startM ? p.alongM > startM : p.alongM >= 0) && p.alongM <= endM)
     .map((p): WaterSource => ({ alongM: p.alongM, label: p.label?.trim() || undefined, kind: "water" }))
     .sort((a, b) => a.alongM - b.alongM);
   if (!water.length) return [];
-  const sources: WaterSource[] = [{ alongM: 0, kind: "trailhead" }];
+  const sources: WaterSource[] = [{ alongM: startM, kind: "trailhead" }];
   for (const w of water) {
     const last = sources[sources.length - 1]!;
     if (w.alongM - last.alongM < SAME_SOURCE_M) {
@@ -65,9 +77,9 @@ export function dryCarries(waterPins: readonly { alongM: number; label?: string 
     }
     sources.push(w);
   }
-  const finish: WaterSource = { alongM: routeM, kind: "finish" };
+  const finish: WaterSource = { alongM: endM, kind: "finish" };
   const lastSource = sources[sources.length - 1]!;
-  if (routeM - lastSource.alongM >= SAME_SOURCE_M) sources.push(finish);
+  if (endM - lastSource.alongM >= SAME_SOURCE_M) sources.push(finish);
   const carries: DryCarry[] = [];
   for (let i = 1; i < sources.length; i++) {
     const from = sources[i - 1]!;

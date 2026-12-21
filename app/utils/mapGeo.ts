@@ -2,6 +2,8 @@
 // a point, and the circle of a phone's doubt. MapLibre takes a box as [[west, south], [east,
 // north]], longitude first.
 
+import { routePieces } from "~~/shared/polyline";
+
 export type LngLatBox = [[number, number], [number, number]];
 type At = { lat: number; lon: number };
 
@@ -73,4 +75,18 @@ export function circleRing(at: At, radiusM: number, steps = 64): [number, number
     ring.push([at.lon + dLon * Math.cos(t), at.lat + dLat * Math.sin(t)]);
   }
   return ring;
+}
+
+/**
+ * A route's line, or a stretch of it, as GeoJSON: one LineString, or a MultiLineString of its
+ * pieces where it jumps (shared/routeCodec's PIECES), so nothing draws from one piece to the
+ * next. Lon first, as GeoJSON has it.
+ */
+export function lineGeometry(points: readonly (At & { jump?: true })[]):
+  | { type: "LineString"; coordinates: [number, number][] }
+  | { type: "MultiLineString"; coordinates: [number, number][][] } {
+  const lines = routePieces(points)
+    .filter((piece) => piece.length > 1)
+    .map((piece) => piece.map((p): [number, number] => [p.lon, p.lat]));
+  return lines.length === 1 ? { type: "LineString", coordinates: lines[0]! } : { type: "MultiLineString", coordinates: lines };
 }

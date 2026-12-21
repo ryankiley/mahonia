@@ -5,7 +5,7 @@
 // routeCodec.ts, which the reducer imports alone so that only it rides the editor's first
 // load; this file re-exports it, so a route's geometry is still imported from here.
 
-import { approxM, cumulativeM, encodePolyline, type LatLon, M_PER_DEG, MAX_GEOMETRY_LEN, normalizeRouteGeometry } from "./routeCodec";
+import { approxM, cumulativeM, encodePolyline, type LatLon, M_PER_DEG, MAX_GEOMETRY_LEN, normalizeRouteGeometry, pieceStarts } from "./routeCodec";
 
 export {
   cumulativeM,
@@ -17,10 +17,63 @@ export {
   LOOP_CLOSE_M,
   MAX_GEOMETRY_LEN,
   MAX_HIKE_GEOMETRY_LEN,
+  MAX_ROUTE_PIECES,
   MAX_ROUTE_POINTS,
   normalizeRouteGeometry,
+  pieceStarts,
   validLatLon,
 } from "./routeCodec";
+
+// ---- a route in pieces (routeCodec's PIECES) ----
+
+/** `from` to `to`, parted at each of `cuts` (in order, between the two): its stretches, end to
+ *  end. For whatever is read piece by piece: points, samples or metres. */
+export function cutAt(from: number, cuts: readonly number[], to: number): [from: number, to: number][] {
+  const edges = [from, ...cuts, to];
+  return edges.slice(1).map((edge, k) => [edges[k]!, edge]);
+}
+
+/** The route's pieces, each its own points in order, whatever else a point carries (a file's
+ *  heights) kept and the `jump` left off. */
+export function routePieces<T extends LatLon>(points: readonly T[]): Omit<T, "jump">[][] {
+  if (!points.length) return [];
+  return cutAt(0, pieceStarts(points), points.length).map(([a, b]) => {
+    const { jump: _jump, ...first } = points[a]!;
+    return [first, ...points.slice(a + 1, b)];
+  });
+}
+
+/** Pieces, as routePieces gives them → one route's points, the first point of every piece after
+ *  the first marked as a jump. A piece of fewer than two points is no line, and is left out. */
+export function joinPieces<T extends LatLon>(pieces: readonly (readonly T[])[]): T[] {
+  return pieces
+    .filter((piece) => piece.length > 1)
+    .flatMap((piece, k) => (k ? [{ ...piece[0]!, jump: true as const }, ...piece.slice(1)] : piece));
+}
+
+/** Where along the route each piece after the first starts, in the line's metres: the places
+ *  the line breaks. Empty on a route of one piece. */
+export const jumpsAlongM = (points: readonly LatLon[], cum: Cum = cumulativeM(points)): number[] => pieceStarts(points).map((i) => cum[i]!);
+
+/** Which piece a distance is on, by index, `jumpsM` being where the route breaks. At a break,
+ *  the one that ends there (pointAlong). */
+export const pieceAt = (jumpsM: readonly number[], alongM: number): number => jumpsM.filter((j) => alongM > j).length;
+
+/**
+ * A distance along the route as a whole metre, still on its own piece (by index, `jumpsM`
+ * being where the route breaks).
+ *
+ * Where the route jumps, one distance is the end of one piece and the start of the next
+ * (pointAlong), and rounding to it, or past it, moved a tap at the second area's trailhead to
+ * the first area's finish. So a place at a piece's start is its first whole metre, and one at
+ * its end the last before the jump.
+ */
+export function metreOn(piece: number, jumpsM: readonly number[], alongM: number): number {
+  const m = Math.round(alongM);
+  const [from, to] = [jumpsM[piece - 1], jumpsM[piece]];
+  if (from != null && m <= from) return Math.floor(from) + 1;
+  return to != null && m > to ? Math.floor(to) : m;
+}
 
 /**
  * A point as a person would paste it somewhere else: "45.3712, -121.7093".
@@ -70,14 +123,13 @@ function perpM(p: LatLon, a: LatLon, b: LatLon): { distM: number; t: number } {
  * real: even sampling spends its budget uniformly, so it under-samples exactly the corners
  * that make a route recognisable and over-samples the straights. DP keeps the corners.
  *
- * Which of the points it keeps at this tolerance, as a mask.
+ * Which of the points it keeps at this tolerance, as a mask. A route in pieces is thinned
+ * piece by piece, so every piece keeps both its ends and no piece is bent toward another.
  */
 function keepMask(points: readonly LatLon[], toleranceM: number): Uint8Array {
   const keep = new Uint8Array(points.length);
-  if (points.length < 3) return keep.fill(1);
-  keep[0] = 1;
-  keep[points.length - 1] = 1;
-  const stack: [number, number][] = [[0, points.length - 1]];
+  const stack = cutAt(0, pieceStarts(points), points.length).map(([a, b]): [number, number] => [a, b - 1]);
+  for (const [lo, hi] of stack) keep[lo] = keep[hi] = 1;
   while (stack.length) {
     const [lo, hi] = stack.pop()!;
     let worst = 0;
@@ -115,8 +167,10 @@ export const FINEST_M = 0.25;
  * what puts a line on the trail, and then the trail's own shape is what is kept.
  */
 export function routeGeometryFromPoints(points: readonly LatLon[], maxLen = MAX_GEOMETRY_LEN): string | undefined {
-  if (points.length < 2) return undefined;
-  return normalizeRouteGeometry(encodePolyline(keptForGeometry(points, undefined, maxLen).map((i) => points[i]!)), maxLen);
+  // a piece of one point is no line (a track a file held one fix of): left out, not refused
+  const line = joinPieces(routePieces(points));
+  if (line.length < 2) return undefined;
+  return normalizeRouteGeometry(encodePolyline(keptForGeometry(line, undefined, maxLen).map((i) => line[i]!)), maxLen);
 }
 
 /**
@@ -150,7 +204,8 @@ function keepMaskAround(points: readonly LatLon[], fixed: Uint8Array, tNew: numb
   const out = new Uint8Array(points.length);
   const n = points.length;
   if (n < 3) return out.fill(1);
-  // an edge is fixed when both its ends are; a stretch is a run of edges of one kind
+  // an edge is fixed when both its ends are; a stretch is a run of edges of one kind (a
+  // stretch across a jump is thinned piece by piece, both the jump's ends kept: keepMask)
   const edgeFixed = (i: number) => !!fixed[i] && !!fixed[i + 1];
   let a = 0;
   while (a < n - 1) {
@@ -186,14 +241,20 @@ type Cum = readonly number[];
  *
  * This is what lets a waypoint store a single number instead of a coordinate: its position
  * is derived, so the only geography in the database is the route itself.
+ *
+ * Where a route in pieces jumps, one distance is two places: the end of one piece and the
+ * start of the next (routeCodec's PIECES). The end, unless `after`: a stretch that starts
+ * there starts on the next piece.
  */
-export function pointAlong(points: readonly LatLon[], alongM: number, cum?: Cum): LatLon | null {
+export function pointAlong(points: readonly LatLon[], alongM: number, cum?: Cum, after = false): LatLon | null {
   if (points.length < 2) return points[0] ?? null;
   cum ??= cumulativeM(points);
   const total = cum[cum.length - 1]!;
   if (!(total > 0)) return points[0]!;
   const target = Math.max(0, Math.min(total, alongM));
-  const { i, f } = segmentAt(cum, target);
+  let { i, f } = segmentAt(cum, target);
+  // on to the first segment that runs beyond it, so never the zero metres of a jump
+  if (after && target < total) while (!(cum[i + 1]! > target)) [i, f] = [i + 1, 0];
   const a = points[i]!;
   const b = points[i + 1]!;
   return { lat: a.lat + (b.lat - a.lat) * f, lon: a.lon + (b.lon - a.lon) * f };
@@ -209,15 +270,23 @@ export function pointAlong(points: readonly LatLon[], alongM: number, cum?: Cum)
  *
  * Returns fewer than two points for an empty span, which the caller reads as "draw nothing"
  * — a day with no distance typed yet has no stretch to colour.
+ *
+ * On a route in pieces, a stretch that starts where a piece does starts on it, one that ends
+ * where a piece does ends on it, and a stretch across a jump keeps the jump on the point after
+ * it, for the drawing to break at (routePieces).
  */
 export function sliceAlong(points: readonly LatLon[], fromM: number, toM: number, cum?: Cum): LatLon[] {
   if (points.length < 2 || !(toM > fromM)) return [];
   cum ??= cumulativeM(points);
   const total = cum[cum.length - 1]!;
-  const lo = Math.max(0, Math.min(total, fromM));
-  const hi = Math.max(0, Math.min(total, toM));
+  // an end within half a metre of a jump is at it: a day's metres come here scaled
+  // (lineToTrail), and a rounding error either side of a jump is the other piece
+  const jumps = jumpsAlongM(points, cum);
+  const onJump = (m: number) => jumps.find((j) => Math.abs(j - m) < 0.5) ?? m;
+  const lo = onJump(Math.max(0, Math.min(total, fromM)));
+  const hi = onJump(Math.max(0, Math.min(total, toM)));
   if (!(hi > lo)) return [];
-  const head = pointAlong(points, lo, cum);
+  const head = pointAlong(points, lo, cum, true);
   const tail = pointAlong(points, hi, cum);
   if (!head || !tail) return [];
   // the stored points strictly inside the span; the ends are interpolated, not snapped
@@ -226,13 +295,16 @@ export function sliceAlong(points: readonly LatLon[], fromM: number, toM: number
 }
 
 /** The nearest point ON the route to a coordinate, as a distance along it. Placement uses
- *  this so a pin can only ever sit on the line. */
+ *  this so a pin can only ever sit on the line, and never on a jump between two pieces,
+ *  which is no line. */
 export function nearestAlongM(points: readonly LatLon[], at: LatLon, cum?: Cum): number {
   if (points.length < 2) return 0;
   cum ??= cumulativeM(points);
   let best = 0;
+  let bestI = 0;
   let bestD = Infinity;
   for (let i = 0; i < points.length - 1; i++) {
+    if (points[i + 1]!.jump) continue;
     const { distM, t } = perpM(at, points[i]!, points[i + 1]!);
     if (distM < bestD) {
       bestD = distM;
@@ -240,13 +312,31 @@ export function nearestAlongM(points: readonly LatLon[], at: LatLon, cum?: Cum):
       // for what re-deriving it from the distance a→at cost. The segment's length comes
       // off `cum`, which is built from the same approxM, so the two can't disagree.
       best = cum[i]! + (cum[i + 1]! - cum[i]!) * t;
+      bestI = i;
     }
   }
-  return Math.round(best);
+  return roundOnPiece(points, cum, bestI, best);
+}
+
+/** A place on edge `i` of the route as a whole metre along it, on that edge's piece (metreOn). */
+function roundOnPiece(points: readonly LatLon[], cum: Cum, i: number, alongM: number): number {
+  const piece = pieceStarts(points).filter((start) => start <= i).length;
+  return metreOn(piece, jumpsAlongM(points, cum), alongM);
 }
 
 /** How much nearer a later pass of the route has to be to win over an earlier one. */
 const SAME_PASS_M = 150;
+
+/**
+ * Where a route in pieces breaks (routeCodec's PIECES), in the TRAIL's metres, as the days
+ * and the profile are measured (lineToTrail): empty on a route of one piece.
+ */
+export function jumpsOnTrailM(points: readonly LatLon[], trailM: number | undefined, cum?: Cum): number[] {
+  if (!pieceStarts(points).length) return [];
+  cum ??= cumulativeM(points);
+  const scale = lineToTrail(cum.at(-1) ?? 0, trailM);
+  return jumpsAlongM(points, cum).map((m) => m * scale);
+}
 
 /**
  * Trail metres per metre of the stored line. A day's distance, the elevation profile and
@@ -287,7 +377,8 @@ export function snapAlong(
   const seg: { alongM: number; distM: number }[] = [];
   let nearest = Infinity;
   for (let i = 0; i < points.length - 1; i++) {
-    if (cum[i + 1]! <= afterM || cum[i]! >= untilM) {
+    // nothing is walked across a jump, so nothing meets the route there
+    if (cum[i + 1]! <= afterM || cum[i]! >= untilM || points[i + 1]!.jump) {
       seg.push({ alongM: -1, distM: Infinity });
       continue;
     }
@@ -303,7 +394,7 @@ export function snapAlong(
       if (!best || s.distM < best.distM) best = s;
     } else if (best) break;
   }
-  return { alongM: Math.round(best!.alongM), offM: Math.round(best!.distM) };
+  return { alongM: roundOnPiece(points, cum, seg.indexOf(best!), best!.alongM), offM: Math.round(best!.distM) };
 }
 
 /**

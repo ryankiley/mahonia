@@ -23,6 +23,15 @@ describe("dryCarries", () => {
     expect(c[3]!.to.kind).toBe("finish");
   });
 
+  it("stops where a route in separate pieces breaks: nobody carries water from one area to the next", () => {
+    // the same pins, the route broken at 25 km: a finish there, and a trailhead
+    const c = dryCarries(PINS, ROUTE_M, [25_000]);
+    expect(c.map((x) => [x.fromM, x.toM])).toEqual([[0, 8_000], [8_000, 22_200], [22_200, 25_000], [25_000, 30_000], [30_000, 40_000]]);
+    expect([c[2]!.to.kind, c[3]!.from.kind]).toEqual(["finish", "trailhead"]);
+    // a piece with no water pin of its own says nothing
+    expect(dryCarries(PINS, ROUTE_M, [35_000]).at(-1)!.toM).toBe(35_000);
+  });
+
   it("is nothing without a water pin: the whole route is not a carry", () => {
     expect(dryCarries([], ROUTE_M)).toEqual([]);
     expect(dryCarries([{ alongM: 8_000 }], 0)).toEqual([]);

@@ -3,7 +3,7 @@ import type { GeoJSONSource, Map as GlMap, MapMouseEvent, MapTouchEvent } from "
 import { computed, ref, shallowRef } from "vue";
 import { RouteEditor, reshape, type Reshaped } from "~~/shared/routeEdit";
 import { nearestAlongM, pointAlong, sliceAlong } from "~~/shared/polyline";
-import { cumulativeM, type LatLon } from "~~/shared/routeCodec";
+import { cumulativeM, MAX_ROUTE_PIECES, type LatLon } from "~~/shared/routeCodec";
 import { metresPerPixel } from "~~/shared/trails/grid";
 import type { Stretch } from "~~/shared/trails/match";
 import { routeOnMapTrails, snapToMapTrails } from "~/utils/trails";
@@ -28,8 +28,13 @@ import { motionIsInstant } from "~/plugins/inputModality.client";
  * later be reconnected"): a rub along the line takes out the stretch rubbed, and a tap takes
  * out the stretch between the points either side, or a point and what joins it. Off an end
  * the walk ends sooner; from the middle it leaves a gap, dotted, joined up again by a tap on
- * it (along the trails), a drag of it, or a line drawn across it. A line with a gap can't be
- * saved: the stored route is one line.
+ * it (along the trails), a drag of it, or a line drawn across it.
+ *
+ * A ROUTE IN PIECES (shared/routeCodec's PIECES): two areas with no walk between them. A gap
+ * still open at Done is one, its two sides saved apart, and so is a line drawn clear of the
+ * route. Each piece has ends of its own to drag, draw on from and rub back, nothing is drawn or
+ * routed between two of them, and a line drawn from one's end to the next one's start makes
+ * them one again.
  *
  * The line being edited is drawn here, over the map's own route, which steps aside while it is
  * (RouteMap's renderLegs), and so do the pins: their places are worked out again on Done
@@ -121,12 +126,12 @@ export function editHint(s: { tool: Tool; line: boolean; gaps: boolean; drawable
   if (!s.line && s.tool !== "draw") return "Use Draw a line to draw the route first.";
   if (s.tool === "erase")
     return s.gaps
-      ? "Erase more, or join the gap up: tap it with Drag the line, or draw across it."
+      ? "Done keeps the two sides apart. To join them, tap the gap with Drag the line, or draw across it."
       : "Drag along the line to erase it, or tap between two points to erase that part.";
   if (s.tool === "drag") return s.gaps ? "Tap the gap to join it along the trails, or drag it onto one." : "Drag the line onto a trail. Tap a point to take it out.";
   if (!s.drawable) return s.line ? "Tap the map to zoom in close enough to draw." : "Tap where the hike starts to zoom in there.";
-  if (s.gaps) return "Draw across the gap to join the route up.";
-  return s.line ? "Draw from the route back onto it, or on from an end." : "Draw the hike along the trails, from where it starts.";
+  if (s.gaps) return "Draw across the gap to join the two sides.";
+  return s.line ? "Draw from the route back onto it, on from an end, or somewhere else for a separate part." : "Draw the hike along the trails, from where it starts.";
 }
 
 const straight = (pts: readonly LatLon[]): Stretch[] => pts.slice(1).map((p, i) => ({ points: [pts[i]!, p], onTrail: false }));
@@ -278,7 +283,8 @@ export function useRouteMapEdit(d: EditDeps) {
     ed.anchors().forEach((p, k) => {
       const before = ed.legs[k - 1]?.kind;
       const after = ed.legs[k]?.kind;
-      if (!before || !after || before === "gap" || after === "gap" || (before === "kept") !== (after === "kept") || placed.has(placeKey(p)))
+      const ends = [before, after].some((kind) => !kind || kind === "gap" || kind === "jump");
+      if (ends || (before === "kept") !== (after === "kept") || placed.has(placeKey(p)))
         out.push({ k, p, when: "always" });
       else if (before === "kept") out.push({ k, p, when: "near" });
     });
@@ -297,7 +303,7 @@ export function useRouteMapEdit(d: EditDeps) {
     version.value++;
     if (!d.styled()) return;
     const ed = editor.value;
-    source(EDIT_LINE)?.setData(linesOf(ed?.legs ?? []));
+    source(EDIT_LINE)?.setData(linesOf((ed?.legs ?? []).filter((l) => l.kind !== "jump")));
     source(EDIT_ANCHORS)?.setData({
       type: "FeatureCollection",
       features: (ed ? shown(ed) : []).map((a) => ({
@@ -359,14 +365,16 @@ export function useRouteMapEdit(d: EditDeps) {
     const ed = editor.value;
     if (!ed || saving.value || busy.value) return;
     if (!ed.edited) return stop();
-    // the stored route is one line, start to finish
-    if (ed.gaps) return void (note.value = "Join the route up before it’s saved: tap the gap, or draw across it.");
     if (!ed.legs.length) return void (note.value = "There’s no route left to save. Draw one, or Cancel to keep the old.");
+    // a gap nobody joined parts the route there
+    const legs = ed.apart();
+    if (legs.filter((l) => l.kind === "jump").length >= MAX_ROUTE_PIECES)
+      return void (note.value = `A route can have up to ${MAX_ROUTE_PIECES} separate parts. Join some up before it’s saved.`);
     saving.value = true;
     note.value = "Saving the route…";
     try {
       const oldLine = [...ed.oldLine];
-      await d.save(oldLine, reshape(oldLine, ed.legs, d.trailM()));
+      await d.save(oldLine, reshape(oldLine, legs, d.trailM()));
       stop(true);
     } catch {
       note.value = "Couldn’t save the new route. Try Done again.";
@@ -478,11 +486,12 @@ export function useRouteMapEdit(d: EditDeps) {
     const press: Press = { x0: at.clientX, y0: at.clientY, moved: false, free: free.value || !!oe.altKey };
     let act: Act | null;
     if (tool.value === "draw" && (m.isZooming() || !drawable())) {
-      // Too far out to draw: the press takes the map in, to where it was made, and doesn't pan it
-      // (MapLibre pans a press nobody claims). The next stroke draws, once the map is there. A
-      // press while it's still zooming draws nothing and starts no other zoom: a tap on a phone
-      // is a touch and then, as it lifts, the mouse press the browser makes of it.
-      e.preventDefault();
+      // Too far out to draw: the press takes the map in, to where it was made, and doesn't pan it.
+      // The next stroke draws, once the map is there. A press while it's still zooming draws
+      // nothing and starts no other zoom. The pan is switched off for the press rather than the
+      // press claimed (preventDefault): MapLibre stops the camera at the end of a press that is
+      // claimed, and the zoom stopped as it began.
+      holdPan(m, oe, endGesture);
       if (!m.isZooming()) zoomInAt(m, ll);
       return;
     }
@@ -494,22 +503,28 @@ export function useRouteMapEdit(d: EditDeps) {
     }
     if (!act) return;
     gesture = Object.assign(press, act);
-    // the map's pan stays out of this press, and the window has its moves
     e.preventDefault();
-    m.dragPan.disable();
     m.getCanvas().style.cursor = tool.value === "drag" ? "grabbing" : "crosshair";
-    const move = (ev: PointerEvent) => onMove(ev);
-    const up = (ev: PointerEvent) => {
+    holdPan(m, oe, (ev) => {
       const end = onUp(ev).finally(() => {
         if (lifting === end) lifting = null;
       });
       lifting = end;
-    };
-    window.addEventListener("pointermove", move);
+    });
+  }
+
+  /** The map's pan kept out of a press, and the window given its moves, until `up`: the press
+   *  lifted, or taken by the browser. A finger's tap is that press alone: the mouse press the
+   *  browser makes of one as it lifts has no pointerup, so it stayed down here, and the next
+   *  stroke was drawn on from where the tap was. */
+  function holdPan(m: GlMap, press: MouseEvent & TouchEvent, up: (ev: PointerEvent) => void) {
+    m.dragPan.disable();
+    if (press.touches) press.target!.addEventListener("touchend", (ev) => ev.preventDefault(), { once: true, passive: false });
+    window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
     unlisten = () => {
-      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
     };
@@ -594,13 +609,16 @@ export function useRouteMapEdit(d: EditDeps) {
   function rubbing(press: Press, m: GlMap, ed: RouteEditor, hit: Hit): Act {
     const line = ed.line();
     const cum = cumulativeM(line);
+    const k = "anchor" in hit ? hit.anchor : -1;
     const s = "along" in hit ? hit.along : ed.anchorsAlong()[hit.anchor]!;
     let [from, to] = [s, s];
+    // a rub stays on the piece it began on: a finger that crosses to another is over other ground
+    const piece = pieceOf(ed, k, s);
     return {
       move(p, x, y) {
         const on = nearOn(m, line, cum, p, x, y);
         // the finger off the line reaches nothing more, until it comes back onto it
-        if (!on || on.px > d.reachPx() * 1.5 || (on.s >= from && on.s <= to)) return;
+        if (!on || on.px > d.reachPx() * 1.5 || on.s < piece.from || on.s > piece.to || (on.s >= from && on.s <= to)) return;
         from = Math.min(from, on.s);
         to = Math.max(to, on.s);
         rubbed = sliceAlong(line, from, to, cum);
@@ -608,7 +626,7 @@ export function useRouteMapEdit(d: EditDeps) {
       },
       lift() {
         rubbed = [];
-        const [a, b] = press.moved ? [from, to] : tapped(ed, "anchor" in hit ? hit.anchor : -1, s);
+        const [a, b] = press.moved ? [from, to] : tapped(ed, k, s, piece);
         if (b - a < 1) return "Drag along the line to erase part of it.";
         if (!press.moved && a <= 0.5 && b >= cum.at(-1)! - 0.5) return "Zoom in to pick a part of the line, or drag along the part to erase.";
         // a rub over what is already a gap takes nothing more, and commit makes no step of it
@@ -706,13 +724,22 @@ export function useRouteMapEdit(d: EditDeps) {
     }
   }
 
-  /** What a tap of the eraser `s` along the line takes out: the stretch between the points
-   *  showing either side of it, or, on a point (`k`), that point and what joins it. */
-  function tapped(ed: RouteEditor, k: number, s: number): [number, number] {
+  /** Where the piece that anchor `k` is on runs from and to along the line, or, with no anchor
+   *  (-1), the one the place `s` along it is on. */
+  function pieceOf(ed: RouteEditor, k: number, s: number): { from: number; to: number } {
+    const along = ed.anchorsAlong();
+    const all = ed.ends();
+    const ends = all.find((e) => (k >= 0 ? k <= e.to : s <= along[e.to]!)) ?? all.at(-1)!;
+    return { from: along[ends.from]!, to: along[ends.to]! };
+  }
+
+  /** What a tap of the eraser `s` along the line takes out of its `piece`: the stretch between
+   *  the points showing either side of it, or, on a point (`k`), that point and what joins it. */
+  function tapped(ed: RouteEditor, k: number, s: number, piece: { from: number; to: number }): [number, number] {
     const along = ed.anchorsAlong();
     const marks = showing(ed).map((a) => along[a.k]!);
     const at = k >= 0 ? along[k]! : s;
-    return [marks.filter((x) => x < at - 0.5).at(-1) ?? 0, marks.find((x) => x > at + 0.5) ?? along.at(-1)!];
+    return [Math.max(piece.from, marks.findLast((x) => x < at - 0.5) ?? 0), Math.min(piece.to, marks.find((x) => x > at + 0.5) ?? Infinity)];
   }
 
   /** Gap i joined up, along the trails between its two ends where there are any. */
@@ -726,10 +753,10 @@ export function useRouteMapEdit(d: EditDeps) {
   }
 
   /** Whether a drop at (x, y) of anchor k lands on the dot next to it: one of its two
-   *  neighbours, showing, within a press's reach. */
+   *  neighbours, showing, within a press's reach. Not one over a jump, which is no neighbour. */
   function onNeighbour(ed: RouteEditor, k: number, x: number, y: number): boolean {
     const m = d.map();
-    return !!m && showing(ed).some((a) => Math.abs(a.k - k) === 1 && pxFrom(m, a.p, x, y) <= d.reachPx());
+    return !!m && showing(ed).some((a) => Math.abs(a.k - k) === 1 && ed.legs[Math.min(a.k, k)]!.kind !== "jump" && pxFrom(m, a.p, x, y) <= d.reachPx());
   }
 
   /** Anchor k taken out, the line routed between the two either side of it. An end stays where
@@ -748,7 +775,8 @@ export function useRouteMapEdit(d: EditDeps) {
   /**
    * A line drawn by hand, matched onto the trails and put into the route: between the two
    * places it starts and ends on the line, or on from its end, or leading to its start. On a
-   * list with no route yet, the first line drawn is the route. A line that leaves the route
+   * list with no route yet, the first line drawn is the route, and one drawn clear of the route
+   * there is, neither end on it, is a separate piece of it. A line that leaves the route
    * part-way and ends nowhere says nothing about what should become of the rest, so it's
    * answered with how to draw one rather than taken to mean "and lose the rest": the answer is
    * what this returns.
@@ -759,18 +787,14 @@ export function useRouteMapEdit(d: EditDeps) {
    * back is drawn over its way out. Read as a stretch redrawn, which any line that started and
    * finished on the route was, the way back redrew the way out and added nothing, and a line
    * round to the start put itself in place of the whole walk.
+   *
+   * Each piece of a route in pieces has a start and an end of its own to draw on from, and a
+   * line between one's end and the next one's start, drawn either way, joins the two.
    */
   async function applyStroke(stroke: LatLon[], isFree: boolean): Promise<string | undefined> {
     const m = d.map();
     const ed = editor.value;
     if (!m || !ed || stroke.length < 2 || (cumulativeM(stroke).at(-1) ?? 0) < MIN_STROKE_M) return;
-    if (!ed.legs.length) {
-      const stretches = await matchStroke(stroke, isFree);
-      ed.begin();
-      ed.extend(stretches, "end");
-      ed.commit();
-      return;
-    }
     const reach = d.reachPx() * 2;
     const line = ed.line();
     const cum = cumulativeM(line);
@@ -785,36 +809,39 @@ export function useRouteMapEdit(d: EditDeps) {
       return pxFrom(m, end, at.x, at.y) <= reach;
     };
     const [first, last] = [stroke[0]!, stroke.at(-1)!];
-    let a = onLine(first);
-    let b = onLine(last);
-    let pts = stroke;
-    const fromEnd = isOn(first, line.at(-1)!);
+    const [a, b] = [onLine(first), onLine(last)];
+    const marks = ed.anchors();
+    const ends = ed.ends();
+    const end = ends.find((e) => isOn(first, marks[e.to]!));
+    const start = ends.find((e) => isOn(last, marks[e.from]!));
     // a walk that ends where it starts has one place for both, and a line from there back onto
     // the route is a stretch of it redrawn, as from anywhere else on it
-    const closed = fromEnd && isOn(first, line[0]!);
-    let how: "between" | "after" | "before";
-    if (fromEnd && !(closed && b != null)) how = "after";
-    else if (a == null && isOn(last, line[0]!)) how = "before";
-    else if (a != null && b != null && Math.abs(b - a) > 20) {
-      how = "between";
-      // drawn against the route's direction: the same stretch, the other way round
-      if (b < a) {
-        [a, b] = [b, a];
-        pts = [...stroke].reverse();
-      }
-    } else return "Start the line on the route and finish it back on the route, or draw on from an end.";
+    const closed = !!end && isOn(first, marks[end.from]!);
+    // from one piece's end to the next one's start, or drawn back the other way
+    const onJump = (p: LatLon, q: LatLon) => ed.legs.findIndex((l, k) => l.kind === "jump" && isOn(p, marks[k]!) && isOn(q, marks[k + 1]!));
+    const on = onJump(first, last);
+    const joining = on >= 0 ? on : onJump(last, first);
 
-    const stretches = await matchStroke(pts, isFree);
+    /** whether it was drawn against the route's direction: the same line, the other way round */
+    let reversed = false;
+    let put: (stretches: Stretch[]) => void;
+    if (joining >= 0) {
+      reversed = on < 0;
+      put = (s) => ed.replace(joining, joining + 1, s);
+    } else if (end && !(closed && b != null)) put = (s) => ed.extend(s, "end", end.to);
+    else if (a == null && start) put = (s) => ed.extend(s, "start", start.from);
+    else if (a == null && b == null) put = (s) => ed.addPiece(s);
+    else if (a != null && b != null && Math.abs(b - a) > 20) {
+      reversed = b < a;
+      put = (s) => {
+        const from = ed.insertAt(Math.min(a, b));
+        ed.replace(from, ed.insertAt(Math.max(a, b)), s);
+      };
+    } else return "Start the line on the route and finish it back on the route, draw on from an end, or draw clear of it for a separate part.";
+
+    const stretches = await matchStroke(reversed ? [...stroke].reverse() : stroke, isFree);
     ed.begin();
-    if (how === "between") {
-      const ka = ed.insertAt(a!);
-      const kb = ed.insertAt(b!);
-      ed.replace(ka, kb, stretches);
-    } else if (how === "after") {
-      ed.extend(stretches, "end");
-    } else {
-      ed.extend(stretches, "start");
-    }
+    put(stretches);
     ed.commit();
   }
 

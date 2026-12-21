@@ -20,6 +20,7 @@ defineEmits<{ trace: [alongM: number | null] }>();
     :distance-unit="distanceUnit"
     :total-distance-m="stretch.lengthsM[0]!"
     :from-m="stretch.fromM"
+    :jumps-m="stretch.jumpsM"
     :color="color"
     :facts="false"
     @trace="$emit('trace', $event)"

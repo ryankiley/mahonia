@@ -14,12 +14,12 @@
 // whose days walk once each, the hikes ARE the days, and every stretch comes out exactly
 // as tripDayRanges cut it (tests/hikes.test.ts holds a Tour du Mont Blanc to that).
 
-import { decodePolyline, type LatLon } from "./polyline";
+import { decodePolyline, jumpsOnTrailM, type LatLon } from "./polyline";
 import { parseProfile } from "./profileCodec";
 import { isWalk, tripDayRanges, walkIdOf, type TripDayRange } from "./tripDay";
-import type { DayEntry, ListData, Route, TripDay } from "./types";
+import type { DayEntry, ListData, ListMeta, Route, TripDay } from "./types";
 
-type Day = Pick<TripDay, "id" | "distanceM" | "ascentM" | "descentM" | "entries"> | null | undefined;
+type Day = Pick<TripDay, "id" | "distanceM" | "ascentM" | "descentM" | "entries" | "rest"> | null | undefined;
 
 /** whether a list is a trip of several trails, each hike on its own (ListData.routes) */
 export const isPerHike = (list: Pick<ListData, "routes"> | null | undefined) => !!list?.routes?.length;
@@ -44,20 +44,29 @@ export interface TrailLine {
   points: LatLon[];
   /** the trail's own length, which the stored line measures short of (lineToTrail) */
   trailM?: number;
+  /** where a line in pieces breaks, in the trail's metres (jumpsOnTrailM): nothing is read off
+   *  the profile across one */
+  jumpsM: readonly number[];
   profile: number[];
   ascentM?: number;
   descentM?: number;
 }
 
-/** each of a trip's trails as a line to read off, by id */
-export function trailLines(routes: readonly Route[] | undefined): Map<string, TrailLine> {
-  return new Map(
-    (routes ?? []).map((r) => [
-      r.id,
-      { points: decodePolyline(r.geometry), trailM: r.distanceM, profile: parseProfile(r.profile), ascentM: r.ascentM, descentM: r.descentM },
-    ]),
-  );
+function trailLine(r: Partial<Pick<Route, "geometry" | "distanceM" | "profile" | "ascentM" | "descentM">>): TrailLine {
+  const points = decodePolyline(r.geometry ?? "");
+  return { points, trailM: r.distanceM, jumpsM: jumpsOnTrailM(points, r.distanceM), profile: parseProfile(r.profile), ascentM: r.ascentM, descentM: r.descentM };
 }
+
+/** each of a trip's trails as a line to read off, by id */
+export const trailLines = (routes: readonly Route[] | undefined): Map<string, TrailLine> => new Map((routes ?? []).map((r) => [r.id, trailLine(r)]));
+
+/** the list's own trail as one, or none on a trip of several, which sets it aside */
+export const mainLine = (
+  list: Pick<ListData, "routes"> & Pick<ListMeta, "routeGeometry" | "trailDistanceM" | "trailProfile" | "trailAscentM" | "trailDescentM">,
+): TrailLine | undefined =>
+  isPerHike(list)
+    ? undefined
+    : trailLine({ geometry: list.routeGeometry, distanceM: list.trailDistanceM, profile: list.trailProfile, ascentM: list.trailAscentM, descentM: list.trailDescentM });
 
 /** One hike of a trip: a day's walk, stored or the one a day has before it's touched. */
 export interface Hike {
@@ -116,8 +125,13 @@ export function hikeStretches<D extends Day>(
   keyOf?: (d: D, i: number) => string,
 ): HikeStretch[] {
   const hikes = tripHikes(days, lines.routes, keyOf);
-  // each hike as tripDayRanges reads a day: its walk's ends, and its typed distance
-  const asDay = (h: Hike) => ({ distanceM: typedOf(days[h.day], h.walk, "distanceM"), entries: h.walk ? [h.walk] : undefined });
+  // each hike as tripDayRanges reads a day: its walk's ends, its typed distance, and whether
+  // its day is a rest day
+  const asDay = (h: Hike) => ({
+    distanceM: typedOf(days[h.day], h.walk, "distanceM"),
+    entries: h.walk ? [h.walk] : undefined,
+    rest: days[h.day]?.rest,
+  });
   if (!lines.routes.size) {
     const ranges = tripDayRanges(hikes.map(asDay), lines.main, lines.trailM);
     return hikes.map((h, k) => ({ ...h, ...ranges[k]! }));
@@ -152,6 +166,7 @@ export function dayRangesOf(stretches: readonly HikeStretch[], days: number): Tr
     }
     d.toM = s.toM;
     if (s.placed) d.placed = true;
+    if (s.piece) d.piece = true;
   }
   return out;
 }
