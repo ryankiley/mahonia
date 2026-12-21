@@ -1,7 +1,6 @@
 import { defineEventHandler, setHeader } from "h3";
 import { requireAccount } from "../../utils/authSession";
 import { exportClaimedLists } from "../../utils/listRepo";
-import { vaultIdOfUser } from "../../utils/vaultAuth";
 import { listVaultItems } from "../../utils/vaultRepo";
 import { everythingExport } from "../../../shared/exporters/everything";
 
@@ -16,10 +15,9 @@ export default defineEventHandler(async (event) => {
   const { user, db } = await requireAccount(event, "account-export");
   // a fresh account has no vault row until its first capture: an empty gear half,
   // not an error, the same reading the /gear page makes
-  const vaultId = await vaultIdOfUser(db, user.id);
   const [lists, items] = await Promise.all([
     exportClaimedLists(db, user.id),
-    vaultId == null ? Promise.resolve([]) : listVaultItems(db, vaultId),
+    user.vaultId == null ? [] : listVaultItems(db, user.vaultId),
   ]);
   // a download, by name: the browser saves it rather than showing it, and the date
   // in the name is the one fact a person wants when they find the file later

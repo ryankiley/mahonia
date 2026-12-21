@@ -688,10 +688,7 @@ export async function restoreSnapshotByEditHash(
   // normalizeListData just tidied (one operation must not return "Ryan’s tent" under
   // a title still reading "  Ryan's   Trip  "), and the trail fields through the same
   // gates as create/setMeta before they can re-enter a live row.
-  const data = normalizeListData(s);
-  const meta = normalizeListMeta(s);
-  if (routeRefused(s, meta)) data.waypoints = (data.waypoints ?? []).filter((w) => w.routeId);
-  const totals = computeTotals(data);
+  const { meta, data, totals } = normalizeWholeList(s, s);
 
   // CAS like the mutate path: re-read + version-guard so a concurrent edit can't
   // be silently lost — and snapshot the overwritten state, so that edit is itself
@@ -707,7 +704,7 @@ export async function restoreSnapshotByEditHash(
         // deliberately left standing (it never entered the chain), and the way geometry
         // (the one field an owner cannot retype; it came off a file they may no longer
         // have) must not be.
-        ...nulled(meta),
+        ...metaColumns(meta),
         data,
         ...weightColumns(totals),
         version: row.version + 1,
@@ -898,7 +895,7 @@ export async function getByEditHash(editHash: string): Promise<ListSnapshot | nu
  *
  * An absent field is `undefined`, which an insert takes as the column default; a
  * restore must write `null` instead, or the omission above is exactly what happens —
- * see `nulled`.
+ * see `metaColumns`.
  */
 function normalizeListMeta(raw: Partial<Record<ListMetaKey, unknown>> = {}) {
   return {
@@ -920,35 +917,39 @@ function normalizeListMeta(raw: Partial<Record<ListMetaKey, unknown>> = {}) {
     // The label, distance, unit, profile, climb, descent and dates, each by the rule the
     // setMeta op applies (the reducer's one table), so a date set on a draft means the
     // same thing after the draft is saved as it did before. Every one of the eight keys
-    // comes back, undefined when unusable, which is what lets `nulled` clear its column.
+    // comes back, undefined when unusable, which is what lets `metaColumns` clear its column.
     ...normalizeMetaFields(raw),
     routeGeometry: normalizeRouteGeometry(raw.routeGeometry),
   } satisfies Record<ListMetaKey, unknown>;
 }
 
 /**
- * Whether a whole list named a route that normalizeListMeta refused, in which case its
- * pins go with it, on a create and on a restore alike. A pin is a distance along the
- * route it was placed on, and setMeta empties them when a route is cleared for the same
- * reason: none is left measuring along a line the list no longer has. A list that named
- * no route keeps the pins it has (addWaypoint asks for none), and so does one whose
- * route passed: the canonical encoding stored for it is the same line.
+ * A whole list from outside the reducer, validated: what createList and a snapshot
+ * restore both store.
+ *
+ * A route that normalizeListMeta refused takes its pins with it. A pin is a distance
+ * along the route it was placed on, and setMeta empties them when a route is cleared for
+ * the same reason: none is left measuring along a line the list no longer has. A list
+ * that named no route keeps the pins it has (addWaypoint asks for none), and so does one
+ * whose route passed: the canonical encoding stored for it is the same line.
  */
-const routeRefused = (raw: { routeGeometry?: unknown } | undefined, meta: { routeGeometry?: string }) =>
-  raw?.routeGeometry != null && meta.routeGeometry == null;
-
-/** The same meta with every absent field as an explicit `null`, for an UPDATE. */
-type Nulled<T> = { [K in keyof T]: undefined extends T[K] ? Exclude<T[K], undefined> | null : T[K] };
-/** Every meta column off the state, PRESENT OR NOT. The reducer clears a field by
- *  deleting its key (setOrClear), so pickListMeta — which copies only the keys it
- *  finds — would hand the write nothing for a cleared field and the column would keep
- *  its old value. Walked off LIST_META_KEYS, so a new field reaches the write on its own. */
-function allMeta(state: ListState): Pick<ListState, ListMetaKey> {
-  return Object.fromEntries(LIST_META_KEYS.map((k) => [k, state[k]])) as Pick<ListState, ListMetaKey>;
+function normalizeWholeList(rawMeta?: Partial<Record<ListMetaKey, unknown>>, rawData?: Partial<ListData>) {
+  const meta = normalizeListMeta(rawMeta);
+  const data = normalizeListData(rawData);
+  if (rawMeta?.routeGeometry != null && meta.routeGeometry == null) {
+    data.waypoints = (data.waypoints ?? []).filter((w) => w.routeId);
+  }
+  return { meta, data, totals: computeTotals(data) };
 }
 
-function nulled<T extends object>(meta: T): Nulled<T> {
-  return Object.fromEntries(Object.entries(meta).map(([k, v]) => [k, v ?? null])) as Nulled<T>;
+type MetaColumns = { [K in ListMetaKey]: undefined extends ListMeta[K] ? NonNullable<ListMeta[K]> | null : ListMeta[K] };
+/** Every meta column for an UPDATE, PRESENT OR NOT, an absent one as an explicit `null`.
+ *  The reducer clears a field by deleting its key (setOrClear), so pickListMeta — which
+ *  copies only the keys it finds — would hand the write nothing for a cleared field and
+ *  the column would keep its old value. Walked off LIST_META_KEYS, so a new field reaches
+ *  the write on its own. */
+function metaColumns(meta: Pick<ListMeta, ListMetaKey>): MetaColumns {
+  return Object.fromEntries(LIST_META_KEYS.map((k) => [k, meta[k] ?? null])) as MetaColumns;
 }
 
 /**
@@ -1005,12 +1006,8 @@ export async function createList(
   // straight apostrophe (and the stray spaces) that the identical rename after saving
   // would have tidied. The `||` fallback still reads the tidied value, so a
   // whitespace-only title is "Untitled list" and not a bare "-a1b2c3" slug.
-  const tidied = normalizeListMeta(init);
-  const meta = { ...tidied, title: tidied.title || "Untitled list" };
-  const { title, trailUrl } = meta;
-  const data = normalizeListData(init?.data);
-  if (routeRefused(init, meta)) data.waypoints = (data.waypoints ?? []).filter((w) => w.routeId);
-  const totals = computeTotals(data);
+  const { meta, data, totals } = normalizeWholeList(init, init?.data);
+  const title = meta.title || "Untitled list";
 
   // Retry on slug/share_code unique collision (regenerated each attempt).
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -1022,6 +1019,7 @@ export async function createList(
           editTokenHash,
           shareCode: randomShareCode(),
           ...meta,
+          title,
           data,
           ...weightColumns(totals),
           authorUserId: init?.authorUserId ?? null,
@@ -1030,7 +1028,7 @@ export async function createList(
         .returning();
       // same warm as the mutate path — a list created WITH a trail link (a saved draft,
       // or a JSON-backup import) must get its mark too, not wait for the nightly sweep
-      warmFavicon(db, trailUrl);
+      warmFavicon(db, meta.trailUrl);
       // owner path — the creator gets their own ticks and prices back, or a draft that
       // had them loses them the moment it is first saved
       return { editToken, snapshot: withOwnerOnly(rowToSnapshot(inserted[0]!), inserted[0]!) };
@@ -1141,11 +1139,7 @@ export async function applyOpsByEditHash(
       Date.now() - lastSnap >= SNAPSHOT_THROTTLE_MS ||
       (opts.actor !== undefined && !(await recentPointBy(d, row.id, opts.actor)));
 
-    // every meta column, null for absent — the same LIST_META_KEYS walk create and
-    // restore make, so a field added to the list reaches the mutate write on its own
-    // (this was thirteen hand-written `x: state.x ?? null` lines). allMeta, NOT
-    // pickListMeta: the reducer CLEARS a field by deleting its key, and a clear has
-    // to land as null — a present-keys-only copy would leave the old value standing.
+    // every meta column, null for absent, as a restore writes them (see metaColumns).
     //
     // Except the route's geometry when this batch left it as it was. It is the one meta
     // column that can be large (a recorded track runs to tens of kilobytes), and every
@@ -1155,8 +1149,7 @@ export async function applyOpsByEditHash(
     // and nothing writes the geometry without moving the version, so the column still
     // holds exactly `row.routeGeometry`. A batch that sets, changes or clears the route
     // still writes it, clear included (null against a stored track is a change).
-    const { routeGeometry: geometry, ...meta } = nulled(allMeta(state));
-    const routeGeometry = geometry ?? null; // nulled made it null when absent; the type can't tell
+    const { routeGeometry, ...meta } = metaColumns(state);
     const geometryChanged = routeGeometry !== (row.routeGeometry ?? null);
 
     // The catalog rows the echo below is hydrated from are read BESIDE the write, not

@@ -24,6 +24,7 @@ import { pinsOnKept, routeFromSegments, routeSegments, segmentOf, type RouteSegm
 import { MAX_TRAIL_URL_LEN } from "../../shared/trailLink";
 import type { DayRange } from "../../shared/tripPlan";
 import type { ListState, TripDay } from "../../shared/types";
+import { orRefuse, refuse } from "./mcpRefusal";
 import { routeFromLink, type RouteMeta } from "./routeLink";
 import { decodeWebpLossless } from "./webpLossless";
 
@@ -93,24 +94,24 @@ export function describeSegments(line: TrailLine | undefined, days: readonly Tri
 /** An entry of `segments`: one to keep, by index, or those a map file held. */
 type Entry = { keep: number } | { read: RouteSegment[] };
 
-/** `segments` read, its files fetched, or the sentence that says what is wrong with it. */
-export async function readSegments(raw: unknown): Promise<Entry[] | string> {
-  if (!Array.isArray(raw) || !raw.length) return "segments must be an array of at least one segment, each { keep } or { gpx_url }.";
-  if (raw.length > MAX_ROUTE_PIECES) return `A route holds at most ${MAX_ROUTE_PIECES} segments; this names ${raw.length}.`;
+/** `segments` read, its files fetched. */
+export async function readSegments(raw: unknown): Promise<Entry[]> {
+  if (!Array.isArray(raw) || !raw.length) refuse("segments must be an array of at least one segment, each { keep } or { gpx_url }.");
+  if (raw.length > MAX_ROUTE_PIECES) refuse(`A route holds at most ${MAX_ROUTE_PIECES} segments; this names ${raw.length}.`);
   const kept = new Set<number>();
   let files = 0;
   for (const [i, e] of raw.entries()) {
     const { keep, gpx_url, ...rest } = isRecord(e) ? e : ({} as Record<string, unknown>);
-    if ((keep == null) === (gpx_url == null) || Object.keys(rest).length) return `segments entry ${i + 1} must be { keep: a segment’s number } or { gpx_url: a link to a map file }, one of the two.`;
+    if ((keep == null) === (gpx_url == null) || Object.keys(rest).length) refuse(`segments entry ${i + 1} must be { keep: a segment’s number } or { gpx_url: a link to a map file }, one of the two.`);
     if (gpx_url != null) {
       files++;
       continue;
     }
-    if (!Number.isInteger(keep) || (keep as number) < 1) return `segments entry ${i + 1}: keep is a segment’s number, 1 for the first.`;
-    if (kept.has(keep as number)) return `segments keeps segment ${keep} twice.`;
+    if (!Number.isInteger(keep) || (keep as number) < 1) refuse(`segments entry ${i + 1}: keep is a segment’s number, 1 for the first.`);
+    if (kept.has(keep as number)) refuse(`segments keeps segment ${keep} twice.`);
     kept.add(keep as number);
   }
-  if (files > MAX_FILES) return `segments takes at most ${MAX_FILES} map files in one call; add the rest in another, keeping these.`;
+  if (files > MAX_FILES) refuse(`segments takes at most ${MAX_FILES} map files in one call; add the rest in another, keeping these.`);
   const entries = await Promise.all(
     (raw as { keep?: number; gpx_url?: unknown }[]).map(async (e): Promise<Entry | string> => {
       if (e.keep != null) return { keep: e.keep - 1 };
@@ -118,12 +119,13 @@ export async function readSegments(raw: unknown): Promise<Entry[] | string> {
       return typeof route === "string" ? route : { read: routeSegments(mainLine(route)) };
     }),
   );
-  return entries.find((e) => typeof e === "string") ?? (entries as Entry[]);
+  // read once every file has answered, so what is said is about the first entry in order
+  return entries.map((e) => orRefuse(e));
 }
 
 /** The route those entries make of the list's own, and the ops that put its pins back where
  *  they were on the segments kept, for after the new line is set (setMeta clears them). */
-export function planSegments(entries: readonly Entry[], work: ListState): PlannedRoute | string {
+export function planSegments(entries: readonly Entry[], work: ListState): PlannedRoute {
   const now = routeSegments(mainLine(work));
   const segments: RouteSegment[] = [];
   for (const e of entries) {
@@ -132,10 +134,10 @@ export function planSegments(entries: readonly Entry[], work: ListState): Planne
       continue;
     }
     const s = now[e.keep];
-    if (!s) return now.length ? `This route has ${now.length} segment${now.length > 1 ? "s" : ""}; there is no segment ${e.keep + 1} to keep.` : "This list has no route yet, so there is no segment to keep; give each as a gpx_url.";
+    if (!s) refuse(now.length ? `This route has ${now.length} segment${now.length > 1 ? "s" : ""}; there is no segment ${e.keep + 1} to keep.` : "This list has no route yet, so there is no segment to keep; give each as a gpx_url.");
     segments.push({ ...s, kept: e.keep });
   }
-  if (segments.length > MAX_ROUTE_PIECES) return `A route holds at most ${MAX_ROUTE_PIECES} segments; these files make ${segments.length}.`;
+  if (segments.length > MAX_ROUTE_PIECES) refuse(`A route holds at most ${MAX_ROUTE_PIECES} segments; these files make ${segments.length}.`);
   // the days a kept segment was given stay its own; a new one's fall to be said
   const of = saysPieces(work.days ?? []) ? daysNow(work, now) : null;
   return routeOf(segments, work, of && segments.map((s) => (s.kept == null ? [] : of[s.kept]!)));
@@ -148,9 +150,9 @@ export interface PlannedRoute {
   after: (work: ListState) => Op[];
 }
 
-function routeOf(segments: readonly RouteSegment[], work: ListState, of: readonly PieceDays[] | null): PlannedRoute | string {
+function routeOf(segments: readonly RouteSegment[], work: ListState, of: readonly PieceDays[] | null): PlannedRoute {
   const route = routeFromSegments(segments);
-  if (!route) return "Those segments don’t make a route this list can hold.";
+  if (!route) refuse("Those segments don’t make a route this list can hold.");
   const before = work.routeGeometry ?? "";
   const pins =
     before && before !== route.routeGeometry
@@ -189,44 +191,41 @@ interface SegmentEdit {
 }
 const EDIT_FIELDS = ["segment", "points", "days", "remove"];
 
-/** edit_list's `segments` read, the ground's heights along each new line with it, or the
- *  sentence that says what is wrong with it. */
-export async function readSegmentEdits(raw: readonly unknown[]): Promise<SegmentEdit[] | string> {
-  if (raw.length > MAX_ROUTE_PIECES) return `A route holds at most ${MAX_ROUTE_PIECES} segments; this changes ${raw.length}.`;
+/** edit_list's `segments` read, the ground's heights along each new line with it. */
+export async function readSegmentEdits(raw: readonly unknown[]): Promise<SegmentEdit[]> {
+  if (raw.length > MAX_ROUTE_PIECES) refuse(`A route holds at most ${MAX_ROUTE_PIECES} segments; this changes ${raw.length}.`);
   const edits: (SegmentEdit & { points?: LatLon[] })[] = [];
   for (const [i, entry] of raw.entries()) {
     const e = isRecord(entry) ? entry : {};
     const which = `segments entry ${i + 1}`;
     const stray = Object.keys(e).filter((k) => !EDIT_FIELDS.includes(k));
-    if (stray.length) return `A segment takes ${EDIT_FIELDS.join(", ")}; ${stray.map((k) => `"${k}"`).join(", ")} isn’t one of them. A map file goes in list.segments.`;
+    if (stray.length) refuse(`A segment takes ${EDIT_FIELDS.join(", ")}; ${stray.map((k) => `"${k}"`).join(", ")} isn’t one of them. A map file goes in list.segments.`);
     const edit: (typeof edits)[number] = {};
     if (e.segment != null) {
-      if (!Number.isInteger(e.segment) || (e.segment as number) < 1) return `${which}: segment is a segment’s number, 1 for the first.`;
+      if (!Number.isInteger(e.segment) || (e.segment as number) < 1) refuse(`${which}: segment is a segment’s number, 1 for the first.`);
       edit.at = (e.segment as number) - 1;
-      if (edits.some((o) => o.at === edit.at)) return `Segment ${e.segment} is named twice; give each one’s changes in one entry.`;
+      if (edits.some((o) => o.at === edit.at)) refuse(`Segment ${e.segment} is named twice; give each one’s changes in one entry.`);
     }
-    if (e.remove != null && typeof e.remove !== "boolean") return "remove must be true or false.";
+    if (e.remove != null && typeof e.remove !== "boolean") refuse("remove must be true or false.");
     if (e.remove === true) {
-      if (edit.at == null) return `${which}: remove needs the segment’s number.`;
-      if (e.points != null || e.days != null) return `${which} removes segment ${e.segment}, so it takes no points or days.`;
+      if (edit.at == null) refuse(`${which}: remove needs the segment’s number.`);
+      if (e.points != null || e.days != null) refuse(`${which} removes segment ${e.segment}, so it takes no points or days.`);
       edits.push({ ...edit, remove: true });
       continue;
     }
-    if (e.points == null && edit.at == null) return `${which} names no segment, so it adds one: give its points, or the segment it changes.`;
-    if (e.points == null && e.days == null) return `${which}: nothing to change on segment ${e.segment}. Give it points or days, or remove: true.`;
+    if (e.points == null && edit.at == null) refuse(`${which} names no segment, so it adds one: give its points, or the segment it changes.`);
+    if (e.points == null && e.days == null) refuse(`${which}: nothing to change on segment ${e.segment}. Give it points or days, or remove: true.`);
     if (e.points != null) {
-      const points = pointsFrom(e.points);
-      if (typeof points === "string") return `${which}: ${points}`;
-      edit.points = points;
+      edit.points = pointsFrom(e.points, which);
     }
     if (e.days != null) {
-      if (!Array.isArray(e.days) || e.days.some((d) => !Number.isInteger(d) || d < 1 || d > MAX_DAYS)) return `${which}: days is a list of day numbers from 1 to ${MAX_DAYS}, or an empty list for none.`;
+      if (!Array.isArray(e.days) || e.days.some((d) => !Number.isInteger(d) || d < 1 || d > MAX_DAYS)) refuse(`${which}: days is a list of day numbers from 1 to ${MAX_DAYS}, or an empty list for none.`);
       edit.days = [...new Set(e.days as number[])].sort((a, b) => a - b).map((d) => d - 1);
     }
     edits.push(edit);
   }
   const lines = edits.filter((e) => e.points);
-  if (lines.length > MAX_LINES) return `segments draws at most ${MAX_LINES} lines in one call; send the rest in another.`;
+  if (lines.length > MAX_LINES) refuse(`segments draws at most ${MAX_LINES} lines in one call; send the rest in another.`);
   const terrain = new Terrain({
     origin: MAP_ELEVATION_ORIGIN,
     decode: async (bytes) => decodeWebpLossless(bytes),
@@ -238,22 +237,23 @@ export async function readSegmentEdits(raw: readonly unknown[]): Promise<Segment
     try {
       e.line = segmentOf(points!, await terrain.heightsAlong(points!));
     } catch (err) {
-      return err instanceof Error && err.message === TOO_LONG
+      refuse(err instanceof Error && err.message === TOO_LONG
         ? `segments entry ${edits.indexOf(e) + 1} is too long a line to read the climb of; send it as shorter ones.`
-        : `Couldn’t read the ground’s heights along segments entry ${edits.indexOf(e) + 1}, so nothing was changed. Check its points are [latitude, longitude] and on land, then try again in a moment.`;
+        : `Couldn’t read the ground’s heights along segments entry ${edits.indexOf(e) + 1}, so nothing was changed. Check its points are [latitude, longitude] and on land, then try again in a moment.`);
     }
   }
   return edits;
 }
 
-/** a line's points as sent, or what's wrong with them */
-function pointsFrom(raw: unknown): LatLon[] | string {
-  if (!Array.isArray(raw) || raw.length < 2) return "points must be at least two [latitude, longitude] pairs.";
-  if (raw.length > MAX_POINTS) return `a segment takes at most ${MAX_POINTS.toLocaleString("en-US")} points; this has ${raw.length.toLocaleString("en-US")}.`;
+/** a line's points as sent, by the entry they are on */
+function pointsFrom(raw: unknown, which: string): LatLon[] {
+  if (!Array.isArray(raw) || raw.length < 2) refuse(`${which}: points must be at least two [latitude, longitude] pairs.`);
+  if (raw.length > MAX_POINTS) refuse(`${which}: a segment takes at most ${MAX_POINTS.toLocaleString("en-US")} points; this has ${raw.length.toLocaleString("en-US")}.`);
   const bad = raw.findIndex((p) => !Array.isArray(p) || p.length !== 2 || !isLatLon(p[0], p[1]));
-  if (bad >= 0) return `point ${bad + 1} isn’t a [latitude, longitude] pair in degrees, latitude first.`;
+  if (bad >= 0) refuse(`${which}: point ${bad + 1} isn’t a [latitude, longitude] pair in degrees, latitude first.`);
   const points = (raw as [number, number][]).map(([lat, lon]) => ({ lat, lon }));
-  return cumulativeM(points).at(-1)! < 1 ? "its points are all in one place." : points;
+  if (cumulativeM(points).at(-1)! < 1) refuse(`${which}: its points are all in one place.`);
+  return points;
 }
 
 /**
@@ -261,17 +261,17 @@ function pointsFrom(raw: unknown): LatLon[] | string {
  * point, their pins and their days, written down where the list had left them to fall out of
  * the days (shared/routeDays). Null where only the days change, and there's no line to set.
  */
-export function planSegmentEdits(edits: readonly SegmentEdit[], work: ListState): (Omit<PlannedRoute, "route"> & { route: RouteMeta | null }) | string {
+export function planSegmentEdits(edits: readonly SegmentEdit[], work: ListState): Omit<PlannedRoute, "route"> & { route: RouteMeta | null } {
   const now = routeSegments(mainLine(work));
   const count = shownDayCount(work, work.days?.length ?? 0);
   const dated = tripDays(work.startDate, work.endDate) != null;
   const stored = storedDays(work);
   for (const e of edits) {
-    if (e.at != null && !now[e.at]) return now.length ? `This route has ${now.length} segment${now.length > 1 ? "s" : ""}; there is no segment ${e.at + 1}.` : "This list has no route yet, so there is no segment to change; leave segment out to add one.";
-    if (e.days?.length && work.routes?.length) return "This trip’s days each follow a trail of their own, so its route’s segments take no days.";
+    if (e.at != null && !now[e.at]) refuse(now.length ? `This route has ${now.length} segment${now.length > 1 ? "s" : ""}; there is no segment ${e.at + 1}.` : "This list has no route yet, so there is no segment to change; leave segment out to add one.");
+    if (e.days?.length && work.routes?.length) refuse("This trip’s days each follow a trail of their own, so its route’s segments take no days.");
     for (const d of e.days ?? []) {
-      if (dated && d >= count) return `The trip’s dates (${work.startDate} to ${work.endDate}) make it ${count} days, so there is no day ${d + 1} to walk a segment. To add days, move end_date in list in the same call.`;
-      if (stored[d]?.rest) return `Day ${d + 1} is a day with no walking (rest), so it can’t walk a segment; set its rest to false in days in the same call.`;
+      if (dated && d >= count) refuse(`The trip’s dates (${work.startDate} to ${work.endDate}) make it ${count} days, so there is no day ${d + 1} to walk a segment. To add days, move end_date in list in the same call.`);
+      if (stored[d]?.rest) refuse(`Day ${d + 1} is a day with no walking (rest), so it can’t walk a segment; set its rest to false in days in the same call.`);
     }
   }
   const of = daysNow(work, now);
@@ -280,8 +280,8 @@ export function planSegmentEdits(edits: readonly SegmentEdit[], work: ListState)
     return e?.remove ? [] : [{ s: e?.line ?? { ...s, kept: k }, days: e?.days ?? of[k]! }];
   });
   for (const e of edits) if (e.at == null) segments.push({ s: e.line!, days: e.days ?? [] });
-  if (!segments.length) return "That would take off the route’s last segment. To clear the whole route, set list.trail_url to an empty string.";
-  if (segments.length > MAX_ROUTE_PIECES) return `A route holds at most ${MAX_ROUTE_PIECES} segments; this would make ${segments.length}.`;
+  if (!segments.length) refuse("That would take off the route’s last segment. To clear the whole route, set list.trail_url to an empty string.");
+  if (segments.length > MAX_ROUTE_PIECES) refuse(`A route holds at most ${MAX_ROUTE_PIECES} segments; this would make ${segments.length}.`);
   // days are written down once the list or this call says any
   if (!saysPieces(work.days ?? []) && !edits.some((e) => e.days)) return routeOf(segments.map((x) => x.s), work, null);
   const order = daysOrder(segments.map((x) => x.days));

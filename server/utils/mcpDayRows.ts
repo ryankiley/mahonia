@@ -5,6 +5,7 @@ import { MAX_DAY_ENTRIES, MAX_LABEL_LEN, MAX_NOTE_LEN } from "../../shared/ops";
 import { MAX_TRAIL_LABEL_LEN, MAX_TRAIL_URL_LEN, normalizeTrailUrl } from "../../shared/trailLink";
 import { isWalk, placeByTime, WALK_LABEL } from "../../shared/tripDay";
 import { DAY_WALK, PLACE_KINDS, type DayEntry, type HikeEnd } from "../../shared/types";
+import { refuse } from "./mcpRefusal";
 
 // A TRIP DAY'S ROWS, as the connector reads and writes them: the hike and the places
 // around it, each in one shape that get_list answers with and edit_list takes back, so
@@ -77,45 +78,45 @@ export const saysSomething = (e: DayEntry) =>
   !isWalk(e) || e.label !== WALK_LABEL || !!(e.from || e.to || e.time || e.note || e.endNote || e.trailUrl);
 
 /**
- * A day's rows from a call, as the day stores them, or what's wrong with them. They
+ * A day's rows from a call, as the day stores them, or a refusal saying what's wrong. They
  * replace the day's rows in the order given, and a timed row then moves to where its
  * time puts it, as the Trip tab moves one (placeByTime). Each keeps a stored row's id,
  * the hike the stored hike's and the rest in order, so the rows get_list gave, sent back
  * unchanged, change nothing.
  */
-export function dayRowsFrom(raw: unknown, stored: readonly DayEntry[] | undefined, day: number): DayEntry[] | string {
-  if (!Array.isArray(raw)) return `Day ${day}'s rows must be an array of rows, or [] to clear them.`;
-  if (raw.length > MAX_DAY_ENTRIES) return `A day holds at most ${MAX_DAY_ENTRIES} rows; day ${day}'s has ${raw.length}.`;
+export function dayRowsFrom(raw: unknown, stored: readonly DayEntry[] | undefined, day: number): DayEntry[] {
+  if (!Array.isArray(raw)) refuse(`Day ${day}'s rows must be an array of rows, or [] to clear them.`);
+  if (raw.length > MAX_DAY_ENTRIES) refuse(`A day holds at most ${MAX_DAY_ENTRIES} rows; day ${day}'s has ${raw.length}.`);
   const hikeId = stored?.find(isWalk)?.id ?? uid();
   const ids = (stored ?? []).filter((e) => !isWalk(e)).map((e) => e.id);
   const rows: DayEntry[] = [];
   for (const [j, r] of raw.entries()) {
     const row = parseRow(r, `Day ${day}'s row ${j + 1}`);
-    if (typeof row === "string") return row;
     if (isWalk(row)) {
-      if (rows.some(isWalk)) return `Day ${day} has two hikes; a day has one, its walk.`;
+      if (rows.some(isWalk)) refuse(`Day ${day} has two hikes; a day has one, its walk.`);
       rows.push({ ...row, id: hikeId });
     } else rows.push({ ...row, id: ids.shift() ?? uid() });
   }
   return rows.reduce((placed, e) => (e.time ? placeByTime(placed, e.id) : placed), rows);
 }
 
-/** one row of a call, without its id, or what's wrong with it */
-function parseRow(raw: unknown, at: string): Omit<DayEntry, "id"> | string {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return `${at} must be an object with a name.`;
+/** one row of a call, without its id */
+function parseRow(raw: unknown, at: string): Omit<DayEntry, "id"> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) refuse(`${at} must be an object with a name.`);
   const r = raw as Record<string, unknown>;
   const stray = Object.keys(r).filter((k) => !ROW_FIELDS.includes(k));
-  if (stray.length) return `${at}: a row takes ${ROW_FIELDS.join(", ")}; ${stray.map((k) => `"${k}"`).join(", ")} isn’t one of them.`;
-  if (r.kind !== undefined && !(DAY_ROW_KINDS as readonly unknown[]).includes(r.kind)) return `${at}: kind is one of ${DAY_ROW_KINDS.join(", ")}, or left out to read it off the name.`;
+  if (stray.length) refuse(`${at}: a row takes ${ROW_FIELDS.join(", ")}; ${stray.map((k) => `"${k}"`).join(", ")} isn’t one of them.`);
+  if (r.kind !== undefined && !(DAY_ROW_KINDS as readonly unknown[]).includes(r.kind)) refuse(`${at}: kind is one of ${DAY_ROW_KINDS.join(", ")}, or left out to read it off the name.`);
   const hike = r.kind === HIKE;
   const misplaced = Object.keys(r).filter((k) => r[k] != null && (hike ? NOT_ON_HIKE : HIKE_ONLY).includes(k));
-  if (misplaced.length) return `${at}: ${misplaced.join(", ")} ${hike ? "goes on a place, not the hike; the hike’s ends are trailhead and trail_end" : "goes on the hike only (kind: hike)"}.`;
+  if (misplaced.length) refuse(`${at}: ${misplaced.join(", ")} ${hike ? "goes on a place, not the hike; the hike’s ends are trailhead and trail_end" : "goes on the hike only (kind: hike)"}.`);
 
-  const text = (key: string, max: number): string | undefined | Error => {
+  const text = (key: string, max: number): string | undefined => {
     const v = r[key];
     if (v == null || v === "") return undefined;
-    if (typeof v !== "string") return new Error(`${at}: ${key} must be text.`);
-    return v.length > max ? new Error(`${at}: ${key} holds at most ${max} characters; this one is ${v.length}.`) : v;
+    if (typeof v !== "string") refuse(`${at}: ${key} must be text.`);
+    if (v.length > max) refuse(`${at}: ${key} holds at most ${max} characters; this one is ${v.length}.`);
+    return v;
   };
   const name = text("name", MAX_LABEL_LEN);
   const place = text("place", MAX_LABEL_LEN);
@@ -123,37 +124,33 @@ function parseRow(raw: unknown, at: string): Omit<DayEntry, "id"> | string {
   const endNote = text("trail_end_note", MAX_NOTE_LEN);
   const trailUrl = text("trail_url", MAX_TRAIL_URL_LEN);
   const trailLabel = text("trail_label", MAX_TRAIL_LABEL_LEN);
-  for (const v of [name, place, note, endNote, trailUrl, trailLabel]) if (v instanceof Error) return v.message;
-  if (!name && !hike) return `${at} needs a name: what it is on the day, such as Breakfast or Bus to Courmayeur.`;
+  if (!name && !hike) refuse(`${at} needs a name: what it is on the day, such as Breakfast or Bus to Courmayeur.`);
 
   const href = trailUrl ? normalizeTrailUrl(trailUrl) : undefined;
-  if (href === null) return `${at}: trail_url "${trailUrl as string}" isn’t an http(s) link.`;
-  if (trailLabel && !href) return `${at}: trail_label names the hike’s trail_url, and there is none: send it too.`;
+  if (href === null) refuse(`${at}: trail_url "${trailUrl}" isn’t an http(s) link.`);
+  if (trailLabel && !href) refuse(`${at}: trail_label names the hike’s trail_url, and there is none: send it too.`);
 
   const time = clock(r.time);
   const until = clock(r.until);
-  if (time === null || until === null) return `${at}: a time is on the 24-hour clock, such as 07:30 or 16:45.`;
-  if (until && (!time || until <= time)) return `${at}: until is a span’s end, after its time.`;
+  if (time === null || until === null) refuse(`${at}: a time is on the 24-hour clock, such as 07:30 or 16:45.`);
+  if (until && (!time || until <= time)) refuse(`${at}: until is a span’s end, after its time.`);
   const where = coords(r.lat, r.lon, at);
-  if (typeof where === "string") return where;
   const from = hikeEnd(r.trailhead, `${at}'s trailhead`);
   const to = hikeEnd(r.trail_end, `${at}'s trail_end`);
-  if (typeof from === "string") return from;
-  if (typeof to === "string") return to;
 
   return {
-    label: (name as string | undefined) ?? WALK_LABEL,
+    label: name ?? WALK_LABEL,
     ...(hike ? { kind: DAY_WALK } : r.kind ? { kind: r.kind as DayEntry["kind"] } : {}),
-    ...(place ? { place: place as string } : {}),
+    ...(place ? { place } : {}),
     ...where,
-    ...(note ? { note: note as string } : {}),
+    ...(note ? { note } : {}),
     ...(time ? { time } : {}),
     ...(until ? { until } : {}),
     ...(from ? { from } : {}),
     ...(to ? { to } : {}),
-    ...(endNote ? { endNote: endNote as string } : {}),
+    ...(endNote ? { endNote } : {}),
     ...(href ? { trailUrl: href } : {}),
-    ...(trailLabel ? { trailLabel: trailLabel as string } : {}),
+    ...(trailLabel ? { trailLabel } : {}),
   };
 }
 
@@ -165,19 +162,18 @@ function clock(v: unknown): string | undefined | null {
   return t && !t.until ? t.time : null;
 }
 
-function coords(lat: unknown, lon: unknown, at: string): { lat?: number; lon?: number } | string {
+function coords(lat: unknown, lon: unknown, at: string): { lat?: number; lon?: number } {
   if (lat == null && lon == null) return {};
-  return isLatLon(lat, lon) ? { lat: lat as number, lon: lon as number } : `${at}: lat and lon go together, a latitude from -90 to 90 and a longitude from -180 to 180.`;
+  return isLatLon(lat, lon) ? { lat: lat as number, lon: lon as number } : refuse(`${at}: lat and lon go together, a latitude from -90 to 90 and a longitude from -180 to 180.`);
 }
 
-function hikeEnd(raw: unknown, at: string): HikeEnd | undefined | string {
+function hikeEnd(raw: unknown, at: string): HikeEnd | undefined {
   if (raw == null) return undefined;
-  if (typeof raw !== "object" || Array.isArray(raw)) return `${at} must be an object with a name, and lat and lon when known.`;
+  if (typeof raw !== "object" || Array.isArray(raw)) refuse(`${at} must be an object with a name, and lat and lon when known.`);
   const e = raw as Record<string, unknown>;
   const stray = Object.keys(e).filter((k) => !["name", "lat", "lon"].includes(k));
-  if (stray.length) return `${at} takes name, lat and lon; ${stray.map((k) => `"${k}"`).join(", ")} isn’t one of them.`;
-  if (typeof e.name !== "string" || !e.name.trim()) return `${at} needs a name.`;
-  if (e.name.length > MAX_LABEL_LEN) return `${at}'s name holds at most ${MAX_LABEL_LEN} characters.`;
-  const where = coords(e.lat, e.lon, at);
-  return typeof where === "string" ? where : { label: e.name, ...where };
+  if (stray.length) refuse(`${at} takes name, lat and lon; ${stray.map((k) => `"${k}"`).join(", ")} isn’t one of them.`);
+  if (typeof e.name !== "string" || !e.name.trim()) refuse(`${at} needs a name.`);
+  if (e.name.length > MAX_LABEL_LEN) refuse(`${at}'s name holds at most ${MAX_LABEL_LEN} characters.`);
+  return { label: e.name, ...coords(e.lat, e.lon, at) };
 }

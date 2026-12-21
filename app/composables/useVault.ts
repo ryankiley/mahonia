@@ -10,18 +10,7 @@
 // list land the same.
 
 import type { Folder, Item } from "~~/shared/types";
-import type { VaultCapture, VaultEntry, VaultGearKey } from "~~/shared/vault";
-
-// shared/vault loads DYNAMICALLY and ONCE. A failed chunk fetch (offline before the SW
-// cached it) is NOT remembered: the memo clears itself on rejection so the next press
-// retries. A cached rejection would switch the row's "Save to My Gear" off for the
-// page until a reload.
-let vaultModule: Promise<typeof import("~~/shared/vault")> | undefined;
-const loadVault = () =>
-  (vaultModule ??= import("~~/shared/vault").catch((e: unknown) => {
-    vaultModule = undefined;
-    throw e;
-  }));
+import { captureFromList, VAULT_CAPTURE_MAX, type VaultCapture, type VaultEntry, type VaultGearKey } from "~~/shared/vault";
 
 /** Why a hand press did or didn't land. Each value is a different thing for the
  *  row to SAY: a row to finish, a removal to undo on /gear, a full vault to make
@@ -44,14 +33,7 @@ export interface CaptureChosenResult {
   failed: boolean;
 }
 
-/**
- * Save gear from the open list into My Gear, on a press.
- *
- * The shared vault module is imported DYNAMICALLY, so the code that folds a list
- * into capture rows is downloaded only when a save actually happens — the same
- * treatment the offline catalog cache gets, and for the same reason (the editor's
- * bundle is budgeted).
- */
+/** Save gear from the open list into My Gear, on a press. */
 export function useVaultCapture() {
   const { vaultFetch } = useVaultAccess();
 
@@ -66,14 +48,8 @@ export function useVaultCapture() {
   async function captureChosen(caps: VaultCapture[]): Promise<CaptureChosenResult> {
     const result: CaptureChosenResult = { landed: [], missed: 0, full: false, failed: false };
     if (!import.meta.client || !caps.length) return result;
-    let max: number;
-    try {
-      max = (await loadVault()).VAULT_CAPTURE_MAX;
-    } catch {
-      return { ...result, missed: caps.length, failed: true };
-    }
-    for (let i = 0; i < caps.length; i += max) {
-      const batch = caps.slice(i, i + max);
+    for (let i = 0; i < caps.length; i += VAULT_CAPTURE_MAX) {
+      const batch = caps.slice(i, i + VAULT_CAPTURE_MAX);
       try {
         const res = await vaultFetch<{ keys?: VaultGearKey[]; full?: boolean }>("/api/vault/capture", {
           method: "POST",
@@ -125,13 +101,11 @@ export function useVaultCapture() {
         return { result: "failed", landed: nothing };
       }
     }
-    let caps: VaultCapture[];
+    const caps = captureFromList([item], folders);
+    if (!caps.length) return { result: "unworthy", landed: nothing };
     let landed: VaultGearKey[];
     let full = false;
     try {
-      const { captureFromList } = await loadVault();
-      caps = captureFromList([item], folders);
-      if (!caps.length) return { result: "unworthy", landed: nothing };
       const res = await vaultFetch<{ keys?: VaultGearKey[]; full?: boolean }>(
         "/api/vault/capture",
         // Pressing Save says this row's weight should replace the unpinned one
@@ -141,7 +115,6 @@ export function useVaultCapture() {
       landed = res?.keys ?? [];
       full = !!res?.full;
     } catch {
-      // the chunk fetch failed (offline before the SW cached it), or the request did
       return { result: "failed", landed: nothing };
     }
     // The press said "this gear is mine" and the vault either took it or didn't.

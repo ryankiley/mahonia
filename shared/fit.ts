@@ -89,6 +89,15 @@ interface Definition {
   name?: Slot;
   type?: Slot;
 }
+type Slots = Omit<Definition, "global" | "littleEndian" | "size">;
+
+/** The profile's numbers for the fields worth reading, by the message they're in. Every other
+ *  field, and every field of every other message, only contributes its width. */
+const FIELDS: Record<number, Record<number, keyof Slots>> = {
+  [RECORD]: { 0: "lat", 1: "lon", 2: "altitude", 3: "heartRate", 78: "enhanced" },
+  [COURSE]: { 5: "name" },
+  [COURSE_POINT]: { 2: "lat", 3: "lon", 5: "type", 6: "name" },
+};
 
 /**
  * The course-point types that are PLACES, with the word the pin's kind is read from
@@ -183,23 +192,9 @@ function readRecords(view: DataView, bytes: Uint8Array, start: number, end: numb
       const def: Definition = { global, littleEndian, size: 0 };
       for (let i = 0; i < count; i++) {
         const f: FieldDef = { num: bytes[at]!, size: bytes[at + 1]!, base: bytes[at + 2]! & 0x1f };
-        const slot = { at: def.size, f };
-        // the profile's field numbers for the two messages worth reading; every other
-        // field, and every field of every other message, only contributes its width
-        if (global === RECORD) {
-          if (f.num === 0) def.lat = slot;
-          else if (f.num === 1) def.lon = slot;
-          else if (f.num === 2) def.altitude = slot;
-          else if (f.num === 78) def.enhanced = slot;
-          else if (f.num === 3) def.heartRate = slot;
-        } else if (global === COURSE) {
-          if (f.num === 5 && f.base === 0x07) def.name = slot;
-        } else if (global === COURSE_POINT) {
-          if (f.num === 2) def.lat = slot;
-          else if (f.num === 3) def.lon = slot;
-          else if (f.num === 5) def.type = slot;
-          else if (f.num === 6 && f.base === 0x07) def.name = slot;
-        }
+        const field = FIELDS[global]?.[f.num];
+        // a name is only a name as a string (base type 7)
+        if (field && (field !== "name" || f.base === 0x07)) def[field] = { at: def.size, f };
         def.size += f.size;
         at += 3;
       }
