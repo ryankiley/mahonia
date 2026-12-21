@@ -524,8 +524,8 @@ function cornersTaken(): Corner[] {
     const along = Math.max(...bs.map((b) => (end === "top" ? b.y + b.h : host.clientHeight - b.y)));
     if (across > 0 && along > 0) corners.push({ side, end, across, along });
   };
-  take(".routemap__zoom, .routemap__tilt", "left", "top");
-  take(".routemap__controls, .routemap__edit, .routemap__compass", "right", "top");
+  take(".routemap__zoom, .routemap__edit", "left", "top");
+  take(".routemap__controls, .routemap__tilt, .routemap__compass", "right", "top");
   take(".routemap__credit-toggle", "right", "bottom");
   return corners;
 }
@@ -2091,8 +2091,9 @@ onBeforeUnmount(() => {
       </svg>
       <template v-if="drawn">
         <!-- TOP LEFT, a column as the right is. The zoom: + over −, in the bars' one dress (the
-             CSS). Under it, while the route is being edited (useRouteMapEdit), its tools and
-             then undo and redo, as a phone's own map keeps its controls at the edges. -->
+             CSS). Under it the pencil, and in its place while the route is being edited
+             (useRouteMapEdit) the tools and then undo and redo, as a phone's own map keeps its
+             controls at the edges. -->
         <div class="routemap__left">
           <div class="routemap__bar routemap__zoom">
             <button type="button" aria-label="Zoom in" title="Zoom in" :disabled="!zoomRoom.in" @click="zoomBy(1)">
@@ -2102,26 +2103,12 @@ onBeforeUnmount(() => {
               <SvgIcon :icon="IconMinusMedium" aria-hidden="true" />
             </button>
           </div>
-          <!-- The tilt (setTilt), under the zoom: 3D leans the map back, and it reads 2D while it
-               leans. On this side with the zoom, the camera's other control, so the right-hand
-               column isn't twice the left's length (Ryan, 2026-12-09: "the right side of icons
-               is a little long vs the left"). An edit's tools take its place. -->
-          <div v-if="shown === 'ground' && !editing" class="routemap__bar routemap__tilt">
-            <button
-              type="button"
-              :aria-pressed="tilted"
-              :aria-label="tilted ? 'Look straight down on the map' : 'Tilt the map to see the terrain'"
-              :title="tilted ? 'Flat map' : 'Tilt the map'"
-              @pointerenter="warmRelief()"
-              @pointerdown="warmRelief()"
-              @focus="warmRelief()"
-              @click="setTilt(!tilted)"
-            >
-              <!-- both words, one over the other, the button's edges their window: the strip
-                   slides up to show 2D and back down to show 3D (the CSS) -->
-              <span class="routemap__tilt-word" :class="{ 'is-tilted': tilted }" aria-hidden="true">
-                <span class="routemap__tilt-strip"><span>3D</span><span>2D</span></span>
-              </span>
+          <!-- Edit the route, which opens the map out to do it in. Where its tools then stand, so
+               they arrive under the press. A bar of its own: the zoom is how the map is looked
+               at, and this changes the route (Ryan, 2026-12-08: "can we make edit detached"). -->
+          <div v-if="canEdit && !editing && points.length >= 2" class="routemap__bar routemap__edit">
+            <button type="button" aria-label="Edit the route" title="Edit the route" @click="startEdit()">
+              <SvgIcon :icon="IconPencil2" aria-hidden="true" />
             </button>
           </div>
           <template v-if="editing">
@@ -2169,7 +2156,7 @@ onBeforeUnmount(() => {
         <MapCredit v-model:open="creditOpen" />
       </template>
       <!-- TOP RIGHT: the expand button, and under it the location button. One bar, as the
-           zoom is in the other corner; under it the edit's own bar, and the compass. -->
+           zoom is in the other corner; under it the tilt, and the compass. -->
       <div class="routemap__right">
         <div class="routemap__bar routemap__controls">
           <button
@@ -2209,12 +2196,26 @@ onBeforeUnmount(() => {
             <SvgIcon :icon="IconCompassPointer" aria-hidden="true" />
           </button>
         </div>
-        <!-- Edit the route, which opens the map out to do it in. A bar of its own under the
-             other (Ryan, 2026-12-08: "can we make edit detached and below expand and location"):
-             those two are how the map is looked at, and this changes the route. -->
-        <div v-if="canEdit && drawn && !editing && points.length >= 2" class="routemap__bar routemap__edit">
-          <button type="button" aria-label="Edit the route" title="Edit the route" @click="startEdit()">
-            <SvgIcon :icon="IconPencil2" aria-hidden="true" />
+        <!-- The tilt (setTilt), over the compass, the two that turn and lean the camera: 3D leans
+             the map back, and it reads 2D while it leans. It trades sides with the pencil, so
+             neither column is the longer (Ryan, 2026-12-09: "the right side of icons is a little
+             long vs the left"). Away while the route is being edited. -->
+        <div v-if="drawn && shown === 'ground' && !editing" class="routemap__bar routemap__tilt">
+          <button
+            type="button"
+            :aria-pressed="tilted"
+            :aria-label="tilted ? 'Look straight down on the map' : 'Tilt the map to see the terrain'"
+            :title="tilted ? 'Flat map' : 'Tilt the map'"
+            @pointerenter="warmRelief()"
+            @pointerdown="warmRelief()"
+            @focus="warmRelief()"
+            @click="setTilt(!tilted)"
+          >
+            <!-- both words, one over the other, the button's edges their window: the strip
+                 slides up to show 2D and back down to show 3D (the CSS) -->
+            <span class="routemap__tilt-word" :class="{ 'is-tilted': tilted }" aria-hidden="true">
+              <span class="routemap__tilt-strip"><span>3D</span><span>2D</span></span>
+            </span>
           </button>
         </div>
         <MapCompass v-if="drawn" :bearing="bearing" @turn="(to) => map?.setBearing(to)" @north="turnNorth" />
@@ -2466,8 +2467,8 @@ onBeforeUnmount(() => {
   border-radius: var(--routemap-radius);
 }
 // The corners they stand in, each a column of bars a phone's own map's gap apart: at the top
-// left the zoom, with an edit's tools under it, and at the top right our bar, the edit's own
-// and the compass under it. A column is the map's between its bars, so it takes no presses.
+// left the zoom, with the pencil or an edit's tools under it, and at the top right our bar, the
+// tilt and the compass under it. A column is the map's between its bars, so it takes no presses.
 .routemap__right,
 .routemap__left {
   position: absolute;
