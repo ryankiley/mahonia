@@ -34,6 +34,7 @@ import { listToMarkdown, MD_HEADER, MD_RULE } from "../../shared/exporters/markd
 import { exportSections } from "../../shared/exporters/rows";
 import { colorKeyForName, usedColorKeys } from "../../shared/categories";
 import { uid } from "../../shared/id";
+import { daysUpTo } from "../../shared/routeDays";
 import { editLinkPath, normalizeShareCode } from "../../shared/links";
 import { applyOps, type DayPatch, isCatalogId, isSerialId, type ItemPatch, KCAL_MAX, MAX_BRAND_LEN, MAX_CATALOG_ID, MAX_DAY_ASCENT_M, MAX_DAY_DISTANCE_M, MAX_DAYS, MAX_FOLDER_NAME_LEN, MAX_FOLDERS, MAX_GEAR_TYPE_LEN, MAX_ITEM_NAME_LEN, MAX_ITEM_NOTE_LEN, MAX_ITEMS, MAX_LABEL_LEN, MAX_NOTE_LEN, MAX_PERSON_NAME_LEN, MAX_QTY, MAX_TITLE_LEN, MAX_VARIANT_LEN, normalizeCalendarDate, type Op, seedRouteEnds, UNIT_WEIGHT_MAX_MG } from "../../shared/ops";
 import { shiftIsoDate } from "../../shared/calendar";
@@ -67,7 +68,7 @@ import { undoCatalogEdit, VERIFY_NOTES_MAX, VERIFY_QUOTE_MAX, VERIFY_SOURCES, VE
 import { claimLists, claimedEditHash, listClaimedLists } from "./claimRepo";
 import { DAY_ROWS_SCHEMA, dayRowsFrom, describeDayRow, saysSomething } from "./mcpDayRows";
 import { orRefuse, reasonOf, refuse } from "./mcpRefusal";
-import { describeSegments, planSegments, readSegments, SEGMENTS_ARG } from "./mcpSegments";
+import { describeSegments, planSegmentEdits, planSegments, readSegmentEdits, readSegments, SEGMENT_EDITS_ARG, SEGMENTS_ARG } from "./mcpSegments";
 import { useDb, type Db } from "./db";
 import { applyOpsByEditHash, createList, getByEditHash, getByShareCode, getTextByShareCode } from "./listRepo";
 import { trustedOrigin } from "./origin";
@@ -434,7 +435,7 @@ const MCP_TOOL_REGISTRY: RegisteredMcpTool[] = [
     name: "edit_list",
     title: "Change a list",
     description:
-      "Changes a list that already exists, all of it in one call. list sets the list’s own title, display unit, trip dates, and trail (only the fields given; an empty string clears a date or the trail). days edits the itinerary by day number (get_list’s Day N), its rows too, as the Trip tab does. folders renames, reorders, reclassifies, or removes folders, named by id or current name; removing one removes its rows. add puts new rows on, into a folder by name (made when missing) or under a group by the parent row’s id. update changes rows by the ids get_list gives: any field, null clearing one that can be cleared; a new folder, place, or group; a catalog_id to link or relink the row where it sits, null to unlink. remove takes rows off by id, a group’s nested rows with it. The parts apply in that order as one change, and nothing is applied unless every part is valid: a row or folder named that isn’t there fails the whole call. A name or weight changed on a catalog-linked row is kept as the owner’s own. Takes the list’s edit link, or its share code under a signed-in account that has filed it.",
+      "Changes a list that already exists, all of it in one call. list sets the list’s own title, display unit, trip dates, and trail (only the fields given; an empty string clears a date or the trail). days edits the itinerary by day number (get_list’s Day N), its rows too, as the Trip tab does. segments adds, replaces, or removes one segment of the mapped route by coordinates, and says which days walk it. folders renames, reorders, reclassifies, or removes folders, named by id or current name; removing one removes its rows. add puts new rows on, into a folder by name (made when missing) or under a group by the parent row’s id. update changes rows by the ids get_list gives: any field, null clearing one that can be cleared; a new folder, place, or group; a catalog_id to link or relink the row where it sits, null to unlink. remove takes rows off by id, a group’s nested rows with it. The parts apply in that order as one change, and nothing is applied unless every part is valid: a row or folder named that isn’t there fails the whole call. A name or weight changed on a catalog-linked row is kept as the owner’s own. Takes the list’s edit link, or its share code under a signed-in account that has filed it.",
     inputSchema: {
       type: "object",
       properties: {
@@ -477,6 +478,7 @@ const MCP_TOOL_REGISTRY: RegisteredMcpTool[] = [
             required: ["day"],
           },
         },
+        segments: SEGMENT_EDITS_ARG,
         folders: {
           type: "array",
           maxItems: EDIT_MAX,
@@ -499,7 +501,7 @@ const MCP_TOOL_REGISTRY: RegisteredMcpTool[] = [
         again: {
           type: "boolean",
           description:
-            "True to make the same change twice on purpose; otherwise an identical call adding rows or changing days within ten minutes is a retry (repeated).",
+            "True to make the same change twice on purpose; otherwise an identical call adding rows or changing days or segments within ten minutes is a retry (repeated).",
         },
       },
     },
@@ -811,7 +813,7 @@ function tripOf(snap: ListSnapshot) {
  *  what each measures and which days walk it (mcpSegments). */
 function trailOf(snap: ListSnapshot, trip: ReturnType<typeof tripOf>) {
   if (!snap.trailUrl && !snap.trailDistanceM) return undefined;
-  const segments = describeSegments(trip.main, dayRangesOf(trip.stretches, trip.days.length));
+  const segments = describeSegments(trip.main, trip.days, dayRangesOf(trip.stretches, trip.days.length));
   return {
     url: snap.trailUrl ?? null,
     label: snap.trailLabel ?? null,
@@ -1629,7 +1631,8 @@ function tripMeta(args: Record<string, unknown>, { creating = false, linked = fa
 // call's result and `repeated: true`, and does nothing. So is one that changes days:
 // a removal goes by number, so a second run would take out the day that moved up, and a
 // day it makes has a new id each run, so a retry landing while the first call is still
-// being written (the write replays its ops on the newer list) would make it twice. Any
+// being written (the write replays its ops on the newer list) would make it twice. So is one
+// that changes segments, added again or taken off by number in the same way. Any
 // other call is not held to the window: its parts are a set of fields, moves and removals that a
 // second run repeats harmlessly or refuses by name. The window
 // is in the shared KV store the rate limiter uses, so it holds across serverless
@@ -1943,7 +1946,7 @@ function planMeta(raw: unknown, { work, plan }: Work, route: RouteMeta | null): 
   const meta = withRoute(tripMeta(raw as Record<string, unknown>, { linked: !!work.trailUrl }), route);
   // list: {} beside other parts sets nothing; fields none of which it knows are a mistake
   if (!Object.keys(meta).length) {
-    if (Object.keys(raw).length) refuse("list has nothing to set: give a title, unit, start_date, end_date, trail_url, trail_label, trail_distance_km, gpx_url, or segments.");
+    if (Object.keys(raw).length) refuse("list has nothing to set: give a title, unit, start_date, end_date, trail_url, trail_label, trail_distance_km, gpx_url, or segments. To change one segment of the route, use the segments part beside list.");
     return;
   }
   // a list keeps a name, as a row does: a blank one was stored blank, and read as an
@@ -2041,14 +2044,8 @@ function planDays(entries: unknown[], { work, ops, plan }: Work): void {
     changes.push({ index: n - 1, patch });
   }
 
-  const ids = stored.map((d) => d.id);
-  const furthest = Math.max(-1, ...changes.filter((c) => c.patch).map((c) => c.index));
-  let order = stored.reduce((max, d) => Math.max(max, d.sortOrder), -1);
-  while (ids.length <= furthest) {
-    const id = uid();
-    plan({ t: "addDay", day: { id, sortOrder: ++order } });
-    ids.push(id);
-  }
+  const { ids, ops: made } = daysUpTo(work, Math.max(-1, ...changes.filter((c) => c.patch).map((c) => c.index)));
+  made.forEach(plan);
   for (const c of changes) if (c.patch) plan({ t: "updateDay", id: ids[c.index]!, patch: c.patch });
   // a blank row the dates show has nothing stored to take out; the end date still moves
   const removed = changes.filter((c) => !c.patch);
@@ -2205,25 +2202,26 @@ function arrayParts<K extends string>(args: Record<string, unknown>, keys: reado
 
 /** Whether the list still stands as a remembered call left it, so that call's answer is
  *  the answer to its retry: the same totals and, when it answered with the itinerary, the
- *  same itinerary, read the same way. A day renamed on the page since is a list the call
- *  didn't leave, and answering from it would echo days the list no longer has. */
+ *  same itinerary and trail, read the same way. A day renamed on the page since is a list the
+ *  call didn't leave, and answering from it would echo days the list no longer has. */
 const leftAsAnswered = (now: ListSnapshot, hit: Record<string, unknown>) =>
-  JSON.stringify(describeTotals(now)) === JSON.stringify(hit.totals) && (hit.days === undefined || JSON.stringify(describeDays(now)) === JSON.stringify(hit.days));
+  JSON.stringify(describeTotals(now)) === JSON.stringify(hit.totals) &&
+  (hit.days === undefined || (JSON.stringify(describeDays(now)) === JSON.stringify(hit.days) && JSON.stringify(trailOf(now, tripOf(now)) ?? null) === JSON.stringify(hit.trail)));
 
 async function editList(event: H3Event, args: Record<string, unknown>): Promise<ToolResult> {
-  const parts = arrayParts(args, ["days", "folders", "add", "update", "remove"]);
-  const { days, folders, add, update, remove } = parts;
-  if (args.list == null && !days.length && !folders.length && !add.length && !update.length && !remove.length) {
-    refuse("Nothing to change: give list, days, folders, add, update, or remove.");
+  const parts = arrayParts(args, ["days", "segments", "folders", "add", "update", "remove"]);
+  const { days, segments, folders, add, update, remove } = parts;
+  if (args.list == null && !days.length && !segments.length && !folders.length && !add.length && !update.length && !remove.length) {
+    refuse("Nothing to change: give list, days, segments, folders, add, update, or remove.");
   }
   if (days.length > MAX_DAYS) refuse(`At most ${MAX_DAYS} days in one call.`);
   if (args.again != null && typeof args.again !== "boolean") refuse("again must be true or false.");
   const hash = await writeHashFrom(event, args);
-  // the replay window, for a call that adds rows or changes days (the comment above says
+  // the replay window, for a call that adds rows or changes days or segments (the comment above says
   // why only those), claimed before the change is applied. Keyed without what names the
   // list, which is the hash.
   const { edit_link: _link, share_code: _code, ...asked } = args;
-  const key = (add.length || days.length) && args.again !== true ? replayKey(hash, "edit_list", asked) : null;
+  const key = (add.length || days.length || segments.length) && args.again !== true ? replayKey(hash, "edit_list", asked) : null;
   return inReplayWindow(key, {
     busy: "The same change is being applied to this list right now, by an earlier call that hasn’t answered yet. Read the list with get_list in a moment before sending it again; pass again: true only to add the rows a second time.",
     // a repeat only while the list still stands as that call left it: the same rows added
@@ -2246,14 +2244,16 @@ async function applyEdit(
   event: H3Event,
   hash: string,
   args: Record<string, unknown>,
-  { days, folders, add, update, remove }: Record<"days" | "folders" | "add" | "update" | "remove", unknown[]>,
+  { days, segments: changes, folders, add, update, remove }: Record<"days" | "segments" | "folders" | "add" | "update" | "remove", unknown[]>,
 ): Promise<Record<string, unknown>> {
   // the map file first, which can take seconds, so the list is read as it stands once it
   // has come; a link that brings no route refuses the call before anything is planned
   const { gpx_url: gpx, segments } = argsOf(args.list);
   if (gpx != null && segments != null) refuse("Give the route as gpx_url or as segments, not both; a segments entry takes a gpx_url of its own.");
   const file = gpx != null ? orRefuse(await routeFromLink(gpx)) : null;
+  if (changes.length && (gpx != null || segments != null)) refuse("Give the whole route in list (gpx_url or segments) or change it a segment at a time with segments, not both in one call.");
   const entries = segments != null ? await readSegments(segments) : null;
+  const edits = changes.length ? await readSegmentEdits(changes) : null;
   const w = await openForEdit(hash);
   const made = entries && planSegments(entries, w.work);
   const route = made?.route ?? file;
@@ -2267,11 +2267,18 @@ async function applyEdit(
 
   if (args.list != null) {
     planMeta(args.list, w, route);
-    // the new line cleared the pins (setMeta); those on the segments kept go back on it
-    for (const op of made?.pins(w.work) ?? []) w.plan(op);
+    // the new line cleared the pins and the days' segments (setMeta); those on the segments
+    // kept go back on it
+    for (const op of made?.after(w.work) ?? []) w.plan(op);
   }
   // after the list's own fields, so a new end date makes room for the days it adds
   if (days.length) planDays(days, w);
+  // and after the days, so a segment can be walked on a day this call makes
+  if (edits) {
+    const changed = planSegmentEdits(edits, w.work);
+    if (changed.route) w.plan({ t: "setMeta", patch: changed.route });
+    for (const op of changed.after(w.work)) w.plan(op);
+  }
   const foldersChanged = planFolders(folders, w);
   // folders named by a new or moved row and missing from the list are made, in the
   // editor's way (FolderBook), and on the working copy before anything is put in them;
@@ -2301,7 +2308,7 @@ async function applyEdit(
     folders: [...w.work.folders].sort(bySortOrder).map((f) => f.name),
     // the itinerary as it now stands, when the call changed it: what it says is the
     // check that it landed where it was meant to
-    ...(days.length ? { days: describeDays(after, trip) } : {}),
+    ...(days.length || changes.length ? { days: describeDays(after, trip) } : {}),
     repeated: false,
   };
 }

@@ -8,6 +8,7 @@ import { counted, formatCount, tidyText } from "~~/shared/tidyText";
 import { isWaterName, waterMgFromMl, waterPhrase } from "~~/shared/water";
 import { colorKeyForName, nextFolderColor, usedColorKeys } from "~~/shared/categories";
 import { sortedPeople } from "~~/shared/people";
+import { pieceOps, type PieceDays } from "~~/shared/routeDays";
 import type { Folder, Item, ListSnapshot, Person, Unit, Waypoint, WaypointKind } from "~~/shared/types";
 import type { VaultEntry } from "~~/shared/vault";
 import { vaultRowFields } from "~~/shared/vault";
@@ -143,6 +144,8 @@ export function createEdits({
     }
     for (const d of days) updateDay(d.id, { distanceM: d.distanceM });
   }
+  /** Which days walk each of the route's segments (shared/routeDays), once its line is in. */
+  const sayPieces = (of: readonly PieceDays[]) => dispatchAll(pieceOps(of, snapshot.value ?? {}));
   function removeDay(id: string) {
     dispatch({ t: "removeDay", id });
     // close the gap so "Day 3" stays the third day — see renumber
@@ -545,7 +548,7 @@ export function createEdits({
 
   return {
     setMeta, setUnit, addFolder, updateFolder, moveFolderBefore, addDay,
-    updateDay, addWaypoint, updateWaypoint, removeWaypoint, reshapeRoute, removeDay,
+    updateDay, addWaypoint, updateWaypoint, removeWaypoint, reshapeRoute, sayPieces, removeDay,
     addPerson, updatePerson, removePerson, removeFolder, addBlankItem, addVaultItem,
     addBlankItemAfter, pasteItemsAfter, isEmptyRow, discardEmpty, updateItem, updateItems, removeItem,
     setItemWeight,

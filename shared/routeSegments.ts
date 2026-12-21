@@ -8,9 +8,11 @@
  * route already had, some out of a file.
  */
 import { cutAt, decodePolyline, encodePolyline, joinPieces, jumpsAlongM, keptForGeometry, metreOn, normalizeRouteGeometry, pieceAt, routePieces } from "./polyline";
-import type { TrailLine } from "./hikes";
-import { dayClimbsForRanges, profileStretch, profileToString, resampleByDistance } from "./profile";
+import { mainLine, type TrailLine } from "./hikes";
+import { dayClimbsForRanges, profileOfPieces, profileStretch, profileToString, resampleByDistance } from "./profile";
 import { cumulativeM, type LatLon } from "./routeCodec";
+import { daysOrder, type PieceDays } from "./routeDays";
+import { seedRouteEnds } from "./ops";
 import type { ListMeta, Waypoint } from "./types";
 
 type RouteFields = Pick<ListMeta, "routeGeometry" | "trailDistanceM" | "trailProfile" | "trailAscentM" | "trailDescentM">;
@@ -68,6 +70,37 @@ export function routeFromSegments(segments: readonly RouteSegment[]): Required<R
     trailProfile: (heights && profileToString(resampleByDistance(cum, segments.flatMap((s) => s.profile)))) || "",
     trailAscentM: sum("ascentM"),
     trailDescentM: sum("descentM"),
+  };
+}
+
+/** A line and the ground's heights every CLIMB_SAMPLE_M along it (shared/trails/terrain
+ *  heightsAlong) as a segment of its own. */
+export function segmentOf(points: LatLon[], heights: readonly number[]): RouteSegment {
+  const toM = cumulativeM(points).at(-1) ?? 0;
+  return { points, fromM: 0, toM, ...profileOfPieces([heights], [toM]) };
+}
+
+/**
+ * A route put in the order its days walk it (shared/routeDays daysOrder), its pins with it, and
+ * each segment's days in that order. The route itself where it already is.
+ */
+export function inDayOrder<R extends RouteFields>(route: R, days: readonly PieceDays[], pins: readonly Waypoint[]): { route: R; days: PieceDays[]; pins: readonly Waypoint[] } {
+  const order = daysOrder(days);
+  const as = { route, days: [...days], pins };
+  if (order.every((k, i) => k === i)) return as;
+  const segments = routeSegments(mainLine(route));
+  if (segments.length !== order.length) return as;
+  const sorted = routeFromSegments(order.map((k) => ({ ...segments[k]!, kept: k })));
+  if (!sorted) return as;
+  // a route with no heights is sent without any, as it came
+  const { routeGeometry, trailDistanceM } = sorted;
+  const carried = pinsOnKept(route.routeGeometry!, routeGeometry, order, pins);
+  // a trailhead or finish whose segment is no longer first or last gives way to the new end's own
+  const ends = seedRouteEnds(routeGeometry).filter((w) => pins.some((p) => p.kind === w.kind) && !carried.some((p) => p.kind === w.kind));
+  return {
+    route: { ...route, ...(route.trailProfile ? sorted : { routeGeometry, trailDistanceM }) },
+    days: order.map((k) => days[k]!),
+    pins: [...carried, ...ends],
   };
 }
 

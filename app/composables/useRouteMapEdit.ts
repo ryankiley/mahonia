@@ -1,7 +1,8 @@
 import type { GeoJSONSource, Map as GlMap, MapMouseEvent, MapTouchEvent } from "maplibre-gl";
 import { computed, ref, shallowRef } from "vue";
 import { RouteEditor, reshape, type Reshaped } from "~~/shared/routeEdit";
-import { nearestAlongM, pointAlong, sliceAlong } from "~~/shared/polyline";
+import { lineToTrail, nearestAlongM, pointAlong, sliceAlong } from "~~/shared/polyline";
+import type { PieceDays } from "~~/shared/routeDays";
 import { cumulativeM, MAX_ROUTE_PIECES, type LatLon } from "~~/shared/routeCodec";
 import { between } from "~~/shared/wayBack";
 import { metresPerPixel } from "~~/shared/trails/grid";
@@ -37,7 +38,9 @@ import { motionIsInstant } from "~/plugins/inputModality.client";
  * still open at Done is one, its two sides saved apart, and so is a line drawn clear of the
  * route. Each piece has ends of its own to drag, draw on from and rub back, nothing is drawn or
  * routed between two of them, and a line drawn from one's end to the next one's start makes
- * them one again.
+ * them one again. NEW SEGMENT is the pen with no such reading: its next line is a segment of
+ * its own wherever it starts, on the route's own end or across the middle of it. Each segment
+ * has the days that walk it (setDays), saved with the line.
  *
  * The line being edited is drawn here, over the map's own route, which steps aside while it is
  * (RouteMap's renderLegs), and so do the pins: their places are worked out again on Done
@@ -104,19 +107,26 @@ interface EditDeps {
   mapPoint: (x: number, y: number) => [number, number];
   /** the edit's colours, resolved: its line and the edge under it, and an anchor's rim */
   ink: () => { line: string; edge: string; rim: string };
-  /** where a reshaped line goes; resolves once it's in the list */
-  save: (oldLine: LatLon[], r: Reshaped) => Promise<void>;
+  /** the days each segment is walked on, in the line's order, and whether the list says so
+   *  itself or they fall out of its days (shared/routeDays) */
+  days: () => { of: readonly PieceDays[]; said: boolean };
+  /** Where a reshaped line goes; resolves once it's in the list. `days`: each of its segments'
+   *  days, where the list says them or this edit did. */
+  save: (oldLine: LatLon[], r: Reshaped, days?: readonly PieceDays[]) => Promise<void>;
   /** the map's own route and marks drawn again, as they step aside and come back */
   redraw: () => void;
   /** the edit over: `saved` by Done, or left */
   stopped?: (saved: boolean) => void;
 }
 
-export type Tool = "drag" | "draw" | "erase";
+/** `segment`: the pen, for one line that joins nothing */
+export type Tool = "drag" | "draw" | "segment" | "erase";
+const isPen = (t: Tool) => t === "draw" || t === "segment";
 
 /**
- * WHAT THE BAR SAYS, as the edit stands: what a press does now, with this tool, on this line, at
- * this zoom. Before anything is drawn, only the pen does anything, so the other two say to draw
+ * WHAT THE BAR SAYS, as the edit stands, and nothing while a tool just works: how to use one is
+ * its tooltip's (Ryan, 2026-12-21). It speaks where a press won't do what the tool is for, or
+ * Done will do something to ask about: a gap still open. Before anything is drawn, only the pen does anything, so the other two say to draw
  * the route first rather than how to drag or rub out a line that isn't there (a first-time
  * walkthrough, 2026-12-20, read "Drag the line onto a trail" over an empty map). And the pen,
  * further out than it draws (`drawable`), says that a press takes the map in, which it does.
@@ -124,15 +134,13 @@ export type Tool = "drag" | "draw" | "erase";
  * `line`: there is a line, gaps and all. `gaps`: it has a gap in it.
  */
 export function editHint(s: { tool: Tool; line: boolean; gaps: boolean; drawable: boolean }): string {
-  if (!s.line && s.tool !== "draw") return "Use Draw a line to draw the route first.";
-  if (s.tool === "erase")
-    return s.gaps
-      ? "Done keeps the two sides apart. To join them, tap the gap with Drag the line, or draw across it."
-      : "Drag along the line to erase it, or tap between two points to erase that part.";
-  if (s.tool === "drag") return s.gaps ? "Tap the gap to join it along the trails, or drag it onto one." : "Drag the line onto a trail. Tap a point to take it out.";
+  if (!s.line && !isPen(s.tool)) return "Use Draw a line to draw the route first.";
+  if (s.tool === "erase") return s.gaps ? "Done keeps the two sides apart. To join them, tap the gap with Drag the line, or draw across it." : "";
+  if (s.tool === "drag") return s.gaps ? "Tap the gap to join it along the trails, or drag it onto one." : "";
   if (!s.drawable) return s.line ? "Tap the map to zoom in close enough to draw." : "Tap where the hike starts to zoom in there.";
+  if (s.tool === "segment") return "";
   if (s.gaps) return "Draw across the gap to join the two sides.";
-  return s.line ? "Draw from the route back onto it, on from an end, or somewhere else for a separate part." : "Draw the hike along the trails, from where it starts.";
+  return s.line ? "" : "Draw the hike along the trails, from where it starts.";
 }
 
 const straight = (pts: readonly LatLon[]): Stretch[] => pts.slice(1).map((p, i) => ({ points: [pts[i]!, p], onTrail: false }));
@@ -186,6 +194,23 @@ export function useRouteMapEdit(d: EditDeps) {
   const canUndo = computed(() => (version.value, editor.value?.canUndo ?? false));
   const canRedo = computed(() => (version.value, editor.value?.canRedo ?? false));
   const edited = computed(() => (version.value, editor.value?.edited ?? false));
+  /** how many segments: all the bar reads while there's one, so a drag of it draws no bar again */
+  const segmentCount = computed(() => (version.value, editor.value?.segments().length ?? 0));
+  /** the route's segments as the line stands: how long each is, in the trail's metres, and the
+   *  days that walk it */
+  const segments = computed(() => {
+    void version.value;
+    const ed = editor.value;
+    if (!ed) return [];
+    const scale = lineToTrail(cumulativeM(ed.oldLine).at(-1) ?? 0, d.trailM());
+    const days = ed.days();
+    return ed.segments().map((s, k) => ({
+      lengthM: ed.legs.slice(s.from, s.to).reduce((m, l) => m + (cumulativeM(l.points).at(-1) ?? 0) * (l.kind === "kept" ? scale : 1), 0),
+      days: days[k]!,
+    }));
+  });
+  /** the segment pointed at in the bar's list, marked out on the map; -1 for none */
+  let lit = -1;
 
   /** close enough in for the pen to draw (DRAW_ZOOM) */
   const drawable = () => (d.map()?.getZoom() ?? DRAW_ZOOM) >= DRAW_ZOOM;
@@ -242,6 +267,8 @@ export function useRouteMapEdit(d: EditDeps) {
         },
       });
     };
+    // the segment pointed at in the bar, a band round its line
+    line(`${EDIT_LINE}-lit`, ["lit"], ink.line, 16, { source: EDIT_DRAFT, opacity: 0.35 });
     line(`${EDIT_LINE}-casing`, ["kept", "trail", "free"], ink.edge, 7);
     line(EDIT_LINE, ["kept", "trail"], ink.line, 4);
     line(`${EDIT_LINE}-free`, ["free"], ink.line, 4, { dash: [1.5, 1.2] });
@@ -349,7 +376,14 @@ export function useRouteMapEdit(d: EditDeps) {
   let drafted = false;
   function renderDraft() {
     if (!d.styled()) return;
-    const drafts = [...(sketch.length > 1 ? [{ kind: "sketch", points: sketch }] : []), ...(rubbed.length > 1 ? [{ kind: "erasing", points: rubbed }] : [])];
+    const ed = editor.value;
+    const at = lit >= 0 ? ed?.segments()[lit] : undefined;
+    const band = at ? ed!.legs.slice(at.from, at.to).flatMap((l) => l.points) : [];
+    const drafts = [
+      { kind: "lit", points: band },
+      { kind: "sketch", points: sketch },
+      { kind: "erasing", points: rubbed },
+    ].filter((x) => x.points.length > 1);
     if (!drafts.length && !drafted) return;
     const src = source(EDIT_DRAFT);
     if (!src) return;
@@ -360,7 +394,8 @@ export function useRouteMapEdit(d: EditDeps) {
   /** Into the edit: on the route there is, or, `fresh`, on a list with none yet, drawing it. */
   function start(fresh = false) {
     if (editing.value || (!fresh && d.line().length < 2)) return;
-    editor.value = new RouteEditor(fresh ? [] : d.line());
+    editor.value = new RouteEditor(fresh ? [] : d.line(), fresh ? [] : d.days().of);
+    lit = -1;
     tool.value = fresh ? "draw" : "drag";
     note.value = hint();
     editing.value = true;
@@ -395,12 +430,13 @@ export function useRouteMapEdit(d: EditDeps) {
     // a gap nobody joined parts the route there
     const legs = ed.apart();
     if (legs.filter((l) => l.kind === "jump").length >= MAX_ROUTE_PIECES)
-      return void (note.value = `A route can have up to ${MAX_ROUTE_PIECES} separate parts. Join some up before it’s saved.`);
+      return void (note.value = `A route can have up to ${MAX_ROUTE_PIECES} separate segments. Join some up before it’s saved.`);
     saving.value = true;
     note.value = "Saving the route…";
     try {
       const oldLine = [...ed.oldLine];
-      await d.save(oldLine, reshape(oldLine, legs, d.trailM()));
+      const days = ed.daysEdited || d.days().said ? ed.days() : undefined;
+      await d.save(oldLine, reshape(oldLine, legs, d.trailM()), days);
       stop(true);
     } catch {
       note.value = "Couldn’t save the new route. Try Done again.";
@@ -418,6 +454,21 @@ export function useRouteMapEdit(d: EditDeps) {
     note.value = hint();
     render();
   }
+  /** Segment k walked on these days: a step of the edit, to undo as a drag is. */
+  function setDays(k: number, days: PieceDays) {
+    const ed = editor.value;
+    if (gesture || saving.value || !ed) return;
+    ed.begin();
+    ed.setDays(k, days);
+    ed.commit();
+    render();
+  }
+  /** Segment k marked out on the map, or none (-1). */
+  function light(k: number) {
+    if (lit === k) return;
+    lit = k;
+    renderDraft();
+  }
   function setTool(t: Tool) {
     tool.value = t;
     note.value = hint();
@@ -431,7 +482,7 @@ export function useRouteMapEdit(d: EditDeps) {
    * stroke had to say stays until then.
    */
   function onZoomEnd() {
-    if (!editing.value || gesture || saving.value || tool.value !== "draw" || drawable() === hintedDrawable) return;
+    if (!editing.value || gesture || saving.value || !isPen(tool.value) || drawable() === hintedDrawable) return;
     note.value = hint();
     hover(null);
   }
@@ -489,7 +540,7 @@ export function useRouteMapEdit(d: EditDeps) {
     const canvas = m.getCanvas();
     const over = () => !!e && !!hitAt(e.point.x, e.point.y, { lat: e.lngLat.lat, lon: e.lngLat.lng });
     // the pen too far out to draw: a press zooms in (zoomInAt), and the pointer says so
-    if (tool.value === "draw") canvas.style.cursor = drawable() ? "crosshair" : "zoom-in";
+    if (isPen(tool.value)) canvas.style.cursor = drawable() ? "crosshair" : "zoom-in";
     else if (tool.value === "erase") canvas.style.cursor = over() ? "crosshair" : "";
     else canvas.style.cursor = over() ? "grab" : "";
     return true;
@@ -506,7 +557,7 @@ export function useRouteMapEdit(d: EditDeps) {
     const ll = { lat: e.lngLat.lat, lon: e.lngLat.lng };
     const press: Press = { x0: at.clientX, y0: at.clientY, moved: false, free: free.value || !!oe.altKey };
     let act: Act | null;
-    if (tool.value === "draw" && (m.isZooming() || !drawable())) {
+    if (isPen(tool.value) && (m.isZooming() || !drawable())) {
       // Too far out to draw: the press takes the map in, to where it was made, and doesn't pan it.
       // The next stroke draws, once the map is there. A press while it's still zooming draws
       // nothing and starts no other zoom. The pan is switched off for the press rather than the
@@ -516,7 +567,7 @@ export function useRouteMapEdit(d: EditDeps) {
       if (!m.isZooming()) zoomInAt(m, ll);
       return;
     }
-    if (tool.value === "draw") act = drawing(press, m, ll);
+    if (isPen(tool.value)) act = drawing(press, m, ll);
     else {
       // a drag or a rub starts on the line; a press beside it is the map's pan
       const hit = hitAt(e.point.x, e.point.y, ll);
@@ -824,6 +875,15 @@ export function useRouteMapEdit(d: EditDeps) {
     const m = d.map();
     const ed = editor.value;
     if (!m || !ed || stroke.length < 2 || (cumulativeM(stroke).at(-1) ?? 0) < MIN_STROKE_M) return;
+    if (tool.value === "segment") {
+      const stretches = await matchStroke(stroke, isFree);
+      ed.begin();
+      ed.addPiece(stretches);
+      ed.commit();
+      // one line to a press of New segment: the next draws on from it, or anywhere, as the pen does
+      tool.value = "draw";
+      return;
+    }
     const reach = d.reachPx() * 2;
     const line = ed.line();
     const cum = cumulativeM(line);
@@ -866,7 +926,7 @@ export function useRouteMapEdit(d: EditDeps) {
         const from = ed.insertAt(Math.min(a, b));
         ed.replace(from, ed.insertAt(Math.max(a, b)), s);
       };
-    } else return "Start the line on the route and finish it back on the route, draw on from an end, or draw clear of it for a separate part.";
+    } else return "Start the line on the route and finish it back on the route, draw on from an end, or draw clear of it for a separate segment.";
 
     const stretches = await matchStroke(reversed ? [...stroke].reverse() : stroke, isFree);
     ed.begin();
@@ -893,6 +953,10 @@ export function useRouteMapEdit(d: EditDeps) {
     canUndo,
     canRedo,
     edited,
+    segmentCount,
+    segments,
+    setDays,
+    light,
     addLayers,
     render,
     start,
