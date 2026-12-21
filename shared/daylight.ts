@@ -141,6 +141,20 @@ export function lightIsShort(walkingHours: number | undefined, daylight: number 
 }
 
 /**
+ * The tip beside a day's sunrise and sunset, as a person says it: where the times are read,
+ * how long the light lasts, what they leave out, and, on a walk that runs close to the end of
+ * the light (lightIsShort), that it may end in the dark. A day the Sun never sets or never
+ * rises on has no length to give.
+ */
+export function daylightTip(daylight: number | null | undefined, short: boolean): string {
+  const lasts = daylight != null && daylight > 0 && daylight < 24 ? `, with ${formatDaylight(daylight)} of daylight` : "";
+  const base = `Local times, halfway along the walk${lasts}. Hills and cloud can make it dark sooner.`;
+  return short
+    ? `${base} The walk leaves under ${DAYLIGHT_MARGIN_H} hours of daylight to spare, so you may finish in the dark.`
+    : base;
+}
+
+/**
  * "15 h 41 min", to the minute. Not a band like the walking estimate's: this figure
  * is arithmetic on a date and a place, and rounding it would hide precision it has.
  */
