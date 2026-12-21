@@ -56,6 +56,18 @@ export interface VaultImport {
 
 const PINS = new Set<string>(VAULT_PIN_FIELDS);
 
+const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+const num = (v: unknown) => (typeof v === "number" ? v : undefined);
+
+/** the text's JSON, or undefined when it isn't any */
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Our own "Download JSON", back.
  *
@@ -65,13 +77,7 @@ const PINS = new Set<string>(VAULT_PIN_FIELDS);
  * A backup from before My Gear dropped folders carries a folder table and ids on the
  * rows; both are read past, since My Gear groups by kind now.
  */
-export function vaultImportFromJson(text: string): VaultImport | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return null;
-  }
+export function vaultImportFromJson(text: string, parsed: unknown = parseJson(text)): VaultImport | null {
   if (!isRecord(parsed)) return null;
   // The account export holds My Gear whole, in this same shape, under `gear`
   // (shared/exporters/everything). Without this the takeout read as no gear at all:
@@ -86,7 +92,6 @@ export function vaultImportFromJson(text: string): VaultImport | null {
     return list && { rows: gearFromList(list.data), from: "json" };
   }
 
-
   const rows: VaultImportRow[] = [];
   for (const item of raw.items.slice(0, VAULT_IMPORT_MAX)) {
     if (!isRecord(item) || typeof item.name !== "string" || !item.name.trim()) continue;
@@ -97,21 +102,21 @@ export function vaultImportFromJson(text: string): VaultImport | null {
     rows.push({
       normKey: "", // re-derived from the spelling, server-side; never trusted from a file
       name: item.name,
-      brand: typeof item.brand === "string" ? item.brand : undefined,
-      variant: typeof item.variant === "string" ? item.variant : undefined,
-      commonName: typeof item.commonName === "string" ? item.commonName : undefined,
-      weightMg: typeof item.weightMg === "number" ? item.weightMg : 0,
+      brand: str(item.brand),
+      variant: str(item.variant),
+      commonName: str(item.commonName),
+      weightMg: num(item.weightMg) ?? 0,
       classification: item.classification as VaultCapture["classification"],
-      kcal: typeof item.kcal === "number" ? item.kcal : undefined,
+      kcal: num(item.kcal),
       // Keep the import preview truthful: the server cannot store an ID outside
       // the catalog table's Postgres integer range and will drop it as well.
       catalogItemId: isCatalogId(item.catalogItemId) ? item.catalogItemId : undefined,
-      productUrl: typeof item.productUrl === "string" ? item.productUrl : undefined,
-      priceCents: typeof item.priceCents === "number" ? item.priceCents : undefined,
-      currency: typeof item.currency === "string" ? item.currency : undefined,
-      owned: typeof item.owned === "number" ? item.owned : undefined,
-      icon: typeof item.icon === "string" ? item.icon : undefined,
-      entryUnit: typeof item.entryUnit === "string" ? item.entryUnit : undefined,
+      productUrl: str(item.productUrl),
+      priceCents: num(item.priceCents),
+      currency: str(item.currency),
+      owned: num(item.owned),
+      icon: str(item.icon),
+      entryUnit: str(item.entryUnit),
       pinned: Array.isArray(item.pinned)
         ? (item.pinned.filter((p) => typeof p === "string" && PINS.has(p)) as VaultPinField[])
         : undefined,
@@ -129,11 +134,7 @@ function kitOf(parts: unknown[], ownWeightMg: unknown): VaultImportRow["kit"] {
   const refs: VaultKitPartRef[] = [];
   for (const p of parts) {
     if (!isRecord(p) || typeof p.name !== "string") continue;
-    const normKey = vaultNormKey(
-      typeof p.brand === "string" ? p.brand : undefined,
-      p.name,
-      typeof p.variant === "string" ? p.variant : undefined,
-    );
+    const normKey = vaultNormKey(str(p.brand), p.name, str(p.variant));
     if (normKey) refs.push({ normKey, qty: typeof p.qty === "number" && p.qty > 0 ? Math.round(p.qty) : 1 });
   }
   return { ownWeightMg: typeof ownWeightMg === "number" && ownWeightMg > 0 ? ownWeightMg : 0, parts: refs };
@@ -192,22 +193,10 @@ function gearFromList(list: ListData): VaultImportRow[] {
 /** JSON if it reads as ours, CSV otherwise — the sniff the list importer makes. */
 export function parseVaultImport(text: string): VaultImport {
   const raw = (text ?? "").trim();
-  if (raw.startsWith("{")) {
-    const json = vaultImportFromJson(raw);
-    if (json) return json;
-    // JSON that isn't gear is nothing to import, never a CSV: read as one, a
-    // pretty-printed file is a row per line, and an account export came in as 1,000
-    // pieces named "format": "mahonia-account-export", "lists": [ and so on
-    if (parsesAsJson(raw)) return { rows: [], from: "json" };
-  }
+  const parsed = raw.startsWith("{") ? parseJson(raw) : undefined;
+  // JSON that isn't gear is nothing to import, never a CSV: read as one, a
+  // pretty-printed file is a row per line, and an account export came in as 1,000
+  // pieces named "format": "mahonia-account-export", "lists": [ and so on
+  if (parsed) return vaultImportFromJson(raw, parsed) ?? { rows: [], from: "json" };
   return vaultImportFromCsv(raw);
-}
-
-function parsesAsJson(text: string): boolean {
-  try {
-    JSON.parse(text);
-    return true;
-  } catch {
-    return false;
-  }
 }

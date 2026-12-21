@@ -168,14 +168,6 @@ function create() {
   // holds a piece of the same name — a piece of that name is exactly what pressing
   // the group's save turns into the set (see captureKit).
   const vaultKits = shallowRef<ReadonlySet<string>>(new Set());
-  /** The two readings of one answer, kept together so they can't drift: the weight
-   *  a capture could still write per key, and the keys that are kits. */
-  function readGearKeys(found: VaultGearKey[]) {
-    return {
-      gear: new Map(found.map(([k, w]) => [k, w] as const)),
-      kits: new Set(found.filter((f) => f[2] === "kit").map((f) => f[0])),
-    };
-  }
   /** Whether an ask has SETTLED for this list — true even when it found nothing,
    *  and even when there was nothing to ask about. Only the reveal animation
    *  needs it; coverage reads `asked`, which is finer. */
@@ -226,10 +218,10 @@ function create() {
     const gen = ++vaultGearGen;
     const settle = (found: VaultGearKey[]) => {
       if (gen !== vaultGearGen) return; // a newer ask (or a new list) owns the answer
-      const read = readGearKeys(found);
-      vaultGear.value = read.gear;
-      vaultKits.value = read.kits;
+      vaultGear.value = new Map();
+      vaultKits.value = new Set();
       vaultGearAsked.value = new Set(keys);
+      noteVaultGear(found);
       vaultGearSettled.value = true;
     };
     if (!force && keys.every((k) => vaultGearAsked.value.has(k))) {
@@ -267,10 +259,10 @@ function create() {
     vaultGearTimer = setTimeout(() => void askVaultGear(), VAULT_GEAR_DEBOUNCE_MS);
   }
 
-  /** Fold gear this device has just banked into the answer, so the button stands
-   *  down without another round trip — and so a DUPLICATE of that gear further
-   *  down the same list stops offering too. Only ever keys the server confirmed
-   *  are live (see captureOne). */
+  /** Fold keys My Gear holds into the answer: an ask's own, and gear this device has
+   *  just banked. The button then stands down without another round trip, and a
+   *  DUPLICATE of that gear further down the same list stops offering too. Only ever
+   *  keys the server confirmed are live (see captureOne). */
   function noteVaultGear(landed: VaultGearKey[]): void {
     if (!landed.length) return;
     const gear = new Map(vaultGear.value);
@@ -906,17 +898,18 @@ function create() {
     }
   }
 
-  function dispatch(sent: Op) {
-    if (!snapshot.value) return;
-    // The op as the server will read it: JSON drops a key holding undefined and turns
+  /** One edit, of one op or several (see dispatchAll, which says when it may be several). */
+  function commit(sent: readonly Op[]) {
+    if (!snapshot.value || !sent.length) return;
+    // The ops as the server will read them: JSON drops a key holding undefined and turns
     // NaN into null. Applied, queued and stored in that form, so the list on screen
     // cannot differ from the one the server answers with.
-    const op = JSON.parse(JSON.stringify(sent)) as Op;
+    const ops = sent.map((op) => JSON.parse(JSON.stringify(op)) as Op);
     wakePoll(); // an edit here is the surest sign the list is live
     // optimistic: same reducer as the server. The in-place mutation through the
     // deep ref's proxy gives precise property-level reactivity — only the touched
     // rows re-render, so a keystroke in one folder doesn't repaint every folder.
-    applyOps(snapshot.value, [op]);
+    applyOps(snapshot.value, ops);
     persistLocal(); // mirror to IndexedDB so this edit survives a reload/crash
     // and mirror to the device registry, which is what the list switcher reads —
     // gated, because this runs on every keystroke (see registryStale/syncRegistry)
@@ -932,48 +925,35 @@ function create() {
     // post-create flush. A claimed open is NOT a draft — it queues and flushes
     // below exactly like a token-held list.
     if (!holdsList()) {
-      if (inFlight) pending.push(stamped(op));
+      if (inFlight) pending.push(...ops.map(stamped));
       else if (hasRealContent(snapshot.value)) createFromDraft();
       return;
     }
     // the server row is gone (deleted/rotated token) — edits stay on-device only
     if (remoteMissing()) return;
-    pending.push(stamped(op));
+    pending.push(...ops.map(stamped));
     scheduleFlush();
   }
 
+  const dispatch = (op: Op) => commit([op]);
+
   /**
    * Several ops as one edit, in their order: "Clear checks" over every packed row, a
-   * group's tick, the siblings a drop renumbers, a paste. What dispatch does to each op
-   * happens to each here too, the same reducer over the same ops queued in the same
-   * order under the same stamps, so the list on screen, the device's copy and what the
-   * server is sent come out exactly as a loop of dispatches would leave them. What is
-   * done once instead of once per op is only the bookkeeping that ends in the same
-   * place either way: the poll's wake, the debounced timers (the device copy, the
-   * flush, the My Gear ask), and the registry check, which only a title or unit op can
-   * make stale and none of these carry. Clearing 150 checks spent about a fifth of its
-   * dispatch loop there (3 of 15 ms at 4x CPU, measured 2026-12-09).
+   * group's tick, the siblings a drop renumbers, a paste. The same reducer over the same
+   * ops queued in the same order under the same stamps, so the list on screen, the
+   * device's copy and what the server is sent come out exactly as a loop of dispatches
+   * would leave them. What is done once instead of once per op is only the bookkeeping
+   * that ends in the same place either way: the poll's wake, the debounced timers (the
+   * device copy, the flush, the My Gear ask), and the registry check, which only a title
+   * or unit op can make stale and none of these carry. Clearing 150 checks spent about a
+   * fifth of its dispatch loop there (3 of 15 ms at 4x CPU, measured 2026-12-09).
    *
-   * A draft takes its ops one at a time through dispatch: its create starts on the
-   * first op that gives the list real content and the ops after it queue behind that
-   * create, which is dispatch's own logic and not worth a second copy.
+   * A draft takes its ops one at a time: its create starts on the first op that gives
+   * the list real content, and the ops after it queue behind that create.
    */
   function dispatchAll(sent: readonly Op[]) {
-    if (sent.length < 2 || !holdsList()) {
-      for (const op of sent) dispatch(op);
-      return;
-    }
-    if (!snapshot.value) return;
-    // the form the server reads, as in dispatch
-    const ops = sent.map((op) => JSON.parse(JSON.stringify(op)) as Op);
-    wakePoll();
-    applyOps(snapshot.value, ops);
-    persistLocal();
-    if (registryStale()) syncRegistry();
-    queueVaultGear();
-    if (remoteMissing()) return;
-    for (const op of ops) pending.push(stamped(op));
-    scheduleFlush();
+    if (holdsList()) commit(sent);
+    else sent.forEach(dispatch);
   }
 
   const stamped = (op: Op): StampedOp => ({ ...op, from: stampFrom, seq: ++stampSeq });

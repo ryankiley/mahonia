@@ -172,7 +172,50 @@ const LENGTH_SCALE_TOKEN = new RegExp(`^(${LENGTH_WORDS}|${LETTER})(?: (Wide|Sli
 const LENGTH_WORD_ONLY = new RegExp(`^(?:${LENGTH_WORDS})$`);
 const HALF_SIZE = /^\d{1,2}(?:-\d{1,2})?$/;
 
-const round = (n: number, places: number) => Number(n.toFixed(places));
+const litres = (mlPerUnit: number) => (n: number) => Number(((n * mlPerUnit) / 1000).toFixed(3));
+
+/** What a figure's reading depends on besides the token: the row's gear type and category. */
+interface GearRow {
+  type: string;
+  cat: string;
+  traits: ReturnType<typeof traitsOf>;
+}
+const notClothing = (r: GearRow) => r.cat !== "clothing";
+
+/** The tokens that are one number and its unit: the form, the axis it states, how the number
+ *  becomes the axis's unit when it isn't already in it, and the gear it's read on. */
+const FIGURES: readonly { form: RegExp; axis: NumericKey; read?: (n: number) => number; on?: (r: GearRow) => boolean }[] = [
+  // temperature: "20F", "-6C"
+  { form: /^(-?\d+)F$/, axis: "temp_f" },
+  { form: /^(-?\d+)C$/, axis: "temp_f", read: (c) => Math.round((c * 9) / 5 + 32) },
+  // fill power: "850FP", "950+FP", "650FP down"
+  { form: /^(\d{3})\+?FP(?: down)?$/, axis: "fill_power" },
+  // insulation weight: "90gsm", "Alpha/Wool 150gsm" (a fabric's), "APEX 167" (Climashield
+  // names its fill by its g/m²)
+  { form: /^(?:[A-Za-z/]+ )?(\d{2,3})gsm$/, axis: "insulation_gsm" },
+  { form: /^APEX (\d{2,3})$/i, axis: "insulation_gsm" },
+  // a light's output: "400 lumen", "1000 lumens"
+  { form: /^(\d{1,5}) ?lumens?$/i, axis: "lumens" },
+  // persons: "2P", "1.5P", "2 Person", "UL2" (Big Agnes' size suffix)
+  { form: /^(\d(?:\.\d)?)[Pp]$/, axis: "persons", on: (r) => r.cat === "shelter" },
+  { form: /^(\d) Person$/, axis: "persons", on: (r) => r.cat === "shelter" },
+  { form: /^UL(\d)$/, axis: "persons", on: (r) => r.cat === "shelter" },
+  // battery: "10000mAh", "20000mAh power bank"
+  { form: /^(\d{3,6})mAh(?: power bank)?$/, axis: "capacity_mah" },
+  // a canister's net fuel: "110g" (the "net fuel" token beside it says nothing new)
+  { form: /^(\d+)g$/, axis: "fuel_g", on: (r) => r.type === "fuel canister" },
+  // volume (never on clothing, where "3L" is a fabric)
+  { form: /^(\d+(?:\.\d+)?)L(?: [A-Za-z]+)?$/, axis: "volume_l", on: notClothing },
+  { form: /^(\d+)ml$/, axis: "volume_l", read: litres(1), on: notClothing },
+  { form: /^(\d+)qt$/, axis: "volume_l", read: litres(ML_PER_UNIT.qt), on: notClothing },
+  { form: /^(\d+)gal$/, axis: "volume_l", read: litres(ML_PER_UNIT.gal), on: notClothing },
+  {
+    form: /^(\d+(?:\.\d+)?) ?(?:fl )?oz$/,
+    axis: "volume_l",
+    read: litres(ML_PER_UNIT.floz),
+    on: (r) => notClothing(r) && r.traits.container === true,
+  },
+];
 
 /**
  * Read the attributes a variant string states outright. Deterministic and conservative:
@@ -200,6 +243,7 @@ export function extractAttributes(
   const type = (commonName ?? "").trim().toLowerCase();
   const cat = (categoryHint ?? "").trim().toLowerCase();
   const traits = traitsOf(type);
+  const row: GearRow = { type, cat, traits };
   const lengthScaled = traits.lengthScaled === true;
   const pack = traits.pack === true;
   const set = <K extends AttributeKey>(key: K, value: NonNullable<RowAttributes[K]>) => {
@@ -271,74 +315,17 @@ export function extractAttributes(
       continue;
     }
 
-    // temperature: "20F", "-6C"
-    if ((m = dim.match(/^(-?\d+)F$/))) {
-      set("temp_f", Number(m[1]));
-      continue;
-    }
-    if ((m = dim.match(/^(-?\d+)C$/))) {
-      set("temp_f", Math.round((Number(m[1]) * 9) / 5 + 32));
-      continue;
-    }
-    // fill power: "850FP", "950+FP", "650FP down"
-    if ((m = dim.match(/^(\d{3})\+?FP(?: down)?$/))) {
-      set("fill_power", Number(m[1]));
-      continue;
-    }
-    // insulation weight: "90gsm", "Alpha/Wool 150gsm" (a fabric's), "APEX 167" (Climashield
-    // names its fill by its g/m²)
-    if ((m = dim.match(/^(?:[A-Za-z/]+ )?(\d{2,3})gsm$/) ?? dim.match(/^APEX (\d{2,3})$/i))) {
-      set("insulation_gsm", Number(m[1]));
-      continue;
-    }
-    // a light's output: "400 lumen", "1000 lumens"
-    if ((m = dim.match(/^(\d{1,5}) ?lumens?$/i))) {
-      set("lumens", Number(m[1]));
-      continue;
-    }
-    // persons: "2P", "1.5P", "2 Person", "UL2" (Big Agnes' size suffix)
-    if (cat === "shelter" && (m = dim.match(/^(\d(?:\.\d)?)[Pp]$/) ?? dim.match(/^(\d) Person$/) ?? dim.match(/^UL(\d)$/))) {
-      set("persons", Number(m[1]));
-      continue;
-    }
-    // battery: "10000mAh", "20000mAh power bank"
-    if ((m = dim.match(/^(\d{3,6})mAh(?: power bank)?$/))) {
-      set("capacity_mah", Number(m[1]));
-      continue;
-    }
-    // a canister's net fuel: "110g" (the "net fuel" token beside it says nothing new)
-    if (type === "fuel canister" && (m = dim.match(/^(\d+)g$/))) {
-      set("fuel_g", Number(m[1]));
-      continue;
-    }
     // torso: "M torso", "Regular torso", "17in torso", "S/M torso"
     if ((m = dim.match(/^(.+) torso$/))) {
       set("torso", m[1]!);
       continue;
     }
 
-    // volume (never on clothing, where "3L" is a fabric)
-    if (cat !== "clothing") {
-      if ((m = dim.match(/^(\d+(?:\.\d+)?)L(?: [A-Za-z]+)?$/))) {
-        set("volume_l", Number(m[1]));
-        continue;
-      }
-      if ((m = dim.match(/^(\d+)ml$/))) {
-        set("volume_l", round(Number(m[1]) / 1000, 3));
-        continue;
-      }
-      if ((m = dim.match(/^(\d+)qt$/))) {
-        set("volume_l", round((Number(m[1]) * ML_PER_UNIT.qt) / 1000, 3));
-        continue;
-      }
-      if ((m = dim.match(/^(\d+)gal$/))) {
-        set("volume_l", round((Number(m[1]) * ML_PER_UNIT.gal) / 1000, 3));
-        continue;
-      }
-      if (traits.container && (m = dim.match(/^(\d+(?:\.\d+)?) ?(?:fl )?oz$/))) {
-        set("volume_l", round((Number(m[1]) * ML_PER_UNIT.floz) / 1000, 3));
-        continue;
-      }
+    const figure = FIGURES.find((f) => (!f.on || f.on(row)) && f.form.test(dim));
+    if (figure) {
+      const n = Number(dim.match(figure.form)![1]);
+      set(figure.axis, figure.read ? figure.read(n) : n);
+      continue;
     }
 
     // pad dimensions in inches: "20x72", "25 x 78" (width first, the maker's order)

@@ -42,6 +42,7 @@ import { GEAR_GLYPHS, gearFamilyOf, gearGlyphFor } from "../shared/gearGlyph";
 import { parsePriceInput } from "../shared/money";
 import { applyOps, tidyStoredList, type Op } from "../shared/ops";
 import { encodePolyline } from "../shared/polyline";
+import { stableJson } from "../shared/record";
 import { parseDistanceM } from "../shared/trailDistance";
 import { CLEARS_WITH_LINK } from "../shared/trailLink";
 import type { Folder, Item, ListSnapshot, ListState, Waypoint } from "../shared/types";
@@ -52,19 +53,7 @@ import { CATALOG_CSV } from "./paths";
 
 /** Sorted-key, compact stringify — the canonical byte form both sides emit. */
 export function canonical(value: unknown): string {
-  return JSON.stringify(sortKeys(JSON.parse(JSON.stringify(value))));
-}
-
-function sortKeys(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sortKeys);
-  if (value && typeof value === "object") {
-    const out: Record<string, unknown> = {};
-    for (const key of Object.keys(value).sort()) {
-      out[key] = sortKeys((value as Record<string, unknown>)[key]);
-    }
-    return out;
-  }
-  return value;
+  return stableJson(JSON.parse(JSON.stringify(value)));
 }
 
 function freshState(): ListState {

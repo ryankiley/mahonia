@@ -134,9 +134,9 @@ async function isResolvedHostSafe(host: string): Promise<boolean> {
 interface SafeGetOptions {
   /** redirects to follow, every hop re-vetted; 0 refuses the first one, for a document
    *  whose address is its identity */
-  maxRedirects?: number;
-  timeoutMs?: number;
-  headers?: Record<string, string>;
+  maxRedirects: number;
+  timeoutMs: number;
+  headers: Record<string, string>;
 }
 
 /**
@@ -156,7 +156,7 @@ interface SafeGetOptions {
  */
 export async function safeGet(
   target: URL,
-  { maxRedirects = 5, timeoutMs = 5_000, headers = {} }: SafeGetOptions = {},
+  { maxRedirects, timeoutMs, headers }: SafeGetOptions,
 ): Promise<Response | null> {
   let current: URL | null = target;
   for (let hop = 0; hop <= maxRedirects; hop++) {

@@ -549,9 +549,8 @@ export async function startSession(event: H3Event, db: Db, userId: number, opts:
 
 /** The person said yes to their lists following them into this session's account. */
 export async function allowSessionSweep(event: H3Event, db: Db): Promise<void> {
-  const raw = getCookie(event, SESSION_COOKIE);
-  if (!raw) return;
-  await db.update(sessions).set({ sweepOk: true }).where(eq(sessions.tokenHash, sha256Hex(raw)));
+  const hash = sessionHashOf(event);
+  if (hash) await db.update(sessions).set({ sweepOk: true }).where(eq(sessions.tokenHash, hash));
 }
 
 /** The request's session cookie as `sessions.token_hash` stores it, or null when it
@@ -707,11 +706,11 @@ function clearSessionCookies(event: H3Event): void {
 /** Sign out: drop the session row (so the cookie is dead even if it's already been
  *  copied elsewhere) and clear the cookie. */
 export async function endSession(event: H3Event): Promise<void> {
-  const raw = getCookie(event, SESSION_COOKIE);
+  const hash = sessionHashOf(event);
   clearSessionCookies(event);
-  if (!raw) return;
+  if (!hash) return;
   const db = await useDb();
-  await db.delete(sessions).where(eq(sessions.tokenHash, sha256Hex(raw)));
+  await db.delete(sessions).where(eq(sessions.tokenHash, hash));
 }
 
 /**

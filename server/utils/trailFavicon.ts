@@ -14,9 +14,9 @@
 // pointing at alltrails.com shares one row, so a popular site costs one fetch a month
 // no matter how many lists link to it.
 
-import { eq, lt, sql } from "drizzle-orm";
+import { eq, lt } from "drizzle-orm";
 import { trailFavicons } from "../db/schema";
-import type { Db } from "./db";
+import { countRows, type Db } from "./db";
 import { displayHost, safeUrl } from "../../shared/trailLink";
 // the streaming, cancel-at-the-cap body reader — it started life in this file and
 // now lives beside its sibling readJsonBodyCapped, since /api/import needs it too
@@ -192,10 +192,7 @@ export async function cacheFaviconForHost(db: Db, host: string): Promise<string 
       .limit(1);
     if (existing.length) return existing[0]!.dataUrl ?? null; // known, positive OR negative
 
-    const [{ count } = { count: 0 }] = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(trailFavicons);
-    if (count >= MAX_HOSTS) return null; // ceiling reached — link renders, just unmarked
+    if ((await countRows(db, trailFavicons)) >= MAX_HOSTS) return null; // ceiling reached — link renders, just unmarked
 
     const dataUrl = await fetchFaviconDataUrl(host);
     await db

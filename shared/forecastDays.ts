@@ -155,14 +155,12 @@ function eachHour(clock: (ms: number) => LocalHour, start: number, ms: number, v
   for (let h = 0; h < hours; h++) visit(clock(start + (h + 0.5) * HOUR_MS), hours);
 }
 
-/** a cloud cover held over a span, counted toward each daytime hour it covers */
-function addCloud(byDay: Map<string, DayReading>, clock: (ms: number) => LocalHour, start: number, ms: number, pct: number) {
-  eachHour(clock, start, ms, ({ date, hour }) => {
-    if (hour < DAYTIME_FROM || hour >= DAYTIME_TO) return;
-    const d = dayIn(byDay, date);
-    d.cloud += pct;
-    d.cloudHours += 1;
-  });
+/** an hour's cloud cover, counted when it's one of the daytime's */
+function addCloudHour(byDay: Map<string, DayReading>, { date, hour }: LocalHour, pct: number) {
+  if (hour < DAYTIME_FROM || hour >= DAYTIME_TO) return;
+  const d = dayIn(byDay, date);
+  d.cloud += pct;
+  d.cloudHours += 1;
 }
 
 /** thunder forecast over a span, marked on each date it touches */
@@ -206,7 +204,7 @@ export function readMetForecast(json: unknown, zone: string): Forecast | null {
     const instant = num(data?.instant?.details?.air_temperature);
     // the cloud at the step, held until the next; thunder in the symbol of the hour or six hours it starts
     const cloud = num(data?.instant?.details?.cloud_area_fraction);
-    if (cloud != null) addCloud(byDay, clock, at, period, cloud);
+    if (cloud != null) eachHour(clock, at, period, (hour) => addCloudHour(byDay, hour, cloud));
     const symbol = (period === HOUR_MS ? data?.next_1_hours : data?.next_6_hours)?.summary?.symbol_code;
     if (typeof symbol === "string" && symbol.includes("thunder")) addThunder(byDay, clock, at, period === HOUR_MS ? HOUR_MS : 6 * HOUR_MS);
     const six = data?.next_6_hours?.details;
@@ -316,8 +314,10 @@ export function readNwsForecast(json: unknown, zone: string): Forecast | null {
     const span = interval(v.validTime);
     const pct = num(v.value);
     if (!span || pct == null) continue;
-    addCloud(byDay, clock, span[0], span[1], pct);
-    eachHour(clock, span[0], span[1], ({ date }) => (dayIn(byDay, date).skyHours += 1));
+    eachHour(clock, span[0], span[1], (at) => {
+      addCloudHour(byDay, at, pct);
+      dayIn(byDay, at.date).skyHours += 1;
+    });
   }
   for (const v of Array.isArray(props?.weather?.values) ? props.weather.values : []) {
     const span = interval(v.validTime);
@@ -340,7 +340,8 @@ export function readArchiveDays(json: unknown): ForecastDay[] {
   const byDay = new Map<string, DayReading>();
   col("time").forEach((time, i) => {
     if (typeof time !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:/.test(time)) return;
-    const d = dayIn(byDay, time.slice(0, 10));
+    const at = { date: time.slice(0, 10), hour: Number(time.slice(11, 13)) };
+    const d = dayIn(byDay, at.date);
     const t = num(temps[i]);
     if (t != null) {
       d.low = Math.min(d.low, t);
@@ -351,12 +352,8 @@ export function readArchiveDays(json: unknown): ForecastDay[] {
       d.wet += mm;
       d.wetHours += 1;
     }
-    const hour = Number(time.slice(11, 13));
     const pct = num(cover[i]);
-    if (pct != null && hour >= DAYTIME_FROM && hour < DAYTIME_TO) {
-      d.cloud += pct;
-      d.cloudHours += 1;
-    }
+    if (pct != null) addCloudHour(byDay, at, pct);
   });
   return daysOf(byDay);
 }
