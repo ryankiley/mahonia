@@ -193,8 +193,8 @@ usePageSeo({
           <li>
             Each day shows its distance, climb and descent, walking time, sunrise and sunset,
             calories, and a link to the forecast. Marking water on the route adds the day’s longest dry carry.
-            A sight picked with “Add a place” near the day’s stretch of route goes on the route, at
-            its distance.
+            A sight or drinking water picked with “Add a place” near the day’s stretch of route goes
+            on the route, at its distance.
           </li>
           <li>
             On the trail, the arrow on the map shows where you are: the day you’re on, how far
@@ -221,8 +221,9 @@ usePageSeo({
           </li>
           <li>
             Calories use your body weight if you give it, under Your weight in the ⋯ menu, and are
-            good to about 20%. Your weight stays on this device. Food packed, beside them, is the
-            calories logged on the list’s food, one person’s share where the list names several.
+            good to about 20%. A day with no hike counts as a day at rest. Your weight stays on this
+            device. Food packed, beside them, is the calories logged on the list’s food: shared evenly
+            on Everyone where the list names several people, and a picked person’s own food on theirs.
           </li>
           <li>
             Climb comes from the heights in the map file. A file with none, a route you drew, and

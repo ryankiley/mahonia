@@ -11,8 +11,11 @@ import { enableAutoUnmount, mount } from "@vue/test-utils";
 import TrailPlanPanel from "~/components/TrailPlanPanel.vue";
 import Tooltip from "~/components/Tooltip.vue";
 import { useBodyWeight } from "~/composables/useBodyWeight";
-import type { ListSnapshot } from "~~/shared/types";
-import { blankList } from "./helpers/list";
+import type { PersonSelection } from "~~/shared/people";
+import { estimateHikes, restingKcal } from "~~/shared/tripPlan";
+import type { Item, ListSnapshot, TripDay } from "~~/shared/types";
+import { formatKcal } from "~~/shared/weights";
+import { blankList, folder, item } from "./helpers/list";
 
 // the panel only calls the controller from its handlers, and the climb's is the one run here
 const { updateDay } = vi.hoisted(() => ({ updateDay: vi.fn() }));
@@ -82,5 +85,48 @@ describe("the calorie tooltip", () => {
     useBodyWeight().set(82_000);
     const tips = burnTips(mountPlan());
     expect(tips[0]).toBe("Walking and resting, at 82 kg. Good to about ±20%.");
+  });
+});
+
+// THE FOOD BESIDE THE BURN (2026-12-20 walkthrough: Gear said 590 kcal and Trip ~2,700
+// burned, and nothing set the two side by side), each in one person's unit
+describe("the trip's calories", () => {
+  const crew = [
+    { id: "sam", name: "Sam", sortOrder: 0 },
+    { id: "alex", name: "Alex", sortOrder: 1 },
+  ];
+  const food = (id: string, kcal: number, personId: string): Item =>
+    item({ id, folderId: "food", name: `Food ${id}`, unitWeightMg: 500_000, kcal, personId });
+  const fed = (items: Item[] = [food("a", 3000, "sam"), food("b", 1000, "sam")]) =>
+    blankList({
+      folders: [folder(), folder({ id: "food", name: "Food", defaultClassification: "consumable", sortOrder: 1 })],
+      items,
+      people: crew,
+      days: [{ id: "d1", sortOrder: 0, distanceM: 12_000, ascentM: 488 }],
+    });
+  const chipOn = (snapshot: ListSnapshot, personFilter: PersonSelection, label: string) =>
+    mount(TrailPlanPanel, { props: { snapshot, personFilter } })
+      .findAll(".plan__chips .chip")
+      .find((c) => c.find(".t-label").text() === label)
+      ?.get(".t-num")
+      .text();
+
+  it("is one person's share on a group list's Everyone, and a picked person's own, none too", () => {
+    expect(chipOn(fed(), null, "Food packed")).toBe("2,000 kcal a person");
+    expect(chipOn(fed(), "sam", "Food packed")).toBe("4,000 kcal");
+    // the list logs its food and none of it is Alex's: nothing packed, not nothing known
+    expect(chipOn(fed(), "alex", "Food packed")).toBe("0 kcal");
+    // a list that logs no calories has no figure to give
+    expect(chipOn(fed([]), null, "Food packed")).toBeUndefined();
+  });
+
+  it("counts a day off in the trip's burn, at rest", () => {
+    const hike: TripDay = { id: "d1", sortOrder: 0, distanceM: 12_000, ascentM: 488 };
+    const burn = (days: TripDay[]) => chipOn(blankList({ days }), null, "Estimated burn");
+    const kg = useBodyWeight().value.value / 1000;
+    const walked = estimateHikes([{ distanceM: 12_000, ascentM: 488 }], { bodyKg: kg, loadKg: 0 })!.totalKcal;
+    const reads = (kcal: number) => `${formatKcal(Math.round(kcal / 100) * 100)} kcal`;
+    expect(burn([hike])).toBe(reads(walked));
+    expect(burn([hike, { id: "d2", sortOrder: 1, rest: true }])).toBe(reads(walked + restingKcal(kg, 24)));
   });
 });

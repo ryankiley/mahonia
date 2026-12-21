@@ -49,7 +49,8 @@ interface HereInput {
   routePoints: Readonly<Ref<LatLon[]>>;
   ranges: Readonly<Ref<TripDayRange[]>>;
   profile: Readonly<Ref<number[]>>;
-  routeM: Readonly<Ref<number>>;
+  /** the length the profile is sampled over (useTrailPlanRoute profileM) */
+  profileM: Readonly<Ref<number>>;
   unit: Readonly<Ref<DisplayDistanceUnit>>;
   /** the day picked under the map: the day you're expected on, and the day a first fix
    *  on the route puts the map on */
@@ -70,7 +71,7 @@ const SAID_MS = 6000;
  *  position from a quarter of a minute ago is still where they are. */
 const WATCH: PositionOptions = { enableHighAccuracy: true, maximumAge: 15_000, timeout: 30_000 };
 
-export function useHere({ snapshot, days, routePoints, ranges, profile, routeM, unit, focusDay }: HereInput) {
+export function useHere({ snapshot, days, routePoints, ranges, profile, profileM, unit, focusDay }: HereInput) {
   const state = ref<HereState>("off");
   const position = shallowRef<{ lat: number; lon: number; accuracyM: number } | null>(null);
   let watchId: number | null = null;
@@ -129,7 +130,7 @@ export function useHere({ snapshot, days, routePoints, ranges, profile, routeM, 
   };
   /** the climb left between two points, read off the profile as the day rows read theirs */
   const climb = (fromM: number, toM: number) =>
-    dayClimbsForRanges(profile.value, [{ fromM, toM }], routeM.value, snapshot.value.trailAscentM)[0]?.ascentM ?? 0;
+    dayClimbsForRanges(profile.value, [{ fromM, toM }], profileM.value, snapshot.value.trailAscentM)[0]?.ascentM ?? 0;
 
   const fix = computed<HereFix | null>(() => {
     const p = position.value;

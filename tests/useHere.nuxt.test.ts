@@ -46,7 +46,7 @@ function setup() {
       routePoints: ref(ROUTE),
       ranges: ref(RANGES),
       profile: ref([1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700]),
-      routeM: ref(6990),
+      profileM: ref(6990),
       unit: ref("km" as const),
       focusDay,
     }),

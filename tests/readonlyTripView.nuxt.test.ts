@@ -393,7 +393,8 @@ describe("a day picked under the share page's map", () => {
     await openTrip(w);
     const chip = (label: string) => w.findAll(".daykey [role='radio']").find((c) => c.text().startsWith(label))!;
     const shown = () => w.findAll(".trip__day").filter((d) => d.isVisible()).map((d) => d.get(".trip__night .trip__what").text());
-    expect(shown()).toEqual(["Camp: Les Houches", "Camp: Rifugio Bonatti", "Finish: Courmayeur"]);
+    // the days stop 2 km short of the trail's end, so the last night is a camp, as the editor reads it
+    expect(shown()).toEqual(["Camp: Les Houches", "Camp: Rifugio Bonatti", "Camp: Courmayeur"]);
     expect(w.find(".trip__rest").exists()).toBe(true);
 
     await chip("Day 2").trigger("click");
@@ -403,5 +404,28 @@ describe("a day picked under the share page's map", () => {
     await chip("All days").trigger("click");
     expect(shown()).toHaveLength(3);
     expect(w.find(".trip__rest").exists()).toBe(true);
+  });
+
+  // the Trip view stays mounted behind the gear, and a pick held across a look there hid
+  // two of three days on the way back, as the editor's did (2026-12-20 walkthrough)
+  it("starts every return to the Trip view on all of them", async () => {
+    const w = mountView(
+      blankList({
+        startDate: "2026-07-01",
+        endDate: "2026-07-02",
+        routeGeometry: encodePolyline([{ lat: 45.9, lon: 6.8 }, { lat: 45.95, lon: 6.9 }]),
+        days: [
+          { id: "d1", sortOrder: 0, distanceM: 2000 },
+          { id: "d2", sortOrder: 1, distanceM: 2000 },
+        ],
+      }),
+    );
+    await openTrip(w);
+    const visible = () => w.findAll(".trip__day").filter((d) => d.isVisible()).length;
+    await w.findAll(".daykey [role='radio']").find((c) => c.text().startsWith("Day 2"))!.trigger("click");
+    expect(visible()).toBe(1);
+    await w.findAll('[role="radio"]').find((b) => b.text().includes("Gear"))!.trigger("click");
+    await openTrip(w);
+    expect(visible()).toBe(2);
   });
 });
