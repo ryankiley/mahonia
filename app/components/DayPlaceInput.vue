@@ -97,7 +97,7 @@ function onKey(e: KeyboardEvent) {
     const n = results.value.length;
     if (!open.value || !n) return;
     e.preventDefault();
-    active.value = e.key === "ArrowDown" ? (active.value + 1) % n : (active.value - 1 + n) % n;
+    active.value = stepOption(active.value, n, e.key === "ArrowDown");
     nextTick(() => document.getElementById(`${id}-${active.value}`)?.scrollIntoView({ block: "nearest" }));
   } else if (e.key === "Escape") {
     // emptied first (or put back to the place it holds), so the blur on the way out adds

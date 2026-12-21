@@ -31,7 +31,6 @@ import {
   type DistanceUnit,
 } from "~~/shared/trailDistance";
 import { gripStep, refocusGrip } from "~/composables/dom";
-import { createPointerDrag } from "~/utils/pointerDrag";
 import { useTrailPlanRoute } from "~/composables/useTrailPlanRoute";
 import { useRouteSave } from "~/composables/useRouteSave";
 import { trailSearchName } from "~/utils/mapOpening";
@@ -713,84 +712,9 @@ function onRowGripKey(i: number, id: string, e: KeyboardEvent) {
   refocusGrip(e);
 }
 
-/** Where a dragged place lands: on day `day`, before row `beforeId`, or last. It carries
- *  the day the place left, since createPointerDrag resets the gesture before it commits. */
-interface RowDrop {
-  from: number;
-  day: number;
-  beforeId: string | null;
-}
-const rowDrop = shallowRef<RowDrop | null>(null);
-// the day the dragged place left, the row lifted off the page and where the pointer
-// picked it up: the gesture's own, kept off reactivity, the lift's offset written straight
-// onto the row as --drag-dy (useItemDnd's reason: a ref re-rendered the row a pointermove).
-// The pickup is on the page, not the screen: held at the screen's edge the drag scrolls
-// the page under it, and the row's slot moves with the page while the finger stays put.
-let rowFrom = -1;
-let liftedRow: HTMLElement | null = null;
-let liftY = 0;
-/**
- * The slot under the pointer: the day it's over and, among that day's rows, before the
- * first whose middle is below it. The hike's row and the pins and trail end under it are
- * one block, so a place goes above the hike or below its trail end, never between.
- * A folded day takes it last.
- */
-function rowDropAt(el: HTMLElement | null, y: number, dragId: string): RowDrop | null {
-  const dayEl = el?.closest<HTMLElement>("[data-plan-day]");
-  if (!dayEl) return null;
-  const from = rowFrom;
-  const day = Number(dayEl.dataset.planDay);
-  const list = dayEl.querySelector<HTMLElement>("[data-day-rows]");
-  if (!list) return { from, day, beforeId: null };
-  for (const row of list.querySelectorAll<HTMLElement>("[data-entry]")) {
-    const id = row.dataset.entry!;
-    if (id === dragId) continue;
-    const end = list.querySelector<HTMLElement>(`[data-entry-end="${CSS.escape(id)}"]`) ?? row;
-    if (y < (row.getBoundingClientRect().top + end.getBoundingClientRect().bottom) / 2) return { from, day, beforeId: id };
-  }
-  return { from, day, beforeId: null };
-}
-const rowDrag = createPointerDrag<RowDrop>({
-  copyable: () => false,
-  onStart(ev) {
-    liftY = ev.clientY + window.scrollY;
-  },
-  track(ev, el, dragId) {
-    liftedRow?.style.setProperty("--drag-dy", `${ev.clientY + window.scrollY - liftY}px`);
-    const next = rowDropAt(el, ev.clientY, dragId);
-    // Between two days (or off them) the last slot stands, as a gear row keeps its folder
-    // over a gap: held at the screen's edge the page scrolls gaps under a still finger, and
-    // letting go in one dropped nothing. Escape, or a drag off the top or bottom, still cancels.
-    if (!next) return;
-    const cur = rowDrop.value;
-    if (cur?.day !== next.day || cur?.beforeId !== next.beforeId) rowDrop.value = next;
-  },
-  target: () => rowDrop.value,
-  commit(dragId, to) {
-    moveRow(to.from, dragId, to.day, to.beforeId);
-  },
-  onReset() {
-    liftedRow?.style.removeProperty("--drag-dy");
-    liftedRow = null;
-    rowDrop.value = null;
-    rowFrom = -1;
-  },
-});
-function startRowDrag(i: number, id: string, ev: PointerEvent) {
-  if (ev.button !== 0) return;
-  rowFrom = i;
-  liftedRow = (ev.currentTarget as HTMLElement).closest("li");
-  rowDrag.start(id, ev);
-}
-onBeforeUnmount(() => rowDrag.reset());
-/** the line over a row the dragged place will go before */
-const dropsBefore = (i: number, id: string) => rowDrop.value?.day === i && rowDrop.value.beforeId === id;
-/** the line under a day's last row, its trail end's where the hike is last, for a place
- *  that will go last; or the folded day's heading */
-const dropsLast = (i: number) => rowDrop.value?.day === i && rowDrop.value.beforeId == null;
+// the grip's drag, and where it would land (useDayRowDrag)
+const { liftedRowId, startRowDrag, dropsBefore, dropsLast } = useDayRowDrag(moveRow);
 const lastRowId = (i: number) => timelines.value[i]?.at(-1)?.id;
-/** the place being dragged, lifted off the page */
-const liftedRowId = rowDrag.dragId;
 /** A place's kind, as picked: stored even when it's what the name already said, so a
  *  rename can't change it. */
 function kindEntry(i: number, id: string, kind: PlaceKind) {
@@ -1014,7 +938,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
          place and the fold's own spring all stay theirs: the others fold away on the
          spring a removed day leaves on, and unfold on it coming back. -->
     <TransitionGroup v-else name="dayin" tag="ol" class="plan__days tripday__days">
-      <li v-for="(d, i) in days" v-show="focusDay == null || focusDay === i" :key="dayKey(d, i)" class="plan__day" :data-plan-day="i" :class="{ 'is-drop-into': dropsLast(i) && !!collapsed[d?.id ?? ''] }">
+      <li v-for="(d, i) in days" v-show="focusDay == null || focusDay === i" :key="dayKey(d, i)" class="plan__day tripday__day" :data-plan-day="i" :class="{ 'is-drop-into': dropsLast(i) && !!collapsed[d?.id ?? ''] }">
         <div class="plan__dayinner">
         <!-- The heading takes the FOLDER treatment — a day groups a stretch of the walk
              the way a folder groups gear, so it reads at the same level. Its NUMBER is
@@ -1219,7 +1143,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              is typed under "Add a place", the gear list's own add row: the link becomes the
              field you type into, and what's typed joins this list. -->
         <div class="plan__wps plan__wps--day tripday__list">
-          <ol class="plan__wplist plan__wplist--day folder__items" data-day-rows>
+          <ol class="plan__wplist plan__wplist--day tripday__rail folder__items" data-day-rows>
             <!-- THE DAY IN THE ORDER IT HAPPENS (Ryan, 2026-12-06: "hike is after
                  breakfast or hotel", and Macs Adventure's dotted line down the day): its
                  places, and its walk as a row among them, with the pins it passes right
@@ -1231,7 +1155,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             <li
               class="wprow plan__entry"
               :class="{
-                'plan__entry--walk': isWalk(e),
+                'plan__entry--walk tripday__onhike': isWalk(e),
                 'is-dragging': liftedRowId === e.id,
                 'is-drop-before': dropsBefore(i, e.id),
                 'is-drop-after': !isWalk(e) && e.id === lastRowId(i) && dropsLast(i),
@@ -1273,7 +1197,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               <button
                 v-else
                 type="button"
-                class="btn btn--icon btn--ghost wprow__del"
+                class="btn btn--icon btn--ghost foreground-quiet wprow__del"
                 :aria-label="`Remove ${e.label} from day ${i + 1}`"
                 @click="removeEntry(i, e.id)"
               >
@@ -1305,7 +1229,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                    being edited, with no control of its own to add one (ItemRow's
                    noteShown), for what a name shouldn't carry: the booking, "no signal
                    there" (Ryan, 2026-12-06: "probably good for details like time"). -->
-              <div class="wprow__sub plan__placesub">
+              <div class="wprow__sub plan__placesub tripday__parts">
                 <!-- WHERE IT IS, first, after the name, on every row (Ryan, 2026-12-06:
                      "really all rows should allow location entry. transportation too", and
                      "cable car and luggage transfer and breakfast all need locations"): the
@@ -1315,7 +1239,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                      its trailhead: with its trail end it puts the day on the route
                      (shared/tripDay tripDayRanges), so the map's colour, the profile, the
                      distance and the climb follow. -->
-                <span class="plan__subpart plan__at">
+                <span class="tripday__part plan__at">
                   <RowPlaceField
                     :day="i + 1"
                     :near="placeBias[i] ?? null"
@@ -1324,7 +1248,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                     @add="(p) => (isWalk(e) ? setHikeEnd(i, e.id, 'from', p) : placeEntry(i, e.id, p))"
                   />
                 </span>
-                <span v-if="e.time || notingPlace === e.id || guessText(i, e.id)" class="plan__subpart">
+                <span v-if="e.time || notingPlace === e.id || guessText(i, e.id)" class="tripday__part">
                   <input
                     class="plan__time"
                     :value="timeText(e)"
@@ -1335,7 +1259,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                   />
                 </span>
                 <Transition name="reveal">
-                  <div v-if="e.note || notingPlace === e.id" class="reveal plan__subpart plan__placenote">
+                  <div v-if="e.note || notingPlace === e.id" class="reveal tripday__part plan__placenote">
                     <NoteField :value="e.note" voice="item__note" :label="isWalk(e) ? `Note for the trailhead on day ${i + 1}` : `Note for ${e.label}`" @change="noteEntry(i, e.id, $event)" />
                   </div>
                 </Transition>
@@ -1437,7 +1361,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 <WaypointRow
                   v-for="w in folds[i]!.pins"
                   :key="w.id"
-                  class="plan__onhike"
+                  class="plan__onhike tripday__onhike"
                   :waypoint="w"
                   :at-m="onTrail(w.alongM)"
                   :distance-unit="distanceUnit"
@@ -1450,7 +1374,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                    (trailEndOf): its kind in the glyph's place, pickable, or the finish's
                    flag, and its distance. -->
               <li
-                class="wprow plan__entry plan__entry--trailend"
+                class="wprow plan__entry plan__entry--trailend tripday__trailend"
                 :class="{ 'is-drop-after': e.id === lastRowId(i) && dropsLast(i) }"
                 :data-entry-end="e.id"
                 @focusin="onPlaceFocusIn(trailEndIdOf(e.id), $event)"
@@ -1467,27 +1391,27 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 <span v-if="trailEndOf(i, e.id)?.trailEndM != null" class="wprow__dist">{{ distanceAt(trailEndOf(i, e.id)!.trailEndM!) }}</span>
                 <span v-else class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i] }}</span></span>
                 <span class="wprow__del" aria-hidden="true" />
-                <div class="wprow__sub plan__placesub">
-                  <span class="plan__subpart plan__at">
+                <div class="wprow__sub plan__placesub tripday__parts">
+                  <span class="tripday__part plan__at">
                     <RowPlaceField :day="i + 1" :near="placeBias[i] ?? null" :place="e.to" :label="`Where the hike on day ${i + 1} ends`" @add="(p) => setHikeEnd(i, e.id, 'to', p)" />
                   </span>
                   <!-- when it's reached, from the trailhead's time and the walking time, a
                        guess's quieter shade while the trailhead's is one too -->
-                  <span v-if="arrivalText(i, e)" class="plan__subpart" :class="{ plan__guess: !e.time }"><span class="visually-hidden">Reached about </span>{{ arrivalText(i, e) }}</span>
-                  <span v-if="(nightFolded(i) || trailEndOf(i, e.id)?.night) && campHeights[i]" class="plan__subpart"><span class="visually-hidden">Height </span><span class="plan__fig tripday__fig">{{ campHeights[i] }}</span></span>
+                  <span v-if="arrivalText(i, e)" class="tripday__part" :class="{ plan__guess: !e.time }"><span class="visually-hidden">Reached about </span>{{ arrivalText(i, e) }}</span>
+                  <span v-if="(nightFolded(i) || trailEndOf(i, e.id)?.night) && campHeights[i]" class="tripday__part"><span class="visually-hidden">Height </span><span class="plan__fig tripday__fig">{{ campHeights[i] }}</span></span>
                   <!-- the night somewhere other than the trail end: its own row back, to name
                        it. Offered while the row is being edited, as its note is, and pressed
                        without taking focus (ItemRow's action buttons say why): on macOS
                        Safari and Firefox the press blurred the field first, and the button
                        went with the edit before the click landed. -->
-                  <span v-if="trailEndOf(i, e.id)?.night && !trailEndOf(i, e.id)!.finish && notingPlace === trailEndIdOf(e.id)" class="plan__subpart">
+                  <span v-if="trailEndOf(i, e.id)?.night && !trailEndOf(i, e.id)!.finish && notingPlace === trailEndIdOf(e.id)" class="tripday__part">
                     <button type="button" class="plan__apart foreground-quiet" @mousedown.prevent @click="setNightApart(i)">Sleep somewhere else</button>
                   </span>
                   <!-- its note, as any row's (Ryan, 2026-12-06: "trailhead and trail end can
                        take notes too"): there when it holds something, offered while the
                        row is being edited -->
                   <Transition name="reveal">
-                    <div v-if="e.endNote || notingPlace === trailEndIdOf(e.id)" class="reveal plan__subpart plan__placenote">
+                    <div v-if="e.endNote || notingPlace === trailEndIdOf(e.id)" class="reveal tripday__part plan__placenote">
                       <NoteField :value="e.endNote" voice="item__note" :label="`Note for the trail end on day ${i + 1}`" @change="noteEntry(i, e.id, $event, 'endNote')" />
                     </div>
                   </Transition>
@@ -1578,6 +1502,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 
 <style scoped lang="scss">
 @use "~/assets/styles/atoms/tripday";
+@use "~/assets/styles/foundations/drag";
 
 .plan {
   display: flex;
@@ -1644,29 +1569,19 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__day {
   display: grid;
   grid-template-rows: 1fr;
-  /* A DAY OFF SCREEN IS NOT RENDERED, as a gear row off screen isn't (atoms/item.scss).
-     The days are nine tenths of the panel, 4,100 of its 4,600 elements on a twelve-day
-     walk, and every one of them starts below the map: arriving at Trip styled and laid
-     them all out inside the press that switched (24ms of a first frame, 96ms on a phone
-     a quarter as fast), for a screen that shows none of them. A day that has been drawn
-     keeps its size, one that hasn't is guessed at a typical day's, and the page's
-     height settles as they come into view. */
-  content-visibility: auto;
-  contain-intrinsic-size: auto calc(900 * var(--px));
-  /* Paint containment comes with it and clips at this box's padding edge, so the box
-     reaches past what a day hangs outside it and pads the same amount back, the gear
-     row's answer for its grip (atoms/item.scss), and the layout does not move. Measured:
-     a row's kind button stands 6px into the left gutter (12px on a phone) and its focus
-     ring 10px (16px), a ring on the right 4px, one at the top 1px. The page's gutter is
-     --space-4, so the reach stops at the screen's edge on a phone. Lifting containment
-     for a focused control instead, as the gear rows do, is not free here: a day's
-     contents are placed on the pixel grid from the day's own corner while it is
-     contained, so every lift and return moved some of its rows by a device pixel, on
-     each Tab. */
-  --day-bleed: var(--space-4);
-  --day-bleed-block: var(--space-1);
-  padding: var(--day-bleed-block) var(--day-bleed);
-  margin: calc(-1 * var(--day-bleed-block)) calc(-1 * var(--day-bleed));
+  /* Off screen it isn't rendered (.tripday__day). The days are nine tenths of the panel,
+     4,100 of its 4,600 elements on a twelve-day walk, and every one of them starts below
+     the map: arriving at Trip styled and laid them all out inside the press that switched
+     (24ms of a first frame, 96ms on a phone a quarter as fast), for a screen that shows
+     none of them.
+     What its box has to reach past. Measured: a row's kind button stands 6px into the left
+     gutter (12px on a phone) and its focus ring 10px (16px), a ring on the right 4px, one
+     at the top 1px. The page's gutter is --space-4, so the reach stops at the screen's edge
+     on a phone. Lifting containment for a focused control instead, as the gear rows do, is
+     not free here: a day's contents are placed on the pixel grid from the day's own corner
+     while it is contained, so every lift and return moved some of its rows by a device
+     pixel, on each Tab. */
+  --day-guess: 900;
 }
 /* …and where no reach is enough, a day gives the clip up. One holding a menu (the kinds,
    a place's suggestions, all .popover) keeps the rest of its containment: that, not the
@@ -1881,22 +1796,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
     row-gap: 0;
   }
 }
-/* THE SUB-LINE, ItemRow's .item__subfields: what it is, then the note after it where it
-   fits and under it where it doesn't, a dot between them on a shared line and none when
-   the note starts its own. The dot rides a strip on the note's left that a negative
-   margin gives back: between the two on a shared line, hanging off this clipped box's
-   left edge at the start of one. With nothing in it (a place typed by name, no note) it
-   takes no line at all. */
-.plan__placesub {
-  --sub-sep: calc(2 * var(--space-1) + 0.35em);
-  display: flex;
-  flex-wrap: wrap;
-  /* top, not baseline: the link's first item is its arrow, so its baseline is the glyph's
-     foot, and lining that up with a line of text stood the sub-line a pixel taller than
-     the note's. Both are one 24px line, so their text meets anyway. */
-  align-items: flex-start;
-  overflow: hidden;
-}
+/* a row's sub-line (atoms/tripday.scss .tripday__parts) with nothing in it, a place typed by
+   name and no note, takes no line at all */
 .plan__placesub:empty {
   display: none;
 }
@@ -1973,32 +1874,12 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__time:focus {
   outline: none;
 }
-/* the dot between two parts, on whichever follows */
-.plan__subpart:has(+ .plan__subpart) {
-  margin-right: var(--sub-sep);
-}
-.plan__subpart + .plan__subpart {
-  position: relative;
-  flex: 0 1 auto;
-  max-width: calc(100% + var(--sub-sep));
-  margin-left: calc(-1 * var(--sub-sep));
-  padding-left: var(--sub-sep);
-}
-.plan__subpart + .plan__subpart::before {
-  content: "·";
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: var(--sub-sep);
-  text-align: center;
-  color: var(--foreground-tertiary);
-}
 @supports (field-sizing: content) {
-  .plan__subpart + .plan__placenote > .notefield {
+  .tripday__part + .plan__placenote > .notefield {
     width: fit-content;
     max-width: 100%;
   }
-  .plan__subpart + .plan__placenote :deep(textarea.item__note) {
+  .tripday__part + .plan__placenote :deep(textarea.item__note) {
     width: auto;
     min-width: 2ch;
     max-width: 100%;
@@ -2124,8 +2005,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
      hanging out past it by the inset, as a flush button's do (.btn--flush-end): the track
      is the box less that inset */
   --rail-w: calc((var(--wprow-btn) + var(--icon)) / 2);
-  /* where the line runs, and where a row's name (and the hairline over it) starts */
-  --rail-x: calc(var(--icon) / 2);
+  /* where a row's name (and the hairline over it) starts */
   --name-x: calc(var(--rail-w) + var(--wprow-gap));
   /* a row's glyph's middle, down from its top: the middle of its first line */
   --rail-mid: calc(var(--space-2) + var(--field-h) / 2);
@@ -2153,54 +2033,10 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__wplist--day :deep(.wprow__rail) {
   margin-left: calc((var(--icon) - var(--wprow-btn)) / 2);
 }
-/* THE LINE, a segment a row: from under its glyph to over the next row's, clear of both by
-   the same margin, so it joins the glyphs without running through them and needs nothing
-   painted behind them to hide it. The last row's glyph ends it. */
-.plan__wplist--day > li {
-  position: relative;
-}
-.plan__wplist--day > li:not(:last-child)::before {
-  --rail-clear: calc(var(--icon) / 2 + var(--space-1));
-  content: "";
-  position: absolute;
-  left: calc(var(--rail-x) - 1px);
-  top: calc(var(--rail-mid) + var(--rail-clear));
-  bottom: calc(var(--rail-clear) - var(--rail-mid));
-  border-left: 2px dotted var(--border-strong);
-  pointer-events: none;
-}
-/* THE HIKE, from its trailhead's row through the pins it passes to its trail end's: one
-   walk, so one unbroken line (Ryan, 2026-12-06: "trail head and trail end as two rows",
-   after "one interconnected items"), the wave the share view draws too (tokens.scss
-   --wave-mask) */
-.plan__wplist--day > li.plan__entry--walk::before,
-.plan__wplist--day > li.plan__onhike::before {
-  left: calc(var(--rail-x) - var(--wave-w) / 2);
-  width: var(--wave-w);
-  border-left: 0;
-  background: var(--border-strong);
-  padding-block: var(--wave-r);
-  mask: var(--wave-mask);
-}
-/* THE HAIRLINES START AT THE NAME, as a folder's do at its items: the glyphs and the line
-   down the left are the day's margin, and a rule crossing the line cut it into pieces. */
+/* the line down the left and the hairlines are the share page's too (atoms/tripday.scss
+   .tripday__rail), so the folder's own rules between rows stand down */
 .plan__wplist--day > * + * {
   border-top: 0;
-}
-.plan__wplist--day > li + li::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: var(--name-x);
-  right: 0;
-  border-top: 1px solid var(--border-primary);
-}
-/* THE HIKE'S TWO ENDS ARE ONE WALK, so no rule between them (Ryan, 2026-12-06: "no
-   hairline over trail end pls"), and its figures sit between them with as much room
-   above as below (Ryan, 2026-12-06: "equally padded between trail head and end"): the
-   two rows' paddings below, the same again above (.tripday__hikefigs) */
-.plan__wplist--day > li.plan__entry--trailend::after {
-  content: none;
 }
 /* "Add a place" stands under the names, its rule with theirs */
 .plan__wps--day > .plan__wpadd {
@@ -2293,17 +2129,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   grid-area: grip;
 }
 /* PICKED UP, a gear row's lift (ItemRow's .item-wrap.is-dragging): off the page, following
-   the pointer (--drag-dy, written by the drag), its own line and hairline left behind.
-   pointer-events:none so the drop's elementFromPoint sees the rows under it. */
+   the pointer, its own line and hairline left behind. */
 .plan__wplist--day > li.is-dragging {
-  z-index: var(--z-lifted);
-  pointer-events: none;
-  transform: translateY(var(--drag-dy, 0)) scale(1.01);
-  background: var(--background-secondary);
-  border-radius: var(--radius-2);
-  box-shadow:
-    0 0 0 1px var(--border-strong),
-    var(--shadow-pop);
+  @include drag.lifted;
 }
 .plan__wplist--day > li.is-dragging::before,
 .plan__wplist--day > li.is-dragging::after {
@@ -2320,9 +2148,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 }
 /* a folded day takes it last: its heading says so, as a gear row's nest target does */
 .plan__day.is-drop-into .folder__title {
-  box-shadow: inset 2px 0 0 var(--foreground-primary);
-  background: var(--background-secondary);
-  border-radius: var(--radius-1);
+  @include drag.takes-it;
 }
 /* a row's sub-line starts at its name, past the time and the line */
 .plan__wplist--day .wprow__sub {
@@ -2332,7 +2158,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    spacing and its heading size but never its figures — there is nothing to estimate about
    ground nobody has planned. */
 .plan__rest {
-  margin-top: var(--folder-gap, var(--space-6));
+  /* over the panel's own gap, the arithmetic .plan__days does */
+  margin-top: calc(var(--folder-gap, var(--space-6)) - var(--space-4));
 }
 /* where the map stands once there's a route, so the way to draw one sits in the same place */
 .plan__draw {

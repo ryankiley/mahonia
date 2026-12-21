@@ -135,6 +135,12 @@ const { hasGear, items, loading, offline, offlineNote } = useVaultList({ before:
 // Gear has no folders now, and a kit is the set you reuse.)
 const TABS = VAULT_TABS.map((key) => ({ key, label: VAULT_TAB_LABEL[key] }));
 const tab = ref<VaultTab>("gear");
+// one tab stop, the arrows move inside it, as the Sharing panel's tabs and the mode bar have
+const { onKey: onTabKey } = useRovingRadio(
+  () => TABS.length,
+  () => TABS.findIndex((t) => t.key === tab.value),
+  (at) => (tab.value = TABS[at]!.key),
+);
 // one query ref per tab: switching back to a tab you were searching shouldn't hand
 // you its results filtered by a term you typed for the other one
 const queries = ref<Record<VaultTab, string>>({ gear: "", kits: "", food: "" });
@@ -256,7 +262,7 @@ const isInList = (entry: VaultEntry) => inList.value.has(entry.normKey);
 //
 // The hold SAYS when it has taken: the row lifts (`liftedId`, the .is-lifted ground)
 // and the phone ticks, where the hardware offers one — the same tick a map pin gives
-// when its hold registers (RouteMap's beginLift). Without it a quarter-second hold is a
+// when its hold registers (useMapPinLift's beginLift). Without it a quarter-second hold is a
 // guess: lift too soon and you scroll, lift too late and you've waited for nothing.
 // It stays lifted while the drag it became is live, and comes down when that ends.
 
@@ -539,15 +545,17 @@ const targetOptions = computed(() => folders.value.map((f) => ({ key: f.id, labe
            folder you're adding into stays in view beside what you're picking from,
            where under the search it read as one more row of the list -->
       <div class="vp__bar">
-        <div class="vp__tabs" role="tablist" aria-label="My Gear view">
+        <div class="vp__tabs" role="tablist" aria-label="My Gear view" @keydown="onTabKey">
           <button
             v-for="t in TABS"
             :key="t.key"
+            ref="opts"
             type="button"
             role="tab"
-            class="vp__tab"
+            class="modebar__opt vp__tab"
             :class="{ 'is-active': tab === t.key }"
             :aria-selected="tab === t.key"
+            :tabindex="tab === t.key ? 0 : -1"
             @click="tab = t.key"
           >
             <!-- no count: with a third tab the counts pushed "Add to"'s folder name
@@ -862,35 +870,13 @@ const targetOptions = computed(() => folders.value.map((f) => ({ key: f.id, labe
      the picture). */
   margin-inline-start: calc(-1 * var(--space-2));
 }
+/* The mode bar's chip (.modebar__opt, atoms/modebar.scss): its corner, foregrounds, hovers
+   and plate, as /gear draws these same three tabs with the mode bar itself. Its height and
+   type are this pane's: --text-chrome beside the pane's own text read as small print. */
 .vp__tab {
-  position: relative; /* the hit area below hangs off it */
-  display: inline-flex;
-  align-items: center;
-  padding: var(--space-1) var(--space-2);
-  /* --radius-2, the MODE CHIP's corner (.modebar__opt), as "Your packs" takes it: the
-     editor's Gear / Packing / Trip are in view beside these, and /gear draws these same
-     three tabs with the mode bar itself. It was the card's concentric corner
-     (--popover-item-radius, 12px), which on a chip this short read as nearly a pill
-     against the mode bar's rounded rectangle (Ryan: "tab corner radii mismatch"). The
-     search under these takes the same corner (SearchField). The rows keep the
-     concentric one: they are menu rows, on the card's edge. */
-  border-radius: var(--radius-2);
-  color: var(--foreground-tertiary);
-  transition:
-    background var(--spring-fade-dur) var(--spring-fade),
-    color var(--spring-fade-dur) var(--spring-fade);
-}
-/* the mode bar's hovers: /gear draws these same three tabs with the mode bar itself.
-   --background-hover-subtle on a tab beside the chosen one, and on the chosen tab
-   --background-selected-hover, one step up from its plate, so it answers the pointer too. */
-@media (hover: hover) and (pointer: fine) {
-  .vp__tab:hover {
-    background: var(--background-hover-subtle);
-    color: var(--foreground-primary);
-  }
-  .vp__tab.is-active:hover {
-    background: var(--background-selected-hover);
-  }
+  height: auto;
+  padding-block: var(--space-1);
+  font-size: inherit;
 }
 /* A FINGER-SIZED TARGET for a chip drawn at text size. The tab is ~27px tall and sits
    between the header and the search field, a thumb's width from both; growing the chip
@@ -909,14 +895,6 @@ const targetOptions = computed(() => folders.value.map((f) => ({ key: f.id, labe
     height: var(--touch-target);
     translate: 0 -50%;
   }
-}
-/* --background-selected, the app's one tone for "on" (the mode tabs, the person filter,
-   the row toggles), and an amount of foreground, so it composites over this card. It was
-   --background-tertiary, a page tone that WAS --surface-1 in dark: the chosen tab had no
-   ground at all there and was told from the others by its foreground alone. */
-.vp__tab.is-active {
-  background: var(--background-selected);
-  color: var(--foreground-primary);
 }
 /* THE PANEL HEADER is the .panel__head atom (controls.scss); only the offset onto
    this card's edge is its own. */

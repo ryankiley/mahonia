@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { twoFolderList } from "./helpers/list";
+import { item, twoFolderList } from "./helpers/list";
 import { listToText, TEXT_MAX } from "../shared/exporters/text";
 import type { ListSnapshot } from "../shared/types";
 
@@ -23,7 +23,7 @@ describe("listToText", () => {
 
   it("keeps the app's visible order across folders, then ungrouped", () => {
     const s = snap();
-    s.items.push({ id: "i3", folderId: null, name: "Loose thing", unitWeightMg: 0, qty: 1, classification: null, sortOrder: 0 });
+    s.items.push(item({ id: "i3", folderId: null, name: "Loose thing" }));
     expect(listToText(s).split("\n\n")[0]).toBe("Zpacks Duplex, Rain jacket, Loose thing");
   });
 
@@ -31,7 +31,7 @@ describe("listToText", () => {
     const s = snap();
     s.items[0]!.commonName = "Tent";
     // "Trail runners" → "trail runners": a capital mid-sentence reads as a proper noun
-    s.items.push({ id: "i3", folderId: "f2", name: "Lone Peak 9+", brand: "Altra", commonName: "Trail runners", unitWeightMg: 300000, qty: 1, classification: null, sortOrder: 1 });
+    s.items.push(item({ id: "i3", folderId: "f2", name: "Lone Peak 9+", brand: "Altra", commonName: "Trail runners", unitWeightMg: 300000, sortOrder: 1 }));
     const out = listToText(s);
     expect(out).toContain("Zpacks Duplex tent");
     expect(out).toContain("Altra Lone Peak 9+ trail runners");
@@ -58,7 +58,7 @@ describe("listToText", () => {
 
   it("marks a quantity only above one", () => {
     const s = snap();
-    s.items.push({ id: "i3", folderId: "f1", name: "Stakes", unitWeightMg: 8000, qty: 6, classification: null, sortOrder: 1 });
+    s.items.push(item({ id: "i3", name: "Stakes", unitWeightMg: 8000, qty: 6, sortOrder: 1 }));
     const out = listToText(s);
     expect(out).toContain("Stakes ×6");
     expect(out).not.toContain("Rain jacket ×1");
@@ -66,7 +66,7 @@ describe("listToText", () => {
 
   it("flattens nested children in after their parent", () => {
     const s = snap();
-    s.items.push({ id: "i3", folderId: "f1", parentId: "i1", name: "Fly", unitWeightMg: 200000, qty: 1, classification: null, sortOrder: 0 });
+    s.items.push(item({ id: "i3", parentId: "i1", name: "Fly", unitWeightMg: 200000 }));
     expect(listToText(s).split("\n\n")[0]).toBe("Zpacks Duplex, Fly, Rain jacket");
   });
 
@@ -111,7 +111,7 @@ describe("listToText", () => {
 
   it("skips unnamed rows, and returns an empty string for an empty list", () => {
     const s = snap();
-    s.items.push({ id: "i3", folderId: "f1", name: "   ", unitWeightMg: 0, qty: 1, classification: null, sortOrder: 1 });
+    s.items.push(item({ id: "i3", name: "   ", sortOrder: 1 }));
     expect(listToText(s).split("\n\n")[0]).toBe("Zpacks Duplex, Rain jacket");
 
     const empty = snap();
@@ -124,8 +124,8 @@ describe("listToText: a comment's worth", () => {
   it("names a group's rows and not the group, when it holds nothing of its own", () => {
     const s = snap();
     s.items.push(
-      { id: "g", folderId: "f1", name: "Monday", unitWeightMg: 0, qty: 1, classification: null, sortOrder: 5 },
-      { id: "g1", folderId: "f1", parentId: "g", name: "Risotto", unitWeightMg: 213_000, qty: 1, classification: null, sortOrder: 0 },
+      item({ id: "g", name: "Monday", sortOrder: 5 }),
+      item({ id: "g1", parentId: "g", name: "Risotto", unitWeightMg: 213_000 }),
     );
     expect(listToText(s).split("\n\n")[0]).toBe("Zpacks Duplex, Risotto, Rain jacket");
   });
@@ -133,8 +133,8 @@ describe("listToText: a comment's worth", () => {
   it("says a thing packed in several places once, with its whole count", () => {
     const s = snap();
     s.items.push(
-      { id: "a", folderId: "f1", name: "Bloks", unitWeightMg: 60_000, qty: 1, classification: null, sortOrder: 5 },
-      { id: "b", folderId: "f2", name: "Bloks", unitWeightMg: 60_000, qty: 2, classification: null, sortOrder: 5 },
+      item({ id: "a", name: "Bloks", unitWeightMg: 60_000, sortOrder: 5 }),
+      item({ id: "b", folderId: "f2", name: "Bloks", unitWeightMg: 60_000, qty: 2, sortOrder: 5 }),
     );
     expect(listToText(s).split("\n\n")[0]).toBe("Zpacks Duplex, Bloks ×3, Rain jacket");
   });

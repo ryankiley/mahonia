@@ -178,3 +178,108 @@
 .tripday__hikeline--figs .tripday__hikepart {
   white-space: nowrap;
 }
+
+/* A DAY OFF SCREEN IS NOT RENDERED, as a gear row off screen isn't (atoms/item.scss). A day
+   that has been drawn keeps its size, one that hasn't is guessed at a typical day's in its
+   view (--day-guess), and the page's height settles as they come into view.
+   Paint containment comes with it and clips at this box's padding edge, so the box reaches
+   past what a day hangs outside it and pads the same amount back, the gear row's answer for
+   its grip, and the layout does not move. How far each view's days hang out is with it. */
+.tripday__day {
+  --day-bleed: var(--space-4);
+  --day-bleed-block: var(--space-1);
+  content-visibility: auto;
+  contain-intrinsic-size: auto calc(var(--day-guess) * var(--px));
+  padding: var(--day-bleed-block) var(--day-bleed);
+  margin: calc(-1 * var(--day-bleed-block)) calc(-1 * var(--day-bleed));
+}
+
+/* A DAY AS A TIMELINE (Ryan, 2026-12-06: "the dotted line connecting showing timeline"):
+   each row's glyph leads it, on a line down the left. The view says how its rows are built:
+   --name-x, where a row's name starts, and --rail-mid, its glyph's middle down from its top. */
+.tripday__rail {
+  /* where the line runs: the glyphs' middle */
+  --rail-x: calc(var(--icon) / 2);
+}
+.tripday__rail > li {
+  position: relative;
+}
+/* THE LINE, a segment a row: from under its glyph to over the next row's, clear of both by
+   the same margin, so it joins the glyphs without running through them and needs nothing
+   painted behind them to hide it. The last row's glyph ends it. */
+.tripday__rail > li:not(:last-child)::before {
+  --rail-clear: calc(var(--icon) / 2 + var(--space-1));
+  content: "";
+  position: absolute;
+  left: calc(var(--rail-x) - 1px);
+  top: calc(var(--rail-mid) + var(--rail-clear));
+  bottom: calc(var(--rail-clear) - var(--rail-mid));
+  border-left: 2px dotted var(--border-strong);
+  pointer-events: none;
+}
+/* THE HIKE, from its trailhead's row through the pins it passes to its trail end's: one
+   walk, so one unbroken line (Ryan, 2026-12-06: "trail head and trail end as two rows",
+   after "one interconnected items"), a light wave (tokens.scss --wave-mask). As specific as
+   the dotted line's rule, which it replaces. */
+.tripday__rail > li.tripday__onhike:not(:last-child)::before {
+  left: calc(var(--rail-x) - var(--wave-w) / 2);
+  width: var(--wave-w);
+  border-left: 0;
+  background: var(--border-strong);
+  padding-block: var(--wave-r);
+  mask: var(--wave-mask);
+}
+/* THE HAIRLINES START AT THE NAME, as a folder's do at its items: the glyphs and the line
+   down the left are the day's margin, and a rule crossing the line cut it into pieces. */
+.tripday__rail > li + li::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: var(--name-x);
+  right: 0;
+  border-top: 1px solid var(--border-primary);
+}
+/* THE HIKE'S TWO ENDS ARE ONE WALK, so no rule between them (Ryan, 2026-12-06: "no
+   hairline over trail end pls"), and its figures sit between them with as much room above
+   as below: the two rows' paddings below, the same again above (.tripday__hikefigs) */
+.tripday__rail > li.tripday__trailend::after {
+  content: none;
+}
+
+/* A ROW'S SUB-LINE IN PARTS: where it is, its time, its note, each after the last where it
+   fits and under it where it doesn't, a dot between two on a shared line and none before
+   one that starts a line (Ryan, 2026-12-06: "when on its own line can we omit the dot?").
+   The dot rides a strip on a part's left that a negative margin gives back: between two
+   parts on a shared line, hanging off this clipped box's left edge at the start of one.
+   A gear row's (ItemRow's .item__subfields) is built the same way. */
+.tripday__parts {
+  --sub-sep: calc(2 * var(--space-1) + 0.35em);
+  display: flex;
+  flex-wrap: wrap;
+  /* top, not baseline: the link's first item is its arrow, so its baseline is the glyph's
+     foot, and lining that up with a line of text stood the sub-line a pixel taller than
+     the note's. Both are one 24px line, so their text meets anyway. */
+  align-items: flex-start;
+  overflow: hidden;
+}
+.tripday__part:has(+ .tripday__part) {
+  margin-right: var(--sub-sep);
+}
+.tripday__part + .tripday__part {
+  position: relative;
+  flex: 0 1 auto;
+  max-width: calc(100% + var(--sub-sep));
+  margin-left: calc(-1 * var(--sub-sep));
+  padding-left: var(--sub-sep);
+}
+.tripday__part + .tripday__part::before {
+  content: "·";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--sub-sep);
+  text-align: center;
+  /* upright before a note, which is italic */
+  font-style: normal;
+  color: var(--foreground-tertiary);
+}

@@ -8,7 +8,7 @@ import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { readBody } from "h3";
 import ImportModal from "~/components/ImportModal.vue";
-import { snapshotFor } from "./helpers/list";
+import { item as listItem, snapshotFor } from "./helpers/list";
 import { listToMarkdown } from "~~/shared/exporters/markdown";
 
 mockNuxtImport("useVaultAccess", () => () => ({
@@ -52,7 +52,7 @@ registerEndpoint("/api/s/SHARED000001", () => ({
     slug: "s",
     title: "Timberline",
     folders: [{ id: "f", name: "Shelter", colorKey: "green", defaultClassification: "base", sortOrder: 0 }],
-    items: [{ id: "i", folderId: "f", name: "Tiger Wall UL2", brand: "Big Agnes", qty: 1, sortOrder: 0, unitWeightMg: 992000, classification: null }],
+    items: [listItem({ id: "i", folderId: "f", name: "Tiger Wall UL2", brand: "Big Agnes", unitWeightMg: 992000 })],
   }),
 }));
 registerEndpoint("/api/import", {
@@ -62,7 +62,7 @@ registerEndpoint("/api/import", {
     return {
       data: {
         folders: [{ id: "f", name: "Shelter", sortOrder: 0 }],
-        items: [{ id: "i", folderId: "f", name: "Tent", qty: 1, sortOrder: 0, unitWeightMg: 1, classification: "base" }],
+        items: [listItem({ id: "i", folderId: "f", name: "Tent", unitWeightMg: 1, classification: "base" })],
       },
     };
   },
@@ -131,7 +131,7 @@ describe("importing a list", () => {
         slug: "s",
         title: "Edited copy",
         folders: [{ id: "f", name: "Shelter", colorKey: "green", defaultClassification: "base", sortOrder: 0 }],
-        items: [{ id: "i", folderId: "f", name: "Duplex", qty: 1, sortOrder: 0, unitWeightMg: 510_000, classification: null }],
+        items: [listItem({ id: "i", folderId: "f", name: "Duplex", unitWeightMg: 510_000 })],
       }),
     );
     expect(md).toContain("mahonia.app/s/SHARED000001");
@@ -153,7 +153,7 @@ describe("importing a list", () => {
     matchReply = [{ id: 4, brand: "Clif", name: "Builders Bar", variant: null, weightMg: 68_000, weightSource: "manufacturer", verified: true, commonName: "Energy bar", categoryHint: "consumable", kcal: 290 }];
     const backup = JSON.stringify({
       folders: [{ id: "f", name: "Food", colorKey: "food", defaultClassification: "consumable", sortOrder: 0 }],
-      items: [{ id: "i", folderId: "f", name: "Clif Builders Bar", qty: 1, sortOrder: 0, unitWeightMg: 0, classification: null }],
+      items: [listItem({ id: "i", folderId: "f", name: "Clif Builders Bar" })],
     });
     const w = dialog();
     await submit(w, backup);
@@ -260,14 +260,14 @@ describe("where the import dialog says a backup comes from", () => {
     );
 
     await submit(w, '{"not":"a list"}');
-    expect(w.get(".import__err").text()).toBe(
+    expect(w.get('[role="alert"]').text()).toBe(
       "That looks like JSON, but not a list backup. Make one from the Export tab in Sharing.",
     );
 
     const text = '{"not":"a list"}';
     w.findComponent({ name: "FilePickButton" }).vm.$emit("text", text, new File([text], "pack.json"));
     await nextTick();
-    expect(w.get(".import__err").text()).toBe(
+    expect(w.get('[role="alert"]').text()).toBe(
       "Couldn’t read that file as a list backup. Make one from the Export tab in Sharing.",
     );
     expect(w.text()).not.toContain("Download JSON");
@@ -281,10 +281,10 @@ describe("where the import dialog says a backup comes from", () => {
     const takeout = JSON.stringify({ format: "mahonia-account-export", version: 1, exportedAt: "x", lists: [{}, {}], gear: { items: [] } });
     const said = "That’s an account export, with 2 lists in it. A list comes back from its own JSON; My Gear’s import reads the gear in this file.";
     await submit(w, takeout);
-    expect(w.get(".import__err").text()).toBe(said);
+    expect(w.get('[role="alert"]').text()).toBe(said);
     w.findComponent({ name: "FilePickButton" }).vm.$emit("text", takeout, new File([takeout], "mahonia-export.json"));
     await nextTick();
-    expect(w.get(".import__err").text()).toBe(said);
+    expect(w.get('[role="alert"]').text()).toBe(said);
   });
 
   it("names the paste box for a screen reader, not by its placeholder alone", () => {
@@ -336,7 +336,7 @@ describe("the import dialog's buttons", () => {
     const w = dialog();
     const row = w.get(".import__pick");
     expect(row.find("button.filepick").exists()).toBe(true);
-    const why = row.get("button.import__why");
+    const why = row.get("button.helptip");
     expect(why.attributes("aria-label")).toBe("Which files and columns can be imported");
     expect(w.findComponent({ name: "Tooltip" }).props("text")).toContain(
       "A CSV’s header row names its columns: Category, Item Name, Qty, Weight, Unit, Worn, Consumable. Without one, each line is an item.",

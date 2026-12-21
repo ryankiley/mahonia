@@ -1305,7 +1305,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
           <AccountMenu compact has-gear-button />
           <!-- Sharing is one panel: the links on one tab, the exports on the other.
                The trigger keeps the same glyph and slot it had as a bare copy button. -->
-          <div ref="shareRef" class="menu editor__sharemenu">
+          <div ref="shareRef" class="menu menu--bar editor__sharemenu">
             <Tooltip text="Sharing" preferred-placement="bottom" :disabled="shareOpen">
               <button
                 type="button"
@@ -1649,20 +1649,15 @@ function onCorrected(res: { status: string; itemName?: string }) {
       <p class="t-muted editor__loading" :class="{ 'is-said': loadingSaid }">Loading…</p>
     </main>
 
-    <!-- The status region is always here and only its words come and go: a live region
-         that arrives already holding its text may not be announced (AccountView's toast).
-         Empty, it is a block of no height. -->
-    <div role="status">
-      <Transition name="toast">
-        <LazyUndoBar
-          v-if="pendingUndo"
-          :undo="pendingUndo"
-          @take="c.undoRemove()"
-          @hold="(held: boolean) => (held ? c.holdUndo() : c.releaseUndo())"
-        />
-        <div v-else-if="toast" class="toast">{{ toast }}</div>
-      </Transition>
-    </div>
+    <ToastRegion :toast="toast">
+      <LazyUndoBar
+        v-if="pendingUndo"
+        :undo="pendingUndo"
+        @take="c.undoRemove()"
+        @hold="(held: boolean) => (held ? c.holdUndo() : c.releaseUndo())"
+      />
+      <div v-else-if="toast" class="toast">{{ toast }}</div>
+    </ToastRegion>
 
     <!-- the pane arrives from the edge it lives on; motion is in VaultPane's own
          styles, next to the geometry that decides which edge that is -->
@@ -1850,29 +1845,6 @@ function onCorrected(res: { status: string; itemName?: string }) {
   color: var(--foreground-primary);
 }
 
-/* on = the pane (or the sharing panel) is open: the icon takes primary foreground and a soft
-   ground, so the button reads as a held state rather than a hover. One rule for both,
-   so the two topbar popovers signal their state identically — and --background-selected
-   for the ground, the one tone the app uses for "on" (the mode tabs, the person filter,
-   the row toggles), where this used a second one, --background-secondary. */
-.editor__vault.is-on,
-.editor__share.is-on {
-  color: var(--foreground-primary);
-  background: var(--background-selected);
-}
-/* The sharing panel hangs off a 32px button near the right end of the bar. `.menu`
-   makes that button the containing block, so `right: 0` puts the panel's right edge at
-   the BUTTON's, which on a 375px phone landed a ~343px panel's left edge at -11.
-   Anchored to the bar instead, it takes the page gutter on both sides (SharePanel).
-   Dropping the wrapper out of the positioning chain on small screens hands the menu
-   the sticky .topbar instead, which spans the viewport. Scoped to this one wrapper on
-   purpose: `.menu` is a shared atom (the row popovers use it too), and making IT
-   static would move every anchored menu in the app. */
-@media (max-width: $bp-stack) {
-  .editor__sharemenu {
-    position: static;
-  }
-}
 /* the ⋯ menu's ruled-off feet, its short-phone scroller
    (.editor__actions) and the one coloured row in the chrome (.editor__delete) are
    EditorMenu's now, styled there — a scoped rule here can't reach a child's rows */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { twoFolderList as snap } from "./helpers/list";
+import { item, twoFolderList as snap } from "./helpers/list";
 import { listToMarkdown } from "../shared/exporters/markdown";
 
 describe("listToMarkdown", () => {
@@ -14,7 +14,7 @@ describe("listToMarkdown", () => {
 
   it("annotates a worn split in the qty cell and splits the totals", () => {
     const s = snap();
-    s.items.push({ id: "i3", folderId: "f1", name: "Socks", unitWeightMg: 100000, qty: 3, wornQty: 1, classification: null, sortOrder: 1 });
+    s.items.push(item({ id: "i3", name: "Socks", unitWeightMg: 100000, qty: 3, wornQty: 1, sortOrder: 1 }));
     const md = listToMarkdown(s);
     expect(md).toContain("| Socks | 3 (1 worn) | 300 g |");
     expect(md).toContain("**Worn:** 400 g"); // 300g jacket + 1×100g sock
@@ -23,7 +23,7 @@ describe("listToMarkdown", () => {
 
   it("annotates a nested row's worn split too", () => {
     const s = snap();
-    s.items.push({ id: "i3", folderId: "f1", parentId: "i1", name: "Socks", unitWeightMg: 100000, qty: 3, wornQty: 1, classification: null, sortOrder: 0 });
+    s.items.push(item({ id: "i3", parentId: "i1", name: "Socks", unitWeightMg: 100000, qty: 3, wornQty: 1 }));
     expect(listToMarkdown(s)).toContain("| ↳ Socks | 3 (1 worn) | 300 g |");
   });
 
@@ -33,7 +33,7 @@ describe("listToMarkdown", () => {
     expect(listToMarkdown(s)).not.toContain("**Carried:**");
 
     s.folders.push({ id: "f3", name: "Food", defaultClassification: "consumable", sortOrder: 2 });
-    s.items.push({ id: "i4", folderId: "f3", name: "Bars", unitWeightMg: 60000, qty: 5, classification: null, sortOrder: 0 });
+    s.items.push(item({ id: "i4", folderId: "f3", name: "Bars", unitWeightMg: 60000, qty: 5 }));
     const md = listToMarkdown(s);
     expect(md).toContain("**Carried:** 838 g"); // 538 g duplex + 300 g bars
     expect(md).toContain("**Total:** 1,138 g"); // + the 300 g worn jacket
@@ -64,7 +64,7 @@ describe("listToMarkdown", () => {
     // insertion order, so the export must sort, not trust the array
     s.folders[0]!.sortOrder = 1;
     s.folders[1]!.sortOrder = 0;
-    s.items.push({ id: "i6", folderId: null, name: "Loose spork", unitWeightMg: 18000, qty: 1, classification: null, sortOrder: 0 });
+    s.items.push(item({ id: "i6", folderId: null, name: "Loose spork", unitWeightMg: 18000 }));
     const md = listToMarkdown(s);
     const headings = md.split("\n").filter((l) => l.startsWith("## "));
     expect(headings).toEqual(["## On Body", "## Shelter", "## Unfiled"]);
@@ -81,7 +81,7 @@ describe("listToMarkdown", () => {
     const s = snap();
     s.items[0]!.name = "Socks | 3 pr";
     s.items[0]!.commonName = "Wool | synthetic";
-    s.items.push({ id: "i7", folderId: "f1", parentId: "i1", name: "Liner | thin", unitWeightMg: 20000, qty: 1, classification: null, sortOrder: 1 });
+    s.items.push(item({ id: "i7", parentId: "i1", name: "Liner | thin", unitWeightMg: 20000, sortOrder: 1 }));
     const md = listToMarkdown(s);
     expect(md).toContain("| Socks \\| 3 pr — Wool \\| synthetic | 1 | 558 g |");
     expect(md).toContain("| ↳ Liner \\| thin | 1 | 20 g |");
@@ -180,7 +180,7 @@ describe("listToMarkdown: what the share page says that the table didn't", () =>
 
   it("adds the calories under the totals", () => {
     const s = snap();
-    s.items.push({ id: "f", folderId: "f1", name: "Bars", unitWeightMg: 68_000, qty: 4, kcal: 250, classification: "consumable", sortOrder: 2 });
+    s.items.push(item({ id: "f", name: "Bars", unitWeightMg: 68_000, qty: 4, kcal: 250, classification: "consumable", sortOrder: 2 }));
     expect(listToMarkdown(s).split("\n").at(-1)).toBe("- **Calories:** 1,000 kcal");
   });
 });

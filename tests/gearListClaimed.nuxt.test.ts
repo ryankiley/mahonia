@@ -18,13 +18,14 @@
 //     whatever older list this device happens to hold an edit link for; a claim the
 //     server refuses loses that stamp, but only once the session is known good.
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { deviceRecords as records, stubIndexedDb } from "./helpers/idb";
 import { listEntry } from "./helpers/myLists";
 import { snapshotFor as baseSnapshot } from "./helpers/list";
 import { memoryListStore, quietVaultAccess } from "./helpers/gearList";
 import { stubLocalStorage } from "./helpers/storage";
 import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { createError, getHeader, readBody, type H3Event } from "h3";
-import { claimedLocalKey, type LocalListRecord } from "~~/shared/localList";
+import { claimedLocalKey } from "~~/shared/localList";
 import { LIST_CODE_HEADER } from "~~/shared/links";
 import { resumeTarget } from "~~/shared/switcher";
 import type { ListSnapshot } from "~~/shared/types";
@@ -36,19 +37,8 @@ import { _setFlushBackoff, _setFlushDebounce } from "~/composables/useGearList";
 // about WHOSE copy it is ("two accounts at one browser") turn `real` on and run the
 // real store over the same Map, with only IndexedDB's one request stubbed, because
 // the filing by account is the store's and a double of it would be testing itself.
-const device = vi.hoisted(() => ({ real: false, records: new Map<string, LocalListRecord>() }));
-const records = device.records;
-vi.mock("~~/shared/idb", () => ({
-  idbRequest: async (_n: string, _v: number, _s: string, _m: string, run: (s: unknown) => { result: unknown }) =>
-    run({
-      get: (k: string) => ({ result: structuredClone(device.records.get(k)) }),
-      put: (v: LocalListRecord, k: string) => (device.records.set(k, structuredClone(v)), { result: k }),
-      delete: (k: string) => (device.records.delete(k), { result: undefined }),
-      getAllKeys: (range: { lower: string; upper: string }) => ({
-        result: [...device.records.keys()].filter((k) => k >= range.lower && k <= range.upper),
-      }),
-    }).result,
-}));
+const device = { real: false };
+vi.mock("~~/shared/idb", async () => (await import("./helpers/idb")).mockIdb());
 mockNuxtImport<typeof useLocalListStore>("useLocalListStore", (original) => () => {
   // chosen at each call, not once: the controller keeps the store it was made with
   const now = () => (device.real ? original() : memoryListStore(records));
@@ -562,9 +552,7 @@ describe("useGearList — a claimed open (share code + session, no token held)",
   describe("two accounts at one browser", () => {
     beforeEach(() => {
       device.real = true;
-      // the store stands down where there is no IndexedDB at all, and this environment has none
-      vi.stubGlobal("indexedDB", {});
-      vi.stubGlobal("IDBKeyRange", { bound: (lower: string, upper: string) => ({ lower, upper }) });
+      stubIndexedDb();
       signedInAs = null;
       failMutates = false;
     });
@@ -634,19 +622,18 @@ describe("useGearList — a claimed open (share code + session, no token held)",
       // ...and has a copy of its own on the device, the way any open does
       await settled(c);
       expect((await onDevice())?.snapshot.description).toBe(NOTE.description);
+      // B's copy goes when B leaves, with nothing unsent in it; A's is the one waiting
       await signOut(c);
+      await vi.waitFor(() => expect(records.size).toBe(1));
 
       // A comes back, in a new session: the rename is still here, and is sent
       mutateAuth = [];
       await signIn("3", "aaaa");
-      const waiting = records.size; // what B's leaving left on the device
       c = await open();
       await vi.waitFor(() => expect(sent()).toEqual([RENAME]));
       await settled(c);
       expect(c.snapshot.value).toMatchObject({ ...RENAME, ...NOTE }); // beside B's change
-      // B's copy went when B left, with nothing unsent in it; A's was the one waiting,
-      // and goes the same way now that it has been sent
-      expect(waiting).toBe(1);
+      // A's goes the same way, now that it has been sent
       await signOut(c);
       await vi.waitFor(() => expect(records.size).toBe(0));
     });
@@ -667,6 +654,7 @@ describe("useGearList — a claimed open (share code + session, no token held)",
       await vi.waitFor(() => expect(sent()).toEqual([NOTE]));
       await settled(c);
       await signOut(c);
+      await vi.waitFor(() => expect(records.size).toBe(1)); // B's copy gone, A's still waiting
 
       mutateAuth = [];
       await signIn("3", "aaaa");

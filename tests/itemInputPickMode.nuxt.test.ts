@@ -53,6 +53,21 @@ describe("the add row's name field: the catalog only, and only picks commit", ()
     expect(w.text()).not.toContain("My Gear");
   });
 
+  it("lights the last suggestion on the first press up, and the first on the press down after it", async () => {
+    catalogHits = [LONG, { ...LONG, id: 3, name: "Triplex" }, { ...LONG, id: 4, name: "Plex Solo" }];
+    vaultHits = [];
+    const { w, input } = mountAddField();
+    await typeAndSettle(w, input, "plex");
+    const lit = () => w.findAll('[role="option"]').findIndex((o) => o.attributes("aria-selected") === "true");
+    const count = w.findAll('[role="option"]').length;
+    expect(count).toBeGreaterThan(2);
+    expect(lit()).toBe(-1);
+    await w.find("input").trigger("keydown", { key: "ArrowUp" });
+    expect(lit()).toBe(count - 1);
+    await w.find("input").trigger("keydown", { key: "ArrowDown" });
+    expect(lit()).toBe(0);
+  });
+
   it("offers no water row", async () => {
     catalogHits = [];
     vaultHits = [];

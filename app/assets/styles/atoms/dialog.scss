@@ -64,6 +64,19 @@
      and sat its control 4.8px low next to the field it pairs with */
   line-height: var(--leading-tight);
 }
+/* A dialog's fields are CONTAINED, in the .well atom's tint: on a floating card there are no
+   rows around a bare field to imply its edges. One height for a one-line one. No font-size
+   on either: .field's literal 16px is what keeps iOS from zooming the page on focus, and the
+   fluid --text-base zoomed (controls.scss, .field). Under .dlg, to outrank .field's own padding. */
+.dlg .dlg__line {
+  padding-block: var(--space-2);
+}
+/* a box for a paste or a message. No resize: the native grip drew a square notch over the
+   rounded corner, and the box scrolls anyway */
+.dlg .dlg__box {
+  padding: var(--space-3);
+  resize: none;
+}
 .dlg__lede {
   margin-bottom: var(--space-2);
 }

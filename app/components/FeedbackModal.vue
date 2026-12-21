@@ -76,7 +76,7 @@ async function send() {
         <textarea
           ref="boxRef"
           v-model="message"
-          class="field well fb__box"
+          class="field well dlg__box fb__box"
           :maxlength="MAX"
           rows="5"
           placeholder="What’s on your mind?"
@@ -98,7 +98,7 @@ async function send() {
           </p>
         </div>
 
-        <p v-if="error" class="fb__error">{{ error }}</p>
+        <p v-if="error" role="alert">{{ error }}</p>
 
         <div class="dlg__actions">
           <button type="button" class="btn btn--soft" @click="emit('close')">Cancel</button>
@@ -123,13 +123,6 @@ async function send() {
    a fill, not a hairline box, same as the import dialog's paste box beside it. */
 .fb__box {
   min-height: 7rem;
-  padding: var(--space-2);
-  /* No resize, for the reason the import dialog's paste box already gives (.import__text):
-     the native grip is a square widget the UA paints over the bottom-right corner, and it
-     is not clipped by the border-radius — so one corner of a box whose other three are
-     12px came out square. The two textareas are the same atom in the same dialog shell;
-     this one just never got the fix. It scrolls, which is what it did past 7rem anyway. */
-  resize: none;
 }
 /* Two lines, not one: the count is a caption on the box (tight under its corner, the
    box's own right edge), and the notice is a sentence with a line of its own. Side by
@@ -145,9 +138,6 @@ async function send() {
 /* the count is information, not an alarm — it only stops being muted once it is
    close enough to matter */
 .fb__count.is-low {
-  color: var(--foreground-primary);
-}
-.fb__error {
   color: var(--foreground-primary);
 }
 </style>

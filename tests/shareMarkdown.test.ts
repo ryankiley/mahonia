@@ -5,6 +5,7 @@ import { listToMarkdown } from "../shared/exporters/markdown";
 import { encodePolyline } from "../shared/polyline";
 import type { ListSnapshot } from "../shared/types";
 import { makeEvent } from "./helpers/http";
+import { item } from "./helpers/list";
 
 // /s/{code}.md is the share page's Markdown twin, served by a middleware because the
 // router can't express a suffix after a param (see the file). Driven here as a request
@@ -33,7 +34,7 @@ const snap = (): ListSnapshot => ({
   displayUnit: "g",
   folders: [{ id: "f1", name: "Shelter", defaultClassification: "base", sortOrder: 0 }],
   items: [
-    { id: "i1", folderId: "f1", name: "Zpacks Duplex", unitWeightMg: 538000, qty: 1, classification: null, sortOrder: 0 },
+    item({ id: "i1", name: "Zpacks Duplex", unitWeightMg: 538000 }),
   ],
 });
 

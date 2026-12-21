@@ -581,7 +581,7 @@ async function add(p: VaultItemPatch) {
       </div>
       </div>
 
-      <p v-if="error" class="vitem__err">{{ error }}</p>
+      <p v-if="error" role="alert">{{ error }}</p>
 
       <!-- the two suggestion lists, yours first: native datalists, the editor's own
            gear-type mechanism (GearEditor's #gear-types) -->
@@ -677,11 +677,5 @@ async function add(p: VaultItemPatch) {
 .dlg__field input::-webkit-calendar-picker-indicator,
 .dlg__field input::-webkit-list-button {
   display: none !important;
-}
-/* Plain foreground, not --danger: the monochrome rule reserves colour for irreversible acts
-   and for the data viz (tokens.scss), and a save that didn't go through is neither.
-   Matches /gear's own .vault__error. */
-.vitem__err {
-  color: var(--foreground-primary);
 }
 </style>

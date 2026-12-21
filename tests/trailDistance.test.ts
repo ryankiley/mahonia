@@ -14,6 +14,7 @@ describe("parseDistanceM", () => {
   it("reads a bare number in the fallback unit", () => {
     expect(parseDistanceM("12", "km")).toBe(12_000);
     expect(parseDistanceM("7.5", "mi")).toBe(12_070);
+    expect(parseDistanceM("12", "mi")).toBe(19_312);
   });
 
   it("reads an explicit unit whatever the list's own is", () => {
@@ -39,7 +40,7 @@ describe("parseDistanceM", () => {
     expect(parseDistanceM("abc", "km")).toBeNull();
     expect(parseDistanceM("0", "km")).toBeNull();
     expect(parseDistanceM("-5", "km")).toBeNull();
-    expect(parseDistanceM("10 furlongs", "km")).toBeNull();
+    expect(parseDistanceM("-5 km", "km")).toBeNull();
   });
 
   it("declines a distance past the bound rather than storing it", () => {
@@ -74,16 +75,6 @@ describe("parseDistanceM — pasted off the trail page", () => {
     expect(parseDistanceM("10 furlongs", "km")).toBeNull();
     expect(parseDistanceM("Out & back", "km")).toBeNull();
     expect(parseDistanceM("Hard", "km")).toBeNull();
-  });
-
-  it("still rejects a negative anywhere it appears", () => {
-    expect(parseDistanceM("-5", "km")).toBeNull();
-    expect(parseDistanceM("-5 km", "km")).toBeNull();
-  });
-
-  it("keeps a bare number meaning the list's own unit", () => {
-    expect(parseDistanceM("12", "km")).toBe(12_000);
-    expect(parseDistanceM("12", "mi")).toBe(19_312);
   });
 
   it("groups thousands across a SPACE as well as a comma", () => {

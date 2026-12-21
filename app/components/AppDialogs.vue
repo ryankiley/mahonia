@@ -41,22 +41,10 @@ watch(linkInput, (el) => el?.select(), { flush: "post" });
     <BaseModal :open="linkState.open" :label="linkState.title" @close="closeLinkFallback">
       <h2 class="t-label panel__title">{{ linkState.title }}</h2>
       <p class="t-muted dlg__lede">Copying isn’t available here. Select the link below and copy it.</p>
-      <input ref="linkInput" class="field well dlg__linkfield" :value="linkState.url" readonly @focus="linkInput?.select()" />
+      <input ref="linkInput" class="field well dlg__line dlg__linkfield" :value="linkState.url" readonly @focus="linkInput?.select()" />
       <div class="dlg__actions">
         <button class="btn btn--primary" @click="closeLinkFallback">Done</button>
       </div>
     </BaseModal>
   </div>
 </template>
-
-<style scoped>
-/* the action row (.dlg__actions) is shared shell — it lives in atoms/dialog.scss */
-.dlg__linkfield {
-  /* the import textarea's language: the .well atom's tinted ground and concentric
-     corner, not a hairline box. The atom's ground and not --background-secondary, which
-     sat at 1.10:1 on this card's float surface: a box you could not see around the one thing
-     the dialog asks you to copy. Only the height is this field's; the type size is
-     .field's own static 16px. */
-  padding-block: var(--space-2);
-}
-</style>

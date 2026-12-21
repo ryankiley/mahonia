@@ -117,13 +117,13 @@ describe("design literals", () => {
           why: "the initial is a fraction of its disc, so the two grow together",
         },
         {
-          file: "app/components/RouteMap.client.vue",
+          file: "app/components/MapCredit.vue",
           prop: "font-size",
           value: "calc(10 * var(--px))",
           why: "the map's attribution: a licence line, legible and under every step of the scale",
         },
         {
-          file: "app/components/RouteMap.client.vue",
+          file: "app/assets/styles/routemap/pins.scss",
           prop: "font-size",
           value: "calc(11 * var(--px))",
           why: "a pin's name on the map, at the size a phone's own map names its points, under the scale",
@@ -172,7 +172,7 @@ describe("design literals", () => {
           why: "you, over the pins (declutter orders them 1 and 2), inside the map's own stacking context",
         },
         {
-          file: "app/components/RouteMap.client.vue",
+          file: "app/assets/styles/routemap/popup.scss",
           prop: "z-index",
           value: "4",
           why: "a pin's open card, over every mark on the map (the pins 1 and 2, you 3)",
