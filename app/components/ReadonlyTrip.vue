@@ -385,23 +385,26 @@ const tripId = useId();
               <div v-if="isWalk(e) && (hikeFigs(i) || hikeFacts(i) || trailOf(e))" class="tripday__hikefigs trip__hikefigs">
                 <p v-if="hikeFigs(i) || trailOf(e)" class="tripday__hikeline tripday__hikeline--figs">
                   <HikeTrailLink v-if="trailOf(e)" :link="trailOf(e)!" />
-                  <span v-if="dayDistancesM[i] && !distanceOnChart(i)" class="tripday__hikepart">
-                    <SvgIcon :icon="IconFootsteps" class="tripday__gl" aria-hidden="true" />
-                    <span><span class="visually-hidden">Distance </span><span class="tripday__fig">{{ distanceFig(dayDistancesM[i]!) }}</span> {{ distanceUnit }}</span>
-                  </span>
-                  <!-- the editor's walking time, its glyph the clock its band reads -->
-                  <span v-if="dayHours[i]" class="tripday__hikepart">
-                    <SvgIcon :icon="clockIcon(dayHours[i]!)" class="tripday__gl" aria-hidden="true" />
-                    <span><span class="visually-hidden">Walking time </span><span class="tripday__fig">{{ formatHours(dayHours[i]!) }}</span></span>
-                  </span>
-                  <!-- `!= null`: a day that genuinely climbs nothing still has a climb to report -->
-                  <span v-if="climbFor(i) != null" class="tripday__hikepart">
-                    <SvgIcon :icon="StairsGlyph" class="tripday__gl" aria-hidden="true" />
-                    <span><span class="visually-hidden">Climb </span><span class="tripday__fig">{{ heightFig(climbFor(i)!) }}</span> {{ heightUnit }}</span>
-                  </span>
-                  <span v-if="descentFor(i) != null" class="tripday__hikepart">
-                    <SvgIcon :icon="StairsGlyph" class="tripday__gl tripday__gl--down" aria-hidden="true" />
-                    <span><span class="visually-hidden">Descent </span><span class="tripday__fig">{{ heightFig(descentFor(i)!) }}</span> {{ heightUnit }}</span>
+                  <!-- together, so they drop under the link as one where they don't fit beside it -->
+                  <span v-if="hikeFigs(i)" class="tripday__hikefigsrow">
+                    <span v-if="dayDistancesM[i] && !distanceOnChart(i)" class="tripday__hikepart">
+                      <SvgIcon :icon="IconFootsteps" class="tripday__gl" aria-hidden="true" />
+                      <span><span class="visually-hidden">Distance </span><span class="tripday__fig">{{ distanceFig(dayDistancesM[i]!) }}</span> {{ distanceUnit }}</span>
+                    </span>
+                    <!-- the editor's walking time, its glyph the clock its band reads -->
+                    <span v-if="dayHours[i]" class="tripday__hikepart">
+                      <SvgIcon :icon="clockIcon(dayHours[i]!)" class="tripday__gl" aria-hidden="true" />
+                      <span><span class="visually-hidden">Walking time </span><span class="tripday__fig">{{ formatHours(dayHours[i]!) }}</span></span>
+                    </span>
+                    <!-- `!= null`: a day that genuinely climbs nothing still has a climb to report -->
+                    <span v-if="climbFor(i) != null" class="tripday__hikepart">
+                      <SvgIcon :icon="StairsGlyph" class="tripday__gl" aria-hidden="true" />
+                      <span><span class="visually-hidden">Climb </span><span class="tripday__fig">{{ heightFig(climbFor(i)!) }}</span> {{ heightUnit }}</span>
+                    </span>
+                    <span v-if="descentFor(i) != null" class="tripday__hikepart">
+                      <SvgIcon :icon="StairsGlyph" class="tripday__gl tripday__gl--down" aria-hidden="true" />
+                      <span><span class="visually-hidden">Descent </span><span class="tripday__fig">{{ heightFig(descentFor(i)!) }}</span> {{ heightUnit }}</span>
+                    </span>
                   </span>
                 </p>
                 <p v-if="hikeFacts(i)" class="tripday__hikeline">

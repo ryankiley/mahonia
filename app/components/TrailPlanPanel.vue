@@ -1297,55 +1297,58 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                   <!-- the walk's page, first (Ryan, 2026-12-21), its own on a trip
                        of several -->
                   <HikeTrail :day="i + 1" :hike="e" :active="notingPlace === e.id" @change="(l) => linkEntry(i, e.id, l)" />
-                  <!-- not where the day's chart is drawn under it, whose scale ends at the
-                       same figure (Ryan, 2026-12-06: "remove this one since it's on the
-                       graph"); typed, it stays, as the field it's set in -->
-                  <span v-if="!distanceOnChart(i)" class="tripday__hikepart plan__hikepart">
-                    <SvgIcon :icon="IconFootsteps" class="tripday__gl" aria-hidden="true" />
-                    <!-- placed by its ends, the day walks its stretch's length, not a figure
-                         to type -->
-                    <span v-if="ranges[i]?.placed"><span class="visually-hidden">Distance </span><span class="plan__fig tripday__fig">{{ distanceValue(dayDistancesM[i]) }}</span></span>
-                    <input
-                      v-else
-                      class="plan__time"
-                      inputmode="decimal"
-                      :value="distanceValue(d?.distanceM)"
-                      :size="Math.max(1, (distanceValue(d?.distanceM) || pieceDistance(i)).length)"
-                      :aria-label="`Distance on day ${i + 1}, in ${distanceUnit}`"
-                      :placeholder="pieceDistance(i) || '—'"
-                      @change="commitDayDistance(d, i, $event)"
-                    />
-                    <span>{{ distanceUnit }}</span>
-                  </span>
-                  <!-- no `~` on this one: the RANGE is the hedge -->
-                  <span class="tripday__hikepart plan__hikepart">
-                    <Tooltip v-if="estimates[i]" text="Time on your feet, without breaks. The slope and your pack’s weight set the pace." preferred-placement="top">
-                      <button type="button" class="plan__est" :aria-label="`Walking time ${formatHours(estimates[i]!.hours)}`">
-                        <SvgIcon :icon="clockIcon(estimates[i]!.hours)" class="tripday__gl" aria-hidden="true" />
-                        <span class="plan__fig tripday__fig">{{ formatHours(estimates[i]!.hours) }}</span>
-                      </button>
-                    </Tooltip>
-                    <template v-else>
-                      <SvgIcon :icon="clockIcon(undefined)" class="tripday__gl" aria-hidden="true" />
-                      <span><span class="plan__fig tripday__fig">—</span> hr</span>
-                    </template>
-                  </span>
-                  <span class="tripday__hikepart plan__hikepart">
-                    <SvgIcon :icon="StairsGlyph" class="tripday__gl" aria-hidden="true" />
-                    <input
-                      class="plan__time"
-                      inputmode="decimal"
-                      :value="ascentReadout(climbFor(i))"
-                      :size="Math.max(1, ascentReadout(climbFor(i)).length)"
-                      :aria-label="`Climb on day ${i + 1}, in ${ascentUnit}`"
-                      placeholder="—"
-                      @change="commitDayClimb(d, i, $event)"
-                    />
-                    <span>{{ ascentUnit }}</span>
-                  </span>
-                  <span v-if="descentFor(i) != null" class="tripday__hikepart plan__hikepart plan__descent">
-                    <SvgIcon :icon="StairsGlyph" class="tripday__gl tripday__gl--down" aria-hidden="true" />
-                    <span><span class="visually-hidden">Descent </span><span class="plan__fig tripday__fig">{{ ascentReadout(descentFor(i)) }}</span> {{ ascentUnit }}</span>
+                  <!-- together, so they drop under the link as one where they don't fit beside it -->
+                  <span class="tripday__hikefigsrow">
+                    <!-- not where the day's chart is drawn under it, whose scale ends at the
+                         same figure (Ryan, 2026-12-06: "remove this one since it's on the
+                         graph"); typed, it stays, as the field it's set in -->
+                    <span v-if="!distanceOnChart(i)" class="tripday__hikepart plan__hikepart">
+                      <SvgIcon :icon="IconFootsteps" class="tripday__gl" aria-hidden="true" />
+                      <!-- placed by its ends, the day walks its stretch's length, not a figure
+                           to type -->
+                      <span v-if="ranges[i]?.placed"><span class="visually-hidden">Distance </span><span class="plan__fig tripday__fig">{{ distanceValue(dayDistancesM[i]) }}</span></span>
+                      <input
+                        v-else
+                        class="plan__time"
+                        inputmode="decimal"
+                        :value="distanceValue(d?.distanceM)"
+                        :size="Math.max(1, (distanceValue(d?.distanceM) || pieceDistance(i)).length)"
+                        :aria-label="`Distance on day ${i + 1}, in ${distanceUnit}`"
+                        :placeholder="pieceDistance(i) || '—'"
+                        @change="commitDayDistance(d, i, $event)"
+                      />
+                      <span>{{ distanceUnit }}</span>
+                    </span>
+                    <!-- no `~` on this one: the RANGE is the hedge -->
+                    <span class="tripday__hikepart plan__hikepart">
+                      <Tooltip v-if="estimates[i]" text="Time on your feet, without breaks. The slope and your pack’s weight set the pace." preferred-placement="top">
+                        <button type="button" class="plan__est" :aria-label="`Walking time ${formatHours(estimates[i]!.hours)}`">
+                          <SvgIcon :icon="clockIcon(estimates[i]!.hours)" class="tripday__gl" aria-hidden="true" />
+                          <span class="plan__fig tripday__fig">{{ formatHours(estimates[i]!.hours) }}</span>
+                        </button>
+                      </Tooltip>
+                      <template v-else>
+                        <SvgIcon :icon="clockIcon(undefined)" class="tripday__gl" aria-hidden="true" />
+                        <span><span class="plan__fig tripday__fig">—</span> hr</span>
+                      </template>
+                    </span>
+                    <span class="tripday__hikepart plan__hikepart">
+                      <SvgIcon :icon="StairsGlyph" class="tripday__gl" aria-hidden="true" />
+                      <input
+                        class="plan__time"
+                        inputmode="decimal"
+                        :value="ascentReadout(climbFor(i))"
+                        :size="Math.max(1, ascentReadout(climbFor(i)).length)"
+                        :aria-label="`Climb on day ${i + 1}, in ${ascentUnit}`"
+                        placeholder="—"
+                        @change="commitDayClimb(d, i, $event)"
+                      />
+                      <span>{{ ascentUnit }}</span>
+                    </span>
+                    <span v-if="descentFor(i) != null" class="tripday__hikepart plan__hikepart plan__descent">
+                      <SvgIcon :icon="StairsGlyph" class="tripday__gl tripday__gl--down" aria-hidden="true" />
+                      <span><span class="visually-hidden">Descent </span><span class="plan__fig tripday__fig">{{ ascentReadout(descentFor(i)) }}</span> {{ ascentUnit }}</span>
+                    </span>
                   </span>
                 </p>
                 <p v-if="dayDistancesM[i] && (dayFactLines[i]?.length || dayCarries[i])" class="plan__facts tripday__hikeline">

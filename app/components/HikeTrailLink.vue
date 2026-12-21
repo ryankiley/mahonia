@@ -9,25 +9,15 @@ defineProps<{ link: TrailLink }>();
 </script>
 
 <template>
-  <span class="hiketrail">
-    <a class="link hiketrail__link" :href="link.href" :title="link.href" target="_blank" rel="nofollow ugc noopener noreferrer">
-      <SiteName :href="link.href" :name="link.name" />
-    </a>
-  </span>
+  <a class="link hiketrail" :href="link.href" :title="link.href" target="_blank" rel="nofollow ugc noopener noreferrer">
+    <SiteName :href="link.href" :name="link.name" />
+  </a>
 </template>
 
-<style scoped lang="scss">
-.hiketrail,
-.hiketrail__link {
+<style scoped>
+.hiketrail {
   display: inline-flex;
   min-width: 0;
   max-width: 100%;
-}
-/* on a phone, a line of its own over the figures, however long its name (Ryan, 2026-12-21:
-   "as its own line on mobile?"), so distance, time and climb read together under it */
-@media (max-width: $bp-stack) {
-  .hiketrail {
-    flex: 0 0 100%;
-  }
 }
 </style>

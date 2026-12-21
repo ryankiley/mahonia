@@ -79,7 +79,7 @@ const icon = useSiteIcon(() => link.value?.href);
   </span>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 /* no box to hang from: the card and the panel take the whole figures line's width
    (TrailPlanPanel .plan__hikeline), as the list's take its head row's */
 .hiketrail,
@@ -88,13 +88,14 @@ const icon = useSiteIcon(() => link.value?.href);
   min-width: 0;
   max-width: 100%;
 }
-/* on a phone, a line of its own over the figures, however long its name (Ryan, 2026-12-21:
-   "as its own line on mobile?"), so distance, time and climb read together under it. The
-   card and the panel hang from it there, not from under the figures */
-@media (max-width: $bp-stack) {
-  .hiketrail {
-    flex: 0 0 100%;
-    position: relative;
-  }
+/* The figures drop under the link as one where they don't fit beside it (atoms/tripday.scss
+   .tripday__hikefigsrow; Ryan, 2026-12-21: "as its own line on mobile", and of a cutoff at
+   the phone layout, "this wraps too soon"). The card and the panel hang from the link's own
+   line then, not from under the figures: one line of text down, either way. */
+.hiketrail :deep(.linkcard:not(.is-above)) {
+  top: calc(var(--text-base) * var(--leading-normal));
+}
+.hiketrail :deep(.linkpanel:not(.is-above)) {
+  top: calc(var(--text-base) * var(--leading-normal) + var(--space-1));
 }
 </style>

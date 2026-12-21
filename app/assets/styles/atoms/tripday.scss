@@ -160,6 +160,9 @@
 }
 .tripday__hikeline {
   margin: 0;
+}
+.tripday__hikeline,
+.tripday__hikefigsrow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
