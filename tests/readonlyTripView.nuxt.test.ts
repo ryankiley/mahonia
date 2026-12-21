@@ -606,6 +606,6 @@ describe("a trip whose hikes have their own trail links", () => {
     expect(w.get(".view__where").find("a, button").exists()).toBe(false);
     const days = await openTrip(w);
     // the second has no distance, and its hike is listed for its link
-    expect(days.map((d) => d.get("a.hiketrail").text())).toEqual(["AllTrails", "Taisen, short way"]);
+    expect(days.map((d) => d.get(".hiketrail a").text())).toEqual(["AllTrails", "Taisen, short way"]);
   });
 });

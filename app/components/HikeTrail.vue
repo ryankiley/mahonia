@@ -79,7 +79,7 @@ const icon = useSiteIcon(() => link.value?.href);
   </span>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 /* no box to hang from: the card and the panel take the whole figures line's width
    (TrailPlanPanel .plan__hikeline), as the list's take its head row's */
 .hiketrail,
@@ -87,5 +87,14 @@ const icon = useSiteIcon(() => link.value?.href);
   display: inline-flex;
   min-width: 0;
   max-width: 100%;
+}
+/* on a phone, a line of its own over the figures, however long its name (Ryan, 2026-12-21:
+   "as its own line on mobile?"), so distance, time and climb read together under it. The
+   card and the panel hang from it there, not from under the figures */
+@media (max-width: $bp-stack) {
+  .hiketrail {
+    flex: 0 0 100%;
+    position: relative;
+  }
 }
 </style>
