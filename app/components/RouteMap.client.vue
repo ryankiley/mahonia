@@ -337,14 +337,17 @@ async function startEdit(fresh = false) {
   // begun mid-close, the edit was left in the page's small map
   if (!headedOpen.value) await moving;
   if (!expanded.value) await setExpanded(true);
+  // A leaning map is laid flat for the edit (useMapTilt), which would cut the opening's glide short
+  // wherever it had got to: the reader's view is gone on to as the map lies down.
+  const theirs = map?.getPitch() ? heading : null;
   edit.start(fresh);
-  // The edit's own bar takes the location line's place along the foot, and stands there only from
-  // here: the opening's glide, just begun, is turned to a frame clear of it, or a route in two
-  // areas opened with the lower one under the bar.
-  if (!editing.value || touched || points.value.length < 2) return;
   await nextTick();
-  const to = editing.value && !touched ? fitCamera() : null;
-  if (to) glide(to, moveMs());
+  if (!editing.value) return;
+  // The edit's own bar takes the location line's place along the foot, and stands there only from
+  // here: the glide to our own view is turned to a frame clear of it, or a route in two areas
+  // opened with the lower one under the bar.
+  const to = touched ? theirs : points.value.length >= 2 ? fitCamera() : null;
+  if (to) glide({ ...to, pitch: 0 }, moveMs());
 }
 
 /**
@@ -364,8 +367,9 @@ let touched = false;
 const OURS = { ours: true };
 /** where the camera stands, as two are compared: its middle, zoom, bearing and lean */
 const cameraNow = (m: GlMap) => [m.getCenter().lng, m.getCenter().lat, m.getZoom(), m.getBearing(), m.getPitch()];
-/** An animated move of ours still under way (frame, showHere), until it lands. */
-let flying = false;
+/** Where an animated move of ours still under way is taking the map, until it lands or is cut short.
+ *  Set once the move has begun: beginning it lands the one before, which clears this. */
+let heading: Camera | null = null;
 
 /** The map's deepest zoom: past it the vector tiles are only stretched. */
 const MAX_ZOOM = 17;
@@ -383,16 +387,15 @@ const NEAR_ZOOM = 14;
  */
 function frame(animate = false) {
   if (!map) return;
-  const f = framing();
-  if (!f) return void map.jumpTo({ center: [0, 0], zoom: 1 }, OURS);
-  const cam = fitClear(f.box, f.maxZoom);
+  if (!framing()) return void map.jumpTo({ center: [0, 0], zoom: 1 }, OURS);
+  const cam = fitCamera();
   if (cam) goTo(cam, animate);
 }
 /** a move of ours to a fit, flown there or, not animated, cut */
-function goTo(cam: Fit, animate: boolean) {
+function goTo(cam: Camera, animate: boolean) {
   if (!animate || motionIsInstant()) return void map?.jumpTo(cam, OURS);
-  flying = true;
   map?.flyTo({ ...cam, duration: FLY_MS }, OURS);
+  heading = cam;
 }
 
 /**
@@ -446,11 +449,12 @@ function readoutHeight(): number {
 type Pad = { top: number; right: number; bottom: number; left: number };
 const NO_PAD: Pad = { top: 0, right: 0, bottom: 0, left: 0 };
 const addPad = (a: Pad, b: Pad): Pad => ({ top: a.top + b.top, right: a.right + b.right, bottom: a.bottom + b.bottom, left: a.left + b.left });
-type Fit = NonNullable<ReturnType<GlMap["cameraForBounds"]>>;
+type Camera = { center: LngLatLike; zoom: number; bearing?: number; pitch?: number };
 /** The camera that frames `view` inside `padding`, facing the way the map faces now. MapLibre's
- *  own turns a fit back to north unless it's told the bearing, so every fit is made here. */
-function fitTo(view: LngLatBox, padding: Pad, maxZoom: number): Fit | undefined {
-  return map?.cameraForBounds(view, { padding, maxZoom, bearing: map.getBearing() });
+ *  own turns a fit back to north unless it's told the bearing, so every fit is made here. Its type
+ *  leaves the middle and the zoom out; a fit has both, or there is none. */
+function fitTo(view: LngLatBox, padding: Pad, maxZoom: number): Camera | undefined {
+  return map?.cameraForBounds(view, { padding, maxZoom, bearing: map.getBearing() }) as Camera | undefined;
 }
 
 /**
@@ -464,10 +468,10 @@ function fitTo(view: LngLatBox, padding: Pad, maxZoom: number): Fit | undefined 
  * and a wide one under them. Then room for the pins' names (nameSpill). `outer` is a box inside
  * the map the fit is for (the page's map, as an expanded one closes into it).
  */
-function fitClear(view: LngLatBox, maxZoom: number, { m = 16, outer = NO_PAD }: { m?: number; outer?: Pad } = {}): Fit | undefined {
+function fitClear(view: LngLatBox, maxZoom: number, { m = 16, outer = NO_PAD }: { m?: number; outer?: Pad } = {}): Camera | undefined {
   const base = fitPadding(m);
   const corners = cornersTaken();
-  let best: { pad: Pad; cam: Fit } | null = null;
+  let best: { pad: Pad; cam: Camera } | null = null;
   // every way of clearing each corner, from the side (bit off) or from its end (bit on); all from
   // the side first, which keeps a view centred when every way fits it as large
   for (let ways = 0; ways < 1 << corners.length; ways++) {
@@ -478,7 +482,7 @@ function fitClear(view: LngLatBox, maxZoom: number, { m = 16, outer = NO_PAD }: 
       else pad[c.end] = Math.max(pad[c.end], c.along + m);
     });
     const cam = fitTo(view, addPad(pad, outer), maxZoom);
-    if (cam?.zoom != null && (!best || cam.zoom > best.cam.zoom! + 1e-6)) best = { pad, cam };
+    if (cam && (!best || cam.zoom > best.cam.zoom + 1e-6)) best = { pad, cam };
   }
   let pad = addPad(best?.pad ?? base, outer);
   let cam = best?.cam ?? fitTo(view, pad, maxZoom);
@@ -491,7 +495,7 @@ function fitClear(view: LngLatBox, maxZoom: number, { m = 16, outer = NO_PAD }: 
     const next = addPad(pad, addPad(more, more));
     // a name longer than the map leaves no fit at all, and then it goes without its name
     const nextCam = fitTo(view, next, maxZoom);
-    if (nextCam?.zoom == null) break;
+    if (!nextCam) break;
     [pad, cam] = [next, nextCam];
   }
   return cam;
@@ -545,8 +549,8 @@ function inMap(r: DOMRect, at = map!.getContainer().getBoundingClientRect()): Bo
  * would put each pin, without moving it (screenAt). Null when every name has a side.
  */
 const NAME_EDGE_PX = 4;
-function nameSpill(view: LngLatBox, cam: Fit, outer: Pad): Pad | null {
-  if (!map || !cam.center || cam.zoom == null) return null;
+function nameSpill(view: LngLatBox, cam: Camera, outer: Pad): Pad | null {
+  if (!map) return null;
   const host = map.getContainer();
   if (!host.clientWidth) return null;
   const size = { w: host.clientWidth, h: host.clientHeight };
@@ -619,7 +623,7 @@ function checkLost() {
   const fit = fitClear(f.box, f.maxZoom);
   const bounds = map.getBounds();
   const inSight = (focusLeg.value?.points ?? points.value).some((p) => bounds.contains([p.lon, p.lat]));
-  lost.value = !inSight || (fit?.zoom != null && map.getZoom() < fit.zoom - LOST_ZOOMS);
+  lost.value = !inSight || (!!fit && map.getZoom() < fit.zoom - LOST_ZOOMS);
 }
 function reframe(e: MouseEvent) {
   const keyed = document.activeElement === e.currentTarget;
@@ -824,7 +828,7 @@ function inSight(at: { lat: number; lon: number }): boolean {
 function showHere() {
   const f = props.here?.fix;
   if (!map || !f || f.kind === "far") return;
-  if (f.kind === "on" && f.day != null && (flying || inSight(f))) return;
+  if (f.kind === "on" && f.day != null && (heading || inSight(f))) return;
   const on = f.kind === "near" ? pointAlong(points.value, f.lineM, cum.value) : null;
   // the view is the walker's from here, so a resize keeps it rather than framing the route
   touched = true;
@@ -1536,33 +1540,35 @@ function insetOf(r?: DOMRect): Record<string, string> {
  * in the page, then glides to where it is going on the clip's own spring, and closing runs the
  * same the other way.
  */
-type Camera = { center: LngLatLike; zoom: number };
 /** a window point (the middle of a box on the page) as the map's own, inside its border */
 function mapPoint(x: number, y: number): [number, number] {
   const host = map!.getContainer();
   const r = host.getBoundingClientRect();
   return [x - r.left - host.clientLeft, y - r.top - host.clientTop];
 }
-/** the camera that puts `c` at the window point x, y rather than in the map's middle */
+/** The camera that puts `c` at the window point x, y rather than in the map's middle. MapLibre
+ *  works it out (an ease of no length, by its offset): on a leaning map the middle can't be
+ *  mirrored across the glass, where the far side runs off to the horizon. */
 function cameraAt(c: Camera, x: number, y: number): Camera {
   const m = map!;
   const host = m.getContainer();
-  m.jumpTo(c, OURS);
   const [px, py] = mapPoint(x, y);
-  return { center: m.unproject([host.clientWidth - px, host.clientHeight - py]), zoom: c.zoom };
+  m.easeTo({ ...c, offset: [px - host.clientWidth / 2, py - host.clientHeight / 2], duration: 0 }, OURS);
+  const center = m.getCenter();
+  m.jumpTo(c, OURS);
+  return { center, zoom: c.zoom };
 }
 /** what the map frames (framing), as frame() would, inside a box `outer` in from the map's
  *  edges (the page's map, as a closing map lands in it) */
-function fitCamera(outer: Pad = NO_PAD): Camera | null {
+function fitCamera(outer?: Pad): Camera | undefined {
   const f = framing();
-  const cam = f ? fitClear(f.box, f.maxZoom, { outer }) : undefined;
-  return cam?.center && cam.zoom != null ? { center: cam.center, zoom: cam.zoom } : null;
+  return f ? fitClear(f.box, f.maxZoom, { outer }) : undefined;
 }
 /** a camera move of ours on the clip's beat and curve */
 function glide(to: Camera, ms: number) {
   if (!map) return;
-  if (ms > 0) flying = true;
   springTo(map, to, ms, OURS);
+  heading = ms > 0 ? to : null;
 }
 /**
  * Open and close, as the map GROWING OUT OF ITS OWN PLACE on the page.
@@ -1625,7 +1631,7 @@ async function reshape(on: boolean, frameBox: HTMLElement) {
     // Where the picture is going, measured with the window open: the route framed while the view
     // is still ours, and once it is the reader's (someone who has zoomed into a col wants that col
     // bigger, not the whole route back), their own view brought to the window's middle.
-    const to = touched ? (was?.cam ?? null) : fitCamera();
+    const to = touched ? was?.cam : fitCamera();
     // ...from where it stood in the page, and the window there with it
     if (was && to) map!.jumpTo(cameraAt(was.cam, was.x, was.y), OURS);
     else if (!touched) frame();
@@ -1840,7 +1846,7 @@ async function draw() {
   m.on("moveend", (e) => {
     const was = rested;
     rested = cameraNow(m);
-    if ((e as { ours?: boolean }).ours) flying = false;
+    if ((e as { ours?: boolean }).ours) heading = null;
     else if (rested.some((v, i) => v !== was[i])) touched = true;
     checkLost();
   });
