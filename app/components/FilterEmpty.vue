@@ -11,7 +11,6 @@ defineEmits<{ clear: [] }>();
 
 <template>
   <p class="t-muted filterempty">
-    <!-- "mine" for the reader's own chip, never "Me’s" (shared/people isMe) -->
     Nothing is {{ isMe(name) ? "mine" : `${name}’s` }} yet.
     <button type="button" class="btn btn--quiet filterempty__clear" @click="$emit('clear')">Show everyone</button>
   </p>

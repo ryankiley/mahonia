@@ -132,11 +132,12 @@ export function packCaption(
 }
 
 /**
- * Whether a person on the list is the one reading it: the "Me" a group list starts its
- * own chip as. Their pack is "My pack" and nothing of theirs is "mine", where any other
- * name takes "’s" (2026-12-20 walkthrough: "Me’s pack", "Nothing is Me’s yet").
+ * Whether a person is named "Me", as somebody may call themselves on their own list: their
+ * pack is "My pack" and nothing of theirs is "mine", where any other name takes "’s"
+ * (2026-12-20 walkthrough: "Me’s pack", "Nothing is Me’s yet"). The editor and the share
+ * page both read it.
  */
-export const isMe = (name: string) => /^\s*(me|myself)\s*$/i.test(name);
+export const isMe = (name: string) => personNameKey(name) === "me";
 
 /**
  * The carrier's NAME as a reader sees it: the effective assignee (the row's own,

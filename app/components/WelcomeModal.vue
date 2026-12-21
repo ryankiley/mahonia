@@ -20,7 +20,7 @@ const emit = defineEmits<{ close: [] }>();
       <!-- in a tab of its own: the welcome comes on a newcomer's blank list, and "How it
            works" took them off it to read, with no way back but the browser's (2026-12-20
            walkthrough) -->
-      <NuxtLink to="/help" target="_blank" rel="noopener" class="btn btn--soft" @click="emit('close')">How it works</NuxtLink>
+      <NuxtLink to="/help" target="_blank" class="btn btn--soft" @click="emit('close')">How it works</NuxtLink>
       <button type="button" class="btn btn--primary" @click="emit('close')">Got it</button>
     </div>
   </BaseModal>

@@ -1,5 +1,5 @@
 import type { LatLon } from "./polyline";
-import { DAY_WALK, type DayEntry, type HikeEnd, type PlaceKind } from "./types";
+import { DAY_WALK, type DayEntry, type HikeEnd, type PlaceKind, type WaypointKind } from "./types";
 
 // the coordinate checks live apart, in ./coord, so the ops that every editor loads can
 // use them without bringing the place search and its kind words into the first load
@@ -125,6 +125,25 @@ export function guessPlaceKind(label: string): PlaceKind | undefined {
 /** What kind a place is: as picked, else as its name says, else just a place. */
 export function placeKindOf(e: Pick<DayEntry, "label" | "kind">): PlaceKind {
   return (e.kind !== DAY_WALK && e.kind) || guessPlaceKind(e.label) || "place";
+}
+
+// What the place search calls a sight, and water, in its words (PlaceHit.category: the
+// server's Photon reader writes OpenStreetMap's tag value, server/utils/placeSearch.ts).
+const SIGHTS = new Set([
+  "Viewpoint", "Peak", "Volcano", "Saddle", "Mountain pass", "Ridge", "Cliff", "Arch",
+  "Waterfall", "Water", "Lake", "Glacier", "Cave entrance", "Hot spring", "Beach", "Cape",
+  "Attraction", "Artwork", "Monument", "Memorial", "Castle", "Ruins", "Archaeological site", "Lighthouse",
+]);
+const WATER = new Set(["Drinking water", "Spring", "Water point", "Water tap", "Water well"]);
+
+/**
+ * The pin a place picked from the search makes on the route, where the hike passes it: a
+ * sight a landmark, drinking water or a spring water. Anything else, a town, a trailhead, a
+ * bed, a meal, is somewhere you are on the day, and none.
+ */
+export function routePinKind(category: string | undefined): Extract<WaypointKind, "landmark" | "water"> | undefined {
+  if (!category) return undefined;
+  return SIGHTS.has(category) ? "landmark" : WATER.has(category) ? "water" : undefined;
 }
 
 /** The common names of the walk's two rows, its two ends: what each IS on the day, as

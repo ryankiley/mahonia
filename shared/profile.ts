@@ -201,7 +201,7 @@ function rangeClimbsInEasedProfile(
   // don't stretch it, they run off it. Sizing it to the furthest day's end instead laid an
   // 8.5-mile profile under 17 miles of days, so typing day 2 halved day 1's descent. Only
   // with no length known are the days the measure.
-  const total = routeM != null && routeM > 0 ? routeM : ranges.reduce((m, r) => Math.max(m, r.toM), 0);
+  const total = routeM ?? ranges.reduce((m, r) => Math.max(m, r.toM), 0);
   const out = ranges.map(() => ({ ascentM: 0, descentM: 0 }));
   if (eased.length < 2 || !ranges.length || !(total > 0)) return out;
   // the sample index a distance along the route falls at, the last for anything past its end

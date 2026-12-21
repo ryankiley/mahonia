@@ -109,10 +109,11 @@ describe("on a trail the days walk past the end of", () => {
     expect(before[0]!.profile!.profile.at(-1)).toBe(profile.at(-1));
   });
 
+  // nothing was measured there, so it says nothing: "—", not a flat "0 ft"
   it("gives a day wholly past the end no ground: no climb, no chart", () => {
     expect(before[1]!.distanceM).toBe(4_000);
-    expect(before[1]!.ascentM ?? 0).toBe(0);
-    expect(before[1]!.descentM ?? 0).toBe(0);
+    expect(before[1]!.ascentM).toBeUndefined();
+    expect(before[1]!.descentM).toBeUndefined();
     expect(before[1]!.profile).toBeNull();
   });
 
