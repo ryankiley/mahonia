@@ -115,6 +115,8 @@ describe("the welcome", () => {
     const buttons = [...document.querySelectorAll<HTMLElement>(".dlg__actions > *")];
     expect(buttons.map((b) => b.textContent?.trim())).toEqual(["How it works", "Got it"]);
     expect(buttons[0]!.getAttribute("href")).toBe("/help");
+    // beside the list, not in its place
+    expect(buttons[0]!.getAttribute("target")).toBe("_blank");
     buttons[1]!.click();
     expect(w.emitted("close")).toHaveLength(1);
     buttons[0]!.click();

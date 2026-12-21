@@ -5,7 +5,7 @@ import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { SvgIcon } from "~/utils/icon";
 import { nightKindMeta } from "~/utils/nightKinds";
 import { waypointKindMeta } from "~/utils/waypointKinds";
-import { dayDate, dayStay, dayTimeline, isWalk, nightKindOf } from "~~/shared/tripDay";
+import { dayDate, dayStay, dayTimeline, isWalk, nightKindOf, shownDayCount } from "~~/shared/tripDay";
 import { formatClockSpan } from "~~/shared/clockTime";
 import { formatHours, guessDayTimes } from "~~/shared/dayTimes";
 import { walkerLoad } from "~~/shared/tripLoad";
@@ -23,7 +23,7 @@ import {
   heightWithUnit,
   resolveDistanceUnit,
 } from "~~/shared/trailDistance";
-import type { DayEntry, ListSnapshot } from "~~/shared/types";
+import type { DayEntry, ListSnapshot, TripDay } from "~~/shared/types";
 import { bySortOrder } from "~~/shared/weights";
 
 // The share page's Trip view: everything the route says about the trip, as the editor's
@@ -36,11 +36,22 @@ import { bySortOrder } from "~~/shared/weights";
 // opens on doesn't carry the route's arithmetic. It reads the same helpers the editor's
 // panel does (useTrailPlanRoute, useRouteReadings, dayFactLines) rather than the panel
 // itself, which is built on the editor's list and would bring it along.
-const props = defineProps<{ list: ListSnapshot }>();
+// `onScreen`: whether the reader is looking at it, which the share page keeps it mounted
+// behind the gear without (ReadonlyListView)
+const props = defineProps<{ list: ListSnapshot; onScreen: boolean }>();
 
-const days = computed(() => [...(props.list.days ?? [])].sort(bySortOrder));
-// the day picked under the map, for the map, the profile and the days below (DayKey)
-const focusDay = useDayFocus(() => days.value.length);
+const stored = computed(() => [...(props.list.days ?? [])].sort(bySortOrder));
+/** As many days as the dates say, as the editor shows them (shared/tripDay shownDayCount):
+ *  a day nobody has typed into yet is still a day of the trip, an empty one. */
+const days = computed<TripDay[]>(() =>
+  Array.from({ length: shownDayCount(props.list, stored.value.length) }, (_, i) => stored.value[i] ?? { id: `ghost-${i}`, sortOrder: i }),
+);
+// the day picked under the map, for the map, the profile and the days below (DayKey),
+// let go of when the reader turns to the gear, as the editor's is
+const focusDay = useDayFocus(
+  () => days.value.length,
+  () => props.onScreen,
+);
 const snapshot = toRef(props, "list");
 const distanceUnit = computed(() => resolveDistanceUnit(props.list.trailDistanceUnit));
 
@@ -54,19 +65,21 @@ const {
   dayEnds,
   dayProfiles,
   descentFor,
+  endsWithRow,
   facts,
-  finishIndex,
+  finishesOn,
+  foldDays,
   grouped,
   onTrail,
   profile,
+  profileM,
   ranges,
   routeFinishM,
-  routeM,
   routePoints,
   traceAt,
   traceM,
   waypoints,
-} = useTrailPlanRoute({ snapshot, stored: days, days });
+} = useTrailPlanRoute({ snapshot, stored, days });
 // "Show my location", for a reader walking the trip from its share link: the phone's
 // position, on this device only (app/composables/useHere)
 const { here, toggle: toggleHere } = useHere({
@@ -75,7 +88,7 @@ const { here, toggle: toggleHere } = useHere({
   routePoints,
   ranges,
   profile,
-  routeM,
+  profileM,
   unit: distanceUnit,
   focusDay,
 });
@@ -88,8 +101,9 @@ const { daySunTimes, dayWeather } = useRouteReadings({
   unit: () => distanceUnit.value,
 });
 
-const nightOf = (i: number) =>
-  i === finishIndex.value ? { label: "Finish", icon: IconRacingFlag } : nightKindMeta(nightKindOf(days.value[i]));
+const FINISH = { label: "Finish", icon: IconRacingFlag };
+/** the glyph and name of where day `i` ends: the finish's flag, or its night's kind */
+const nightOf = (i: number) => (finishesOn(i) ? FINISH : nightKindMeta(nightKindOf(days.value[i])));
 const nightKinds = computed(() => days.value.map(nightKindOf));
 /**
  * How long each day walks, the editor's figure: its pace is the gradient's and the pack's,
@@ -125,9 +139,19 @@ const walksNowhere = (i: number) => {
 const timelines = computed(() => days.value.map((d, i) => dayTimeline(d.entries, d.id, walks(i))));
 /** a day with a walk to list: one that goes some way or climbs, its figures under its row */
 const walks = (i: number) => !walksNowhere(i) && (!!dayDistancesM.value[i] || climbFor(i) != null);
-/** a day whose night has a row, the list's last: one that names it or has a place on the
- *  route, and whose hotel doesn't already say where you sleep (nightFolded) */
-const listsNight = (i: number) => !!(days.value[i]?.label || dayEnds.value[i]) && !nightFolded(i);
+/** each day's ends in the rows that say them, as the editor lays them out (useTrailPlanRoute foldDays) */
+const { folds, trailheadAt, trailEndOf } = foldDays(timelines);
+/** a day whose night has a row, the list's last: one that ends anywhere its rows say
+ *  (endsWithRow), names its night or has a place on the route, and whose hotel or trail end
+ *  doesn't already say where you sleep */
+const listsNight = (i: number) =>
+  endsWithRow(i) && !!(days.value[i]?.label || dayEnds.value[i]) && !nightFolded(i) && !folds.value[i]!.night;
+/** the glyph a hike's Trail end wears where it ends the day: the night it carries, or the
+ *  finish's flag. Null where the row is the trail end alone. */
+const trailEndMeta = (e: DayEntry, i: number) => {
+  const end = trailEndOf(i, e.id);
+  return end && (end.night || end.finish) ? nightOf(i) : null;
+};
 /** a day whose list is worth showing: any row, the walk's included, since its figures are
  *  under it, pins, or its night */
 const listsDay = (i: number) => !!grouped.value.byDay[i]?.length || !!timelines.value[i]?.length || listsNight(i);
@@ -182,15 +206,16 @@ function subParts(e: DayEntry, i: number): SubPart[] {
 }
 
 /** whether the hike's trail end has a row: a place, a note, or when it's reached */
-const listsTrailEnd = (e: DayEntry, i: number) => !!(e.to || e.endNote || arrivalPart(e, i));
+const listsTrailEnd = (e: DayEntry, i: number) => !!(e.to || e.endNote || arrivalPart(e, i) || trailEndOf(i, e.id));
 /** whether the hike has either end to list, so its row reads Trailhead */
 const listsEnds = (e: DayEntry, i: number) => !!e.from || listsTrailEnd(e, i);
 /** the trail end's sub-line after where it is, part by part, as a row's (subParts): when
- *  it's reached, its height where the night's row folded into the hotel's, its note */
+ *  it's reached, its height where the night's row folded into the hotel's or into it, its
+ *  note */
 function endParts(e: DayEntry, i: number): SubPart[] {
   return [
     arrivalPart(e, i),
-    endsHere(i) ? { t: campHeights.value[i]!, c: "tripday__fig", sr: "Height " } : null,
+    endsHere(i) || (trailEndOf(i, e.id)?.night && campHeights.value[i]) ? { t: campHeights.value[i]!, c: "tripday__fig", sr: "Height " } : null,
     e.endNote ? { t: e.endNote, c: "trip__placenote" } : null,
   ].filter(isPart);
 }
@@ -215,7 +240,7 @@ const tripId = useId();
       :day-distances-m="dayDistancesM"
       :ranges="ranges"
       :distance-unit="distanceUnit"
-      :total-distance-m="routeM"
+      :total-distance-m="profileM"
       :ascent-m="list.trailAscentM"
       :descent-m="list.trailDescentM"
       :focus-day="focusDay"
@@ -346,6 +371,10 @@ const tripId = useId();
                      where it has ends, its trail end a row of its own after its pins -->
                 <span>{{ isWalk(e) && listsEnds(e, i) ? TRAILHEAD : e.label }}</span>
               </span>
+              <!-- where the route's own trailhead stands for it, how far along (folds) -->
+              <span v-if="isWalk(e) && trailheadAt(i, e.id) != null" class="trip__at">
+                <span class="trip__atdist">{{ distanceAt(trailheadAt(i, e.id)!) }}</span>
+              </span>
               <!-- the sub-line a shared gear row has (ReadonlyItemRow's .item__rosub): where
                    it is, first, upright in the gear type's voice and a way out to Google
                    Maps where it knows where it is, with the arrow every link out of the
@@ -412,7 +441,7 @@ const tripId = useId();
             </li>
             <!-- the pins on this day's stretch, in the order you pass them: on the walk -->
             <template v-if="isWalk(e)">
-              <li v-for="w in grouped.byDay[i]" :key="w.id" class="trip__row" :class="{ trip__onhike: listsTrailEnd(e, i) }">
+              <li v-for="w in folds[i]!.pins" :key="w.id" class="trip__row" :class="{ trip__onhike: listsTrailEnd(e, i) }">
                 <span class="trip__what">
                   <SvgIcon
                     :icon="waypointKindMeta(w.kind).icon"
@@ -431,8 +460,13 @@ const tripId = useId();
                    row folded into the hotel's -->
               <li v-if="listsTrailEnd(e, i)" class="trip__row trip__trailend">
                 <span class="trip__what">
-                  <SvgIcon :icon="HIKE_END_ICON.trailend" class="trip__node" aria-hidden="true" />
-                  <span>{{ TRAIL_END }}</span>
+                  <!-- the night it ends in, or the finish, in its glyph, spoken since the
+                       glyph isn't (trailEndMeta) -->
+                  <SvgIcon :icon="trailEndMeta(e, i)?.icon ?? HIKE_END_ICON.trailend" class="trip__node" aria-hidden="true" />
+                  <span><span v-if="trailEndMeta(e, i)" class="visually-hidden">{{ trailEndMeta(e, i)!.label }}: </span>{{ TRAIL_END }}</span>
+                </span>
+                <span v-if="trailEndOf(i, e.id)?.trailEndM != null" class="trip__at">
+                  <span class="trip__atdist">{{ distanceAt(trailEndOf(i, e.id)!.trailEndM!) }}</span>
                 </span>
                 <span class="trip__sub trip__parts">
                   <span v-if="e.to" class="trip__subpart"><TripPlaceAt :place="e.to" /></span>

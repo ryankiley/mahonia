@@ -8,18 +8,20 @@ import type { Directive } from "vue";
 import type { DayEntry, HikeEnd, ListSnapshot, NightKind, PlaceKind, TripDay } from "~~/shared/types";
 import { uid as newId } from "~~/shared/id";
 import type { PersonSelection } from "~~/shared/people";
-import { estimateHikes } from "~~/shared/tripPlan";
+import { estimateHikes, restingKcal } from "~~/shared/tripPlan";
 import { carryHours } from "~~/shared/dryCarry";
 import { MAX_DAYS, MAX_LABEL_LEN, MAX_NOTE_LEN, type DayPatch } from "~~/shared/ops";
 import { shiftIsoDate } from "~~/shared/calendar";
-import { dayDate, dayLabel, dayStay, dayTimeline, isWalk, moveDayRow, nightKindOf, placeByTime, tripDayRanges } from "~~/shared/tripDay";
+import { dayDate, dayLabel, dayStay, dayTimeline, END_OFF_ROUTE_M, isWalk, moveDayRow, nightKindOf, placeByTime, shownDayCount, tripDayRanges } from "~~/shared/tripDay";
 import { formatClockSpan, parseClockSpan } from "~~/shared/clockTime";
 import { formatHours, guessDayTimes, newRowIndex } from "~~/shared/dayTimes";
-import { guessPlaceKind, locatedPlaces, placeKindOf, placeOf, TRAIL_END, trailEndIdOf, TRAILHEAD, type PickedPlace } from "~~/shared/places";
+import { guessPlaceKind, locatedPlaces, placeKindOf, placeOf, routePinKind, TRAIL_END, trailEndIdOf, TRAILHEAD, type PickedPlace } from "~~/shared/places";
 import { HIKE_END_ICON, placeWhat } from "~/utils/placeKinds";
+import { sameText } from "~~/shared/tidyText";
 import { daylightTip, lightIsShort } from "~~/shared/daylight";
 import { bySortOrder, formatKcal, formatWeight } from "~~/shared/weights";
 import {
+  distanceAsTyped,
   distanceFieldValue,
   formatBodyWeight,
   formatDistance,
@@ -29,7 +31,6 @@ import {
   heightWithUnit,
   parseDistanceM,
 } from "~~/shared/trailDistance";
-import { tripDays } from "~~/shared/foodPlan";
 import { fitTextarea, gripStep, refocusGrip } from "~/composables/dom";
 import { createPointerDrag } from "~/utils/pointerDrag";
 import { useTrailPlanRoute } from "~/composables/useTrailPlanRoute";
@@ -71,20 +72,20 @@ const stored = computed(() => [...(props.snapshot.days ?? [])].sort(bySortOrder)
  *
  * Without dates at all there is nothing to count from, so a dateless list falls back to
  * however many days it has been given directly — which is also what every list written
- * before this behaved like.
+ * before this behaved like (shared/tripDay shownDayCount).
  */
-const days = computed(() => {
-  const dated = tripDays(props.snapshot.startDate, props.snapshot.endDate) ?? 0;
-  // Clamped to the reducer's own ceiling. Nothing stops a date picker describing a
-  // two-year trip — setDate validates each end and never compares them — and without this
-  // the rows past 60 rendered and accepted typing while the reducer silently dropped
-  // their addDay, so every one of those edits landed on day 60 instead. A row you can
-  // type into that isn't the row you're typing into is worse than no row.
-  const n = Math.min(MAX_DAYS, dated || stored.value.length);
-  return Array.from({ length: n }, (_, i) => stored.value[i] ?? null);
-});
-// the day picked under the map, for the map, the profile and the days below (DayKey)
-const focusDay = useDayFocus(() => days.value.length);
+const days = computed(() =>
+  Array.from({ length: shownDayCount(props.snapshot, stored.value.length) }, (_, i) => stored.value[i] ?? null),
+);
+// the day picked under the map, for the map, the profile and the days below (DayKey). The
+// panel stays mounted behind Gear and Packing (GearEditor's everPlan), so it's let go of
+// once the plan is off screen: read from the editor's mode, not a prop, which would
+// re-render the hidden panel on every switch.
+const { shown: editorShown } = useEditorMode();
+const focusDay = useDayFocus(
+  () => days.value.length,
+  () => editorShown.value === "plan",
+);
 
 /**
  * One more day on the trip — by moving the END DATE, when there is one.
@@ -173,7 +174,6 @@ const {
   bodyIsDefault,
   bodyUnit,
   distanceUnit,
-  headlineM,
   load,
   packMg,
   routeDescentDiffers,
@@ -210,10 +210,15 @@ const burnTip = computed(() => {
   const at = formatBodyWeight(bodyG.value, bodyUnit.value);
   return `What walking and resting burn at ${at}${bodyIsDefault.value ? ", a guess until you set your weight in the ⋯ menu" : ""}. Could be 20% either way.`;
 });
+/** the trip's burn: each day's walking and resting, and a day with no hike a day at rest */
 const tripKcal = computed(() =>
-  estimates.value.reduce((s, e) => s + (e?.totalKcal ?? 0), 0),
+  estimates.value.reduce((s, e) => s + (e?.totalKcal ?? restingKcal(bodyG.value / 1000, 24)), 0),
 );
 const tripHours = computed(() => estimates.value.reduce((s, e) => s + (e?.hours ?? 0), 0));
+/** A head chip's unit. On a group list's Everyone view the pack is the average and the
+ *  food a share of it, so each says it's one person's (the walkthrough asked whether the
+ *  burn was the group's); a picked person's figures are their own, and plain. */
+const perPerson = (unit: string) => (load.value.people > 1 ? `${unit} a person` : unit);
 
 // Route allocation has a separate lifecycle from this visual panel: it drives the
 // profile, map, waypoint rows and boundary drags, while this component lays all of
@@ -228,18 +233,21 @@ const {
   dayEnds,
   dayProfiles,
   descentFor,
+  endsWithRow,
   facts,
-  finishIndex,
+  finishesOn,
+  foldDays,
   grouped,
   onBoundary,
   onTrail,
   perHike,
   profile,
+  profileM,
   ranges,
   restFromM,
   routeFinishM,
-  routeM,
   routePoints,
+  snapOnDay,
   traceAt,
   traceM,
   waypoints,
@@ -254,7 +262,7 @@ const {
 // The route reshaped on the expanded map (RouteMap's Edit): the line, the pins and the days
 // carried onto it in one change. Not on a trip whose hikes each walk their own trail, whose
 // list route isn't drawn.
-const saveRoute = useRouteSave({ snapshot: toRef(props, "snapshot"), ranges, stored, waypoints, controller: c });
+const { saveRoute, replaced: drawnReplaced } = useRouteSave({ snapshot: toRef(props, "snapshot"), ranges, stored, waypoints, controller: c });
 /** A route being drawn on a list that has none: the map is up for it, empty, until the line is
  *  in or the drawing is left. */
 const drawingRoute = ref(false);
@@ -273,7 +281,7 @@ const { here, toggle: toggleHere } = useHere({
   routePoints,
   ranges,
   profile,
-  routeM,
+  profileM,
   unit: distanceUnit,
   focusDay,
 });
@@ -366,10 +374,16 @@ function patchDay(d: TripDay | null, i: number, patch: DayPatch, unchanged = fal
 }
 /** the field's text, trimmed: what every text field on a day commits */
 const typed = (e: Event) => (e.target as HTMLInputElement | HTMLTextAreaElement).value.trim();
-// A day's night, named.
+// A day's night, named. Emptied, a night set apart from the trail end goes back to it.
 function commitNightName(d: TripDay | null, i: number, e: Event) {
   const label = typed(e);
   patchDay(d, i, { label }, !label);
+  const key = dayKey(d, i);
+  if (!label && nightApart.value.has(key)) {
+    const next = new Set(nightApart.value);
+    next.delete(key);
+    nightApart.value = next;
+  }
 }
 /**
  * Days opened to type a distance into while they read "No walking", by index: see
@@ -433,8 +447,8 @@ function pickNight(d: TripDay | null, i: number, night: NightKind) {
 const readingAt = (m: number) => ({ dist: formatDistancePadded(m, distanceUnit.value) });
 /**
  * Each day's last row, where it ends: the night, or on the last day the finish, with its
- * place on the route. Null on a routed day whose finish an end pin already marks in its
- * own row.
+ * place on the route. Null where the day ends nowhere a row says (endsWithRow): the day you
+ * leave on, or a routed day whose finish an end pin already marks in its own row.
  *
  * A day with no ground on a routed list has no place on the route to read off, so its
  * distance cell would be empty. That is a content-sized column
@@ -442,23 +456,16 @@ const readingAt = (m: number) => ({ dist: formatDistancePadded(m, distanceUnit.v
  * right of every other day's. So the nearest routed day's readings stand in, drawn
  * invisibly (`ghost`), holding the columns at that day's width without claiming the night
  * is there.
- *
- * Null too on the trip's last day when it comes after the finish and names no night: the
- * day you leave on, which ends at home, not anywhere the plan asks you to sleep (Ryan,
- * 2026-12-06: "do we need to always have a place to sleep?"). One named already keeps
- * its row, so nothing typed disappears; the share page shows a night only by name.
  */
 const dayEndRows = computed(() =>
-  days.value.map((d, i) => {
-    if (i === days.value.length - 1 && i > finishIndex.value && !d?.label) return null;
+  days.value.map((_, i) => {
+    if (!endsWithRow(i)) return null;
     const ends = dayEnds.value;
-    if (props.snapshot.routeGeometry && dayDistancesM.value[i]) {
-      const end = ends[i];
-      return end ? { finish: end.kind === "finish", ...readingAt(end.alongM), ghost: false } : null;
-    }
+    const finish = finishesOn(i);
+    if (props.snapshot.routeGeometry && dayDistancesM.value[i]) return { finish, ...readingAt(ends[i]!.alongM), ghost: false };
     let near: (typeof ends)[number] | undefined;
     if (props.snapshot.routeGeometry) for (let k = 1; k < ends.length && !near; k++) near = ends[i + k] ?? ends[i - k];
-    return { finish: i === finishIndex.value, ...(near ? readingAt(near.alongM) : { dist: "" }), ghost: true };
+    return { finish, ...(near ? readingAt(near.alongM) : { dist: "" }), ghost: true };
   }),
 );
 
@@ -476,6 +483,9 @@ function setEntries(i: number, entries: DayEntry[]) {
  *  day's id, so a blank day made real by its first distance keeps the row, and the field,
  *  that distance was typed into (dayKey says why). */
 const timelines = computed(() => days.value.map((d, i) => dayTimeline(d?.entries, dayKey(d ?? null, i), !walksNowhere(d ?? null, i))));
+/** each day's ends in the rows that say them (useTrailPlanRoute foldDays), a night set apart
+ *  from its trail end on this screen among them */
+const { folds, trailheadAt, trailEndOf } = foldDays(timelines, (i) => nightApart.value.has(dayKey(days.value[i] ?? null, i)));
 /**
  * The rows an edit to row `id` of day `i` starts from: what's stored, a walk hidden on a
  * day that walks nowhere included, so the edit keeps it. The walk nobody has touched isn't
@@ -498,7 +508,9 @@ function setHikeEnd(i: number, id: string, end: "from" | "to", place: HikeEnd) {
   const at: HikeEnd | undefined = place.label
     ? { label: place.label, ...(place.lat != null && place.lon != null ? { lat: place.lat, lon: place.lon } : {}) }
     : undefined;
-  const entries = rowsFor(i, id).map((x) => {
+  const rows = rowsFor(i, id);
+  const was = rows.find((x) => x.id === id)?.[end];
+  const entries = rows.map((x) => {
     if (x.id !== id) return x;
     const next = { ...x };
     if (at) next[end] = at;
@@ -511,11 +523,19 @@ function setHikeEnd(i: number, id: string, end: "from" | "to", place: HikeEnd) {
     routePoints.value,
     props.snapshot.trailDistanceM,
   )[i];
-  patchDay(d, i, placed?.placed ? { entries, distanceM: Math.round(placed.toM - placed.fromM) } : { entries });
-  // the next day starts where this one ends, until it's told otherwise: the bus or the
-  // cable car between them is its trailhead to change
-  const next = end === "to" && at && days.value[i + 1] ? timelines.value[i + 1]?.find(isWalk) : undefined;
-  if (next && !next.from) setHikeEnd(i + 1, next.id, "from", at!);
+  // the day's walking stops at its last hike's trail end, and where the night is there
+  // (folds' night), it's named with it: the map's night, the share page and anything
+  // reading the day's night say the place the row does
+  const last = end === "to" && folds.value[i]?.lastWalkId === id;
+  const named = at?.label ?? "";
+  const night = last && folds.value[i]!.night && named !== (d?.label ?? "") ? { label: named } : {};
+  patchDay(d, i, placed?.placed ? { entries, distanceM: Math.round(placed.toM - placed.fromM), ...night } : { entries, ...night });
+  // The next day starts there, until it's told otherwise: the bus or the cable car between
+  // them is its trailhead to change. A trailhead that was the last trail end follows it; one
+  // typed itself stays.
+  if (!last || !at || i + 1 >= days.value.length) return;
+  const next = timelines.value[i + 1]?.find(isWalk);
+  if (next && (!next.from || (!!was?.label.trim() && sameText(next.from.label, was.label)))) setHikeEnd(i + 1, next.id, "from", at);
 }
 /**
  * A place typed or picked joins the day where its words put it (shared/dayTimes
@@ -528,6 +548,7 @@ function setHikeEnd(i: number, id: string, end: "from" | "to", place: HikeEnd) {
  * walks nowhere stays in the list.
  */
 function addEntry(i: number, p: PickedPlace) {
+  if (pinOnRoute(i, p)) return;
   const { label, lat, lon, kind, category } = p;
   const entry: DayEntry = {
     id: newId(),
@@ -542,6 +563,19 @@ function addEntry(i: number, p: PickedPlace) {
   setEntries(i, walkStored ? next : next.filter((e) => !isWalk(e)));
 }
 /**
+ * A SIGHT OR WATER THE HIKE PASSES, ON THE ROUTE (2026-12-20 walkthrough: a lighthouse three
+ * miles into the day was listed after the trail end, at "~11:30 AM", as if visited after
+ * arriving). One picked from the search (routePinKind) within END_OFF_ROUTE_M of the day's
+ * own stretch is a pin at its distance, named as the map names it. True where it was.
+ */
+function pinOnRoute(i: number, p: PickedPlace): boolean {
+  const kind = routePinKind(p.category);
+  const hit = kind && p.lat != null && p.lon != null ? snapOnDay(i, { lat: p.lat, lon: p.lon }) : null;
+  if (!kind || !hit || hit.offM > END_OFF_ROUTE_M) return false;
+  c.addWaypoint(hit.alongM, kind, p.label);
+  return true;
+}
+/**
  * Each day whose night a place on it already names (shared/tripDay dayStay): it lists no
  * night row, since the hotel's row says where you sleep. The finish's day too: its flag
  * row under the hotel's said the same place again, with the route's end and its height,
@@ -549,6 +583,20 @@ function addEntry(i: number, p: PickedPlace) {
  * came from either").
  */
 const nightFolded = computed(() => days.value.map((d, i) => !!dayEndRows.value[i] && !!dayStay(d)));
+/** the days whose night was set apart from the trail end on this screen ("Sleep somewhere
+ *  else"), by row key, until its name is emptied again: only the screen's, never stored */
+const nightApart = ref(new Set<string>());
+/** The night's own row again, named in the field it brings back, its text picked so typing
+ *  replaces the trail end's name */
+function setNightApart(i: number) {
+  nightApart.value = new Set(nightApart.value).add(dayKey(days.value[i] ?? null, i));
+  void nextTick(() => {
+    const field = document.getElementById(`${nightFieldId}-${i}`) as HTMLInputElement | null;
+    field?.focus();
+    field?.select();
+  });
+}
+const nightFieldId = useId();
 /** A row's time as it reads, on the reader's clock: "4:30 PM", "8:00 to 8:20 AM". */
 const timeText = (e: Pick<DayEntry, "time" | "until">) => (e.time ? formatClockSpan(e.time, e.until) : "");
 /**
@@ -879,7 +927,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
         <FigureChip
           label="Carried"
           :value="formatWeight(load.carriedMg, snapshot.displayUnit, { withUnit: false })"
-          :unit="load.people > 1 ? `${snapshot.displayUnit} a person` : snapshot.displayUnit"
+          :unit="perPerson(snapshot.displayUnit)"
         />
       </Tooltip>
       <!-- The trip's own estimates, up here with the facts they're derived from rather
@@ -898,7 +946,11 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       <FigureChip v-if="tripHours > 0" label="Walking time" :value="formatHours(tripHours)" />
       <!-- formatKcal, as every other calorie figure: it pins the locale the share views
            are rendered in, where a bare toLocaleString() took the browser's -->
-      <FigureChip v-if="tripHours > 0" label="Estimated burn" :value="formatKcal(roundKcal(tripKcal))" unit="kcal" />
+      <FigureChip v-if="tripHours > 0" label="Estimated burn" :value="formatKcal(roundKcal(tripKcal))" :unit="perPerson('kcal')" />
+      <!-- THE FOOD, beside what it's eaten against: what the walker carries, as logged,
+           in the same unit. Side by side and no more, never coloured: the burn is an
+           estimate, and the two set together say enough (shared/tripLoad's kcal). -->
+      <FigureChip v-if="tripHours > 0 && load.kcal != null" label="Food packed" :value="formatKcal(load.kcal)" :unit="perPerson('kcal')" />
     </div>
     <!-- Whose walk: the person chips, under the figures they choose, where the gear
          view has them under its own. The editor fills it; a list naming nobody leaves
@@ -912,7 +964,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :day-distances-m="dayDistancesM"
       :ranges="ranges"
       :distance-unit="distanceUnit"
-      :total-distance-m="headlineM"
+      :total-distance-m="profileM"
       :ascent-m="snapshot.trailAscentM"
       :descent-m="snapshot.trailDescentM"
       :facts="false"
@@ -959,6 +1011,13 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       @rename="(m) => c.updateWaypoint(m.id, { label: m.label })"
       @remove="(id) => c.removeWaypoint(id)"
     />
+    <!-- A first route drawn on a list that had a typed distance: its length is the list's
+         now, and that is said, as an imported file's is in the trail panel (useRouteSave). -->
+    <p v-if="drawnReplaced" class="plan__replaced" role="status">
+      Distance changed from {{ distanceAsTyped(drawnReplaced.wasM, distanceUnit) }} to the drawn route’s
+      {{ distanceAsTyped(drawnReplaced.nowM, distanceUnit) }}.
+      <button type="button" class="plan__replacedok foreground-quiet" @click="drawnReplaced = null">OK</button>
+    </p>
     <!-- THE DAY COLOURS, keyed — the same treatment the folder colours get under the weight
          bar in Gear, because it is the same problem: a mark carries colour, and colour that
          has to be learned from the mark itself is decoration. The map draws a coloured leg
@@ -1253,9 +1312,12 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 :aria-label="`Name for a place on day ${i + 1}`"
                 @change="nameEntry(i, e.id, $event)"
               />
-              <!-- No reading of its own on the route: the day's end's distance, unseen,
-                   holds that column (the ghost readings' reason, on dayEndRows). -->
-              <span class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i]!.dist }}</span></span>
+              <!-- The trailhead where the route's own stands for it, at its distance
+                   (folds). Anything else has no reading of its own on the route: the
+                   day's end's distance, unseen, holds that column (the ghost readings'
+                   reason, on dayEndRows). -->
+              <span v-if="isWalk(e) && trailheadAt(i, e.id) != null" class="wprow__dist">{{ readingAt(trailheadAt(i, e.id)!).dist }}</span>
+              <span v-else class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i]!.dist }}</span></span>
               <!-- the walk is the day's, so it can't go: an empty cell holds the column -->
               <span v-if="isWalk(e)" class="wprow__del" aria-hidden="true" />
               <button
@@ -1438,7 +1500,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             <template v-if="isWalk(e)">
               <template v-if="snapshot.routeGeometry">
                 <WaypointRow
-                  v-for="w in grouped.byDay[i]"
+                  v-for="w in folds[i]!.pins"
                   :key="w.id"
                   class="plan__onhike"
                   :waypoint="w"
@@ -1448,7 +1510,10 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 />
               </template>
               <!-- the hike's other end, its own row: where the trail ends, and its height
-                   there where the night's row folded into the hotel's and doesn't say it -->
+                   there where the night's row folded into the hotel's and doesn't say it.
+                   Where the day's walking stops, the night it ends in or the route's end
+                   (trailEndOf): its kind in the glyph's place, pickable, or the finish's
+                   flag, and its distance. -->
               <li
                 class="wprow plan__entry plan__entry--trailend"
                 :class="{ 'is-drop-after': e.id === lastRowId(i) && dropsLast(i) }"
@@ -1456,11 +1521,16 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 @focusin="onPlaceFocusIn(trailEndIdOf(e.id), $event)"
                 @focusout="onPlaceFocusOut(trailEndIdOf(e.id), $event)"
               >
-                <span class="wprow__fixedkind wprow__rail plan__campkind" role="img" aria-label="The trail end">
+                <span v-if="trailEndOf(i, e.id)?.finish" class="wprow__fixedkind wprow__rail plan__campkind" role="img" aria-label="The finish">
+                  <SvgIcon :icon="IconRacingFlag" aria-hidden="true" />
+                </span>
+                <NightKindPicker v-else-if="trailEndOf(i, e.id)?.night" class="wprow__rail plan__campkind" :kind="nightKindOf(d)" :day="i + 1" @pick="(k) => pickNight(d, i, k)" />
+                <span v-else class="wprow__fixedkind wprow__rail plan__campkind" role="img" aria-label="The trail end">
                   <SvgIcon :icon="HIKE_END_ICON.trailend" aria-hidden="true" />
                 </span>
                 <span class="field wprow__name plan__fixedname" @click="noteFixedRow(trailEndIdOf(e.id), $event)">{{ TRAIL_END }}</span>
-                <span class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i]!.dist }}</span></span>
+                <span v-if="trailEndOf(i, e.id)?.trailEndM != null" class="wprow__dist">{{ readingAt(trailEndOf(i, e.id)!.trailEndM!).dist }}</span>
+                <span v-else class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i]!.dist }}</span></span>
                 <span class="wprow__del" aria-hidden="true" />
                 <div class="wprow__sub plan__placesub">
                   <span class="plan__subpart plan__at">
@@ -1469,7 +1539,15 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                   <!-- when it's reached, from the trailhead's time and the walking time, a
                        guess's quieter shade while the trailhead's is one too -->
                   <span v-if="arrivalText(i, e)" class="plan__subpart" :class="{ plan__guess: !e.time }"><span class="visually-hidden">Reached about </span>{{ arrivalText(i, e) }}</span>
-                  <span v-if="nightFolded[i] && campHeights[i]" class="plan__subpart"><span class="visually-hidden">Height </span><span class="plan__fig tripday__fig">{{ campHeights[i] }}</span></span>
+                  <span v-if="(nightFolded[i] || trailEndOf(i, e.id)?.night) && campHeights[i]" class="plan__subpart"><span class="visually-hidden">Height </span><span class="plan__fig tripday__fig">{{ campHeights[i] }}</span></span>
+                  <!-- the night somewhere other than the trail end: its own row back, to name
+                       it. Offered while the row is being edited, as its note is, and pressed
+                       without taking focus (ItemRow's action buttons say why): on macOS
+                       Safari and Firefox the press blurred the field first, and the button
+                       went with the edit before the click landed. -->
+                  <span v-if="trailEndOf(i, e.id)?.night && !trailEndOf(i, e.id)!.finish && notingPlace === trailEndIdOf(e.id)" class="plan__subpart">
+                    <button type="button" class="plan__apart foreground-quiet" @mousedown.prevent @click="setNightApart(i)">Sleep somewhere else</button>
+                  </span>
                   <!-- its note, as any row's (Ryan, 2026-12-06: "trailhead and trail end can
                        take notes too"): there when it holds something, offered while the
                        row is being edited -->
@@ -1507,8 +1585,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                  name (the hut is often the first thing known about a trip), and its
                  position cells hold a neighbour's readings, unseen (dayEndRows). Not on a
                  day whose hotel has a row of its own (nightFolded). -->
-            <li v-if="dayEndRows[i] && !nightFolded[i]" class="wprow">
+            <li v-if="dayEndRows[i] && !nightFolded[i] && !folds[i]!.night" class="wprow">
               <input
+                :id="`${nightFieldId}-${i}`"
                 class="field wprow__name"
                 :value="d?.label ?? ''"
                 :placeholder="dayEndRows[i]!.finish ? 'Where you end up' : 'Where you sleep'"
@@ -1609,6 +1688,19 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__note {
   color: var(--foreground-tertiary);
   max-width: 46ch;
+}
+.plan__replaced {
+  color: var(--foreground-secondary);
+}
+/* a text button in a row's sub-line or inside the sentence, as the trail panel's answers
+   to a file's notice are (ListHead .head__gpxno) */
+.plan__apart,
+.plan__replacedok {
+  text-decoration: underline;
+  text-underline-offset: var(--underline-offset);
+}
+.plan__replacedok {
+  margin-inline-start: var(--space-1);
 }
 .plan__days {
   /* The itinerary starts a --folder-gap below the figures, the same distance one folder

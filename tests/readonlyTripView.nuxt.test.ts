@@ -18,7 +18,7 @@ import { StairsGlyph } from "~/icons/mahonia";
 import type { DayEntry, ListSnapshot, Unit } from "~~/shared/types";
 import type { DisplayDistanceUnit } from "~~/shared/trailDistance";
 import type { PersonSelection } from "~~/shared/people";
-import { encodePolyline } from "~~/shared/polyline";
+import { cumulativeM, encodePolyline } from "~~/shared/polyline";
 import { isoDate, shiftIsoDate } from "~~/shared/calendar";
 import { blankList, item } from "./helpers/list";
 
@@ -245,6 +245,62 @@ describe("a shared day's night", () => {
     expect(days[1]!.findAll(".tripday__data .tripday__cell").map((f) => f.text())).toEqual(["No walking"]);
   });
 
+  // a 3-day trip whose Day 3 nobody had typed into yet showed two days on its link
+  it("shows every day the dates cover, as the editor does, the untouched ones too", async () => {
+    const list = blankList({
+      startDate: "2026-07-01",
+      endDate: "2026-07-03",
+      days: [{ id: "d1", sortOrder: 0, distanceM: 8000 }],
+    });
+    const days = await openTrip(mountView(list));
+    expect(days).toHaveLength(3);
+    expect(days[2]!.get(".tripday__heading").text()).toBe("Day 3");
+    expect(days[2]!.text()).toContain("July 3");
+  });
+
+  // the editor's Trip tab leaves the trail's own length out of the head row, under a
+  // headline that is the trip's length; the link said 8.5 mi under 17
+  it("leaves the trail's length out of the header on the Trip view, as the editor does", async () => {
+    const list = blankList({
+      trailDistanceM: 8000,
+      trailUrl: "https://example.com/trail",
+      trailLabel: "Coast Trail",
+      days: [
+        { id: "d1", sortOrder: 0, distanceM: 8000 },
+        { id: "d2", sortOrder: 1, distanceM: 8000 },
+      ],
+    });
+    const w = mountView(list);
+    expect(w.find(".view__dist").exists()).toBe(true);
+    await openTrip(w);
+    expect(w.find(".view__dist").exists()).toBe(false);
+  });
+
+  // (Ryan, 2026-12-20, on day 1 listing Trailhead, Trailhead 0.0 mi, End 8.5 mi and Trail
+  // end: "this one has bothered me a bit"), on the share page as on the editor's
+  it("says the route's own ends in the day's Trailhead and Trail end, and its night there too", async () => {
+    const line = [{ lat: 45.9, lon: 6.8 }, { lat: 45.95, lon: 6.9 }];
+    // a pin's distance is the line's own; the route's ends are at its two ends
+    const lineM = Math.round(cumulativeM(line).at(-1)!);
+    const list = blankList({
+      startDate: "2026-07-01",
+      endDate: "2026-07-01",
+      trailDistanceM: 8000,
+      routeGeometry: encodePolyline(line),
+      waypoints: [
+        { id: "route-start", kind: "trailhead", alongM: 0 },
+        { id: "w1", kind: "water", alongM: Math.round(lineM / 2), label: "Spring" },
+        { id: "route-end", kind: "end", alongM: lineM },
+      ],
+      days: [{ id: "d1", sortOrder: 0, distanceM: 8000, label: "Lac Blanc", entries: [{ id: "w", label: "Hike", kind: "walk", to: { label: "Lac Blanc" } }] }],
+    });
+    const [day] = await openTrip(mountView(list));
+    const rows = day!.findAll(".trip__pins .trip__row");
+    expect(rows.map((r) => r.get(".trip__what").text())).toEqual(["Trailhead", "Water: Spring", "Finish: Trail end"]);
+    expect(rows[0]!.find(".trip__atdist").exists()).toBe(true);
+    expect(rows[2]!.find(".trip__atdist").exists()).toBe(true);
+  });
+
   // Ryan, 2026-12-20, yes to keeping it only on a day close enough to have a forecast:
   // further out, the page it opens is this week's weather, for dates that aren't the trip's
   it("links the forecast where a day ends only on a day close enough to have one", async () => {
@@ -413,9 +469,8 @@ describe("a shared day's times", () => {
     const days = await openTrip(mountView(day([{ id: "w", label: "Hike", kind: "walk", time: "07:30" }])));
     expect(times(days[0]!)).toEqual([
       ["Trailhead", "7:30 AM"],
-      ["Trail end", "Reached about 10:30 to 11:00 AM"],
-      // the night has no time, in the editor either
-      ["Camp", ""],
+      // the night with no name of its own is the trail end's, on its row (nightIsTrailEnd)
+      ["Camp: Trail end", "Reached about 10:30 to 11:00 AM"],
     ]);
     expect(days[0]!.findAll(".trip__when.trip__guess")).toHaveLength(0);
   });
@@ -443,7 +498,8 @@ describe("a day picked under the share page's map", () => {
     await openTrip(w);
     const chip = (label: string) => w.findAll(".daykey [role='radio']").find((c) => c.text().startsWith(label))!;
     const shown = () => w.findAll(".trip__day").filter((d) => d.isVisible()).map((d) => d.get(".trip__night .trip__what").text());
-    expect(shown()).toEqual(["Camp: Les Houches", "Camp: Rifugio Bonatti", "Finish: Courmayeur"]);
+    // the days stop 2 km short of the trail's end, so the last night is a camp, as the editor reads it
+    expect(shown()).toEqual(["Camp: Les Houches", "Camp: Rifugio Bonatti", "Camp: Courmayeur"]);
     expect(w.find(".trip__rest").exists()).toBe(true);
 
     await chip("Day 2").trigger("click");
@@ -453,5 +509,28 @@ describe("a day picked under the share page's map", () => {
     await chip("All days").trigger("click");
     expect(shown()).toHaveLength(3);
     expect(w.find(".trip__rest").exists()).toBe(true);
+  });
+
+  // the Trip view stays mounted behind the gear, and a pick held across a look there hid
+  // two of three days on the way back, as the editor's did (2026-12-20 walkthrough)
+  it("starts every return to the Trip view on all of them", async () => {
+    const w = mountView(
+      blankList({
+        startDate: "2026-07-01",
+        endDate: "2026-07-02",
+        routeGeometry: encodePolyline([{ lat: 45.9, lon: 6.8 }, { lat: 45.95, lon: 6.9 }]),
+        days: [
+          { id: "d1", sortOrder: 0, distanceM: 2000 },
+          { id: "d2", sortOrder: 1, distanceM: 2000 },
+        ],
+      }),
+    );
+    await openTrip(w);
+    const visible = () => w.findAll(".trip__day").filter((d) => d.isVisible()).length;
+    await w.findAll(".daykey [role='radio']").find((c) => c.text().startsWith("Day 2"))!.trigger("click");
+    expect(visible()).toBe(1);
+    await w.findAll('[role="radio"]').find((b) => b.text().includes("Gear"))!.trigger("click");
+    await openTrip(w);
+    expect(visible()).toBe(2);
   });
 });

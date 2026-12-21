@@ -115,7 +115,8 @@ const view = ref<"gear" | "trip">("gear");
 // it, as the editor keeps its own Trip tab. Mounted per look, every switch to Trip built a
 // new map, fetched its tiles and drew the profile again, and every switch back remounted
 // each row of gear: a tab switch that hitched for a beat each way. Kept, a switch is a
-// change of what's displayed, and a day picked under the map is still picked on coming back.
+// change of what's displayed; a day picked under the map is let go of on leaving it, as the
+// editor's is (useDayFocus).
 const tripOpened = ref(false);
 watch(view, (v) => {
   if (v === "trip") tripOpened.value = true;
@@ -130,9 +131,12 @@ const VIEW_MODES = [
 const days = computed(() => props.list?.days ?? []);
 const distanceUnit = computed(() => resolveDistanceUnit(props.list?.trailDistanceUnit));
 // the route's length, for the trail line up in the header — same helper the editor's
-// head row formats with, so a shared list quotes the distance its owner sees
+// head row formats with, so a shared list quotes the distance its owner sees. Not on the
+// Trip view, where the editor's head row leaves it out too (ListHead's distanceIsHeadline):
+// the big figure there is the trip's length, and the trail's own beside it read as a
+// second answer (8.5 mi under a 17 mi headline).
 const distanceLabel = computed(() =>
-  props.list?.trailDistanceM ? formatDistance(props.list.trailDistanceM, distanceUnit.value) : "",
+  props.list?.trailDistanceM && view.value !== "trip" ? formatDistance(props.list.trailDistanceM, distanceUnit.value) : "",
 );
 const profile = computed(() => parseProfile(props.list?.trailProfile));
 // Nothing to show is nothing to draw — a list with no days and no route keeps the shape
@@ -303,7 +307,7 @@ const figure = computed(() => {
     </div>
     <!-- The trip: the route's profile, its map and every day on it, as the editor's Trip
          tab reads them (ReadonlyTrip). Loaded when a reader first opens it, then kept. -->
-    <LazyReadonlyTrip v-if="list && hasTrip && tripOpened" v-show="view === 'trip'" :list="list" />
+    <LazyReadonlyTrip v-if="list && hasTrip && tripOpened" v-show="view === 'trip'" :list="list" :on-screen="view === 'trip'" />
 
     <!-- whose half of the load — the editor's chips, readonly (no manage button).
          SSR'd like the rest of the page (the names are already in the rows below);

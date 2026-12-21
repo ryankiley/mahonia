@@ -14,6 +14,7 @@
 //
 // A list with one person or none is one hiker's, as it always was.
 
+import { foodHeadcount } from "./foodPlan";
 import { filterItemsForPerson, UNASSIGNED, type PersonSelection } from "./people";
 import type { ListSnapshot } from "./types";
 import { isWaterName } from "./water";
@@ -26,6 +27,9 @@ export interface WalkerLoad {
   burnableMg: number;
   /** how many people the list's packs are averaged across; 1 for one person's own */
   people: number;
+  /** the food they carry, kcal, set beside the trip's burn: 0 for a person with none of
+   *  the food a list logs, null where no row on the list says its calories */
+  kcal: number | null;
 }
 
 export function walkerLoad(
@@ -39,11 +43,13 @@ export function walkerLoad(
     .filter((item) => isWaterName(item.name))
     .filter((item) => effectiveClassification(item, list.folders) === "consumable")
     .reduce((sum, item) => sum + lineMg(item), 0);
-  const named = list.people?.length ?? 0;
-  const people = !own && named > 1 ? named : 1;
+  // never null: `own` is never Unassigned, which plans as Everyone
+  const people = foodHeadcount(list.people, own) ?? 1;
+  const logged = own ? computeTotals({ folders: list.folders, items: list.items }).hasKcal : totals.hasKcal;
   return {
     carriedMg: Math.round(totals.carriedMg / people),
     burnableMg: Math.round(Math.max(0, totals.consumableMg - waterMg) / people),
     people,
+    kcal: logged ? Math.round(totals.kcalTotal / people) : null,
   };
 }

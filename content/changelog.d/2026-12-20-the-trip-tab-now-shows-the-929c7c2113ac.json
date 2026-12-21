@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-20",
+  "added": [
+    "The Trip tab now shows the food you’ve packed beside the estimated burn, a person’s share on a group list.",
+    "Drawing a first route over a typed distance now says the distance changed."
+  ],
+  "changed": [
+    "A day’s camp is now part of its Trail end row until you name somewhere else to sleep.",
+    "The route’s own trailhead and end show on the day’s Trailhead and Trail end rows instead of rows of their own.",
+    "A sight or drinking water picked with Add a place near the day’s stretch of route now goes on the route at its distance.",
+    "The Trip tab’s estimated burn now counts a day with no hike as a day at rest.",
+    "The Trip tab’s person chips no longer show a person’s color, so they don’t read as a day’s.",
+    "How it works in the welcome now opens in a new tab."
+  ],
+  "fixed": [
+    "Typing a later day’s distance no longer changes an earlier day’s climb, descent or chart.",
+    "Each day’s trailhead now picks up where the day before ends, on days not typed into yet too.",
+    "A read-only link now shows every day its dates cover.",
+    "A read-only link’s Trip view no longer shows the trail’s distance in the header beside the trip’s.",
+    "Coming back to the Trip tab, in the editor or on a read-only link, now shows every day again.",
+    "A person named Me now gets My pack in the headline, and Nothing is mine yet when their filter is empty."
+  ]
+}

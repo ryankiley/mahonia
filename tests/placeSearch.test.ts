@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import handler from "../server/api/places.get";
 import { photonUrl, readPhoton, searchPlaces } from "../server/utils/placeSearch";
-import { biasPoint, guessPlaceKind, locatedPlaces, mapsHref, mapStops, placeKindOf, type MapPlace } from "../shared/places";
+import { biasPoint, guessPlaceKind, locatedPlaces, mapsHref, mapStops, placeKindOf, routePinKind, type MapPlace } from "../shared/places";
 import { jsonResponse, makeEvent, stubFetch } from "./helpers/http";
 
 // A trip day's "Add a place" search: Photon's GeoJSON read into the menu's rows, and the
@@ -71,6 +71,41 @@ describe("reading Photon's answer", () => {
       ["Restaurant", "food"],
       ["Supermarket", "shop"],
       ["Saddle", undefined],
+    ]);
+  });
+
+  // what a day's "Add a place" puts on the route when the hike passes it (TrailPlanPanel pinOnRoute)
+  it("reads a sight as a landmark the route passes, drinking water as water, and a town or a trailhead as neither", () => {
+    const pins = (features: Record<string, unknown>[]) => readPhoton({ features: features.map((f) => feature(f)) }).map((p) => [p.category, routePinKind(p.category)]);
+    expect(
+      pins([
+        { name: "Mirror Lake viewpoint", osm_key: "tourism", osm_value: "viewpoint" },
+        { name: "Mont Blanc", osm_key: "natural", osm_value: "peak" },
+        { name: "Col de la Seigne", osm_key: "mountain_pass", osm_value: "yes" },
+        { name: "Ramona Falls", osm_key: "waterway", osm_value: "waterfall" },
+        { name: "Cape Blanco Lighthouse", osm_key: "man_made", osm_value: "lighthouse" },
+      ]),
+    ).toEqual([
+      ["Viewpoint", "landmark"],
+      ["Peak", "landmark"],
+      ["Mountain pass", "landmark"],
+      ["Waterfall", "landmark"],
+      ["Lighthouse", "landmark"],
+    ]);
+    expect(
+      pins([
+        { name: "Fontaine", osm_key: "amenity", osm_value: "drinking_water" },
+        { name: "Source du Lac", osm_key: "natural", osm_value: "spring" },
+        { name: "Les Houches", osm_key: "place", osm_value: "village" },
+        { name: "Timberline trailhead", osm_key: "highway", osm_value: "trailhead" },
+        { name: "Refuge Bonatti", osm_key: "tourism", osm_value: "alpine_hut" },
+      ]),
+    ).toEqual([
+      ["Drinking water", "water"],
+      ["Spring", "water"],
+      ["Village", undefined],
+      [undefined, undefined],
+      ["Alpine hut", undefined],
     ]);
   });
 

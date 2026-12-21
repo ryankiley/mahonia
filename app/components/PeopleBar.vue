@@ -24,6 +24,12 @@ const props = defineProps<{
    * missing a key) = no suffix, which is a list without weights.
    */
   weights?: Record<string, string>;
+  /**
+   * No person's colour on the chips: on the Trip tab, where colour is the days' (the map's
+   * legs, the profile, the day chips), and Me's blue beside Day 2's read as one thing
+   * (2026-12-20 walkthrough). The names say who.
+   */
+  plain?: boolean;
 }>();
 
 const emit = defineEmits<{ pick: [selection: PersonSelection] }>();
@@ -41,7 +47,7 @@ const chips = computed<{ key: PersonSelection; label: string; title?: string; co
     key: p.id as PersonSelection,
     label: p.name,
     title: p.name,
-    color: personColor(p),
+    color: props.plain ? undefined : personColor(p),
     weight: props.weights?.[p.id],
   })),
   ...(props.showUnassigned

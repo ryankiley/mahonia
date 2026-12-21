@@ -127,8 +127,17 @@ export function packCaption(
   if (!selected) return undefined;
   if (selected === UNASSIGNED) return "Unassigned gear";
   const name = personName(people, selected);
+  if (name && isMe(name)) return "My pack";
   return name ? { name, suffix: "’s pack" } : undefined;
 }
+
+/**
+ * Whether a person is named "Me", as somebody may call themselves on their own list: their
+ * pack is "My pack" and nothing of theirs is "mine", where any other name takes "’s"
+ * (2026-12-20 walkthrough: "Me’s pack", "Nothing is Me’s yet"). The editor and the share
+ * page both read it.
+ */
+export const isMe = (name: string) => personNameKey(name) === "me";
 
 /**
  * The carrier's NAME as a reader sees it: the effective assignee (the row's own,

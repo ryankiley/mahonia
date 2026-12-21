@@ -20,6 +20,7 @@ import {
   effectivePersonId,
   filterItemsForPerson,
   hasUnassignedTopLevel,
+  isMe,
   packCaption,
   personNameTaken,
   personSlot,
@@ -235,6 +236,15 @@ describe("filtering + per-person totals", () => {
     expect(packCaption(crew(), "sam")).toEqual({ name: "Sam", suffix: "’s pack" });
     expect(packCaption(crew(), UNASSIGNED)).toBe("Unassigned gear");
     expect(packCaption(crew(), "gone")).toBeUndefined();
+  });
+
+  // (2026-12-20 walkthrough) the reader's own chip is "Me", whose pack is theirs
+  it("packCaption calls Me's pack My pack", () => {
+    const people = [{ id: "me", name: "Me", sortOrder: 0 }, { id: "sam", name: "Sam", sortOrder: 1 }];
+    expect(packCaption(people, "me")).toBe("My pack");
+    expect(packCaption(people, "sam")).toEqual({ name: "Sam", suffix: "’s pack" });
+    expect(isMe(" me ")).toBe(true);
+    expect(isMe("Mel")).toBe(false);
   });
 
   it("effectivePersonId: own claim, else the parent's", () => {

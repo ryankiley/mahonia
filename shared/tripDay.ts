@@ -11,7 +11,21 @@ import { naturalTime } from "./dayTimes";
 import { placeKindOf } from "./places";
 import { cumulativeM, type LatLon, lineToTrail, snapAlong } from "./polyline";
 import { dayRanges, type DayRange } from "./tripPlan";
-import { DAY_WALK, SLEEP_KINDS, type DayEntry, type TripDay } from "./types";
+import { DAY_WALK, SLEEP_KINDS, type DayEntry, type ListMeta, type TripDay } from "./types";
+import { tripDays } from "./foodPlan";
+import { MAX_DAYS } from "./ops";
+import { sameText } from "./tidyText";
+
+/**
+ * How many days a trip shows: as many as its dates cover, or with no dates as many as it
+ * holds (`stored`). The dates decide; a day stored past the end date stays stored, and comes
+ * back with the date. Never past the reducer's ceiling: a date picker can describe a two-year
+ * trip, and a row past MAX_DAYS took typing the reducer dropped. The editor's Trip tab, the
+ * share page's and the connector all count the trip by this.
+ */
+export function shownDayCount(meta: Pick<ListMeta, "startDate" | "endDate">, stored: number): number {
+  return Math.min(MAX_DAYS, tripDays(meta.startDate, meta.endDate) ?? stored);
+}
 
 /**
  * "Monday, Day 2" once the trip has dates, "Day 2" before that.
@@ -176,6 +190,16 @@ export function dayStay(d: Pick<TripDay, "entries"> | null | undefined): DayEntr
   return d?.entries?.findLast(sleepsAt);
 }
 
+/**
+ * CAMP JOINS TRAIL END (Ryan, 2026-12-20, from the first-use walkthrough: "Trail end" and
+ * "Where you sleep" asked a newcomer for one name twice): whether a day's night is where its
+ * last hike ends, so the trail end's row says it and the night has no row of its own. A night
+ * with no name, or the trail end's; one named anywhere else is a place of its own. The editor
+ * and the share page both read the day by this.
+ */
+export const nightIsTrailEnd = (d: Pick<TripDay, "label"> | null | undefined, lastWalk: Pick<DayEntry, "to">) =>
+  !d?.label?.trim() || sameText(d.label, lastWalk.to?.label ?? "");
+
 // ---- WHERE A DAY WALKS ----
 
 /** the day's walk, when it is stored: the one row a day's ends are kept on */
@@ -190,8 +214,10 @@ export function hikeEnds(d: Pick<TripDay, "entries"> | null | undefined): { from
 }
 
 /** How far off the route a walk's end may be and still say where on it the day is: a
- *  village's centre, or the bus stop the trail leaves from, is rarely on the line. */
-const END_OFF_ROUTE_M = 2000;
+ *  village's centre, or the bus stop the trail leaves from, is rarely on the line. As far
+ *  as a sight or water picked for a day may be and still be one the hike passes (the
+ *  editor's pinOnRoute): a lighthouse down a short spur, a summit a little off the path. */
+export const END_OFF_ROUTE_M = 2000;
 /** a day shorter than this between its ends is two picks of one place, not a walk */
 const MIN_WALK_M = 200;
 

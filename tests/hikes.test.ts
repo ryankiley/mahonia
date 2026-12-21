@@ -4,7 +4,6 @@ import { daySum, hikeReadings } from "../shared/hikeReadings";
 import { dayRangesOf, hikeStretches, trailLines, typedOf, type TrailLine } from "../shared/hikes";
 import { cumulativeM, encodePolyline, type LatLon } from "../shared/polyline";
 import { dayClimbsForRanges, profileStretch } from "../shared/profile";
-import { routeLengthM } from "../shared/trailDistance";
 import { tripDayRanges, walkIdOf } from "../shared/tripDay";
 import { estimateDay, estimateHikes, hikesWalkingHours, shownHeightM, walkingHours } from "../shared/tripPlan";
 import type { DayEntry, Route, TripDay } from "../shared/types";
@@ -45,7 +44,6 @@ describe("on a list that follows one trail", () => {
   const ranges = tripDayRanges(days, points, trailM);
   const distances = ranges.map((r, i) => (r.placed ? r.toM - r.fromM : (days[i]?.distanceM ?? 0)));
   const climbs = dayClimbsForRanges(profile, ranges, trailM, ascentM);
-  const routeM = routeLengthM(trailM, distances);
 
   const stretches = hikeStretches(days, { main: points, trailM, routes: new Map() });
   const readings = hikeReadings(days, stretches, { main, routes: new Map() });
@@ -69,8 +67,10 @@ describe("on a list that follows one trail", () => {
     expect(readings.map((r) => r.facts)).toEqual(dayFactsForRanges(profile, trailM, ranges, ascentM));
     expect(readings.map((r) => r.profile)).toEqual(
       ranges.map((r) => {
-        const stretch = profileStretch(profile, routeM, r.fromM, r.toM);
-        return stretch.length ? { profile: stretch, fromM: r.fromM, lengthsM: [Math.min(r.toM, routeM) - r.fromM] } : null;
+        // each day's chart is its stretch of the trail's own profile, never the profile
+        // stretched over days typed past the trail's end
+        const stretch = profileStretch(profile, trailM, r.fromM, r.toM);
+        return stretch.length ? { profile: stretch, fromM: r.fromM, lengthsM: [Math.min(r.toM, trailM) - r.fromM] } : null;
       }),
     );
     // the typed climb stands, and a day off or untouched claims none
@@ -86,6 +86,41 @@ describe("on a list that follows one trail", () => {
       expect(estimateHikes([r], body)).toEqual(before);
       expect(hikesWalkingHours([r], 9)).toEqual(distances[i] ? walkingHours({ distanceM: distances[i]!, ascentM: r.ascentM ?? 0, descentM: r.descentM, loadKg: 9 }) : null);
     });
+  });
+});
+
+// ---- days typed past the trail's end ----
+
+describe("on a trail the days walk past the end of", () => {
+  const points = line(0);
+  const trailM = 5_000;
+  const profile = hills(80);
+  const main: TrailLine = { points, trailM, profile, ascentM: 900 };
+  const read = (days: TripDay[]) => hikeReadings(days, hikeStretches(days, { main: points, trailM, routes: new Map() }), { main, routes: new Map() });
+  // day 1 typed a little past the end, as a drawn route a little short of the plan leaves it
+  const alone = read([day("d1", { distanceM: 5_500 })]);
+  const before = read([day("d1", { distanceM: 5_500 }), day("d2", { distanceM: 4_000 })]);
+
+  it("reads the day before the end off the whole trail, whatever comes after it", () => {
+    expect(before[0]!.ascentM).toBe(alone[0]!.ascentM);
+    expect(before[0]!.descentM).toBe(alone[0]!.descentM);
+    expect(before[0]!.descentM).toBeGreaterThan(0);
+    expect(before[0]!.profile).toEqual(alone[0]!.profile);
+    expect(before[0]!.profile!.profile.at(-1)).toBe(profile.at(-1));
+  });
+
+  // nothing was measured there, so it says nothing: "—", not a flat "0 ft"
+  it("gives a day wholly past the end no ground: no climb, no chart", () => {
+    expect(before[1]!.distanceM).toBe(4_000);
+    expect(before[1]!.ascentM).toBeUndefined();
+    expect(before[1]!.descentM).toBeUndefined();
+    expect(before[1]!.profile).toBeNull();
+  });
+
+  it("credits no climb past the trail's end however far the days are typed", () => {
+    const climbs = dayClimbsForRanges(profile, [{ fromM: 0, toM: 5_500 }, { fromM: 5_500, toM: 9_500 }], trailM, 900);
+    expect(climbs[0]).toEqual(dayClimbsForRanges(profile, [{ fromM: 0, toM: trailM }], trailM, 900)[0]);
+    expect(climbs[1]).toEqual({ ascentM: 0, descentM: 0 });
   });
 });
 

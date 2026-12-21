@@ -4,6 +4,7 @@ import { datesIcon } from "~/utils/datesIcon";
 import { SvgIcon } from "~/utils/icon";
 import { MAX_TITLE_LEN } from "~~/shared/ops";
 import {
+  distanceAsTyped,
   distanceFieldValue,
   formatDistance,
   parseDistanceM,
@@ -355,9 +356,8 @@ const snapped = computed({
   },
 });
 const keepFileLine = () => gpxImpl.value?.keepFileLine();
-// a figure in the notice, written as the field under it writes the same figure (two
-// places, not formatDistance's one): "6.1 mi" over a field reading 6.11 is two numbers
-const asTyped = (m: number) => `${distanceFieldValue(m, distanceUnit.value)} ${distanceUnit.value}`;
+// a figure in the notice, as the field under it writes it (shared/trailDistance distanceAsTyped)
+const asTyped = (m: number) => distanceAsTyped(m, distanceUnit.value);
 
 // ---- distance ----
 // The route's length, typed. It can't be read off the linked page — see the note atop

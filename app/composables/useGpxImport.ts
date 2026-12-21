@@ -3,9 +3,10 @@ import { profileOf, profileToString } from "~~/shared/profile";
 import { cumulativeM, decodePolyline, nearestAlongM, routeGeometryFromPoints } from "~~/shared/polyline";
 import type { FilePin } from "~~/shared/gpx";
 import type { LatLon } from "~~/shared/routeCodec";
-import { MAX_LABEL_LEN, MAX_WAYPOINTS, type Op } from "~~/shared/ops";
+import { MAX_WAYPOINTS, type Op } from "~~/shared/ops";
 import type { ListSnapshot, Waypoint, WaypointKind } from "~~/shared/types";
 import { carryPinsByPlace } from "~~/shared/routeEdit";
+import { differsFromTyped } from "~~/shared/trailDistance";
 import { heightsOnMapTerrain, snapToMapTrails } from "~/utils/trails";
 
 import { MIN_COVERAGE, TOO_LONG } from "~~/shared/trails/limits";
@@ -41,11 +42,6 @@ import { MIN_COVERAGE, TOO_LONG } from "~~/shared/trails/limits";
 
 /** How close two pins have to be before the second one is just the first one again. */
 const PIN_DEDUP_M = 60;
-/** How far a file's distance has to be from the typed one before the swap is worth a
- *  word: 2% of it, and never less than 100 m. Two honest measurements of one trail
- *  differ by about that much. */
-const REPLACED_MIN_SHARE = 0.02;
-const REPLACED_MIN_M = 100;
 
 /** The slice of the editor this needs. Narrow on purpose: everything it can reach is
  *  everything it could break, and a route import has no business anywhere else.
@@ -64,8 +60,7 @@ interface GpxTarget {
    *  the held pin offer has to react to it, not only compare it. */
   readonly epochRef?: Readonly<Ref<number>>;
   snapshot: Ref<ListSnapshot | null>;
-  addWaypoint: (alongM: number, kind: WaypointKind) => void;
-  updateWaypoint: (id: string, patch: { label?: string }) => void;
+  addWaypoint: (alongM: number, kind: WaypointKind, label?: string) => void;
   setMeta: (patch: Extract<Op, { t: "setMeta" }>["patch"]) => void;
   /** a new line for the same walk, its pins carried onto it (useGearListEdits) */
   reshapeRoute: (patch: Extract<Op, { t: "setMeta" }>["patch"] & { routeGeometry: string }, pins: readonly Waypoint[]) => void;
@@ -189,15 +184,9 @@ export function useGpxImport(c: GpxTarget, opts: { trailOrigin?: string; elevati
       // holds for a second import onto an existing set too.
       if (taken.some((t) => Math.abs(t - alongM) < PIN_DEDUP_M)) continue;
       taken.push(alongM);
-      c.addWaypoint(alongM, p.kindOf(pin));
+      // named in the same op, the reducer trimming the name to a label's length
+      c.addWaypoint(alongM, p.kindOf(pin), pin.name || undefined);
       room--;
-      // The label is a separate op because addWaypoint mints the id — see useGearList.
-      // The reducer sorts by alongM, so the pin just added is findable by the position
-      // we gave it.
-      if (pin.name) {
-        const made = (c.snapshot.value?.waypoints ?? []).find((w) => w.alongM === alongM);
-        if (made) c.updateWaypoint(made.id, { label: pin.name.slice(0, MAX_LABEL_LEN) });
-      }
     }
   }
 
@@ -300,7 +289,7 @@ export function useGpxImport(c: GpxTarget, opts: { trailOrigin?: string; elevati
       snapped.value = notice;
       // what the list holds now, which is the reducer's clamped figure and not ours
       const nowM = c.snapshot.value?.trailDistanceM;
-      if (typedM && nowM && Math.abs(nowM - typedM) > Math.max(REPLACED_MIN_M, typedM * REPLACED_MIN_SHARE))
+      if (typedM && nowM && differsFromTyped(typedM, nowM))
         replaced.value = { wasM: typedM, nowM, epoch };
     } catch {
       if (current()) gpxError.value = ROUTE_FILE_UNREADABLE;

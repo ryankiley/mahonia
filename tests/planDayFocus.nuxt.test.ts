@@ -2,10 +2,11 @@
 // the people chips narrow the gear below them (Ryan, 2026-12-07: "Should the date chips
 // also filter out the days in the list below?"). The editor's Trip tab; the share page's
 // is in readonlyTripView.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { enableAutoUnmount, mount, type VueWrapper } from "@vue/test-utils";
-import { ref } from "vue";
+import { nextTick, ref } from "vue";
+import { useEditorMode } from "~/composables/useEditorMode";
 import TrailPlanPanel from "~/components/TrailPlanPanel.vue";
 import { encodePolyline } from "~~/shared/polyline";
 import type { ListSnapshot } from "~~/shared/types";
@@ -69,6 +70,25 @@ describe("a day picked under the editor's trip map", () => {
     expect(shown(w)).toEqual(["Up to the hut", "Over the col", "Down to town"]);
     expect(w.find(".plan__rest").exists()).toBe(true);
     expect(addDayButton(w)).toBeDefined();
+  });
+
+  // the panel stays mounted behind the gear, and a pick held across a trip there: Days 1
+  // and 3 looked gone on the way back (2026-12-20 walkthrough)
+  it("starts every return to the Trip tab on all of them", async () => {
+    // the view on screen, which a switch swaps half a fade after the press; the editor's
+    // one for the page, so it goes back as it was for the next file
+    const { shown: onScreen } = useEditorMode();
+    const was = onScreen.value;
+    onTestFinished(() => void (onScreen.value = was));
+    onScreen.value = "plan";
+    const w = mountPlan();
+    await chip(w, "Day 2").trigger("click");
+    expect(shown(w)).toEqual(["Over the col"]);
+    onScreen.value = "gear";
+    await nextTick();
+    onScreen.value = "plan";
+    await nextTick();
+    expect(shown(w)).toEqual(["Up to the hut", "Over the col", "Down to town"]);
   });
 
   // the one bin on show is the picked day's, and the day after it would otherwise slide

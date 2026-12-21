@@ -144,6 +144,11 @@
   field-sizing: content;
   min-width: 2ch;
 }
+/* A prompt in a name's place, a day's "Add a title", at the body's weight: in the heading's
+   it read as the name, and the day as one called "Add a title" (2026-12-20 walkthrough). */
+.field.folder__name::placeholder {
+  font-weight: var(--font-weight-regular);
+}
 
 /* rule lines between items — a quiet spec-sheet rhythm; padding here (not on the
    rows) keeps the gap above/below each rule consistent across all row types.

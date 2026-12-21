@@ -9,7 +9,6 @@ import { dayFactsForRanges, type DayFacts } from "./dayFacts";
 import type { HikeStretch, TrailLine } from "./hikes";
 import { typedOf } from "./hikes";
 import { dayClimbsForRanges, profileStretch } from "./profile";
-import { routeLengthM } from "./trailDistance";
 import { shownHeightM } from "./tripPlan";
 import type { TripDay } from "./types";
 
@@ -71,16 +70,22 @@ export function hikeReadings(
   for (const [key, ks] of groups) {
     const line = key === "" ? lines.main! : lines.routes.get(key)!;
     const ranges = ks.map((k) => stretches[k]!);
-    // the chart's length: a one-trail list's days can walk past the trail's own end
-    const chartM = key === "" ? routeLengthM(line.trailM, distances) : (line.trailM ?? 0);
+    // the chart's length: the trail's, which its profile is sampled over. A one-trail list's
+    // days can walk past the trail's end, and that ground has no profile to chart, so a day
+    // there gets none rather than a stretched piece of the trail's. Only a trail with no
+    // length known sizes it by the days.
+    const chartM = line.trailM || (key === "" ? distances.reduce<number>((sum, d) => sum + (d ?? 0), 0) : 0);
     const climbs = dayClimbsForRanges(line.profile, ranges, line.trailM, line.ascentM);
     const facts = dayFactsForRanges(line.profile, line.trailM, ranges, line.ascentM);
     ks.forEach((k, j) => {
       const r = ranges[j]!;
       const h = out[k]!;
       const walked = distances[k] || undefined;
-      h.ascentM = shownHeightM(typed(r, "ascentM"), walked, climbs[j]?.ascentM);
-      h.descentM = shownHeightM(typed(r, "descentM"), walked, climbs[j]?.descentM);
+      // a hike wholly past the trail's end walks ground nothing measured: no climb, "—",
+      // rather than a flat 0. One that runs past it keeps what it walks before.
+      const measured = !(line.trailM && r.fromM >= line.trailM);
+      h.ascentM = shownHeightM(typed(r, "ascentM"), walked, measured ? climbs[j]?.ascentM : undefined);
+      h.descentM = shownHeightM(typed(r, "descentM"), walked, measured ? climbs[j]?.descentM : undefined);
       h.facts = facts[j] ?? null;
       const stretch = profileStretch(line.profile, chartM, r.fromM, r.toM);
       h.profile = stretch.length ? { profile: stretch, fromM: r.fromM, lengthsM: [Math.min(r.toM, chartM) - r.fromM] } : null;

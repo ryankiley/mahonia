@@ -1486,8 +1486,8 @@ function onCorrected(res: { status: string; itemName?: string }) {
         <!-- WHO. The chips narrow the list to one person's load — in the gear view
              and the packing view alike, so it sits above the packbar. Planning has its
              own, under the plan's figures, sharing this selection (the panel's people
-             slot below). Rendered only once the list names anyone (ListHead's
-             "Add people" affordance is the way in before that). -->
+             slot below). Rendered only once the list names anyone (the ⋯ menu's
+             "Add people", EditorMenu, is the way in before that). -->
         <PeopleBar
           v-if="people.length"
           :key="listKey"
@@ -1553,6 +1553,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
             <template #people>
               <PeopleBar
                 v-if="people.length"
+                plain
                 :people="people"
                 :selected="pf.selected.value === UNASSIGNED ? null : pf.selected.value"
                 :weights="chipWeights"

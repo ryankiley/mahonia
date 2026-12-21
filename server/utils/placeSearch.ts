@@ -43,7 +43,8 @@ export function photonUrl(q: string, near?: LatLon | null): string {
 }
 
 // OpenStreetMap's tag keys whose value names what a place IS ("hotel", "bus_stop",
-// "alpine_hut"), so it can go in the line under the name. A building's or a road's value
+// "alpine_hut", "lighthouse", "waterfall"), so it can go in the line under the name, and
+// say a sight or water the hike passes (shared/places routePinKind). A building's or a road's value
 // says nothing a person would read ("yes", "residential").
 const KIND_KEYS = new Set([
   "aerialway",
@@ -51,6 +52,7 @@ const KIND_KEYS = new Set([
   "amenity",
   "historic",
   "leisure",
+  "man_made",
   "mountain_pass",
   "natural",
   "place",
@@ -58,11 +60,14 @@ const KIND_KEYS = new Set([
   "railway",
   "shop",
   "tourism",
+  "waterway",
 ]);
 
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
 function kindOf(key: string, value: string): string {
+  // a pass is tagged by its key alone (mountain_pass=yes)
+  if (key === "mountain_pass") return "Mountain pass";
   if (!KIND_KEYS.has(key) || !value || value === "yes") return "";
   const words = value.replace(/_/g, " ");
   return words[0]!.toUpperCase() + words.slice(1);

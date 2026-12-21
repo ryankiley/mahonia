@@ -64,7 +64,6 @@ describe("a route file read that outlives its list", () => {
       snapshot: current,
       setMeta,
       addWaypoint: vi.fn(),
-      updateWaypoint: vi.fn(),
       reshapeRoute: vi.fn(),
     });
 
@@ -93,7 +92,6 @@ describe("a route file read that outlives its list", () => {
       snapshot: current,
       setMeta: vi.fn(),
       addWaypoint,
-      updateWaypoint: vi.fn(),
       reshapeRoute: vi.fn(),
     });
     await importer.onGpx(fileOf(trackWithPins));
@@ -125,7 +123,6 @@ describe("the pin offer is bounded by the room the list has", () => {
       // the reducer seeds the ends when the geometry lands; the offer must count them
       setMeta: vi.fn(() => { current.value!.waypoints = routeEnds; }),
       addWaypoint: vi.fn(),
-      updateWaypoint: vi.fn(),
       reshapeRoute: vi.fn(),
     });
     await importer.onGpx(fileOf(trackWithPins));
@@ -140,7 +137,6 @@ describe("the pin offer is bounded by the room the list has", () => {
       snapshot: current,
       setMeta: vi.fn(() => { current.value!.waypoints = routeEnds; }),
       addWaypoint,
-      updateWaypoint: vi.fn(),
       reshapeRoute: vi.fn(),
     });
     await importer.onGpx(fileOf(trackWithPins));
@@ -169,7 +165,6 @@ describe("a typed distance the file's own takes the place of", () => {
         current.value = { ...current.value!, ...patch } as ListSnapshot;
       },
       addWaypoint: vi.fn(),
-      updateWaypoint: vi.fn(),
       reshapeRoute: vi.fn(),
     });
     return { current, importer };
@@ -244,8 +239,7 @@ describe("an imported line onto the map's trails", () => {
         epochRef,
         snapshot: current,
         setMeta: (patch) => apply([{ t: "setMeta", patch }]),
-        addWaypoint: (alongM, kind) => apply([{ t: "addWaypoint", waypoint: { id: `pin-${++n}`, kind, alongM } }]),
-        updateWaypoint: (id, patch) => apply([{ t: "updateWaypoint", id, patch }]),
+        addWaypoint: (alongM, kind, label) => apply([{ t: "addWaypoint", waypoint: { id: `pin-${++n}`, kind, alongM, label } }]),
         reshapeRoute: (patch, pins) => {
           apply([{ t: "setMeta", patch }]);
           const kept = new Set(pins.map((p) => p.id));
@@ -341,7 +335,7 @@ describe("a file with no heights", () => {
     const current = ref<ListSnapshot | null>(snapshot("Trip"));
     const setMeta = vi.fn();
     const importer = useGpxImport(
-      { epochRef: shallowRef(1), snapshot: current, setMeta, addWaypoint: vi.fn(), updateWaypoint: vi.fn(), reshapeRoute: vi.fn() },
+      { epochRef: shallowRef(1), snapshot: current, setMeta, addWaypoint: vi.fn(), reshapeRoute: vi.fn() },
       { elevationOrigin: "https://dem.test" },
     );
     return { importer, setMeta };
