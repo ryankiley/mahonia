@@ -116,8 +116,8 @@ describe("a day's estimates", () => {
     // and the tooltip is hung on that button, not on a mark after it
     const tips = w.findAllComponents(Tooltip).filter((t) => t.find(".plan__est").exists());
     expect(tips.map((t) => String(t.props("text")).split(".")[0])).toEqual([
-      "Walking and resting, at 70 kg (assumed)",
-      "Walking time only, no breaks",
+      "What walking and resting burn at 70 kg, a guess until you set your weight in the ⋯ menu",
+      "Time on your feet, without breaks",
     ]);
     expect(day.find('[aria-label^="How the"]').exists()).toBe(false);
   });

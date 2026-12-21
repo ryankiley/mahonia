@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-20",
+  "fixed": [
+    "About, Legal, Help and Account have a top bar as tall as a list's, so the line under it stays put between pages."
+  ]
+}

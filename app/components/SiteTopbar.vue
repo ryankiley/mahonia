@@ -45,13 +45,12 @@ defineProps<{
 </template>
 
 <style scoped>
-/* the stick-to-top block is the global .topbar rule (main.scss), shared with the
-   editor's own bar so the two can't drift */
+/* the stick-to-top block and the row's height and padding are global (main.scss),
+   shared with the editor's own bar so the two can't drift */
 .topbar__inner {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding-block: var(--space-3);
 }
 .topbar__inner--compact {
   gap: var(--space-2);

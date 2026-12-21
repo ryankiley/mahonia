@@ -1757,21 +1757,11 @@ function onCorrected(res: { status: string; itemName?: string }) {
 .editor > main {
   flex: 1 0 auto;
 }
-/* .topbar itself (sticky, background, rule) is global — main.scss */
+/* .topbar itself (sticky, background, rule) and its row's height and padding are
+   global — main.scss, shared with SiteTopbar so the two bars stand the same height */
 .topbar__inner {
   display: flex;
   align-items: center;
-  padding-block: var(--space-3);
-  /* NEVER SHORTER THAN ITS ICON BUTTONS. They are what gave the bar its height, so
-     whenever the cluster stood down — a list still loading, a list that won't open —
-     the bar shrank to the switcher's height and everything under it rode up, then
-     dropped back when the buttons returned (Ryan, on iOS and desktop Safari: "the
-     header seems to move position"). The height is the bar's own now, whatever is in
-     it: the button's size per pointer (controls.scss) plus this row's padding. */
-  min-height: calc(var(--icon-btn) + 2 * var(--space-3));
-  @media (pointer: coarse) {
-    min-height: calc(var(--touch-target) + 2 * var(--space-3));
-  }
   /* ONE RHYTHM FOR THE ICONS, mouse or touch: a touch target (--touch-target) from the centre
      of one to the centre of the next. The buttons are 32px under a mouse and grow to
      --touch-target under a finger (controls.scss), and with one gap for both the cluster

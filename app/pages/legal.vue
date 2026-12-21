@@ -20,7 +20,7 @@ usePageSeo({
     <main id="main-content" tabindex="-1" class="wrap page">
       <div class="prose">
         <h1 class="t-title">Legal</h1>
-        <p class="t-muted">Last updated December 8, 2026</p>
+        <p class="t-muted">Last updated December 20, 2026</p>
         <p>
           How Mahonia handles your data, and the terms for using it. Jump to
           <a href="#privacy">Privacy</a> or <a href="#terms">Terms</a>.
@@ -157,6 +157,25 @@ usePageSeo({
           you or your list goes with it, and the request comes from Mahonia’s server, not your
           browser. A place you pick keeps its position on the list, and anyone you share the list
           with can open it in Google Maps.
+        </p>
+        <p>
+          On a list with a route and dates, each trip day says what its date is usually like
+          where it ends, and once the day is over, what its weather was. For that, Mahonia’s
+          server asks <strong>Open-Meteo</strong>’s archive of past weather about roughly where
+          the day ends, rounded to about a kilometre, and its height: for what’s usual, with the
+          month and day and never the year; for a day that’s over, with its date. It never sends
+          the list or anything about you, and the request comes from Mahonia’s server, not your
+          browser. The figures are worked out from Open-Meteo’s data (CC BY 4.0), which comes from
+          the ECMWF’s ERA5 reanalysis and, for the last few days, weather models.
+        </p>
+        <p>
+          For a trip day close enough to have a forecast, Mahonia’s server also asks for the
+          forecast there: inside the United States, up to a week ahead, the
+          <strong>National Weather Service</strong>, sent the same rounded position, for the
+          forecast and any warnings in force there; elsewhere, up to
+          nine days ahead, or whenever the Weather Service doesn’t answer,
+          <strong>MET Norway</strong>, sent the rounded position and height. Neither is sent anything
+          else, and the forecast is shown, never kept. Data from MET Norway (CC BY 4.0).
         </p>
 
         <h3>Keeping and deleting your data</h3>

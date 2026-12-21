@@ -714,11 +714,9 @@ const targetOptions = computed(() => folders.value.map((f) => ({ key: f.id, labe
    scroll position while you work through the vault. */
 .vp {
   position: fixed;
-  /* Clear of the editor's sticky topbar, which MEASURES 61px (space-3 padding-block
-     either side of a 28px mode toggle, plus its hairline) — 48px overlapped it by
-     13. Expressed as grid steps rather than a magic 72px so it stays on the same
-     4/8 rhythm as everything else. */
-  top: calc(var(--space-7) + var(--space-5));
+  /* A step clear of the editor's sticky topbar, read from the bar's own height
+     (--topbar-h, which a coarse pointer raises), so the gap is 16px on either. */
+  top: calc(var(--topbar-h) + var(--space-4));
   /* Under the TOPBAR's layer, which is what puts it under everything the bar opens
      — the bar's own z-index makes a stacking context, so its menus can only ever
      compete at the bar's number. See --z-pane, where the whole order is written
@@ -1196,15 +1194,6 @@ const targetOptions = computed(() => folders.value.map((f) => ({ key: f.id, labe
 .vp__empty p {
   max-width: 30ch;
   text-wrap: balance;
-}
-
-/* A coarse pointer grows the mode toggle (28px → 40px), so the topbar grows with
-   it — follow it down. Only reachable on a touch screen WIDER than $bp-full (the
-   pane is a bottom sheet below that), i.e. a touch laptop. */
-@media (pointer: coarse) {
-  .vp {
-    top: calc(var(--space-7) + var(--space-6));
-  }
 }
 
 /* Phone: a bottom sheet instead of a side column — a 23rem panel floating over a

@@ -40,7 +40,7 @@ const plan = (): ListSnapshot =>
   });
 const mountPlan = () => mount(TrailPlanPanel, { props: { snapshot: plan(), personFilter: null } });
 const burnTips = (w: ReturnType<typeof mountPlan>) =>
-  w.findAllComponents(Tooltip).map((t) => String(t.props("text"))).filter((t) => t.startsWith("Walking and resting"));
+  w.findAllComponents(Tooltip).map((t) => String(t.props("text"))).filter((t) => t.startsWith("What walking and resting"));
 
 describe("the plan's read-only heights", () => {
   it("groups the climb chip, at the step the day fields round to", () => {
@@ -78,13 +78,15 @@ describe("the calorie tooltip", () => {
   it("says where the assumed weight is set", () => {
     const tips = burnTips(mountPlan());
     expect(tips).toHaveLength(2);
-    expect(tips[0]).toBe("Walking and resting, at 70 kg (assumed). Set your weight in the ⋯ menu. Good to about ±20%.");
+    expect(tips[0]).toBe(
+      "What walking and resting burn at 70 kg, a guess until you set your weight in the ⋯ menu. Could be 20% either way.",
+    );
   });
 
   it("drops the pointer once a weight is set", () => {
     useBodyWeight().set(82_000);
     const tips = burnTips(mountPlan());
-    expect(tips[0]).toBe("Walking and resting, at 82 kg. Good to about ±20%.");
+    expect(tips[0]).toBe("What walking and resting burn at 82 kg. Could be 20% either way.");
   });
 });
 
