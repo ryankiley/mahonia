@@ -1132,7 +1132,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             @keydown.enter.prevent="($event.target as HTMLTextAreaElement).blur()"
             @change="commitDayNote(d, i, $event)"
           />
-          <NoteCalls :text="d?.note" />
+          <NoteLinks :text="d?.note" />
         </div>
         <!-- THE DAY'S OWN FIGURES, what isn't the hike's: the light there is to walk in, and
              what the whole day burns, walking and resting. How far, how long, the climb and
@@ -1405,8 +1405,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                     />
                   </div>
                 </Transition>
-                <!-- a number in the note, to call: after the fold, which holds one child -->
-                <NoteCalls :text="e.note" />
+                <!-- a number in the note, to call, or an address, to open: after the fold, which
+                     holds one child -->
+                <NoteLinks :text="e.note" />
               </div>
               <!-- THE HIKE'S FIGURES, under its name and not at the top of the day (Ryan,
                    2026-12-06: "still looking for that hike row edit with relevant data
@@ -1572,7 +1573,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                       />
                     </div>
                   </Transition>
-                  <NoteCalls :text="e.endNote" />
+                  <NoteLinks :text="e.endNote" />
                 </div>
               </li>
             </template>
@@ -1833,8 +1834,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    its size are set here: --text-lead, a step over body and under the heading (see the
    token). Over 16px, so a phone still never zooms on focus; the snug leading because an
    18px line at the body's 1.5 opens wide gaps between a note's lines. */
-/* the day's note, and a phone after it for each number it holds (NoteCalls), in the
-   note's own line so the phone stands on its first line */
+/* the day's note, and a glyph after it for each number or web address it holds
+   (NoteLinks), in the note's own line so the glyph stands on its first line */
 .plan__daynoteline {
   display: flex;
   align-items: flex-start;
@@ -1844,22 +1845,23 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   font-size: var(--text-lead);
   line-height: var(--leading-snug);
 }
-/* a note that holds a number hugs its words and leaves a phone's room beside it, so the
-   phone sits where one line ends and on the last line of a note that wraps */
+/* a note that holds a number or an address hugs its words and leaves a glyph's room
+   beside it, so the glyph sits where one line ends and on the last line of a note that
+   wraps */
 .plan__daynoteline {
-  /* the day's delete button's width, so the phone stands under it */
-  --notecall-w: var(--icon-btn);
+  /* the day's delete button's width, so the glyph stands under it */
+  --notelink-w: var(--icon-btn);
 }
 @media (pointer: coarse) {
   .plan__daynoteline {
-    --notecall-w: var(--touch-target);
+    --notelink-w: var(--touch-target);
   }
 }
-.plan__daynoteline:has(> .notecalls) > .plan__daynote {
-  max-width: calc(100% - var(--notecall-w));
+.plan__daynoteline:has(> .notelinks) > .plan__daynote {
+  max-width: calc(100% - var(--notelink-w));
 }
 @supports (field-sizing: content) {
-  .plan__daynoteline:has(> .notecalls) > .plan__daynote {
+  .plan__daynoteline:has(> .notelinks) > .plan__daynote {
     width: auto;
     min-width: 2ch;
   }
@@ -2028,13 +2030,14 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__placenote {
   flex: 1 1 auto;
 }
-/* a note that holds a number leaves room beside it for a phone (NoteCalls) as wide as the
-   row's delete column, so the phone stays on the note's last line, under the delete */
+/* a note that holds a number or an address leaves room beside it for its glyph
+   (NoteLinks) as wide as the row's delete column, so the glyph stays on the note's last
+   line, under the delete */
 .plan__placesub {
-  --notecall-w: var(--wprow-btn);
+  --notelink-w: var(--wprow-btn);
 }
-.plan__placesub:has(> .notecalls) > .plan__subpart + .plan__placenote {
-  max-width: calc(100% + var(--sub-sep) - var(--notecall-w));
+.plan__placesub:has(> .notelinks) > .plan__subpart + .plan__placenote {
+  max-width: calc(100% + var(--sub-sep) - var(--notelink-w));
 }
 /* the hike's two rows' common names, which aren't typed: the name field's box and line, so
    they sit as a typed name does */

@@ -298,7 +298,7 @@ const tripId = useId();
           </div>
         </header>
         <p v-if="d.title || dayDates[i]" class="tripday__date">{{ [d.title ? `Day ${i + 1}` : "", dayDates[i] ?? ""].filter(Boolean).join(" · ") }}</p>
-        <p v-if="d.note" class="tripday__noteline trip__note"><PhoneText :text="d.note" /></p>
+        <p v-if="d.note" class="tripday__noteline trip__note"><NoteText :text="d.note" /></p>
 
         <!-- THE DAY'S OWN FIGURES, the editor's cells (plan__data): a day off says so, in
              the words its owner ticked, as does a day past the route's end with nothing in
@@ -382,7 +382,7 @@ const tripId = useId();
                    voice. -->
               <span v-if="placeOf(e) || subParts(e, i).length" class="trip__sub trip__parts">
                 <span v-if="placeOf(e)" class="trip__subpart"><TripPlaceAt :place="placeOf(e)!" /></span>
-                <span v-for="(part, k) in subParts(e, i)" :key="k" class="trip__subpart" :class="part.c"><span v-if="part.sr" class="visually-hidden">{{ part.sr }}</span><span v-if="part.approx" aria-hidden="true">~</span><PhoneText :text="part.t" /></span>
+                <span v-for="(part, k) in subParts(e, i)" :key="k" class="trip__subpart" :class="part.c"><span v-if="part.sr" class="visually-hidden">{{ part.sr }}</span><span v-if="part.approx" aria-hidden="true">~</span><NoteText :text="part.t" /></span>
               </span>
               <!-- THE HIKE'S FIGURES AND GROUND, under its row and not at the top of the
                    day, as the editor's TWO QUIET LINES have them (Ryan, 2026-12-06:
@@ -470,7 +470,7 @@ const tripId = useId();
                 </span>
                 <span class="trip__sub trip__parts">
                   <span v-if="e.to" class="trip__subpart"><TripPlaceAt :place="e.to" /></span>
-                  <span v-for="(part, k) in endParts(e, i)" :key="k" class="trip__subpart" :class="part.c"><span v-if="part.sr" class="visually-hidden">{{ part.sr }}</span><span v-if="part.approx" aria-hidden="true">~</span><PhoneText :text="part.t" /></span>
+                  <span v-for="(part, k) in endParts(e, i)" :key="k" class="trip__subpart" :class="part.c"><span v-if="part.sr" class="visually-hidden">{{ part.sr }}</span><span v-if="part.approx" aria-hidden="true">~</span><NoteText :text="part.t" /></span>
                 </span>
               </li>
             </template>
