@@ -268,3 +268,19 @@ describe("one class a row: the choice is one control", () => {
     expect(p.chosen()).toEqual(["Base"]);
   });
 });
+
+// A swipe outside the card closes it without taking focus from the field, so the browser fires
+// the field's change only as the card leaves the page, once its component is already unmounted.
+describe("a count typed, then the card swiped away", () => {
+  it("is kept", async () => {
+    const card = await openClass(mountRow(socks({ qty: 5, classification: "worn" })));
+    const input = card.field().element;
+    input.value = "3";
+    document.body.dispatchEvent(new Event("touchmove", { bubbles: true }));
+    await nextTick();
+    expect(useItemMenu().openId.value).toBeNull();
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await nextTick();
+    expect(row().wornQty).toBe(3);
+  });
+});

@@ -18,8 +18,8 @@ let wrapper: VueWrapper;
 
 const name = () => wrapper.get("button.head__link");
 const datesButton = () => wrapper.get("button.head__datesbtn");
-const panel = () => wrapper.find(".head__panel");
-const card = () => wrapper.find(".head__card");
+const panel = () => wrapper.find(".linkpanel");
+const card = () => wrapper.find(".linkcard");
 const dates = () => wrapper.find(".head__datespanel");
 const pinned = () => card().exists() && card().classes("is-pinned");
 

@@ -2148,8 +2148,7 @@ async function planUpdates(entries: unknown[], book: FolderBook, { work, ops, pl
   if (unknown.length) return NO_ROW([...new Set(unknown)]);
   // the catalog rows the relinks name, in one read; an id that isn't one is refused
   // row by row below, as a catalog_id on a new row is
-  const linkIds = rows.map((r) => r.catalog_id).filter(isCatalogId);
-  const catalogRows: CatalogRows = linkIds.length ? await catalogRowsById(await useDb(), linkIds) : new Map();
+  const catalogRows = await catalogRowsById(await useDb(), rows.map((r) => r.catalog_id).filter(isCatalogId));
 
   let updated = 0;
   for (const r of rows) {
@@ -2862,9 +2861,8 @@ async function editGear(event: H3Event, args: Record<string, unknown>): Promise<
   // refuses the call, and an id that names no live row refuses its own piece (fromCatalog)
   const named = [...add, ...updates].map((e) => argsOf(e).catalog_id);
   for (const id of named) if (id != null && !isCatalogId(id)) return fail(`catalog_id must be a catalog id, a whole number from search_catalog; ${JSON.stringify(id)} isn’t one.`);
-  const linkIds = named.filter(isCatalogId);
-  const catalogRows: CatalogRows = linkIds.length ? await catalogRowsById(await useDb(), linkIds) : new Map();
   const { db, userId } = gear;
+  const catalogRows = await catalogRowsById(db, named.filter(isCatalogId));
   let vaultId = gear.vaultId;
 
   // add: the named pieces go to the vault in one batch; the nameless keep their place
@@ -2935,7 +2933,7 @@ async function editGear(event: H3Event, args: Record<string, unknown>): Promise<
     .filter((e) => e.catalog_id !== undefined || e.variant !== undefined)
     .map((e) => facts.get(e.id as number)?.catalogItemId)
     .filter((cid): cid is number => isCatalogId(cid));
-  const linkedBefore: CatalogRows = touching.length ? await catalogRowsById(await useDb(), touching, true) : new Map();
+  const linkedBefore = await catalogRowsById(db, touching, true);
   // a piece linked earlier in this call is linked to a row the call named
   const linkedTo = (cid: number | undefined) => (cid == null ? undefined : (linkedBefore.get(cid) ?? catalogRows.get(cid)));
   for (const [n, e] of updates.entries()) {

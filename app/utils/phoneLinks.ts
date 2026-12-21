@@ -38,10 +38,8 @@ const FOLDS: Record<string, string> = {
   // no-break, thin and narrow no-break spaces
   "\u00A0": " ", "\u2009": " ", "\u202F": " ",
 };
-const FOLDABLE = /[\uFF0B\uFF0D\uFF0E\uFF0F\uFF08\uFF09\u3000\u2010-\u2013\u2212\u00A0\u2009\u202F]/g;
 /** a decimal digit in another script, one code unit (BMP) */
 const OTHER_DIGIT = /(?![0-9])\p{Nd}/u;
-const OTHER_DIGITS = /(?![0-9])\p{Nd}/gu;
 
 /** Its value: Unicode encodes every script's digits 0 to 9 in a run of their own, so a
  *  digit's value is how far it sits from where its run starts. */
@@ -56,9 +54,7 @@ function digitValue(c: string): string {
 function fold(text: string): string {
   // only digits of one code unit: an astral one (mathematical bold digits) would change
   // the length, and nobody writes a phone number in them
-  return text
-    .replace(FOLDABLE, (c) => FOLDS[c]!)
-    .replace(OTHER_DIGITS, (c) => (c.length === 1 ? digitValue(c) : c));
+  return text.replace(/\P{ASCII}/gu, (c) => FOLDS[c] ?? (c.length === 1 && OTHER_DIGIT.test(c) ? digitValue(c) : c));
 }
 
 // A run of digit groups, each split from the next by one space, dot or hyphen, a slash

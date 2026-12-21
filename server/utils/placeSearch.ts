@@ -11,7 +11,7 @@
 import { storedCoord, type PlaceHit } from "../../shared/places";
 import type { PlaceKind } from "../../shared/types";
 import type { LatLon } from "../../shared/polyline";
-import { readResponseCapped } from "./http";
+import { readServiceJson } from "./http";
 
 const PHOTON = "https://photon.komoot.io/api/";
 const USER_AGENT = "Mahonia place-search/1.0 (+https://mahonia.app)";
@@ -143,8 +143,5 @@ export async function searchPlaces(q: string, near?: LatLon | null): Promise<Pla
     headers: { "user-agent": USER_AGENT, accept: "application/json" },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  if (!res.ok) throw new Error(`photon answered ${res.status}`);
-  const read = await readResponseCapped(res, MAX_BYTES, "reject");
-  if (!read.ok || !read.body) throw new Error("photon’s answer was unreadable");
-  return readPhoton(JSON.parse(read.body.toString("utf8")));
+  return readPhoton((await readServiceJson(res, "photon", MAX_BYTES)).json);
 }

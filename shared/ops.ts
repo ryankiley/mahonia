@@ -101,9 +101,6 @@ export type Op =
       }>;
     };
 
-// `YYYY-MM-DD`, and a date that actually exists — the regex alone would accept
-// 2026-02-31, which Date normalises to March and would silently move the trip.
-
 /**
  * A trip date, or nothing.
  *
@@ -532,6 +529,14 @@ const ITEM_KEYS = Object.keys(ITEM_RULES) as (keyof Item)[];
 /** The optional text fields, which the read-time tidy brings up to date (tidyStoredList). */
 const ITEM_TEXT_KEYS = ["brand", "variant", "commonName", "description"] as const;
 
+/** The two of finishItem's rules a stored row is held to on a read as well (tidyStoredList). */
+function foldAndSplit(it: Item): void {
+  Object.assign(it, foldWaterQty(it.name, it.qty, it.unitWeightMg));
+  const worn = normalizeWornSplit(it.qty, it.classification, it.wornQty);
+  it.classification = worn.classification;
+  it.wornQty = worn.wornQty;
+}
+
 /**
  * The rules that take more than one field, run on the finished row by BOTH paths: a
  * whole row after its fields are read, a patched row after the patch is merged. Here
@@ -546,10 +551,7 @@ const ITEM_TEXT_KEYS = ["brand", "variant", "commonName", "description"] as cons
  *     with no link has none.
  */
 function finishItem(it: Item): Item {
-  Object.assign(it, foldWaterQty(it.name, it.qty, it.unitWeightMg));
-  const worn = normalizeWornSplit(it.qty, it.classification, it.wornQty);
-  it.classification = worn.classification;
-  it.wornQty = worn.wornQty;
+  foldAndSplit(it);
   if (it.priceCents == null) it.currency = undefined;
   if (it.catalogItemId == null) it.catalogWeightMgAtLink = undefined;
   return it;
@@ -1295,12 +1297,7 @@ export function tidyStoredList<T extends {
     // A water row stored with a count before the reducer folded one: the same fold and
     // worn-split clean-up updateItem runs, so no reader sees the count and nothing has
     // to write a fix.
-    if (it.qty > 1 && isWaterName(it.name)) {
-      Object.assign(it, foldWaterQty(it.name, it.qty, it.unitWeightMg));
-      const worn = normalizeWornSplit(it.qty, it.classification, it.wornQty);
-      it.classification = worn.classification;
-      it.wornQty = worn.wornQty;
-    }
+    if (it.qty > 1 && isWaterName(it.name)) foldAndSplit(it);
   }
   return list;
 }

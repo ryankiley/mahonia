@@ -19,6 +19,7 @@
 import type {
   ExpressionSpecification,
   LayerSpecification,
+  SourceSpecification,
   StyleSpecification,
 } from "maplibre-gl";
 import { DEM_MAXZOOM } from "~~/shared/demTiles";
@@ -26,6 +27,9 @@ import { DEM_MAXZOOM } from "~~/shared/demTiles";
 export type MapScheme = "light" | "dark";
 /** what the contours and the peaks are measured in: the trip's own system */
 export type HeightUnit = "m" | "ft";
+
+/** The ground's own tiles: the source both of OpenFreeMap's styles draw everything from. */
+export const GROUND_SOURCE = "openmaptiles";
 
 /** OpenFreeMap's style for a scheme. */
 export const baseStyleUrl = (origin: string, scheme: MapScheme) =>
@@ -216,7 +220,14 @@ const names = (l: LayerSpecification, ...classes: string[]) => {
   return classes.some((c) => f.includes(`"${c}"`));
 };
 const repaint = (l: LayerSpecification, paint: Paint) => ({ ...l, paint: { ...paintOf(l), ...paint } }) as LayerSpecification;
-const hide = (l: LayerSpecification) => ({ ...l, layout: { ...("layout" in l ? l.layout : {}), visibility: "none" } }) as LayerSpecification;
+const relayout = (l: LayerSpecification, layout: Paint) =>
+  ({ ...l, layout: { ...("layout" in l ? l.layout : {}), ...layout } }) as LayerSpecification;
+const hide = (l: LayerSpecification) => relayout(l, { visibility: "none" });
+/** the colour a style draws its bare ground in */
+const groundOf = (layers: readonly LayerSpecification[]) => {
+  const bg = layers.find((l) => l.type === "background");
+  return bg && paintOf(bg)["background-color"];
+};
 /**
  * A line ROUND AT ITS BENDS. Dark draws its road casings with mitred joins, and a mitre on a
  * hairpin is a spike out past the road, there at one zoom and gone at the next as the bend's
@@ -224,8 +235,7 @@ const hide = (l: LayerSpecification) => ({ ...l, layout: { ...("layout" in l ? l
  * levels"); the rest of both styles' lines took the same mitre by default. Round, as the route
  * is drawn over them.
  */
-const roundJoin = (l: LayerSpecification) =>
-  ({ ...l, layout: { ...("layout" in l ? l.layout : {}), "line-join": "round" } }) as LayerSpecification;
+const roundJoin = (l: LayerSpecification) => relayout(l, { "line-join": "round" });
 
 /**
  * A road line's colour: by its class, and its outline (both styles name a road's outline
@@ -312,7 +322,7 @@ function landOf(p: Palette): LayerSpecification {
   return {
     id: "topo-land",
     type: "fill",
-    source: "openmaptiles",
+    source: GROUND_SOURCE,
     "source-layer": "landcover",
     filter: ["in", ["get", "class"], ["literal", [...LAND_CLASSES]]],
     paint: {
@@ -329,14 +339,14 @@ export const TERRAIN = "topo-terrain";
 /**
  * THE BUILDINGS STOOD UP, for a map leant back: each at the height OpenMapTiles gives it, in
  * the flat ones' colour, the light shading its walls. Ours in both schemes (Dark has none of
- * its own), and hidden until the map tilts, when RouteMap shows it and fades it in (its
+ * its own), and hidden until the map tilts, when useMapTilt shows it and fades it in (its
  * syncRelief): a block is only worth its walls seen from the side.
  */
 function blocksOf(p: Palette): LayerSpecification {
   return {
     id: BLOCKS,
     type: "fill-extrusion",
-    source: "openmaptiles",
+    source: GROUND_SOURCE,
     "source-layer": "building",
     minzoom: 14,
     // a building mapped in parts has an outline too, marked to stay down so it isn't stood up twice
@@ -366,22 +376,17 @@ function blocksOf(p: Palette): LayerSpecification {
 export function anchors(layers: readonly LayerSpecification[]) {
   const firstRoad = layers.findIndex((l) => sourceLayer(l) === "transportation");
   const beforeRoads = firstRoad < 0 ? layers.length : firstRoad;
-  let lastLand = -1;
-  for (let i = 0; i < beforeRoads; i++) if (LAND.has(sourceLayer(layers[i]!) ?? "")) lastLand = i;
+  const lastLand = layers.slice(0, beforeRoads).findLastIndex((l) => LAND.has(sourceLayer(l) ?? ""));
   // no land at all: just over the background, which is always first
   const relief = lastLand >= 0 ? lastLand + 1 : Math.min(1, layers.length);
-  let lastRoad = -1;
-  layers.forEach((l, i) => {
-    if (isRoadLine(l)) lastRoad = i;
-  });
+  const lastRoad = layers.findLastIndex(isRoadLine);
   const firstSymbol = layers.findIndex((l) => l.type === "symbol");
   const trail = lastRoad >= 0 ? lastRoad + 1 : firstSymbol >= 0 ? firstSymbol : layers.length;
   const symbolAfter = layers.findIndex((l, i) => i >= trail && l.type === "symbol");
   const contourLabel = symbolAfter >= 0 ? symbolAfter : layers.length;
   const place = layers.findIndex((l) => sourceLayer(l) === "place");
   const peak = place >= 0 ? place : layers.length;
-  const background = layers.findIndex((l) => l.type === "background");
-  const ground = background + 1;
+  const ground = layers.findIndex((l) => l.type === "background") + 1;
   return { ground, relief, trail, contourLabel, peak };
 }
 
@@ -394,10 +399,7 @@ export function anchors(layers: readonly LayerSpecification[]) {
  * buildings"). Undefined, the top, on a style with no label over its ground.
  */
 export function routeUnder(layers: readonly LayerSpecification[]): string | undefined {
-  let ground = -1;
-  layers.forEach((l, i) => {
-    if (isRoadLine(l) || sourceLayer(l) === "building") ground = i;
-  });
+  const ground = layers.findLastIndex((l) => isRoadLine(l) || sourceLayer(l) === "building");
   return layers.find((l, i) => i > ground && l.type === "symbol")?.id;
 }
 
@@ -408,10 +410,8 @@ export function routeUnder(layers: readonly LayerSpecification[]): string | unde
  */
 export function topoStyle(base: StyleSpecification, o: TopoOptions): StyleSpecification {
   const ink = PALETTE[o.scheme];
-  const bg = base.layers.find((l) => l.type === "background");
-  const baseGround = bg ? paintOf(bg)["background-color"] : undefined;
+  const baseGround = groundOf(base.layers);
   const layers = base.layers.map((l) => restyle(l, ink, baseGround));
-  const height = o.heights === "ft" ? "ft" : "m";
   const hillshade: LayerSpecification = {
     id: "topo-hillshade",
     type: "hillshade",
@@ -438,7 +438,7 @@ export function topoStyle(base: StyleSpecification, o: TopoOptions): StyleSpecif
   const heightText = (value: ExpressionSpecification): ExpressionSpecification => [
     "concat",
     ["number-format", value, {}],
-    ` ${height}`,
+    ` ${o.heights}`,
   ];
   const contourLabel: LayerSpecification = {
     id: "topo-contour-label",
@@ -459,7 +459,7 @@ export function topoStyle(base: StyleSpecification, o: TopoOptions): StyleSpecif
   const trail: LayerSpecification = {
     id: "topo-trail",
     type: "line",
-    source: "openmaptiles",
+    source: GROUND_SOURCE,
     "source-layer": "transportation",
     minzoom: 10,
     filter: ["in", ["get", "class"], ["literal", ["path", "track"]]],
@@ -474,7 +474,7 @@ export function topoStyle(base: StyleSpecification, o: TopoOptions): StyleSpecif
   const peak: LayerSpecification = {
     id: "topo-peak",
     type: "symbol",
-    source: "openmaptiles",
+    source: GROUND_SOURCE,
     "source-layer": "mountain_peak",
     minzoom: 9,
     filter: ["has", "ele"],
@@ -484,7 +484,7 @@ export function topoStyle(base: StyleSpecification, o: TopoOptions): StyleSpecif
         "▲ ",
         ["coalesce", ["get", "name"], ""],
         "\n",
-        heightText(["get", height === "ft" ? "ele_ft" : "ele"]),
+        heightText(["get", o.heights === "ft" ? "ele_ft" : "ele"]),
       ],
       "text-font": FONT,
       "text-size": 11,
@@ -510,15 +510,16 @@ export function topoStyle(base: StyleSpecification, o: TopoOptions): StyleSpecif
   inserts.sort((a, b) => b[0] - a[0]);
   for (const [index, add] of inserts) layers.splice(index, 0, ...add);
 
+  const dem: SourceSpecification = { type: "raster-dem", tiles: [o.demTiles], encoding: "terrarium", tileSize: 512, maxzoom: DEM_MAXZOOM };
   return {
     ...base,
     sources: {
       ...base.sources,
-      "topo-dem": { type: "raster-dem", tiles: [o.demTiles], encoding: "terrarium", tileSize: 512, maxzoom: DEM_MAXZOOM },
+      "topo-dem": dem,
       "topo-contours": { type: "vector", tiles: [o.contourTiles], maxzoom: 15 },
-      // the same elevation again, for raising the ground of a map leant back (RouteMap's
+      // the same elevation again, for raising the ground of a map leant back (useMapTilt's
       // syncRelief): MapLibre wants the shading and the raised ground on a source each
-      [TERRAIN]: { type: "raster-dem", tiles: [o.demTiles], encoding: "terrarium", tileSize: 512, maxzoom: DEM_MAXZOOM },
+      [TERRAIN]: dem,
     },
     // what shows past the horizon of a map leant back; looked at from above there is none
     sky: {
@@ -540,8 +541,6 @@ export const groundColour = (scheme: MapScheme) => PALETTE[scheme].ground;
 
 /** The veil's layer (veiled). */
 export const VEIL = "topo-veil";
-/** The ground's own tiles: the source both of OpenFreeMap's styles draw everything from. */
-export const GROUND_SOURCE = "openmaptiles";
 
 /** What each kind of layer is faded by. */
 const OPACITY: Partial<Record<LayerSpecification["type"], readonly string[]>> = {
@@ -574,8 +573,7 @@ export type Held = [layer: string, property: string, value: number | undefined];
  * numbers. Null on a style with no ground to take the veil's colour from.
  */
 export function veiled(style: StyleSpecification, under: string | undefined, fadeMs: number): { style: StyleSpecification; held: Held[] } | null {
-  const bg = style.layers.find((l) => l.type === "background");
-  const colour = bg && paintOf(bg)["background-color"];
+  const colour = groundOf(style.layers);
   if (typeof colour !== "string") return null;
   const at = style.layers.findIndex((l) => l.id === under);
   const split = at < 0 ? style.layers.length : at;

@@ -108,10 +108,6 @@ function finiteTextNumber(raw: string | null | undefined): number {
   return Number.isFinite(n) ? n : Number.NaN;
 }
 
-// The great-circle distance lives beside the route's flat one (shared/routeCodec), where the
-// map's position readout reaches it without this file's readers; re-exported for the old way in.
-export { haversineM };
-
 /**
  * Track points out of a parsed GPX document, in file order.
  *
@@ -218,12 +214,8 @@ const looksEnumerated = (s: string) => s.length > 40 || (s.match(/,/g)?.length ?
  */
 export function pinKind(pin: Pick<FilePin, "sym" | "name">): WaypointKind {
   const sym = (pin.sym ?? "").toLowerCase();
-  if (sym && !looksEnumerated(sym)) {
-    for (const [re, kind] of PIN_KINDS) if (re.test(sym)) return kind;
-  }
-  const name = (pin.name ?? "").toLowerCase();
-  if (name) {
-    for (const [re, kind] of PIN_KINDS) if (re.test(name)) return kind;
+  for (const said of [looksEnumerated(sym) ? "" : sym, (pin.name ?? "").toLowerCase()]) {
+    for (const [re, kind] of PIN_KINDS) if (re.test(said)) return kind;
   }
   return "landmark";
 }
@@ -326,7 +318,7 @@ function localTexts(el: Element, names: readonly string[]): Record<string, strin
 
 /** A point from its position and the text of its height and heart rate, each kept only when
  *  it is one: a blank height is no height, not sea level. */
-function trackPoint(lat: number, lon: number, eleText: string | null | undefined, hrText: string | null | undefined): TrackPoint {
+function trackPoint(lat: number, lon: number, eleText: string | null | undefined, hrText?: string | null): TrackPoint {
   const ele = finiteTextNumber(eleText);
   const point: TrackPoint = Number.isFinite(ele) ? { lat, lon, ele } : { lat, lon };
   const hr = bpmOf(finiteTextNumber(hrText));
@@ -495,6 +487,13 @@ function kmlPoints(doc: Document): TrackPoint[] {
   return asPieces(lines.length ? lines : kmlTrackPoints(doc));
 }
 
+/** a KML position, `lon lat ele` in that order, or undefined when it isn't one */
+function kmlPoint([rawLon, rawLat, rawEle]: string[]): TrackPoint | undefined {
+  const lon = finiteTextNumber(rawLon);
+  const lat = finiteTextNumber(rawLat);
+  return validLatLon(lat, lon) ? trackPoint(lat, lon, rawEle) : undefined;
+}
+
 /** what holds one KML track: its placemark */
 const KML_TRACK = new Set(["placemark"]);
 
@@ -511,9 +510,8 @@ function kmlTrackPoints(doc: Document): TrackPoint[] {
   for (const coord of byLocalName(doc, "coord")) {
     if (coord.parentElement?.localName.toLowerCase() !== "track") continue;
     tracks.track(ownerOf(coord, KML_TRACK));
-    const [lon, lat, ele] = (coord.textContent ?? "").trim().split(/\s+/).map(finiteTextNumber);
-    if (!validLatLon(lat!, lon!)) continue;
-    tracks.push(Number.isFinite(ele) ? { lat: lat!, lon: lon!, ele } : { lat: lat!, lon: lon! });
+    const point = kmlPoint((coord.textContent ?? "").trim().split(/\s+/));
+    if (point) tracks.push(point);
   }
   return out;
 }
@@ -531,13 +529,8 @@ function kmlLinePoints(doc: Document): TrackPoint[] {
     // (Google Earth reads it, so its makers never found out); closed up, the tuples still
     // split on the whitespace between them
     for (const triple of (block.textContent ?? "").replace(/\s*,\s*/g, ",").trim().split(/\s+/)) {
-      if (!triple) continue;
-      const [rawLon, rawLat, rawEle] = triple.split(",");
-      const lon = finiteTextNumber(rawLon);
-      const lat = finiteTextNumber(rawLat);
-      const ele = finiteTextNumber(rawEle);
-      if (!validLatLon(lat, lon)) continue;
-      tracks.push(Number.isFinite(ele) ? { lat, lon, ele } : { lat, lon });
+      const point = kmlPoint(triple.split(","));
+      if (point) tracks.push(point);
     }
   }
   return out;
@@ -722,15 +715,6 @@ export interface RouteFile {
 }
 
 /**
- * The route out of a file somebody picked, whatever kind of file it is: GPX, KML or KMZ,
- * TCX, GeoJSON, or a watch's FIT (bare or zipped), with its stats. "too-big" when it is over
- * the limit, said before a byte is read. Throws when there's no route to be had: a file that
- * is none of those, or one that is with no track in it.
- *
- * Two pages read route files, the Trip tab and /trail-spin, and they read them alike: every
- * dialect one page learns, the other gets.
- */
-/**
  * A text file's characters, in the encoding it is in: a byte-order mark first (UTF-8, or
  * UTF-16 either way round, which some Windows tools write), then the encoding an XML
  * declaration names (an older exporter's ISO-8859-1 or windows-1252, whose accented names
@@ -767,6 +751,15 @@ const browserXml: ReadXml = (text) => {
   return doc.querySelector("parsererror") ? null : doc;
 };
 
+/**
+ * The route out of a file somebody picked, whatever kind of file it is: GPX, KML or KMZ,
+ * TCX, GeoJSON, or a watch's FIT (bare or zipped), with its stats. "too-big" when it is over
+ * the limit, said before a byte is read. Throws when there's no route to be had: a file that
+ * is none of those, or one that is with no track in it.
+ *
+ * Two pages read route files, the Trip tab and /trail-spin, and they read them alike: every
+ * dialect one page learns, the other gets.
+ */
 export async function readRouteFile(file: Blob, readXml: ReadXml = browserXml): Promise<RouteFile | "too-big"> {
   // Checked BEFORE reading. DOMParser on a 30 MB string blocks the main thread for
   // seconds; declining is cheaper than a worker, and honest.

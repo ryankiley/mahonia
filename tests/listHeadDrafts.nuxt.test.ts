@@ -33,8 +33,8 @@ const FIELDS = {
 };
 
 let wrapper: VueWrapper;
-const panel = () => wrapper.find(".head__panel");
-const line = () => wrapper.find(".head__gpxerr[role=alert]");
+const panel = () => wrapper.find(".linkpanel");
+const line = () => wrapper.find(".linkpanel__note[role=alert]");
 const box = (name: keyof typeof FIELDS) => wrapper.get<HTMLInputElement>(FIELDS[name]);
 
 /** Keystrokes, no commit. */
@@ -54,7 +54,7 @@ async function drag({ moves = 1 } = {}) {
 beforeEach(async () => {
   setMeta.mockClear();
   wrapper = mount(ListHead, { props: { snapshot: snap() }, attachTo: document.body });
-  await wrapper.findAll(".head__card button").find((b) => b.text() === "Edit")!.trigger("click");
+  await wrapper.findAll(".linkcard button").find((b) => b.text() === "Edit")!.trigger("click");
   await nextTick();
   expect(panel().exists()).toBe(true);
 });

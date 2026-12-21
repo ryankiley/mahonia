@@ -55,9 +55,9 @@ describe("a trip distance without a trail link", () => {
     wrapper = mount(ListHead, {
       props: { snapshot: snap({ trailUrl: "https://example.com/trail/rae-lakes", trailDistanceM: 66_000 }) },
     });
-    await wrapper.find("button.head__cardedit").trigger("click");
+    await wrapper.find("button.linkcard__edit").trigger("click");
     await nextTick();
-    await wrapper.find("button.head__panelremove").trigger("click");
+    await wrapper.find("button.linkpanel__remove").trigger("click");
     const patch = setMeta.mock.calls.at(-1)![0] as Record<string, unknown>;
     expect(patch.trailUrl).toBe("");
     expect(patch).not.toHaveProperty("trailDistanceM");

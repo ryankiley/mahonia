@@ -29,7 +29,9 @@ function readOne(raw: string): { h: number; m: number; meridiem: "am" | "pm" | n
   return { h, m, meridiem };
 }
 
-const to24 = (h: number, meridiem: "am" | "pm" | null) => (meridiem === "am" ? h % 12 : meridiem === "pm" ? (h % 12) + 12 : h);
+/** a typed time as minutes after midnight, on the half of the day given */
+const minutesOf = ({ h, m }: { h: number; m: number }, meridiem: "am" | "pm" | null) =>
+  (meridiem === "am" ? h % 12 : meridiem === "pm" ? (h % 12) + 12 : h) * 60 + m;
 
 /**
  * What was typed into a row's time: a time, or a span ("8:00 to 8:20 AM", "8-8:20am",
@@ -47,13 +49,12 @@ export function parseClockSpan(raw: string): { time: string; until?: string } | 
   const a = readOne(parts[0]!);
   const b = parts[1] != null ? readOne(parts[1]) : undefined;
   if (!a || b === null) return null;
-  if (!b) return { time: `${pad(to24(a.h, a.meridiem))}:${pad(a.m)}` };
-  let aH = to24(a.h, a.meridiem ?? b.meridiem);
-  const bH = to24(b.h, b.meridiem);
-  if (!a.meridiem && b.meridiem === "pm" && aH * 60 + a.m > bH * 60 + b.m) aH -= 12;
-  const time = `${pad(aH)}:${pad(a.m)}`;
-  const until = `${pad(bH)}:${pad(b.m)}`;
-  return until > time ? { time, until } : { time };
+  if (!b) return { time: minutesClock(minutesOf(a, a.meridiem)) };
+  let from = minutesOf(a, a.meridiem ?? b.meridiem);
+  const to = minutesOf(b, b.meridiem);
+  if (!a.meridiem && b.meridiem === "pm" && from > to) from -= 12 * 60;
+  const time = minutesClock(from);
+  return to > from ? { time, until: minutesClock(to) } : { time };
 }
 
 let clock: Intl.DateTimeFormat | undefined;

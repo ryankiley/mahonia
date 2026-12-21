@@ -1,0 +1,28 @@
+// A row picked up by its grip, the same in the gear list (ItemRow) and in a trip's day
+// (TrailPlanPanel). Mixins, so each compiles into the sheet of the row it lifts.
+
+// OFF THE PAGE: following the pointer (--drag-dy, written by the drag). pointer-events: none
+// so the drop's elementFromPoint sees the rows under it.
+@mixin lifted {
+  z-index: var(--z-lifted);
+  pointer-events: none;
+  transform: translateY(var(--drag-dy, 0)) scale(1.01);
+  /* a raised surface tone (not the page colour) so the lifted row reads as
+     elevated in BOTH themes without a glow — dark gets a visible dark-grey card */
+  background: var(--background-secondary);
+  border-radius: var(--radius-2);
+  /* a hairline ring (subtle in BOTH themes — no white glow in dark, which the
+     old --ink-derived shadow caused) + the shared floating-surface drop (--shadow-pop,
+     also used by the toast) so the two lifted surfaces read at one height */
+  box-shadow:
+    0 0 0 1px var(--border-strong),
+    var(--shadow-pop);
+}
+
+// WHAT IT WILL GO INSIDE: a thread down the left and a faint tint, for a target with no
+// open list to draw the landing line in.
+@mixin takes-it {
+  box-shadow: inset 2px 0 0 var(--foreground-primary);
+  background: var(--background-secondary);
+  border-radius: var(--radius-1);
+}

@@ -17,7 +17,7 @@
 
 import { readNwsAlerts, readNwsForecast, type Forecast } from "../../shared/forecastDays";
 import type { PointAsk } from "../../shared/conditions";
-import { readResponseCapped } from "./http";
+import { readServiceJson } from "./http";
 
 const POINTS = "https://api.weather.gov/points/";
 const GRIDPOINTS = "https://api.weather.gov/gridpoints/";
@@ -31,11 +31,7 @@ const MAX_BYTES = 1024 * 1024;
 
 async function askWeatherGov(url: string, signal: AbortSignal): Promise<{ json: unknown; expires: number | null }> {
   const res = await fetch(url, { headers: { "user-agent": USER_AGENT, accept: "application/geo+json" }, signal });
-  if (!res.ok) throw new Error(`weather.gov answered ${res.status}`);
-  const read = await readResponseCapped(res, MAX_BYTES, "reject");
-  if (!read.ok || !read.body) throw new Error("weather.gov’s answer was unreadable");
-  const expires = Date.parse(res.headers?.get("expires") ?? "");
-  return { json: JSON.parse(read.body.toString("utf8")), expires: Number.isNaN(expires) ? null : expires };
+  return readServiceJson(res, "weather.gov", MAX_BYTES);
 }
 
 /**

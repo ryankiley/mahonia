@@ -62,7 +62,7 @@ beforeEach(async () => {
   // every press in these cases starts from
   await wrapper.find("button.head__add").trigger("click");
   await nextTick();
-  expect(wrapper.find(".head__panel").exists()).toBe(true);
+  expect(wrapper.find(".linkpanel").exists()).toBe(true);
   expect(document.activeElement).toBe(wrapper.find("input[type=url]").element);
 });
 
@@ -85,7 +85,7 @@ describe("the trail panel under a mouse press", () => {
 
     press(label.element);
     await nextTick();
-    expect(wrapper.find(".head__panel").exists()).toBe(true);
+    expect(wrapper.find(".linkpanel").exists()).toBe(true);
 
     // the mouseup that follows lands on the same label, so the click fires — and the
     // label hands it to its input, which is what opens the chooser
@@ -96,11 +96,11 @@ describe("the trail panel under a mouse press", () => {
   // The same walk from anything else in the panel that isn't a control: the field's
   // label, now that the panel has no lede, is the text a stray press lands on.
   it("stays open when its own text is pressed", async () => {
-    press(wrapper.find(".head__panellabel").element);
+    press(wrapper.find(".linkpanel__label").element);
     await nextTick();
-    expect(wrapper.find(".head__panel").exists()).toBe(true);
+    expect(wrapper.find(".linkpanel").exists()).toBe(true);
     // focus went to the panel, not past it to the editor's <main>
-    expect(wrapper.find(".head__panel").element.contains(document.activeElement)).toBe(true);
+    expect(wrapper.find(".linkpanel").element.contains(document.activeElement)).toBe(true);
   });
 
   // Held: the keyboard path is what the focusout closer exists for. Focus actually
@@ -108,6 +108,6 @@ describe("the trail panel under a mouse press", () => {
   it("still closes when focus moves to a control outside it", async () => {
     after.focus();
     await nextTick();
-    expect(wrapper.find(".head__panel").exists()).toBe(false);
+    expect(wrapper.find(".linkpanel").exists()).toBe(false);
   });
 });

@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-21",
+  "fixed": [
+    "A trip's weather, sunrise and sunset are read on the trail each hike walks when a trip has several trails.",
+    "Pressing Edit the route while the map shrinks opens it full screen again for the edit.",
+    "A shared trip shows the trail end's height on the same days the editor does."
+  ]
+}

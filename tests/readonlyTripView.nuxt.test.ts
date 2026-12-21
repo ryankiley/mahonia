@@ -157,7 +157,7 @@ describe("the share page's mode bar", () => {
 
 describe("a shared day's figures", () => {
   // the walk's row: Trailhead, now that its trail end has a row of its own for when it's reached
-  const hike = (day: DOMWrapper<Element>) => day.findAll(".trip__pins--day > .trip__row").find((r) => r.get(".trip__what").text() === "Trailhead")!;
+  const hike = (day: DOMWrapper<Element>) => day.findAll(".trip__pins > .trip__row").find((r) => r.get(".trip__what").text() === "Trailhead")!;
 
   it("wears the stairs on the climb the editor's hike row does", async () => {
     const days = await openTrip(mountView(withTrip()));
@@ -229,6 +229,28 @@ describe("a shared day's night", () => {
     expect(days[2]!.findAll(".trip__pins .trip__what").map((p) => p.text())).toContain("Hotel");
   });
 
+  // the editor's rule (useTrailPlanRoute nightFolded): the height is the folded night's, and a
+  // day whose finish an end pin marks had no night row to fold
+  it("says the trail end's height for a night folded into its hotel, not where an end pin marks the finish", async () => {
+    const line = [{ lat: 45.9, lon: 6.8 }, { lat: 45.95, lon: 6.9 }];
+    const heights = (withPin: boolean) =>
+      blankList({
+        startDate: "2026-07-01",
+        endDate: "2026-07-01",
+        trailDistanceM: 8000,
+        routeGeometry: encodePolyline(line),
+        trailProfile: "1000,1200,1400",
+        waypoints: withPin ? [{ id: "route-end", kind: "end", alongM: Math.round(cumulativeM(line).at(-1)!) }] : [],
+        days: [{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "w", label: "Hike", kind: "walk" }, { id: "h", label: "Hotel", kind: "stay" }] }],
+      });
+    const said = async (withPin: boolean) => {
+      const [day] = await openTrip(mountView(heights(withPin)));
+      return day!.text().includes("Height ") || day!.text().includes("Ends at");
+    };
+    expect(await said(false)).toBe(true);
+    expect(await said(true)).toBe(false);
+  });
+
   it("reads a day the route doesn't reach, with nothing in it, as no walking too", async () => {
     const list = blankList({
       startDate: "2026-07-01",
@@ -297,8 +319,8 @@ describe("a shared day's night", () => {
     const [day] = await openTrip(mountView(list));
     const rows = day!.findAll(".trip__pins .trip__row");
     expect(rows.map((r) => r.get(".trip__what").text())).toEqual(["Trailhead", "Water: Spring", "Finish: Trail end"]);
-    expect(rows[0]!.find(".trip__atdist").exists()).toBe(true);
-    expect(rows[2]!.find(".trip__atdist").exists()).toBe(true);
+    expect(rows[0]!.find(".trip__at").exists()).toBe(true);
+    expect(rows[2]!.find(".trip__at").exists()).toBe(true);
   });
 
   // Ryan, 2026-12-20, yes to keeping it only on a day close enough to have a forecast:
@@ -354,6 +376,21 @@ describe("a shared day's night", () => {
     const link = days[0]!.get(".tripday__forecast");
     expect(link.text()).toMatch(/^-?\d.*°/);
     expect(link.attributes("aria-label")).toMatch(/^Forecast .*, snow, on weather\.gov$/);
+  });
+
+  // a trip of several trails sets the list's own route aside (shared/hikes), here one left in
+  // the Alps: its weather and its Sun are its hike's, in Yosemite
+  it("reads a day's weather on the trail its hike walks, not on the list's route set aside", async () => {
+    const list = blankList({
+      startDate: TODAY,
+      endDate: TODAY,
+      trailDistanceM: 8000,
+      routeGeometry: encodePolyline([{ lat: 45.9, lon: 6.8 }, { lat: 45.95, lon: 6.9 }]),
+      routes: [{ id: "r1", geometry: encodePolyline([{ lat: 37.79, lon: -119.27 }, { lat: 37.8, lon: -119.25 }]), distanceM: 8000 }],
+      days: [{ id: "d1", sortOrder: 0, entries: [{ id: "w", label: "Hike", kind: "walk", routeId: "r1" }] }],
+    });
+    const [day] = await openTrip(mountView(list));
+    expect(day!.get(".tripday__forecast").attributes("aria-label")).toMatch(/on weather\.gov$/);
   });
 
   // Ryan, 2026-12-20: "I'd like to keep that weather listed on a trip after the fact"
@@ -421,9 +458,9 @@ describe("a shared day's night", () => {
     // typed by name, it's just its name, before its time
     expect(dinner!.get(".trip__what").text()).toBe("Dinner");
     expect(dinner!.find("a").exists()).toBe(false);
-    expect(dinner!.findAll(".trip__sub .trip__subpart").map((p) => p.text())).toEqual(["Le Serpolet", "7:00 PM"]);
+    expect(dinner!.findAll(".trip__sub .tripday__part").map((p) => p.text())).toEqual(["Le Serpolet", "7:00 PM"]);
     // nothing but the time the editor guesses for it
-    expect(bakery!.findAll(".trip__sub .trip__subpart").map((p) => p.text())).toEqual(["About ~7:30 PM"]);
+    expect(bakery!.findAll(".trip__sub .tripday__part").map((p) => p.text())).toEqual(["About ~7:30 PM"]);
   });
 
   it("reads the hike's ends as two rows, Trailhead and Trail end, each with where it is", async () => {
@@ -436,7 +473,7 @@ describe("a shared day's night", () => {
     const rows = days[1]!.findAll(".trip__pins .trip__row");
     expect(rows.map((r) => r.get(".trip__what").text())).toEqual(["Trailhead", "Trail end", "Hut: Rifugio Bonatti"]);
     expect(rows[0]!.get(".trip__sub a").text()).toBe("Les Houches");
-    expect(rows[1]!.get(".trip__sub .trip__subpart").text()).toBe("Les Contamines");
+    expect(rows[1]!.get(".trip__sub .tripday__part").text()).toBe("Les Contamines");
   });
 });
 

@@ -52,7 +52,7 @@ function terrainFor(
   profile: readonly number[],
   routeM: number,
   routeAscentM: number | undefined,
-  jumpsM: readonly number[] = [],
+  jumpsM: readonly number[],
 ): DayFactsTerrain {
   const breaks = pieceBreaks(profile.length, jumpsM, routeM);
   const eased = smoothPieces(profile, SMOOTH_WINDOW, breaks);
@@ -123,27 +123,24 @@ function longestRun(eased: readonly number[], first: number, last: number, stepM
 }
 
 /**
- * The facts for one day. Null when there is nothing to read: no profile, no route
- * length, or a day that owns no ground.
+ * The facts for one day, or null for one that owns no ground.
  *
  * Heights come off the RAW profile (a camp is where the samples say it is; smoothing
  * would move a summit). The climb and the grade come off the SMOOTHED series, the same
  * one the day's climb total and the chart's shading use, so a day's "longest climb"
  * can't claim a gain its own climb figure doesn't. The gain is scaled by the route's
- * full-resolution ascent the way dayClimbs scales, since the stored profile smooths
- * away some real undulation and under-reads a climb by the same share.
+ * full-resolution ascent the way dayClimbsForRanges scales, since the stored profile
+ * smooths away some real undulation and under-reads a climb by the same share.
  *
  * On a route in pieces (`jumpsM`, as elevationAt takes them), nothing is read across a jump.
  */
-export function dayFacts(
+function dayFacts(
   profile: readonly number[],
-  routeM: number | undefined,
+  routeM: number,
   range: DayRange,
-  routeAscentM?: number,
-  prepared?: DayFactsTerrain,
-  jumpsM: readonly number[] = [],
+  { eased, sunk, climbScale: scale, grades, breaks }: DayFactsTerrain,
+  jumpsM: readonly number[],
 ): DayFacts | null {
-  if (profile.length < 2 || !routeM || !(routeM > 0) || !(range.toM > range.fromM)) return null;
   const n = profile.length;
   const stepM = routeM / (n - 1);
   const fromM = Math.max(0, range.fromM);
@@ -165,10 +162,8 @@ export function dayFacts(
   };
 
   // the longest climb, and the longest descent: the same walk over the ground upside
-  // down. Scaled alike, as the day's climb and drop figures are (dayClimbs).
+  // down. Scaled alike, as the day's climb and drop figures are (dayClimbsForRanges).
   if (last > first) {
-    const terrain = prepared ?? terrainFor(profile, routeM, routeAscentM, jumpsM);
-    const { eased, sunk, climbScale: scale, grades, breaks } = terrain;
     // each piece the day walks on its own, and the longest of theirs
     const walked = cutAt(first, [...breaks].filter((b) => b > first && b <= last), last + 1);
     const longest = (ground: readonly number[]) =>
@@ -192,7 +187,8 @@ export function dayFacts(
 }
 
 /**
- * Facts for a whole itinerary. The profile's smoothing, climb calibration and grades
+ * Facts for a whole itinerary, null for a day with nothing to read: no profile, no route
+ * length, or no ground of its own. The profile's smoothing, climb calibration and grades
  * are route-wide, so calculate them once rather than once for every day on the Trip tab.
  */
 export function dayFactsForRanges(
@@ -202,9 +198,7 @@ export function dayFactsForRanges(
   routeAscentM?: number,
   jumpsM: readonly number[] = [],
 ): (DayFacts | null)[] {
-  const ownsGround = ranges.some((range) => range.toM > range.fromM);
-  const prepared = profile.length >= 2 && routeM && routeM > 0 && ownsGround
-    ? terrainFor(profile, routeM, routeAscentM, jumpsM)
-    : undefined;
-  return ranges.map((range) => dayFacts(profile, routeM, range, routeAscentM, prepared, jumpsM));
+  if (profile.length < 2 || !routeM || !(routeM > 0) || !ranges.some((range) => range.toM > range.fromM)) return ranges.map(() => null);
+  const terrain = terrainFor(profile, routeM, routeAscentM, jumpsM);
+  return ranges.map((range) => dayFacts(profile, routeM, range, terrain, jumpsM));
 }

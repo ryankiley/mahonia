@@ -260,14 +260,14 @@ describe("where the import dialog says a backup comes from", () => {
     );
 
     await submit(w, '{"not":"a list"}');
-    expect(w.get(".import__err").text()).toBe(
+    expect(w.get('[role="alert"]').text()).toBe(
       "That looks like JSON, but not a list backup. Make one from the Export tab in Sharing.",
     );
 
     const text = '{"not":"a list"}';
     w.findComponent({ name: "FilePickButton" }).vm.$emit("text", text, new File([text], "pack.json"));
     await nextTick();
-    expect(w.get(".import__err").text()).toBe(
+    expect(w.get('[role="alert"]').text()).toBe(
       "Couldn’t read that file as a list backup. Make one from the Export tab in Sharing.",
     );
     expect(w.text()).not.toContain("Download JSON");
@@ -281,10 +281,10 @@ describe("where the import dialog says a backup comes from", () => {
     const takeout = JSON.stringify({ format: "mahonia-account-export", version: 1, exportedAt: "x", lists: [{}, {}], gear: { items: [] } });
     const said = "That’s an account export, with 2 lists in it. A list comes back from its own JSON; My Gear’s import reads the gear in this file.";
     await submit(w, takeout);
-    expect(w.get(".import__err").text()).toBe(said);
+    expect(w.get('[role="alert"]').text()).toBe(said);
     w.findComponent({ name: "FilePickButton" }).vm.$emit("text", takeout, new File([takeout], "mahonia-export.json"));
     await nextTick();
-    expect(w.get(".import__err").text()).toBe(said);
+    expect(w.get('[role="alert"]').text()).toBe(said);
   });
 
   it("names the paste box for a screen reader, not by its placeholder alone", () => {
@@ -336,7 +336,7 @@ describe("the import dialog's buttons", () => {
     const w = dialog();
     const row = w.get(".import__pick");
     expect(row.find("button.filepick").exists()).toBe(true);
-    const why = row.get("button.import__why");
+    const why = row.get("button.helptip");
     expect(why.attributes("aria-label")).toBe("Which files and columns can be imported");
     expect(w.findComponent({ name: "Tooltip" }).props("text")).toContain(
       "A CSV’s header row names its columns: Category, Item Name, Qty, Weight, Unit, Worn, Consumable. Without one, each line is an item.",

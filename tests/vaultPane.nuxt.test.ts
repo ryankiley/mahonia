@@ -98,3 +98,20 @@ describe("the panel's search across tabs", () => {
     expect(pane.find(".vp__note").exists()).toBe(false);
   });
 });
+
+describe("the panel's tabs from the keyboard", () => {
+  it("are one tab stop, and the arrows move and wrap inside it", async () => {
+    const pane = await openPane();
+    const tabs = () => pane.findAll<HTMLButtonElement>('[role="tab"]');
+    const stops = () => tabs().filter((t) => t.attributes("tabindex") === "0").map((t) => t.text());
+    expect(stops()).toEqual(["Gear"]);
+
+    tabs()[0]!.element.focus();
+    await tabs()[0]!.trigger("keydown", { key: "ArrowLeft" });
+    await nextTick();
+    const last = tabs().at(-1)!;
+    expect(last.attributes("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(last.element);
+    expect(stops()).toEqual([last.text()]);
+  });
+});
