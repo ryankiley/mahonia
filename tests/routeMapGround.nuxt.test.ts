@@ -31,7 +31,7 @@ describe("the route on the map", () => {
   // The report: an imported route drew nothing on the map until a day was planned.
   it("is drawn as ground when no day has been planned", async () => {
     const t = await open([]);
-    expect(t.ours()).toEqual(["route-ground-casing", "route-ground"]);
+    expect(t.ours()).toEqual(["route-ground-casing", "route-ground", "route-arrows"]);
     const line = t.map.getSource<{ data: GeoJSON.FeatureCollection }>("route")!.data;
     expect(line.features).toHaveLength(1);
     expect((line.features[0]!.geometry as GeoJSON.LineString).coordinates).toHaveLength(4);
@@ -41,7 +41,7 @@ describe("the route on the map", () => {
   // leg lands on top of it and what stays visible is what nobody has claimed.
   it("keeps the ground under the day legs, ground first", async () => {
     const t = await open([800]);
-    expect(t.ours()).toEqual(["route-ground-casing", "route-ground", "route-leg-casing-0", "route-leg-0"]);
+    expect(t.ours()).toEqual(["route-ground-casing", "route-ground", "route-leg-casing-0", "route-leg-0", "route-arrows"]);
   });
 
   // Planning after the fact: the itinerary changing rebuilds the lines, and the ground
@@ -54,7 +54,7 @@ describe("the route on the map", () => {
     expect(t.ours()).toContain("route-leg-0");
     await t.wrapper.setProps({ dayDistancesM: [] });
     await nextTick();
-    expect(t.ours()).toEqual(["route-ground-casing", "route-ground"]);
+    expect(t.ours()).toEqual(["route-ground-casing", "route-ground", "route-arrows"]);
   });
 
   // Over the ground and its roads, and under its NAMES, as a phone's own map draws a route
