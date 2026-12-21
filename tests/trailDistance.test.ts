@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   distanceFieldValue,
   formatDistance,
-  heightFieldValue,
   heightStepFor,
   heightValue,
   normalizeDistanceUnit,
@@ -178,28 +177,18 @@ describe("distanceFieldValue", () => {
   });
 });
 
-describe("heightStepFor / heightFieldValue", () => {
+describe("heightStepFor", () => {
   it("rounds feet to ten and metres to one", () => {
     expect(heightStepFor("mi")).toBe(10);
     expect(heightStepFor("km")).toBe(1);
   });
 
-  it("prints a field value that parses back, ungrouped", () => {
-    // 690 m is 2263.8 ft: to the nearest 10, and no thousands separator
-    expect(heightFieldValue(690, "mi")).toBe("2260");
-    expect(heightFieldValue(690, "km")).toBe("690");
-    expect(heightFieldValue(690.4, "km")).toBe("690");
-    expect(heightFieldValue(1234.5, "km")).toBe("1235");
-    expect(parseDistanceM(heightFieldValue(690, "km"), "m")).toBe(690);
-  });
-
-  it("is empty for no height, and prints a genuine zero", () => {
-    expect(heightFieldValue(undefined, "mi")).toBe("");
-    expect(heightFieldValue(0, "mi")).toBe("0");
-  });
-
-  it("agrees with heightValue's rounding, minus the grouping", () => {
-    expect(heightFieldValue(7316 / 3.28084, "mi")).toBe(heightValue(7316 / 3.28084, "mi", heightStepFor("mi")).replace(",", ""));
+  it("is the step a stated height is held to, a genuine zero included", () => {
+    // 690 m is 2263.8 ft: to the nearest 10
+    expect(heightValue(690, "mi", heightStepFor("mi"))).toBe("2,260");
+    expect(heightValue(690.4, "km", heightStepFor("km"))).toBe("690");
+    expect(heightValue(1234.5, "km", heightStepFor("km"))).toBe("1,235");
+    expect(heightValue(0, "mi", heightStepFor("mi"))).toBe("0");
   });
 });
 

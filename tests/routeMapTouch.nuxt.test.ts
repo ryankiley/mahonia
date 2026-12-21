@@ -45,8 +45,8 @@ afterEach(() => {
   delete document.documentElement.dataset.input;
 });
 
-async function open() {
-  const { wrapper, root } = await mountRouteMap({});
+async function open(props: Parameters<typeof mountRouteMap>[0] = {}) {
+  const { wrapper, root } = await mountRouteMap(props);
   const map = mapIn(root)!;
   return {
     wrapper,
@@ -65,6 +65,8 @@ async function open() {
     // is a wrapper around it, so it's found rather than assumed
     expanded: () => wrapper.element.querySelector(".routemap")!.classList.contains("is-expanded"),
     expand: () => wrapper.find(".routemap__expand").trigger("click"),
+    /** the edit's own bar is up */
+    editing: () => wrapper.findAll("button").some((b) => b.text() === "Done"),
   };
 }
 const escape = () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
@@ -130,5 +132,19 @@ describe("closing the expanded map", () => {
     await Promise.resolve();
     expect(m.expanded()).toBe(true); // still sliding home
     await vi.waitFor(() => expect(m.expanded()).toBe(false), { timeout: 2_000 });
+  });
+
+  // the edit started in the window as it closed, and was left in the page's small map, whose
+  // buttons and gestures aren't the edit's
+  it("opens back out for an edit asked for while it slides home", async () => {
+    const m = await open({ saveRoute: async () => {} });
+    await m.expand();
+    await m.expand();
+    expect(m.expanded()).toBe(true); // still sliding home
+    await m.wrapper.get('[aria-label="Edit the route"]').trigger("click");
+    await vi.waitFor(() => expect(m.editing()).toBe(true), { timeout: 2_000 });
+    await new Promise((r) => setTimeout(r, 900)); // past the close's own beat
+    expect(m.editing()).toBe(true);
+    expect(m.expanded()).toBe(true);
   });
 });

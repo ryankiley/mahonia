@@ -6,7 +6,6 @@ import {
   heightUnitFor,
   heightValue,
   resolveDistanceUnit,
-  routeLengthM,
 } from "~~/shared/trailDistance";
 import type { ComputedRef, Ref } from "vue";
 
@@ -27,8 +26,6 @@ interface TripLoadModelInput {
 export function useTripLoadModel({ snapshot, selection, days }: TripLoadModelInput) {
   const distanceUnit = computed(() => resolveDistanceUnit(snapshot.value.trailDistanceUnit));
   const ascentUnit = computed(() => heightUnitFor(distanceUnit.value));
-  const totalDistanceM = computed(() => days.value.reduce((sum, day) => sum + (day?.distanceM ?? 0), 0));
-  const headlineM = computed(() => routeLengthM(snapshot.value.trailDistanceM, [totalDistanceM.value]));
   const routeDescentDiffers = computed(() =>
     descentIsDistinct(snapshot.value.trailAscentM, snapshot.value.trailDescentM),
   );
@@ -66,7 +63,6 @@ export function useTripLoadModel({ snapshot, selection, days }: TripLoadModelInp
     bodyIsDefault,
     bodyUnit,
     distanceUnit,
-    headlineM,
     load,
     packMg,
     routeDescentDiffers,

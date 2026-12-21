@@ -12,7 +12,7 @@
 import tzLookup from "@photostructure/tz-lookup";
 import { readMetForecast, type Forecast } from "../../shared/forecastDays";
 import type { PointAsk } from "../../shared/conditions";
-import { readResponseCapped } from "./http";
+import { readServiceJson } from "./http";
 
 const LOCATIONFORECAST = "https://api.met.no/weatherapi/locationforecast/2.0/complete";
 const USER_AGENT = "Mahonia/1.0 (+https://mahonia.app; https://github.com/ryankiley/mahonia)";
@@ -48,12 +48,6 @@ export async function metForecast(at: PointAsk): Promise<{ forecast: Forecast | 
     headers: { "user-agent": USER_AGENT, accept: "application/json" },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  if (!res.ok) throw new Error(`met.no answered ${res.status}`);
-  const read = await readResponseCapped(res, MAX_BYTES, "reject");
-  if (!read.ok || !read.body) throw new Error("met.no’s answer was unreadable");
-  const expires = Date.parse(res.headers?.get("expires") ?? "");
-  return {
-    forecast: readMetForecast(JSON.parse(read.body.toString("utf8")), zoneAt(at.lat, at.lon)),
-    expires: Number.isNaN(expires) ? null : expires,
-  };
+  const { json, expires } = await readServiceJson(res, "met.no", MAX_BYTES);
+  return { forecast: readMetForecast(json, zoneAt(at.lat, at.lon)), expires };
 }

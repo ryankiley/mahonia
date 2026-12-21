@@ -677,7 +677,7 @@ function onFocusIn(ev: FocusEvent) {
     // instead, FOCUS_MARGIN under the sticky topbar, and the menu gets the screen; in the
     // upper half it already has the room and stays where you tapped it. The menu sizes
     // itself to whatever this leaves, and flips above only when the page had no more
-    // scroll to give (ItemInput's placeMenu; the arithmetic is app/utils/viewportRoom).
+    // scroll to give (useSuggestPlacement; the arithmetic is app/utils/viewportRoom).
     // A fine pointer has no keyboard eating the screen, so it keeps the minimum move.
     if (coarse && el.getAttribute("aria-autocomplete") === "list") {
       const lift = liftForSuggestions(r, { top: vvTop, bottom: vvTop + vvH }, visibleBand().top, margin);

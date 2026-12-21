@@ -224,8 +224,8 @@ export interface CsvImportOptions {
 }
 
 /** What a CSV reads as: the list's content, and the unit most of its rows were
- *  written in when one unit outnumbers the rest, which is the list's own. */
-/** `typed`: read as a list typed one item a line, not as a table or a CSV. The import
+ *  written in when one unit outnumbers the rest, which is the list's own.
+ *  `typed`: read as a list typed one item a line, not as a table or a CSV. The import
  *  dialog follows a Mahonia link only in such text; a table is read as pasted. */
 export type CsvListData = ListData & { displayUnit?: Unit; typed?: true };
 

@@ -99,8 +99,9 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ trace: [alongM: number | null] }>();
 
 // A unitless drawing space. X is 0–1000, Y is 0–200, and CSS decides the physical size.
-// One thing is measured, the drawing's width, and only for the gap between days, which is
-// in real pixels (see DAY_GAP_PX); everything else scales with the box.
+// One thing is measured, the drawing's box: its width for the gap between days, which is in
+// real pixels (see DAY_GAP_PX), and its shape for the round dots (aspect). Everything else
+// scales with the box.
 const VB_W = 1000;
 const VB_H = 200;
 // The cursor dot's radius, in viewBox units. Named because it appears twice — the X radius
@@ -213,11 +214,14 @@ const DAY_GAP_PX = 2;
  *  of a run, so a ridge stops this much shorter for its visible gap to match the fill's. */
 const RIDGE_CAP_PX = 1;
 /**
- * The drawing's width on screen, the one measurement this component keeps, because the
- * day gap is in pixels and everything else is in viewBox units. Until it is measured (and
- * on the server) a typical panel's, so the first paint is already close.
+ * The drawing's width on screen, because the day gap is in pixels and everything else is in
+ * viewBox units. Until it is measured (and on the server) a typical panel's, so the first
+ * paint is already close.
  */
 const widthPx = ref(640);
+/** width/height of the drawing, so a dot (the cursor's, yours) can be counter-scaled back to
+ *  a circle */
+const aspect = ref(1);
 const svgRef = useTemplateRef<SVGSVGElement>("svgRef");
 let sizer: ResizeObserver | undefined;
 watch(
@@ -229,7 +233,6 @@ watch(
       const w = entry?.contentRect.width ?? 0;
       const h = entry?.contentRect.height ?? 0;
       if (w > 0) widthPx.value = w;
-      // the dot that marks you is drawn with no pointer over the chart to measure it by
       if (w > 0 && h > 0) aspect.value = w / h;
     });
     sizer.observe(el);
@@ -425,10 +428,6 @@ const readGrade = (pct: number) => {
  * whole shape can be measured, which it can't.
  */
 const hoverIdx = ref<number | null>(null);
-// width/height of the rendered box, so the dot can be counter-scaled back to a circle.
-// Measured on hover rather than kept current — it only matters while a dot is on screen,
-// and the width the day gap keeps (widthPx) knows nothing of the height.
-const aspect = ref(1);
 
 /**
  * Touch needs THREE things a mouse doesn't, and the chart read as broken without them —
@@ -461,7 +460,6 @@ function onMove(e: PointerEvent) {
   if (!el) return;
   const r = el.getBoundingClientRect();
   if (!(r.width > 0)) return;
-  aspect.value = r.height > 0 ? r.width / r.height : 1;
   const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
   // where the pointer is, between samples too: a day's chart holds a couple of dozen, and
   // read only at them the cursor jumped half a mile at a time (Ryan, 2026-12-06: "not very

@@ -1,4 +1,3 @@
-import type { FeatureCollection } from "geojson";
 import type { GeoJSONSource, Map as GlMap, MapMouseEvent, MapTouchEvent } from "maplibre-gl";
 import { computed, ref, shallowRef } from "vue";
 import { RouteEditor, reshape, type Reshaped } from "~~/shared/routeEdit";
@@ -10,7 +9,7 @@ import { metresPerPixel } from "~~/shared/trails/grid";
 import type { Stretch } from "~~/shared/trails/match";
 import { routeOnMapTrails, snapToMapTrails } from "~/utils/trails";
 import { FLY_MS, TRAILS_ZOOM } from "~/utils/mapOpening";
-import { lineFeature } from "~/utils/mapGeo";
+import { collection, lineFeature } from "~/utils/mapGeo";
 import { roomImage } from "~/utils/mapRoom";
 import { arrowLayer, arrowsAlong, type ArrowInk } from "~/utils/routeArrows";
 import { motionIsInstant } from "~/plugins/inputModality.client";
@@ -76,11 +75,7 @@ const DRAW_ZOOM = 10;
  */
 const ZOOM_IN_STEP = 6;
 
-const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
-const linesOf = (lines: { kind: string; points: LatLon[] }[]): FeatureCollection => ({
-  type: "FeatureCollection",
-  features: lines.map((l) => lineFeature(l.points, { kind: l.kind })),
-});
+const linesOf = (lines: { kind: string; points: LatLon[] }[]) => collection(lines.map((l) => lineFeature(l.points, { kind: l.kind })));
 
 /** how far a place is from a point of the map's canvas, in pixels */
 function pxFrom(m: GlMap, p: LatLon, x: number, y: number): number {
@@ -243,7 +238,7 @@ export function useRouteMapEdit(d: EditDeps) {
    *  style the map loads during one. A map nobody is editing carries none of them. */
   function addLayers(m: GlMap) {
     if (!editing.value || m.getSource(EDIT_LINE)) return;
-    for (const id of SOURCES) m.addSource(id, { type: "geojson", data: EMPTY });
+    for (const id of SOURCES) m.addSource(id, { type: "geojson", data: collection() });
     drafted = false;
     const ink = d.ink();
     arrowInk = ink;
@@ -348,14 +343,15 @@ export function useRouteMapEdit(d: EditDeps) {
     if (!d.styled()) return;
     const ed = editor.value;
     source(EDIT_LINE)?.setData(linesOf((ed?.legs ?? []).filter((l) => l.kind !== "jump")));
-    source(EDIT_ANCHORS)?.setData({
-      type: "FeatureCollection",
-      features: (ed ? shown(ed) : []).map((a) => ({
-        type: "Feature",
-        properties: { key: a.when === "always" },
-        geometry: { type: "Point", coordinates: [a.p.lon, a.p.lat] },
-      })),
-    });
+    source(EDIT_ANCHORS)?.setData(
+      collection(
+        (ed ? shown(ed) : []).map((a) => ({
+          type: "Feature",
+          properties: { key: a.when === "always" },
+          geometry: { type: "Point", coordinates: [a.p.lon, a.p.lat] },
+        })),
+      ),
+    );
     renderArrows(ed);
     renderDraft();
   }
@@ -364,7 +360,7 @@ export function useRouteMapEdit(d: EditDeps) {
     const m = d.map();
     const ink = arrowInk;
     if (!m || !ink) return;
-    if (!ed) return void source(EDIT_ARROWS)?.setData(EMPTY);
+    if (!ed) return void source(EDIT_ARROWS)?.setData(collection());
     const at = ed.anchorsAlong();
     const gaps = ed.legs.flatMap((l, k) => (l.kind === "gap" ? [{ fromM: at[k]!, toM: at[k + 1]! }] : []));
     source(EDIT_ARROWS)?.setData(arrowsAlong(m, ed.line(), between(gaps).map((s) => ({ ...s, ink }))));
@@ -445,15 +441,10 @@ export function useRouteMapEdit(d: EditDeps) {
 
   // a step back or forward, and the bar says what the line as it now stands asks for: a gap
   // that came back, or one that went
-  function undo() {
-    if (gesture || !editor.value?.canUndo) return;
-    editor.value.undo();
-    note.value = hint();
-    render();
-  }
-  function redo() {
-    if (gesture || !editor.value?.canRedo) return;
-    editor.value.redo();
+  function step(way: "undo" | "redo") {
+    const ed = editor.value;
+    if (gesture || !ed || !(way === "undo" ? ed.canUndo : ed.canRedo)) return;
+    ed[way]();
     note.value = hint();
     render();
   }
@@ -605,6 +596,13 @@ export function useRouteMapEdit(d: EditDeps) {
     };
   }
 
+  /** what holdPan took, given back */
+  function letGo() {
+    unlisten?.();
+    unlisten = null;
+    d.map()?.dragPan.enable();
+  }
+
   function onMove(ev: PointerEvent) {
     const g = gesture;
     if (!g) return;
@@ -619,9 +617,7 @@ export function useRouteMapEdit(d: EditDeps) {
   async function onUp(ev: PointerEvent) {
     const g = gesture;
     if (!g) return;
-    unlisten?.();
-    unlisten = null;
-    d.map()?.dragPan.enable();
+    letGo();
     unreached = false;
     g.free ||= ev.altKey;
     const [x, y] = d.mapPoint(ev.clientX, ev.clientY);
@@ -636,11 +632,9 @@ export function useRouteMapEdit(d: EditDeps) {
 
   /** a gesture left mid-way (Cancel, Escape, the map going): nothing it did stays */
   function endGesture() {
-    unlisten?.();
-    unlisten = null;
+    letGo();
     gesture?.drop();
     gesture = null;
-    d.map()?.dragPan.enable();
   }
 
   // ---- the three tools ----
@@ -784,19 +778,24 @@ export function useRouteMapEdit(d: EditDeps) {
   }
 
   let unreached = false;
-  /** Legs through these points along the map's trails, or straight: asked for so, or the
-   *  trails out of reach. The edit is busy while the router is asked. */
-  async function routeThrough(pts: LatLon[], isFree: boolean): Promise<Stretch[]> {
-    if (isFree) return straight(pts);
+  /** What the map's trails answer, or `drawn`, the line as it was drawn, with them out of reach.
+   *  The edit is busy while they are asked. */
+  async function askTrails(ask: () => Promise<Stretch[]>, drawn: Stretch[]): Promise<Stretch[]> {
     busy.value++;
     try {
-      return await routeOnMapTrails(d.origin, pts, metresAPixel());
+      return await ask();
     } catch {
       unreached = true;
-      return straight(pts);
+      return drawn;
     } finally {
       busy.value--;
     }
+  }
+  /** Legs through these points along the map's trails, or straight: asked for so, or the
+   *  trails out of reach. */
+  async function routeThrough(pts: LatLon[], isFree: boolean): Promise<Stretch[]> {
+    const drawn = straight(pts);
+    return isFree ? drawn : askTrails(() => routeOnMapTrails(d.origin, pts, metresAPixel()), drawn);
   }
 
   /** Where the piece that anchor `k` is on runs from and to along the line, or, with no anchor
@@ -932,17 +931,10 @@ export function useRouteMapEdit(d: EditDeps) {
   /** A stroke onto the trails, as a sketch is matched; where the map has no trail it stays as
    *  drawn, dashed. Straight asked for, or the trails out of reach, it is all as drawn. */
   async function matchStroke(pts: LatLon[], isFree: boolean): Promise<Stretch[]> {
-    if (isFree) return [{ points: pts, onTrail: false }];
-    busy.value++;
+    const drawn = [{ points: pts, onTrail: false }];
+    if (isFree) return drawn;
     note.value = "Matching the line to the trails…";
-    try {
-      return (await snapToMapTrails(d.origin, pts, "sketch", metresAPixel())).stretches;
-    } catch {
-      unreached = true;
-      return [{ points: pts, onTrail: false }];
-    } finally {
-      busy.value--;
-    }
+    return askTrails(async () => (await snapToMapTrails(d.origin, pts, "sketch", metresAPixel())).stretches, drawn);
   }
 
   return {
@@ -963,8 +955,8 @@ export function useRouteMapEdit(d: EditDeps) {
     start,
     cancel: () => stop(),
     done,
-    undo,
-    redo,
+    undo: () => step("undo"),
+    redo: () => step("redo"),
     setTool,
     hover,
     onDown,

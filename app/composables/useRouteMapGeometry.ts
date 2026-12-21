@@ -25,9 +25,10 @@ interface RouteMapGeometryInput {
 export function useRouteMapGeometry({ geometry, dayDistancesM, ranges: placedRanges, trailM }: RouteMapGeometryInput) {
   const points = computed<LatLon[]>(() => decodePolyline(geometry.value));
   const cum = computed(() => cumulativeM(points.value));
+  const routeLengthM = computed(() => cum.value.at(-1) ?? 0);
   /** trail metres per metre of line: a day's metres, put on the line to draw, divide by
    *  it; a boundary dragged on the line multiplies back by it */
-  const scale = computed(() => lineToTrail(cum.value.at(-1) ?? 0, trailM?.value));
+  const scale = computed(() => lineToTrail(routeLengthM.value, trailM?.value));
   const onLine = (trailAt: number) => trailAt / scale.value;
   const onTrail = (lineAt: number) => lineAt * scale.value;
   // by the count alone, which is all the colours are read from: a new distance on a day keeps
@@ -35,7 +36,6 @@ export function useRouteMapGeometry({ geometry, dayDistancesM, ranges: placedRan
   const dayCount = computed(() => dayDistancesM.value.length);
   const colors = computed(() => dayColorSequence(dayCount.value));
   const ranges = computed<TripDayRange[]>(() => placedRanges?.value ?? dayRanges(dayDistancesM.value));
-  const routeLengthM = computed(() => cum.value.at(-1) ?? 0);
 
   const dayLegs = computed(() => {
     const legs: { points: LatLon[]; color: string; day: number; fromM: number; toM: number }[] = [];

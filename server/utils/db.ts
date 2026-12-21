@@ -225,9 +225,6 @@ export const LISTS_DDL: string[] = [
   // stays out of it and is rechecked per row: a list kept only by its days or trails
   // still sits in the index and is read each night.
   `CREATE INDEX IF NOT EXISTS idx_lists_reapable ON lists(updated_at) WHERE status='active' AND deleted_at IS NULL AND item_count <= 1 AND ${NO_TRIP_IN_COLUMNS}`,
-  // the reap's index before it left out lists that hold a trip. Delete this once it
-  // has deployed.
-  `DROP INDEX IF EXISTS idx_lists_reap`,
   // the second stage (purgeDeletedLists) walks the OPPOSITE condition to every
   // partial index above: soft-deleted rows past the grace window. `WHERE deleted_at
   // IS NULL` cannot serve `WHERE deleted_at IS NOT NULL`, so this is its own index.

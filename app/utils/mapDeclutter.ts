@@ -9,6 +9,9 @@ export interface MapMark {
   y: number;
 }
 
+/** Whose turn it is, as indexes into `marks`: a tier at a time, and in the order given within one. */
+const byTier = (marks: readonly MapMark[]) => marks.map((_, i) => i).sort((a, b) => marks[a]!.tier - marks[b]!.tier || a - b);
+
 /**
  * Which pins shrink to a dot, one answer a mark (Ryan, 2026-12-07, agreeing to: "always
  * show nights and hike ends, then your waypoints, then places, and shrink a lower-priority
@@ -27,10 +30,9 @@ export interface MapMark {
  * distance between two tips is the distance between their drops.
  */
 export function pinsToDot(marks: readonly MapMark[], reachPx: number): boolean[] {
-  const order = marks.map((_, i) => i).sort((a, b) => marks[a]!.tier - marks[b]!.tier || a - b);
   const standing: MapMark[] = [];
   const dot = marks.map(() => false);
-  for (const i of order) {
+  for (const i of byTier(marks)) {
     const m = marks[i]!;
     const yieldsTo = (s: MapMark) => (m.tier === 1 ? s.tier === 0 : m.tier > 1);
     if (standing.some((s) => yieldsTo(s) && Math.hypot(s.x - m.x, s.y - m.y) < reachPx)) dot[i] = true;
@@ -39,12 +41,10 @@ export function pinsToDot(marks: readonly MapMark[], reachPx: number): boolean[]
   return dot;
 }
 
-/** A pin's drawn shape, for knowing what its name would cover: the disc's width, how far its
- *  centre stands above the tip (0 for a marker centred on its spot), the gap from the disc to the
- *  name beside it, and a dot's size. */
+/** A pin's drawn shape, for knowing what its name would cover: the width of the disc centred on its
+ *  spot, the gap from the disc to the name beside it, and a dot's size. */
 export interface PinShape {
   disc: number;
-  rise: number;
   gap: number;
   dot: number;
 }
@@ -86,23 +86,20 @@ export function namesToShow(
   pin: PinShape,
   frame?: NameFrame,
 ): NameSide[] {
-  const drawn: Box[] = marks.map((m, i) =>
-    dots[i]
-      ? { x: m.x - pin.dot / 2, y: m.y - pin.dot / 2, w: pin.dot, h: pin.dot }
-      : // from the disc's top down to its tip, or to its foot where it stands on no point
-        { x: m.x - pin.disc / 2, y: m.y - pin.rise - pin.disc / 2, w: pin.disc, h: Math.max(pin.rise, pin.disc / 2) + pin.disc / 2 },
-  );
-  const order = marks.map((_, i) => i).sort((a, b) => marks[a]!.tier - marks[b]!.tier || a - b);
+  const drawn: Box[] = marks.map((m, i) => {
+    const px = dots[i] ? pin.dot : pin.disc;
+    return { x: m.x - px / 2, y: m.y - px / 2, w: px, h: px };
+  });
   const placed: Box[] = [];
   const side: NameSide[] = marks.map(() => null);
   const onMap = (box: Box) =>
     !frame || (box.x >= 0 && box.y >= 0 && box.x + box.w <= frame.w && box.y + box.h <= frame.h && !frame.keepOut?.some((k) => overlaps(box, k)));
   const clear = (box: Box) => onMap(box) && !drawn.some((d) => overlaps(box, d)) && !placed.some((p) => overlaps(box, p));
-  for (const i of order) {
+  for (const i of byTier(marks)) {
     const m = marks[i]!;
     if (dots[i] || !m.name?.w) continue;
     const { w, h } = m.name;
-    const y = m.y - pin.rise - h / 2;
+    const y = m.y - h / 2;
     const right = { x: m.x + pin.disc / 2 + pin.gap, y, w, h };
     const left = { x: m.x - pin.disc / 2 - pin.gap - w, y, w, h };
     const box = clear(right) ? right : clear(left) ? left : null;

@@ -448,8 +448,6 @@ export interface Reshaped {
   geometry: string;
   /** the trail's length: the kept stretches at the old line's scale, the new ones as drawn */
   trailM: number;
-  /** the stored line's own length, which the pins are measured along */
-  lineM: number;
   runs: Run[];
   /** old line metres, in increasing order → the stored new line's metres */
   carry: (oldLineM: readonly number[]) => number[];
@@ -574,7 +572,6 @@ export function reshape(oldLine: readonly LatLon[], legs: readonly Leg[], oldTra
   return {
     geometry: normalizeRouteGeometry(encodePolyline(stored)) ?? "",
     trailM: Math.round(trailAt),
-    lineM: storedCum.at(-1) ?? 0,
     runs,
     pieces,
     oldJumps: jumpsOnTrailM(oldLine, oldTrailM, oldCum),

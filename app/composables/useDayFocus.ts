@@ -7,14 +7,13 @@
  * back on Trip, two of three days were gone). The editor's Trip tab and the share page's
  * both hold one.
  */
-export function useDayFocus(dayCount: () => number, onScreen?: () => boolean) {
+export function useDayFocus(dayCount: () => number, onScreen: () => boolean) {
   const focusDay = ref<number | null>(null);
   watch(dayCount, (n) => {
     if (focusDay.value != null && focusDay.value >= n) focusDay.value = null;
   });
-  if (onScreen)
-    watch(onScreen, (on) => {
-      if (!on) focusDay.value = null;
-    });
+  watch(onScreen, (on) => {
+    if (!on) focusDay.value = null;
+  });
   return focusDay;
 }

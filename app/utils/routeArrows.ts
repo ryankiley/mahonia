@@ -16,7 +16,7 @@
 import type { FeatureCollection } from "geojson";
 import type { LayerSpecification, Map as GlMap } from "maplibre-gl";
 import { IconArrowUpRight } from "~/icons/central/IconArrowUpRight";
-import { lineFeature } from "~/utils/mapGeo";
+import { collection, lineFeature } from "~/utils/mapGeo";
 import { cumulativeM, sliceAlong, type LatLon } from "~~/shared/polyline";
 import { arrowSpans, type Span } from "~~/shared/wayBack";
 
@@ -92,7 +92,7 @@ export function arrowsAlong(m: GlMap, points: readonly LatLon[], stretches: read
       return piece.length ? [lineFeature(piece, { icon: pillImage(m, s.ink, both) })] : [];
     }),
   );
-  return { type: "FeatureCollection", features };
+  return collection(features);
 }
 
 /** Their layer, over a source of the same name. They give way to a pin and to a name already on the

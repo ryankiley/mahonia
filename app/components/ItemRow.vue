@@ -153,8 +153,11 @@ const tick = computed(() => tickState(props.item, children.value, personFilter.s
 function onTick(e: Event) {
   const el = e.target as HTMLInputElement;
   const packed = el.checked;
-  for (const it of tickRows(props.item, children.value, personFilter.selected.value))
-    if (!!it.packed !== packed) c.updateItem(it.id, { packed });
+  c.updateItems(
+    tickRows(props.item, children.value, personFilter.selected.value)
+      .filter((it) => !!it.packed !== packed)
+      .map((it) => ({ id: it.id, patch: { packed } })),
+  );
   // ...then put the ELEMENT back in step with the model, by hand.
   //
   // `checked` and `indeterminate` are DOM properties, and a native click writes both
@@ -1192,9 +1195,9 @@ function dismissFix() {
              has to sit directly under that name at every width — under the row it landed
              beneath the qty · weight line on a phone, describing the wrong thing. This
              is also what puts the two fields next in the tab order after the name.
-             Editing only: the checklist row shows a saved gear type as plain text
-             (.item__csub) and no note at all — nothing there is editable; packing hides
-             this whole face (atoms/item.scss).
+             Editing only: the checklist row shows a saved gear type and note as plain
+             text (.item__csub) — nothing there is editable; packing hides this whole face
+             (atoms/item.scss).
              The .reveal wrapper is a grid whose row animates 1fr↔0fr (Safari-safe slide);
              the two inputs share one inner child so that single-child slide stays clean. -->
         <Transition name="reveal">

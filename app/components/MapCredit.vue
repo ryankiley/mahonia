@@ -52,17 +52,13 @@ const creditId = useId();
 .routemap__attribution {
   position: absolute;
   z-index: 1;
-  right: calc(var(--routemap-edge) + var(--routemap-inset));
-  bottom: calc(var(--routemap-edge) + var(--routemap-inset));
+  right: var(--routemap-right);
+  bottom: var(--routemap-bottom);
   display: flex;
   align-items: center;
   max-width: calc(100% - 2 * var(--routemap-inset));
   border-radius: var(--radius-pill);
   color: var(--map-foreground-secondary);
-}
-.routemap.is-expanded .routemap__attribution {
-  right: max(var(--clip-r) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-right));
-  bottom: max(var(--clip-b) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-bottom));
 }
 // THE FOLD, and the way back out of it: the line closes up into its (i) and opens out of it
 // again, rather than vanishing and appearing (Ryan, 2026-12-08: "add a collapse and reveal

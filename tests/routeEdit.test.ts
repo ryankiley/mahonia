@@ -412,7 +412,7 @@ describe("the plan carried onto a reshaped line", () => {
     expect(pins.map((p) => p.id)).toEqual(["start", "a", "end"]);
     expect(pins[0]!.alongM).toBe(0);
     expect(pins[1]!.alongM).toBeCloseTo(500, -1);
-    expect(pins[2]!.alongM).toBe(Math.round(r.lineM));
+    expect(pins[2]!.alongM).toBe(Math.round(cumulativeM(decodePolyline(r.geometry)).at(-1)!));
   });
 
   it("gives a redrawn day the new stretch's length, and leaves the next day its own", () => {

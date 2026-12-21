@@ -1,6 +1,6 @@
 import type { Map as GlMap } from "maplibre-gl";
 import type { Ref } from "vue";
-import { moveMs, springEase } from "~/utils/mapMotion";
+import { moveMs, springTo } from "~/utils/mapMotion";
 import { BLOCKS, TERRAIN } from "~/utils/topoStyle";
 
 interface TiltDeps {
@@ -81,9 +81,7 @@ export function useMapTilt({ map, styled, editing }: TiltDeps) {
     const to = on ? TILT_PITCH : 0;
     const ms = moveMs();
     const go = () => {
-      if (map() !== m || ask !== tiltAsk) return;
-      if (ms <= 0) return void m.jumpTo({ pitch: to });
-      m.easeTo({ pitch: to, duration: ms, easing: springEase(ms) });
+      if (map() === m && ask === tiltAsk) springTo(m, { pitch: to }, ms);
     };
     if (on) warmRelief(go);
     else go();
