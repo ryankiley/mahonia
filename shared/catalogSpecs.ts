@@ -14,26 +14,43 @@ import type { Unit } from "./types";
 import { formatVolume } from "./water";
 import { unitSystem } from "./weights";
 
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** a figure at the start of a number, never the tail of a longer one ("0F" in "20F") */
+const NUM = "(^|[^\\d])";
+
+interface Spec {
+  /** how the catalog's variants spell the value, as a pattern: `v` is the value, escaped */
+  said: (v: string, n: number) => string;
+  /** the value as the spec line writes it; `n` is a finite number on every axis but `fuel` */
+  show: (n: number, unit: Unit, value: string) => string | null;
+}
+
 /** The axes a spec line shows, in the order it shows them. */
-const SPEC_KEYS = [
-  "temp_f",
-  "fill_power",
-  "insulation_gsm",
-  "r_value",
-  "persons",
-  "volume_l",
-  "capacity_mah",
-  "lumens",
-  "fuel_g",
-  "fuel",
-] as const;
-type SpecKey = (typeof SPEC_KEYS)[number];
+const SPECS = {
+  temp_f: {
+    said: (v) => `${NUM}${v}\\s?°?F\\b`,
+    show: (n, unit) => (unitSystem(unit) === "metric" ? `${Math.round(((n - 32) * 5) / 9)}°C` : `${n}°F`),
+  },
+  fill_power: { said: (v) => `${NUM}${v}\\+?\\s?FP\\b`, show: (n) => `${n} fill` },
+  insulation_gsm: { said: (v) => `${NUM}${v}\\s?gsm\\b|\\bAPEX\\s?${v}\\b`, show: (n) => `${n} gsm` },
+  r_value: { said: (v) => `\\bR-?\\s?${v}\\b`, show: (n) => `R ${n}` },
+  persons: { said: (v) => `${NUM}${v}\\s?P\\b`, show: (n) => `${n}P` },
+  volume_l: {
+    said: (v, n) => `(^|[^\\d.])${v}\\s?L\\b|${NUM}${Math.round(n * 1000)}\\s?ml\\b`,
+    // the water row's own spelling ("220 mL", "1.5 L"), so a volume reads one way
+    show: (n) => (n > 0 ? formatVolume(n * 1000) : null),
+  },
+  capacity_mah: { said: (v) => `${NUM}${v}\\s?mAh\\b`, show: (n) => `${n.toLocaleString("en-US")} mAh` },
+  lumens: { said: (v) => `${NUM}${v}\\s?(?:lumens?|lm)\\b`, show: (n) => `${n.toLocaleString("en-US")} lumens` },
+  fuel_g: { said: (v) => `${NUM}${v}\\s?g\\b`, show: (n) => `${n} g of fuel` },
+  fuel: { said: (v) => `\\b${v}\\b`, show: (_n, _unit, value) => value },
+} satisfies Partial<Record<AttributeKey, Spec>>;
 // Every axis but the five that pick a size, and the model year, is a spec, so one added to
 // shared/catalogAxes.ts and not here fails the typecheck instead of never showing on My
 // Gear. The year is left off on purpose: a row's year is the spec on today's page, and a
 // piece bought years before would read "2026 model". Where a year tells two models apart
 // the variant already says it.
-true satisfies [Exclude<AttributeKey, "fit" | "size" | "torso" | "length" | "width" | "year" | SpecKey>] extends [never] ? true : never;
+true satisfies [Exclude<AttributeKey, "fit" | "size" | "torso" | "length" | "width" | "year" | keyof typeof SPECS>] extends [never] ? true : never;
 
 /** "length=Regular; temp_f=20" as a map. Lenient: the cell is written by the build, which
  *  holds it to one form, so a part that doesn't parse is skipped rather than an error. */
@@ -46,67 +63,6 @@ export function parseAttributeCell(cell: string | null | undefined): Map<string,
   return out;
 }
 
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** Does the variant already state this value, in the catalog's own spelling of it? */
-function stated(key: SpecKey, value: string, variant: string): boolean {
-  if (!variant) return false;
-  const v = esc(value);
-  const test = (re: string) => new RegExp(re, "i").test(variant);
-  switch (key) {
-    case "temp_f":
-      return test(`(^|[^\\d])${v}\\s?°?F\\b`);
-    case "fill_power":
-      return test(`(^|[^\\d])${v}\\+?\\s?FP\\b`);
-    case "insulation_gsm":
-      return test(`(^|[^\\d])${v}\\s?gsm\\b`) || test(`\\bAPEX\\s?${v}\\b`);
-    case "r_value":
-      return test(`\\bR-?\\s?${v}\\b`);
-    case "persons":
-      return test(`(^|[^\\d])${v}\\s?P\\b`);
-    case "volume_l": {
-      const ml = String(Math.round(Number(value) * 1000));
-      return test(`(^|[^\\d.])${v}\\s?L\\b`) || test(`(^|[^\\d])${ml}\\s?ml\\b`);
-    }
-    case "capacity_mah":
-      return test(`(^|[^\\d])${v}\\s?mAh\\b`);
-    case "lumens":
-      return test(`(^|[^\\d])${v}\\s?(?:lumens?|lm)\\b`);
-    case "fuel_g":
-      return test(`(^|[^\\d])${v}\\s?g\\b`);
-    case "fuel":
-      return test(`\\b${v}\\b`);
-  }
-}
-
-function format(key: SpecKey, value: string, unit: Unit): string | null {
-  const n = Number(value);
-  switch (key) {
-    case "temp_f":
-      if (!Number.isFinite(n)) return null;
-      return unitSystem(unit) === "metric" ? `${Math.round(((n - 32) * 5) / 9)}°C` : `${n}°F`;
-    case "fill_power":
-      return Number.isFinite(n) ? `${n} fill` : null;
-    case "insulation_gsm":
-      return Number.isFinite(n) ? `${n} gsm` : null;
-    case "r_value":
-      return Number.isFinite(n) ? `R ${n}` : null;
-    case "persons":
-      return Number.isFinite(n) ? `${n}P` : null;
-    case "volume_l":
-      // the water row's own spelling ("220 mL", "1.5 L"), so a volume reads one way
-      return Number.isFinite(n) && n > 0 ? formatVolume(n * 1000) : null;
-    case "capacity_mah":
-      return Number.isFinite(n) ? `${n.toLocaleString("en-US")} mAh` : null;
-    case "lumens":
-      return Number.isFinite(n) ? `${n.toLocaleString("en-US")} lumens` : null;
-    case "fuel_g":
-      return Number.isFinite(n) ? `${n} g of fuel` : null;
-    case "fuel":
-      return value || null;
-  }
-}
-
 /**
  * The spec line's parts for a piece: its catalog row's attributes, minus what its own
  * name and variant already say (`said`: the text the row already shows), each in the
@@ -116,10 +72,14 @@ function format(key: SpecKey, value: string, unit: Unit): string | null {
 export function specParts(cell: string | null | undefined, said: string | null | undefined, unit: Unit): string[] {
   const attrs = parseAttributeCell(cell);
   const out: string[] = [];
-  for (const key of SPEC_KEYS) {
+  for (const [key, spec] of Object.entries<Spec>(SPECS)) {
     const value = attrs.get(key);
-    if (!value || stated(key, value, said ?? "")) continue;
-    const text = format(key, value, unit);
+    if (!value) continue;
+    const n = Number(value);
+    if (key !== "fuel" && !Number.isFinite(n)) continue;
+    // already stated, in the catalog's own spelling of it
+    if (new RegExp(spec.said(esc(value), n), "i").test(said ?? "")) continue;
+    const text = spec.show(n, unit, value);
     if (text) out.push(text);
   }
   return out;

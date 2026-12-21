@@ -86,6 +86,21 @@ class Tally {
 const letters = (s: string) => foldForSearch(s).replace(/\s+/g, "");
 const isCosmetic = (before: string, after: string) => letters(before) === letters(after);
 
+/**
+ * The parts of the plan, as a line calls them and as their ops do, the most telling first.
+ *
+ * A day is to the trip what a folder is to the list — a structural change, so it reads at
+ * the same level rather than falling through to a generic "Edited the list". A hike's
+ * trail, on a trip of several, is the day's ground: beside the days, above the pins
+ * measured along it. The pins come last, because a recovery point is most often reached
+ * for after losing gear or an itinerary; a moved pin is the smaller thing to have lost.
+ */
+const PLAN_PARTS = [
+  ["day", "Day"],
+  ["trail", "Route"],
+  ["waypoint", "Waypoint"],
+] as const;
+
 export function summarizeOps(ops: readonly Op[], before?: SummaryBefore): string {
   // Gestures the editor performs on your behalf carry `quiet`: a blank row tidying
   // itself away on blur, a nesting container dissolving, a row being indented. They
@@ -113,9 +128,8 @@ export function summarizeOps(ops: readonly Op[], before?: SummaryBefore): string
   // one name list across add and remove, for folders and again for people — see Tally
   const folderNames: string[] = [];
   const foldersAdded = new Tally(folderNames), foldersRemoved = new Tally(folderNames);
-  const daysAdded = new Tally(), daysRemoved = new Tally(), daysEdited = new Tally();
-  const wpsAdded = new Tally(), wpsRemoved = new Tally(), wpsEdited = new Tally();
-  const routesAdded = new Tally(), routesRemoved = new Tally(), routesEdited = new Tally();
+  // a day's, trail's or waypoint's ops, counted by their type: none is ever named
+  const planned = new Map<string, number>();
   const personNames: string[] = [];
   const peopleAdded = new Tally(personNames), peopleRemoved = new Tally(personNames);
   const peopleEdited = new Tally();
@@ -157,31 +171,15 @@ export function summarizeOps(ops: readonly Op[], before?: SummaryBefore): string
         break;
       }
       case "addDay":
-        daysAdded.add();
-        break;
       case "removeDay":
-        daysRemoved.add();
-        break;
       case "updateDay":
-        daysEdited.add();
-        break;
-      case "addWaypoint":
-        wpsAdded.add();
-        break;
-      case "removeWaypoint":
-        wpsRemoved.add();
-        break;
-      case "updateWaypoint":
-        wpsEdited.add();
-        break;
       case "addRoute":
-        routesAdded.add();
-        break;
       case "removeRoute":
-        routesRemoved.add();
-        break;
       case "updateRoute":
-        routesEdited.add();
+      case "addWaypoint":
+      case "removeWaypoint":
+      case "updateWaypoint":
+        planned.set(op.t, (planned.get(op.t) ?? 0) + 1);
         break;
       case "addPerson":
         peopleAdded.add(op.person?.name);
@@ -286,21 +284,12 @@ export function summarizeOps(ops: readonly Op[], before?: SummaryBefore): string
   if (added.n && removed.n) return `Added ${added.n}, removed ${removed.n}`;
   if (foldersAdded.n && !foldersRemoved.n) return `Added ${foldersAdded.one("folder")}`;
   if (foldersRemoved.n) return `Removed ${foldersRemoved.one("folder")}`;
-  // A day is to the trip what a folder is to the list — a structural change, so it reads
-  // at the same level rather than falling through to a generic "Edited the list".
-  if (daysAdded.n && !daysRemoved.n) return `Added ${plural(daysAdded.n, "day")}`;
-  if (daysRemoved.n) return `Removed ${plural(daysRemoved.n, "day")}`;
-  if (daysEdited.n) return `Edited ${plural(daysEdited.n, "day")}`;
-  // A hike's trail, on a trip of several, is the day's ground: beside the days, above the
-  // pins measured along it.
-  if (routesAdded.n && !routesRemoved.n) return `Added ${plural(routesAdded.n, "trail")}`;
-  if (routesRemoved.n) return `Removed ${plural(routesRemoved.n, "trail")}`;
-  if (routesEdited.n) return `Edited ${plural(routesEdited.n, "trail")}`;
-  // Below the days, because a recovery point is most often reached for after losing gear
-  // or an itinerary; a moved pin is the smaller thing to have lost.
-  if (wpsAdded.n && !wpsRemoved.n) return `Added ${plural(wpsAdded.n, "waypoint")}`;
-  if (wpsRemoved.n) return `Removed ${plural(wpsRemoved.n, "waypoint")}`;
-  if (wpsEdited.n) return `Edited ${plural(wpsEdited.n, "waypoint")}`;
+  for (const [noun, part] of PLAN_PARTS) {
+    const [adds, removes, edits] = ["add", "remove", "update"].map((did) => planned.get(did + part) ?? 0);
+    if (removes) return `Removed ${plural(removes, noun)}`;
+    if (adds) return `Added ${plural(adds, noun)}`;
+    if (edits) return `Edited ${plural(edits, noun)}`;
+  }
   // The crew reads at the same structural level as days: who's on the trip is
   // list shape, not an item edit. "to/from the trip" keeps "Added Sam" from
   // reading as a gear row named Sam.

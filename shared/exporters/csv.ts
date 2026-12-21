@@ -363,21 +363,23 @@ export function csvToListData(
   const groupAbove = new Map<string, ListData["items"][number]>();
   for (let r = 1; r < rows.length; r++) {
     const row = rows[r]!;
+    // a cell's text; an absent column (-1) and a short row both read as blank
+    const raw = (i: number) => (row[i] ?? "").trim();
     // one optional text cell: absent column, or blank after trimming → undefined (the
     // shape every optional Item field wants), else the de-fanged value
     const cell = (i: number) => {
-      const v = i >= 0 ? row[i]?.trim() : "";
+      const v = raw(i);
       return v ? stripFormulaGuard(v) : undefined;
     };
-    const name = stripFormulaGuard((row[nameCol] || "").trim());
+    const name = stripFormulaGuard(raw(nameCol));
     // the unit a bare figure is in: the row's Unit cell, else the one the column's
     // header names ("Weight (oz)"), else grams
-    const unitCell = iUnit >= 0 ? (row[iUnit] ?? "").trim() : "";
+    const unitCell = raw(iUnit);
     const unit = unitCell ? normalizeUnit(unitCell) : (weightUnit ?? "g");
     // Read as the weight field reads a typed one (the one rule a typed number is, in
     // shared/typedNumber), so a cell that names its own unit means it: "21 oz" under a
     // header that names none was 21 g, the leading figure with its unit thrown away.
-    const weightCell = iWeight >= 0 ? (row[iWeight] ?? "").trim() : "";
+    const weightCell = raw(iWeight);
     const weightMg = weightCell ? parseWeightInput(weightCell, unit) : null;
     const unitWeightMg = weightMg != null && weightMg > 0 ? weightMg : 0;
     // A row needs a name OR a weight to be gear. Skipping on the name alone deleted a
@@ -392,23 +394,16 @@ export function csvToListData(
     // so the client never spends work matching or sending rows it cannot keep.
     if (items.length >= maxItems) break;
     const gearType = cell(iCommon); // read once — it also decides the override flag below
-    const cat = iCat >= 0 ? stripFormulaGuard(row[iCat] ?? "") : "";
     // A blank Category is a row in no folder, as our own export writes one; only a file
     // with no Category column at all is filed under "Imported", for want of anything
     // better. Unfiled rows used to come back in an "Imported" folder of their own.
-    const fId = iCat >= 0 ? ensureFolder(cat) : ensureFolder("Imported");
+    const fId = ensureFolder(iCat >= 0 ? stripFormulaGuard(row[iCat] ?? "") : "Imported");
     // A written 0 stays 0: the default is only for a cell that is absent or unreadable.
-    const qtyNum = iQty >= 0 ? parseDecimal(row[iQty] || "") : NaN;
+    const qtyNum = parseDecimal(raw(iQty));
     const qty = Math.max(0, Math.round(Number.isFinite(qtyNum) ? qtyNum : 1));
-    const classification = iWorn >= 0 && truthy(row[iWorn])
-      ? "worn"
-      : iCons >= 0 && truthy(row[iCons])
-        ? "consumable"
-        : null;
+    const classification = truthy(row[iWorn]) ? "worn" : truthy(row[iCons]) ? "consumable" : null;
     // the worn split only applies to base rows (normalizeItem re-clamps server-side)
-    const wornQtyVal = iWornQty >= 0 && classification === null
-      ? Math.round(parseDecimal(row[iWornQty] || "") || 0)
-      : 0;
+    const wornQtyVal = classification === null ? Math.round(parseDecimal(raw(iWornQty)) || 0) : 0;
     // Only remember a unit the file actually NAMED. With no Unit column,
     // normalizeUnit returns the fallback — recording that would pin every row of a
     // unitless CSV to a unit nobody chose, and the list's own unit already covers it.
@@ -416,13 +411,13 @@ export function csvToListData(
     // kcal only rides along on rows this import classes as consumable, matching
     // where the app lets it be edited and counted
     // (read as the calories field reads a typed one: the same rule, rounded whole)
-    const kcalNum = iKcal >= 0 ? parseDecimal(row[iKcal] || "", { whole: true }) || 0 : 0;
+    const kcalNum = parseDecimal(raw(iKcal), { whole: true }) || 0;
 
     // inside the nearest group above it with that name ("Monday" twice in one folder is
     // two days, each holding the rows under it), in that group's folder; a name that
     // matches no row above stays where it is, at the top level. A blank cell names no
     // group: it is what every top-level row writes, and a row with no name is no group.
-    const nestedUnder = iNested >= 0 ? cell(iNested) : undefined;
+    const nestedUnder = cell(iNested);
     const parent = nestedUnder ? groupAbove.get(nestedUnder) : undefined;
     const item: ListData["items"][number] = {
       id: uid(),

@@ -56,6 +56,17 @@ registerEndpoint("/api/edit/mutate", {
   },
 });
 
+// a draft's first save: what it carried, echoed back the way the server builds the list
+let created: Pick<ListSnapshot, "folders" | "items">[] = [];
+registerEndpoint("/api/lists/create", {
+  method: "POST",
+  handler: async (event) => {
+    const { data } = await readBody<{ data: Pick<ListSnapshot, "folders" | "items"> }>(event);
+    created.push(data);
+    return { editToken: "created-edit-token", snapshot: { ...listWith(data.items), folders: data.folders } };
+  },
+});
+
 function listWith(items: Item[]): ListSnapshot {
   return snapshotFor({
     shareCode: "BATCHCODE001",
@@ -83,6 +94,7 @@ async function theRequest(): Promise<Op[]> {
 
 beforeEach(() => {
   sent = [];
+  created = [];
   _setFlushDebounce(10);
 });
 afterEach(() => {
@@ -157,5 +169,23 @@ describe("an edit that is several ops", () => {
       ["addItem", "Lighter", 2],
     ]);
     expect(itemsOf(c).map((i) => i.name)).toEqual(["Tent", "Spoon", "Lighter", "Quilt", "Pad"]);
+  });
+
+  it("saves a draft on the first op that gives it content, and sends the rest behind that save", async () => {
+    const c = useGearList();
+    c.startDraft();
+    const [a, b, d] = [c.addBlankItem(null), c.addBlankItem(null), c.addBlankItem(null)];
+    expect(created).toHaveLength(0);
+
+    c.updateItems([
+      { id: a, patch: { qty: 2 } }, // nothing worth saving yet
+      { id: b, patch: { name: "Quilt" } },
+      { id: d, patch: { name: "Pad" } },
+    ]);
+
+    expect(await theRequest()).toEqual([{ t: "updateItem", id: d, patch: { name: "Pad" } }]);
+    expect(created).toHaveLength(1);
+    expect(created[0]!.items.map((i) => i.name)).toEqual(["", "Quilt", ""]);
+    expect(itemsOf(c).map((i) => i.name)).toEqual(["", "Quilt", "Pad"]);
   });
 });

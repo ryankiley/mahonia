@@ -203,7 +203,6 @@ export async function verifyCatalogItem(
   // ---- the row: one that exists (renamed if asked), or a new product ----
   let current: CatalogRow | undefined;
   let identity: VerifyIdentity;
-  let fresh = false;
   if (args.catalog_id != null) {
     if (!isCatalogId(args.catalog_id)) return "catalog_id is a catalog row’s id, a whole number from search_catalog.";
     [current] = await db.select().from(catalogItems).where(eq(catalogItems.id, args.catalog_id)).limit(1);
@@ -230,8 +229,8 @@ export async function verifyCatalogItem(
       .where(and(sql`coalesce(${catalogItems.brand}, '') = ${brand ?? ""}`, eq(catalogItems.name, name), sql`coalesce(${catalogItems.variant}, '') = ${variant ?? ""}`))
       .limit(1);
     if (same?.status === "active") return `${itemDisplayName(brand, name, variant)} is already catalog row ${same.id}; pass catalog_id ${same.id} to verify it.`;
-    if (same) current = same;
-    else {
+    current = same;
+    if (!current) {
       // A near match is only a likeness: the person can say it is another product, by
       // the row's own id. Every near match is named at once, so the rows let past are the
       // ones the person checked and nothing else. Without it, the only way past was to
@@ -250,7 +249,6 @@ export async function verifyCatalogItem(
         }
         return `Catalog rows ${rows.join("; ")} look like the same product; pass the catalog_id of the one it is to verify that row, or give the size that tells them apart. If the person confirms it is none of them, send distinct_from: [${ids}]; ${dont}`;
       }
-      fresh = true;
     }
   }
   const display = itemDisplayName(identity.brand, identity.name, identity.variant);
@@ -274,20 +272,16 @@ export async function verifyCatalogItem(
   // correction too, when the row's verifier is set and the weight the seed last wrote on
   // it (seed_weight_mg) is what says where it came from: the refusals below and the house
   // style's advice both turn on it.
-  let revive = false;
-  let research = false;
-  if (current && current.status !== "active") {
-    if (current.mergedIntoId) return `Row ${current.id} was retired into row ${current.mergedIntoId}; verify that one.`;
-    revive = true;
-  } else if (current) {
-    const renames = identity.brand !== current.brand || identity.name !== current.name || identity.variant !== current.variant;
-    const retypes = (gearType !== "" && normKey(gearType) !== normKey(current.commonName)) || (category != null && category !== current.categoryHint);
-    const measures = source === "measured";
-    research = current.seedWeightMg != null;
-    if (research && measures) {
+  const retired = current != null && current.status !== "active";
+  if (retired && current?.mergedIntoId) return `Row ${current.id} was retired into row ${current.mergedIntoId}; verify that one.`;
+  const research = !retired && current?.seedWeightMg != null;
+  if (current && research) {
+    if (source === "measured") {
       return `Row ${current.id} comes from Mahonia’s research files, which hold the maker’s published weight: a weight from the person’s own scale belongs on their piece of My Gear (edit_my_gear’s weight_g), not on the catalog’s row.`;
     }
-    if (research && (renames || retypes)) {
+    const renames = identity.brand !== current.brand || identity.name !== current.name || identity.variant !== current.variant;
+    const retypes = (gearType !== "" && normKey(gearType) !== normKey(current.commonName)) || (category != null && category !== current.categoryHint);
+    if (renames || retypes) {
       return `Row ${current.id} comes from Mahonia’s research files: verify_catalog_item can correct its weight and citation from the maker’s page, but a new name or gear type belongs in seed/_research.`;
     }
   }
@@ -352,12 +346,19 @@ export async function verifyCatalogItem(
   // the model year as the row will carry it: a research row's stays the research's (one
   // that differs was refused above); an in-app row's goes in its attributes cell, with its
   // citation when the call sent one, which a changed year without one clears
-  const attributes = research ? (current?.attributes ?? null) : withYear(current?.attributes ?? null, year);
-  const yearChanged = !research && year !== rowYear;
-  const keptYearUrl = research ? (current?.yearSourceUrl ?? null) : yearUrl ?? (yearChanged ? null : (current?.yearSourceUrl ?? null));
-  const keptYearQuote = research ? (current?.yearQuote ?? null) : yearQuote || (yearChanged ? null : (current?.yearQuote ?? null));
-  // a scale weight usually comes with no link: the row keeps the one it had
-  const effectiveUrl = sourceUrl ?? current?.sourceUrl ?? null;
+  const yearChanged = year !== rowYear;
+  const dated = research
+    ? { attributes: current!.attributes, yearSourceUrl: current!.yearSourceUrl, yearQuote: current!.yearQuote }
+    : {
+        attributes: withYear(current?.attributes ?? null, year),
+        yearSourceUrl: yearUrl ?? (yearChanged ? null : (current?.yearSourceUrl ?? null)),
+        yearQuote: yearQuote || (yearChanged ? null : (current?.yearQuote ?? null)),
+      };
+  // the weight and what backs it. A scale weight usually comes with no link: the row keeps
+  // the one it had
+  const figures = { weightMg, weightSource: source as string, sourceUrl: sourceUrl ?? current?.sourceUrl ?? null, sourceQuote: storedQuote, ...dated };
+  /** the row as the call asks for it */
+  const asked: RuleRow = { ...identity, commonName: label, categoryHint: kind, ...figures };
   // One weighing is one size: on gear sold by size, a scale weight with no size in the
   // variant reads as every size's, unless the product comes in one size. A size the reader
   // can't place ("Men's 32x30") counts as one.
@@ -366,23 +367,8 @@ export async function verifyCatalogItem(
   }
 
   // ---- the same call twice: the row already stands as asked ----
-  if (
-    current &&
-    current.verifiedBy != null &&
-    current.status === "active" &&
-    Number(current.weightMg) === weightMg &&
-    current.weightSource === source &&
-    current.sourceUrl === effectiveUrl &&
-    current.sourceQuote === storedQuote &&
-    current.brand === identity.brand &&
-    current.name === identity.name &&
-    current.variant === identity.variant &&
-    current.categoryHint === kind &&
-    current.commonName === label &&
-    (current.attributes ?? null) === attributes &&
-    (current.yearSourceUrl ?? null) === keptYearUrl &&
-    (current.yearQuote ?? null) === keptYearQuote
-  ) {
+  const stands = current?.verifiedBy != null && current.status === "active" && (Object.keys(asked) as (keyof RuleRow)[]).every((k) => current[k] === asked[k]);
+  if (current && stands) {
     const [last] = await db
       .select({ id: catalogEdits.id })
       .from(catalogEdits)
@@ -393,8 +379,7 @@ export async function verifyCatalogItem(
   }
 
   // ---- the house style: what the build would refuse in this row ----
-  const ruleRow: RuleRow = { ...identity, commonName: label, categoryHint: kind, weightMg, weightSource: source as string, sourceUrl: effectiveUrl, sourceQuote: storedQuote, attributes, yearSourceUrl: keptYearUrl, yearQuote: keptYearQuote };
-  const problems = houseRuleProblems(ruleRow, compared, current?.status === "active" ? current : undefined);
+  const problems = houseRuleProblems(asked, compared, current?.status === "active" ? current : undefined);
   if (problems.length) {
     // category is named too: a row filed apart from its gear type's siblings is put right by it
     const fix = research
@@ -417,24 +402,21 @@ export async function verifyCatalogItem(
     return `${recent} catalog verifications in the last hour is the most the tool takes. Look over them with get_catalog_edits, and carry on in an hour.`;
   }
 
-  // for a new product there is no row to keep a link from, so effectiveUrl is the one sent
-  const verified = { weightMg, weightSource: source as string, sourceUrl: effectiveUrl, sourceQuote: storedQuote, attributes, yearSourceUrl: keptYearUrl, yearQuote: keptYearQuote, verified: true, verifiedBy: userId, updatedAt: new Date() };
+  const verified = { ...figures, verified: true, verifiedBy: userId, updatedAt: new Date() };
 
   // The edit history and the row are written in ONE statement (the edit as a data-modifying
   // CTE), so neither lands without the other: an "applied" edit for a change that never
   // happened would hand revert_catalog_edit a weight to restore that the row never left.
-  if (fresh) {
+  if (!current) {
     try {
       const added = db.$with("added").as(
         db
           .insert(catalogItems)
           .values({
-            ...identity,
-            categoryHint: kind,
-            commonName: label,
+            ...asked,
+            ...verified,
             searchTerms: buildSearchTerms(identity.name, kind, label),
             status: "active",
-            ...verified,
           })
           .returning(),
       );
@@ -452,7 +434,7 @@ export async function verifyCatalogItem(
     }
   }
 
-  const row = current!;
+  const row = current;
   // what the update replaces, kept on the edit: revert_catalog_edit puts all of it back,
   // not the weight alone
   const undo: CatalogEditUndo = {
@@ -497,13 +479,13 @@ export async function verifyCatalogItem(
         ...identity,
         ...(typedKind ? { categoryHint: typedKind } : {}),
         ...(label && !research ? { commonName: label, searchTerms: buildSearchTerms(identity.name, kind, label) } : {}),
-        ...(revive ? { status: "active", mergedIntoId: null } : {}),
+        ...(retired ? { status: "active", mergedIntoId: null } : {}),
       })
       .where(eq(catalogItems.id, row.id))
       // the edit's id, read from the CTE the same statement wrote it in
       .returning({ ...getTableColumns(catalogItems), editId: sql<number>`(select ${sql.identifier("id")} from ${sql.identifier("edit")})` });
     const { editId, ...updated } = written!;
-    return { row: updated, created: false, revived: revive, editId: Number(editId), unchanged: false, warnings };
+    return { row: updated, created: false, revived: retired, editId: Number(editId), unchanged: false, warnings };
   } catch (e) {
     // a rename onto the identity of another row
     if (!isUniqueViolation(e)) throw e;

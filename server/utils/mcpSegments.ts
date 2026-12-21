@@ -10,6 +10,7 @@ import { pinsOnKept, routeFromSegments, routeSegments, type RouteSegment } from 
 import { MAX_TRAIL_URL_LEN } from "../../shared/trailLink";
 import type { DayRange } from "../../shared/tripPlan";
 import type { ListState } from "../../shared/types";
+import { orRefuse, refuse } from "./mcpRefusal";
 import { routeFromLink, type RouteMeta } from "./routeLink";
 
 /** The most map files one call fetches: each can be megabytes, and the call waits on them all. */
@@ -48,24 +49,24 @@ export function describeSegments(line: TrailLine | undefined, days: readonly Day
 /** An entry of `segments`: one to keep, by index, or those a map file held. */
 type Entry = { keep: number } | { read: RouteSegment[] };
 
-/** `segments` read, its files fetched, or the sentence that says what is wrong with it. */
-export async function readSegments(raw: unknown): Promise<Entry[] | string> {
-  if (!Array.isArray(raw) || !raw.length) return "segments must be an array of at least one segment, each { keep } or { gpx_url }.";
-  if (raw.length > MAX_ROUTE_PIECES) return `A route holds at most ${MAX_ROUTE_PIECES} segments; this names ${raw.length}.`;
+/** `segments` read, its files fetched. */
+export async function readSegments(raw: unknown): Promise<Entry[]> {
+  if (!Array.isArray(raw) || !raw.length) refuse("segments must be an array of at least one segment, each { keep } or { gpx_url }.");
+  if (raw.length > MAX_ROUTE_PIECES) refuse(`A route holds at most ${MAX_ROUTE_PIECES} segments; this names ${raw.length}.`);
   const kept = new Set<number>();
   let files = 0;
   for (const [i, e] of raw.entries()) {
     const { keep, gpx_url, ...rest } = isRecord(e) ? e : ({} as Record<string, unknown>);
-    if ((keep == null) === (gpx_url == null) || Object.keys(rest).length) return `segments entry ${i + 1} must be { keep: a segment’s number } or { gpx_url: a link to a map file }, one of the two.`;
+    if ((keep == null) === (gpx_url == null) || Object.keys(rest).length) refuse(`segments entry ${i + 1} must be { keep: a segment’s number } or { gpx_url: a link to a map file }, one of the two.`);
     if (gpx_url != null) {
       files++;
       continue;
     }
-    if (!Number.isInteger(keep) || (keep as number) < 1) return `segments entry ${i + 1}: keep is a segment’s number, 1 for the first.`;
-    if (kept.has(keep as number)) return `segments keeps segment ${keep} twice.`;
+    if (!Number.isInteger(keep) || (keep as number) < 1) refuse(`segments entry ${i + 1}: keep is a segment’s number, 1 for the first.`);
+    if (kept.has(keep as number)) refuse(`segments keeps segment ${keep} twice.`);
     kept.add(keep as number);
   }
-  if (files > MAX_FILES) return `segments takes at most ${MAX_FILES} map files in one call; add the rest in another, keeping these.`;
+  if (files > MAX_FILES) refuse(`segments takes at most ${MAX_FILES} map files in one call; add the rest in another, keeping these.`);
   const entries = await Promise.all(
     (raw as { keep?: number; gpx_url?: unknown }[]).map(async (e): Promise<Entry | string> => {
       if (e.keep != null) return { keep: e.keep - 1 };
@@ -73,12 +74,13 @@ export async function readSegments(raw: unknown): Promise<Entry[] | string> {
       return typeof route === "string" ? route : { read: routeSegments(mainLine(route)) };
     }),
   );
-  return entries.find((e) => typeof e === "string") ?? (entries as Entry[]);
+  // read once every file has answered, so what is said is about the first entry in order
+  return entries.map((e) => orRefuse(e));
 }
 
 /** The route those entries make of the list's own, and the ops that put its pins back where
  *  they were on the segments kept, for after the new line is set (setMeta clears them). */
-export function planSegments(entries: readonly Entry[], work: ListState): { route: RouteMeta; pins: (after: ListState) => Op[] } | string {
+export function planSegments(entries: readonly Entry[], work: ListState): { route: RouteMeta; pins: (after: ListState) => Op[] } {
   const now = routeSegments(mainLine(work));
   const segments: RouteSegment[] = [];
   for (const e of entries) {
@@ -87,12 +89,12 @@ export function planSegments(entries: readonly Entry[], work: ListState): { rout
       continue;
     }
     const s = now[e.keep];
-    if (!s) return now.length ? `This route has ${now.length} segment${now.length > 1 ? "s" : ""}; there is no segment ${e.keep + 1} to keep.` : "This list has no route yet, so there is no segment to keep; give each as a gpx_url.";
+    if (!s) refuse(now.length ? `This route has ${now.length} segment${now.length > 1 ? "s" : ""}; there is no segment ${e.keep + 1} to keep.` : "This list has no route yet, so there is no segment to keep; give each as a gpx_url.");
     segments.push({ ...s, kept: e.keep });
   }
-  if (segments.length > MAX_ROUTE_PIECES) return `A route holds at most ${MAX_ROUTE_PIECES} segments; these files make ${segments.length}.`;
+  if (segments.length > MAX_ROUTE_PIECES) refuse(`A route holds at most ${MAX_ROUTE_PIECES} segments; these files make ${segments.length}.`);
   const route = routeFromSegments(segments);
-  if (!route) return "Those segments don’t make a route this list can hold.";
+  if (!route) refuse("Those segments don’t make a route this list can hold.");
   const before = work.routeGeometry ?? "";
   const pins =
     before && before !== route.routeGeometry

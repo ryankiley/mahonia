@@ -20,9 +20,9 @@ import { rateLimit } from "../utils/rateLimit";
  * nothing for the rest so the router (and the page behind it) still run. The cost
  * is one regex per request, on the path alone.
  *
- * Privacy is the page's. getTextByShareCode builds on rowToSnapshot, which never
- * carries the route's geometry or its waypoints (tests/sharePrivacy.test.ts),
- * and listToMarkdown renders neither; tests/shareMarkdown.test.ts pins both ends.
+ * Privacy is the page's. getTextByShareCode builds on rowToSnapshot, which leaves out
+ * the owner's ticks and prices (tests/sharePrivacy.test.ts); it carries the route, and
+ * listToMarkdown renders none of its geometry (tests/shareMarkdown.test.ts).
  */
 // The path with or without a query string. Case-insensitive on the suffix for the
 // reason the code is (normalizeShareCode upper-cases): /s/abc123.MD is the same

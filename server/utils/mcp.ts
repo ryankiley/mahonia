@@ -66,6 +66,7 @@ import { sizeConflict } from "./catalogSizes";
 import { undoCatalogEdit, VERIFY_NOTES_MAX, VERIFY_QUOTE_MAX, VERIFY_SOURCES, VERIFY_URL_MAX, verifyCatalogItem, type VerifyIdentity } from "./catalogVerify";
 import { claimLists, claimedEditHash, listClaimedLists } from "./claimRepo";
 import { DAY_ROWS_SCHEMA, dayRowsFrom, describeDayRow, saysSomething } from "./mcpDayRows";
+import { orRefuse, reasonOf, refuse } from "./mcpRefusal";
 import { describeSegments, planSegments, readSegments, SEGMENTS_ARG } from "./mcpSegments";
 import { useDb, type Db } from "./db";
 import { applyOpsByEditHash, createList, getByEditHash, getByShareCode, getTextByShareCode } from "./listRepo";
@@ -653,10 +654,10 @@ interface ToolResult {
   isError?: boolean;
 }
 
-/** A tool's failure: a sentence the model can read and act on, flagged isError. The
- *  route answers its own refusals of a tools/call in this shape too (mcp.post.ts). */
-const fail = (text: string): ToolResult => ({ content: [{ type: "text", text }], isError: true });
-export { fail as toolFailure };
+/** A tool's failure: a sentence the model can read and act on, flagged isError. A tool
+ *  says one by refusing (mcpRefusal.ts), which callTool answers in this shape; the route
+ *  answers its own refusals of a tools/call in it too (mcp.post.ts). */
+export const toolFailure = (text: string): ToolResult => ({ content: [{ type: "text", text }], isError: true });
 /** the sentence for a classification argument that isn't one of the three */
 const notClassification = (v: unknown) => `"${String(v)}" isn’t a classification; use base, worn, or consumable.`;
 /** the sentences for a catalog_id on a list row that can't be an id, and for an id that
@@ -697,7 +698,14 @@ export function isKnownTool(name: unknown): name is string {
  */
 export async function callTool(event: H3Event, name: string, rawArgs: unknown): Promise<ToolResult> {
   const tool = mcpToolByName.get(name);
-  return tool ? tool.run(event, argsOf(rawArgs)) : fail(`Unknown tool: ${name}`);
+  // The route has already answered anyone but an admin that an admin tool doesn't exist;
+  // this is the second lock, in case a path ever skips the first.
+  if (!tool || (tool.admin && !isAdmin(event.context.connector?.userId))) return toolFailure(`Unknown tool: ${name}`);
+  try {
+    return await tool.run(event, argsOf(rawArgs));
+  } catch (e) {
+    return toolFailure(reasonOf(e));
+  }
 }
 
 // ---- reading ---------------------------------------------------------------------
@@ -723,21 +731,21 @@ async function getList(event: H3Event, args: Record<string, unknown>): Promise<T
   // no share code: the account's own lists (the account section at the end)
   if (!given(args.share_code)) return readMyLists(event);
   const code = shareCodeFrom(args.share_code);
-  if (!code) return fail(NO_SHARE);
-  if (args.format != null && args.format !== "data" && args.format !== "markdown") return fail('format is "data" or "markdown".');
+  if (!code) refuse(NO_SHARE);
+  if (args.format != null && args.format !== "data" && args.format !== "markdown") refuse('format is "data" or "markdown".');
   // the read budget is the list's, not the caller's address's (see RATE_LIMITS "mcp")
   await rateLimitSubject("mcp-read", code);
   const origin = trustedOrigin(event);
   if (args.format === "markdown") {
     const snap = await getTextByShareCode(code);
-    if (!snap) return fail(NO_LIST);
+    if (!snap) refuse(NO_LIST);
     const markdown = fitMarkdown(listToMarkdown(snap));
     // the text content is the Markdown itself, for the clients that read only text,
     // and the structured answer names the list it is of
     return ok({ share_code: code, share_link: shareLink(origin, code), markdown }, markdown);
   }
   const snap = await getByShareCode(code);
-  if (!snap) return fail(NO_LIST);
+  if (!snap) refuse(NO_LIST);
   return ok(fitList(describeList(snap, origin)));
 }
 
@@ -1099,13 +1107,13 @@ function withoutEmpty(fields: Record<string, unknown>): Record<string, unknown> 
  *  brand and name. A product reference wins when both are given, since it is the more
  *  exact ask. */
 async function catalog(args: Record<string, unknown>): Promise<ToolResult> {
-  if (args.product_id != null && !isCatalogId(args.product_id)) return fail("product_id is a catalog row’s id, a whole number from search_catalog’s results.");
+  if (args.product_id != null && !isCatalogId(args.product_id)) refuse("product_id is a catalog row’s id, a whole number from search_catalog’s results.");
   const id = isCatalogId(args.product_id) ? args.product_id : undefined;
   const brand = typeof args.brand === "string" ? args.brand.trim().slice(0, LOOKUP_TEXT_MAX) : undefined;
   const name = typeof args.name === "string" ? args.name.trim().slice(0, LOOKUP_TEXT_MAX) : undefined;
   if (id || name) {
     const found = await productVariants(await useDb(), { id, brand, name });
-    if (!found) return fail("No active catalog product matches that. Search first and pass a product_id from the results.");
+    if (!found) refuse("No active catalog product matches that. Search first and pass a product_id from the results.");
     const years = await modelYears(await useDb(), found.variants.map((v) => v.id));
     return ok({
       product: withoutEmpty({ brand: found.brand, name: found.name, gear_type: found.commonName, category: found.categoryHint }),
@@ -1113,7 +1121,7 @@ async function catalog(args: Record<string, unknown>): Promise<ToolResult> {
     });
   }
   const query = typeof args.query === "string" ? args.query.trim().slice(0, SEARCH_QUERY_MAX) : "";
-  if (!enoughToSearch(query)) return fail("Give a query of two characters or more (one is enough in Chinese), or a product_id from an earlier search.");
+  if (!enoughToSearch(query)) refuse("Give a query of two characters or more (one is enough in Chinese), or a product_id from an earlier search.");
   const limit = clampInt(args.limit, 1, SEARCH_LIMIT_MAX, SEARCH_LIMIT_DEFAULT);
   const rows = await searchCatalog(await useDb(), query, limit);
   const years = await modelYears(await useDb(), rows.map((r) => r.id));
@@ -1149,24 +1157,22 @@ const NO_CLAIMED = "No list filed under this account has that share code; get_li
  * can probe for lists. The route has already asked for read-and-change access at the
  * door (byAccount), so the one refusal left on that path is a call that never passed
  * it. Either way the budget is spent before any lookup: the list's on its hash, the
- * account's on the claim. The hash, or the sentence.
+ * account's on the claim.
  */
-async function writeHashFrom(event: H3Event, args: Record<string, unknown>): Promise<{ hash: string } | string> {
+async function writeHashFrom(event: H3Event, args: Record<string, unknown>): Promise<string> {
   if (!namesByAccount(args)) {
-    const hash = editHashFrom(args.edit_link);
-    if (!hash) return NO_EDIT;
+    const hash = editHashFrom(args.edit_link) ?? refuse(NO_EDIT);
     // the write budget is the list's: spent once the link has yielded a hash to key it
     // on, so a call with no link costs nothing past the endpoint's own guard
     await rateLimitSubject("mcp-write", hash);
-    return { hash };
+    return hash;
   }
   const code = shareCodeFrom(args.share_code);
-  if (!code) return NO_SHARE;
+  if (!code) refuse(NO_SHARE);
   const caller = event.context.connector;
-  if (!caller || caller.scope !== "write") return "Naming a list by share_code takes a sign-in with read-and-change access, which the MCP endpoint asks for first; or pass the edit link.";
+  if (!caller || caller.scope !== "write") refuse("Naming a list by share_code takes a sign-in with read-and-change access, which the MCP endpoint asks for first; or pass the edit link.");
   await rateLimitSubject("mcp-write", `lists:${caller.userId}`);
-  const hash = await claimedEditHash(await useDb(), caller.userId, code);
-  return hash ? { hash } : NO_CLAIMED;
+  return (await claimedEditHash(await useDb(), caller.userId, code)) ?? refuse(NO_CLAIMED);
 }
 
 function clampInt(raw: unknown, min: number, max: number, fallback: number): number {
@@ -1176,56 +1182,52 @@ function clampInt(raw: unknown, min: number, max: number, fallback: number): num
 
 /**
  * Water's amount, which is a volume and never a count (foldWaterQty, shared/ops): the
- * weight volume_l sets, null when it gives none, or why the row can't be read. A qty on
+ * milligrams volume_l sets, or undefined when the row gives none. A qty on
  * water is refused rather than folded, so a model that meant three bottles hears that
  * the row wants their litres, and volume_l on anything else is refused because only
  * water's weight follows from its volume.
  */
-function waterAmount(r: Record<string, unknown>, water: boolean, label: string): { unitWeightMg: number } | string | null {
-  if (water && typeof r.qty === "number" && r.qty > 1) return `Water is a volume, not a count: give ${label} its whole volume as volume_l, in litres, without qty.`;
-  if (r.volume_l === undefined) return null;
-  if (!water) return `volume_l is for water, a row whose name ends in water; give ${label} weight_g and qty instead.`;
-  if (typeof r.volume_l !== "number" || !(r.volume_l >= 0 && r.volume_l <= WATER_MAX_L)) return `volume_l on ${label} must be litres, from 0 to ${WATER_MAX_L}.`;
-  return { unitWeightMg: waterMgFromMl(r.volume_l * 1000) };
+function waterAmount(r: Record<string, unknown>, water: boolean, label: string): number | undefined {
+  if (water && typeof r.qty === "number" && r.qty > 1) refuse(`Water is a volume, not a count: give ${label} its whole volume as volume_l, in litres, without qty.`);
+  if (r.volume_l === undefined) return undefined;
+  if (!water) refuse(`volume_l is for water, a row whose name ends in water; give ${label} weight_g and qty instead.`);
+  if (typeof r.volume_l !== "number" || !(r.volume_l >= 0 && r.volume_l <= WATER_MAX_L)) refuse(`volume_l on ${label} must be litres, from 0 to ${WATER_MAX_L}.`);
+  return waterMgFromMl(r.volume_l * 1000);
 }
 
 /**
- * A row's count-like fields, each checked for what it takes: the sentence for a value
- * that isn't one, or null. One set for a new row (toItem) and a row that exists
- * (rowPatch), so the two can't disagree on what is a mistake or how to say so: a new
- * row used to read a mistyped value as not sent, and `qty: "3"` made a row of one
- * without a word. Which values count as SENT is each caller's: null clears a field on
- * an update, and on a new row it is the same as leaving the field out.
+ * A row's count-like fields, each read as what it takes or refused by name. One set for a
+ * new row (toItem) and a row that exists (rowPatch), so the two can't disagree on what is
+ * a mistake or how to say so: a new row used to read a mistyped value as not sent, and
+ * `qty: "3"` made a row of one without a word. Which values count as SENT is each
+ * caller's: null clears a field on an update, and on a new row it is the same as leaving
+ * the field out.
  */
-const ROW_FIELD_PROBLEM = {
-  qty: (v: unknown, label: string) => (typeof v !== "number" || !Number.isFinite(v) ? `qty on ${label} must be a whole number.` : null),
-  worn_qty: (v: unknown, label: string) => (typeof v !== "number" || !Number.isFinite(v) ? `worn_qty on ${label} must be a whole number.` : null),
-  kcal: (v: unknown, label: string) => (v !== null && (typeof v !== "number" || !(v >= 0 && v <= KCAL_MAX)) ? `kcal on ${label} must be a number from 0 to ${KCAL_MAX}, or null for none.` : null),
-  weight_g: (v: unknown, label: string) => (typeof v !== "number" || !(v >= 0 && v <= UNIT_WEIGHT_MAX_G) ? `weight_g on ${label} must be grams for one, from 0 to ${UNIT_WEIGHT_MAX_G}.` : null),
-  needs_cooking: (v: unknown, label: string) => (typeof v !== "boolean" ? `needs_cooking on ${label} must be true or false.` : null),
+const ROW_FIELD = {
+  qty: (v: unknown, label: string) => (typeof v === "number" && Number.isFinite(v) ? v : refuse(`qty on ${label} must be a whole number.`)),
+  worn_qty: (v: unknown, label: string) => (typeof v === "number" && Number.isFinite(v) ? v : refuse(`worn_qty on ${label} must be a whole number.`)),
+  kcal: (v: unknown, label: string) => (v === null || (typeof v === "number" && v >= 0 && v <= KCAL_MAX) ? v : refuse(`kcal on ${label} must be a number from 0 to ${KCAL_MAX}, or null for none.`)),
+  weight_g: (v: unknown, label: string) => (typeof v === "number" && v >= 0 && v <= UNIT_WEIGHT_MAX_G ? v : refuse(`weight_g on ${label} must be grams for one, from 0 to ${UNIT_WEIGHT_MAX_G}.`)),
+  needs_cooking: (v: unknown, label: string) => (typeof v === "boolean" ? v : refuse(`needs_cooking on ${label} must be true or false.`)),
 } as const;
-const ROW_FIELDS_CHECKED = Object.keys(ROW_FIELD_PROBLEM) as (keyof typeof ROW_FIELD_PROBLEM)[];
+const ROW_FIELDS_CHECKED = Object.keys(ROW_FIELD) as (keyof typeof ROW_FIELD)[];
 
-/** One row as the reducer stores it, or the sentence explaining why it can't be. */
-function toItem(raw: object, folderId: string | null, sortOrder: number): Item | string {
+/** One row as the reducer stores it. */
+function toItem(raw: object, folderId: string | null, sortOrder: number): Item {
   const r = raw as Record<string, unknown>;
   const name = typeof r.name === "string" ? r.name.trim() : "";
-  if (!name) return "Every row needs a name.";
-  if (r.classification != null && !classificationOf(r.classification)) return notClassification(r.classification);
+  if (!name) refuse("Every row needs a name.");
+  if (r.classification != null && !classificationOf(r.classification)) refuse(notClassification(r.classification));
   // a value sent for one of these that it can't take is refused, as an update refuses
   // it; one left out, or null, takes the default below
-  for (const field of ROW_FIELDS_CHECKED) {
-    const problem = r[field] == null ? null : ROW_FIELD_PROBLEM[field](r[field], `"${name}"`);
-    if (problem) return problem;
-  }
-  const water = waterAmount(r, isWaterName(name), `"${name}"`);
-  if (typeof water === "string") return water;
+  for (const field of ROW_FIELDS_CHECKED) if (r[field] != null) ROW_FIELD[field](r[field], `"${name}"`);
+  const waterMg = waterAmount(r, isWaterName(name), `"${name}"`);
   const qty = clampInt(r.qty, 0, MAX_QTY, 1);
   const item: Item = {
     id: uid(),
     folderId,
     name,
-    unitWeightMg: water?.unitWeightMg ?? (typeof r.weight_g === "number" ? Math.round(r.weight_g * 1000) : 0),
+    unitWeightMg: waterMg ?? (typeof r.weight_g === "number" ? Math.round(r.weight_g * 1000) : 0),
     qty,
     classification: classificationOf(r.classification) ?? null,
     sortOrder,
@@ -1247,7 +1249,7 @@ function toItem(raw: object, folderId: string | null, sortOrder: number): Item |
   if (typeof r.kcal === "number") item.kcal = clampInt(r.kcal, 0, KCAL_MAX, 0);
   if (typeof r.needs_cooking === "boolean") item.needsCooking = r.needs_cooking;
   if (r.catalog_id != null) {
-    if (!isCatalogId(r.catalog_id)) return notCatalogId(`"${name}"`);
+    if (!isCatalogId(r.catalog_id)) refuse(notCatalogId(`"${name}"`));
     item.catalogItemId = r.catalog_id;
     // whether the caller gave a figure of their own, decided before the catalog's
     // arrives; linkCatalog reads it, then sets the flag by whether the two differ
@@ -1265,14 +1267,13 @@ function toItem(raw: object, folderId: string | null, sortOrder: number): Item |
  * editor's live-resolve keeps it current. An id that names nothing is the caller's
  * mistake to hear about, not a silent unlinked row.
  */
-async function linkCatalog(items: Item[], folders: Folder[]): Promise<string | null> {
+async function linkCatalog(items: Item[], folders: Folder[]): Promise<void> {
   const ids = items.map((i) => i.catalogItemId).filter(isCatalogId);
-  if (!ids.length) return null;
+  if (!ids.length) return;
   const rows = await catalogRowsById(await useDb(), ids);
   for (const item of items) {
     if (!isCatalogId(item.catalogItemId)) continue;
-    const row = rows.get(item.catalogItemId);
-    if (!row) return notInCatalog(item.catalogItemId);
+    const row = rows.get(item.catalogItemId) ?? refuse(notInCatalog(item.catalogItemId));
     const own: CatalogPickOwn = {
       weightMg: item.weightOverridden ? item.unitWeightMg : undefined,
       name: sameText(item.name, row.name) ? undefined : item.name,
@@ -1285,7 +1286,6 @@ async function linkCatalog(items: Item[], folders: Folder[]): Promise<string | n
     // in place: the plan holds these rows, parents and children by reference
     Object.assign(item, withCatalogPick(item, pickFromCatalog(row, own, { folderId: item.folderId, folders })));
   }
-  return null;
 }
 
 /**
@@ -1309,10 +1309,10 @@ class FolderBook {
   find(name: string): Folder | undefined {
     return folderNamed(this.folders, name);
   }
-  resolve(name: string, classification: Classification = "base"): Folder | string {
+  resolve(name: string, classification: Classification = "base"): Folder {
     const found = this.find(name);
     if (found) return found;
-    if (this.folders.length >= MAX_FOLDERS) return `A list holds at most ${MAX_FOLDERS} folders.`;
+    if (this.folders.length >= MAX_FOLDERS) refuse(`A list holds at most ${MAX_FOLDERS} folders.`);
     const used = usedColorKeys(this.folders);
     const folder: Folder = {
       id: uid(),
@@ -1331,7 +1331,7 @@ class FolderBook {
    *  back, and making a folder of that name put the rows in a folder called Unfiled
    *  above the real ones. A list that does have a folder called Unfiled keeps it.
    *  create_list's folders go through here too, each with the class it states. */
-  forRow(name: string, classification?: Classification): Folder | null | string {
+  forRow(name: string, classification?: Classification): Folder | null {
     if (!this.find(name) && sameText(name, UNFILED)) return null;
     return this.resolve(name, classification);
   }
@@ -1342,6 +1342,13 @@ const UNFILED = "Unfiled";
 /** a folder by the id get_list gives it, or by its name */
 const folderNamed = (folders: readonly Folder[], ref: unknown) =>
   typeof ref !== "string" ? undefined : (folders.find((f) => f.id === ref) ?? folders.find((f) => sameText(f.name, ref)));
+
+/** The top-level row of a list that a new or a moved row (`label`) is to be nested under. */
+function groupRow(items: readonly Item[], id: string, label: string): Item {
+  const row = items.find((i) => i.id === id) ?? refuse(`No row on this list has the id "${id}" to group ${label} under. get_list gives every row’s id.`);
+  if (row.parentId) refuse(`"${itemDisplayName(row.brand, row.name, row.variant)}" is itself nested; a group is one level deep, so group ${label} under its parent instead.`);
+  return row;
+}
 
 /**
  * create_list and edit_list's add accept rows in different envelopes, but every row
@@ -1365,55 +1372,43 @@ class ItemPlan {
     private readonly existingItems: readonly Item[] = [],
   ) {}
 
-  place(raw: unknown, fallbackFolder: Folder | null): string | null {
-    if (!raw || typeof raw !== "object") return "Each row must be an object with at least a name.";
+  place(raw: unknown, fallbackFolder: Folder | null): void {
+    if (!raw || typeof raw !== "object") refuse("Each row must be an object with at least a name.");
     const r = raw as Record<string, unknown>;
     const name = typeof r.name === "string" ? r.name.trim() : "";
     const nested = r.items;
-    if (nested != null && !Array.isArray(nested)) return `items on "${name}" must be an array of rows.`;
+    if (nested != null && !Array.isArray(nested)) refuse(`items on "${name}" must be an array of rows.`);
     let parent: Item | null = null;
     if (given(r.group)) {
-      if (typeof r.group !== "string" || !r.group.trim()) return `group on "${name}" must be a row’s id, from get_list.`;
-      if (Array.isArray(nested) && nested.length) return `"${name}" can’t both join a group and have rows nested under it; groups are one level deep.`;
-      const id = r.group.trim();
-      const found = this.existingItems.find((i) => i.id === id);
-      if (!found) return `No row on this list has the id "${id}" to group "${name}" under. get_list gives every row’s id.`;
-      if (found.parentId) return `"${itemDisplayName(found.brand, found.name, found.variant)}" is itself nested; a group is one level deep, so group "${name}" under its parent instead.`;
-      parent = found;
+      if (typeof r.group !== "string" || !r.group.trim()) refuse(`group on "${name}" must be a row’s id, from get_list.`);
+      if (Array.isArray(nested) && nested.length) refuse(`"${name}" can’t both join a group and have rows nested under it; groups are one level deep.`);
+      parent = groupRow(this.existingItems, r.group.trim(), `"${name}"`);
     }
     let folder = fallbackFolder;
     const named = r.folder;
     if (typeof named === "string" && named.trim()) {
       const resolved = this.folders.forRow(named);
-      if (typeof resolved === "string") return resolved;
-      if (parent && (resolved?.id ?? null) !== parent.folderId) return `"${name}" is grouped under a row in another folder; a nested row is in its group’s folder, so leave folder off it or drop group.`;
+      if (parent && (resolved?.id ?? null) !== parent.folderId) refuse(`"${name}" is grouped under a row in another folder; a nested row is in its group’s folder, so leave folder off it or drop group.`);
       folder = resolved;
     }
     const folderId = parent ? parent.folderId : (folder?.id ?? null);
     const item = toItem(raw, folderId, this.nextSortOrder(folderId, parent?.id ?? null));
-    if (typeof item === "string") return item;
     if (parent) item.parentId = parent.id;
     this.items.push(item);
     for (const child of Array.isArray(nested) ? nested : []) {
-      if (!child || typeof child !== "object") return `Each row nested under "${item.name}" must be an object with at least a name.`;
+      if (!child || typeof child !== "object") refuse(`Each row nested under "${item.name}" must be an object with at least a name.`);
       const c = child as Record<string, unknown>;
       if ((Array.isArray(c.items) ? c.items.length : c.items != null) || given(c.group)) {
-        return `A row nested under "${item.name}" can’t nest rows of its own; groups are one level deep, so leave group and items off it.`;
+        refuse(`A row nested under "${item.name}" can’t nest rows of its own; groups are one level deep, so leave group and items off it.`);
       }
       const kid = toItem(child, folderId, this.nextSortOrder(folderId, item.id));
-      if (typeof kid === "string") return kid;
       kid.parentId = item.id;
       this.items.push(kid);
     }
-    return null;
   }
 
-  placeAll(rows: readonly unknown[], fallbackFolder: Folder | null): string | null {
-    for (const row of rows) {
-      const problem = this.place(row, fallbackFolder);
-      if (problem) return problem;
-    }
-    return null;
+  placeAll(rows: readonly unknown[], fallbackFolder: Folder | null): void {
+    for (const row of rows) this.place(row, fallbackFolder);
   }
 
   private nextSortOrder(folderId: string | null, parentId: string | null): number {
@@ -1434,79 +1429,64 @@ async function create(event: H3Event, args: Record<string, unknown>): Promise<To
   // address range, so for them that is a single shared bucket (RATE_LIMITS "mcp")
   if (account) await rateLimitSubject("mcp-write", `create:${account.userId}`);
   else await rateLimit(event, "mcp-write");
-  if (args.again != null && typeof args.again !== "boolean") return fail("again must be true or false.");
+  if (args.again != null && typeof args.again !== "boolean") refuse("again must be true or false.");
   const plan = new ItemPlan(new FolderBook([]));
   if (args.folders != null) {
-    if (!Array.isArray(args.folders)) return fail("folders must be an array.");
+    if (!Array.isArray(args.folders)) refuse("folders must be an array.");
     for (const f of args.folders) {
-      if (!f || typeof f !== "object") return fail("Each folder needs a name.");
+      if (!f || typeof f !== "object") refuse("Each folder needs a name.");
       const fr = f as Record<string, unknown>;
-      if (typeof fr.name !== "string" || !fr.name.trim()) return fail("Each folder needs a name.");
-      if (fr.classification != null && !classificationOf(fr.classification)) return fail(notClassification(fr.classification));
+      if (typeof fr.name !== "string" || !fr.name.trim()) refuse("Each folder needs a name.");
+      if (fr.classification != null && !classificationOf(fr.classification)) refuse(notClassification(fr.classification));
       // get_list's folders end with Unfiled, the rows in no folder: copied across, it
       // is those rows' place, not a folder to make (forRow, as for a row)
       const folder = plan.folders.forRow(fr.name as string, classificationOf(fr.classification));
-      if (typeof folder === "string") return fail(folder);
       if (fr.items != null) {
-        if (!Array.isArray(fr.items)) return fail("A folder’s items must be an array.");
-        const problem = plan.placeAll(fr.items, folder);
-        if (problem) return fail(problem);
+        if (!Array.isArray(fr.items)) refuse("A folder’s items must be an array.");
+        plan.placeAll(fr.items, folder);
       }
     }
   }
   if (args.items != null) {
-    if (!Array.isArray(args.items)) return fail("items must be an array.");
-    const problem = plan.placeAll(args.items, null);
-    if (problem) return fail(problem);
+    if (!Array.isArray(args.items)) refuse("items must be an array.");
+    plan.placeAll(args.items, null);
   }
-  if (plan.items.length > MAX_ITEMS) return fail(`A list holds at most ${MAX_ITEMS} rows; this would make ${plan.items.length}.`);
+  if (plan.items.length > MAX_ITEMS) refuse(`A list holds at most ${MAX_ITEMS} rows; this would make ${plan.items.length}.`);
 
   const meta = tripMeta(args, { creating: true });
-  if (typeof meta === "string") return fail(meta);
 
   // the replay window (the comment above REPLAY_WINDOW_S says who gets one, and why only
   // for a call that makes rows), claimed before the list is made
   const writer = account?.scope === "write" ? account : null;
-  const key = writer && plan.items.length && args.again !== true ? createReplayKey(writer.userId, args) : null;
-  if (key) {
-    const seen = await claimReplay(key);
-    if (seen === "busy") {
-      return fail("An identical create_list from this account is still being made, by an earlier call that hasn’t answered yet. In a moment, get_list with no share_code will show it; make it again only if it isn’t there, and pass again: true only to make a second copy.");
-    }
-    if (seen !== "claimed") {
-      const before = await madeBefore(event, writer!.userId, seen.hit);
-      if (before) return before;
-      // the list that call made is gone or no longer filed: this call makes a new one
-      await markReplayPending(key);
-    }
-  }
-  let remembered: Record<string, unknown> | null = null;
-  try {
-    // inside the window: the file can take seconds to come, and a retry landing
-    // meanwhile is the one the window is for
-    const route = args.gpx_url != null ? await routeFromLink(args.gpx_url) : null;
-    if (typeof route === "string") return fail(route);
-    const unlinked = await linkCatalog(plan.items, plan.folders.folders);
-    if (unlinked) return fail(unlinked);
-    // the route's ends come with it, as setMeta seeds them when the import sets a line;
-    // a list made here never passes through that op
-    const data: ListData = { folders: plan.folders.folders, items: plan.items, ...(route ? { waypoints: seedRouteEnds(route.routeGeometry) } : {}) };
-    // the byline the browser's create gives a list made while signed in
-    const { editToken, snapshot } = await createList({ ...withRoute(meta, route), data, ...(writer ? { authorUserId: writer.userId } : {}) });
-    const origin = trustedOrigin(event);
-    const filed = await fileUnderAccount(event, editToken);
-    // remembered only once it is filed, and by share code alone, never the edit link
-    if (filed === true) remembered = { share_code: snapshot.shareCode };
-    return ok({
-      ...madeEcho(snapshot, origin),
-      saved_to_account: filed === true,
-      repeated: false,
-      edit_link: `${origin}${editLinkPath(snapshot.shareCode, editToken)}`,
-      ...(typeof filed === "string" ? { account_note: filed } : {}),
-    });
-  } finally {
-    if (key) await settleReplay(key, remembered);
-  }
+  const key = writer && plan.items.length && args.again !== true ? replayKey(`account:${writer.userId}`, "create_list", args) : null;
+  return inReplayWindow(key, {
+    busy: "An identical create_list from this account is still being made, by an earlier call that hasn’t answered yet. In a moment, get_list with no share_code will show it; make it again only if it isn’t there, and pass again: true only to make a second copy.",
+    repeat: (hit) => madeBefore(event, writer!.userId, hit),
+    run: async () => {
+      // inside the window: the file can take seconds to come, and a retry landing
+      // meanwhile is the one the window is for
+      const route = args.gpx_url != null ? orRefuse(await routeFromLink(args.gpx_url)) : null;
+      await linkCatalog(plan.items, plan.folders.folders);
+      // the route's ends come with it, as setMeta seeds them when the import sets a line;
+      // a list made here never passes through that op
+      const data: ListData = { folders: plan.folders.folders, items: plan.items, ...(route ? { waypoints: seedRouteEnds(route.routeGeometry) } : {}) };
+      // the byline the browser's create gives a list made while signed in
+      const { editToken, snapshot } = await createList({ ...withRoute(meta, route), data, ...(writer ? { authorUserId: writer.userId } : {}) });
+      const origin = trustedOrigin(event);
+      const filed = await fileUnderAccount(event, editToken);
+      return {
+        answer: {
+          ...madeEcho(snapshot, origin),
+          saved_to_account: filed === true,
+          repeated: false,
+          edit_link: `${origin}${editLinkPath(snapshot.shareCode, editToken)}`,
+          ...(typeof filed === "string" ? { account_note: filed } : {}),
+        },
+        // remembered only once it is filed, and by share code alone, never the edit link
+        remember: filed === true ? { share_code: snapshot.shareCode } : null,
+      };
+    },
+  });
 }
 
 /** What create_list says of a list it made: the fields its first answer and its answer
@@ -1526,16 +1506,15 @@ const madeEcho = (snap: ListSnapshot, origin: string) => ({
  * filed. Null when it doesn't (deleted, or taken off the account since), and the call
  * then makes a new list.
  */
-async function madeBefore(event: H3Event, userId: number, hit: Record<string, unknown>): Promise<ToolResult | null> {
+async function madeBefore(event: H3Event, userId: number, hit: Record<string, unknown>): Promise<Repeat | null> {
   const code = typeof hit.share_code === "string" ? hit.share_code : "";
   const hash = code ? await claimedEditHash(await useDb(), userId, code) : null;
   const snap = hash ? await getByEditHash(hash) : null;
   if (!snap) return null;
-  const structured = { ...madeEcho(snap, trustedOrigin(event)), saved_to_account: true, repeated: true };
-  return ok(
-    structured,
-    `${JSON.stringify(structured)}\nThis repeats a create_list call made in the last ten minutes, so no second list was made: this is the list that call made, as it is now, filed under your account. Pass its share_code to edit_list to change it, or again: true to make another.`,
-  );
+  return {
+    answer: { ...madeEcho(snap, trustedOrigin(event)), saved_to_account: true, repeated: true },
+    note: "This repeats a create_list call made in the last ten minutes, so no second list was made: this is the list that call made, as it is now, filed under your account. Pass its share_code to edit_list to change it, or again: true to make another.",
+  };
 }
 
 /**
@@ -1584,59 +1563,59 @@ function withRoute<M extends Record<string, unknown>>(meta: M, route: RouteMeta 
   return { ...meta, ...route, ...(meta.trailDistanceM !== undefined ? { trailDistanceM: meta.trailDistanceM as number } : {}) };
 }
 
-/** The meta fields the two trip tools share, validated, or the sentence that failed.
+/** The meta fields the two trip tools share, validated.
  *  `creating` is create_list: a new list has no distance unit yet, so a distance given
  *  in kilometres picks km; on an existing list the owner's pick stands. */
-function tripMeta(args: Record<string, unknown>, { creating = false, linked = false } = {}): Record<string, unknown> | string {
+function tripMeta(args: Record<string, unknown>, { creating = false, linked = false } = {}): Record<string, unknown> {
   const meta: Record<string, unknown> = {};
   if (args.title != null) {
-    if (typeof args.title !== "string") return "title must be text.";
+    if (typeof args.title !== "string") refuse("title must be text.");
     meta.title = args.title;
   }
   if (args.unit != null) {
-    if (!unitOf(args.unit)) return `"${String(args.unit)}" isn’t a unit; use g, kg, oz, or lb.`;
+    if (!unitOf(args.unit)) refuse(`"${String(args.unit)}" isn’t a unit; use g, kg, oz, or lb.`);
     meta.displayUnit = args.unit;
   }
   for (const [key, field] of [["start_date", "startDate"], ["end_date", "endDate"]] as const) {
     const v = args[key];
     if (v == null) continue;
-    if (typeof v !== "string") return `${key} must be a YYYY-MM-DD date.`;
+    if (typeof v !== "string") refuse(`${key} must be a YYYY-MM-DD date.`);
     if (v === "") {
       meta[field] = "";
       continue;
     }
     const date = normalizeCalendarDate(v);
-    if (!date) return `"${v}" isn’t a date; use YYYY-MM-DD.`;
+    if (!date) refuse(`"${v}" isn’t a date; use YYYY-MM-DD.`);
     meta[field] = date;
   }
   if (typeof meta.startDate === "string" && typeof meta.endDate === "string" && meta.startDate && meta.endDate && meta.endDate < meta.startDate) {
-    return "end_date is before start_date.";
+    refuse("end_date is before start_date.");
   }
   if (args.trail_url != null) {
-    if (typeof args.trail_url !== "string") return "trail_url must be an http(s) link.";
+    if (typeof args.trail_url !== "string") refuse("trail_url must be an http(s) link.");
     // clearing the link clears what described its route, as the editor does
     if (args.trail_url.trim() === "") Object.assign(meta, { trailUrl: "" }, CLEARS_WITH_LINK);
     else {
       const href = normalizeTrailUrl(args.trail_url);
-      if (!href) return `"${args.trail_url}" isn’t an http(s) link.`;
+      if (!href) refuse(`"${args.trail_url}" isn’t an http(s) link.`);
       meta.trailUrl = href;
     }
   }
   if (args.trail_label != null) {
-    if (typeof args.trail_label !== "string") return "trail_label must be text.";
+    if (typeof args.trail_label !== "string") refuse("trail_label must be text.");
     // A label names the link. With none (never set, or cleared by this same call) it
     // would be stored where nothing shows it, to title whatever link came next.
     // Clearing one is always fine.
     const hasLink = meta.trailUrl === undefined ? linked : meta.trailUrl !== "";
-    if (args.trail_label.trim() && !hasLink) return "trail_label names the trail link, and there is no link: send trail_url with it.";
+    if (args.trail_label.trim() && !hasLink) refuse("trail_label names the trail link, and there is no link: send trail_url with it.");
     meta.trailLabel = args.trail_label;
   }
   if (args.trail_distance_km != null) {
     // past the cap the reducer stores nothing, so an over-large figure (metres sent as
     // kilometres) would clear the list's distance and still answer as a success
     if (typeof args.trail_distance_km !== "number" || !(args.trail_distance_km >= 0) || args.trail_distance_km > MAX_DISTANCE_M / 1000) {
-      return `trail_distance_km must be a number of kilometres, 0 to ${(MAX_DISTANCE_M / 1000).toLocaleString("en-US")}.`;
-    };
+      refuse(`trail_distance_km must be a number of kilometres, 0 to ${(MAX_DISTANCE_M / 1000).toLocaleString("en-US")}.`);
+    }
     meta.trailDistanceM = Math.round(args.trail_distance_km * 1000);
     if (creating) meta.trailDistanceUnit = "km";
   }
@@ -1751,17 +1730,53 @@ async function settleReplay(key: string, value: Record<string, unknown> | null):
   const settled = value ? kv.setItem<ReplayEntry>(key, { at: Date.now(), value }, { ttl: REPLAY_WINDOW_S }) : kv.removeItem(key);
   await settled.catch(() => {});
 }
-function replayKey(hash: string, args: Record<string, unknown>): string {
-  const { edit_link: _link, share_code: _code, again: _again, ...rest } = args;
+/** The window's key: whose call it is (a list's edit hash, or an account), the tool, and
+ *  its arguments but for `again`. */
+function replayKey(owner: string, tool: string, { again: _again, ...args }: Record<string, unknown>): string {
   // v2: the entry is now {at, pending | value}, and the build before read whatever sat
   // under its key as a finished answer, so a rollback (or both builds serving during a
   // deploy) must not find this one's claims there. Hex after colons: the same key to
   // the SET NX as to setItem (see KvAtomic).
-  return `mcp:replay:v2:${sha256Hex(`${hash}|edit_list|${stableJson(rest)}`)}`;
+  return `mcp:replay:v2:${sha256Hex(`${owner}|${tool}|${stableJson(args)}`)}`;
 }
-function createReplayKey(userId: number, args: Record<string, unknown>): string {
-  const { again: _again, ...rest } = args;
-  return `mcp:replay:v2:${sha256Hex(`account:${userId}|create_list|${stableJson(rest)}`)}`;
+
+/** An earlier identical call's answer, given again, and the line that says so. */
+interface Repeat {
+  answer: Record<string, unknown>;
+  note: string;
+}
+/**
+ * A write run inside its replay window, or outside one when `key` is null. A retry of a
+ * call that landed answers with `repeat`, unless that finds the call's result no longer
+ * stands (null) and the write is made again; one whose first call is still running is
+ * refused with `busy`. The window is filled in after the write, never before: a call that
+ * failed, or that has nothing to `remember`, leaves none, so its own retry goes through.
+ */
+async function inReplayWindow(
+  key: string | null,
+  call: {
+    busy: string;
+    repeat: (hit: Record<string, unknown>) => Promise<Repeat | null>;
+    run: () => Promise<{ answer: Record<string, unknown>; remember: Record<string, unknown> | null }>;
+  },
+): Promise<ToolResult> {
+  if (key) {
+    const seen = await claimReplay(key);
+    if (seen === "busy") refuse(call.busy);
+    if (seen !== "claimed") {
+      const before = await call.repeat(seen.hit);
+      if (before) return ok(before.answer, `${JSON.stringify(before.answer)}\n${before.note}`);
+      await markReplayPending(key);
+    }
+  }
+  let remembered: Record<string, unknown> | null = null;
+  try {
+    const { answer, remember } = await call.run();
+    remembered = remember;
+    return ok(answer);
+  } finally {
+    if (key) await settleReplay(key, remembered);
+  }
 }
 
 // ---- changing a list that exists ---------------------------------------------------
@@ -1785,9 +1800,8 @@ interface Work {
 }
 
 /** the list a write names, as a working copy to plan against */
-async function openForEdit(hash: string): Promise<Work | string> {
-  const snap = await getByEditHash(hash);
-  if (!snap) return NO_EDIT_LIST;
+async function openForEdit(hash: string): Promise<Work> {
+  const snap = (await getByEditHash(hash)) ?? refuse(NO_EDIT_LIST);
   const work = structuredClone(snap) as unknown as ListState;
   const ops: Op[] = [];
   return { work, shareCode: snap.shareCode, ops, plan: (op) => {
@@ -1829,7 +1843,7 @@ type CatalogRows = Awaited<ReturnType<typeof catalogRowsById>>;
 type CatalogRow = CatalogRows extends Map<number, infer R> ? R : never;
 
 /**
- * One row's changes as the reducer's own patch, or the sentence saying why not.
+ * One row's changes as the reducer's own patch.
  * Values are typed and bounded here; the reducer caps and tidies them on the way in
  * (ITEM_RULES in shared/ops), the same rules the editor's writes get. The owner's-own marks follow the
  * editor: a typed weight on a catalog-linked row is the owner's, and so is a typed
@@ -1840,56 +1854,42 @@ type CatalogRow = CatalogRows extends Map<number, infer R> ? R : never;
  * change overrides as the owner's own; null unlinks, and the reducer drops the
  * baseline with the link. `folders` are the list's, which a food row's class reads.
  */
-function rowPatch(r: Record<string, unknown>, it: Item, people: ListState["people"], catalogRows: CatalogRows, folders: Folder[]): ItemPatch | string {
+function rowPatch(r: Record<string, unknown>, it: Item, people: ListState["people"], catalogRows: CatalogRows, folders: Folder[]): ItemPatch {
   const label = `"${itemDisplayName(it.brand, it.name, it.variant)}"`;
   const patch: ItemPatch = {};
   if (r.name !== undefined) {
-    if (typeof r.name !== "string" || !r.name.trim()) return `A row keeps a name; give ${label} a new one or leave name out.`;
+    if (typeof r.name !== "string" || !r.name.trim()) refuse(`A row keeps a name; give ${label} a new one or leave name out.`);
     patch.name = r.name.trim();
     if (it.catalogItemId != null && !sameText(patch.name, it.name)) patch.nameOverridden = true;
   }
-  const text = (key: string, field: "brand" | "variant" | "commonName" | "description"): string | null => {
-    const v = r[key];
-    if (v === undefined) return null;
-    if (v !== null && typeof v !== "string") return `${key} on ${label} must be text, or null to clear it.`;
-    patch[field] = typeof v === "string" ? v.trim() : "";
-    return null;
-  };
   for (const [key, field] of [["brand", "brand"], ["variant", "variant"], ["gear_type", "commonName"], ["note", "description"]] as const) {
-    const problem = text(key, field);
-    if (problem) return problem;
+    const v = r[key];
+    if (v === undefined) continue;
+    if (v !== null && typeof v !== "string") refuse(`${key} on ${label} must be text, or null to clear it.`);
+    patch[field] = v?.trim() ?? "";
   }
   // a gear type the owner typed (or cleared) is theirs, as the editor marks it
   if (r.gear_type !== undefined) patch.commonNameOverridden = true;
   if (r.weight_g !== undefined) {
-    const problem = ROW_FIELD_PROBLEM.weight_g(r.weight_g, label);
-    if (problem) return problem;
-    patch.unitWeightMg = Math.round((r.weight_g as number) * 1000);
+    patch.unitWeightMg = Math.round(ROW_FIELD.weight_g(r.weight_g, label) * 1000);
     if (it.catalogItemId != null) patch.weightOverridden = true;
   }
-  if (r.qty !== undefined) {
-    const problem = ROW_FIELD_PROBLEM.qty(r.qty, label);
-    if (problem) return problem;
-    patch.qty = clampInt(r.qty, 0, MAX_QTY, 1);
-  }
+  if (r.qty !== undefined) patch.qty = clampInt(ROW_FIELD.qty(r.qty, label), 0, MAX_QTY, 1);
   // judged by the name the row will have, so a rename to Water takes its litres in the
   // same change; a weight given for water is the whole volume's, at qty 1, so a count
   // stored before the fold can't multiply it
   const isWater = isWaterName(patch.name ?? it.name);
-  const water = waterAmount(r, isWater, label);
-  if (typeof water === "string") return water;
-  if (water) patch.unitWeightMg = water.unitWeightMg;
+  const waterMg = waterAmount(r, isWater, label);
+  if (waterMg !== undefined) patch.unitWeightMg = waterMg;
   if (isWater && patch.unitWeightMg !== undefined) patch.qty = 1;
   if (r.classification !== undefined) {
     const cls = r.classification === null ? null : classificationOf(r.classification);
-    if (cls === undefined) return `"${String(r.classification)}" isn’t a classification; use base, worn, or consumable, or null to follow the folder.`;
+    if (cls === undefined) refuse(`"${String(r.classification)}" isn’t a classification; use base, worn, or consumable, or null to follow the folder.`);
     patch.classification = cls;
   }
   if (r.worn_qty !== undefined) {
-    const problem = ROW_FIELD_PROBLEM.worn_qty(r.worn_qty, label);
-    if (problem) return problem;
+    const worn = clampInt(ROW_FIELD.worn_qty(r.worn_qty, label), 0, MAX_QTY, 0);
     const qty = patch.qty ?? it.qty;
-    const worn = clampInt(r.worn_qty, 0, MAX_QTY, 0);
     // a row that is entirely worn is a worn row, not a split the size of itself,
     // which the reducer reads as no split at all (the rule create_list follows)
     if (worn > 0 && worn >= qty) {
@@ -1898,23 +1898,18 @@ function rowPatch(r: Record<string, unknown>, it: Item, people: ListState["peopl
     } else patch.wornQty = worn;
   }
   if (r.kcal !== undefined) {
-    const problem = ROW_FIELD_PROBLEM.kcal(r.kcal, label);
-    if (problem) return problem;
-    patch.kcal = r.kcal === null ? null : Math.round(r.kcal as number);
+    const kcal = ROW_FIELD.kcal(r.kcal, label);
+    patch.kcal = kcal === null ? null : Math.round(kcal);
   }
-  if (r.needs_cooking !== undefined) {
-    const problem = ROW_FIELD_PROBLEM.needs_cooking(r.needs_cooking, label);
-    if (problem) return problem;
-    patch.needsCooking = r.needs_cooking as boolean;
-  }
+  if (r.needs_cooking !== undefined) patch.needsCooking = ROW_FIELD.needs_cooking(r.needs_cooking, label);
   if (r.carried_by !== undefined) {
     if (r.carried_by === null || r.carried_by === "") patch.personId = null;
-    else if (typeof r.carried_by !== "string") return `carried_by on ${label} must be a name on the list, or null.`;
+    else if (typeof r.carried_by !== "string") refuse(`carried_by on ${label} must be a name on the list, or null.`);
     else {
       const person = (people ?? []).find((p) => sameText(p.name, r.carried_by as string));
       if (!person) {
         const names = (people ?? []).map((p) => p.name);
-        return `No one on this list is called "${r.carried_by}".${names.length ? ` The people are: ${names.join(", ")}.` : " The list names no people yet."} People are added on the list’s page.`;
+        refuse(`No one on this list is called "${r.carried_by}".${names.length ? ` The people are: ${names.join(", ")}.` : " The list names no people yet."} People are added on the list’s page.`);
       }
       patch.personId = person.id;
     }
@@ -1922,9 +1917,8 @@ function rowPatch(r: Record<string, unknown>, it: Item, people: ListState["peopl
   if (r.catalog_id !== undefined) {
     if (r.catalog_id === null) patch.catalogItemId = null;
     else {
-      if (!isCatalogId(r.catalog_id)) return notCatalogId(label);
-      const row = catalogRows.get(r.catalog_id);
-      if (!row) return notInCatalog(r.catalog_id);
+      if (!isCatalogId(r.catalog_id)) refuse(notCatalogId(label));
+      const row = catalogRows.get(r.catalog_id) ?? refuse(notInCatalog(r.catalog_id));
       // what this change sent is the owner's own; so is a gear type typed or emptied on the
       // row before (keptGearType, as the editor's pick reads it)
       const own: CatalogPickOwn = {
@@ -1944,26 +1938,26 @@ function rowPatch(r: Record<string, unknown>, it: Item, people: ListState["peopl
 
 /** the `list` part: the list's own fields, as one setMeta, with the route its gpx_url
  *  fetched (routeFromLink, read before the list was opened) */
-function planMeta(raw: unknown, { work, plan }: Work, route: RouteMeta | null): string | null {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return "list must be an object of the list’s own fields.";
-  const typed = tripMeta(raw as Record<string, unknown>, { linked: !!work.trailUrl });
-  if (typeof typed === "string") return typed;
-  const meta = withRoute(typed, route);
+function planMeta(raw: unknown, { work, plan }: Work, route: RouteMeta | null): void {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) refuse("list must be an object of the list’s own fields.");
+  const meta = withRoute(tripMeta(raw as Record<string, unknown>, { linked: !!work.trailUrl }), route);
   // list: {} beside other parts sets nothing; fields none of which it knows are a mistake
-  if (!Object.keys(meta).length) return Object.keys(raw).length ? "list has nothing to set: give a title, unit, start_date, end_date, trail_url, trail_label, trail_distance_km, gpx_url, or segments." : null;
+  if (!Object.keys(meta).length) {
+    if (Object.keys(raw).length) refuse("list has nothing to set: give a title, unit, start_date, end_date, trail_url, trail_label, trail_distance_km, gpx_url, or segments.");
+    return;
+  }
   // a list keeps a name, as a row does: a blank one was stored blank, and read as an
   // empty row in "Your lists" (create_list makes it "Untitled list" instead)
   // (judged as the reducer stores it, cut and tidied: a zero-width space is blank too)
-  if (typeof meta.title === "string" && !tidyText(meta.title.slice(0, MAX_TITLE_LEN))) return "A list keeps a title: give it a new one, or leave title out.";
+  if (typeof meta.title === "string" && !tidyText(meta.title.slice(0, MAX_TITLE_LEN))) refuse("A list keeps a title: give it a new one, or leave title out.");
   // one date set against the other as stored, which tripMeta, seeing one call, can't do.
   // Only when this call sets one: a list whose stored dates were already out of order
   // (nothing checked them before) still takes a new title or unit
   const setsDate = typeof meta.startDate === "string" || typeof meta.endDate === "string";
   const start = typeof meta.startDate === "string" ? meta.startDate : (work.startDate ?? "");
   const end = typeof meta.endDate === "string" ? meta.endDate : (work.endDate ?? "");
-  if (setsDate && start && end && end < start) return `That would put the trip’s end (${end}) before its start (${start}); give both dates, or the other one too.`;
+  if (setsDate && start && end && end < start) refuse(`That would put the trip’s end (${end}) before its start (${start}); give both dates, or the other one too.`);
   plan({ t: "setMeta", patch: meta as Extract<Op, { t: "setMeta" }>["patch"] });
-  return null;
 }
 
 const DAY_FIELDS = ["day", "title", "label", "night", "rest", "note", "distance_km", "ascent_m", "rows", "remove"];
@@ -1984,7 +1978,7 @@ const DAY_FIELDS = ["day", "title", "label", "night", "rest", "note", "distance_
  * A field it doesn't take is refused by name rather than dropped: `distance_mi: 10` beside
  * a label would otherwise land the label and lose the distance without a word.
  */
-function planDays(entries: unknown[], { work, ops, plan }: Work): string | null {
+function planDays(entries: unknown[], { work, ops, plan }: Work): void {
   // what the list's days and dates are before, so a part that leaves them as they were
   // sends nothing: a retry of a call that landed shouldn't write the list again, or
   // tell its recent changes that an assistant edited the days
@@ -2000,14 +1994,14 @@ function planDays(entries: unknown[], { work, ops, plan }: Work): string | null 
   for (const raw of entries) {
     const e = argsOf(raw);
     const stray = Object.keys(e).filter((k) => !DAY_FIELDS.includes(k));
-    if (stray.length) return `A day takes ${DAY_FIELDS.join(", ")}; ${stray.map((k) => `"${k}"`).join(", ")} isn’t one of them. Distances are in kilometres, climbs in metres.`;
+    if (stray.length) refuse(`A day takes ${DAY_FIELDS.join(", ")}; ${stray.map((k) => `"${k}"`).join(", ")} isn’t one of them. Distances are in kilometres, climbs in metres.`);
     const n = e.day;
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > MAX_DAYS) return `Each day names its number, a whole number from 1 to ${MAX_DAYS}: 1 for the trip’s first day.`;
-    if (changes.some((c) => c.index === n - 1)) return `Day ${n} is named twice; give each day’s changes in one entry.`;
-    if (e.remove !== undefined && typeof e.remove !== "boolean") return "remove must be true or false.";
-    if (dated && n > count) return `The trip’s dates (${work.startDate} to ${work.endDate}) make it ${count} days, so there is no day ${n}${e.remove === true ? " to remove" : ". To add days, move end_date in list in the same call"}.`;
+    if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > MAX_DAYS) refuse(`Each day names its number, a whole number from 1 to ${MAX_DAYS}: 1 for the trip’s first day.`);
+    if (changes.some((c) => c.index === n - 1)) refuse(`Day ${n} is named twice; give each day’s changes in one entry.`);
+    if (e.remove !== undefined && typeof e.remove !== "boolean") refuse("remove must be true or false.");
+    if (dated && n > count) refuse(`The trip’s dates (${work.startDate} to ${work.endDate}) make it ${count} days, so there is no day ${n}${e.remove === true ? " to remove" : ". To add days, move end_date in list in the same call"}.`);
     if (e.remove === true) {
-      if (n > count) return `The list has ${count} days, so there is no day ${n} to remove.`;
+      if (n > count) refuse(`The list has ${count} days, so there is no day ${n} to remove.`);
       changes.push({ index: n - 1, patch: null });
       continue;
     }
@@ -2015,19 +2009,19 @@ function planDays(entries: unknown[], { work, ops, plan }: Work): string | null 
     for (const key of ["title", "label", "note"] as const) {
       const v = e[key];
       if (v === undefined) continue;
-      if (v !== null && typeof v !== "string") return `A day’s ${key} must be text, or an empty string or null to clear it.`;
+      if (v !== null && typeof v !== "string") refuse(`A day’s ${key} must be text, or an empty string or null to clear it.`);
       const max = key === "note" ? MAX_NOTE_LEN : MAX_LABEL_LEN;
-      if (v && v.length > max) return `A day’s ${key} holds at most ${max} characters; day ${n}'s is ${v.length}.`;
+      if (v && v.length > max) refuse(`A day’s ${key} holds at most ${max} characters; day ${n}'s is ${v.length}.`);
       patch[key] = v ?? "";
     }
     // a camp and false are the reducer's clears for these two (DayPatch): null and
     // undefined don't survive the trip as values
     if (e.night !== undefined) {
-      if (e.night !== null && !NIGHT_KINDS.includes(e.night as NightKind)) return `A day’s night is ${NIGHT_KINDS.join(", ")}, or null for a camp.`;
+      if (e.night !== null && !NIGHT_KINDS.includes(e.night as NightKind)) refuse(`A day’s night is ${NIGHT_KINDS.join(", ")}, or null for a camp.`);
       patch.night = (e.night ?? "camp") as NightKind;
     }
     if (e.rest !== undefined) {
-      if (e.rest !== null && typeof e.rest !== "boolean") return "A day’s rest must be true or false, or null to clear it.";
+      if (e.rest !== null && typeof e.rest !== "boolean") refuse("A day’s rest must be true or false, or null to clear it.");
       patch.rest = e.rest === true;
     }
     // "" is the reducer's clear for a figure (DayPatch), and a zero clears, as an empty
@@ -2039,15 +2033,11 @@ function planDays(entries: unknown[], { work, ops, plan }: Work): string | null 
     for (const [key, field, toM, maxM, unit] of figures) {
       const v = e[key];
       if (v === undefined) continue;
-      if (v !== null && (typeof v !== "number" || !(v >= 0) || v * toM > maxM)) return `A day’s ${key} must be a number of ${unit}, 0 to ${(maxM / toM).toLocaleString("en-US")}, or 0 or null to clear it.`;
+      if (v !== null && (typeof v !== "number" || !(v >= 0) || v * toM > maxM)) refuse(`A day’s ${key} must be a number of ${unit}, 0 to ${(maxM / toM).toLocaleString("en-US")}, or 0 or null to clear it.`);
       patch[field] = v ? Math.round(v * toM) : "";
     }
-    if (e.rows !== undefined) {
-      const rows = dayRowsFrom(e.rows, stored[n - 1]?.entries, n);
-      if (typeof rows === "string") return rows;
-      patch.entries = rows;
-    }
-    if (!Object.keys(patch).length) return `Nothing to change on day ${n}: give it a title, label, night, rest, note, distance_km, ascent_m, or rows, or remove: true.`;
+    if (e.rows !== undefined) patch.entries = dayRowsFrom(e.rows, stored[n - 1]?.entries, n);
+    if (!Object.keys(patch).length) refuse(`Nothing to change on day ${n}: give it a title, label, night, rest, note, distance_km, ascent_m, or rows, or remove: true.`);
     changes.push({ index: n - 1, patch });
   }
 
@@ -2074,18 +2064,18 @@ function planDays(entries: unknown[], { work, ops, plan }: Work): string | null 
     plan({ t: "setMeta", patch: end < work.startDate ? { startDate: "", endDate: "" } : { endDate: end } });
   }
   if (stableJson([work.days, work.startDate, work.endDate]) === before) ops.splice(planned);
-  return null;
 }
 
-/** the `folders` part: renames, reorders, reclassifications and removals of folders that exist */
-function planFolders(entries: unknown[], { work, ops, plan }: Work): { changed: number } | string {
-  if (entries.length > EDIT_MAX) return `At most ${EDIT_MAX} folders in one call.`;
+/** the `folders` part: renames, reorders, reclassifications and removals of folders that
+ *  exist; how many it changed */
+function planFolders(entries: unknown[], { work, ops, plan }: Work): number {
+  if (entries.length > EDIT_MAX) refuse(`At most ${EDIT_MAX} folders in one call.`);
   const changes = entries.map(argsOf);
   const targets = changes.map((c) => folderNamed(work.folders, c.folder)?.id);
   const missing = changes.filter((_c, i) => !targets[i]).map((c) => String(c.folder ?? ""));
   if (missing.length) {
     const names = [...work.folders].sort(bySortOrder).map((f) => f.name);
-    return `No folder on this list is ${missing.map((m) => `"${m}"`).join(", ")}. The folders are: ${names.join(", ") || "none yet"}. A new folder is made by naming it as an add row’s folder.`;
+    refuse(`No folder on this list is ${missing.map((m) => `"${m}"`).join(", ")}. The folders are: ${names.join(", ") || "none yet"}. A new folder is made by naming it as an add row’s folder.`);
   }
   let changed = 0;
   for (const [i, c] of changes.entries()) {
@@ -2100,19 +2090,17 @@ function planFolders(entries: unknown[], { work, ops, plan }: Work): { changed: 
     }
     const patch: Partial<Folder> = {};
     if (c.name !== undefined) {
-      if (typeof c.name !== "string" || !c.name.trim()) return `A folder keeps a name; give "${folder.name}" a new one or leave name out.`;
+      if (typeof c.name !== "string" || !c.name.trim()) refuse(`A folder keeps a name; give "${folder.name}" a new one or leave name out.`);
       const clash = work.folders.find((f) => f.id !== folder.id && sameText(f.name, c.name as string));
-      if (clash) return `The list already has a folder called "${clash.name}".`;
+      if (clash) refuse(`The list already has a folder called "${clash.name}".`);
       patch.name = tidyText(c.name);
     }
     if (c.classification !== undefined) {
-      const cls = classificationOf(c.classification);
-      if (!cls) return notClassification(c.classification);
-      patch.defaultClassification = cls;
+      patch.defaultClassification = classificationOf(c.classification) ?? refuse(notClassification(c.classification));
     }
     if (Object.keys(patch).length) plan({ t: "updateFolder", id: folder.id, patch });
     if (c.position !== undefined) {
-      if (typeof c.position !== "number" || !(c.position >= 0)) return "position must be a whole number, 0 for first.";
+      if (typeof c.position !== "number" || !(c.position >= 0)) refuse("position must be a whole number, 0 for first.");
       // the editor's folder reorder: place it, renumber the rest gapless
       const others = [...work.folders].filter((f) => f.id !== folder.id).sort(bySortOrder);
       const idx = Math.min(Math.round(c.position), others.length);
@@ -2122,29 +2110,28 @@ function planFolders(entries: unknown[], { work, ops, plan }: Work): { changed: 
     }
     if (ops.length > before) changed++;
     // a folder asked to sit where it already sits is done, as a row is
-    else if (c.position === undefined) return `Nothing to change on "${folder.name}": give it a name, a classification, a position, or remove: true.`;
+    else if (c.position === undefined) refuse(`Nothing to change on "${folder.name}": give it a name, a classification, a position, or remove: true.`);
   }
-  return { changed };
+  return changed;
 }
 
-/** the `add` part: new rows, into folders by name or under groups by id */
-async function planAdds(rows: unknown[], book: FolderBook, { work, plan }: Work): Promise<{ added: number } | string> {
+/** the `add` part: new rows, into folders by name or under groups by id; how many */
+async function planAdds(rows: unknown[], book: FolderBook, { work, plan }: Work): Promise<number> {
   const planned = new ItemPlan(book, work.items);
-  const problem = planned.placeAll(rows, null);
-  if (problem) return problem;
-  if (work.items.length + planned.items.length > MAX_ITEMS) return `A list holds at most ${MAX_ITEMS} rows; this one has ${work.items.length}, and these rows with the ones nested under them are ${planned.items.length}.`;
-  const unlinked = await linkCatalog(planned.items, book.folders);
-  if (unlinked) return unlinked;
+  planned.placeAll(rows, null);
+  if (work.items.length + planned.items.length > MAX_ITEMS) refuse(`A list holds at most ${MAX_ITEMS} rows; this one has ${work.items.length}, and these rows with the ones nested under them are ${planned.items.length}.`);
+  await linkCatalog(planned.items, book.folders);
   for (const item of planned.items) plan({ t: "addItem", item });
-  return { added: planned.items.length };
+  return planned.items.length;
 }
 
-/** the `update` part: rows that exist, by id — their fields, catalog link, folder, place and group */
-async function planUpdates(entries: unknown[], book: FolderBook, { work, ops, plan }: Work): Promise<{ updated: number } | string> {
-  if (entries.length > EDIT_MAX) return `At most ${EDIT_MAX} rows in one call; send the rest in another.`;
+/** the `update` part: rows that exist, by id — their fields, catalog link, folder, place
+ *  and group; how many it changed */
+async function planUpdates(entries: unknown[], book: FolderBook, { work, ops, plan }: Work): Promise<number> {
+  if (entries.length > EDIT_MAX) refuse(`At most ${EDIT_MAX} rows in one call; send the rest in another.`);
   const rows = entries.map(argsOf);
   const unknown = rows.map((r) => String(r.id ?? "")).filter((id) => !work.items.some((i) => i.id === id));
-  if (unknown.length) return NO_ROW([...new Set(unknown)]);
+  if (unknown.length) refuse(NO_ROW([...new Set(unknown)]));
   // the catalog rows the relinks name, in one read; an id that isn't one is refused
   // row by row below, as a catalog_id on a new row is
   const catalogRows = await catalogRowsById(await useDb(), rows.map((r) => r.catalog_id).filter(isCatalogId));
@@ -2154,25 +2141,20 @@ async function planUpdates(entries: unknown[], book: FolderBook, { work, ops, pl
     const it = work.items.find((i) => i.id === r.id)!;
     const label = `"${itemDisplayName(it.brand, it.name, it.variant)}"`;
     const patch = rowPatch(r, it, work.people, catalogRows, book.folders);
-    if (typeof patch === "string") return patch;
     const before = ops.length;
     if (Object.keys(patch).length) plan({ t: "updateItem", id: it.id, patch });
 
     const asksPlace = r.folder !== undefined || r.position !== undefined || r.group !== undefined;
     if (asksPlace) {
-      if (r.folder !== undefined && typeof r.folder !== "string") return "folder must be a folder’s name, or an empty string for none.";
-      if (r.position !== undefined && (typeof r.position !== "number" || !(r.position >= 0))) return "position must be a whole number, 0 for first.";
-      if (r.group !== undefined && typeof r.group !== "string") return "group must be a row’s id, or an empty string for none.";
+      if (r.folder !== undefined && typeof r.folder !== "string") refuse("folder must be a folder’s name, or an empty string for none.");
+      if (r.position !== undefined && (typeof r.position !== "number" || !(r.position >= 0))) refuse("position must be a whole number, 0 for first.");
+      if (r.group !== undefined && typeof r.group !== "string") refuse("group must be a row’s id, or an empty string for none.");
       let folderId = it.folderId;
       let parentId = it.parentId ?? null;
       if (typeof r.folder === "string") {
         const named = r.folder.trim();
         if (!named) folderId = null;
-        else {
-          const folder = book.forRow(named);
-          if (typeof folder === "string") return folder;
-          folderId = folder?.id ?? null;
-        }
+        else folderId = book.forRow(named)?.id ?? null;
         // a row moved to another folder leaves its group; a group keeps its rows
         if (folderId !== it.folderId) parentId = null;
       }
@@ -2180,12 +2162,10 @@ async function planUpdates(entries: unknown[], book: FolderBook, { work, ops, pl
         const want = r.group.trim();
         if (!want) parentId = null;
         else {
-          const parent = work.items.find((i) => i.id === want);
-          if (!parent) return `No row on this list has the id "${want}" to group ${label} under. get_list gives every row’s id.`;
-          if (parent.id === it.id) return `${label} can’t be grouped under itself.`;
-          if (parent.parentId) return `"${itemDisplayName(parent.brand, parent.name, parent.variant)}" is itself nested; a group is one level deep, so group ${label} under its parent instead.`;
-          if (work.items.some((c) => c.parentId === it.id)) return `${label} has rows nested under it, so it can’t be nested itself; move its rows out first.`;
-          if (typeof r.folder === "string" && r.folder.trim() && folderId !== parent.folderId) return `${label} can’t go to another folder and into a group at once; a nested row is in its group’s folder, so give group or folder, not both.`;
+          if (want === it.id) refuse(`${label} can’t be grouped under itself.`);
+          const parent = groupRow(work.items, want, label);
+          if (work.items.some((c) => c.parentId === it.id)) refuse(`${label} has rows nested under it, so it can’t be nested itself; move its rows out first.`);
+          if (typeof r.folder === "string" && r.folder.trim() && folderId !== parent.folderId) refuse(`${label} can’t go to another folder and into a group at once; a nested row is in its group’s folder, so give group or folder, not both.`);
           parentId = parent.id;
           folderId = parent.folderId;
         }
@@ -2194,31 +2174,30 @@ async function planUpdates(entries: unknown[], book: FolderBook, { work, ops, pl
     }
     if (ops.length > before) updated++;
     // a row asked to be where it already is is done, and the rest of the call stands
-    else if (!asksPlace) return `Nothing to change on ${label}: give it at least one field, a folder, a position, or a group.`;
+    else if (!asksPlace) refuse(`Nothing to change on ${label}: give it at least one field, a folder, a position, or a group.`);
   }
-  return { updated };
+  return updated;
 }
 
 /** the `remove` part: rows off by id, a group's nested rows with it */
-function planRemoves(raw: unknown[], { work, plan }: Work): string | null {
+function planRemoves(raw: unknown[], { work, plan }: Work): void {
   const ids = [...new Set(raw.map((r) => String(argsOf(r).id ?? r)))];
-  if (ids.length > EDIT_MAX) return `At most ${EDIT_MAX} rows in one call; send the rest in another.`;
+  if (ids.length > EDIT_MAX) refuse(`At most ${EDIT_MAX} rows in one call; send the rest in another.`);
   const unknown = ids.filter((id) => !work.items.some((i) => i.id === id));
-  if (unknown.length) return NO_ROW(unknown);
+  if (unknown.length) refuse(NO_ROW(unknown));
   // as the editor does: removing a group takes its nested rows with it (the reducer's
   // own cascade), so a nested row named alongside its parent is simply already gone
   for (const id of ids) if (work.items.some((i) => i.id === id)) plan({ t: "removeItem", id });
-  return null;
 }
 
-/** The array parts of an edit call, each empty when left out, or the sentence for the
- *  first that isn't an array or that names more than `max` entries. */
-function arrayParts<K extends string>(args: Record<string, unknown>, keys: readonly K[], max?: number): Record<K, unknown[]> | string {
+/** The array parts of an edit call, each empty when left out and naming at most `max`
+ *  entries. */
+function arrayParts<K extends string>(args: Record<string, unknown>, keys: readonly K[], max?: number): Record<K, unknown[]> {
   const out = {} as Record<K, unknown[]>;
   for (const key of keys) {
     const v = args[key] ?? [];
-    if (!Array.isArray(v)) return `${key} must be an array.`;
-    if (max != null && v.length > max) return `At most ${max} pieces in ${key} in one call; send the rest in another.`;
+    if (!Array.isArray(v)) refuse(`${key} must be an array.`);
+    if (max != null && v.length > max) refuse(`At most ${max} pieces in ${key} in one call; send the rest in another.`);
     out[key] = v;
   }
   return out;
@@ -2233,116 +2212,78 @@ const leftAsAnswered = (now: ListSnapshot, hit: Record<string, unknown>) =>
 
 async function editList(event: H3Event, args: Record<string, unknown>): Promise<ToolResult> {
   const parts = arrayParts(args, ["days", "folders", "add", "update", "remove"]);
-  if (typeof parts === "string") return fail(parts);
   const { days, folders, add, update, remove } = parts;
   if (args.list == null && !days.length && !folders.length && !add.length && !update.length && !remove.length) {
-    return fail("Nothing to change: give list, days, folders, add, update, or remove.");
+    refuse("Nothing to change: give list, days, folders, add, update, or remove.");
   }
-  if (days.length > MAX_DAYS) return fail(`At most ${MAX_DAYS} days in one call.`);
-  if (args.again != null && typeof args.again !== "boolean") return fail("again must be true or false.");
-  const opened = await writeHashFrom(event, args);
-  if (typeof opened === "string") return fail(opened);
-  const { hash } = opened;
+  if (days.length > MAX_DAYS) refuse(`At most ${MAX_DAYS} days in one call.`);
+  if (args.again != null && typeof args.again !== "boolean") refuse("again must be true or false.");
+  const hash = await writeHashFrom(event, args);
   // the replay window, for a call that adds rows or changes days (the comment above says
-  // why only those), claimed before the change is applied
-  const key = (add.length || days.length) && args.again !== true ? replayKey(hash, args) : null;
-  if (key) {
-    const seen = await claimReplay(key);
-    if (seen === "busy") {
-      return fail("The same change is being applied to this list right now, by an earlier call that hasn’t answered yet. Read the list with get_list in a moment before sending it again; pass again: true only to add the rows a second time.");
-    }
+  // why only those), claimed before the change is applied. Keyed without what names the
+  // list, which is the hash.
+  const { edit_link: _link, share_code: _code, ...asked } = args;
+  const key = (add.length || days.length) && args.again !== true ? replayKey(hash, "edit_list", asked) : null;
+  return inReplayWindow(key, {
+    busy: "The same change is being applied to this list right now, by an earlier call that hasn’t answered yet. Read the list with get_list in a moment before sending it again; pass again: true only to add the rows a second time.",
     // a repeat only while the list still stands as that call left it: the same rows added
     // again after they were taken off, here or on the page, is a change of its own
-    const now = seen === "claimed" ? null : await getByEditHash(hash);
-    if (seen !== "claimed" && now && leftAsAnswered(now, seen.hit)) {
-      const structured = { ...seen.hit, repeated: true };
-      return ok(structured, `${JSON.stringify(structured)}\nThis repeats a call made in the last ten minutes, so nothing was done again. Pass again: true to make the same change a second time.`);
-    }
-    if (seen !== "claimed") await markReplayPending(key);
-  }
-  // filled in after the write, never before: a call that failed leaves no window, so
-  // its retry goes through
-  let remembered: Record<string, unknown> | null = null;
-  try {
-    const done = await applyEdit(event, hash, args, parts);
-    if (typeof done === "string") return fail(done);
-    remembered = done;
-    return ok(done);
-  } finally {
-    if (key) await settleReplay(key, remembered);
-  }
+    repeat: async (hit) => {
+      const now = await getByEditHash(hash);
+      if (!now || !leftAsAnswered(now, hit)) return null;
+      return { answer: { ...hit, repeated: true }, note: "This repeats a call made in the last ten minutes, so nothing was done again. Pass again: true to make the same change a second time." };
+    },
+    run: async () => {
+      const answer = await applyEdit(event, hash, args, parts);
+      return { answer, remember: answer };
+    },
+  });
 }
 
-/** edit_list's parts planned against the list and applied as one batch: the answer, or
- *  the sentence that refused the call before anything was sent. */
+/** edit_list's parts planned against the list and applied as one batch: a part that can't
+ *  be planned refuses the call before anything is sent. */
 async function applyEdit(
   event: H3Event,
   hash: string,
   args: Record<string, unknown>,
   { days, folders, add, update, remove }: Record<"days" | "folders" | "add" | "update" | "remove", unknown[]>,
-): Promise<Record<string, unknown> | string> {
+): Promise<Record<string, unknown>> {
   // the map file first, which can take seconds, so the list is read as it stands once it
   // has come; a link that brings no route refuses the call before anything is planned
   const { gpx_url: gpx, segments } = argsOf(args.list);
-  if (gpx != null && segments != null) return "Give the route as gpx_url or as segments, not both; a segments entry takes a gpx_url of its own.";
-  const file = gpx != null ? await routeFromLink(gpx) : null;
-  if (typeof file === "string") return file;
+  if (gpx != null && segments != null) refuse("Give the route as gpx_url or as segments, not both; a segments entry takes a gpx_url of its own.");
+  const file = gpx != null ? orRefuse(await routeFromLink(gpx)) : null;
   const entries = segments != null ? await readSegments(segments) : null;
-  if (typeof entries === "string") return entries;
   const w = await openForEdit(hash);
-  if (typeof w === "string") return w;
   const made = entries && planSegments(entries, w.work);
-  if (typeof made === "string") return made;
   const route = made?.route ?? file;
   if (typeof args.edit_link === "string" && /\/e\//i.test(args.edit_link) && shareCodeFrom(args.edit_link) !== w.shareCode) {
-    return "That edit link’s code and the token after its # belong to different lists. Copy the edit link again, whole.";
+    refuse("That edit link’s code and the token after its # belong to different lists. Copy the edit link again, whole.");
   }
   const rowsBefore = w.work.items.length;
   if (days.some((d) => argsOf(d).remove === true) && argsOf(args.list).end_date !== undefined) {
-    return "Removing a day brings the trip’s end date in by itself; send end_date or remove days, not both in one call.";
+    refuse("Removing a day brings the trip’s end date in by itself; send end_date or remove days, not both in one call.");
   }
 
   if (args.list != null) {
-    const problem = planMeta(args.list, w, route);
-    if (problem) return problem;
+    planMeta(args.list, w, route);
     // the new line cleared the pins (setMeta); those on the segments kept go back on it
     for (const op of made?.pins(w.work) ?? []) w.plan(op);
   }
   // after the list's own fields, so a new end date makes room for the days it adds
-  if (days.length) {
-    const problem = planDays(days, w);
-    if (problem) return problem;
-  }
-  let foldersChanged = 0;
-  if (folders.length) {
-    const done = planFolders(folders, w);
-    if (typeof done === "string") return done;
-    foldersChanged = done.changed;
-  }
+  if (days.length) planDays(days, w);
+  const foldersChanged = planFolders(folders, w);
   // folders named by a new or moved row and missing from the list are made, in the
   // editor's way (FolderBook), and on the working copy before anything is put in them;
   // read after the folders part, so a renamed or removed folder is seen as it now is
   const book = new FolderBook(w.work.folders, (folder) => w.plan({ t: "addFolder", folder }));
-  let added = 0;
-  if (add.length) {
-    const done = await planAdds(add, book, w);
-    if (typeof done === "string") return done;
-    added = done.added;
-  }
-  let updated = 0;
-  if (update.length) {
-    const done = await planUpdates(update, book, w);
-    if (typeof done === "string") return done;
-    updated = done.updated;
-  }
-  if (remove.length) {
-    const problem = planRemoves(remove, w);
-    if (problem) return problem;
-  }
+  const added = add.length ? await planAdds(add, book, w) : 0;
+  const updated = update.length ? await planUpdates(update, book, w) : 0;
+  planRemoves(remove, w);
   // marked as an assistant's, so the list's recent changes say who made it; a call that
   // asks for what the list already holds (a retried move) answers the list as it stands
   const after = w.ops.length ? await applyOpsByEditHash(hash, w.ops, undefined, { actor: "assistant" }) : await getByEditHash(hash);
-  if (!after) return NO_EDIT_LIST;
+  if (!after) refuse(NO_EDIT_LIST);
   const trip = tripOf(after);
   // the list's own facts only: the rows aren't echoed, so they aren't described
   return {
@@ -2396,7 +2337,7 @@ function whoCalls(event: H3Event): ConnectorIdentity | "anonymous" | "unknown" {
  */
 async function readMyLists(event: H3Event): Promise<ToolResult> {
   const caller = event.context.connector;
-  if (!caller) return fail("Your lists are reached through the MCP endpoint, which asks for a sign-in first.");
+  if (!caller) refuse("Your lists are reached through the MCP endpoint, which asks for a sign-in first.");
   // the budget is the account's, as get_my_gear's is, never the shared address
   await rateLimitSubject("mcp-read", `lists:${caller.userId}`);
   const origin = trustedOrigin(event);
@@ -2413,13 +2354,6 @@ async function readMyLists(event: H3Event): Promise<ToolResult> {
   });
 }
 
-/** The admin tools' account. The route has already answered anyone but an admin as a
- *  tool that doesn't exist; this is the second lock, in case a path ever skips the first. */
-function adminId(event: H3Event): number | undefined {
-  const caller = event.context.connector;
-  return caller && isAdmin(caller.userId) ? caller.userId : undefined;
-}
-
 /** A catalog row in search_catalog's shape; bigint arrives as a string from one driver
  *  and a number from the other. */
 function catalogRowResult(raw: Parameters<typeof catalogResult>[0] & Parameters<typeof catalogResult>[1] & { attributes?: string | null }) {
@@ -2428,21 +2362,20 @@ function catalogRowResult(raw: Parameters<typeof catalogResult>[0] & Parameters<
   return catalogResult(row, row, Number.isInteger(cell) && cell > 0 ? cell : variantYear(raw.variant));
 }
 
-/** verify_catalog_item */
+/** verify_catalog_item. This and the two below run for an admin only: callTool has seen
+ *  that the caller is one. */
 async function verifyCatalog(event: H3Event, args: Record<string, unknown>): Promise<ToolResult> {
-  const userId = adminId(event);
-  if (!userId) return fail("Unknown tool: verify_catalog_item");
+  const { userId } = event.context.connector!;
   await rateLimitSubject("mcp-write", `admin:${userId}`);
   // the piece to link, checked before anything is written: a wrong id refuses the call
   // rather than leaving a verified row with nothing linked
   let gear: { handle: GearHandle; piece: VaultEntry } | undefined;
   if (args.gear_id != null) {
-    if (!isSerialId(args.gear_id)) return fail("gear_id is a piece’s id, a whole number from get_my_gear.");
+    if (!isSerialId(args.gear_id)) refuse("gear_id is a piece’s id, a whole number from get_my_gear.");
     const handle = await openGear(event, "write");
-    if (typeof handle === "string") return fail(handle);
-    const piece = handle.vaultId == null ? null : await vaultItemById(handle.db, handle.vaultId, args.gear_id);
-    if (!piece) return fail(`No piece of your My Gear has id ${args.gear_id}.`);
-    if (piece.kind === "kit") return fail(`${itemDisplayName(piece.brand, piece.name, piece.variant)} is a kit, which weighs its items; link the items instead.`);
+    const found = handle.vaultId == null ? null : await vaultItemById(handle.db, handle.vaultId, args.gear_id);
+    const piece = found ?? refuse(`No piece of your My Gear has id ${args.gear_id}.`);
+    if (piece.kind === "kit") refuse(`${itemDisplayName(piece.brand, piece.name, piece.variant)} is a kit, which weighs its items; link the items instead.`);
     gear = { handle, piece };
   }
   // the piece has to be the product being verified, checked before the catalog is touched
@@ -2453,8 +2386,7 @@ async function verifyCatalog(event: H3Event, args: Record<string, unknown>): Pro
       const mismatch = gearMismatch(piece, identity);
       return mismatch && `gear_id ${piece.id}: ${mismatch} Nothing was written. Check the id; if it really is this product, put the piece’s name or size right with edit_my_gear first, then send gear_id again.`;
     });
-  const done = await verifyCatalogItem(await useDb(), userId, args, precheck);
-  if (typeof done === "string") return fail(done);
+  const done = orRefuse(await verifyCatalogItem(await useDb(), userId, args, precheck));
   const answer = { created: done.created, revived: done.revived, unchanged: done.unchanged, row: catalogRowResult(done.row), edit_id: done.editId, ...(done.warnings.length ? { warnings: done.warnings } : {}) };
   if (!gear) return ok(answer);
   // the piece keeps its own name, brand and variant; the link and the weight are the row's
@@ -2464,7 +2396,7 @@ async function verifyCatalog(event: H3Event, args: Record<string, unknown>): Pro
     patch: { catalogItemId: done.row.id, weightMg: Number(done.row.weightMg) },
   } as VaultItemOp);
   if (!linked || "refused" in linked) {
-    return fail(`The catalog row is verified (edit ${done.editId}), but My Gear refused the link to your piece. Link it with edit_my_gear.`);
+    refuse(`The catalog row is verified (edit ${done.editId}), but My Gear refused the link to your piece. Link it with edit_my_gear.`);
   }
   return ok({ ...answer, gear: gearAsRow(linked.item) });
 }
@@ -2497,11 +2429,10 @@ function gearMismatch(piece: PieceIdentity, row: VerifyIdentity): string | undef
 
 /** get_catalog_edits */
 async function getCatalogEdits(event: H3Event, args: Record<string, unknown>): Promise<ToolResult> {
-  const userId = adminId(event);
-  if (!userId) return fail("Unknown tool: get_catalog_edits");
-  if (args.catalog_id != null && !isCatalogId(args.catalog_id)) return fail("catalog_id is a catalog row’s id, a whole number from search_catalog.");
+  const { userId } = event.context.connector!;
+  if (args.catalog_id != null && !isCatalogId(args.catalog_id)) refuse("catalog_id is a catalog row’s id, a whole number from search_catalog.");
   const limit = args.limit == null ? EDITS_DEFAULT : args.limit;
-  if (!Number.isInteger(limit) || (limit as number) < 1 || (limit as number) > EDITS_MAX) return fail(`limit is a whole number from 1 to ${EDITS_MAX}.`);
+  if (!Number.isInteger(limit) || (limit as number) < 1 || (limit as number) > EDITS_MAX) refuse(`limit is a whole number from 1 to ${EDITS_MAX}.`);
   await rateLimitSubject("mcp-read", `admin:${userId}`);
   const edits = await recentChanges(await useDb(), limit as number, args.catalog_id as number | undefined);
   return ok({
@@ -2522,12 +2453,9 @@ async function getCatalogEdits(event: H3Event, args: Record<string, unknown>): P
 
 /** revert_catalog_edit */
 async function revertCatalogEdit(event: H3Event, args: Record<string, unknown>): Promise<ToolResult> {
-  const userId = adminId(event);
-  if (!userId) return fail("Unknown tool: revert_catalog_edit");
+  const { userId } = event.context.connector!;
   await rateLimitSubject("mcp-write", `admin:${userId}`);
-  const done = await undoCatalogEdit(await useDb(), args.edit_id);
-  if (typeof done === "string") return fail(done);
-  const { row, rejected } = done;
+  const { row, rejected } = orRefuse(await undoCatalogEdit(await useDb(), args.edit_id));
   return ok({ edit_id: args.edit_id, rejected, retired: row == null || row.status !== "active", row: row && catalogRowResult(row) });
 }
 
@@ -2540,9 +2468,9 @@ interface GearHandle {
 
 /** The caller's My Gear, opened for a read or a write; the route has already seen to
  *  the sign-in and the scope, so the one refusal left is a call that never passed it. */
-async function openGear(event: H3Event, need: AccessScope): Promise<GearHandle | string> {
+async function openGear(event: H3Event, need: AccessScope): Promise<GearHandle> {
   const caller = event.context.connector;
-  if (!caller) return "My Gear is reached through the MCP endpoint, which asks for a sign-in first.";
+  if (!caller) refuse("My Gear is reached through the MCP endpoint, which asks for a sign-in first.");
   // the budget is the account's, as a list tool's is the list's: one busy assistant
   // runs down its own allowance and nobody else's, whatever address it calls from
   await rateLimitSubject(need === "write" ? "mcp-write" : "mcp-read", `gear:${caller.userId}`);
@@ -2604,22 +2532,18 @@ function gearAsRow(piece: VaultEntry): Record<string, unknown> {
  * Only the TYPES are checked here; the repo caps, tidies and validates the values by
  * the rules the gear page's own writes get, so the two paths can't disagree.
  */
-function gearPatchFrom(raw: unknown): { patch: Record<string, unknown>; problem?: string } {
+function gearPatchFrom(raw: unknown): Record<string, unknown> {
   const r = argsOf(raw);
   const patch: Record<string, unknown> = {};
   // a value sent that the patch below would quietly skip: named instead, so the piece
   // isn't reported done without it (edit_list refuses the same values in words)
-  const amount = (v: unknown, least: number) => v === undefined || v === null || (typeof v === "number" && Number.isFinite(v) && v >= least);
-  if (r.classification !== undefined && r.classification !== null && !classificationOf(r.classification)) {
-    return { patch, problem: notClassification(r.classification) };
-  }
-  if (r.weight_g !== undefined && !(typeof r.weight_g === "number" && Number.isFinite(r.weight_g) && r.weight_g >= 0)) {
-    return { patch, problem: "weight_g is grams for one, a number, 0 when it has never been weighed." };
-  }
+  const amount = (v: unknown, least: number) => typeof v === "number" && Number.isFinite(v) && v >= least;
+  if (r.classification != null && !classificationOf(r.classification)) refuse(notClassification(r.classification));
+  if (r.weight_g !== undefined && !amount(r.weight_g, 0)) refuse("weight_g is grams for one, a number, 0 when it has never been weighed.");
   // owned 0 would be stored as no count, which reads as one: refused, not quietly made 1
   for (const field of ["price", "kcal", "owned"] as const) {
     const least = field === "owned" ? 1 : 0;
-    if (!amount(r[field], least)) return { patch, problem: `${field} must be a number, ${least} or more, or null to clear it.` };
+    if (r[field] != null && !amount(r[field], least)) refuse(`${field} must be a number, ${least} or more, or null to clear it.`);
   }
   const take = (field: string, column: string) => {
     if (typeof r[field] === "string" || r[field] === null) patch[column] = r[field];
@@ -2640,16 +2564,15 @@ function gearPatchFrom(raw: unknown): { patch: Record<string, unknown>; problem?
     patch.priceCents = Math.round(r.price * 100);
     if (typeof r.currency === "string") patch.currency = r.currency.trim().toUpperCase();
   }
-  return { patch };
+  return patch;
 }
 
 async function readGear(event: H3Event, args: Record<string, unknown>): Promise<ToolResult> {
   const gear = await openGear(event, "read");
-  if (typeof gear === "string") return fail(gear);
   const query = typeof args.query === "string" ? args.query.trim().slice(0, SEARCH_QUERY_MAX) : "";
-  if (query && !enoughToSearch(query)) return fail("A query needs two characters or more (one is enough in Chinese); leave it out to read everything.");
+  if (query && !enoughToSearch(query)) refuse("A query needs two characters or more (one is enough in Chinese); leave it out to read everything.");
   const limit = clampInt(args.limit, 1, GEAR_PAGE_MAX, GEAR_PAGE_DEFAULT);
-  if (args.offset != null && !Number.isInteger(args.offset)) return fail("offset is a whole number, the next_offset of the page before.");
+  if (args.offset != null && !Number.isInteger(args.offset)) refuse("offset is a whole number, the next_offset of the page before.");
   const offset = clampInt(args.offset, 0, VAULT_ITEMS_MAX, 0);
   // no vault yet is the ordinary state of a new account, and it reads as empty
   if (gear.vaultId == null) return ok({ gear: [], total: 0, offset });
@@ -2710,31 +2633,33 @@ export function fitGearPage(rows: Record<string, unknown>[], max = GET_LIST_MAX_
  * (VaultItemModal); here an added colour or a respelling keeps the link, since an
  * assistant often rewrites what the owner typed without changing the size.
  */
-function fromCatalog<P extends { patch: Record<string, unknown>; problem?: string }>(
-  piece: P,
+function fromCatalog(
+  sent: Record<string, unknown>,
   catalogRows: CatalogRows,
   held?: VaultItemFacts,
   was?: CatalogRow,
-): P & { catalogWeight?: true; note?: string } {
-  if (piece.problem) return piece;
-  const id = piece.patch.catalogItemId;
-  const row = isCatalogId(id) ? catalogRows.get(id) : undefined;
-  if (!row) {
-    if (isCatalogId(id)) return { ...piece, problem: notInCatalog(id) };
-    const typed = piece.patch.variant;
+): { patch: Record<string, unknown>; catalogWeight?: boolean; note?: string } {
+  const id = sent.catalogItemId;
+  if (!isCatalogId(id)) {
+    const typed = sent.variant;
     if (was && id === undefined && typeof typed === "string" && typed.trim() && sizeConflict(typed, was)) {
       return {
-        ...piece,
-        patch: { ...piece.patch, catalogItemId: null },
+        patch: { ...sent, catalogItemId: null },
         note: `Unlinked from catalog row ${was.id}, ${itemDisplayName(was.brand, was.name, was.variant)}: a link is to one size.`,
       };
     }
-    return piece;
+    return { patch: sent };
   }
-  const patch = { ...piece.patch };
+  const row = catalogRows.get(id) ?? refuse(notInCatalog(id));
+  const patch = { ...sent };
   // the two refusals said at two points each below: another product, and another size
-  const otherProduct = (why: string) => ({ ...piece, problem: `${why} Check the catalog_id; if it is that product, send its brand and name with the link.` });
-  const oneSize = (variant: string | null | undefined) => `It is ${variant}, and catalog row ${row.id} is ${row.variant}; a link is to one size.`;
+  const sameProduct = (piece: PieceIdentity) => {
+    const why = productMismatch(piece, row);
+    if (why) refuse(`${why} Check the catalog_id; if it is that product, send its brand and name with the link.`);
+  };
+  const sameSize = (variant: string | null | undefined, advice: string) => {
+    if (sizeConflict(variant, row)) refuse(`It is ${variant}, and catalog row ${row.id} is ${row.variant}; a link is to one size. ${advice}`);
+  };
   // what the piece holds that the row it was linked to gave it
   const gave = (mine: unknown, theirs: unknown) => was != null && mine != null && mine === theirs;
   const spelledByLink =
@@ -2754,13 +2679,10 @@ function fromCatalog<P extends { patch: Record<string, unknown>; problem?: strin
     name: typeof p.name === "string" ? p.name : (held?.name ?? row.name),
     variant: p.variant === undefined ? (held?.variant ?? null) : (p.variant as string | null),
   });
-  const product = held ? productMismatch(as(patch), row) : undefined;
-  if (product) return otherProduct(product);
+  if (held) sameProduct(as(patch));
   const sentVariant = patch.variant !== undefined;
   // a piece spelled by its earlier link moves to another size only when the call says so
-  if (spelledByLink && !sentVariant && sizeConflict(held!.variant, row)) {
-    return { ...piece, problem: `${oneSize(held!.variant)} To move the piece to that size, send its variant with the link; otherwise link the row for its size.` };
-  }
+  if (spelledByLink && !sentVariant) sameSize(held!.variant, "To move the piece to that size, send its variant with the link; otherwise link the row for its size.");
   // the spelling is one decision (the vault pins the three together): a piece held keeps
   // its own unless the call names part of it, and a new one is spelled as the catalog is,
   // as is one whose spelling the earlier link gave it
@@ -2771,12 +2693,8 @@ function fromCatalog<P extends { patch: Record<string, unknown>; problem?: strin
   }
   const identity = as(patch);
   // a new piece is checked as it will be called, the row's words filling what it leaves out
-  const named = held ? undefined : productMismatch(identity, row);
-  if (named) return otherProduct(named);
-  if (sizeConflict(identity.variant, row)) {
-    const advice = sentVariant ? "Link the row for that size, or leave variant out." : "Link the row for its size, or send variant to change the piece’s.";
-    return { ...piece, problem: `${oneSize(identity.variant)} ${advice}` };
-  }
+  if (!held) sameProduct(identity);
+  sameSize(identity.variant, sentVariant ? "Link the row for that size, or leave variant out." : "Link the row for its size, or send variant to change the piece’s.");
   // a gear type, weight or calories of the piece's own stay; the earlier link's are
   // replaced by the row's, or cleared where the row has none
   const ownType = held?.commonName && !gave(held.commonName, was?.commonName) ? held.commonName : undefined;
@@ -2792,37 +2710,37 @@ function fromCatalog<P extends { patch: Record<string, unknown>; problem?: strin
     if (row.kcal != null) patch.kcal = row.kcal;
     else if (held?.kcal != null) patch.kcal = null;
   }
-  return { ...piece, patch, ...(catalogWeight ? { catalogWeight: true as const } : {}) };
+  return { patch, catalogWeight };
 }
 
 /** A kit as an edit_my_gear entry sends it, checked: undefined when the entry names
  *  none, null to turn a kit back into a piece (update only), or the parts with the
- *  kit's own weight. A string is the sentence that refuses the whole call. */
+ *  kit's own weight. A kit that isn't one refuses the whole call. */
 type KitInput = { parts: { id: number; qty: number }[]; ownWeightMg?: number } | null | undefined;
-function kitInput(raw: Record<string, unknown>, mode: "add" | "update"): KitInput | string {
+function kitInput(raw: Record<string, unknown>, mode: "add" | "update"): KitInput {
   const k = raw.kit;
   if (k === undefined) return undefined;
-  if (k === null) return mode === "update" ? null : "kit can’t be null on a new piece; leave it out.";
-  if (typeof k !== "object" || Array.isArray(k)) return "kit must be an object with items.";
-  if (raw.weight_g !== undefined) return "A kit weighs what its items weigh, so give kit.own_weight_g for what it weighs by itself, not weight_g.";
+  if (k === null) return mode === "update" ? null : refuse("kit can’t be null on a new piece; leave it out.");
+  if (typeof k !== "object" || Array.isArray(k)) refuse("kit must be an object with items.");
+  if (raw.weight_g !== undefined) refuse("A kit weighs what its items weigh, so give kit.own_weight_g for what it weighs by itself, not weight_g.");
   const { items, own_weight_g: own } = k as Record<string, unknown>;
-  if (!Array.isArray(items) || !items.length) return "A kit needs items: at least one piece of My Gear, by its id from get_my_gear.";
-  if (items.length > VAULT_KIT_PARTS_MAX) return `A kit holds at most ${VAULT_KIT_PARTS_MAX} items.`;
+  if (!Array.isArray(items) || !items.length) refuse("A kit needs items: at least one piece of My Gear, by its id from get_my_gear.");
+  if (items.length > VAULT_KIT_PARTS_MAX) refuse(`A kit holds at most ${VAULT_KIT_PARTS_MAX} items.`);
   const parts: { id: number; qty: number }[] = [];
   for (const it of items) {
     const o = argsOf(it);
-    if (!isSerialId(o.id)) return "Each kit item needs a piece’s id, from get_my_gear.";
+    if (!isSerialId(o.id)) refuse("Each kit item needs a piece’s id, from get_my_gear.");
     const count = o.count ?? 1;
-    if (typeof count !== "number" || !Number.isInteger(count) || count < 1 || count > VAULT_KIT_QTY_MAX) return `A kit item’s count is a whole number from 1 to ${VAULT_KIT_QTY_MAX}.`;
+    if (typeof count !== "number" || !Number.isInteger(count) || count < 1 || count > VAULT_KIT_QTY_MAX) refuse(`A kit item’s count is a whole number from 1 to ${VAULT_KIT_QTY_MAX}.`);
     parts.push({ id: o.id, qty: count });
   }
   if (own === undefined) return { parts };
-  if (typeof own !== "number" || !Number.isFinite(own) || own < 0) return "kit.own_weight_g is grams, 0 or more.";
+  if (typeof own !== "number" || !Number.isFinite(own) || own < 0) refuse("kit.own_weight_g is grams, 0 or more.");
   return { parts, ownWeightMg: Math.round(own * 1000) };
 }
 const KIT_REFUSED =
   "That kit could not be made: its items have to be pieces of My Gear by their ids, none of them a kit or the kit itself, and a piece that is already in a kit can’t hold items.";
-const KIT_WEIGHT = "That is a kit, and a kit weighs what its items weigh: give kit.own_weight_g for what it weighs by itself, or change an item’s weight. Nothing was changed on it.";
+const KIT_WEIGHT = "That is a kit, and a kit weighs what its items weigh: give kit.own_weight_g for what it weighs by itself, or change an item’s weight.";
 
 /**
  * Every change to My Gear, in one call: add, update, remove, restore, in that order.
@@ -2834,32 +2752,20 @@ const KIT_WEIGHT = "That is a kit, and a kit weighs what its items weigh: give k
  */
 async function editGear(event: H3Event, args: Record<string, unknown>): Promise<ToolResult> {
   const gear = await openGear(event, "write");
-  if (typeof gear === "string") return fail(gear);
   const parts = arrayParts(args, ["add", "update", "remove", "restore"], GEAR_EDIT_MAX);
-  if (typeof parts === "string") return fail(parts);
   const { add, update, remove, restore } = parts;
-  if (!add.length && !update.length && !remove.length && !restore.length) return fail("Nothing to change: give add, update, remove, or restore.");
+  if (!add.length && !update.length && !remove.length && !restore.length) refuse("Nothing to change: give add, update, remove, or restore.");
   const updates = update.map(argsOf);
-  if (!updates.every((e) => isSerialId(e.id))) return fail("Every entry in update needs the piece’s id, a whole number from get_my_gear (not text).");
-  if (![...remove, ...restore].every(isSerialId)) return fail("remove and restore take pieces' ids, whole numbers from get_my_gear (not text).");
+  if (!updates.every((e) => isSerialId(e.id))) refuse("Every entry in update needs the piece’s id, a whole number from get_my_gear (not text).");
+  if (![...remove, ...restore].every(isSerialId)) refuse("remove and restore take pieces' ids, whole numbers from get_my_gear (not text).");
   // the kits the entries name, checked before anything is written, as a malformed
   // catalog_id is: a kit the vault then refuses (a nested part, say) answers per piece
-  const addKits: KitInput[] = [];
-  for (const raw of add) {
-    const kit = kitInput(argsOf(raw), "add");
-    if (typeof kit === "string") return fail(kit);
-    addKits.push(kit);
-  }
-  const updateKits: KitInput[] = [];
-  for (const e of updates) {
-    const kit = kitInput(e, "update");
-    if (typeof kit === "string") return fail(kit);
-    updateKits.push(kit);
-  }
+  const addKits = add.map((raw) => kitInput(argsOf(raw), "add"));
+  const updateKits = updates.map((e) => kitInput(e, "update"));
   // the catalog rows the adds and updates name, read once; a value that can't be an id
   // refuses the call, and an id that names no live row refuses its own piece (fromCatalog)
   const named = [...add, ...updates].map((e) => argsOf(e).catalog_id);
-  for (const id of named) if (id != null && !isCatalogId(id)) return fail(`catalog_id must be a catalog id, a whole number from search_catalog; ${JSON.stringify(id)} isn’t one.`);
+  for (const id of named) if (id != null && !isCatalogId(id)) refuse(`catalog_id must be a catalog id, a whole number from search_catalog; ${JSON.stringify(id)} isn’t one.`);
   const { db, userId } = gear;
   const catalogRows = await catalogRowsById(db, named.filter(isCatalogId));
   let vaultId = gear.vaultId;
@@ -2870,17 +2776,24 @@ async function editGear(event: H3Event, args: Record<string, unknown>): Promise<
   const results: { index: number; status: string; item?: Record<string, unknown>; reason?: string }[] = [];
   let added = 0;
   if (add.length) {
-    const pieces = add.map((raw) => fromCatalog(gearPatchFrom(raw), catalogRows));
-    const hasName = (p: (typeof pieces)[number]) => typeof p.patch.name === "string" && p.patch.name.trim() !== "";
-    // each is invalid until it lands; one whose name tidies to nothing never does
-    for (const [index, p] of pieces.entries()) results.push({ index, status: "invalid", reason: p.problem ?? "A piece needs a name, or a catalog_id to take one from." });
-    const named = pieces.map((p, index) => ({ p, index })).filter(({ p }) => !p.problem && hasName(p));
+    const named: { index: number; patch: Record<string, unknown> }[] = [];
+    for (const [index, raw] of add.entries()) {
+      // each is invalid until it lands; one whose name tidies to nothing never does
+      let reason = "A piece needs a name, or a catalog_id to take one from.";
+      try {
+        const { patch } = fromCatalog(gearPatchFrom(raw), catalogRows);
+        if (typeof patch.name === "string" && patch.name.trim()) named.push({ index, patch });
+      } catch (e) {
+        reason = reasonOf(e);
+      }
+      results.push({ index, status: "invalid", reason });
+    }
     if (named.length) {
       vaultId ??= await mintVault(db, userId);
       const outcomes = await addVaultItems(
         db,
         vaultId,
-        named.map(({ p }) => ({ t: "add", ...p.patch }) as Extract<VaultItemOp, { t: "add" }>),
+        named.map(({ patch }) => ({ t: "add", ...patch }) as Extract<VaultItemOp, { t: "add" }>),
       );
       for (const [i, { index }] of named.entries()) {
         const outcome = outcomes[i];
@@ -2915,9 +2828,7 @@ async function editGear(event: H3Event, args: Record<string, unknown>): Promise<
     }
   }
 
-  // update: each piece by id, the kit first and then its fields
-  const updated: { id: number; status: string; item?: Record<string, unknown>; reason?: string }[] = [];
-  // What an entry asks of its piece before changing it (is it there, is it a kit, what
+  // update: each piece by id. What an entry asks of its piece before changing it (is it there, is it a kit, what
   // currency is its price in), read for every id at once: one query, where a read per
   // entry was two round trips each. Read HERE, after the adds, which can bring a
   // put-away piece back with a new price; and kept current below as each entry lands,
@@ -2935,85 +2846,60 @@ async function editGear(event: H3Event, args: Record<string, unknown>): Promise<
   const linkedBefore = await catalogRowsById(db, touching, true);
   // a piece linked earlier in this call is linked to a row the call named
   const linkedTo = (cid: number | undefined) => (cid == null ? undefined : (linkedBefore.get(cid) ?? catalogRows.get(cid)));
-  for (const [n, e] of updates.entries()) {
-    const id = e.id as number;
-    const kit = updateKits[n];
-    const typed = gearPatchFrom(e);
-    if (typed.problem) {
-      updated.push({ id, status: "invalid", reason: `${typed.problem} Nothing was changed on it.` });
-      continue;
-    }
-    if (typed.patch.name === null || typed.patch.name === "") {
-      updated.push({ id, status: "invalid", reason: "A piece keeps a name: change it, but it can’t be cleared." });
-      continue;
-    }
-    if (!Object.keys(typed.patch).length && kit === undefined) {
-      updated.push({ id, status: "invalid", reason: "Nothing to change: send at least one field or a kit." });
-      continue;
-    }
-    if (vaultId == null) {
-      updated.push({ id, status: "not_found" });
-      continue;
-    }
-    // an id that isn't this vault's is not_found before anything is tried
-    const before = facts.get(id);
-    if (!before) {
-      updated.push({ id, status: "not_found" });
-      continue;
-    }
-    // the catalog's fields, read against the piece as it stands: it keeps what it has
-    const { patch, problem, catalogWeight, note } = fromCatalog(typed, catalogRows, before, linkedTo(before.catalogItemId));
-    if (problem) {
-      updated.push({ id, status: "invalid", reason: `${problem} Nothing was changed on it.` });
-      continue;
-    }
-    // a price sent without its currency keeps the one the piece had: the vault takes the
-    // two as one field, and would otherwise read the silence as no currency at all
-    if (typeof patch.priceCents === "number" && patch.currency === undefined && before.currency) patch.currency = before.currency;
-    // the piece as each write hands it back, and what the next entry will ask of it
+  type PieceAnswer = { status: string; item?: Record<string, unknown>; reason?: string };
+  const updatePiece = async (id: number, entry: Record<string, unknown>, kit: KitInput): Promise<PieceAnswer> => {
+    // the piece as the last write handed it back
     let after: VaultEntry | undefined;
-    let now = before;
-    const landed = (item: VaultEntry) => {
-      after = item;
-      now = vaultItemFactsOf(item);
-      facts.set(id, now);
-    };
-    // the kit first, so a change that clears one can then give the piece a weight,
-    // and a kit the vault refuses leaves the whole entry undone
-    if (kit !== undefined) {
-      if (kit === null && before.kind !== "kit") {
-        updated.push({ id, status: "invalid", reason: "That piece isn’t a kit, so there is nothing to turn back. Nothing was changed on it." });
-        continue;
+    try {
+      const typed = gearPatchFrom(entry);
+      if (typed.name === null || typed.name === "") return { status: "invalid", reason: "A piece keeps a name: change it, but it can’t be cleared." };
+      if (!Object.keys(typed).length && kit === undefined) return { status: "invalid", reason: "Nothing to change: send at least one field or a kit." };
+      // an id that isn't this vault's is not_found before anything is tried
+      const before = facts.get(id);
+      if (vaultId == null || !before) return { status: "not_found" };
+      const vault = vaultId;
+      // the catalog's fields, read against the piece as it stands: it keeps what it has
+      const { patch, catalogWeight, note } = fromCatalog(typed, catalogRows, before, linkedTo(before.catalogItemId));
+      // a price sent without its currency keeps the one the piece had: the vault takes the
+      // two as one field, and would otherwise read the silence as no currency at all
+      if (typeof patch.priceCents === "number" && patch.currency === undefined && before.currency) patch.currency = before.currency;
+      const write = async (op: VaultItemOp, refusal: string): Promise<VaultEntry> => {
+        const outcome = await applyVaultItemOp(db, vault, op);
+        if (!outcome || "refused" in outcome) refuse(refusal);
+        // what the next entry to name this piece will ask of it
+        facts.set(id, vaultItemFactsOf(outcome.item));
+        return outcome.item;
+      };
+      // the kit first, so a change that clears one can then give the piece a weight,
+      // and a kit the vault refuses leaves the whole entry undone
+      if (kit !== undefined) {
+        if (kit === null && before.kind !== "kit") refuse("That piece isn’t a kit, so there is nothing to turn back.");
+        // a kit's own weight left out is the one it has (a new kit's is 0)
+        const own = kit?.ownWeightMg ?? (before.kind === "kit" ? before.weightMg : 0);
+        after = await write(kit ? { t: "kit", id, ...kit, ownWeightMg: own } : { t: "kit", id, parts: [] }, KIT_REFUSED);
       }
-      // a kit's own weight left out is the one it has (a new kit's is 0)
-      const own = kit?.ownWeightMg ?? (before.kind === "kit" ? before.weightMg : 0);
-      const made = await applyVaultItemOp(db, vaultId, kit ? { t: "kit", id, ...kit, ownWeightMg: own } : { t: "kit", id, parts: [] });
-      if (!made || "refused" in made) {
-        updated.push({ id, status: "invalid", reason: `${KIT_REFUSED} Nothing was changed on it.` });
-        continue;
-      }
-      landed(made.item);
-    }
-    // a kit weighs its items, so a catalog link leaves the product's weight off it; a
-    // weight the call typed on a kit is still refused below, in words
-    if (catalogWeight && now.kind === "kit") delete patch.weightMg;
-    if (Object.keys(patch).length) {
-      const outcome = await applyVaultItemOp(db, vaultId, { t: "edit", id, patch } as VaultItemOp);
-      if (!outcome || "refused" in outcome) {
+      const isKit = (after ?? before).kind === "kit";
+      // a kit weighs its items, so a catalog link leaves the product's weight off it; a
+      // weight the call typed on a kit is still refused, in words
+      if (catalogWeight && isKit) delete patch.weightMg;
+      if (Object.keys(patch).length) {
         // the row exists (read above), so a refusal is a change the vault won't make:
         // a weight on a kit, whose weight is its items', says so
-        const why = now.kind === "kit" && "weightMg" in patch ? KIT_WEIGHT : "That change would not leave a valid piece. Nothing was changed on it.";
-        // the kit part has landed by now, so the answer says that much is done
-        if (after) updated.push({ id, status: "updated", item: gearAsRow(after), reason: `The kit was changed; its other fields were not. ${why.replace(" Nothing was changed on it.", "")}` });
-        else updated.push({ id, status: "invalid", reason: why });
-        continue;
+        after = await write({ t: "edit", id, patch } as VaultItemOp, isKit && "weightMg" in patch ? KIT_WEIGHT : "That change would not leave a valid piece.");
       }
-      landed(outcome.item);
+      // an entry that gets here changed a kit or a field, so a write has answered
+      return { status: "updated", item: gearAsRow(after!), ...(note ? { reason: note } : {}) };
+    } catch (e) {
+      const why = reasonOf(e);
+      // the kit part may have landed by now, and the answer then says that much is done
+      if (after) return { status: "updated", item: gearAsRow(after), reason: `The kit was changed; its other fields were not. ${why}` };
+      return { status: "invalid", reason: `${why} Nothing was changed on it.` };
     }
-    // every entry that reaches here changed a kit or a field, and holds the row that
-    // write handed back; the read is for the type, and for an entry that somehow didn't
-    const row = after ?? (await vaultItemById(db, vaultId, id));
-    updated.push(row ? { id, status: "updated", item: gearAsRow(row), ...(note ? { reason: note } : {}) } : { id, status: "not_found" });
+  };
+  const updated: ({ id: number } & PieceAnswer)[] = [];
+  for (const [n, e] of updates.entries()) {
+    const id = e.id as number;
+    updated.push({ id, ...(await updatePiece(id, e, updateKits[n])) });
   }
 
   const removed: { id: number; status: string }[] = [];
