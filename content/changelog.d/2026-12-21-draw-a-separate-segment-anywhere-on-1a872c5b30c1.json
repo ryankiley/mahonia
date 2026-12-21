@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-21",
+  "added": [
+    "Draw a separate segment anywhere on the trip map with New segment, and choose which days walk each one.",
+    "An assistant can add, replace, or remove one segment of a trip's route by its coordinates and days."
+  ],
+  "changed": [
+    "The trip map's editing tools explain themselves in tooltips, and its bar is smaller."
+  ]
+}

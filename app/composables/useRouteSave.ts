@@ -3,6 +3,8 @@ import { decodePolyline, routePieces, sliceAlong } from "~~/shared/polyline";
 import { parseProfile, profileToString } from "~~/shared/profile";
 import type { LatLon } from "~~/shared/routeCodec";
 import { carryPlan, spliceHeights, type Reshaped } from "~~/shared/routeEdit";
+import { piecesOfDays, type PieceDays } from "~~/shared/routeDays";
+import { inDayOrder } from "~~/shared/routeSegments";
 import { differsFromTyped } from "~~/shared/trailDistance";
 import type { TripDayRange } from "~~/shared/tripDay";
 
@@ -17,6 +19,10 @@ interface RouteSaveInput {
   stored: Readonly<ComputedRef<TripDay[]>>;
   /** the list's own pins on the old line */
   waypoints: Readonly<Ref<Waypoint[]>>;
+  /** the segments day `i` walks, by index in the new line's order; none for a day that says none */
+  assign: (i: number, pieces: number[]) => void;
+  /** how many days the trip shows */
+  dayCount: () => number;
   controller: {
     setMeta: (patch: { routeGeometry: string; trailDistanceM: number; trailProfile?: string; trailAscentM?: number; trailDescentM?: number }) => void;
     reshapeRoute: (
@@ -38,6 +44,10 @@ interface RouteSaveInput {
  * ground whole. With the ground out of reach, a redrawn stretch's heights run straight between
  * its two ends and the climb stays as it was: the line is still saved, which is the edit.
  *
+ * THE SEGMENTS' DAYS (shared/routeDays), where the list says them or the edit did: the line goes
+ * in with its segments in the order they're walked, so one drawn last and walked first is first,
+ * and then each day is told which are its own.
+ *
  * A FIRST ROUTE, drawn on a list that had none, is a new route as an imported file is: set
  * alone, so the list seeds its two ends, and the days keep the distances typed into them.
  * Its length takes the place of a distance typed before there was a route, and `replaced`
@@ -45,7 +55,7 @@ interface RouteSaveInput {
  * the only way to notice was to remember the old number. With no Keep, since the list's
  * distance is also the drawn line's scale (shared/polyline lineToTrail).
  */
-export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }: RouteSaveInput) {
+export function useRouteSave({ snapshot, ranges, stored, waypoints, assign, dayCount, controller }: RouteSaveInput) {
   const origin = useRuntimeConfig().public.mapElevationOrigin;
   const said = ref<{ wasM: number; nowM: number } | null>(null);
   /** a typed distance a first drawn route's length just took the place of: about the figure
@@ -92,7 +102,7 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }
     }
   }
 
-  async function saveRoute(oldLine: LatLon[], r: Reshaped): Promise<void> {
+  async function saveRoute(oldLine: LatLon[], r: Reshaped, of?: readonly PieceDays[]): Promise<void> {
     const heights = await heightsFor(oldLine, r);
     const patch = {
       routeGeometry: r.geometry,
@@ -101,11 +111,17 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }
         ? { trailProfile: profileToString(heights.profile) ?? "", trailAscentM: heights.ascentM, trailDescentM: heights.descentM }
         : {}),
     };
+    // after the line is in: a new one takes the days' segments with it (setMeta)
+    const tellDays = (days: readonly PieceDays[]) => {
+      if (of) piecesOfDays(days, dayCount()).forEach((pieces, i) => assign(i, pieces));
+    };
     if (oldLine.length < 2) {
       // read before the write: a distance with no route behind it is one somebody typed
       const before = snapshot.value;
       const typedM = before.trailProfile ? undefined : before.trailDistanceM;
-      controller.setMeta(patch);
+      const first = inDayOrder(patch, of ?? [], []);
+      controller.setMeta(first.route);
+      tellDays(first.days);
       said.value = typedM && differsFromTyped(typedM, r.trailM) ? { wasM: typedM, nowM: r.trailM } : null;
       return;
     }
@@ -117,7 +133,9 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }
         : [];
     });
     const plan = carryPlan(r, waypoints.value, typed);
-    controller.reshapeRoute(patch, plan.pins, plan.days);
+    const sorted = inDayOrder(patch, of ?? [], plan.pins);
+    controller.reshapeRoute(sorted.route, sorted.pins, plan.days);
+    tellDays(sorted.days);
   }
 
   return { saveRoute, replaced };

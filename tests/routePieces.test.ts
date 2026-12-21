@@ -27,6 +27,7 @@ import {
 } from "../shared/polyline";
 import { CLIMB_SAMPLE_M, dayClimbsForRanges, elevationAt, gradeSeries, pieceBreaks, profileOfPieces, profileStretch } from "../shared/profile";
 import { isLoop, type LatLon } from "../shared/routeCodec";
+import { daysOrder, pieceDays, piecesOfDays } from "../shared/routeDays";
 import { reshape, RouteEditor, spliceHeights } from "../shared/routeEdit";
 import { pinsOnKept, routeFromSegments, routeSegments } from "../shared/routeSegments";
 import { tripDayRanges } from "../shared/tripDay";
@@ -259,6 +260,49 @@ describe("a day with no distance of its own", () => {
     expect(readings[0]!.ascentM).toBeGreaterThan(250);
     expect(readings[1]!.ascentM).toBeLessThan(230);
     expect(readings.map((r) => r.descentM ?? 0)).toEqual([0, 0]);
+  });
+});
+
+// "The Kuju on days 2 and 3, the Aso on day 4", which no one day's distance can say.
+describe("days that say which segments they walk", () => {
+  const TRIP = [{}, { pieces: [0] }, { pieces: [0] }, { pieces: [1] }];
+  const ranges = (days: Parameters<typeof tripDayRanges>[0]) => tripDayRanges(days, BOTH).map((r) => [Math.round(r.fromM), Math.round(r.toM)]);
+  const kuju = Math.round(lengthM(KUJU));
+  const all = Math.round(lengthM(KUJU) + lengthM(ASO));
+
+  it("share one between them, and a day that says none walks nothing", () => {
+    expect(ranges(TRIP)).toEqual([[0, 0], [0, kuju / 2], [kuju / 2, kuju], [kuju, all]].map((r) => r.map(Math.round)));
+  });
+
+  it("share it by a distance typed on either day, never past its end", () => {
+    expect(ranges([{}, { pieces: [0], distanceM: 1000 }, { pieces: [0] }, { pieces: [1] }])[2]).toEqual([1000, kuju]);
+    expect(ranges([{}, { pieces: [0] }, { pieces: [0], distanceM: 1000 }, { pieces: [1] }])[1]).toEqual([0, kuju - 1000]);
+    expect(ranges([{}, { pieces: [0], distanceM: 9000 }, {}, { pieces: [1] }])).toEqual([[0, 0], [0, kuju], [kuju, kuju], [kuju, all]]);
+  });
+
+  it("read back as each segment's days, said or worked out", () => {
+    const spans = [{ fromM: 0, toM: kuju }, { fromM: kuju, toM: all }];
+    expect(pieceDays(TRIP, spans, [])).toEqual([[1, 2], [3]]);
+    const blank = [{}, {}];
+    expect(pieceDays(blank, spans, tripDayRanges(blank, BOTH))).toEqual([[0], [1]]);
+    expect(piecesOfDays([[1, 2], [3]], 4)).toEqual([[], [0], [0], [1]]);
+  });
+
+  it("order the segments as they're walked, one with no day staying after the one it follows", () => {
+    expect(daysOrder([[1, 2], [3]])).toEqual([0, 1]);
+    expect(daysOrder([[3], [0], []])).toEqual([1, 2, 0]);
+    expect(daysOrder([[], [], []])).toEqual([0, 1, 2]);
+  });
+
+  it("are kept with the list, and go with the line they were said of", () => {
+    const made = applyOps({ ...blankState(), routeGeometry: GEO }, [
+      { t: "addDay", day: { id: "d", sortOrder: 0 } },
+      { t: "updateDay", id: "d", patch: { pieces: [1, 0, 1, -3, 2.5, 900] } },
+    ]);
+    expect(made.days![0]!.pieces).toEqual([0, 1]);
+    expect(applyOps(structuredClone(made), [{ t: "setMeta", patch: { routeGeometry: GEO } }]).days![0]!.pieces).toEqual([0, 1]);
+    expect(applyOps(structuredClone(made), [{ t: "setMeta", patch: { routeGeometry: encodePolyline(KUJU) } }]).days![0]!.pieces).toBeUndefined();
+    expect(applyOps(structuredClone(made), [{ t: "updateDay", id: "d", patch: { pieces: [] } }]).days![0]!.pieces).toBeUndefined();
   });
 });
 

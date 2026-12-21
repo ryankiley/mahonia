@@ -8,6 +8,7 @@ import type { LatLon } from "./routeCodec";
 import { approxM, cumulativeM, encodePolyline, normalizeRouteGeometry } from "./routeCodec";
 import { jumpsAlongM, jumpsOnTrailM, keptForGeometry, lineToTrail, metreOn, nearestAlongM, pieceAt, pointAlong, routePieces, segmentAt, sliceAlong, snapAlong } from "./polyline";
 import { elevationAt, heightAt, PROFILE_SAMPLES, totalClimb } from "./profile";
+import type { PieceDays } from "./routeDays";
 import type { Waypoint } from "./types";
 import type { Stretch } from "./trails/match";
 
@@ -50,8 +51,13 @@ const EDIT_SPACING_M = 1000;
  * drawn from one piece to the next takes it away. `at`: where it stood on the old line, for one
  * the route already had; `added`: before a piece drawn clear of the route. The points of the
  * other legs carry no `jump` of their own: this leg says it, and line() marks it.
+ *
+ * `days`: the trip's days that walk the leg's segment (shared/routeDays), by index. On the legs
+ * and not on a list of segments beside them, so a segment cut in two, joined to another or
+ * brought back by an undo has the days it should: a segment's are its legs' together.
+ * `said`: this edit put them there (setDays), rather than the list.
  */
-export type Leg = { points: LatLon[] } & (
+export type Leg = { points: LatLon[]; days?: PieceDays; said?: true } & (
   | { kind: "kept"; from: number; to: number }
   | { kind: "trail" | "free" | "gap" }
   | { kind: "jump"; at?: number; added?: true }
@@ -63,7 +69,15 @@ const stops = (l: Leg | undefined) => !l || l.kind === "jump";
 const same = (a: LatLon, b: LatLon) => approxM(a, b) < 0.01;
 const sameLegs = (a: readonly Leg[], b: readonly Leg[]) =>
   a.length === b.length &&
-  a.every((l, i) => l.kind === b[i]!.kind && l.points.length === b[i]!.points.length && l.points.every((p, j) => same(p, b[i]!.points[j]!)));
+  a.every((l, i) => l.kind === b[i]!.kind && `${l.days ?? ""}` === `${b[i]!.days ?? ""}` && l.points.length === b[i]!.points.length && l.points.every((p, j) => same(p, b[i]!.points[j]!)));
+
+/** what one leg in place of these carries: their days, and whether this edit said them */
+const daysFrom = (legs: readonly Leg[]): Pick<Leg, "days" | "said"> => {
+  const days = daysOf(legs);
+  return { ...(days.length ? { days } : {}), ...(legs.some((l) => l.said) ? { said: true as const } : {}) };
+};
+/** the days these legs are walked on, together, in order */
+const daysOf = (legs: readonly Leg[]): number[] => [...new Set(legs.flatMap((l) => l.days ?? []))].sort((a, b) => a - b);
 
 /** The old line as kept legs about EDIT_SPACING_M long, an anchor at every cut, and a jump
  *  between one piece's legs and the next's. */
@@ -138,8 +152,46 @@ export class RouteEditor {
   private future: Leg[][] = [];
   private held: Leg[] | null = null;
 
-  constructor(readonly oldLine: readonly LatLon[]) {
+  /** `days`: each segment's, in the line's order (shared/routeDays) */
+  constructor(
+    readonly oldLine: readonly LatLon[],
+    days: readonly PieceDays[] = [],
+  ) {
     this.legs = keptLegs(oldLine);
+    this.segments().forEach((s, k) => this.putDays(s, days[k] ?? []));
+  }
+
+  /** The legs of each segment the route would be saved as, by index: a gap still open parts it
+   *  as a jump does (apart). */
+  segments(): { from: number; to: number }[] {
+    const out: { from: number; to: number }[] = [];
+    this.legs.forEach((l, i) => {
+      if (l.kind === "jump" || l.kind === "gap") return;
+      const last = out.at(-1);
+      if (last?.to === i) last.to = i + 1;
+      else out.push({ from: i, to: i + 1 });
+    });
+    return out;
+  }
+  /** each segment's days */
+  days(): number[][] {
+    return this.segments().map((s) => daysOf(this.legs.slice(s.from, s.to)));
+  }
+  /** Segment k walked on these days, and no others. */
+  setDays(k: number, days: PieceDays) {
+    const s = this.segments()[k];
+    if (s) this.putDays(s, days, true);
+  }
+  private putDays({ from, to }: { from: number; to: number }, days: PieceDays, said?: true) {
+    for (let i = from; i < to; i++) {
+      const { days: _was, said: _said, ...leg } = this.legs[i]!;
+      this.legs[i] = { ...leg, ...(days.length ? { days } : {}), ...(said ? { said } : {}) };
+    }
+  }
+  /** Whether this edit said any segment's days (setDays). A line only drawn, rubbed or cut
+   *  leaves them to fall out of the trip's days, where the list does. */
+  get daysEdited(): boolean {
+    return this.legs.some((l) => l.said);
   }
 
   /** the places the legs run between: a jump's two are the ends of the legs either side of it */
@@ -208,6 +260,7 @@ export class RouteEditor {
 
   /** whether anything has been changed: a line only split is the line it was */
   get edited(): boolean {
+    if (this.daysEdited) return true;
     // the old line whole and in order, its own jumps in it and no others
     let to = 0;
     for (const l of this.legs) {
@@ -297,8 +350,9 @@ export class RouteEditor {
   move(k: number, routed: readonly Stretch[]) {
     const a = this.anchors();
     let i = 0;
-    if (!stops(this.legs[k - 1])) this.legs[k - 1] = legOf(routed[i++]!, a[k - 1]);
-    if (!stops(this.legs[k])) this.legs[k] = legOf(routed[i]!, undefined, a[k + 1]);
+    const put = (at: number, leg: Leg) => (this.legs[at] = { ...leg, ...daysFrom([this.legs[at]!]) });
+    if (!stops(this.legs[k - 1])) put(k - 1, legOf(routed[i++]!, a[k - 1]));
+    if (!stops(this.legs[k])) put(k, legOf(routed[i]!, undefined, a[k + 1]));
   }
 
   /** The points taking anchor k out is routed through: its two neighbours. Null for an end,
@@ -312,7 +366,7 @@ export class RouteEditor {
   /** Anchor k taken out, its two legs one, as the router answered for around(k). */
   remove(k: number, routed: Stretch) {
     const a = this.anchors();
-    this.legs.splice(k - 1, 2, legOf(routed, a[k - 1], a[k + 1]));
+    this.legs.splice(k - 1, 2, { ...legOf(routed, a[k - 1], a[k + 1]), ...daysFrom(this.legs.slice(k - 1, k + 1)) });
   }
 
   /** An end anchor taken out, the route's or a piece's, with the leg that led to it: the walk
@@ -330,7 +384,8 @@ export class RouteEditor {
     if (!routed.length || kb <= ka) return;
     const a = this.anchors();
     const last = routed.length - 1;
-    this.legs.splice(ka, kb - ka, ...routed.map((r, i) => legOf(r, i === 0 ? a[ka] : undefined, i === last ? a[kb] : undefined)));
+    const days = daysFrom(this.legs.slice(ka, kb));
+    this.legs.splice(ka, kb - ka, ...routed.map((r, i) => ({ ...legOf(r, i === 0 ? a[ka] : undefined, i === last ? a[kb] : undefined), ...days })));
   }
 
   /**

@@ -19,7 +19,7 @@ import { parseProfile } from "./profileCodec";
 import { isWalk, tripDayRanges, walkIdOf, type TripDayRange } from "./tripDay";
 import type { DayEntry, ListData, ListMeta, Route, TripDay } from "./types";
 
-type Day = Pick<TripDay, "id" | "distanceM" | "ascentM" | "descentM" | "entries" | "rest"> | null | undefined;
+type Day = Pick<TripDay, "id" | "distanceM" | "ascentM" | "descentM" | "entries" | "rest" | "pieces"> | null | undefined;
 
 /** whether a list is a trip of several trails, each hike on its own (ListData.routes) */
 export const isPerHike = (list: Pick<ListData, "routes"> | null | undefined) => !!list?.routes?.length;
@@ -131,6 +131,7 @@ export function hikeStretches<D extends Day>(
     distanceM: typedOf(days[h.day], h.walk, "distanceM"),
     entries: h.walk ? [h.walk] : undefined,
     rest: days[h.day]?.rest,
+    pieces: days[h.day]?.pieces,
   });
   if (!lines.routes.size) {
     const ranges = tripDayRanges(hikes.map(asDay), lines.main, lines.trailM);
@@ -141,7 +142,8 @@ export function hikeStretches<D extends Day>(
   hikes.forEach((h, k) => h.routeId && onRoute.set(h.routeId, [...(onRoute.get(h.routeId) ?? []), k]));
   for (const [id, ks] of onRoute) {
     const line = lines.routes.get(id)!;
-    const ranges = tripDayRanges(ks.map((k) => asDay(hikes[k]!)), line.points, line.trailM);
+    // the segments a day names are the list's own route's, not one of its several trails'
+    const ranges = tripDayRanges(ks.map((k) => ({ ...asDay(hikes[k]!), pieces: undefined })), line.points, line.trailM);
     ks.forEach((k, j) => {
       const r = ranges[j]!;
       Object.assign(out[k]!, ks.length === 1 && !r.placed ? { fromM: 0, toM: line.trailM ?? 0 } : r);
@@ -167,6 +169,7 @@ export function dayRangesOf(stretches: readonly HikeStretch[], days: number): Tr
     d.toM = s.toM;
     if (s.placed) d.placed = true;
     if (s.piece) d.piece = true;
+    if (s.assigned) d.assigned = true;
   }
   return out;
 }

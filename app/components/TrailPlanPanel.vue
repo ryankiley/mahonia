@@ -33,6 +33,9 @@ import {
 import { gripStep, refocusGrip } from "~/composables/dom";
 import { useTrailPlanRoute } from "~/composables/useTrailPlanRoute";
 import { useRouteSave } from "~/composables/useRouteSave";
+import { mainLine } from "~~/shared/hikes";
+import { pieceDays, saysPieces } from "~~/shared/routeDays";
+import { routeSegments } from "~~/shared/routeSegments";
 import { trailSearchName } from "~/utils/mapOpening";
 import { useTripLoadModel } from "~/composables/useTripLoadModel";
 
@@ -262,7 +265,20 @@ const {
 // The route reshaped on the expanded map (RouteMap's Edit): the line, the pins and the days
 // carried onto it in one change. Not on a trip whose hikes each walk their own trail, whose
 // list route isn't drawn.
-const { saveRoute, replaced: drawnReplaced } = useRouteSave({ snapshot: toRef(props, "snapshot"), ranges, stored, waypoints, controller: c });
+const { saveRoute, replaced: drawnReplaced } = useRouteSave({
+  snapshot: toRef(props, "snapshot"),
+  ranges,
+  stored,
+  waypoints,
+  assign: (i, pieces) => patchDay(days.value[i] ?? null, i, { pieces }, !pieces.length),
+  dayCount: () => days.value.length,
+  controller: c,
+});
+/** the days that walk each of the route's segments, for the map's edit (shared/routeDays) */
+const segmentDays = () => ({
+  of: pieceDays(days.value, routeSegments(mainLine(props.snapshot)), ranges.value),
+  said: saysPieces(days.value),
+});
 /** A route being drawn on a list that has none: the map is up for it, empty, until the line is
  *  in or the drawing is left. */
 const drawingRoute = ref(false);
@@ -931,6 +947,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :focus-day="focusDay"
       :here="here"
       :save-route="perHike ? undefined : saveRoute"
+      :segment-days="segmentDays"
       @closed="drawingRoute = false"
       @locate="toggleHere"
       @place="(alongM) => c.addWaypoint(alongM)"

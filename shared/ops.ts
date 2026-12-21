@@ -16,7 +16,7 @@ import { MAX_PERSON_NAME_LEN, personNameTaken, UNASSIGNED } from "./people";
 import { isLatLon, storedCoord } from "./coord";
 import { isClock } from "./clockTime";
 import { isWaterName } from "./water";
-import { cumulativeM, decodePolyline, isLoop, MAX_HIKE_GEOMETRY_LEN, normalizeRouteGeometry } from "./routeCodec";
+import { cumulativeM, decodePolyline, isLoop, MAX_HIKE_GEOMETRY_LEN, MAX_ROUTE_PIECES, normalizeRouteGeometry } from "./routeCodec";
 
 // updateItem's patch: Partial<Item> plus `catalogItemId: null` as an explicit
 // "unlink" — a free rename turns a linked item into a custom one, and the old
@@ -657,12 +657,14 @@ function healPersonId(state: ListState, it: Item): void {
  * Same sentinel setMeta already uses for trailDistanceM and trailAscentM, for the same
  * reason — and boundedRound already maps "" to undefined, so nothing downstream changes.
  */
-export type DayPatch = Omit<Partial<TripDay>, "distanceM" | "ascentM" | "descentM" | "rest" | "night"> & {
+export type DayPatch = Omit<Partial<TripDay>, "distanceM" | "ascentM" | "descentM" | "rest" | "night" | "pieces"> & {
   distanceM?: number | "";
   ascentM?: number | "";
   descentM?: number | "";
   /** false clears, for the same reason: `undefined` wouldn't survive the JSON */
   rest?: boolean;
+  /** an empty list clears */
+  pieces?: number[];
   /** "camp" clears: a camp is what an absent night already means */
   night?: NightKind;
 };
@@ -681,6 +683,7 @@ function cleanDayPatch(patch: DayPatch): Partial<TripDay> {
   // only `true` survives; false/absent clears the flag rather than storing a redundant
   // "this is not a rest day", exactly as a folder's "manual" sort clears rather than persists
   if ("rest" in patch) out.rest = patch.rest === true ? true : undefined;
+  if ("pieces" in patch) out.pieces = cleanPieces(patch.pieces);
   // a camp, or anything unrecognised, clears it: absent IS a camp
   if ("night" in patch) out.night = storedNight(patch.night);
   // the whole list, as the editor holds it: an entry is added, renamed or removed by
@@ -748,6 +751,14 @@ function cleanNote(raw: unknown): string | undefined {
   return raw ? tidyProse(String(raw).trim().slice(0, MAX_NOTE_LEN)) || undefined : undefined;
 }
 
+/** The segments a day walks, as stored: indexes a route can have, in order, each once, and
+ *  absent rather than empty. */
+function cleanPieces(raw: unknown): number[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out = [...new Set(raw.filter((k): k is number => Number.isInteger(k) && k >= 0 && k < MAX_ROUTE_PIECES))].sort((a, b) => a - b);
+  return out.length ? out : undefined;
+}
+
 /** A raw day → its stored form. Same contract as normalizeFolder/normalizeItem. */
 export function normalizeDay(raw: TripDay): TripDay {
   const d: TripDay = {
@@ -760,6 +771,7 @@ export function normalizeDay(raw: TripDay): TripDay {
     ascentM: boundedRound(raw.ascentM, 1, MAX_DAY_ASCENT_M),
     descentM: boundedRound(raw.descentM, 1, MAX_DAY_ASCENT_M),
     rest: raw.rest === true ? true : undefined,
+    pieces: cleanPieces(raw.pieces),
     night: storedNight(raw.night),
     entries: cleanEntries(raw.entries),
   };
@@ -1219,8 +1231,11 @@ function applyOp(state: ListState, op: Op): void {
         // one to be added is the one that would forget.
         // Only its own pins: a pin on one of a trip's hikes (Waypoint.routeId) is on a line
         // this doesn't change.
-        if (geo !== state.routeGeometry)
+        if (geo !== state.routeGeometry) {
           state.waypoints = [...(state.waypoints ?? []).filter((w) => w.routeId), ...seedRouteEnds(geo ?? "")];
+          // and the segments the days said they walk, which were the old line's
+          for (const d of state.days ?? []) delete d.pieces;
+        }
         setOrClear(state, "routeGeometry", geo);
       }
       break;
