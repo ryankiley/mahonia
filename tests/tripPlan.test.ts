@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   dayEnds,
   dayRanges,
-  heightIsDerived,
   lastOwnedDayIndex,
   shownHeightM,
   burnDownMg,
@@ -307,15 +306,13 @@ describe("nextOwnedDay — the neighbour a boundary trades with", () => {
   });
 });
 
-describe("shownHeightM / heightIsDerived", () => {
+describe("shownHeightM", () => {
   it("prefers what the user typed", () => {
     expect(shownHeightM(500, 10_000, 800)).toBe(500);
-    expect(heightIsDerived(500, 500)).toBe(false);
   });
 
-  it("falls back to the route's derived share, and marks it as derived", () => {
+  it("falls back to the route's derived share", () => {
     expect(shownHeightM(null, 10_000, 800)).toBe(800);
-    expect(heightIsDerived(null, 800)).toBe(true);
   });
 
   // The rule this whole function exists for: a derived climb is a SHARE of the
@@ -324,7 +321,6 @@ describe("shownHeightM / heightIsDerived", () => {
   it("shows nothing for a day that has no distance yet", () => {
     expect(shownHeightM(null, null, 800)).toBeUndefined();
     expect(shownHeightM(undefined, undefined, 800)).toBeUndefined();
-    expect(heightIsDerived(null, undefined)).toBe(false);
   });
 
   it("still shows a typed figure on a day with no distance", () => {
@@ -334,7 +330,6 @@ describe("shownHeightM / heightIsDerived", () => {
 
   it("treats a typed zero as an answer, not an absence", () => {
     expect(shownHeightM(0, 10_000, 800)).toBe(0);
-    expect(heightIsDerived(0, 0)).toBe(false);
   });
 });
 

@@ -52,7 +52,7 @@ describe("pinsToDot", () => {
 // is taken (Ryan, 2026-12-08: "don't [they] put the label off of the icon, too?"), and only
 // where it covers nothing.
 describe("namesToShow", () => {
-  const SHAPE = { disc: 36, rise: 24, gap: 4, dot: 10 };
+  const SHAPE = { disc: 36, gap: 4, dot: 10 };
   const NAME = { w: 80, h: 16 };
 
   it("names a pin that stands alone, on its right", () => {
@@ -81,7 +81,7 @@ describe("namesToShow", () => {
   });
 
   it("gives way to a dot, too", () => {
-    expect(namesToShow([{ tier: 2, x: 0, y: 0, name: NAME }, { tier: 3, x: 60, y: -24 }], [false, true], SHAPE)).toEqual(["left", null]);
+    expect(namesToShow([{ tier: 2, x: 0, y: 0, name: NAME }, { tier: 3, x: 60, y: 0 }], [false, true], SHAPE)).toEqual(["left", null]);
   });
 
   it("gives the right to the pin that comes first, where two names would cross", () => {
@@ -98,7 +98,7 @@ describe("namesToShow", () => {
   });
 
   it("gives way to the whole of a marker centred on its spot, the half below its middle too", () => {
-    const MARKER = { disc: 22, rise: 0, gap: 5, dot: 10 };
+    const MARKER = { disc: 22, gap: 5, dot: 10 };
     // the other marker's middle 16 above this one's: only its lower half reaches the name's line
     const marks = [
       { tier: 3, x: 0, y: 0, name: NAME },

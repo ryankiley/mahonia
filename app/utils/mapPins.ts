@@ -94,7 +94,7 @@ const NAME_GAP_PX = 5;
 /** how far a name's near edge stands from its pin's middle: half the disc and the gap */
 export const NAME_REACH_PX = MARK.px / 2 + NAME_GAP_PX;
 /** What a marker covers, for whether a name fits beside it (namesToShow): centred on its spot. */
-export const PIN_SHAPE = { disc: MARK.px, rise: 0, gap: NAME_GAP_PX, dot: DOT_PX };
+export const PIN_SHAPE = { disc: MARK.px, gap: NAME_GAP_PX, dot: DOT_PX };
 const PIN_GLYPH_PX = 17;
 const PIN_GLYPH_STROKE = 2;
 /**
@@ -141,6 +141,14 @@ export function pinEl(kind: string, variant = "", icon?: IconNode, name?: string
   const meta = waypointKindMeta(kind);
   return dropEl(variant.includes("routemap__pin--dark") ? "ink" : meta.hue, icon ?? meta.icon, variant, name);
 }
+/** a pin's glyph, `size` across and centred on its disc */
+const glyphSvg = (size: number, icon: IconNode) =>
+  `<svg x="${-size / 2}" y="${-size / 2}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke-width="${PIN_GLYPH_STROKE}" stroke-linecap="round" stroke-linejoin="round">${iconParts(icon)}</svg>`;
+/** the family's gradient, its top down to its foot */
+const gradientSvg = (id: string) =>
+  `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">` +
+  `<stop offset="0" style="stop-color:var(--pin-top)"/><stop offset="1" style="stop-color:var(--pin-bottom)"/>` +
+  `</linearGradient></defs>`;
 /** Each pin's own gradient needs its own id: an SVG id is the document's, and a second pin's
  *  `url(#…)` would otherwise paint with the first pin's colours. */
 let pinSeq = 0;
@@ -168,19 +176,17 @@ export function dropEl(hue: PinHue, icon: IconNode, variant = "", name?: string)
   el.style.setProperty("--pin-fold", String(MARK.px / PIN_PX));
   el.style.setProperty("--pin-dot-scale", String(DOT_PX / MARK.px));
   el.style.setProperty("--pin-name-gap", `${NAME_GAP_PX}px`);
-  const { r, rim, tip, glyph: g } = BALLOON;
+  const { r, rim, tip, glyph } = BALLOON;
   const id = `routemap-pin-${++pinSeq}`;
   const square = hue === "transit";
   el.innerHTML =
     `<i><svg viewBox="${-r} ${-r} ${2 * r} ${r + tip}" aria-hidden="true">` +
-    `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">` +
-    `<stop offset="0" style="stop-color:var(--pin-top)"/><stop offset="1" style="stop-color:var(--pin-bottom)"/>` +
-    `</linearGradient></defs>` +
+    gradientSvg(id) +
     `<path d="${square ? SQUARE.path : BALLOON.path}" style="fill:var(--map-pin-rim)"/>` +
     (square
       ? `<rect x="${rim - r}" y="${rim - r}" width="${2 * (r - rim)}" height="${2 * (r - rim)}" rx="${SQUARE.corner}" fill="url(#${id})"/>`
       : `<circle r="${r - rim}" fill="url(#${id})"/>`) +
-    `<svg x="${-g / 2}" y="${-g / 2}" width="${g}" height="${g}" viewBox="0 0 24 24" fill="none" stroke-width="${PIN_GLYPH_STROKE}" stroke-linecap="round" stroke-linejoin="round">${iconParts(icon)}</svg>` +
+    glyphSvg(glyph, icon) +
     `</svg></i><b></b>` +
     markEl(id, square, icon);
   nameTag(el, name);
@@ -188,7 +194,7 @@ export function dropEl(hue: PinHue, icon: IconNode, variant = "", name?: string)
 }
 /** The marker, in MARK's own pixels: the rim, the family's gradient over it, and the glyph. */
 function markEl(id: string, square: boolean, icon: IconNode): string {
-  const { px, rim, glyph: g } = MARK;
+  const { px, rim, glyph } = MARK;
   const h = px / 2;
   const fill = h - rim;
   const shape = (half: number, extra: string) =>
@@ -197,12 +203,10 @@ function markEl(id: string, square: boolean, icon: IconNode): string {
       : `<circle r="${half}" ${extra}/>`;
   return (
     `<span class="routemap__pinmark"><svg viewBox="${-h} ${-h} ${px} ${px}" aria-hidden="true">` +
-    `<defs><linearGradient id="${id}m" x1="0" y1="0" x2="0" y2="1">` +
-    `<stop offset="0" style="stop-color:var(--pin-top)"/><stop offset="1" style="stop-color:var(--pin-bottom)"/>` +
-    `</linearGradient></defs>` +
+    gradientSvg(`${id}m`) +
     shape(h, `style="fill:var(--map-pin-rim)"`) +
     shape(fill, `fill="url(#${id}m)"`) +
-    `<svg x="${-g / 2}" y="${-g / 2}" width="${g}" height="${g}" viewBox="0 0 24 24" fill="none" stroke-width="${PIN_GLYPH_STROKE}" stroke-linecap="round" stroke-linejoin="round">${iconParts(icon)}</svg>` +
+    glyphSvg(glyph, icon) +
     `</svg></span>`
   );
 }

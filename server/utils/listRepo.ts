@@ -183,6 +183,7 @@ function rowMeta(row: SnapshotRow) {
     trailProfile: row.trailProfile ?? undefined,
     trailAscentM: row.trailAscentM ?? undefined,
     trailDescentM: row.trailDescentM ?? undefined,
+    routeGeometry: row.routeGeometry ?? undefined,
     startDate: row.startDate ?? undefined,
     endDate: row.endDate ?? undefined,
     // through unitOf like every other read of a unit: the column is free text, and a
@@ -236,7 +237,6 @@ export function rowToSnapshot(row: SnapshotRow): ListSnapshot {
     // privacy page now says the route is shared with the list, so that is the owner's
     // call when they import one.
     waypoints: data.waypoints ?? [],
-    routeGeometry: row.routeGeometry ?? undefined,
     // A trip's own trails, one per hike, ride with the list's route for the same reason
     routes: data.routes ?? [],
     // ISO string for the wire; the driver hands back a Date (neon/PGlite) or, in
@@ -365,10 +365,6 @@ function rowToState(row: ListRow): ListState {
   // reads as an edit the user didn't make.
   return tidyStoredList({
     ...rowMeta(row),
-    // Explicit here and ABSENT from rowMeta on purpose: the reducer state is the
-    // owner's, so it carries the geometry; the snapshot must not (see rowToSnapshot
-    // on why it's omitted there rather than left undefined).
-    routeGeometry: row.routeGeometry ?? undefined,
     folders: structuredClone(data.folders ?? []),
     items: structuredClone(data.items ?? []),
     days: structuredClone(data.days ?? []),
@@ -1035,8 +1031,8 @@ export async function createList(
       // same warm as the mutate path — a list created WITH a trail link (a saved draft,
       // or a JSON-backup import) must get its mark too, not wait for the nightly sweep
       warmFavicon(db, trailUrl);
-      // owner path — the creator gets their own route back, or a draft that had one
-      // loses it the moment it is first saved
+      // owner path — the creator gets their own ticks and prices back, or a draft that
+      // had them loses them the moment it is first saved
       return { editToken, snapshot: withOwnerOnly(rowToSnapshot(inserted[0]!), inserted[0]!) };
     } catch (e) {
       if (isUniqueViolation(e) && attempt < 4) continue;
@@ -1237,7 +1233,7 @@ export async function applyOpsByEditHash(
       // catalog names only — see hydrateForRead on why the favicon stays off the write path
       // withOwnerOnly is NOT optional here. This is the autosave echo and the client
       // adopts it wholesale: without it every save hands the editor back a list with no
-      // route, wiping the geometry out of the live state between keystrokes.
+      // packed ticks or prices, wiping them out of the live state between keystrokes.
       return withOwnerOnly(applyCatalogNames(rowToSnapshot(written), catalogRows), written);
     }
     // version moved under us — retry against the latest

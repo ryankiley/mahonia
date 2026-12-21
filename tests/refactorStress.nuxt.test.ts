@@ -146,7 +146,7 @@ describe("extracted models under sustained edits", () => {
     snapshot.value.days!.forEach((day, i) => { day.distanceM = i % 3 === 1 ? 0 : 1_000; });
     snapshot.value.waypoints = Array.from({ length: MAX_WAYPOINTS }, (_, i) => ({ id: `w${i}`, kind: "water", alongM: i * 500 }));
     const days = computed(() => snapshot.value.days!);
-    const plan = scope.run(() => useTrailPlanRoute({ snapshot, stored: days, days, controller: {
+    const plan = scope.run(() => useTrailPlanRoute({ snapshot, days, controller: {
       updateDay: (id, patch) => { applyOps(snapshot.value, [{ t: "updateDay", id, patch }]); },
     } }))!;
     const geometry = useRouteMapGeometry({ geometry: computed(() => snapshot.value.routeGeometry!), dayDistancesM: plan.dayDistancesM });

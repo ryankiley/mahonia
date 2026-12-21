@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { IconDotGrid2x3, IconDraw, IconExclamationTriangle, IconDrop, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
-import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
+import { carryFromLabel } from "~/utils/dayFactLines";
 import { clockIcon } from "~/utils/clockIcon";
 import { StairsGlyph } from "~/icons/mahonia";
 import { SvgIcon } from "~/utils/icon";
@@ -11,7 +11,7 @@ import { estimateHikes, restingKcal } from "~~/shared/tripPlan";
 import { carryHours } from "~~/shared/dryCarry";
 import { MAX_DAYS, MAX_LABEL_LEN, type DayPatch } from "~~/shared/ops";
 import { shiftIsoDate } from "~~/shared/calendar";
-import { dayDate, dayLabel, dayStay, dayTimeline, END_OFF_ROUTE_M, isWalk, moveDayRow, nightKindOf, placeByTime, shownDayCount, tripDayRanges } from "~~/shared/tripDay";
+import { dayLabel, dayTimeline, END_OFF_ROUTE_M, isWalk, moveDayRow, nightKindOf, placeByTime, shownDayCount, tripDayRanges } from "~~/shared/tripDay";
 import { formatClockSpan, parseClockSpan } from "~~/shared/clockTime";
 import { formatHours, guessDayTimes, newRowIndex } from "~~/shared/dayTimes";
 import { guessPlaceKind, locatedPlaces, placeKindOf, placeOf, routePinKind, TRAIL_END, trailEndIdOf, TRAILHEAD, type PickedPlace } from "~~/shared/places";
@@ -27,8 +27,8 @@ import {
   formatDistancePadded,
   heightStepFor,
   heightValue,
-  heightWithUnit,
   parseDistanceM,
+  type DistanceUnit,
 } from "~~/shared/trailDistance";
 import { gripStep, refocusGrip } from "~/composables/dom";
 import { useTrailPlanRoute } from "~/composables/useTrailPlanRoute";
@@ -223,20 +223,27 @@ const perPerson = (unit: string) => (load.value.people > 1 ? `${unit} a person` 
 // profile, map, waypoint rows and boundary drags, while this component lays all of
 // those answers out. Keep that model in one composable rather than between view blocks.
 const {
+  campHeights,
   campM,
   climbFor,
   dayCarries: carryOf,
+  dayDates,
+  dayFactLines,
   dayHikes,
   dayColors,
   dayDistancesM,
   dayEnds,
+  dayPlaces,
   dayProfiles,
   descentFor,
+  distanceOnChart,
   endsWithRow,
-  facts,
   finishesOn,
   foldDays,
   grouped,
+  mapPlaces,
+  nightFolded,
+  nightKinds,
   onBoundary,
   onTrail,
   perHike,
@@ -250,10 +257,10 @@ const {
   snapOnDay,
   traceAt,
   traceM,
+  walksNowhere,
   waypoints,
 } = useTrailPlanRoute({
   snapshot: toRef(props, "snapshot"),
-  stored,
   days,
   controller: c,
   keyOf: dayKey,
@@ -289,13 +296,6 @@ const { here, toggle: toggleHere } = useHere({
   focusDay,
 });
 
-// ---- what the day is like, read off the profile (useTrailPlanRoute's facts) ----
-/** each day's lines (app/utils/dayFactLines), worked out once: the row reads them, it
- *  doesn't rebuild them */
-const dayFactLines = computed(() => facts.value.map((f) => (f ? factLinesFor(f, distanceUnit.value) : [])));
-/** where each walking day's trail ends, as a height, for its night's row or the hike's */
-const campHeights = computed(() => campM.value.map((m) => (m == null ? null : heightWithUnit(m, distanceUnit.value))));
-
 // ---- the longest dry carry (useTrailPlanRoute's), and its hours at this pace ----
 const dayHours = computed(() => estimates.value.map((e) => e?.hours));
 // Once per day, or null when the day has no carry to speak of. The row reads it six
@@ -306,11 +306,9 @@ const dayCarries = computed(() =>
 
 // Where a point on the route is, the weather where each day ends, and each day's
 // daylight: the share page's Trip view reads the same (app/composables/useRouteReadings).
-const { dayEndPoints, dayDaylight, daySunTimes, dayWeather } = useRouteReadings({
-  geometry: () => props.snapshot.routeGeometry,
-  ranges: () => ranges.value,
+const { dayDaylight, daySunTimes, dayWeather } = useRouteReadings({
+  places: () => dayPlaces.value,
   startDate: () => props.snapshot.startDate,
-  trailM: () => props.snapshot.trailDistanceM,
   dayHeights: () => campM.value,
   unit: () => distanceUnit.value,
 });
@@ -323,8 +321,6 @@ const lightTip = (i: number) => daylightTip(dayDaylight.value[i], lightShort(i))
 // Naming a day lives in shared/tripDay.ts — a shared list shows the itinerary too, and
 // the two views must agree on what a day is called.
 const dayOrdinal = (i: number) => dayLabel(i, props.snapshot.startDate);
-/** each day's date, "Monday, July 6", or null on a list with no dates */
-const dayDates = computed(() => days.value.map((_, i) => dayDate(i, props.snapshot.startDate)));
 
 // Days collapse the way folders do, and remember it the same way — per id, in
 // localStorage, never in the list. A plan you come back to should open the way you left
@@ -346,24 +342,6 @@ function toggleDay(id: string) {
   dayCollapse.set(id, now);
 }
 
-// One commit for both metre fields. Distance reads in the trip's km/mi; ascent is
-// a HEIGHT and reads in metres or feet, never the km/mi beside it — same parser,
-// the fallback unit is the whole difference.
-function commitDayMetres(id: string, field: "distanceM" | "ascentM", e: Event) {
-  const raw = (e.target as HTMLInputElement).value.trim();
-  const unit = field === "distanceM" ? distanceUnit.value : ascentUnit.value;
-  // "" and NOT undefined, spelled out per field. The patch goes through JSON — on its
-  // way to the server, and in dispatch before it applies here — and JSON drops an
-  // undefined key, so the clear would happen nowhere. See DayPatch;
-  // tests/planGhostDayRow.nuxt.test.ts clears each field and expects the "".
-  c.updateDay(
-    id,
-    field === "distanceM"
-      ? { distanceM: raw ? (parseDistanceM(raw, unit) ?? "") : "" }
-      : { ascentM: raw ? (parseDistanceM(raw, unit) ?? "") : "" },
-  );
-}
-
 /**
  * The one way a day's field writes: to the stored day, or on a blank day the dates imply,
  * to a day made for it (ensureDay), with the blank days before it. `unchanged` says the edit
@@ -377,33 +355,35 @@ function patchDay(d: TripDay | null, i: number, patch: DayPatch, unchanged = fal
 }
 /** the field's text, trimmed: what every text field on a day commits */
 const typed = (e: Event) => (e.target as HTMLInputElement | HTMLTextAreaElement).value.trim();
+/**
+ * A typed length or height in metres, a bare number read in `unit`; "" where the field
+ * holds neither. "" and NOT undefined: the patch goes through JSON — on its way to the
+ * server, and in dispatch before it applies here — and JSON drops an undefined key, so the
+ * clear would happen nowhere. See DayPatch; tests/planGhostDayRow.nuxt.test.ts clears each
+ * field and expects the "".
+ */
+const typedMetres = (e: Event, unit: DistanceUnit) => parseDistanceM(typed(e), unit) ?? "";
+/** a set without one of its members, as a new set, so what reads it hears of it */
+function without<T>(set: ReadonlySet<T>, member: T): Set<T> {
+  const next = new Set(set);
+  next.delete(member);
+  return next;
+}
 // A day's night, named. Emptied, a night set apart from the trail end goes back to it.
 function commitNightName(d: TripDay | null, i: number, e: Event) {
   const label = typed(e);
   patchDay(d, i, { label }, !label);
   const key = dayKey(d, i);
-  if (!label && nightApart.value.has(key)) {
-    const next = new Set(nightApart.value);
-    next.delete(key);
-    nightApart.value = next;
-  }
+  if (!label && nightApart.value.has(key)) nightApart.value = without(nightApart.value, key);
 }
 /**
  * Days opened to type a distance into while they read "No walking", by index: see
- * walksNowhere. Only the screen's, never stored, and closed again once focus leaves the
+ * showsNoWalking. Only the screen's, never stored, and closed again once focus leaves the
  * day's figures with nothing typed.
  */
 const opened = ref(new Set<number>());
-/**
- * A day that walks nowhere: an arrival, a departure, a day off. Stored as `rest`, or, on a
- * list with a route, a day the route doesn't reach with nothing typed into it (Ryan,
- * 2026-12-06: "if there's no info, we should just say no walking"). A list without a route
- * keeps its dashes for a blank day: there, it's one still to be typed in.
- */
-function walksNowhere(d: TripDay | null, i: number): boolean {
-  if (opened.value.has(i)) return false;
-  return !!d?.rest || (!!props.snapshot.routeGeometry && !dayDistancesM.value[i] && climbFor(i) == null);
-}
+/** a day that walks nowhere (useTrailPlanRoute walksNowhere) and isn't open to be typed into */
+const showsNoWalking = (i: number) => !opened.value.has(i) && walksNowhere(i);
 // "No walking", pressed: the figures it stands in for, to type a distance into.
 function openWalking(i: number) {
   opened.value = new Set(opened.value).add(i);
@@ -412,9 +392,7 @@ function openWalking(i: number) {
 // focus left an opened day's figures: it reads as whatever it now is
 function closeWalking(i: number, e: FocusEvent) {
   if (!opened.value.has(i) || (e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) return;
-  const next = new Set(opened.value);
-  next.delete(i);
-  opened.value = next;
+  opened.value = without(opened.value, i);
 }
 /** a typed zero, with or without its unit: "0", "0.0", "0 mi" */
 const isZero = (raw: string) => /^0+(?:[.,]0*)?(?:\s*[a-z]+)?$/i.test(raw);
@@ -425,29 +403,25 @@ const isZero = (raw: string) => /^0+(?:[.,]0*)?(?:\s*[a-z]+)?$/i.test(raw);
  * the mark as it was.
  */
 function commitDayDistance(d: TripDay | null, i: number, e: Event) {
-  const raw = typed(e);
-  if (isZero(raw)) {
+  if (isZero(typed(e))) {
     patchDay(d, i, { distanceM: "", rest: true });
-    const next = new Set(opened.value);
-    next.delete(i);
-    opened.value = next;
+    opened.value = without(opened.value, i);
     return;
   }
-  const m = raw ? parseDistanceM(raw, distanceUnit.value) : null;
-  if (d?.rest && m) return c.updateDay(d.id, { distanceM: m, rest: false });
-  commitDayMetres(d?.id ?? ensureDay(i), "distanceM", e);
+  const distanceM = typedMetres(e, distanceUnit.value);
+  patchDay(d, i, { distanceM, ...(d?.rest && distanceM ? { rest: false } : {}) });
 }
-/** each day's night, by index, for the map's pins */
-const nightKinds = computed(() => days.value.map(nightKindOf));
-/** each day's places that know where they are, for the map's stars */
-const mapPlaces = computed(() => locatedPlaces(days.value));
+// A day's climb: a HEIGHT, read in metres or feet, never the km/mi beside it.
+function commitDayClimb(d: TripDay | null, i: number, e: Event) {
+  patchDay(d, i, { ascentM: typedMetres(e, ascentUnit.value) });
+}
 // What kind of night a day ends in: a hut or a hotel, or a camp.
 function pickNight(d: TripDay | null, i: number, night: NightKind) {
   patchDay(d, i, { night }, night === "camp");
 }
 
 /** A place on the route's reading, as a row shows it: how far along. */
-const readingAt = (m: number) => ({ dist: formatDistancePadded(m, distanceUnit.value) });
+const distanceAt = (m: number) => formatDistancePadded(m, distanceUnit.value);
 /**
  * Each day's last row, where it ends: the night, or on the last day the finish, with its
  * place on the route. Null where the day ends nowhere a row says (endsWithRow): the day you
@@ -465,10 +439,10 @@ const dayEndRows = computed(() =>
     if (!endsWithRow(i)) return null;
     const ends = dayEnds.value;
     const finish = finishesOn(i);
-    if (props.snapshot.routeGeometry && dayDistancesM.value[i]) return { finish, ...readingAt(ends[i]!.alongM), ghost: false };
+    if (props.snapshot.routeGeometry && dayDistancesM.value[i]) return { finish, dist: distanceAt(ends[i]!.alongM), ghost: false };
     let near: (typeof ends)[number] | undefined;
     if (props.snapshot.routeGeometry) for (let k = 1; k < ends.length && !near; k++) near = ends[i + k] ?? ends[i - k];
-    return { finish, ...(near ? readingAt(near.alongM) : { dist: "" }), ghost: true };
+    return { finish, dist: near ? distanceAt(near.alongM) : "", ghost: true };
   }),
 );
 
@@ -485,7 +459,7 @@ function setEntries(i: number, entries: DayEntry[]) {
  *  is typed. The walk nobody has touched takes its id from the day's row key, not the
  *  day's id, so a blank day made real by its first distance keeps the row, and the field,
  *  that distance was typed into (dayKey says why). */
-const timelines = computed(() => days.value.map((d, i) => dayTimeline(d?.entries, dayKey(d ?? null, i), !walksNowhere(d ?? null, i))));
+const timelines = computed(() => days.value.map((d, i) => dayTimeline(d?.entries, dayKey(d, i), !showsNoWalking(i))));
 /** each day's ends in the rows that say them (useTrailPlanRoute foldDays), a night set apart
  *  from its trail end on this screen among them */
 const { folds, trailheadAt, trailEndOf } = foldDays(timelines, (i) => nightApart.value.has(dayKey(days.value[i] ?? null, i)));
@@ -557,13 +531,10 @@ function addEntry(i: number, p: PickedPlace) {
     id: newId(),
     ...(lat != null && lon != null ? { label: placeWhat({ label, kind, category }), place: label, lat, lon, ...(kind ? { kind } : {}) } : { label }),
   };
-  const stored = days.value[i]?.entries ?? [];
-  const shown = timelines.value[i]!;
-  const walkStored = stored.some(isWalk);
-  const rows = walkStored && !shown.some(isWalk) ? stored : shown;
+  const rows = editRows(i);
   const at = newRowIndex(rows, entry, estimates.value[i]?.hours);
   const next = [...rows.slice(0, at), entry, ...rows.slice(at)];
-  setEntries(i, walkStored ? next : next.filter((e) => !isWalk(e)));
+  setEntries(i, days.value[i]?.entries?.some(isWalk) ? next : next.filter((e) => !isWalk(e)));
 }
 /**
  * A SIGHT OR WATER THE HIKE PASSES, ON THE ROUTE (2026-12-20 walkthrough: a lighthouse three
@@ -578,14 +549,6 @@ function pinOnRoute(i: number, p: PickedPlace): boolean {
   c.addWaypoint(hit.alongM, kind, p.label);
   return true;
 }
-/**
- * Each day whose night a place on it already names (shared/tripDay dayStay): it lists no
- * night row, since the hotel's row says where you sleep. The finish's day too: its flag
- * row under the hotel's said the same place again, with the route's end and its height,
- * which the trail end's row already carries (Ryan, 2026-12-06: "I don't know where this
- * came from either").
- */
-const nightFolded = computed(() => days.value.map((d, i) => !!dayEndRows.value[i] && !!dayStay(d)));
 /** the days whose night was set apart from the trail end on this screen ("Sleep somewhere
  *  else"), by row key, until its name is emptied again: only the screen's, never stored */
 const nightApart = ref(new Set<string>());
@@ -617,10 +580,6 @@ const dayGuesses = computed(() =>
     return text;
   }),
 );
-/** whether a day's distance is read off the chart under its hike row, whose scale ends at
- *  it (Ryan, 2026-12-06: "remove this one since it's on the graph"): placed by its ends,
- *  so it's a readout and not a field to type */
-const distanceOnChart = (i: number) => !!(ranges.value[i]?.placed && dayProfiles.value[i]);
 /** how far a day with no distance typed walks on a route in separate pieces: the piece it's on
  *  (shared/tripDay), said in the field a distance can still be typed into; "" on any other */
 const pieceDistance = (i: number) => (ranges.value[i]?.piece ? distanceValue(dayDistancesM.value[i]) : "");
@@ -658,11 +617,11 @@ function timeEntry(i: number, id: string, e: Event) {
  * walk stopped in). Null on a list with no route, which searches everywhere.
  */
 const placeBias = computed(() => {
-  const ends = dayEndPoints.value;
+  const ends = dayPlaces.value;
   // with no route, where the day's own places are: its trail end, its hotel, its trailhead
   // (Ryan, 2026-12-06: "stress test this UX"; "Breakfast" found a creek in Australia)
   const own = days.value.map((d) => locatedPlaces([d]).at(-1) ?? null);
-  const near = (k: number) => ends[k] ?? own[k] ?? null;
+  const near = (k: number) => ends[k]?.end ?? own[k] ?? null;
   return days.value.map((_, i) => {
     for (let k = 0; k < days.value.length; k++) {
       const at = near(i - k) ?? near(i + k);
@@ -671,21 +630,23 @@ const placeBias = computed(() => {
     return null;
   });
 });
-/** each day's end's readings, for a row with none of its own to hold the columns */
+/** each day's end's reading, for a row with none of its own to hold the column */
 const endReadings = computed(() =>
   days.value.map((_, i) => {
-    const row = dayEndRows.value[i];
-    if (row?.dist) return { dist: row.dist };
     const r = ranges.value[i];
-    return props.snapshot.routeGeometry && r ? readingAt(r.toM) : { dist: "" };
+    return dayEndRows.value[i]?.dist || (props.snapshot.routeGeometry && r ? distanceAt(r.toM) : "");
   }),
 );
+/** Row `id` of day `i` as `edit` leaves it, among the rows it's edited in. */
+function editEntry(i: number, id: string, edit: (x: DayEntry) => DayEntry) {
+  setEntries(i, rowsFor(i, id).map((x) => (x.id === id ? edit(x) : x)));
+}
 /** A row's common name, typed ("Breakfast"). Emptied, the row goes, as a blank one is
  *  never kept. */
 function nameEntry(i: number, id: string, e: Event) {
-  const label = (e.target as HTMLInputElement).value.trim();
-  const rows = rowsFor(i, id);
-  setEntries(i, label ? rows.map((x) => (x.id === id ? { ...x, label } : x)) : rows.filter((x) => x.id !== id));
+  const label = typed(e);
+  if (label) editEntry(i, id, (x) => ({ ...x, label }));
+  else removeEntry(i, id);
 }
 /**
  * Where a row is, after its common name: typed or picked from the search (DayPlaceInput).
@@ -696,8 +657,7 @@ function nameEntry(i: number, id: string, e: Event) {
  * lets go of where it was.
  */
 function placeEntry(i: number, id: string, p: PickedPlace) {
-  setEntries(i, rowsFor(i, id).map((x) => {
-    if (x.id !== id) return x;
+  editEntry(i, id, (x) => {
     const { place: _place, lat: _lat, lon: _lon, ...rest } = x;
     if (!p.label) return rest;
     if (p.lat == null || p.lon == null) return { ...x, place: p.label };
@@ -709,7 +669,7 @@ function placeEntry(i: number, id: string, p: PickedPlace) {
       lon: p.lon,
       ...(kind ? { kind } : {}),
     };
-  }));
+  });
 }
 function removeEntry(i: number, id: string) {
   setEntries(i, rowsFor(i, id).filter((x) => x.id !== id));
@@ -727,7 +687,7 @@ function removeEntry(i: number, id: string) {
 /**
  * A day's rows as a move edits them: as they read, the walk where it stands, so a day
  * reordered round a walk nobody had put anywhere keeps it there; or on a day that walks
- * nowhere, what's stored, a hidden walk kept for the day it walks again (addEntry's rows).
+ * nowhere, what's stored, a hidden walk kept for the day it walks again.
  */
 function editRows(i: number): DayEntry[] {
   const stored = days.value[i]?.entries ?? [];
@@ -758,13 +718,13 @@ const lastRowId = (i: number) => timelines.value[i]?.at(-1)?.id;
 /** A place's kind, as picked: stored even when it's what the name already said, so a
  *  rename can't change it. */
 function kindEntry(i: number, id: string, kind: PlaceKind) {
-  setEntries(i, rowsFor(i, id).map((x) => (x.id === id ? { ...x, kind } : x)));
+  editEntry(i, id, (x) => ({ ...x, kind }));
 }
 /** A place's note, "" to clear it; on the walk, the trailhead's, or the trail end's
  *  (`endNote`, its row of its own) */
 function noteEntry(i: number, id: string, e: Event, key: "note" | "endNote" = "note") {
-  const note = (e.target as HTMLTextAreaElement).value.trim() || undefined;
-  setEntries(i, rowsFor(i, id).map((x) => (x.id === id ? { ...x, [key]: note } : x)));
+  const note = typed(e) || undefined;
+  editEntry(i, id, (x) => ({ ...x, [key]: note }));
 }
 /** The place whose row is being edited, which offers its note: set by focus landing in
  *  one of its fields, held while focus moves within the row, and let go when it leaves,
@@ -806,7 +766,6 @@ function commitDayNote(d: TripDay | null, i: number, e: Event) {
 // back in as it came out, as a gear row's grouped weight does.
 const ascentReadout = (m: number | undefined) =>
   m == null ? "" : heightValue(m, distanceUnit.value, heightStepFor(distanceUnit.value));
-const ascentValue = ascentReadout;
 // A distance padded to at least one decimal so the column holds its width
 // (distanceFieldValue's `pad`, which says why).
 const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceUnit.value, { pad: true });
@@ -958,7 +917,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :days="days"
       :colors="dayColors"
       :distances-m="dayDistancesM"
-      :walks-nowhere="(i) => walksNowhere(days[i] ?? null, i)"
+      :walks-nowhere="showsNoWalking"
       :unit="distanceUnit"
       :format="(m) => `${distanceValue(m)} ${distanceUnit}`"
       :selected="focusDay"
@@ -1049,7 +1008,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              what the whole day burns, walking and resting. How far, how long, the climb and
              the ground are the hike's, and sit under its row in the list (Ryan, 2026-12-06:
              "relevant data there instead of the day top"). -->
-        <div v-if="walksNowhere(d, i) || daySunTimes[i] || estimates[i] || dayWeather[i]" class="plan__data tripday__data">
+        <div v-if="showsNoWalking(i) || daySunTimes[i] || estimates[i] || dayWeather[i]" class="plan__data tripday__data">
           <!-- A DAY THAT WALKS NOWHERE SAYS SO, in words where its figures would be, the
                footsteps in the distance cell's place. Text, not a control that looks like
                one: it was a pill that filled when on, a toggle reading as a statement, and
@@ -1057,7 +1016,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                Pressed, it opens the figures, to type the day's distance into; a 0 there
                is how a walking day becomes one that doesn't (commitDayDistance). -->
           <button
-            v-if="walksNowhere(d, i)"
+            v-if="showsNoWalking(i)"
             type="button"
             class="plan__nowalk"
             :aria-label="`No walking on day ${i + 1}. Add a distance`"
@@ -1092,7 +1051,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 <template v-if="daySunTimes[i]!.rise">
                   <SvgIcon :icon="IconSunriseArrowUp" class="tripday__gl" aria-hidden="true" />
                   <span class="t-num">{{ daySunTimes[i]!.rise }}</span>
-                  <span class="plan__drop tripday__drop">
+                  <span class="tripday__drop">
                     <SvgIcon :icon="IconSunsetArrowDown" class="tripday__gl" aria-hidden="true" />
                     <span class="t-num">{{ daySunTimes[i]!.set }}</span>
                   </span>
@@ -1231,8 +1190,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                    (folds). Anything else has no reading of its own on the route: the
                    day's end's distance, unseen, holds that column (the ghost readings'
                    reason, on dayEndRows). -->
-              <span v-if="isWalk(e) && trailheadAt(i, e.id) != null" class="wprow__dist">{{ readingAt(trailheadAt(i, e.id)!).dist }}</span>
-              <span v-else class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i]!.dist }}</span></span>
+              <span v-if="isWalk(e) && trailheadAt(i, e.id) != null" class="wprow__dist">{{ distanceAt(trailheadAt(i, e.id)!) }}</span>
+              <span v-else class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i] }}</span></span>
               <!-- the walk is the day's, so it can't go: an empty cell holds the column -->
               <span v-if="isWalk(e)" class="wprow__del" aria-hidden="true" />
               <button
@@ -1359,11 +1318,11 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                     <input
                       class="plan__time"
                       inputmode="decimal"
-                      :value="ascentValue(climbFor(i))"
-                      :size="Math.max(1, ascentValue(climbFor(i)).length)"
+                      :value="ascentReadout(climbFor(i))"
+                      :size="Math.max(1, ascentReadout(climbFor(i)).length)"
                       :aria-label="`Climb on day ${i + 1}, in ${ascentUnit}`"
                       placeholder="—"
-                      @change="commitDayMetres(d?.id ?? ensureDay(i), 'ascentM', $event)"
+                      @change="commitDayClimb(d, i, $event)"
                     />
                     <span>{{ ascentUnit }}</span>
                   </span>
@@ -1388,7 +1347,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                      it moves the map's cursor along the same ground -->
                 <DayProfile
                   v-if="dayProfiles[i]"
-                  class="plan__dayprofile"
                   :stretch="dayProfiles[i]!"
                   :color="dayColors[i]"
                   :distance-unit="distanceUnit"
@@ -1430,8 +1388,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                   <SvgIcon :icon="HIKE_END_ICON.trailend" aria-hidden="true" />
                 </span>
                 <span class="field wprow__name plan__fixedname" @click="noteFixedRow(trailEndIdOf(e.id), $event)">{{ TRAIL_END }}</span>
-                <span v-if="trailEndOf(i, e.id)?.trailEndM != null" class="wprow__dist">{{ readingAt(trailEndOf(i, e.id)!.trailEndM!).dist }}</span>
-                <span v-else class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i]!.dist }}</span></span>
+                <span v-if="trailEndOf(i, e.id)?.trailEndM != null" class="wprow__dist">{{ distanceAt(trailEndOf(i, e.id)!.trailEndM!) }}</span>
+                <span v-else class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i] }}</span></span>
                 <span class="wprow__del" aria-hidden="true" />
                 <div class="wprow__sub plan__placesub tripday__parts">
                   <span class="tripday__part plan__at">
@@ -1440,7 +1398,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                   <!-- when it's reached, from the trailhead's time and the walking time, a
                        guess's quieter shade while the trailhead's is one too -->
                   <span v-if="arrivalText(i, e)" class="tripday__part" :class="{ plan__guess: !e.time }"><span class="visually-hidden">Reached about </span>{{ arrivalText(i, e) }}</span>
-                  <span v-if="(nightFolded[i] || trailEndOf(i, e.id)?.night) && campHeights[i]" class="tripday__part"><span class="visually-hidden">Height </span><span class="plan__fig tripday__fig">{{ campHeights[i] }}</span></span>
+                  <span v-if="(nightFolded(i) || trailEndOf(i, e.id)?.night) && campHeights[i]" class="tripday__part"><span class="visually-hidden">Height </span><span class="plan__fig tripday__fig">{{ campHeights[i] }}</span></span>
                   <!-- the night somewhere other than the trail end: its own row back, to name
                        it. Offered while the row is being edited, as its note is, and pressed
                        without taking focus (ItemRow's action buttons say why): on macOS
@@ -1473,7 +1431,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                  name (the hut is often the first thing known about a trip), and its
                  position cells hold a neighbour's readings, unseen (dayEndRows). Not on a
                  day whose hotel has a row of its own (nightFolded). -->
-            <li v-if="dayEndRows[i] && !nightFolded[i] && !folds[i]!.night" class="wprow">
+            <li v-if="dayEndRows[i] && !nightFolded(i) && !folds[i]!.night" class="wprow">
               <input
                 :id="`${nightFieldId}-${i}`"
                 class="field wprow__name"
@@ -1712,28 +1670,10 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   font-size: var(--text-lead);
   line-height: var(--leading-snug);
 }
-/* the row's data, as glyph-and-figure pairs — an item row's grammar at day scale */
-/* EACH CELL AS WIDE AS WHAT IT HOLDS, and one even gap between them.
- *
- * The cells used to hold fixed columns (7.5rem, 10rem for the climb) so a figure would sit
- * over the same figure on the next day. But the days are a waypoint list apart, too far for
- * the eye to run a column down, and the fixed widths left a hole after every short figure
- * ("8.08 mi", "— ft") and none after the long ones ("10 h 13 min"): the row read as
- * unevenly spaced, which is the one thing a row of figures must not.
- *
- * And every cell stands one input tall. The distance and the climb are fields, and a field
- * is --field-h; the figures beside them were only a line of text. Once the row wraps, the
- * line holding the fields stood taller than the lines without, so the gaps between lines
- * differed for no reason the reader could see.
- */
 /* The same wrapping line at every width: the light, the burn and the forecast, the
    forecast on the burn's line wherever there is room for it (Ryan, 2026-12-06: "back into
    the row columns with kcal"). The line, its cells, a pair in one cell and how a cell
    breaks on a phone are the share page's too: atoms/tripday.scss. */
-/* a unit never breaks from its figure, or in two, at any width */
-.plan__cell .t-muted {
-  white-space: nowrap;
-}
 /* The fold (.reveal) clips a day's body so it can slide, and it only needs to while it
    slides. At rest the body is its full height, so nothing it holds is cut, except what is
    MEANT to hang outside it: the night's kind menu, which opened behind its own clip. */
@@ -1793,8 +1733,10 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
  * NOT `.t-muted`, which is --foreground-secondary and therefore DARKER — beside a derived
  * figure (also --foreground-tertiary) it made the unit louder than the number it
  * qualifies, which is backwards. One token for every unit on the panel, so "ft" reads the
- * same weight wherever it appears. */
+ * same weight wherever it appears. A unit never breaks from its figure, or in two, at any
+ * width. */
 .plan__cell .t-muted {
+  white-space: nowrap;
   color: var(--foreground-tertiary);
 }
 /* :deep, because the chips' spans are FigureChip's — rendered by a child, they carry
@@ -1815,7 +1757,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
  * that one kind is measured and the other worked out. That distinction is now carried by
  * the words — "Estimated time", "Estimated burn" — which says it better than a shade
  * does, and leaves the row reading as one set of figures rather than two classes of
- * citizen. `--est` survives only as a hook for anything that needs the difference.
+ * citizen.
  *
  * Tabular numerals go too: they exist to make a COLUMN of figures line up, and these sit
  * in a row where nothing is above or below anything. Proportional digits set better. */
@@ -1906,10 +1848,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 }
 /* THE HIKE'S TWO LINES under its row, the figures and then the ground, are the share
    page's too: atoms/tripday.scss (.tripday__hikeline, .tripday__hikepart). */
-/* the day's own chart under its lines, shorter than the route's */
-.plan__dayprofile {
-  margin: 0;
-}
 /* A FIGURE TYPED INTO A ROW'S CAPTION, a row's time or the hike's distance and climb: a
    figure, upright in the figures' voice, in a field as wide as what it holds (`size` says
    so where field-sizing can't), drawn as the text around it is so the caption keeps one

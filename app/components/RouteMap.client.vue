@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { FeatureCollection } from "geojson";
 import type {
   GeoJSONSource,
   LayerSpecification,
@@ -30,7 +29,7 @@ import type { LatLon } from "~~/shared/routeCodec";
 import type { Reshaped } from "~~/shared/routeEdit";
 import { useRouteMapEdit } from "~/composables/useRouteMapEdit";
 import { HIKE_END_ICON, PLACE_KIND_META } from "~/utils/placeKinds";
-import { mapStops, type MapPlace, type MapStop } from "~~/shared/places";
+import { mapStops, type MapPlace } from "~~/shared/places";
 import { FLY_MS, trailHit, TRAILS_ZOOM } from "~/utils/mapOpening";
 import { findPlaces } from "~/utils/findPlaces";
 import { isLoneRouteEnd, isRouteEnd } from "~~/shared/ops";
@@ -52,12 +51,12 @@ import { namesToShow, pinsToDot, type Box } from "~/utils/mapDeclutter";
 import { daysAlong, inFocus } from "~/utils/mapFocus";
 import { loadMapKit, type MapKit } from "~/utils/mapKit";
 import { bareStyle, GROUND_SOURCE, groundColour, routeUnder, topoStyle, VEIL, veiled, type Held, type MapScheme } from "~/utils/topoStyle";
-import { boxHas, boxOf, boxWith, circleRing, lineFeature, padBox, screenAt, type LngLatBox } from "~/utils/mapGeo";
+import { boxHas, boxOf, boxWith, circleRing, collection, lineFeature, padBox, screenAt, type LngLatBox } from "~/utils/mapGeo";
 import { resolveColour } from "~/utils/cssColour";
 import { routeOutline } from "~/utils/routeOutline";
 import { springCss } from "~/utils/spring";
 import { placeCard, pinCard } from "~/utils/mapCards";
-import { moveMs, springEase } from "~/utils/mapMotion";
+import { moveMs, springTo } from "~/utils/mapMotion";
 import { DOT_PX, dropEl, MARK, NAME_REACH_PX, nameBox, nameTag, PIN_BOX_PX, PIN_SHAPE, PIN_TIP_PX, pinEl, POPUP_OFFSET } from "~/utils/mapPins";
 import { watchTrackpad } from "~/utils/mapTrackpad";
 import { MAX_PITCH, useMapTilt } from "~/composables/useMapTilt";
@@ -216,22 +215,21 @@ let kit: MapKit | null = null;
 let map: GlMap | null = null;
 /** the route's layers are on the map's current style (addOurLayers); a style swap takes them */
 let styled = false;
-let pins: Marker[] = [];
-/** the waypoints' pins by id, to rename one in place (nameTag) */
-const pinById = new Map<string, Marker>();
+/** the waypoints' pins by id, so one can be renamed in place (nameTag) and a redraw can tell
+ *  which is new */
+const pins = new Map<string, Marker>();
 let placeMarks: Marker[] = [];
-/** The ids those markers were drawn for, so a redraw can tell which pin is new. */
-let pinIds: string[] = [];
 let bounds: Marker[] = [];
 // ONE marker, kept and moved rather than a list rebuilt — see renderTrace.
 let trace: Marker | null = null;
 /** you; kept and moved, as the trace is. The circle of the phone's doubt is a layer (HALO). */
 let me: Marker | null = null;
 let finish: Marker | null = null;
-/** Each pin's tier for declutter (pinsToDot): 0 a night, 1 a hike end, 2 a waypoint, 3 a place. */
-const tierOf = new WeakMap<Marker, number>();
-/** the days each mark belongs to, by index, for the day picked under the map (applyFocus) */
-const dayOf = new WeakMap<Marker, number[]>();
+/** What each mark is: its tier for declutter (pinsToDot: 0 a night, 1 a hike end, 2 a waypoint,
+ *  3 a place), and the days it belongs to, by index, for the day picked under the map (applyFocus). */
+const facts = new WeakMap<Marker, { tier: number; days: number[] }>();
+/** whether a mark is one the picked day keeps, or no day is picked */
+const kept = (mark: Marker) => inFocus(facts.get(mark)!.days, props.focusDay ?? null);
 /** the days whose legs are drawn, by index, each its own pair of layers so a pick can fade it */
 let legDays: number[] = [];
 let ro: ResizeObserver | null = null;
@@ -288,10 +286,10 @@ const inkOf = (color: string) => ({ ...strokesOf(color), rim: paint("var(--map-p
  *
  * Only there. While a map is on its way this would be a second drawing of the route, framed a
  * little differently from the one about to replace it (the map's fit works round its buttons
- * and its pins' names, clearPadding), and the line would jump as the map took over.
+ * and its pins' names, fitClear), and the line would jump as the map took over.
  */
 const outline = computed(() => {
-  if (shown.value !== "unloaded" && shown.value !== "none") return null;
+  if (drawn.value) return null;
   const box = routeOutline(points.value);
   if (!box) return null;
   const twoStrokes = (line: readonly LatLon[], ink: { line: string; edge: string }) => {
@@ -335,6 +333,9 @@ const editing = edit.editing;
  *  no route, `fresh`: drawing it. */
 async function startEdit(fresh = false) {
   creditOpen.value = false;
+  // pressed while the map is still going back into the page, it lets that land and opens again:
+  // begun mid-close, the edit was left in the page's small map
+  if (!headedOpen.value) await moving;
   if (!expanded.value) await setExpanded(true);
   edit.start(fresh);
   // The edit's own bar takes the location line's place along the foot, and stands there only from
@@ -384,27 +385,34 @@ function frame(animate = false) {
   if (!map) return;
   const f = framing();
   if (!f) return void map.jumpTo({ center: [0, 0], zoom: 1 }, OURS);
-  const cam = fitTo(f.box, clearPadding(f.box, 16, f.maxZoom), f.maxZoom);
-  if (!cam) return;
-  if (animate && !motionIsInstant()) {
-    flying = true;
-    map.flyTo({ ...cam, duration: FLY_MS }, OURS);
-    return;
-  }
-  map.jumpTo(cam, OURS);
+  const cam = fitClear(f.box, f.maxZoom);
+  if (cam) goTo(cam, animate);
+}
+/** a move of ours to a fit, flown there or, not animated, cut */
+function goTo(cam: Fit, animate: boolean) {
+  if (!animate || motionIsInstant()) return void map?.jumpTo(cam, OURS);
+  flying = true;
+  map?.flyTo({ ...cam, duration: FLY_MS }, OURS);
 }
 
 /**
  * What the map frames, first that it has: the route or the picked day, the places that know where
  * they are, the trail found by its name (findTrail); null for none, which is the whole world.
  */
-function framing(): { box: LngLatBox; maxZoom: number } | null {
-  const route = dayView() ?? trackView();
-  if (route) return { box: route, maxZoom: props.focusDay == null ? MAX_ZOOM : NEAR_ZOOM };
+function framing(): Framing | null {
+  const route = routeFraming();
+  if (route) return route;
   const placed = boxOf(props.places ?? []);
   if (placed) return { box: placed, maxZoom: NEAR_ZOOM };
   return trailAt ? { box: boxOf([trailAt])!, maxZoom: TRAILS_ZOOM } : null;
 }
+
+/** the route's own part of that, or the picked day's */
+function routeFraming(): Framing | null {
+  const box = dayView() ?? trackView();
+  return box && { box, maxZoom: props.focusDay == null ? MAX_ZOOM : NEAR_ZOOM };
+}
+type Framing = { box: LngLatBox; maxZoom: number };
 
 /** THE TRAIL, FOUND BY ITS NAME (trailName) in our own place search, for a map with no route and no
  *  located place: framed if the answer can only be the trail (trailHit), on a map still ours and still. */
@@ -446,6 +454,7 @@ function fitTo(view: LngLatBox, padding: Pad, maxZoom: number): Fit | undefined 
 }
 
 /**
+ * The camera that frames `view`, `m` in from the map's edges at the least and
  * CLEAR OF THE MAP'S BUTTONS (Ryan, 2026-12-08: "clicking on some things like day 4 don't avoid
  * the map controls"). Padded the same all round, a fit put a day's far end under the zoom bar,
  * the bar and compass, or the credit's (i), which stand in three of the map's corners. Each
@@ -455,9 +464,8 @@ function fitTo(view: LngLatBox, padding: Pad, maxZoom: number): Fit | undefined 
  * and a wide one under them. Then room for the pins' names (nameSpill). `outer` is a box inside
  * the map the fit is for (the page's map, as an expanded one closes into it).
  */
-function clearPadding(view: LngLatBox, m: number, maxZoom: number, outer: Pad = NO_PAD): Pad {
+function fitClear(view: LngLatBox, maxZoom: number, { m = 16, outer = NO_PAD }: { m?: number; outer?: Pad } = {}): Fit | undefined {
   const base = fitPadding(m);
-  if (!map) return addPad(base, outer);
   const corners = cornersTaken();
   let best: { pad: Pad; cam: Fit } | null = null;
   // every way of clearing each corner, from the side (bit off) or from its end (bit on); all from
@@ -486,7 +494,7 @@ function clearPadding(view: LngLatBox, m: number, maxZoom: number, outer: Pad = 
     if (nextCam?.zoom == null) break;
     [pad, cam] = [next, nextCam];
   }
-  return pad;
+  return cam;
 }
 /** What floats over the map's corners, as how far it reaches in from the side (`across`) and from
  *  the top or the foot (`along`): the zoom bar, the bars with the compass under them, the credit's
@@ -548,11 +556,11 @@ function nameSpill(view: LngLatBox, cam: Fit, outer: Pad): Pad | null {
   const top = outer.top + NAME_EDGE_PX;
   const foot = size.h - outer.bottom - NAME_EDGE_PX;
   const more = { ...NO_PAD };
-  for (const mark of allMarks()) {
+  for (const mark of allMarks().filter(kept)) {
     const ll = mark.getLngLat();
     const p = { lat: ll.lat, lon: ll.lng };
     const name = nameBox(mark);
-    if (!name?.w || !inFocus(dayOf.get(mark) ?? [], props.focusDay ?? null) || !boxHas(view, p)) continue;
+    if (!name?.w || !boxHas(view, p)) continue;
     const { x, y } = screenAt(at, p, size);
     const right = Math.max(0, x + NAME_REACH_PX + name.w - hi);
     const left = Math.max(0, lo - (x - NAME_REACH_PX - name.w));
@@ -572,14 +580,16 @@ function atOf(c: LngLatLike): { lat: number; lon: number } {
 }
 
 function trackView(): LngLatBox | null {
-  let view = boxOf(points.value);
-  if (!view) return null;
+  const view = boxOf(points.value);
   // A day's places too, the hotel in the valley below the night's col, but only those
   // near the walk: the airport a trip flies home from would zoom the route down to a
   // squiggle. Near is within a quarter of the track's own extent of it.
-  const near = padBox(view, 0.25);
-  for (const p of props.places ?? []) if (boxHas(near, p)) view = boxWith(view, p);
-  return view;
+  return view && withNear(view, props.places ?? [], 0.25);
+}
+/** the box, taken out to hold those of `places` within `ratio` of its own extent of it */
+function withNear(box: LngLatBox, places: readonly MapPlace[], ratio: number): LngLatBox {
+  const near = padBox(box, ratio);
+  return places.filter((p) => boxHas(near, p)).reduce(boxWith, box);
 }
 
 /** The picked day's ground: its leg and the places of that day near it (half the leg's
@@ -589,13 +599,8 @@ function dayView(): LngLatBox | null {
   const focus = props.focusDay;
   if (focus == null) return null;
   const own = (props.places ?? []).filter((p) => p.day === focus + 1);
-  const leg = focusLeg.value;
-  if (!leg) return boxOf(own);
-  let view = boxOf(leg.points);
-  if (!view) return boxOf(own);
-  const near = padBox(view, 0.5);
-  for (const at of own) if (boxHas(near, at)) view = boxWith(view, at);
-  return view;
+  const view = boxOf(focusLeg.value?.points ?? []);
+  return view ? withNear(view, own, 0.5) : boxOf(own);
 }
 
 /**
@@ -609,10 +614,9 @@ const lost = ref(false);
 /** zoomed out this many levels from its frame, the route is a quarter of the size it was */
 const LOST_ZOOMS = 2;
 function checkLost() {
-  const view = map && touched ? (dayView() ?? trackView()) : null;
-  if (!map || !view) return void (lost.value = false);
-  const maxZoom = props.focusDay == null ? MAX_ZOOM : NEAR_ZOOM;
-  const fit = fitTo(view, clearPadding(view, 16, maxZoom), maxZoom);
+  const f = touched ? routeFraming() : null;
+  if (!map || !f) return void (lost.value = false);
+  const fit = fitClear(f.box, f.maxZoom);
   const bounds = map.getBounds();
   const inSight = (focusLeg.value?.points ?? points.value).some((p) => bounds.contains([p.lon, p.lat]));
   lost.value = !inSight || (fit?.zoom != null && map.getZoom() < fit.zoom - LOST_ZOOMS);
@@ -660,10 +664,12 @@ const ME_PX = 16;
  * raised. The point is the claim: it lands on the metre of route the pin stores, and a raised
  * balloon floats above it out of the way of the line it is marking (PIN_TIP_PX).
  */
-function addDrop(el: HTMLElement, at: { lat: number; lon: number }): Marker {
-  return new kit!.gl.Marker({ element: el, anchor: "bottom", offset: [0, PIN_BOX_PX - PIN_TIP_PX], ...UNROUNDED })
+function addDrop(el: HTMLElement, at: { lat: number; lon: number }, tier: number, days: number[]): Marker {
+  const marker = new kit!.gl.Marker({ element: el, anchor: "bottom", offset: [0, PIN_BOX_PX - PIN_TIP_PX], ...UNROUNDED })
     .setLngLat([at.lon, at.lat])
     .addTo(map!);
+  facts.set(marker, { tier, days });
+  return marker;
 }
 /** A round mark centred on its point: the trace, and you. Takes no presses (see the CSS). */
 function addDot(className: string, px: number, at: { lat: number; lon: number }): Marker {
@@ -717,7 +723,8 @@ function renderBounds() {
     // itinerary talking, in foreground rather than a category's hue — in the night's own
     // glyph: a tent, a hut or a bed. No popup and no tooltip: which day it ends is in the
     // row below, beside the distance and the coordinate.
-    const marker = addDrop(pinEl("camp", " routemap__pin--dark", nightKindMeta(props.nightKinds?.[b.index]).icon), at);
+    // Its days: the night between two, where one ends and the next starts.
+    const marker = addDrop(pinEl("camp", " routemap__pin--dark", nightKindMeta(props.nightKinds?.[b.index]).icon), at, 0, [b.index, b.index + 1]);
     const el = marker.getElement();
     if (!props.readonly) {
       el.classList.add("is-pressable");
@@ -733,9 +740,6 @@ function renderBounds() {
       // a press on a night is about the night, and drops nothing on the route under it
       el.addEventListener("click", (e) => e.stopPropagation());
     }
-    tierOf.set(marker, 0);
-    // the night between two days: where one ends and the next starts
-    dayOf.set(marker, [b.index, b.index + 1]);
     bounds.push(marker);
   }
   applyFocus();
@@ -769,7 +773,6 @@ function renderTrace() {
 
 /** The circle of the phone's doubt, drawn as ground: it grows and shrinks with the zoom. */
 const HALO = "here-halo";
-const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 const source = (id: string) => map?.getSource<GeoJSONSource>(id);
 
 /**
@@ -787,18 +790,18 @@ function renderHere() {
   if (!f || f.kind === "far") {
     me?.remove();
     me = null;
-    source(HALO)?.setData(EMPTY);
+    source(HALO)?.setData(collection());
     return;
   }
   if (me) me.setLngLat([f.lon, f.lat]);
-  else {
-    me = addDot("routemap__me", ME_PX, f);
-  }
-  source(HALO)?.setData({
-    type: "FeatureCollection",
-    features: [{ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [circleRing(f, f.accuracyM)] } }],
-  });
+  else me = addDot("routemap__me", ME_PX, f);
+  source(HALO)?.setData(
+    collection([{ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [circleRing(f, f.accuracyM)] } }]),
+  );
 }
+
+/** the location button is on: a fix, or one being asked for */
+const locating = computed(() => props.here?.state === "on" || props.here?.state === "asking");
 
 /** in the map's view and not under the readout */
 function inSight(at: { lat: number; lon: number }): boolean {
@@ -822,21 +825,11 @@ function showHere() {
   const f = props.here?.fix;
   if (!map || !f || f.kind === "far") return;
   if (f.kind === "on" && f.day != null && (flying || inSight(f))) return;
-  let view: LngLatBox = [
-    [f.lon, f.lat],
-    [f.lon, f.lat],
-  ];
   const on = f.kind === "near" ? pointAlong(points.value, f.lineM, cum.value) : null;
-  if (on) view = boxWith(view, on);
   // the view is the walker's from here, so a resize keeps it rather than framing the route
   touched = true;
-  const cam = fitTo(view, clearPadding(view, 48, NEAR_ZOOM), NEAR_ZOOM);
-  if (!cam) return;
-  if (motionIsInstant()) map.jumpTo(cam, OURS);
-  else {
-    flying = true;
-    map.flyTo({ ...cam, duration: FLY_MS }, OURS);
-  }
+  const cam = fitClear(boxOf(on ? [f, on] : [f])!, NEAR_ZOOM, { m: 48 });
+  if (cam) goTo(cam, true);
 }
 
 /** The finish, wearing the same chequered flag its row does. Not draggable: nobody put it
@@ -857,9 +850,7 @@ function renderFinish() {
   // thresholds eventually disagree.
   const wps = props.waypoints ?? [];
   if (wps.some((w) => w.kind === "trailhead") && !wps.some((w) => w.kind === "end")) return;
-  finish = addDrop(pinEl("end", " routemap__pin--dark"), at);
-  tierOf.set(finish, 1);
-  dayOf.set(finish, daysAlong(ranges.value, props.finishM!));
+  finish = addDrop(pinEl("end", " routemap__pin--dark"), at, 1, daysAlong(ranges.value, props.finishM!));
   applyFocus();
 }
 
@@ -874,22 +865,24 @@ function renderFinish() {
  */
 function renderPins() {
   if (!map || !kit) return;
-  const known = new Set(pinIds);
-  for (const m of pins) m.remove();
-  pinById.clear();
+  const known = new Set(pins.keys());
+  for (const m of pins.values()) m.remove();
+  pins.clear();
   const line = points.value;
   const placedAt = openPlacedAt;
   openPlacedAt = null;
-  pinIds = (props.waypoints ?? []).map((w) => w.id);
-  pins = (props.waypoints ?? []).flatMap((w) => {
+  for (const w of props.waypoints ?? []) {
     const at = pointAlong(line, w.alongM, cum.value);
-    if (!at) return [];
+    if (!at) continue;
     // The route's own two ends invert — see the CSS. They are not a category of thing
     // found along the walk, they are where it starts and stops, and a solid mark says
     // that without needing a fifth hue.
-    const marker = addDrop(pinEl(w.kind, isRouteEnd(w) ? " routemap__pin--dark" : "", undefined, w.label), at);
-    pinById.set(w.id, marker);
-    keyPin(marker.getElement(), `pin:${w.id}`);
+    const end = isRouteEnd(w);
+    const el = pinEl(w.kind, end ? " routemap__pin--dark" : "", undefined, w.label);
+    // a pin's distance is the line's, the days' the trail's
+    const marker = addDrop(el, at, end ? 1 : 2, daysAlong(ranges.value, onTrail(w.alongM)));
+    pins.set(w.id, marker);
+    keyPin(el, `pin:${w.id}`);
     // NO TOOLTIP. It said what the pin's own glyph already says and what its row says
     // again, and it did so by covering the terrain around the thing you were pointing at.
     // Hovering grows the drop instead (see the CSS): enough to answer "am I on it", which is
@@ -897,7 +890,7 @@ function renderPins() {
     // stands beside it (nameTag), where it fits; the popup on CLICK carries the name, the
     // distance and the coordinate.
     if (!props.readonly)
-      marker.getElement().addEventListener("pointerdown", (e) =>
+      el.addEventListener("pointerdown", (e) =>
         lift.onGrab(e, {
           marker,
           alongM: w.alongM,
@@ -912,11 +905,7 @@ function renderPins() {
     pressable(marker, () => pinPopup(w));
     // the pin a tap just dropped: open, to be named on the spot (see onMapClick)
     if (placedAt === w.alongM && !known.has(w.id)) openPopup(marker, pinPopup(w));
-    tierOf.set(marker, isRouteEnd(w) ? 1 : 2);
-    // a pin's distance is the line's, the days' the trail's
-    dayOf.set(marker, daysAlong(ranges.value, onTrail(w.alongM)));
-    return [marker];
-  });
+  }
   applyFocus();
 }
 
@@ -1013,10 +1002,8 @@ function keepClear(p: Popup) {
  * A day's places that know where they are (Ryan, 2026-12-06: "show located places on the
  * map too"): the hotel, the bus stop, the dinner booking, picked from the place search.
  *
- * A STAR, in a white drop with the map's ink: the mark a map puts on a place somebody
- * saved, which is what these are. Not a waypoint's hue, since it isn't one of the things
- * found along the walk, and not the itinerary's inverted drop, since the route didn't put
- * it there. Standing at its OWN coordinate, unlike everything else here, which is walked
+ * In its own kind's glyph and family (placeGlyph, placeHue), and not the itinerary's inverted
+ * drop, since the route didn't put it there. Standing at its OWN coordinate, unlike everything else here, which is walked
  * out of the route: a place is as often off the route as on it.
  *
  * Not movable. Where it is came from the search, and a hotel dragged across a valley
@@ -1030,12 +1017,13 @@ function renderPlaces() {
   // ONE PIN A SPOT (mapStops): a hotel slept in, breakfasted at and sent a bag from on
   // three days was seven drops on one coordinate, the top one hiding the rest
   placeMarks = mapStops(props.places ?? []).map((s) => {
-    const marker = addDrop(dropEl(placeHue(s.kind), placeGlyph(s.kind), " routemap__pin--place", s.label), s);
-    keyPin(marker.getElement(), `place:${s.lat},${s.lon}`);
-    pressable(marker, () => placeCard(s));
-    tierOf.set(marker, NIGHTS.has(s.kind) ? 0 : s.kind === "trailhead" || s.kind === "trailend" ? 1 : 3);
+    const el = dropEl(placeHue(s.kind), placeGlyph(s.kind), " routemap__pin--place", s.label);
+    const tier = NIGHTS.has(s.kind) ? 0 : s.kind === "trailhead" || s.kind === "trailend" ? 1 : 3;
     // each day it's on, and a night's next day too, which starts from it
-    dayOf.set(marker, [...new Set(s.visits.flatMap((v) => (NIGHTS.has(v.kind) ? [v.day - 1, v.day] : [v.day - 1])))]);
+    const days = [...new Set(s.visits.flatMap((v) => (NIGHTS.has(v.kind) ? [v.day - 1, v.day] : [v.day - 1])))];
+    const marker = addDrop(el, s, tier, days);
+    keyPin(el, `place:${s.lat},${s.lon}`);
+    pressable(marker, () => placeCard(s));
     return marker;
   });
   applyFocus();
@@ -1044,7 +1032,7 @@ function renderPlaces() {
 const NIGHTS = new Set<MapPlace["kind"]>(["stay", "hut", "camp"]);
 
 /** every mark on the map but the chart's cursor, which follows the chart and no day */
-const allMarks = () => [...bounds, ...(finish ? [finish] : []), ...pins, ...placeMarks];
+const allMarks = () => [...bounds, ...(finish ? [finish] : []), ...pins.values(), ...placeMarks];
 
 /**
  * THE DAY PICKED UNDER THE MAP (focusDay): the other days' marks go and their legs fade
@@ -1055,7 +1043,7 @@ const allMarks = () => [...bounds, ...(finish ? [finish] : []), ...pins, ...plac
  */
 function applyFocus() {
   const focus = props.focusDay ?? null;
-  for (const mark of allMarks()) mark.getElement().classList.toggle("is-away", !inFocus(dayOf.get(mark) ?? [], focus));
+  for (const mark of allMarks()) mark.getElement().classList.toggle("is-away", !kept(mark));
   if (map && styled)
     for (const day of legDays) {
       const shown = focus == null || day === focus ? 1 : 0;
@@ -1079,10 +1067,10 @@ function declutter() {
   if (!map) return;
   const m = map;
   // only the marks the picked day keeps: a hidden pin crowds nothing
-  const marks = allMarks().filter((mark) => inFocus(dayOf.get(mark) ?? [], props.focusDay ?? null));
+  const marks = allMarks().filter(kept);
   const at = marks.map((mark) => {
     const p = m.project(mark.getLngLat());
-    return { tier: tierOf.get(mark) ?? 0, x: p.x, y: p.y };
+    return { tier: facts.get(mark)!.tier, x: p.x, y: p.y };
   });
   const dots = pinsToDot(at, MARK.px);
   // and then the names, which give way to every pin left standing and every dot
@@ -1206,9 +1194,7 @@ function stroke(id: string, src: string, color: string, width: number, day?: num
  */
 function addOurLayers() {
   if (!map) return;
-  map.addSource(ROUTE, { type: "geojson", data: EMPTY });
-  map.addSource(LEGS, { type: "geojson", data: EMPTY });
-  map.addSource(HALO, { type: "geojson", data: EMPTY });
+  for (const id of [ROUTE, LEGS, HALO, ARROWS, ROOM]) map.addSource(id, { type: "geojson", data: collection() });
   const ground = strokesOf(GROUND);
   map.addLayer(stroke("route-ground-casing", ROUTE, ground.edge, 7), namesFrom);
   map.addLayer(stroke("route-ground", ROUTE, ground.line, 4), namesFrom);
@@ -1222,10 +1208,8 @@ function addOurLayers() {
     },
     namesFrom,
   );
-  map.addSource(ARROWS, { type: "geojson", data: EMPTY });
   map.addLayer(arrowLayer(ARROWS), namesFrom);
   // last, so it is the top of the style, whose labels are placed first (renderRoom)
-  map.addSource(ROOM, { type: "geojson", data: EMPTY });
   map.addLayer({
     id: ROOM,
     type: "symbol",
@@ -1283,7 +1267,7 @@ function renderRoom(rooms: Room[]) {
       geometry: { type: "Point" as const, coordinates: [r.at.lng, r.at.lat] },
     };
   });
-  source(ROOM)?.setData({ type: "FeatureCollection", features });
+  source(ROOM)?.setData(collection(features));
 }
 
 /**
@@ -1308,13 +1292,10 @@ function renderLegs() {
   const m = map;
   // while the route is being edited, the edit's line is the route (useRouteMapEdit)
   const track = editing.value ? [] : points.value;
-  source(ROUTE)?.setData({
-    type: "FeatureCollection",
-    features: track.length >= 2 ? [lineFeature(track)] : [],
-  });
+  source(ROUTE)?.setData(collection(track.length >= 2 ? [lineFeature(track)] : []));
   for (const day of legDays) for (const id of [legId(day), casingId(day)]) if (m.getLayer(id)) m.removeLayer(id);
   const legs = editing.value ? [] : dayLegs.value;
-  source(LEGS)?.setData({ type: "FeatureCollection", features: legs.map((l) => lineFeature(l.points, { day: l.day - 1 })) });
+  source(LEGS)?.setData(collection(legs.map((l) => lineFeature(l.points, { day: l.day - 1 }))));
   legDays = legs.map((l) => l.day - 1);
   // under the circle round you, over the ground
   const ink = legs.map((l) => strokesOf(l.color));
@@ -1335,7 +1316,7 @@ function renderArrows() {
   if (!map || !styled) return;
   const leg = focusLeg.value;
   // the edit's line has its own (useRouteMapEdit), and a picked day with no walking has none
-  if (!headedOpen.value || editing.value || (props.focusDay != null && !leg)) return void source(ARROWS)?.setData(EMPTY);
+  if (!headedOpen.value || editing.value || (props.focusDay != null && !leg)) return void source(ARROWS)?.setData(collection());
   if (leg) return void source(ARROWS)?.setData(arrowsAlong(map, leg.points, [{ fromM: 0, toM: Infinity, ink: inkOf(leg.color) }]));
   const days = dayLegs.value.map((l) => ({ fromM: onLine(l.fromM), toM: onLine(l.toM), ink: inkOf(l.color) }));
   const unclaimed = between(days).map((s) => ({ ...s, ink: inkOf(GROUND) }));
@@ -1422,10 +1403,7 @@ function zoomBy(step: 1 | -1) {
  */
 const bearing = ref(0);
 function turnNorth() {
-  if (!map) return;
-  const ms = moveMs();
-  if (ms <= 0) return void map.jumpTo({ bearing: 0 });
-  map.easeTo({ bearing: 0, duration: ms, easing: springEase(ms) });
+  if (map) springTo(map, { bearing: 0 }, moveMs());
 }
 const trackpad = new AbortController();
 
@@ -1526,18 +1504,26 @@ function onEditKey(e: KeyboardEvent) {
 const twoFrames = () =>
   new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
 
+/** how far in from each of the window's edges a box on the page stands. clientWidth, not innerWidth:
+ *  the expanded frame is fixed to the LAYOUT viewport, and innerWidth also counts a classic
+ *  scrollbar's column (Windows, Linux) — the clip then started 15px short of the parked map's
+ *  right edge. */
+const windowInsets = (r: DOMRect): Pad => ({
+  top: r.top,
+  right: document.documentElement.clientWidth - r.right,
+  bottom: window.innerHeight - r.bottom,
+  left: r.left,
+});
 /** Where a given box sits, written as the clip that would reveal exactly it; none, the whole
  *  window, square. */
 function insetOf(r?: DOMRect): Record<string, string> {
   if (!r) return { "--clip-t": "0px", "--clip-r": "0px", "--clip-b": "0px", "--clip-l": "0px", "--clip-round": "0px" };
-  // clientWidth, not innerWidth: the expanded frame is fixed to the LAYOUT viewport,
-  // and innerWidth also counts a classic scrollbar's column (Windows, Linux) — the
-  // clip then started 15px short of the parked map's right edge.
+  const at = windowInsets(r);
   return {
-    "--clip-t": `${Math.round(r.top)}px`,
-    "--clip-r": `${Math.round(document.documentElement.clientWidth - r.right)}px`,
-    "--clip-b": `${Math.round(window.innerHeight - r.bottom)}px`,
-    "--clip-l": `${Math.round(r.left)}px`,
+    "--clip-t": `${Math.round(at.top)}px`,
+    "--clip-r": `${Math.round(at.right)}px`,
+    "--clip-b": `${Math.round(at.bottom)}px`,
+    "--clip-l": `${Math.round(at.left)}px`,
     "--clip-round": "var(--routemap-corner)",
   };
 }
@@ -1569,15 +1555,14 @@ function cameraAt(c: Camera, x: number, y: number): Camera {
  *  edges (the page's map, as a closing map lands in it) */
 function fitCamera(outer: Pad = NO_PAD): Camera | null {
   const f = framing();
-  const cam = f ? fitTo(f.box, clearPadding(f.box, 16, f.maxZoom, outer), f.maxZoom) : undefined;
+  const cam = f ? fitClear(f.box, f.maxZoom, { outer }) : undefined;
   return cam?.center && cam.zoom != null ? { center: cam.center, zoom: cam.zoom } : null;
 }
-/** a camera move on the clip's beat and curve */
+/** a camera move of ours on the clip's beat and curve */
 function glide(to: Camera, ms: number) {
   if (!map) return;
-  if (ms <= 0) return void map.jumpTo(to, OURS);
-  flying = true;
-  map.easeTo({ ...to, duration: ms, easing: springEase(ms) }, OURS);
+  if (ms > 0) flying = true;
+  springTo(map, to, ms, OURS);
 }
 /**
  * Open and close, as the map GROWING OUT OF ITS OWN PLACE on the page.
@@ -1597,9 +1582,14 @@ async function setExpanded(on: boolean) {
   // an edit is left by its own Cancel or Done
   if (!on && editing.value) return;
   headedOpen.value = on;
+  await (moving = move(on, frameEl.value));
+}
+/** the last open or close, until it lands, for an edit pressed during a close (startEdit) */
+let moving: Promise<void> | undefined;
+async function move(on: boolean, frameBox: HTMLElement) {
   reshaping++;
   try {
-    await reshape(on, frameEl.value);
+    await reshape(on, frameBox);
     // the observer reports the size this left the map at in the frame after, and that report
     // is still this move's
     await twoFrames();
@@ -1661,14 +1651,11 @@ async function reshape(on: boolean, frameBox: HTMLElement) {
     // The picture goes into the page's map as it will stand there: the route framed in it while
     // the view is ours, or what the reader has in the window's middle carried to its middle. A
     // page's map partly off the window has no frame to fit, and only closes.
-    const inWindow = back.top >= 0 && back.left >= 0 && back.bottom <= window.innerHeight && back.right <= document.documentElement.clientWidth;
+    const outer = windowInsets(back);
+    const inWindow = Object.values(outer).every((px) => px >= 0);
     if (map && inWindow) {
-      const W = document.documentElement.clientWidth;
-      const H = window.innerHeight;
       const now = { center: map.getCenter(), zoom: map.getZoom() };
-      const to = touched
-        ? cameraAt(now, bx, by)
-        : fitCamera({ top: back.top, right: W - back.right, bottom: H - back.bottom, left: back.left });
+      const to = touched ? cameraAt(now, bx, by) : fitCamera(outer);
       if (to) glide(to, ms);
     }
     clip.value = insetOf(back);
@@ -1677,7 +1664,6 @@ async function reshape(on: boolean, frameBox: HTMLElement) {
     if (map && inWindow) settle = { center: map.unproject(mapPoint(bx, by)), zoom: map.getZoom() };
   }
   expanded.value = false;
-  syncGestures(); // back in the page, where a finger and a wheel are the page's
   clip.value = null;
   window.removeEventListener("keydown", onKeydown);
   await nextTick();
@@ -1777,7 +1763,7 @@ function dropVeil(): Held[] | null {
 let misses = 0;
 function onMapError(e: object) {
   // a tile's failure carries the source it was for; MapLibre's type for the event doesn't say so
-  if ((e as { sourceId?: string }).sourceId !== "openmaptiles" || shown.value !== "ground") return;
+  if ((e as { sourceId?: string }).sourceId !== GROUND_SOURCE || shown.value !== "ground") return;
   if (++misses >= 4) shown.value = "bare";
 }
 
@@ -1975,7 +1961,7 @@ watch(
   () => (props.waypoints ?? []).map((w) => `${w.id}:${w.label ?? ""}`).join("|"),
   () => {
     for (const w of props.waypoints ?? []) {
-      const marker = pinById.get(w.id);
+      const marker = pins.get(w.id);
       if (marker) nameTag(marker.getElement(), w.label);
     }
     declutter();
@@ -2050,7 +2036,7 @@ onBeforeUnmount(() => {
   closePopup();
   map?.remove();
   map = null;
-  pins = [];
+  pins.clear();
   bounds = [];
   placeMarks = [];
   me = trace = finish = null;
@@ -2068,7 +2054,7 @@ onBeforeUnmount(() => {
   <figure
     class="routemap"
     :class="{ 'is-bare': shown === 'bare', 'is-expanded': expanded, 'is-readonly': readonly, 'is-night': scheme === 'dark', 'is-credit-open': creditOpen, 'is-editing': editing }"
-    :style="{ '--routemap-ground': shown === 'unloaded' || shown === 'none' ? 'var(--map-bare)' : groundColour(scheme) }"
+    :style="{ '--routemap-ground': drawn ? groundColour(scheme) : 'var(--map-bare)' }"
   >
     <!-- The frame is what anything floating over the map is positioned against. It has to
          be its own element: the FIGURE also contains the caption below, so a control
@@ -2107,7 +2093,7 @@ onBeforeUnmount(() => {
                leans. On this side with the zoom, the camera's other control, so the right-hand
                column isn't twice the left's length (Ryan, 2026-12-09: "the right side of icons
                is a little long vs the left"). An edit's tools take its place. -->
-          <div v-if="drawn && shown === 'ground' && !editing" class="routemap__bar routemap__tilt">
+          <div v-if="shown === 'ground' && !editing" class="routemap__bar routemap__tilt">
             <button
               type="button"
               :aria-pressed="tilted"
@@ -2191,9 +2177,9 @@ onBeforeUnmount(() => {
             v-else-if="here"
             type="button"
             class="routemap__locate"
-            :aria-pressed="here.state === 'on' || here.state === 'asking'"
-            :aria-label="here.state === 'on' || here.state === 'asking' ? 'Stop showing where you are' : 'Show where you are on the map'"
-            :title="here.state === 'on' || here.state === 'asking' ? 'Hide my location' : 'Show my location'"
+            :aria-pressed="locating"
+            :aria-label="locating ? 'Stop showing where you are' : 'Show where you are on the map'"
+            :title="locating ? 'Hide my location' : 'Show my location'"
             @click="emit('locate')"
           >
             <SvgIcon :icon="IconCompassPointer" aria-hidden="true" />
@@ -2374,17 +2360,28 @@ onBeforeUnmount(() => {
   // THE MAP'S CORNER, CONCENTRIC WITH THE BARS' (Ryan, 2026-12-07: "can the map shape be
   // concentric around the buttons?"). A bar's corner plus its distance from the map's
   // outer edge, the inset and the canvas's 1px rule, so the two curves share a centre and
-  // the gap between them is the same all the way round. A constant and not the sum with
-  // --routemap-edge, which goes to 0 expanded: the clip that opens the map (insetOf) is
-  // drawn with this corner on the expanded frame, and has to start on the parked map's.
+  // the gap between them is the same all the way round. Expanded, the rule goes and this
+  // stays: the clip that opens the map (insetOf) is drawn with this corner on the expanded
+  // frame, and has to start on the parked map's.
   --routemap-corner: calc(var(--routemap-radius) + var(--routemap-inset) + 1px);
-  // The map's own 1px rule (.routemap__canvas). The bars are placed on the frame outside it,
-  // so they add it to stand an inset in from the map's inner edge. Expanded, the rule goes,
-  // and so does this.
-  --routemap-edge: 1px;
 }
-.routemap.is-expanded {
-  --routemap-edge: 0px;
+// WHERE WHAT FLOATS OVER THE MAP STANDS, in from each side of the frame: an inset from the map's
+// inner edge, past its own 1px rule (.routemap__canvas). Expanded, the rule goes and the map runs
+// to the window's edge, so a bar keeps its inset from the map's corner plus whatever the screen
+// keeps for itself there (a notch, the status bar of an installed app). While the map opens and
+// closes it keeps its inset from the clip's edge instead (--clip-*, setExpanded), so it travels
+// with the window.
+.routemap__frame > * {
+  --routemap-top: calc(1px + var(--routemap-inset));
+  --routemap-right: calc(1px + var(--routemap-inset));
+  --routemap-bottom: calc(1px + var(--routemap-inset));
+  --routemap-left: calc(1px + var(--routemap-inset));
+}
+.routemap.is-expanded .routemap__frame > * {
+  --routemap-top: max(var(--clip-t) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-top));
+  --routemap-right: max(var(--clip-r) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-right));
+  --routemap-bottom: max(var(--clip-b) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-bottom));
+  --routemap-left: max(var(--clip-l) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-left));
 }
 // A finger's size on touch, as every icon button is (--touch-target): at 32px the one
 // control that gets you to a map you can pan was the smallest target on it.
@@ -2428,7 +2425,7 @@ onBeforeUnmount(() => {
 .routemap__left {
   position: absolute;
   z-index: 1;
-  top: calc(var(--routemap-edge) + var(--routemap-inset));
+  top: var(--routemap-top);
   display: flex;
   flex-direction: column;
   gap: calc(10 * var(--px));
@@ -2439,25 +2436,12 @@ onBeforeUnmount(() => {
   }
 }
 .routemap__right {
-  right: calc(var(--routemap-edge) + var(--routemap-inset));
+  right: var(--routemap-right);
   align-items: flex-end;
 }
 .routemap__left {
-  left: calc(var(--routemap-edge) + var(--routemap-inset));
+  left: var(--routemap-left);
   align-items: flex-start;
-}
-// Expanded, the map runs to the window's edge, so a bar keeps its inset from the map's
-// corner plus whatever the screen keeps for itself there (a notch, the status bar of an
-// installed app). While the map opens and closes it keeps its inset from the clip's edge
-// instead (--clip-*, setExpanded), so it travels with the window.
-.routemap.is-expanded :is(.routemap__right, .routemap__left) {
-  top: max(var(--clip-t) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-top));
-}
-.routemap.is-expanded .routemap__right {
-  right: max(var(--clip-r) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-right));
-}
-.routemap.is-expanded .routemap__left {
-  left: max(var(--clip-l) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-left));
 }
 
 .routemap__bar > button {
@@ -2619,13 +2603,14 @@ onBeforeUnmount(() => {
 // wide"). On a phone the words fill the run anyway, so nothing changes there. Both
 // offsets set, a fit-content width and auto margins is how an absolute box centres.
 .routemap__here {
-  --routemap-here-clear: calc(2 * var(--routemap-inset) + var(--routemap-credit-h));
+  // the credit's (i), and an inset past it
+  --routemap-here-clear: calc(var(--routemap-credit-h) + var(--routemap-inset));
 
   position: absolute;
   z-index: 1;
-  bottom: calc(var(--routemap-edge) + var(--routemap-inset));
-  left: calc(var(--routemap-edge) + var(--routemap-here-clear));
-  right: calc(var(--routemap-edge) + var(--routemap-here-clear));
+  bottom: var(--routemap-bottom);
+  left: calc(var(--routemap-left) + var(--routemap-here-clear));
+  right: calc(var(--routemap-right) + var(--routemap-here-clear));
   display: flex;
   align-items: center;
   width: fit-content;
@@ -2647,11 +2632,6 @@ onBeforeUnmount(() => {
 .routemap.is-credit-open .routemap__here {
   translate: 0 calc(-1 * (var(--routemap-credit-h) + var(--space-1)));
   transition-duration: var(--spring-step-dur);
-}
-.routemap.is-expanded .routemap__here {
-  bottom: max(var(--clip-b) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-bottom));
-  left: max(var(--clip-l) + var(--routemap-here-clear), var(--routemap-here-clear) + env(safe-area-inset-left));
-  right: max(var(--clip-r) + var(--routemap-here-clear), var(--routemap-here-clear) + env(safe-area-inset-right));
 }
 
 .routemap .maplibregl-map {
@@ -2716,12 +2696,9 @@ onBeforeUnmount(() => {
 .routemap__editbar {
   position: absolute;
   z-index: 1;
-  bottom: max(var(--clip-b) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-bottom));
-  left: max(var(--clip-l) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-left));
-  right: calc(
-    max(var(--clip-r) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-right)) +
-      var(--routemap-credit-h) + var(--routemap-inset)
-  );
+  bottom: var(--routemap-bottom);
+  left: var(--routemap-left);
+  right: calc(var(--routemap-right) + var(--routemap-credit-h) + var(--routemap-inset));
   display: flex;
   align-items: center;
   gap: var(--space-2);

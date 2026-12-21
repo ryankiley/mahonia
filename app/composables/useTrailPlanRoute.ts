@@ -1,13 +1,15 @@
 import type { DayPatch } from "~~/shared/ops";
 import { dayColorSequence } from "~~/shared/categories";
 import { dayEnds as endsForDays, lastOwnedDayIndex, nextOwnedDay } from "~~/shared/tripPlan";
-import { dayStay, isWalk, nightIsTrailEnd, sameRanges, type TripDayRange } from "~~/shared/tripDay";
-import { cumulativeM, decodePolyline, jumpsOnTrailM, lineToTrail, snapAlong, type LatLon } from "~~/shared/polyline";
+import { dayDate, dayStay, isWalk, nightIsTrailEnd, nightKindOf, sameRanges, type TripDayRange } from "~~/shared/tripDay";
+import { locatedPlaces } from "~~/shared/places";
+import { cumulativeM, decodePolyline, jumpsOnTrailM, lineToTrail, pointAlong, snapAlong, type LatLon } from "~~/shared/polyline";
 import { dryCarries, longestCarryForDay } from "~~/shared/dryCarry";
 import { dayRangesOf, hikeStretches, isPerHike, trailLines, type TrailLine } from "~~/shared/hikes";
 import { daySum, hikeReadings, sameReading, type DayProfileStretch, type HikeReading } from "~~/shared/hikeReadings";
 import { parseProfile } from "~~/shared/profile";
-import { routeLengthM } from "~~/shared/trailDistance";
+import { heightWithUnit, resolveDistanceUnit, routeLengthM } from "~~/shared/trailDistance";
+import { factLinesFor, type FactLine } from "~/utils/dayFactLines";
 import type { DayFacts } from "~~/shared/dayFacts";
 import type { DayEntry, ListSnapshot, TripDay, Waypoint } from "~~/shared/types";
 import type { ComputedRef, Ref } from "vue";
@@ -33,15 +35,11 @@ export interface DayFold {
   finish: boolean;
 }
 
-/**
- * The route-facing state of a trip plan.
- *
- * The panel has a sizeable visual surface, but this cluster is not presentation: it
- * decides which stretch a day owns, where a waypoint belongs, and which two stored
- * days a dragged boundary updates. Keeping it here makes that state independently
- * readable and keeps the panel responsible for laying the answer out.
- */
-export type { DayProfileStretch };
+/** Where a day's walking is half done and where it ends, or null where nothing says. */
+export interface DayPlaces {
+  middle: LatLon | null;
+  end: LatLon | null;
+}
 
 /**
  * `next`, with `was`'s own element wherever the two say the same thing, and `was` itself when
@@ -66,7 +64,6 @@ interface TrailPlanRouteController {
 
 interface TrailPlanRouteInput {
   snapshot: Readonly<Ref<ListSnapshot>>;
-  stored: Readonly<ComputedRef<TripDay[]>>;
   days: Readonly<ComputedRef<(TripDay | null)[]>>;
   /** absent on a share link, whose reader moves nothing: onBoundary does nothing then */
   controller?: TrailPlanRouteController;
@@ -75,7 +72,15 @@ interface TrailPlanRouteInput {
   keyOf?: (d: TripDay | null, i: number) => string;
 }
 
-export function useTrailPlanRoute({ snapshot, stored, days, controller, keyOf }: TrailPlanRouteInput) {
+/**
+ * The route-facing state of a trip plan.
+ *
+ * The panel has a sizeable visual surface, but this cluster is not presentation: it
+ * decides which stretch a day owns, where a waypoint belongs, and which two stored
+ * days a dragged boundary updates. Keeping it here makes that state independently
+ * readable and keeps the panel responsible for laying the answer out.
+ */
+export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPlanRouteInput) {
   // A trip of several trails sets the list's own route aside (shared/hikes): its hikes
   // walk their own, and nothing is drawn or measured along the other.
   const perHike = computed(() => isPerHike(snapshot.value));
@@ -116,6 +121,27 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller, keyOf }:
     if (!r || !(r.toM > r.fromM)) return null;
     return snapAlong(routePoints.value, at, lineCum.value, r.fromM / scale.value, r.toM / scale.value);
   };
+  /**
+   * Where each day's walking is half done and where it ends, on the earth, for its Sun and its
+   * weather (useRouteReadings); null for a day that owns no ground. On a trip of several trails
+   * that's the day's last hike with a trail of its own: the list's own route is set aside, and
+   * a distance along a hike's trail says nothing about a place on that one.
+   */
+  const dayPlaces = computed<DayPlaces[]>(() => {
+    const placed = (points: readonly LatLon[], cum: ReturnType<typeof cumulativeM>, length: number | undefined, r: TripDayRange) => {
+      const toTrail = lineToTrail(cum.at(-1) ?? 0, length);
+      const at = (m: number) => pointAlong(points, m / toTrail, cum);
+      return { middle: at((r.fromM + r.toM) / 2), end: at(r.toM) };
+    };
+    const none = { middle: null, end: null };
+    if (!perHike.value)
+      return ranges.value.map((r) => (r.toM > r.fromM ? placed(routePoints.value, lineCum.value, trailM.value, r) : none));
+    return days.value.map((_, i) => {
+      const s = stretches.value.findLast((x) => x.day === i && x.toM > x.fromM);
+      const line = s?.routeId ? routeLines.value.get(s.routeId) : undefined;
+      return s && line ? placed(line.points, cumulativeM(line.points), line.trailM, s) : none;
+    });
+  });
   // ---- each hike, and each day as its hikes together ----
   // The editor's Trip tab and the share page's Trip view say a day the same way, so both
   // read it from here rather than each working it out and drifting apart.
@@ -203,13 +229,13 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller, keyOf }:
    */
   function onBoundary({ index, alongM }: { index: number; alongM: number }) {
     const from = ranges.value[index]?.fromM;
-    const id = stored.value[index]?.id;
+    const id = days.value[index]?.id;
     if (!controller || from == null || !id) return;
 
     // Capture both original boundaries before an update recomputes the live ranges.
     const nextIndex = nextOwnedDay(dayDistancesM.value, index);
     const next = nextIndex >= 0 ? ranges.value[nextIndex] : undefined;
-    const nextId = nextIndex >= 0 ? stored.value[nextIndex]?.id : undefined;
+    const nextId = nextIndex >= 0 ? days.value[nextIndex]?.id : undefined;
     controller.updateDay(id, { distanceM: Math.max(1, Math.round(alongM - from)) });
     if (next && nextId)
       controller.updateDay(nextId, { distanceM: Math.max(1, Math.round(next.toM - alongM)) });
@@ -254,6 +280,33 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller, keyOf }:
   const facts = computed<(DayFacts | null)[]>((was) => steady(was, dayHikes.value.map((hs) => hs.at(-1)?.facts ?? null)));
   /** where each walking day's trail ends, as a height in metres: its night's, and its weather's */
   const campM = computed(() => facts.value.map((f, i) => (f && dayDistancesM.value[i] ? f.campM : null)));
+
+  // ---- a day as both views read it out ----
+  const distanceUnit = computed(() => resolveDistanceUnit(snapshot.value.trailDistanceUnit));
+  /** those ends as they read, for the night's row or the hike's */
+  const campHeights = computed(() => campM.value.map((m) => (m == null ? null : heightWithUnit(m, distanceUnit.value))));
+  /** each walking day's ground, in lines (app/utils/dayFactLines) */
+  const dayFactLines = computed(() =>
+    facts.value.map((f, i): FactLine[] => (f && dayDistancesM.value[i] ? factLinesFor(f, distanceUnit.value) : [])),
+  );
+  /** each day's date, "Monday, July 6", or null on a list with no dates */
+  const dayDates = computed(() => days.value.map((_, i) => dayDate(i, snapshot.value.startDate)));
+  /** each day's night, by index, for the map's pins */
+  const nightKinds = computed(() => days.value.map(nightKindOf));
+  /** each day's places that know where they are, for the map's stars */
+  const mapPlaces = computed(() => locatedPlaces(days.value));
+  /**
+   * A day that walks nowhere: an arrival, a departure, a day off. Stored as `rest`, or, on a
+   * list with a route, a day the route doesn't reach with nothing typed into it (Ryan,
+   * 2026-12-06: "if there's no info, we should just say no walking"). A list without a route
+   * keeps its dashes for a blank day: there, it's one still to be typed in.
+   */
+  const walksNowhere = (i: number) =>
+    !!days.value[i]?.rest || (!!snapshot.value.routeGeometry && !dayDistancesM.value[i] && climbFor(i) == null);
+  /** whether a day's distance is read off the chart under its hike row, whose scale ends at
+   *  it (Ryan, 2026-12-06: "remove this one since it's on the graph"): placed by its ends,
+   *  so it's a readout and not a field to type */
+  const distanceOnChart = (i: number) => !!(ranges.value[i]?.placed && dayProfiles.value[i]);
   /**
    * The day the walk finishes, for its facts line and its night row: with a profile, the
    * facts line's finish (finishDayIndex, none while route lies past the last day); without
@@ -272,6 +325,14 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller, keyOf }:
     const last = i === days.value.length - 1 && i > finishIndex.value && !days.value[i]?.label;
     return !last && !(routed(i) && !dayEnds.value[i]);
   };
+  /**
+   * Whether day `i`'s night is already named by a place on it (shared/tripDay dayStay): it
+   * lists no night row, since the hotel's row says where you sleep, and the trail end's height
+   * goes in the hike's rows. The finish's day too: its flag row under the hotel's said the same
+   * place again (Ryan, 2026-12-06: "I don't know where this came from either"). Not a day whose
+   * finish an end pin marks, which had no such row to fold.
+   */
+  const nightFolded = (i: number) => endsWithRow(i) && !!dayStay(days.value[i]);
   /** whether day `i` ends the walk: its end the finish, or with no end of its own, the route's */
   const finishesOn = (i: number) => !endsWithRow(i) || (routed(i) ? dayEnds.value[i]!.kind === "finish" : i === finishIndex.value);
   /** the route's own trailhead and end, as seedRouteEnds places them: the first trailhead on
@@ -337,17 +398,24 @@ export function useTrailPlanRoute({ snapshot, stored, days, controller, keyOf }:
   return {
     climbFor,
     dayHikes,
+    dayPlaces,
     endsWithRow,
     finishesOn,
+    nightFolded,
     foldDays,
     hikeOf,
     perHike,
-    stretches,
     dayCarries,
     descentFor,
     facts,
     campM,
-    finishIndex,
+    campHeights,
+    dayFactLines,
+    dayDates,
+    nightKinds,
+    mapPlaces,
+    walksNowhere,
+    distanceOnChart,
     profile,
     profileM,
     jumpsM,

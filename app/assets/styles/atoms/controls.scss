@@ -558,7 +558,7 @@ input[type="search"]::-webkit-search-decoration {
    the card's own stacking context), so words near the edge are never cut by it. Drawn tip
    up, it's turned about the middle of its base for the other edges.
 
-   The card says where. data-pointer="top|bottom|left|right" picks the edge (top when unset),
+   The card says where. data-pointer="top|bottom" picks the edge (top when unset),
    and --pointer-at how far along it (the middle when unset). Whatever places the card spaces it
    --pointer-rise off its control, the point's height, and keeps --pointer-at at least
    --pointer-inset from a corner, where the taper would run onto the rounding.
@@ -585,16 +585,6 @@ input[type="search"]::-webkit-search-decoration {
 .pointed[data-pointer="bottom"] {
   --pointer-y: 100%;
   --pointer-turn: 180deg;
-}
-.pointed[data-pointer="left"] {
-  --pointer-y: var(--pointer-at, 50%);
-  --pointer-x: 0;
-  --pointer-turn: -90deg;
-}
-.pointed[data-pointer="right"] {
-  --pointer-y: var(--pointer-at, 50%);
-  --pointer-x: 100%;
-  --pointer-turn: 90deg;
 }
 /* On the recipe's shadowed surface the shadow moves from the box to the silhouette */
 .popover.pointed,

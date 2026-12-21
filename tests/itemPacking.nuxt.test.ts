@@ -35,9 +35,9 @@ const snapshot = ref<ListSnapshot>(blankList());
 let dropWrites = false;
 mockNuxtImport("useGearList", () => () => gearListStub({
   snapshot,
-  updateItem: (id: string, patch: ItemPatch) => {
+  updateItems: (rows: readonly { id: string; patch: ItemPatch }[]) => {
     if (dropWrites) return;
-    snapshot.value = applyOps(snapshot.value, [{ t: "updateItem", id, patch }]) as ListSnapshot;
+    snapshot.value = applyOps(snapshot.value, rows.map((r) => ({ t: "updateItem", ...r }))) as ListSnapshot;
   },
 }));
 

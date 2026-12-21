@@ -23,7 +23,7 @@ const meta = computed(() => nightKindMeta(props.kind));
 
 <template>
   <OptionMenu
-    class="wprow__fixedkind nightkind"
+    class="wprow__fixedkind"
     :options="NIGHT_KIND_OPTIONS"
     :current="kind ?? 'camp'"
     :label="`Kind of night at the end of day ${day}`"

@@ -89,16 +89,6 @@ export function notFound(statusMessage = "Not found") {
   return createError({ statusCode: 404, statusMessage });
 }
 
-/**
- * Read a JSON body with a hard size cap on the ACTUAL bytes received rather
- * than the client-supplied Content-Length. A header-only check is bypassable by
- * omitting Content-Length or using chunked transfer-encoding, which then lets
- * an oversized body be buffered + JSON-parsed; reading the raw body and
- * measuring it closes that. Rejects with 413 past `maxBytes`; falls back to
- * `{}` on missing/malformed JSON so every handler validates its own fields
- * uniformly. (On Vercel a ~4.5 MB platform limit backstops the buffering
- * itself; this makes the per-endpoint cap authoritative.)
- */
 /** What reading a capped response body produced. `body: null` means the response
  *  was empty; `ok: false` means it went past the cap and the caller asked to
  *  reject rather than truncate. Two outcomes rather than one nullable Buffer,
@@ -160,6 +150,19 @@ export async function readResponseCapped(
   return { ok: true, body: total ? Buffer.concat(chunks) : null };
 }
 
+/**
+ * The JSON a service we ask answered with (weather, places), and until when the answer
+ * holds: its Expires, or null when it says none. Throws on a failed, oversized or empty
+ * answer, naming the service, so a route can answer 502 rather than cache a part.
+ */
+export async function readServiceJson(res: Response, service: string, maxBytes: number): Promise<{ json: unknown; expires: number | null }> {
+  if (!res.ok) throw new Error(`${service} answered ${res.status}`);
+  const read = await readResponseCapped(res, maxBytes, "reject");
+  if (!read.ok || !read.body) throw new Error(`${service}’s answer was unreadable`);
+  const expires = Date.parse(res.headers?.get("expires") ?? "");
+  return { json: JSON.parse(read.body.toString("utf8")), expires: Number.isNaN(expires) ? null : expires };
+}
+
 /** A body field that should be an array: the elements `guard` admits, capped.
  *  Anything else — absent, a string, an object — reads as empty, and the handler's
  *  own "nothing to do" early-out answers it. Eight handlers wrote this filter. */
@@ -178,6 +181,16 @@ export function queryString(event: H3Event, name: string, max: number): string {
   return (Array.isArray(raw) ? raw[0] : (raw ?? "")).toString().slice(0, max);
 }
 
+/**
+ * Read a JSON body with a hard size cap on the ACTUAL bytes received rather
+ * than the client-supplied Content-Length. A header-only check is bypassable by
+ * omitting Content-Length or using chunked transfer-encoding, which then lets
+ * an oversized body be buffered + JSON-parsed; reading the raw body and
+ * measuring it closes that. Rejects with 413 past `maxBytes`; falls back to
+ * `{}` on missing/malformed JSON so every handler validates its own fields
+ * uniformly. (On Vercel a ~4.5 MB platform limit backstops the buffering
+ * itself; this makes the per-endpoint cap authoritative.)
+ */
 export async function readJsonBodyCapped<T>(event: H3Event, maxBytes: number): Promise<T> {
   const raw = await readRawBody(event, false).catch(() => undefined); // Buffer | undefined
   if (raw && raw.length > maxBytes)

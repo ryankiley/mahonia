@@ -2,14 +2,9 @@
 // two times the trip map has nothing to draw with (RouteMap's "unloaded" and "none"), where the
 // line itself is still ours to show.
 
-type At = { lat: number; lon: number; jump?: true };
+import { mercX, mercY } from "~/utils/mapGeo";
 
-// Web Mercator, as a fraction of the world: 0..1 across and down
-const mx = (lon: number) => (lon + 180) / 360;
-const my = (lat: number) => {
-  const r = (lat * Math.PI) / 180;
-  return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2;
-};
+type At = { lat: number; lon: number; jump?: true };
 
 /** the longer side of the drawing, in its own units: fine enough that a tenth of one is under a pixel */
 const SPAN = 1000;
@@ -29,8 +24,8 @@ export interface RouteOutline {
  */
 export function routeOutline(track: readonly At[]): RouteOutline | null {
   if (track.length < 2) return null;
-  const xs = track.map((p) => mx(p.lon));
-  const ys = track.map((p) => my(p.lat));
+  const xs = track.map((p) => mercX(p.lon));
+  const ys = track.map((p) => mercY(p.lat));
   const [x0, y0] = [Math.min(...xs), Math.min(...ys)];
   const [w, h] = [Math.max(...xs) - x0, Math.max(...ys) - y0];
   const span = Math.max(w, h);
@@ -40,6 +35,6 @@ export function routeOutline(track: readonly At[]): RouteOutline | null {
   return {
     viewBox: `0 0 ${Math.max(1, n(w))} ${Math.max(1, n(h))}`,
     // a route in pieces is drawn a piece at a time: a jump starts a new line (shared/routeCodec)
-    path: (points) => points.map((p, i) => `${i && !p.jump ? "L" : "M"}${n(mx(p.lon) - x0)} ${n(my(p.lat) - y0)}`).join(""),
+    path: (points) => points.map((p, i) => `${i && !p.jump ? "L" : "M"}${n(mercX(p.lon) - x0)} ${n(mercY(p.lat) - y0)}`).join(""),
   };
 }

@@ -2,11 +2,14 @@
 // a point, the circle of a phone's doubt, and a line as its sources take one. MapLibre takes a box
 // as [[west, south], [east, north]], longitude first.
 
-import type { Feature, LineString, MultiLineString } from "geojson";
+import type { Feature, FeatureCollection, LineString, MultiLineString } from "geojson";
 import { routePieces } from "~~/shared/polyline";
 
 export type LngLatBox = [[number, number], [number, number]];
 type At = { lat: number; lon: number };
+
+/** What a map's source holds: these, or nothing yet. */
+export const collection = (features: Feature[] = []): FeatureCollection => ({ type: "FeatureCollection", features });
 
 /**
  * A line for a map's source, with what its layers read off it: one LineString, or a
@@ -73,8 +76,9 @@ export function screenAt(cam: { at: At; zoom: number; bearing: number }, p: At, 
   const b = (-cam.bearing * Math.PI) / 180;
   return { x: size.w / 2 + dx * Math.cos(b) - dy * Math.sin(b), y: size.h / 2 + dx * Math.sin(b) + dy * Math.cos(b) };
 }
-const mercX = (lon: number) => (lon + 180) / 360;
-const mercY = (lat: number) => 0.5 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / (2 * Math.PI);
+/** Web Mercator, as a fraction of the world: 0..1 across and down */
+export const mercX = (lon: number) => (lon + 180) / 360;
+export const mercY = (lat: number) => 0.5 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / (2 * Math.PI);
 
 /** Metres in a degree of latitude, near enough everywhere for drawing a circle. */
 const M_PER_DEG = 111_320;

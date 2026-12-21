@@ -35,12 +35,6 @@ export function exportSections(list: Pick<ListData, "folders" | "items">): Expor
   return sections;
 }
 
-/** Every row in export order, flattened: a nested child follows its parent, as the
- *  plain-text copy lays it out. */
-export function exportOrderedItems(list: Pick<ListData, "folders" | "items">): Item[] {
-  return exportSections(list).flatMap((s) => s.rows.flatMap((r) => [r.item, ...r.children]));
-}
-
 /**
  * A row's gear type, when it says something its name doesn't. The text and Markdown
  * exports both trail a name with its gear type, and both printed it twice where the two
