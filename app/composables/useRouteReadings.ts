@@ -6,7 +6,7 @@ import { alertLine, forecastReach, forecastWords, inForecastRange, type Forecast
 import { IconCloud, IconCloudSnow, IconCloudySun, IconRainy, IconSun, IconThermostat, IconThunder } from "~/icons/central";
 import type { IconNode } from "~/utils/icon";
 import { pastQuery } from "~~/shared/pastWeather";
-import { cumulativeM, decodePolyline, formatLatLon, lineToTrail, pointAlong, type LatLon } from "~~/shared/polyline";
+import { cumulativeM, decodePolyline, lineToTrail, pointAlong, type LatLon } from "~~/shared/polyline";
 import type { DisplayDistanceUnit } from "~~/shared/trailDistance";
 
 /**
@@ -29,27 +29,19 @@ export function useRouteReadings(input: {
   ranges: () => readonly { fromM: number; toM: number }[];
   startDate: () => string | undefined;
   /** the trail's own length, the days' metres; the line measures short of it */
-  trailM?: () => number | undefined;
+  trailM: () => number | undefined;
   /** the height in metres where each day ends, from the profile; null where it has none */
-  dayHeights?: () => readonly (number | null | undefined)[];
+  dayHeights: () => readonly (number | null | undefined)[];
   /** the list's system, for the conditions' degrees and the camp's height */
-  unit?: () => DisplayDistanceUnit;
+  unit: () => DisplayDistanceUnit;
 }) {
-  const points = computed(() => {
-    const g = input.geometry();
-    return g ? decodePolyline(g) : [];
-  });
+  const points = computed(() => decodePolyline(input.geometry() ?? ""));
   // the route's spine, summed once per geometry rather than once per row per render —
   // see the note on the walkers in shared/polyline.ts
   const cum = computed(() => cumulativeM(points.value));
-  const pointAt = (alongM: number) => (points.value.length ? pointAlong(points.value, alongM, cum.value) : null);
   /** where a distance in the days' metres is, put on the line first (lineToTrail) */
-  const scale = computed(() => lineToTrail(cum.value.at(-1) ?? 0, input.trailM?.()));
-  const dayPointAt = (trailAt: number) => pointAt(trailAt / scale.value);
-  const coordOf = (alongM: number) => {
-    const at = pointAt(alongM);
-    return at ? formatLatLon(at) : "";
-  };
+  const scale = computed(() => lineToTrail(cum.value.at(-1) ?? 0, input.trailM()));
+  const dayPointAt = (trailAt: number) => (points.value.length ? pointAlong(points.value, trailAt / scale.value, cum.value) : null);
 
   /** where each day ends on the earth, or null for a day that owns no ground */
   const dayEndPoints = computed(() => input.ranges().map((r) => (r.toM > r.fromM ? dayPointAt(r.toM) : null)));
@@ -133,7 +125,7 @@ export function useRouteReadings(input: {
   const today = isoDate(new Date());
   const weatherAsks = computed(() => {
     const start = input.startDate();
-    const heights = input.dayHeights?.() ?? [];
+    const heights = input.dayHeights();
     return dayEndPoints.value.map((at, i) => {
       if (!start || !at) return null;
       const date = shiftIsoDate(start, i);
@@ -164,7 +156,7 @@ export function useRouteReadings(input: {
       { immediate: true },
     );
   const dayWeather = computed(() => {
-    const unit = input.unit?.() ?? "mi";
+    const unit = input.unit();
     return weatherAsks.value.map((a): DayWeather | null => {
       if (!a) return null;
       if (a.pastQuery) {
@@ -195,7 +187,7 @@ export function useRouteReadings(input: {
     });
   });
 
-  return { coordOf, dayEndPoints, dayDaylight, daySunTimes, dayWeather };
+  return { dayEndPoints, dayDaylight, daySunTimes, dayWeather };
 }
 
 /** a day's glyph by its look, and a thermometer where it has none (forecastWords) */

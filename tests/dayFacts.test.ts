@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayFacts, dayFactsForRanges } from "../shared/dayFacts";
+import { dayFactsForRanges } from "../shared/dayFacts";
 import { dayRanges } from "../shared/tripPlan";
 
 // A 24 km route sampled every 100 m (241 samples): flat at 1,000 m for 6 km, a steady
@@ -17,11 +17,15 @@ const profile = Array.from({ length: 241 }, (_, i) => {
 });
 const ranges = dayRanges([12_000, 12_000]);
 
-describe("dayFacts", () => {
-  it("shares the route-wide terrain work across the itinerary without changing any day", () => {
-    expect(dayFactsForRanges(profile, ROUTE_M, ranges, 660)).toEqual(
-      ranges.map((range) => dayFacts(profile, ROUTE_M, range, 660)),
-    );
+/** one day's facts, read as an itinerary of one */
+const dayFacts = (p: number[], routeM: number | undefined, range: (typeof ranges)[number], ascentM?: number) =>
+  dayFactsForRanges(p, routeM, [range], ascentM)[0]!;
+
+describe("dayFactsForRanges", () => {
+  it("reads every day of an itinerary, null for one that owns no ground", () => {
+    const [d1, none, d2] = dayFactsForRanges(profile, ROUTE_M, [ranges[0]!, { fromM: 12_000, toM: 12_000 }, ranges[1]!], 660);
+    expect(none).toBeNull();
+    expect([d1, d2]).toEqual(ranges.map((range) => dayFacts(profile, ROUTE_M, range, 660)));
   });
 
   it("reads the camp and the high point off the profile", () => {

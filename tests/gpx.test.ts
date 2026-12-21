@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { Window } from "happy-dom";
-import { fileRouteName, filePins, geoJsonName, geoJsonPoints, gpxPoints, gpxStats, haversineM, MAX_GPX_BYTES, readRouteFile, zipMember, type TrackPoint } from "../shared/gpx";
-import { CLIMB_SAMPLE_M, GRADE_HARD_PCT, GRADE_MODERATE_PCT, PROFILE_SAMPLES, dayClimbs, dayClimbsForRanges, filledElevations, gradeRuns, gradeSpread, parseProfile, profileToString, segmentClimbs, smooth } from "../shared/profile";
+import { fileRouteName, filePins, geoJsonName, geoJsonPoints, gpxPoints, gpxStats, MAX_GPX_BYTES, readRouteFile, zipMember, type TrackPoint } from "../shared/gpx";
+import { CLIMB_SAMPLE_M, GRADE_HARD_PCT, GRADE_MODERATE_PCT, PROFILE_SAMPLES, dayClimbsForRanges, filledElevations, gradeRuns, gradeSpread, parseProfile, profileToString, smooth } from "../shared/profile";
+import { haversineM } from "../shared/routeCodec";
+import { dayRanges } from "../shared/tripPlan";
 import { readXmlTree } from "../server/utils/xmlTree";
 import { parseXml } from "./helpers/xml";
 import { zipEntries } from "./helpers/zip";
@@ -14,6 +16,10 @@ const eastward = (n: number, ele?: (i: number) => number): TrackPoint[] =>
     lon: i * 0.001,
     ...(ele ? { ele: ele(i) } : {}),
   }));
+
+/** each day's climb, the days laid end to end from their distances */
+const climbsOf = (profile: number[], distancesM: number[], routeM?: number, ascentM?: number) =>
+  dayClimbsForRanges(profile, dayRanges(distancesM), routeM, ascentM);
 
 describe("smooth", () => {
   it("keeps the former edge-clamped moving average", () => {
@@ -119,9 +125,9 @@ describe("gpxStats — ascent, and the noise that would ruin it", () => {
     // every metre of climb on it. On screen a 10-mile Day 1 reported the same 5,272 ft as
     // the 39.7-mile route it sat on, which is wrong in the most believable way possible.
     const s = gpxStats(eastward(241, (i) => 1000 + i * 10))!;
-    const whole = segmentClimbs(s.profile, [1])[0]!.ascentM;
+    const whole = climbsOf(s.profile, [4000], 4000)[0]!.ascentM;
     // one day holding a quarter of the route, three not filled in yet
-    const parts = segmentClimbs(s.profile, [1000, 0, 0, 0], 4000);
+    const parts = climbsOf(s.profile, [1000, 0, 0, 0], 4000);
     expect(parts[0]!.ascentM).toBeGreaterThan(0);
     expect(parts[0]!.ascentM).toBeLessThan(whole * 0.4);
     // and the ground nobody claimed goes to nobody — least of all the last day
@@ -131,7 +137,7 @@ describe("gpxStats — ascent, and the noise that would ruin it", () => {
 
   it("still splits evenly when the days do cover the route", () => {
     const s = gpxStats(eastward(241, (i) => 1000 + i * 10))!;
-    const halves = segmentClimbs(s.profile, [2000, 2000], 4000);
+    const halves = climbsOf(s.profile, [2000, 2000], 4000);
     expect(halves[0]!.ascentM).toBeGreaterThan(0);
     // a steady climb divides about evenly; generous band, the point is neither half is
     // starved or handed the lot
@@ -208,7 +214,7 @@ describe("profile storage", () => {
   });
 });
 
-describe("segmentClimbs — a day's climb, read off the route", () => {
+describe("dayClimbsForRanges — a day's climb, read off the route", () => {
   it("attributes the climb to the stretch it happens on", () => {
     // flat, then a 1,000 m climb, then flat
     const profile = [
@@ -216,7 +222,7 @@ describe("segmentClimbs — a day's climb, read off the route", () => {
       ...Array.from({ length: 32 }, (_, i) => 1000 + (i + 1) * 31.25),
       ...Array.from({ length: 32 }, () => 2000),
     ];
-    const [a, b, c] = segmentClimbs(profile, [1, 1, 1]);
+    const [a, b, c] = climbsOf(profile, [1, 1, 1]);
     expect(a!.ascentM).toBeLessThan(60);
     expect(b!.ascentM).toBeGreaterThan(850);
     expect(c!.ascentM).toBeLessThan(60);
@@ -227,7 +233,7 @@ describe("segmentClimbs — a day's climb, read off the route", () => {
     const whole = gpxStats(
       profile.map((ele, i) => ({ lat: 0, lon: i * 0.001, ele })),
     )!.ascentM;
-    const parts = segmentClimbs(profile, [1, 1, 1, 1]).reduce((s, x) => s + x.ascentM, 0);
+    const parts = climbsOf(profile, [1, 1, 1, 1]).reduce((s, x) => s + x.ascentM, 0);
     // not identical — the whole-track pass has its own edge effects — but close
     expect(parts).toBeGreaterThan(whole * 0.9);
     expect(parts).toBeLessThan(whole * 1.1);
@@ -239,26 +245,19 @@ describe("segmentClimbs — a day's climb, read off the route", () => {
       ...Array.from({ length: 10 }, (_, i) => 1000 + i * 100),
       ...Array.from({ length: 86 }, () => 1900),
     ];
-    const [first, second] = segmentClimbs(profile, [10, 90]);
+    const [first, second] = climbsOf(profile, [10, 90]);
     expect(first!.ascentM).toBeGreaterThan(second!.ascentM);
-  });
-
-  it("has nothing to say without a profile", () => {
-    expect(segmentClimbs([], [1, 1])).toEqual([
-      { ascentM: 0, descentM: 0 },
-      { ascentM: 0, descentM: 0 },
-    ]);
   });
 });
 
-describe("dayClimbs — shape from the profile, magnitude from the full track", () => {
+describe("dayClimbsForRanges — shape from the profile, magnitude from the full track", () => {
   // The editor and the shared view both call this, so they cannot disagree about what a
   // day climbed. It is also where the branch's worst bug lived, twice over.
   const steady = Array.from({ length: 240 }, (_, i) => 1000 + i * 10);
 
   it("scales the days to the track's real climb without inventing coverage", () => {
     // days cover the whole route: their climbs should add up to about the stored total
-    const parts = dayClimbs(steady, [2000, 2000], 4000, 3000);
+    const parts = climbsOf(steady, [2000, 2000], 4000, 3000);
     const sum = parts.reduce((s, p) => s + p.ascentM, 0);
     expect(sum).toBeGreaterThan(3000 * 0.9);
     expect(sum).toBeLessThan(3000 * 1.1);
@@ -268,7 +267,7 @@ describe("dayClimbs — shape from the profile, magnitude from the full track", 
     // The bug: the correction forced the days to sum to the route's stored ascent, so an
     // itinerary covering a quarter of the walk reported all of its climb. On screen a
     // 10-mile Day 1 read the same 5,272 ft as the 39.7-mile route it sat on.
-    const parts = dayClimbs(steady, [1000, 0, 0, 0], 4000, 3000);
+    const parts = climbsOf(steady, [1000, 0, 0, 0], 4000, 3000);
     expect(parts[0]!.ascentM).toBeGreaterThan(0);
     expect(parts[0]!.ascentM).toBeLessThan(3000 * 0.45);
     expect(parts[1]!.ascentM).toBe(0);
@@ -277,12 +276,14 @@ describe("dayClimbs — shape from the profile, magnitude from the full track", 
   it("leaves the shares alone when the track's total isn't stored", () => {
     // an older list has a profile but no full-resolution figure to correct against —
     // better an uncorrected reading than an invented one
-    const uncorrected = segmentClimbs(steady, [2000, 2000], 4000);
-    expect(dayClimbs(steady, [2000, 2000], 4000, undefined)).toEqual(uncorrected);
+    const [first, second] = climbsOf(steady, [2000, 2000], 4000, undefined);
+    const sum = first!.ascentM + second!.ascentM;
+    expect(sum).toBeGreaterThan(2390 * 0.95);
+    expect(sum).toBeLessThanOrEqual(2390);
   });
 
   it("is empty without a profile, rather than zeroes that look like measurements", () => {
-    expect(dayClimbs([], [1000, 1000], 2000, 500)).toEqual([]);
+    expect(climbsOf([], [1000, 1000], 2000, 500)).toEqual([]);
   });
 });
 

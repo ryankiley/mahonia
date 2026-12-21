@@ -5,10 +5,17 @@ import type { LatLon } from "~~/shared/routeCodec";
 import { carryPlan, spliceHeights, type Reshaped } from "~~/shared/routeEdit";
 import { differsFromTyped } from "~~/shared/trailDistance";
 import type { TripDayRange } from "~~/shared/tripDay";
-
 import type { ListSnapshot, TripDay, Waypoint } from "~~/shared/types";
 import { routeHeights } from "~/utils/routeHeights";
 import { heightsOnMapTerrain } from "~/utils/trails";
+
+interface RoutePatch {
+  routeGeometry: string;
+  trailDistanceM: number;
+  trailProfile?: string;
+  trailAscentM?: number;
+  trailDescentM?: number;
+}
 
 interface RouteSaveInput {
   snapshot: Readonly<Ref<ListSnapshot>>;
@@ -18,12 +25,8 @@ interface RouteSaveInput {
   /** the list's own pins on the old line */
   waypoints: Readonly<Ref<Waypoint[]>>;
   controller: {
-    setMeta: (patch: { routeGeometry: string; trailDistanceM: number; trailProfile?: string; trailAscentM?: number; trailDescentM?: number }) => void;
-    reshapeRoute: (
-      patch: { routeGeometry: string; trailDistanceM: number; trailProfile?: string; trailAscentM?: number; trailDescentM?: number },
-      pins: readonly Waypoint[],
-      days: readonly { id: string; distanceM: number }[],
-    ) => void;
+    setMeta: (patch: RoutePatch) => void;
+    reshapeRoute: (patch: RoutePatch, pins: readonly Waypoint[], days: readonly { id: string; distanceM: number }[]) => void;
   };
 }
 
@@ -94,7 +97,7 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }
 
   async function saveRoute(oldLine: LatLon[], r: Reshaped): Promise<void> {
     const heights = await heightsFor(oldLine, r);
-    const patch = {
+    const patch: RoutePatch = {
       routeGeometry: r.geometry,
       trailDistanceM: r.trailM,
       ...(heights

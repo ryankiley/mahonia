@@ -1,7 +1,6 @@
 import { createError, defineEventHandler } from "h3";
 import { isCatalogId } from "../../../shared/ops";
 import { MAX_URL_LEN } from "../../../shared/trailLink";
-import { parseWeightInput } from "../../../shared/weights";
 import { proposeCorrection } from "../../utils/catalog";
 import { useDb } from "../../utils/db";
 import { readJsonBodyCapped, setNoIndex } from "../../utils/http";
@@ -22,7 +21,6 @@ export default defineEventHandler(async (event) => {
 
   const body = await readJsonBodyCapped<{
     catalogItemId?: number;
-    weight?: string;
     weightMg?: number;
     sourceUrl?: string;
     reason?: string;
@@ -34,13 +32,9 @@ export default defineEventHandler(async (event) => {
 
   // Checked BEFORE the per-item throttle below, so a typo is refused without spending
   // one of the product's few shared edits an hour. The dialog sends milligrams, read in
-  // the unit it shows; the text form is for a tab still running the build before that,
-  // and goes one deploy after it.
-  let weightMg = typeof body?.weightMg === "number" ? body.weightMg : Number.NaN;
-  if (!Number.isFinite(weightMg) && typeof body?.weight === "string") {
-    weightMg = parseWeightInput(body.weight) ?? Number.NaN;
-  }
-  if (!Number.isFinite(weightMg) || weightMg <= 0)
+  // the unit it shows.
+  const weightMg = body?.weightMg;
+  if (typeof weightMg !== "number" || !Number.isFinite(weightMg) || weightMg <= 0)
     throw createError({ statusCode: 400, statusMessage: "Bad weight" });
 
   // per-item throttle (shared KV, IP-independent) — bounds flood-vandalism of one row

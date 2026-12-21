@@ -207,9 +207,8 @@ export function heightValue(metres: number, unit: DisplayDistanceUnit, step = 1)
 }
 
 /** The one conversion under every height readout: metres into the display unit, held
- *  to `step` (in that unit). heightValue groups it for reading, heightFieldValue keeps
- *  it parseable, /trail-spin's labels count up to it (markHeightsIn); none may convert
- *  differently. */
+ *  to `step` (in that unit). heightValue groups it for reading, /trail-spin's
+ *  labels count up to it (markHeightsIn); neither may convert differently. */
 function heightNumber(metres: number, unit: DisplayDistanceUnit, step: number): number {
   return Math.round(metres / M_PER_UNIT[heightUnitFor(unit)] / step) * step;
 }
@@ -240,26 +239,13 @@ export function heightWithUnit(metres: number, unit: DisplayDistanceUnit): strin
  * and it comes back 689. Rounding display feet to the nearest 10 hides an artefact that
  * isn't a real disagreement, and it's the more honest figure besides: consumer elevation
  * is noisy to ±5–10 m, so a climb quoted to the foot claims precision nothing has. The
- * day fields, the shared view's itinerary and the field formatter below all take it from
- * here, so "the editor rounds feet to 10" can't quietly become "to 5" on one surface.
+ * day fields and the shared view's itinerary both take it from here, so "the editor
+ * rounds feet to 10" can't quietly become "to 5" on one surface.
  * (The profile's moving readout picks its own, coarser metric step — a figure rewritten
  * under a cursor has to hold still.)
  */
 export function heightStepFor(unit: DisplayDistanceUnit): number {
   return unit === "mi" ? 10 : 1;
-}
-
-/**
- * A height as the bare number an editable FIELD shows, or "" for none — the round-trip
- * partner of parseDistanceM for a climb, as distanceFieldValue is for a distance.
- *
- * String, NOT heightValue — heightValue groups for reading ("7,316") and this is a
- * field value that has to parse back. Same conversion, same step (heightStepFor),
- * different presentation.
- */
-export function heightFieldValue(metres: number | undefined, unit: DisplayDistanceUnit): string {
-  if (metres == null) return "";
-  return String(heightNumber(metres, unit, heightStepFor(unit)));
 }
 
 /**

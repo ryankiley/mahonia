@@ -88,13 +88,12 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
    states, each a tint of the foreground laid over whatever is under it, so they read on
    any surface. --surface-* floats over the page, and --border-* is the hairlines.
 
-   THE COLOUR TOKENS are every token that is a light-dark() pair, or is mixed from one, in one
-   block. It was included twice, here and in a .scheme-light island that kept the route map
-   light over a raster that had no dark style; the map follows the scheme now (2026-12-07).
-   An island like that needs the tokens declared again on it, not just `color-scheme`: the
-   production build switches light-dark() where a token is declared (wiki: concepts/
-   lightningcss-light-dark-needs-a-stylesheet-color-scheme). */
-@mixin colour-tokens {
+   An island that keeps one scheme needs the light-dark() tokens declared again on it, not
+   just `color-scheme`: the production build switches light-dark() where a token is declared
+   (wiki: concepts/lightningcss-light-dark-needs-a-stylesheet-color-scheme). */
+:root {
+  color-scheme: light dark;
+
   /* ---- surfaces: pure black & white, no off-whites.
      main background is true #fff / #000; raised surfaces use a hair of NEUTRAL grey
      (no warm tint) only where elevation needs to read. ---- */
@@ -351,12 +350,6 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
   /* 10% light / 30% dark. 18% read as heavy over the white page (Ryan, 2026-10-17:
      "scrim is too heavy"): the card's shadow does the lifting, the scrim only hushes. */
   --scrim: light-dark(#0000001a, #0000004d);
-}
-
-:root {
-  color-scheme: light dark;
-
-  @include colour-tokens;
 
   /* ---- map overlay — the roles of what's drawn over the trip map's ground (RouteMap). The
      ground follows the device's scheme (utils/topoStyle), so each has a value for both: a
@@ -365,14 +358,12 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
   --map-background: light-dark(#ffffff, #1f1f1f);
   --map-foreground-primary: light-dark(#111111, #f2f2f2);
   --map-foreground-secondary: light-dark(#333333, #cfcfcf);
-  --map-foreground-tertiary: light-dark(#555555, #a8a8a8);
   /* the ground when the map's own couldn't be had: plain, so the route still reads on it */
   --map-bare: light-dark(oklch(0.95 0.01 250), oklch(0.24 0.01 250));
   --map-route-ground: light-dark(#8f8f8f, #9a9a9a);
   /* the route while it's being reshaped (useRouteMapEdit): a planner's blue, alone on the map
      while the days' colours step aside, deeper than where-you-are's so the two aren't one */
   --map-route-edit: light-dark(oklch(0.52 0.22 266), oklch(0.7 0.17 264));
-  --map-unassigned: light-dark(#9a9a9a, #6f6f6f);
   --map-control-hover: light-dark(#0000000d, #ffffff14);
   --map-control-selected: light-dark(#00000014, #ffffff1f);
   /* THE MAP'S CONTROLS, in the glass a phone's own map floats its controls in, read off its

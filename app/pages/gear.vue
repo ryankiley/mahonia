@@ -965,7 +965,6 @@ async function exportGear(kind: string) {
 </template>
 
 <style scoped lang="scss">
-/* the switcher's width before it hydrates: its word and chevron, unseen */
 /* On a phone the Sharing panel measures from the bar, not its glyph (.menu__panel), as
    the editor's does (.editor__sharemenu). */
 @media (max-width: $bp-stack) {
@@ -973,6 +972,7 @@ async function exportGear(kind: string) {
     position: static;
   }
 }
+/* the switcher's width before it hydrates: its word and chevron, unseen */
 .gear__leadhold,
 .gear__endhold {
   visibility: hidden;

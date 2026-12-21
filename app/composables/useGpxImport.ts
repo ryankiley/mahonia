@@ -9,16 +9,10 @@ import { carryPinsByPlace } from "~~/shared/routeEdit";
 import { differsFromTyped } from "~~/shared/trailDistance";
 import { routeHeights } from "~/utils/routeHeights";
 import { snapToMapTrails } from "~/utils/trails";
-
 import { MIN_COVERAGE, TOO_LONG } from "~~/shared/trails/limits";
 
 /**
  * Reading a route out of a file the person picked.
- *
- * Split out of ListHead, which had grown a whole import pipeline in the middle of a
- * component that otherwise lays out a title, some dates and a trail link. It only
- * ever touched three things from around it — the snapshot, addWaypoint and setMeta —
- * so it lifts cleanly, and the file it came from gets ~140 lines shorter.
  *
  * Read HERE, in the browser, and never uploaded: nothing sends the file anywhere. What
  * does leave is what the map asks for anyway, the map's own trail tiles around the route
@@ -161,6 +155,14 @@ export function useGpxImport(c: GpxTarget, opts: { trailOrigin?: string; elevati
     if (pending.value?.geometry === s.geometry) pending.value = { ...pending.value, geometry: s.file.geometry };
   }
 
+  /** everything said about the last file goes: its pin offer, its notices, its error */
+  function clearSaid() {
+    pending.value = null;
+    replaced.value = null;
+    snapped.value = null;
+    gpxError.value = "";
+  }
+
   async function confirmPins() {
     const p = pending.value;
     pending.value = null;
@@ -205,12 +207,9 @@ export function useGpxImport(c: GpxTarget, opts: { trailOrigin?: string; elevati
     const epoch = targetEpoch();
     // still the read that matters, and still the list it was chosen for
     const current = () => mine === reads && epoch === targetEpoch();
-    gpxError.value = "";
+    clearSaid();
     gpxBusy.value = true;
     gpxStage.value = "reading";
-    pending.value = null;
-    replaced.value = null;
-    snapped.value = null;
     try {
       // The reader arrives HERE, on the one interaction that needs it — several hundred
       // lines of XML dialects, a zip decoder and GeoJSON that would otherwise ride the
@@ -265,13 +264,8 @@ export function useGpxImport(c: GpxTarget, opts: { trailOrigin?: string; elevati
       // tiles can't be had.
       let heights = { profile: stats.profile, ascentM: stats.ascentM, descentM: stats.descentM };
       if (!stats.profile.length && opts.elevationOrigin && geometry) {
-        try {
-          const ground = await routeHeights(opts.elevationOrigin, line, distanceM);
-          if (!current()) return;
-          heights = ground;
-        } catch {
-          if (!current()) return;
-        }
+        heights = await routeHeights(opts.elevationOrigin, line, distanceM).catch(() => heights);
+        if (!current()) return;
       }
       // read before the write below: a distance with no file behind it is one somebody typed
       const before = c.snapshot.value;
@@ -317,10 +311,7 @@ export function useGpxImport(c: GpxTarget, opts: { trailOrigin?: string; elevati
   if (c.epochRef) {
     watch(c.epochRef, () => {
       reads++;
-      pending.value = null;
-      replaced.value = null;
-      snapped.value = null;
-      gpxError.value = "";
+      clearSaid();
       gpxBusy.value = false;
     });
   }

@@ -447,15 +447,6 @@ export function descentIsDistinct(
   return descentM != null && ascentM != null && descentM !== ascentM;
 }
 
-/** True when the figure on screen came from the route rather than from the user —
- *  the app marks a derived climb so it doesn't read as something you typed. */
-export function heightIsDerived(
-  explicitM: number | null | undefined,
-  shownM: number | undefined,
-): boolean {
-  return explicitM == null && shownM != null;
-}
-
 export interface DayEnd {
   /** `camp` — you sleep here. `finish` — the route ends here. */
   kind: "camp" | "finish";

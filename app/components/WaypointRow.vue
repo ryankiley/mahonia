@@ -104,7 +104,7 @@ const spokenAt = computed(() => formatDistance(props.atM ?? props.waypoint.along
       <Tooltip v-for="k in WAYPOINT_KIND_OPTIONS" :key="k.key" :text="k.label" preferred-placement="top">
         <button
           type="button"
-          class="btn btn--icon btn--ghost foreground-quiet wprow__kindbtn"
+          class="btn btn--icon btn--ghost foreground-quiet"
           :class="{ 'item__mark': waypoint.kind === k.key }"
           :aria-pressed="waypoint.kind === k.key"
           :aria-label="k.label"

@@ -38,7 +38,7 @@ const J2000 = 2451545.0;
 /** the Julian day at the Unix epoch, 1970-01-01T00:00Z */
 const JD_UNIX_EPOCH = 2440587.5;
 
-/** The Sun at a Julian day: its declination, in degrees, and the equation of time, in
+/** The Sun at a Julian day: its declination, in degrees (positive north), and the equation of time, in
  *  minutes (how far a sundial runs ahead of the mean clock). */
 function sunAt(julianDay: number): { declDeg: number; eqTimeMin: number } {
   const t = (julianDay - J2000) / 36525; // Julian centuries from J2000
@@ -65,14 +65,6 @@ function sunAt(julianDay: number): { declDeg: number; eqTimeMin: number } {
       0.5 * y * y * Math.sin(4 * l0) -
       1.25 * eccentricity * eccentricity * Math.sin(2 * meanAnomaly));
   return { declDeg, eqTimeMin };
-}
-
-/**
- * The Sun's declination, in degrees, at a Julian day. Positive north: about +23.44°
- * at the June solstice, −23.44° at the December one, zero at the equinoxes.
- */
-export function solarDeclinationDeg(julianDay: number): number {
-  return sunAt(julianDay).declDeg;
 }
 
 /** A place's day of sun: how long it's up, and when it rises and sets, as moments (UTC
@@ -116,12 +108,6 @@ export function sunDay(at: LatLon, iso: string): SunDay | null {
     rise: ms + (noonMin - 4 * hourAngleDeg) * 60_000,
     set: ms + (noonMin + 4 * hourAngleDeg) * 60_000,
   };
-}
-
-/** Hours of daylight at a place on a calendar day: 0 in polar night, 24 under a
- *  midnight sun, null for a string that isn't a date. */
-export function daylightHours(at: LatLon, iso: string): number | null {
-  return sunDay(at, iso)?.hours ?? null;
 }
 
 /**
@@ -180,7 +166,10 @@ export function formatClock(ms: number, timeZone: string, locale?: string): stri
 }
 
 /** A day's sunrise and sunset read off the place's clocks, or null when the Sun neither
- *  rises nor sets (polarDay says which). */
+ *  rises nor sets (polarDay says which). The two times are what a day is planned around
+ *  (when to leave, when to be in), where a length of light had to be subtracted from
+ *  something to mean anything (Ryan, 2026-12-06: "I think we should just do sunrise and
+ *  sunset times"). */
 export function sunClock(day: SunDay, timeZone: string, locale?: string): { rise: string; set: string } | null {
   if (day.rise == null || day.set == null) return null;
   return { rise: formatClock(day.rise, timeZone, locale), set: formatClock(day.set, timeZone, locale) };
@@ -188,15 +177,3 @@ export function sunClock(day: SunDay, timeZone: string, locale?: string): { rise
 
 /** What a day with no sunrise or no sunset is. */
 export const polarDay = (day: SunDay) => (day.hours > 0 ? "Sun up all day" : "No sunrise");
-
-/**
- * A day's sunrise and sunset on the place's clocks: "5:58 AM – 9:24 PM". The two
- * times are what a day is planned around (when to leave, when to be in), where a
- * length of light had to be subtracted from something to mean anything (Ryan,
- * 2026-12-06: "I think we should just do sunrise and sunset times"). Polar days say
- * what they are.
- */
-export function formatSunTimes(day: SunDay, timeZone: string, locale?: string): string {
-  const c = sunClock(day, timeZone, locale);
-  return c ? `${c.rise} – ${c.set}` : polarDay(day);
-}

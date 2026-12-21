@@ -297,8 +297,8 @@ describe("a shared day's night", () => {
     const [day] = await openTrip(mountView(list));
     const rows = day!.findAll(".trip__pins .trip__row");
     expect(rows.map((r) => r.get(".trip__what").text())).toEqual(["Trailhead", "Water: Spring", "Finish: Trail end"]);
-    expect(rows[0]!.find(".trip__atdist").exists()).toBe(true);
-    expect(rows[2]!.find(".trip__atdist").exists()).toBe(true);
+    expect(rows[0]!.find(".trip__at").exists()).toBe(true);
+    expect(rows[2]!.find(".trip__at").exists()).toBe(true);
   });
 
   // Ryan, 2026-12-20, yes to keeping it only on a day close enough to have a forecast:

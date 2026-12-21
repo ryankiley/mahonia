@@ -13,7 +13,6 @@
 // which is exactly the state this split exists to leave.
 
 import { cutAt, segmentAt } from "./polyline";
-import { dayRanges } from "./tripPlan";
 
 export { parseProfile, profileToString } from "./profileCodec";
 
@@ -170,11 +169,10 @@ export function profileStretch(profile: readonly number[], totalM: number, fromM
  * Ascent and descent over each stretch of a stored profile, given how the ground is
  * divided up — so a day's climb can be READ OFF the route rather than typed.
  *
- * `shares` are each stretch's distance and `routeM` is how long the whole route is. BOTH
- * are needed, and the second is the one it is tempting to leave out: normalising the
- * shares against their OWN sum silently stretches a half-written itinerary across the
- * entire profile. Enter 10 miles of a 40-mile route on day 1 and day 1's stretch ends at
- * the last sample, so it is credited with every metre of climb on the route — a day's
+ * `routeM` is how long the whole route is, and is the one it is tempting to leave out:
+ * normalising the days against their OWN sum silently stretches a half-written itinerary
+ * across the entire profile. Enter 10 miles of a 40-mile route on day 1 and day 1's
+ * stretch ends at the last sample, so it is credited with every metre of climb on the route — a day's
  * climb that happens to equal the trip's, which reads plausible and is nonsense.
  *
  * Ground no day has claimed stays UNCLAIMED. Nothing past the last day's end is
@@ -183,22 +181,13 @@ export function profileStretch(profile: readonly number[], totalM: number, fromM
  * The same smoothing and threshold the whole-track figure uses, applied once across the
  * profile and then attributed to stretches — smoothing per stretch would treat every
  * boundary as an edge and lose a little climb at each one.
- */
-export function segmentClimbs(
-  profile: readonly number[],
-  shares: readonly number[],
-  routeM?: number,
-): { ascentM: number; descentM: number }[] {
-  return rangeClimbsInEasedProfile(smooth(profile, SMOOTH_WINDOW), dayRanges(shares), routeM);
-}
-
-/**
- * The pass itself, over each day's STRETCH rather than its share: a day whose walk's ends
- * place it (shared/tripDay tripDayRanges) starts partway along, where the bus left it,
- * and the ground before is nobody's. End to end, it is the pass it always was: one sweep,
- * each sample credited to the stretch it falls in, the reference carried across each
- * boundary so a climb that straddles one isn't lost at it. Where a stretch starts away
- * from where the last ended, the reference starts again with it.
+ *
+ * Over each day's STRETCH, not its distance: a day whose walk's ends place it
+ * (shared/tripDay tripDayRanges) starts partway along, where the bus left it, and the
+ * ground before is nobody's. One sweep, each sample credited to the stretch it falls in,
+ * the reference carried across each boundary so a climb that straddles one isn't lost at
+ * it. Where a stretch starts away from where the last ended, the reference starts again
+ * with it.
  */
 function rangeClimbsInEasedProfile(
   eased: readonly number[],
@@ -251,7 +240,7 @@ function rangeClimbsInEasedProfile(
  * way; only the length of the series differs.
  */
 export function totalClimb(elevations: readonly number[]): { ascentM: number; descentM: number } {
-  return segmentClimbs(elevations, [1])[0] ?? { ascentM: 0, descentM: 0 };
+  return rangeClimbsInEasedProfile(smooth(elevations, SMOOTH_WINDOW), WHOLE, 1)[0]!;
 }
 
 /**
@@ -308,7 +297,7 @@ export function profileOfPieces(
 
 
 /**
- * Each day's climb and drop, ready to show — segmentClimbs plus the magnitude correction,
+ * Each day's climb and drop, ready to show — the pass above plus the magnitude correction,
  * in one place because TWO views need the identical number.
  *
  * SHAPE from the profile, MAGNITUDE from the full track. The stored profile is resampled,
@@ -320,23 +309,11 @@ export function profileOfPieces(
  *
  * Without a stored total (a profile from an older list) the shares stand as they are
  * rather than being invented.
- */
-export function dayClimbs(
-  profile: readonly number[],
-  dayDistancesM: readonly number[],
-  routeM: number | undefined,
-  routeAscentM: number | undefined,
-): { ascentM: number; descentM: number }[] {
-  return dayClimbsForRanges(profile, dayRanges(dayDistancesM), routeM, routeAscentM);
-}
-
-/** dayClimbs, for days cut as stretches of the route (shared/tripDay tripDayRanges) rather
- *  than end to end from their distances: the editor's, the share page's and the
- *  connector's, so a day placed by its walk's ends climbs what it walks.
  *
- *  `jumpsM`: where a route in pieces breaks, in the profile's metres (routeCodec's PIECES).
- *  Each piece is smoothed and measured on its own, so neither the step between two pieces'
- *  heights nor the smoothing across it is anybody's climb. */
+ * `jumpsM`: where a route in pieces breaks, in the profile's metres (routeCodec's PIECES).
+ * Each piece is smoothed and measured on its own, so neither the step between two pieces'
+ * heights nor the smoothing across it is anybody's climb.
+ */
 export function dayClimbsForRanges(
   profile: readonly number[],
   ranges: readonly { fromM: number; toM: number }[],
@@ -358,18 +335,20 @@ export function dayClimbsForRanges(
 }
 
 /**
- * The magnitude correction dayClimbs describes, as a factor: the climb measured across
- * the full track over the climb the smoothed profile shows end to end. 1 when there is
+ * The magnitude correction dayClimbsForRanges describes, as a factor: the climb measured
+ * across the full track over the climb the smoothed profile shows end to end. 1 when there is
  * no stored total or the profile shows no climb, so the shares stand as they are.
  * Exported for shared/dayFacts, whose longest climb is scaled by the same factor as the
  * day total it sits beside.
  */
 export function climbScale(eased: readonly number[], routeAscentM: number | undefined, breaks: ReadonlySet<number> = NO_BREAKS): number {
-  const wholeProfileClimb = rangeClimbsInEasedProfile(eased, [{ fromM: 0, toM: 1 }], 1, breaks)[0]!.ascentM;
+  const wholeProfileClimb = rangeClimbsInEasedProfile(eased, WHOLE, 1, breaks)[0]!.ascentM;
   return routeAscentM && wholeProfileClimb > 0 ? routeAscentM / wholeProfileClimb : 1;
 }
 
 const NO_BREAKS: ReadonlySet<number> = new Set();
+/** a whole series as one stretch, over a length of 1 */
+const WHOLE = [{ fromM: 0, toM: 1 }] as const;
 
 /**
  * The samples of a profile that start a piece of a route in pieces: the first sample past

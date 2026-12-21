@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { Ref } from "vue";
 import { IconChevronDownMedium, IconGlobe2, IconMapPin, IconPencil2, IconQuestionmarkCircle, IconSquareBehindSquare1, IconTrashCan } from "~/icons/central";
 import { datesIcon } from "~/utils/datesIcon";
 import { SvgIcon } from "~/utils/icon";
@@ -296,8 +297,8 @@ const labelField = panelDraft(
 // single import (even a type-only one is safe; a value is not) would drag it back
 // onto the first load without a word said, the same trap the shared/gpx note above
 // describes. The refs are computeds over the lazy instance so the template's
-// bindings are the same as before: `pending` is writable, because "No thanks" is
-// an assignment.
+// bindings are the same as before: the notices (gpxNotice) are writable, because
+// "No thanks" and "OK" are assignments.
 type GpxImpl = ReturnType<typeof import("~/composables/useGpxImport")["useGpxImport"]>;
 const gpxImpl = shallowRef<GpxImpl | null>(null);
 const gpxLoading = ref(false);
@@ -314,12 +315,15 @@ const mapOrigins = {
 };
 const gpxError = computed(() => gpxImpl.value?.gpxError.value ?? "");
 const gpxBusy = computed(() => gpxLoading.value || (gpxImpl.value?.gpxBusy.value ?? false));
-const pending = computed({
-  get: () => gpxImpl.value?.pending.value ?? null,
-  set: (v) => {
-    if (gpxImpl.value) gpxImpl.value.pending.value = v;
-  },
-});
+// one of the reader's notices, null until the reader is loaded
+const gpxNotice = <T>(of: (impl: GpxImpl) => Ref<T | null>) =>
+  computed<T | null>({
+    get: () => (gpxImpl.value ? of(gpxImpl.value).value : null),
+    set: (v) => {
+      if (gpxImpl.value) of(gpxImpl.value).value = v;
+    },
+  });
+const pending = gpxNotice((impl) => impl.pending);
 async function loadGpx(): Promise<GpxImpl> {
   if (gpxImpl.value) return gpxImpl.value;
   gpxLoading.value = true;
@@ -340,21 +344,11 @@ async function onGpx(e: Event) {
 const confirmPins = () => gpxImpl.value?.confirmPins();
 // the typed distance a file's own took the place of (useGpxImport says when), read in
 // the unit the field beside it is in; "OK" is an assignment, like the offer's "No thanks"
-const replaced = computed({
-  get: () => gpxImpl.value?.replaced.value ?? null,
-  set: (v) => {
-    if (gpxImpl.value) gpxImpl.value.replaced.value = v;
-  },
-});
+const replaced = gpxNotice((impl) => impl.replaced);
 const keepTyped = () => gpxImpl.value?.keepTyped();
 const gpxSnapping = computed(() => gpxImpl.value?.gpxStage.value === "snapping");
 // what became of the file's line: snapped, with the file's own a tap away, or kept as it was
-const snapped = computed({
-  get: () => gpxImpl.value?.snapped.value ?? null,
-  set: (v) => {
-    if (gpxImpl.value) gpxImpl.value.snapped.value = v;
-  },
-});
+const snapped = gpxNotice((impl) => impl.snapped);
 const keepFileLine = () => gpxImpl.value?.keepFileLine();
 // a figure in the notice, as the field under it writes it (shared/trailDistance distanceAsTyped)
 const asTyped = (m: number) => distanceAsTyped(m, distanceUnit.value);

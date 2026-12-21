@@ -22,7 +22,7 @@ import {
 } from "../../shared/conditions";
 import { readArchiveDays, type ForecastDay } from "../../shared/forecastDays";
 import type { PastAsk } from "../../shared/pastWeather";
-import { readResponseCapped } from "./http";
+import { readServiceJson } from "./http";
 
 const ARCHIVE = "https://archive-api.open-meteo.com/v1/archive";
 const USER_AGENT = "Mahonia conditions/1.0 (+https://mahonia.app)";
@@ -94,10 +94,7 @@ async function askArchive(url: string, wait: Wait): Promise<unknown> {
       await wait(RETRY_MS * (attempt + 1) + Math.random() * RETRY_MS);
       continue;
     }
-    if (!res.ok) throw new Error(`open-meteo answered ${res.status}`);
-    const read = await readResponseCapped(res, MAX_BYTES, "reject");
-    if (!read.ok || !read.body) throw new Error("open-meteo’s answer was unreadable");
-    return JSON.parse(read.body.toString("utf8"));
+    return (await readServiceJson(res, "open-meteo", MAX_BYTES)).json;
   }
 }
 

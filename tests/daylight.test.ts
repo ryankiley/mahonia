@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DAYLIGHT_MARGIN_H, daylightHours, daylightTip, formatDaylight, formatSunTimes, lightIsShort, solarDeclinationDeg, sunDay } from "../shared/daylight";
+import { DAYLIGHT_MARGIN_H, daylightTip, formatDaylight, lightIsShort, polarDay, sunClock, sunDay } from "../shared/daylight";
 
 // The Sun is the one input this app models that has published answers to the minute,
 // so the anchors here are sunrise-to-sunset figures from the standard tables (upper
@@ -13,71 +13,63 @@ const within = (actual: number | null, expected: number, minutes: number) => {
   expect(Math.abs(actual! - expected) * 60).toBeLessThanOrEqual(minutes);
 };
 
-describe("daylightHours", () => {
+/** hours of light, or null for a string that isn't a date */
+const hoursOf = (...day: Parameters<typeof sunDay>) => sunDay(...day)?.hours ?? null;
+
+describe("sunDay's hours", () => {
   it("Portland on the June solstice: 15 h 41 min", () => {
-    within(daylightHours(PORTLAND, "2026-06-21"), hm(15, 41), 2);
+    within(hoursOf(PORTLAND, "2026-06-21"), hm(15, 41), 2);
   });
 
   it("Portland on the December solstice: 8 h 42 min", () => {
-    within(daylightHours(PORTLAND, "2026-12-21"), hm(8, 42), 2);
+    within(hoursOf(PORTLAND, "2026-12-21"), hm(8, 42), 2);
   });
 
   it("the equinox is a little over twelve hours, because the tables count the upper limb", () => {
     // refraction + the Sun's semidiameter lift the horizon 0.833°, worth ~7 min at the
     // equator and ~9 at 45°; a model that used the Sun's centre would say exactly 12
-    within(daylightHours({ lat: 0, lon: 0 }, "2026-03-20"), hm(12, 7), 2);
-    within(daylightHours({ lat: 45, lon: 0 }, "2026-03-20"), hm(12, 9), 3);
+    within(hoursOf({ lat: 0, lon: 0 }, "2026-03-20"), hm(12, 7), 2);
+    within(hoursOf({ lat: 45, lon: 0 }, "2026-03-20"), hm(12, 9), 3);
   });
 
   it("the equator keeps its twelve-and-a-bit all year", () => {
     for (const iso of ["2026-01-15", "2026-04-15", "2026-07-15", "2026-10-15"]) {
-      within(daylightHours({ lat: 0, lon: 0 }, iso), hm(12, 7), 2);
+      within(hoursOf({ lat: 0, lon: 0 }, iso), hm(12, 7), 2);
     }
   });
 
   it("polar night is 0 and a midnight sun is 24, not NaN", () => {
-    expect(daylightHours({ lat: 80, lon: 0 }, "2026-12-21")).toBe(0);
-    expect(daylightHours({ lat: 80, lon: 0 }, "2026-06-21")).toBe(24);
-    expect(daylightHours({ lat: -80, lon: 0 }, "2026-06-21")).toBe(0);
-    expect(daylightHours({ lat: -80, lon: 0 }, "2026-12-21")).toBe(24);
+    expect(hoursOf({ lat: 80, lon: 0 }, "2026-12-21")).toBe(0);
+    expect(hoursOf({ lat: 80, lon: 0 }, "2026-06-21")).toBe(24);
+    expect(hoursOf({ lat: -80, lon: 0 }, "2026-06-21")).toBe(0);
+    expect(hoursOf({ lat: -80, lon: 0 }, "2026-12-21")).toBe(24);
   });
 
   it("the southern hemisphere mirrors the northern one, six months apart", () => {
-    const south = daylightHours({ lat: -45.52, lon: -122.68 }, "2026-06-21")!;
-    const north = daylightHours(PORTLAND, "2026-12-21")!;
+    const south = hoursOf({ lat: -45.52, lon: -122.68 }, "2026-06-21")!;
+    const north = hoursOf(PORTLAND, "2026-12-21")!;
     expect(Math.abs(south - north) * 60).toBeLessThan(3);
   });
 
   it("longitude barely moves it: the same day is the same length around a parallel", () => {
-    const west = daylightHours(PORTLAND, "2026-06-21")!;
-    const east = daylightHours({ lat: 45.52, lon: 150 }, "2026-06-21")!;
+    const west = hoursOf(PORTLAND, "2026-06-21")!;
+    const east = hoursOf({ lat: 45.52, lon: 150 }, "2026-06-21")!;
     expect(Math.abs(west - east) * 60).toBeLessThan(1.5);
   });
 
   it("grows day on day from midwinter to midsummer", () => {
-    let last = daylightHours(PORTLAND, "2025-12-21")!;
+    let last = hoursOf(PORTLAND, "2025-12-21")!;
     for (const iso of ["2026-01-21", "2026-02-21", "2026-03-21", "2026-04-21", "2026-05-21", "2026-06-21"]) {
-      const next = daylightHours(PORTLAND, iso)!;
+      const next = hoursOf(PORTLAND, iso)!;
       expect(next).toBeGreaterThan(last);
       last = next;
     }
   });
 
   it("declines rather than computes on a string that isn't a date", () => {
-    expect(daylightHours(PORTLAND, "")).toBeNull();
-    expect(daylightHours(PORTLAND, "June 21")).toBeNull();
-    expect(daylightHours(PORTLAND, "2026-13-40")).toBeNull();
-  });
-});
-
-describe("solarDeclinationDeg", () => {
-  // Julian day of a date's noon in Greenwich
-  const jdNoon = (iso: string) => Date.parse(`${iso}T12:00:00Z`) / 86_400_000 + 2440587.5;
-
-  it("reaches the tropics at the solstices and the equator at the equinox", () => {
-    expect(solarDeclinationDeg(jdNoon("2026-06-21"))).toBeCloseTo(23.44, 1);
-    expect(solarDeclinationDeg(jdNoon("2026-12-21"))).toBeCloseTo(-23.44, 1);
-    expect(Math.abs(solarDeclinationDeg(jdNoon("2026-03-20")))).toBeLessThan(0.3);
+    expect(hoursOf(PORTLAND, "")).toBeNull();
+    expect(hoursOf(PORTLAND, "June 21")).toBeNull();
+    expect(hoursOf(PORTLAND, "2026-13-40")).toBeNull();
   });
 });
 
@@ -119,16 +111,16 @@ describe("sunDay", () => {
     const day = sunDay({ lat: 51.4769, lon: 0 }, "2026-06-21")!;
     at(day.rise, "2026-06-21T03:43:00Z");
     at(day.set, "2026-06-21T20:21:00Z");
-    expect(formatSunTimes(day, "Europe/London", "en-US")).toMatch(/^4:4\d AM – 9:2\d PM$/);
+    expect(sunClock(day, "Europe/London", "en-US")).toEqual({ rise: expect.stringMatching(/^4:4\d AM$/), set: expect.stringMatching(/^9:2\d PM$/) });
     // a reader whose clock runs to 24 hours reads it on theirs
-    expect(formatSunTimes(day, "Europe/London", "en-GB")).toMatch(/^4:4\d – 21:2\d$/);
+    expect(sunClock(day, "Europe/London", "en-GB")).toEqual({ rise: expect.stringMatching(/^4:4\d$/), set: expect.stringMatching(/^21:2\d$/) });
   });
 
   it("Portland on the June solstice, west of Greenwich, sets after midnight UTC on its own date", () => {
     const day = sunDay(PORTLAND, "2026-06-21")!;
     at(day.rise, "2026-06-21T12:22:00Z");
     at(day.set, "2026-06-22T04:03:00Z");
-    expect(formatSunTimes(day, "America/Los_Angeles", "en-US")).toMatch(/^5:2\d AM – 9:0\d PM$/);
+    expect(sunClock(day, "America/Los_Angeles", "en-US")).toEqual({ rise: expect.stringMatching(/^5:2\d AM$/), set: expect.stringMatching(/^9:0\d PM$/) });
   });
 
   it("reads a day's light as the time between the two", () => {
@@ -137,8 +129,10 @@ describe("sunDay", () => {
   });
 
   it("says what a polar day is, with no moments to read", () => {
-    expect(formatSunTimes(sunDay({ lat: 80, lon: 0 }, "2026-06-21")!, "UTC")).toBe("Sun up all day");
-    expect(formatSunTimes(sunDay({ lat: 80, lon: 0 }, "2026-12-21")!, "UTC")).toBe("No sunrise");
+    const summer = sunDay({ lat: 80, lon: 0 }, "2026-06-21")!;
+    const winter = sunDay({ lat: 80, lon: 0 }, "2026-12-21")!;
+    expect([sunClock(summer, "UTC"), polarDay(summer)]).toEqual([null, "Sun up all day"]);
+    expect([sunClock(winter, "UTC"), polarDay(winter)]).toEqual([null, "No sunrise"]);
   });
 });
 

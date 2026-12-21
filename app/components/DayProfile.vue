@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { DayProfileStretch } from "~/composables/useTrailPlanRoute";
+import type { DayProfileStretch } from "~~/shared/hikeReadings";
 import type { DisplayDistanceUnit } from "~~/shared/trailDistance";
 
 // A TRIP DAY'S OWN ELEVATION PROFILE, under its hike in the editor and on the share page

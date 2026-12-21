@@ -33,7 +33,6 @@ function open(days: TripDay[]) {
   const controller = { updateDay: vi.fn<(id: string, patch: DayPatch) => void>() };
   const plan = useTrailPlanRoute({
     snapshot: live,
-    stored,
     days: stored,
     controller,
   });
@@ -95,7 +94,7 @@ describe("useTrailPlanRoute", () => {
       pendingBlankId: ref(null),
     });
 
-    const plan = useTrailPlanRoute({ snapshot: live, stored, days: stored, controller });
+    const plan = useTrailPlanRoute({ snapshot: live, days: stored, controller });
 
     expect(plan.waypoints.value.map((waypoint) => waypoint.kind)).toEqual(["trailhead", "water", "end"]);
   });
