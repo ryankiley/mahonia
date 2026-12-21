@@ -7,6 +7,7 @@ import { LISTS_DDL } from "../server/utils/db";
 import { createList } from "../server/utils/listRepo";
 import { createTestDb } from "./helpers/db";
 import { dbState } from "./helpers/dbMock";
+import { item } from "./helpers/list";
 
 vi.mock("../server/utils/db", async (o) => (await import("./helpers/dbMock")).mockDbModule(o));
 
@@ -27,7 +28,7 @@ const backup = (patch: Record<string, unknown> = {}) => ({
       title: "Sierra loop",
       displayUnit: "oz",
       folders: [normalizeFolder({ id: "f1", name: "Shelter", colorKey: "moss", defaultClassification: "base", sortOrder: 0 })],
-      items: [{ id: "i1", folderId: "f1", name: "Duplex", unitWeightMg: 538_000, qty: 1, classification: null, sortOrder: 0 }],
+      items: [item({ id: "i1", name: "Duplex", unitWeightMg: 538_000 })],
     }),
   ),
   ...patch,

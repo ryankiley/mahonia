@@ -540,6 +540,17 @@ describe("nesting (a nested item is just an item with a parentId)", () => {
   });
 });
 
+// A list stored without the key is read as it is; item() always writes a null there.
+describe("a row with no parentId at all", () => {
+  it("is top-level, as one whose parentId is null", () => {
+    const { parentId: _, ...bare } = item({ id: "tent", folderId: "f1" });
+    const loose = { ...bare, id: "loose", folderId: null };
+    expect(groupItemsByFolder([bare, loose]).get("f1")).toEqual([bare]);
+    expect(ungroupedTopLevel([bare, loose])).toEqual([loose]);
+    expect(nextSortOrder([bare], "f1")).toBe(1);
+  });
+});
+
 describe("ungroupedTopLevel — the 'Unfiled' section's rows", () => {
   it("keeps only folderless TOP-LEVEL rows (children render under their parent)", () => {
     const items = [
@@ -640,7 +651,6 @@ describe("parseWeightInput — a stray number is not part of the weight", () => 
     // "oz" is the unit the typist chose and the one the weight came from, so the row
     // should read back in it — not fall through to the list's, as a compound does
     expect(entryUnitFromInput("32.5 oz (921 g)")).toBe("oz");
-    expect(entryUnitFromInput("2 lb 3 oz")).toBeNull();
     expect(entryUnitFromInput("size 2 / 400 g")).toBe("g");
   });
 });

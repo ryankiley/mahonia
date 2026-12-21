@@ -22,7 +22,7 @@ import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
 import { mountRowOver } from "./helpers/itemRow";
 import ItemInput from "~/components/ItemInput.vue";
 import type { Item, ListSnapshot } from "~~/shared/types";
-import { blankList } from "./helpers/list";
+import { blankList, gear } from "./helpers/list";
 import { gearListStub, vaultWithHits } from "./helpers/gearList";
 import type { NameCommit } from "~/composables/useCatalogSearch";
 
@@ -44,35 +44,25 @@ mockNuxtImport("useGearList", () => () => gearListStub({ snapshot }));
 
 // A row as a catalog pick leaves it: linked, the catalog's weight, and the link
 // baseline stamped at the weight it was linked AT.
-const catalogPicked: Item = {
-  id: "i1",
-  folderId: "f1",
+const catalogPicked = gear({
   name: "Lanshan 1 Pro Tent",
   brand: "3FULGEAR",
   unitWeightMg: 688_000,
   weightOverridden: false,
   catalogItemId: 1,
   catalogWeightMgAtLink: 688_000,
-  qty: 1,
-  classification: null,
-  sortOrder: 0,
-};
+});
 
 // A row as a VAULT pick leaves it: your weight, your name, and a catalog link kept
 // for provenance — but no link baseline, because your weight isn't the catalog's.
-const vaultPicked: Item = {
-  id: "i1",
-  folderId: "f1",
+const vaultPicked = gear({
   name: "Duplex",
   brand: "Zpacks",
   unitWeightMg: 545_000,
   weightOverridden: true,
   nameOverridden: true,
   catalogItemId: 200,
-  qty: 1,
-  classification: null,
-  sortOrder: 0,
-};
+});
 
 const mountRow = (item: Item) => mountRowOver(snapshot, [{ ...item }]);
 

@@ -5,11 +5,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
-import VaultPane from "~/components/VaultPane.vue";
 import { OWNED, ownedKey } from "~/utils/sessionOwner";
 import { readGearCopy, useVaultList, useVaultOps, writeGearCopy } from "~/composables/useVaultList";
 import type { VaultEntry } from "~~/shared/vault";
 import { vaultRow } from "./helpers/vault";
+import { openPane, paneController } from "./helpers/vaultPane";
 
 const OWNER = "a1b2c3d4e5f60718";
 const OTHER = "ffffffffffffffff";
@@ -24,14 +24,7 @@ mockNuxtImport("useVaultAccess", () => () => ({
   vaultKnown: computed(() => true),
   vaultFetch: (url: string) => access.read(url),
 }));
-mockNuxtImport("useGearList", () => () => ({
-  snapshot: ref({ folders: [], items: [], displayUnit: "g" }),
-  addVaultItem: vi.fn(),
-  moveItem: vi.fn(),
-  vaultGear: ref(new Map()),
-  vaultGearAsked: ref(new Set()),
-  vaultGearSettled: ref(true),
-}));
+mockNuxtImport("useGearList", () => () => paneController());
 mockNuxtImport("useItemDnd", () => () => ({ startInsert: vi.fn(), dragId: ref(null) }));
 
 enableAutoUnmount(afterEach);
@@ -53,12 +46,6 @@ afterEach(() => {
   setCookie("mh_session_owner", null);
 });
 
-async function openPane() {
-  const wrapper = mount(VaultPane, { props: { width: 368 }, attachTo: document.body });
-  await flushPromises();
-  await nextTick();
-  return wrapper;
-}
 const rowNames = (pane: Awaited<ReturnType<typeof openPane>>) => pane.findAll(".vp__add").map((b) => b.text());
 
 describe("the device's copy of My Gear", () => {

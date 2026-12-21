@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { categorySegments, displacedIds } from "../shared/categorySegments";
 import type { ListData } from "../shared/types";
+import { item } from "./helpers/list";
 
 const dataWithWeights = (): ListData => ({
   folders: [
@@ -10,10 +11,10 @@ const dataWithWeights = (): ListData => ({
     { id: "f4", name: "Kitchen", colorKey: "kitchen", defaultClassification: "base", sortOrder: 3 },
   ],
   items: [
-    { id: "i1", folderId: "f1", name: "Tent", unitWeightMg: 500_000, qty: 1, classification: null, sortOrder: 0 },
-    { id: "i2", folderId: "f2", name: "Quilt", unitWeightMg: 400_000, qty: 1, classification: null, sortOrder: 0 },
-    { id: "i3", folderId: "f3", name: "Pack", unitWeightMg: 300_000, qty: 1, classification: null, sortOrder: 0 },
-    { id: "i4", folderId: "f4", name: "Stove", unitWeightMg: 100_000, qty: 1, classification: null, sortOrder: 0 },
+    item({ id: "i1", name: "Tent", unitWeightMg: 500_000 }),
+    item({ id: "i2", folderId: "f2", name: "Quilt", unitWeightMg: 400_000 }),
+    item({ id: "i3", folderId: "f3", name: "Pack", unitWeightMg: 300_000 }),
+    item({ id: "i4", folderId: "f4", name: "Stove", unitWeightMg: 100_000 }),
   ],
 });
 
@@ -27,14 +28,14 @@ describe("category segments (CategoryBar's data)", () => {
     const data = dataWithWeights();
     expect(categorySegments(data).map((s) => s.id)).toEqual(["f1", "f2", "f3", "f4"]);
     // the stove's folder overtakes the rest: the order changes, the ids go with their folders
-    data.items.push({ id: "i5", folderId: "f4", name: "Pot", unitWeightMg: 900_000, qty: 1, classification: null, sortOrder: 1 });
-    data.items.push({ id: "i6", folderId: null, name: "Loose", unitWeightMg: 50_000, qty: 1, classification: null, sortOrder: 0 });
+    data.items.push(item({ id: "i5", folderId: "f4", name: "Pot", unitWeightMg: 900_000, sortOrder: 1 }));
+    data.items.push(item({ id: "i6", folderId: null, name: "Loose", unitWeightMg: 50_000 }));
     expect(categorySegments(data).map((s) => s.id)).toEqual(["f4", "f1", "f2", "f3", ""]);
   });
   it("returns nothing for a weightless list (weight is optional)", () => {
     const empty: ListData = {
       folders: [{ id: "f1", name: "X", defaultClassification: "base", sortOrder: 0 }],
-      items: [{ id: "i1", folderId: "f1", name: "Thing", unitWeightMg: 0, qty: 1, classification: null, sortOrder: 0 }],
+      items: [item({ id: "i1", name: "Thing" })],
     };
     expect(categorySegments(empty)).toEqual([]);
   });

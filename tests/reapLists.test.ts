@@ -10,6 +10,7 @@ import { applyOps, type DayPatch, type Op } from "../shared/ops";
 import { pickListMeta, stateData, type ListData, type ListSnapshot } from "../shared/types";
 import { createTestDb, makeList, type TestDb } from "./helpers/db";
 import { dbState } from "./helpers/dbMock";
+import { item } from "./helpers/list";
 
 vi.mock("../server/utils/db", async (o) => (await import("./helpers/dbMock")).mockDbModule(o));
 
@@ -19,13 +20,13 @@ vi.mock("../server/utils/db", async (o) => (await import("./helpers/dbMock")).mo
 const DAY = 86_400_000;
 const oneItem: ListData = {
   folders: [],
-  items: [{ id: "i1", folderId: null, name: "Tent", unitWeightMg: 500_000, qty: 1, classification: null, sortOrder: 0 }],
+  items: [item({ id: "i1", folderId: null, name: "Tent", unitWeightMg: 500_000 })],
 };
 const twoItems: ListData = {
   folders: [],
   items: [
-    { id: "i1", folderId: null, name: "Tent", unitWeightMg: 500_000, qty: 1, classification: null, sortOrder: 0 },
-    { id: "i2", folderId: null, name: "Quilt", unitWeightMg: 400_000, qty: 1, classification: null, sortOrder: 1 },
+    item({ id: "i1", folderId: null, name: "Tent", unitWeightMg: 500_000 }),
+    item({ id: "i2", folderId: null, name: "Quilt", unitWeightMg: 400_000, sortOrder: 1 }),
   ],
 };
 
@@ -197,7 +198,7 @@ describe("a trip saves a new list and keeps it from the reap", () => {
   });
 
   it("does the same with one item on the list", async () => {
-    const tent = { id: "i1", folderId: "f0", name: "Tent", unitWeightMg: 900_000, qty: 1, classification: null, sortOrder: 0 };
+    const tent = item({ id: "i1", folderId: "f0", name: "Tent", unitWeightMg: 900_000 });
     expect(await reapedAfter([{ t: "addItem", item: tent }])).toEqual(notTrips);
   });
 

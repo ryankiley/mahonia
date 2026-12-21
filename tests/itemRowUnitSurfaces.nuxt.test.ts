@@ -18,7 +18,7 @@ import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
 import { mountRowOver } from "./helpers/itemRow";
 import { useCatalogCorrection } from "~/composables/useCatalogCorrection";
 import type { Item, ListSnapshot } from "~~/shared/types";
-import { blankList } from "./helpers/list";
+import { blankList, gear } from "./helpers/list";
 import { gearListStub, quietVaultAccess } from "./helpers/gearList";
 
 // one catalog hit for the autocomplete to print a weight beside
@@ -39,9 +39,7 @@ enableAutoUnmount(afterEach);
 
 // the chair from the catalog at 553 g, weighed at home at 656 g, and switched to
 // read in grams — the nudge is showing
-const chair: Item = {
-  id: "i1",
-  folderId: "f1",
+const chair = gear({
   name: "Moonlite Elite Reclining Chair",
   brand: "Nemo",
   unitWeightMg: 656_000,
@@ -49,10 +47,7 @@ const chair: Item = {
   entryUnit: "g",
   catalogItemId: 12,
   catalogWeightMgAtLink: 553_000,
-  qty: 1,
-  classification: null,
-  sortOrder: 0,
-};
+});
 
 const mountRow = (item: Item) => mountRowOver(snapshot, [{ ...item }], undefined, { displayUnit: "lb" });
 

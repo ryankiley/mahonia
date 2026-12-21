@@ -12,6 +12,7 @@ import { encodePolyline } from "../shared/polyline";
 import type { ListSnapshot } from "../shared/types";
 import type { VaultEntry } from "../shared/vault";
 import { createTestDb, makeList, makeLists } from "./helpers/db";
+import { item } from "./helpers/list";
 
 // The account takeout: every claimed list as the OWNER holds it, in the shape a list's
 // own backup has, plus the gear in the shape its own export has.
@@ -28,7 +29,7 @@ describe("exportClaimedLists", () => {
       routeGeometry: GEOMETRY,
       data: {
         folders: [],
-        items: [{ id: "i1", folderId: null, name: "Tent", unitWeightMg: 1_000_000, qty: 1, classification: null, sortOrder: 0, packed: true }],
+        items: [item({ id: "i1", folderId: null, name: "Tent", unitWeightMg: 1_000_000, packed: true })],
         waypoints: [{ id: "w1", kind: "water", alongM: 500, label: "Spring" }],
       },
       createdAt: new Date("2026-01-01T00:00:00Z"),
@@ -99,7 +100,7 @@ describe("the takeout's shape", () => {
     routeGeometry: GEOMETRY,
     trailDistanceM: 1_500,
     folders: [{ id: "f1", name: "Shelter", defaultClassification: "base", sortOrder: 0 }],
-    items: [{ id: "i1", folderId: "f1", name: "Duplex", brand: "Zpacks", unitWeightMg: 538_000, qty: 1, classification: null, sortOrder: 0, packed: true }],
+    items: [item({ id: "i1", name: "Duplex", brand: "Zpacks", unitWeightMg: 538_000, packed: true })],
     days: [{ id: "d1", sortOrder: 0, distanceM: 1_500 }],
     waypoints: [{ id: "w1", kind: "water", alongM: 500, label: "Spring" }],
     people: [{ id: "p1", name: "Sam", colorKey: "shelter", sortOrder: 0 }],

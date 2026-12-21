@@ -8,7 +8,7 @@ import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { readBody } from "h3";
 import ImportModal from "~/components/ImportModal.vue";
-import { snapshotFor } from "./helpers/list";
+import { item as listItem, snapshotFor } from "./helpers/list";
 import { listToMarkdown } from "~~/shared/exporters/markdown";
 
 mockNuxtImport("useVaultAccess", () => () => ({
@@ -52,7 +52,7 @@ registerEndpoint("/api/s/SHARED000001", () => ({
     slug: "s",
     title: "Timberline",
     folders: [{ id: "f", name: "Shelter", colorKey: "green", defaultClassification: "base", sortOrder: 0 }],
-    items: [{ id: "i", folderId: "f", name: "Tiger Wall UL2", brand: "Big Agnes", qty: 1, sortOrder: 0, unitWeightMg: 992000, classification: null }],
+    items: [listItem({ id: "i", folderId: "f", name: "Tiger Wall UL2", brand: "Big Agnes", unitWeightMg: 992000 })],
   }),
 }));
 registerEndpoint("/api/import", {
@@ -62,7 +62,7 @@ registerEndpoint("/api/import", {
     return {
       data: {
         folders: [{ id: "f", name: "Shelter", sortOrder: 0 }],
-        items: [{ id: "i", folderId: "f", name: "Tent", qty: 1, sortOrder: 0, unitWeightMg: 1, classification: "base" }],
+        items: [listItem({ id: "i", folderId: "f", name: "Tent", unitWeightMg: 1, classification: "base" })],
       },
     };
   },
@@ -131,7 +131,7 @@ describe("importing a list", () => {
         slug: "s",
         title: "Edited copy",
         folders: [{ id: "f", name: "Shelter", colorKey: "green", defaultClassification: "base", sortOrder: 0 }],
-        items: [{ id: "i", folderId: "f", name: "Duplex", qty: 1, sortOrder: 0, unitWeightMg: 510_000, classification: null }],
+        items: [listItem({ id: "i", folderId: "f", name: "Duplex", unitWeightMg: 510_000 })],
       }),
     );
     expect(md).toContain("mahonia.app/s/SHARED000001");
@@ -153,7 +153,7 @@ describe("importing a list", () => {
     matchReply = [{ id: 4, brand: "Clif", name: "Builders Bar", variant: null, weightMg: 68_000, weightSource: "manufacturer", verified: true, commonName: "Energy bar", categoryHint: "consumable", kcal: 290 }];
     const backup = JSON.stringify({
       folders: [{ id: "f", name: "Food", colorKey: "food", defaultClassification: "consumable", sortOrder: 0 }],
-      items: [{ id: "i", folderId: "f", name: "Clif Builders Bar", qty: 1, sortOrder: 0, unitWeightMg: 0, classification: null }],
+      items: [listItem({ id: "i", folderId: "f", name: "Clif Builders Bar" })],
     });
     const w = dialog();
     await submit(w, backup);
