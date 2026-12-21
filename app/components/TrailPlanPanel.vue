@@ -755,16 +755,6 @@ function onPlaceFocusOut(id: string, e: FocusEvent) {
   if ((e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) return;
   if (notingPlace.value === id) notingPlace.value = null;
 }
-// Trailhead and Trail end are fixed names with no field to click into, so a click on
-// one opens its row's note (Ryan, 2026-12-06: "trail head and trail ends need note
-// fields"), where a place's name opens its row by being typed in.
-async function noteFixedRow(id: string, e: MouseEvent) {
-  const row = (e.currentTarget as HTMLElement).closest("li");
-  notingPlace.value = id;
-  await nextTick();
-  row?.querySelector<HTMLTextAreaElement>(".plan__placenote textarea")?.focus();
-}
-
 // The day's title and note commit on change like the figures do. "" is the clear: a
 // string survives the JSON trip whole, so it needs no sentinel (see DayPatch).
 function commitDayTitle(d: TripDay | null, i: number, e: Event) {
@@ -1192,10 +1182,17 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               <!-- EVERY ROW READS ITS COMMON NAME, THEN WHERE IT IS (Ryan, 2026-12-06:
                    "very clear formatting consistency with common name of row, then a maps
                    named location too"): "Breakfast", then the hotel it's at, first on the
-                   line under it. The hike's is Trailhead, its other end's row Trail end
-                   (Ryan, 2026-12-06: "trail head and trail end as two rows"), fixed, since
-                   that is what they are; a place's is typed. -->
-              <span v-if="isWalk(e)" class="field wprow__name plan__fixedname" @click="noteFixedRow(e.id, $event)">{{ TRAILHEAD }}</span>
+                   line under it. The hike's two rows (Ryan, 2026-12-06: "trail head
+                   and trail end as two rows") are named by where they are, the boot and the
+                   flag saying which end is which (Ryan, 2026-12-21: "should we just use name
+                   of those places? imo the icon is clear"): Trailhead and Trail end are what
+                   each asks for while it's empty. -->
+              <span v-if="isWalk(e)" class="wprow__name plan__at">
+                <!-- the hike's start: with its trail end it puts the day on the route
+                     (shared/tripDay tripDayRanges), so the map's colour, the profile, the
+                     distance and the climb follow -->
+                <RowPlaceField :day="i + 1" :near="placeBias[i] ?? null" :place="e.from" :prompt="TRAILHEAD" :label="`Where the hike on day ${i + 1} starts`" @add="(p) => setHikeEnd(i, e.id, 'from', p)" />
+              </span>
               <input
                 v-else
                 class="field wprow__name"
@@ -1254,17 +1251,15 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                      "cable car and luggage transfer and breakfast all need locations"): the
                      map's name for it, from the place search, picked or typed, the arrow
                      after it the way out to Google Maps where it knows where it is (Ryan,
-                     2026-12-06: "put the arrow for links on the trailing side"). The hike's is
-                     its trailhead: with its trail end it puts the day on the route
-                     (shared/tripDay tripDayRanges), so the map's colour, the profile, the
-                     distance and the climb follow. -->
-                <span class="tripday__part plan__at">
+                     2026-12-06: "put the arrow for links on the trailing side"). The hike's
+                     is its name, above. -->
+                <span v-if="!isWalk(e)" class="tripday__part plan__at">
                   <RowPlaceField
                     :day="i + 1"
                     :near="placeBias[i] ?? null"
                     :place="placeOf(e)"
-                    :label="isWalk(e) ? `Where the hike on day ${i + 1} starts` : `Where ${e.label} is, on day ${i + 1}`"
-                    @add="(p) => (isWalk(e) ? setHikeEnd(i, e.id, 'from', p) : placeEntry(i, e.id, p))"
+                    :label="`Where ${e.label} is, on day ${i + 1}`"
+                    @add="(p) => placeEntry(i, e.id, p)"
                   />
                 </span>
                 <span v-if="e.time || notingPlace === e.id || guessText(i, e.id)" class="tripday__part">
@@ -1409,14 +1404,13 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 <span v-else class="wprow__fixedkind wprow__rail plan__campkind" role="img" aria-label="The trail end">
                   <SvgIcon :icon="HIKE_END_ICON.trailend" aria-hidden="true" />
                 </span>
-                <span class="field wprow__name plan__fixedname" @click="noteFixedRow(trailEndIdOf(e.id), $event)">{{ TRAIL_END }}</span>
+                <span class="wprow__name plan__at">
+                  <RowPlaceField :day="i + 1" :near="placeBias[i] ?? null" :place="e.to" :prompt="TRAIL_END" :label="`Where the hike on day ${i + 1} ends`" @add="(p) => setHikeEnd(i, e.id, 'to', p)" />
+                </span>
                 <span v-if="trailEndOf(i, e.id)?.trailEndM != null" class="wprow__dist">{{ distanceAt(trailEndOf(i, e.id)!.trailEndM!) }}</span>
                 <span v-else class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i] }}</span></span>
                 <span class="wprow__del" aria-hidden="true" />
                 <div class="wprow__sub plan__placesub tripday__parts">
-                  <span class="tripday__part plan__at">
-                    <RowPlaceField :day="i + 1" :near="placeBias[i] ?? null" :place="e.to" :label="`Where the hike on day ${i + 1} ends`" @add="(p) => setHikeEnd(i, e.id, 'to', p)" />
-                  </span>
                   <!-- when it's reached, from the trailhead's time and the walking time, a
                        guess's quieter shade while the trailhead's is one too -->
                   <span v-if="arrivalText(i, e)" class="tripday__part" :class="{ plan__guess: !e.time }"><span class="visually-hidden">Reached about </span>{{ arrivalText(i, e) }}</span>
@@ -1830,17 +1824,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__placenote {
   flex: 1 1 auto;
 }
-/* the hike's two rows' common names, which aren't typed: the name field's box and line, so
-   they sit as a typed name does */
-.plan__fixedname {
-  display: flex;
-  align-items: center;
-  /* a click on it opens the row's note (noteFixedRow) */
-  cursor: text;
-}
-/* WHERE A ROW IS, the place search (DayPlaceInput) drawn as the sub-line's text, as a
-   row's time is (plan__time): upright, quiet, as wide as what it holds, its arrow out to
-   Google Maps after it */
+/* WHERE A ROW IS, the place search (DayPlaceInput) as wide as what it holds, its arrow out
+   to Google Maps after it: drawn as the sub-line's text, as a row's time is (plan__time),
+   upright and quiet, or as the name of a hike's end, a name field's box and line */
 .plan__at {
   display: inline-flex;
   align-items: center;
@@ -1857,7 +1843,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   color: var(--foreground-secondary);
 }
 @supports (field-sizing: content) {
-  .plan__placesub .plan__at :deep(.field) {
+  .plan__at :deep(.field) {
     field-sizing: content;
     width: auto;
     min-width: 2ch;

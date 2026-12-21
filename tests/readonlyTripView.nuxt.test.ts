@@ -319,7 +319,7 @@ describe("a shared day's night", () => {
     });
     const [day] = await openTrip(mountView(list));
     const rows = day!.findAll(".trip__pins .trip__row");
-    expect(rows.map((r) => r.get(".trip__what").text())).toEqual(["Trailhead", "Water: Spring", "Finish: Trail end"]);
+    expect(rows.map((r) => r.get(".trip__what").text())).toEqual(["Trailhead", "Water: Spring", "Finish: Lac Blanc"]);
     expect(rows[0]!.find(".trip__at").exists()).toBe(true);
     expect(rows[2]!.find(".trip__at").exists()).toBe(true);
   });
@@ -464,7 +464,7 @@ describe("a shared day's night", () => {
     expect(bakery!.findAll(".trip__sub .tripday__part").map((p) => p.text())).toEqual(["About ~7:30 PM"]);
   });
 
-  it("reads the hike's ends as two rows, Trailhead and Trail end, each with where it is", async () => {
+  it("reads the hike's ends as two rows, each named by where it is", async () => {
     const list = trip();
     list.days![1] = {
       ...list.days![1]!,
@@ -472,9 +472,9 @@ describe("a shared day's night", () => {
     };
     const days = await openTrip(mountView(list));
     const rows = days[1]!.findAll(".trip__pins .trip__row");
-    expect(rows.map((r) => r.get(".trip__what").text())).toEqual(["Trailhead", "Trail end", "Hut: Rifugio Bonatti"]);
-    expect(rows[0]!.get(".trip__sub a").text()).toBe("Les Houches");
-    expect(rows[1]!.get(".trip__sub .tripday__part").text()).toBe("Les Contamines");
+    expect(rows.map((r) => r.get(".trip__what").text())).toEqual(["Trailhead: Les Houches", "Trail end: Les Contamines", "Hut: Rifugio Bonatti"]);
+    expect(rows[0]!.get(".trip__what a").text()).toBe("Les Houches");
+    expect(rows[1]!.find(".trip__what a").exists()).toBe(false);
   });
 });
 

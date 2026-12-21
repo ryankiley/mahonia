@@ -191,8 +191,10 @@ function subParts(e: DayEntry, i: number): SubPart[] {
 
 /** whether the hike's trail end has a row: a place, a note, or when it's reached */
 const listsTrailEnd = (e: DayEntry, i: number) => !!(e.to || e.endNote || arrivalPart(e, i) || trailEndOf(i, e.id));
-/** whether the hike has either end to list, so its row reads Trailhead */
-const listsEnds = (e: DayEntry, i: number) => !!e.from || listsTrailEnd(e, i);
+/** where a row is, said under its name: not the hike's, whose name is where it starts */
+const rowPlace = (e: DayEntry) => (isWalk(e) ? undefined : placeOf(e));
+/** what a trail end's glyph says, spoken: the night or the finish it is, or the trail end */
+const trailEndSaid = (e: DayEntry, i: number) => trailEndMeta(e, i)?.label ?? (e.to ? TRAIL_END : null);
 /** the trail end's sub-line after where it is, part by part, as a row's (subParts): when
  *  it's reached, its height where the night's row folded into the hotel's or into it, its
  *  note */
@@ -354,9 +356,12 @@ const tripId = useId();
             <li class="trip__row" :class="{ tripday__onhike: isWalk(e) && listsTrailEnd(e, i) }">
               <span class="trip__what">
                 <SvgIcon :icon="isWalk(e) ? HIKE_END_ICON.trailhead : PLACE_KIND_META[placeKindOf(e)].icon" class="trip__node" aria-hidden="true" />
-                <!-- its common name, as the editor's row reads it: the hike's Trailhead
-                     where it has ends, its trail end a row of its own after its pins -->
-                <span>{{ isWalk(e) && listsEnds(e, i) ? TRAILHEAD : e.label }}</span>
+                <!-- its common name, as the editor's row reads it: the hike's is where it
+                     starts, or Trailhead while that isn't said and it has another end to
+                     list, its trail end a row of its own after its pins. The glyph says
+                     which end it is, so it's spoken. -->
+                <span v-if="isWalk(e) && e.from"><span class="visually-hidden">{{ TRAILHEAD }}: </span><TripPlaceAt :place="e.from" name /></span>
+                <span v-else>{{ isWalk(e) && listsTrailEnd(e, i) ? TRAILHEAD : e.label }}</span>
               </span>
               <!-- where the route's own trailhead stands for it, how far along (folds) -->
               <span v-if="isWalk(e) && trailheadAt(i, e.id) != null" class="trip__at">{{ distanceAt(trailheadAt(i, e.id)!) }}</span>
@@ -365,8 +370,8 @@ const tripId = useId();
                    Maps where it knows where it is, with the arrow every link out of the
                    page wears (Forecast's); then its time; then the note in the aside
                    voice. -->
-              <span v-if="placeOf(e) || subParts(e, i).length" class="trip__sub tripday__parts">
-                <span v-if="placeOf(e)" class="tripday__part"><TripPlaceAt :place="placeOf(e)!" /></span>
+              <span v-if="rowPlace(e) || subParts(e, i).length" class="trip__sub tripday__parts">
+                <span v-if="rowPlace(e)" class="tripday__part"><TripPlaceAt :place="rowPlace(e)!" /></span>
                 <span v-for="(part, k) in subParts(e, i)" :key="k" class="tripday__part" :class="part.c"><span v-if="part.sr" class="visually-hidden">{{ part.sr }}</span><span v-if="part.approx" aria-hidden="true">~</span><NoteText :text="part.t" /></span>
               </span>
               <!-- THE HIKE'S FIGURES AND GROUND, under its row and not at the top of the
@@ -446,11 +451,10 @@ const tripId = useId();
                   <!-- the night it ends in, or the finish, in its glyph, spoken since the
                        glyph isn't (trailEndMeta) -->
                   <SvgIcon :icon="trailEndMeta(e, i)?.icon ?? HIKE_END_ICON.trailend" class="trip__node" aria-hidden="true" />
-                  <span><span v-if="trailEndMeta(e, i)" class="visually-hidden">{{ trailEndMeta(e, i)!.label }}: </span>{{ TRAIL_END }}</span>
+                  <span><span v-if="trailEndSaid(e, i)" class="visually-hidden">{{ trailEndSaid(e, i) }}: </span><TripPlaceAt v-if="e.to" :place="e.to" name /><template v-else>{{ TRAIL_END }}</template></span>
                 </span>
                 <span v-if="trailEndOf(i, e.id)?.trailEndM != null" class="trip__at">{{ distanceAt(trailEndOf(i, e.id)!.trailEndM!) }}</span>
-                <span class="trip__sub tripday__parts">
-                  <span v-if="e.to" class="tripday__part"><TripPlaceAt :place="e.to" /></span>
+                <span v-if="endParts(e, i).length" class="trip__sub tripday__parts">
                   <span v-for="(part, k) in endParts(e, i)" :key="k" class="tripday__part" :class="part.c"><span v-if="part.sr" class="visually-hidden">{{ part.sr }}</span><span v-if="part.approx" aria-hidden="true">~</span><NoteText :text="part.t" /></span>
                 </span>
               </li>
