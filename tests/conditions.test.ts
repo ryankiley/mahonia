@@ -125,35 +125,52 @@ describe("in words", () => {
     expect(degrees(-0.4, "km")).toBe("0°C");
   });
 
-  it("says the line: the usual range and how often it rains", () => {
-    expect(conditionsLine(typical(), "km")).toBe("Usually 7–21°C, rain 1 day in 3");
-    expect(conditionsLine(typical(), "mi")).toBe("Usually 45–69°F, rain 1 day in 3");
+  it("says the line: the usual range and how likely rain is", () => {
+    expect(conditionsLine(typical(), "km")).toBe("Usually 7–21°C, chance of rain");
+    expect(conditionsLine(typical(), "mi")).toBe("Usually 45–69°F, chance of rain");
     // a minus sign beside the range's dash reads as a second dash
     expect(conditionsLine(typical({ lowC: -4.2, highC: 3.1, wetShare: 0.2 }), "km")).toBe(
-      "Usually \u22124 to 3°C, rain or snow 1 day in 5",
+      "Usually \u22124 to 3°C, chance of rain or snow",
     );
-    expect(conditionsLine(typical({ lowC: 20.2, highC: 19.8 }), "km")).toBe("Usually 20°C, rain 1 day in 3");
+    expect(conditionsLine(typical({ lowC: 20.2, highC: 19.8 }), "km")).toBe("Usually 20°C, chance of rain");
   });
 
-  it("says how often it's wet the way a person would", () => {
+  it("says how likely a wet day is, in a forecast's words", () => {
     const words = (wetShare: number, lowC = 8, highC = 20) => wetWords({ wetShare, lowC, highC });
-    expect(words(0.02)).toBe("rarely rains");
-    expect(words(0.02, 0)).toBe("rarely rains or snows");
-    expect(words(0.1)).toBe("rain 1 day in 10");
-    expect(words(0.26)).toBe("rain 1 day in 4");
-    expect(words(0.5)).toBe("rain 1 day in 2");
-    expect(words(0.64)).toBe("rain 2 days in 3");
-    expect(words(0.74)).toBe("rain 3 days in 4");
-    expect(words(0.9)).toBe("rain most days");
-    expect(words(0.33, 1)).toBe("rain or snow 1 day in 3");
+    expect(words(0)).toBe("rain unlikely");
+    expect(words(0.19)).toBe("rain unlikely");
+    expect(words(0.2)).toBe("chance of rain");
+    expect(words(0.49)).toBe("chance of rain");
+    // likely from half the days (Ryan, 2026-12-20), ten points under weather.gov's 60
+    expect(words(0.5)).toBe("rain likely");
+    expect(words(0.53)).toBe("rain likely");
+    expect(words(0.79)).toBe("rain likely");
+    expect(words(0.8)).toBe("rain very likely");
+    expect(words(1)).toBe("rain very likely");
+    expect(words(0.33, 1)).toBe("chance of rain or snow");
+    expect(words(0.6, 1)).toBe("rain or snow likely");
     // below freezing all day, it's snow, as the forecast says
-    expect(words(0.33, -9, 0)).toBe("snow 1 day in 3");
-    expect(words(0.02, -9, -2)).toBe("rarely snows");
+    expect(words(0.33, -9, 0)).toBe("chance of snow");
+    expect(words(0.02, -9, -2)).toBe("snow unlikely");
   });
 
-  it("says in a short tip which years, and the cold end", () => {
-    expect(conditionsTip(typical(), "km")).toBe("From 2016 to 2025. 1 night in 10 below 3°C.");
-    expect(conditionsTip(typical(), "mi")).toBe("From 2016 to 2025. 1 night in 10 below 38°F.");
+  it("says in a tip, as a person would, which years, how often it was wet, and the cold end", () => {
+    expect(conditionsTip(typical(), "km")).toBe(
+      "From 2016 to 2025, it rained about one day in three around this date, and one night in ten dropped below 3°C.",
+    );
+    expect(conditionsTip(typical({ wetShare: 0.53 }), "mi")).toBe(
+      "From 2016 to 2025, it rained about half the days around this date, and one night in ten dropped below 38°F.",
+    );
+    const wet = (wetShare: number, lowC = 8, highC = 20) =>
+      conditionsTip(typical({ wetShare, lowC, highC }), "km").split(", ")[1];
+    expect(wet(0.02)).toBe("it hardly ever rained around this date");
+    expect(wet(0.1)).toBe("it rained about one day in ten around this date");
+    expect(wet(0.64)).toBe("it rained about two days in three around this date");
+    expect(wet(0.97)).toBe("it rained almost every day around this date");
+    expect(wet(0.33, -9, 0)).toBe("it snowed about one day in three around this date");
+    expect(wet(0.02, -9, -2)).toBe("it hardly ever snowed around this date");
+    expect(wet(0.5, 1)).toBe("rain or snow fell about half the days around this date");
+    expect(wet(0.02, 1)).toBe("rain or snow hardly ever fell around this date");
   });
 });
 

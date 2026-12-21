@@ -17,7 +17,7 @@ import { formatClockSpan, parseClockSpan } from "~~/shared/clockTime";
 import { formatHours, guessDayTimes, newRowIndex } from "~~/shared/dayTimes";
 import { guessPlaceKind, locatedPlaces, placeKindOf, placeOf, TRAIL_END, trailEndIdOf, TRAILHEAD, type PickedPlace } from "~~/shared/places";
 import { HIKE_END_ICON, placeWhat } from "~/utils/placeKinds";
-import { DAYLIGHT_MARGIN_H, formatDaylight, lightIsShort } from "~~/shared/daylight";
+import { daylightTip, lightIsShort } from "~~/shared/daylight";
 import { bySortOrder, formatKcal, formatWeight } from "~~/shared/weights";
 import {
   distanceFieldValue,
@@ -208,7 +208,7 @@ const roundKcal = (k: number) => Math.round(k / 100) * 100;
 // else says it exists.
 const burnTip = computed(() => {
   const at = formatBodyWeight(bodyG.value, bodyUnit.value);
-  return `Walking and resting, at ${at}${bodyIsDefault.value ? " (assumed). Set your weight in the ⋯ menu" : ""}. Good to about ±20%.`;
+  return `What walking and resting burn at ${at}${bodyIsDefault.value ? ", a guess until you set your weight in the ⋯ menu" : ""}. Could be 20% either way.`;
 });
 const tripKcal = computed(() =>
   estimates.value.reduce((s, e) => s + (e?.totalKcal ?? 0), 0),
@@ -307,15 +307,7 @@ const { dayEndPoints, dayDaylight, daySunTimes, dayWeather } = useRouteReadings(
 // ---- the light ----
 /** the walk above runs past the day's light, less the margin (shared/daylight) */
 const lightShort = (i: number) => lightIsShort(estimates.value[i]?.hours, dayDaylight.value[i]);
-function lightTip(i: number): string {
-  const hours = dayDaylight.value[i];
-  const base = `Sunrise and sunset at the middle of the day’s route, on its clocks${
-    hours != null && hours > 0 && hours < 24 ? `: ${formatDaylight(hours)} of light` : ""
-  }. They don’t allow for hills or weather.`;
-  return lightShort(i)
-    ? `${base} The walking time leaves under ${DAYLIGHT_MARGIN_H} hours of it to spare, so the day may end in the dark.`
-    : base;
-}
+const lightTip = (i: number) => daylightTip(dayDaylight.value[i], lightShort(i));
 
 // Naming a day lives in shared/tripDay.ts — a shared list shows the itinerary too, and
 // the two views must agree on what a day is called.
@@ -1388,7 +1380,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                   </span>
                   <!-- no `~` on this one: the RANGE is the hedge -->
                   <span class="tripday__hikepart plan__hikepart">
-                    <Tooltip v-if="estimates[i]" text="Walking time only, no breaks. Pace follows the gradient and the weight of your pack." preferred-placement="top">
+                    <Tooltip v-if="estimates[i]" text="Time on your feet, without breaks. The slope and your pack’s weight set the pace." preferred-placement="top">
                       <button type="button" class="plan__est" :aria-label="`Walking time ${formatHours(estimates[i]!.hours)}`">
                         <SvgIcon :icon="clockIcon(estimates[i]!.hours)" class="tripday__gl" aria-hidden="true" />
                         <span class="plan__fig tripday__fig">{{ formatHours(estimates[i]!.hours) }}</span>

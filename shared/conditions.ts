@@ -207,34 +207,63 @@ export function whatFalls(lowC: number, highC: number): Precip {
 }
 
 /**
- * How often it's wet, as a person says it: "rain 1 day in 3", "rain 2 days in 3", "rarely
- * rains". Where the middle low is about freezing, what falls may be snow, so it says
- * "rain or snow"; where the middle high is below it too, "snow".
+ * How likely a wet day is, in a forecast's words: "rain unlikely" under a fifth of the days,
+ * "chance of rain" to half, "rain likely" from half, "rain very likely" from four in five.
+ * weather.gov's own scale says likely from 60%; here it starts at half (Ryan, 2026-12-20:
+ * "rain 1 day in 2" read oddly, and half the days wet is a day to expect rain). Where the
+ * middle low is about freezing, what falls may be snow, so it says "rain or snow"; where the
+ * middle high is below it too, "snow".
  */
 export function wetWords(c: Pick<TypicalConditions, "wetShare" | "lowC" | "highC">): string {
   const what = whatFalls(c.lowC, c.highC);
   const p = c.wetShare;
-  if (p < 0.05) return what === "snow" ? "rarely snows" : what === "rain" ? "rarely rains" : "rarely rains or snows";
-  if (p > 0.85) return `${what} most days`;
-  if (p <= 0.5) return `${what} 1 day in ${Math.round(1 / p)}`;
-  // past half, the nearest of the fractions a person says
-  const said: [number, number][] = [[1, 2], [2, 3], [3, 4], [4, 5]];
-  const [k, n] = said.reduce((best, f) => (Math.abs(f[0] / f[1] - p) < Math.abs(best[0] / best[1] - p) ? f : best));
-  return `${what} ${k} day${k === 1 ? "" : "s"} in ${n}`;
+  if (p < 0.2) return `${what} unlikely`;
+  if (p < 0.5) return `chance of ${what}`;
+  if (p < 0.8) return `${what} likely`;
+  return `${what} very likely`;
 }
 
-/** The day's line: "Usually 7–21°C, rain 1 day in 3". */
+/** The day's line: "Usually 7–21°C, chance of rain". */
 export function conditionsLine(c: TypicalConditions, unit: DisplayDistanceUnit): string {
   return `Usually ${degreeRange(c.lowC, c.highC, unit)}, ${wetWords(c)}`;
 }
 
 /**
- * What the line is, in as few words as the day's other tips: which years, and the cold end,
- * "From 2016 to 2025. 1 night in 10 below 33°F." (Ryan, 2026-12-20: "Language is still too
- * wordy".) The years are written out with "to", since a dash could break across the tip's
- * lines; the method (the middle of two weeks around the date, at the camp's height) is the
- * help page's to say.
+ * What the line is drawn from, in one sentence a person would say: which years, how often it
+ * was wet, and the cold end, "From 2016 to 2025, it rained about half the days around this
+ * date, and one night in ten dropped below 33°F." (Ryan, 2026-12-20: "sound more human".)
+ * The line says only how likely rain is (wetWords), so the tip carries how often. The years
+ * are written out with "to", since a dash could break across the tip's lines; the method
+ * (the middle of two weeks around the date, at the camp's height) is the help page's to say.
  */
 export function conditionsTip(c: TypicalConditions, unit: DisplayDistanceUnit): string {
-  return `From ${c.from} to ${c.to}. 1 night in 10 below ${degrees(c.coldC, unit)}.`;
+  return `From ${c.from} to ${c.to}, ${wetOften(c)} around this date, and one night in ten dropped below ${degrees(c.coldC, unit)}.`;
 }
+
+/** how often it was wet, in a sentence: "it rained about one day in three", "it hardly ever snowed" */
+function wetOften(c: Pick<TypicalConditions, "wetShare" | "lowC" | "highC">): string {
+  const p = c.wetShare;
+  const [did, never] = WET_VERBS[whatFalls(c.lowC, c.highC)];
+  if (p < 0.05) return never;
+  if (p >= 0.95) return `${did} almost every day`;
+  const [, said] = OFTEN.reduce((best, f) => (Math.abs(f[0] - p) < Math.abs(best[0] - p) ? f : best));
+  return `${did} about ${said}`;
+}
+
+const WET_VERBS: Record<Precip, [string, string]> = {
+  rain: ["it rained", "it hardly ever rained"],
+  snow: ["it snowed", "it hardly ever snowed"],
+  "rain or snow": ["rain or snow fell", "rain or snow hardly ever fell"],
+};
+
+/** the shares a person says out loud, and how; half is "half the days", never "one in two" */
+const OFTEN: [number, string][] = [
+  [0.1, "one day in ten"],
+  [0.2, "one day in five"],
+  [0.25, "one day in four"],
+  [1 / 3, "one day in three"],
+  [0.5, "half the days"],
+  [2 / 3, "two days in three"],
+  [0.75, "three days in four"],
+  [0.9, "nine days in ten"],
+];

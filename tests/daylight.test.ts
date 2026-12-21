@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DAYLIGHT_MARGIN_H, daylightHours, formatDaylight, formatSunTimes, lightIsShort, solarDeclinationDeg, sunDay } from "../shared/daylight";
+import { DAYLIGHT_MARGIN_H, daylightHours, daylightTip, formatDaylight, formatSunTimes, lightIsShort, solarDeclinationDeg, sunDay } from "../shared/daylight";
 
 // The Sun is the one input this app models that has published answers to the minute,
 // so the anchors here are sunrise-to-sunset figures from the standard tables (upper
@@ -139,5 +139,27 @@ describe("sunDay", () => {
   it("says what a polar day is, with no moments to read", () => {
     expect(formatSunTimes(sunDay({ lat: 80, lon: 0 }, "2026-06-21")!, "UTC")).toBe("Sun up all day");
     expect(formatSunTimes(sunDay({ lat: 80, lon: 0 }, "2026-12-21")!, "UTC")).toBe("No sunrise");
+  });
+});
+
+describe("the tip beside a day's sunrise and sunset", () => {
+  it("says, as a person would, where the times are read and how long the light lasts", () => {
+    expect(daylightTip(hm(15, 36), false)).toBe(
+      "Local times, halfway along the walk, with 15 h 36 min of daylight. Hills and cloud can make it dark sooner.",
+    );
+  });
+
+  it("leaves the length out of a day the Sun never sets or never rises on", () => {
+    const plain = "Local times, halfway along the walk. Hills and cloud can make it dark sooner.";
+    expect(daylightTip(24, false)).toBe(plain);
+    expect(daylightTip(0, false)).toBe(plain);
+    expect(daylightTip(null, false)).toBe(plain);
+  });
+
+  it("warns that a walk close to the light may end in the dark", () => {
+    expect(daylightTip(hm(9, 0), true)).toBe(
+      "Local times, halfway along the walk, with 9 h of daylight. Hills and cloud can make it dark sooner. " +
+        `The walk leaves under ${DAYLIGHT_MARGIN_H} hours of daylight to spare, so you may finish in the dark.`,
+    );
   });
 });

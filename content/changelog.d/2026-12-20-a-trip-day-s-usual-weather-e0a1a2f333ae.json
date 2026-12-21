@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-20",
+  "changed": [
+    "A trip day’s usual weather says how likely rain is, like “rain likely” or “chance of snow”, in place of “rain 1 day in 2”.",
+    "A trip day’s tips for its daylight, calories, walking time and usual weather now read as plain sentences."
+  ]
+}

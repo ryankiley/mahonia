@@ -99,7 +99,7 @@ export function useRouteReadings(input: {
   /**
    * Each day's weather, all its cell needs, on a dated list with a route:
    *
-   * - `line`: "Usually 7–21°C, rain 1 day in 3", what the date is usually like there, for
+   * - `line`: "Usually 7–21°C, chance of rain", what the date is usually like there, for
    *   every day (/api/conditions), with its `tip`, the years read and the cold night. In its
    *   place, on a day close enough to have one (a week on in the US, nine days elsewhere),
    *   "5–14°C, 6 mm", the forecast there once it has come back (/api/forecast), leaving out
