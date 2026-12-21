@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-21",
+  "fixed": [
+    "Editing a route after tilting its map opens on the view you had, not miles away from the route."
+  ]
+}

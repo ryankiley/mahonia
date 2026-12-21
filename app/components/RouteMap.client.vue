@@ -26,6 +26,8 @@ import {
   IconStepForwards,
 } from "~/icons/central";
 import type { LatLon } from "~~/shared/routeCodec";
+import type { PieceDays } from "~~/shared/routeDays";
+import { inDayOrder } from "~~/shared/routeSegments";
 import type { Reshaped } from "~~/shared/routeEdit";
 import { useRouteMapEdit } from "~/composables/useRouteMapEdit";
 import { HIKE_END_ICON, PLACE_KIND_META } from "~/utils/placeKinds";
@@ -155,7 +157,10 @@ const props = defineProps<{
    * made of it, resolving once the list holds it. Absent, the route can't be edited here: a
    * share link's map, or a trip whose hikes each walk their own trail.
    */
-  saveRoute?: (oldLine: LatLon[], r: Reshaped) => Promise<void>;
+  saveRoute?: (oldLine: LatLon[], r: Reshaped, days?: readonly PieceDays[]) => Promise<void>;
+  /** the days that walk each of the route's segments as an edit begins, and whether the list
+   *  says so itself (useRouteMapEdit) */
+  segmentDays?: () => { of: readonly PieceDays[]; said: boolean };
   /** A list with no route yet, its walk to be drawn: the map opens out, drawing, as it loads.
    *  Left without a line, it says `closed`. */
   drawFirst?: boolean;
@@ -315,9 +320,11 @@ const edit = useRouteMapEdit({
   reachPx: () => TAP_REACH_PX(),
   mapPoint,
   ink: () => inkOf("var(--map-route-edit)"),
-  save: (oldLine, r) => {
-    ownLine = r.geometry;
-    return props.saveRoute!(oldLine, r);
+  days: () => props.segmentDays?.() ?? { of: [], said: false },
+  save: (oldLine, r, days) => {
+    // as the list will hold it: its segments in the order they're walked (useRouteSave)
+    ownLine = inDayOrder({ routeGeometry: r.geometry }, days ?? [], []).route.routeGeometry;
+    return props.saveRoute!(oldLine, r, days);
   },
   redraw: () => {
     renderLegs();
@@ -337,14 +344,17 @@ async function startEdit(fresh = false) {
   // begun mid-close, the edit was left in the page's small map
   if (!headedOpen.value) await moving;
   if (!expanded.value) await setExpanded(true);
+  // A leaning map is laid flat for the edit (useMapTilt), which would cut the opening's glide short
+  // wherever it had got to: the reader's view is gone on to as the map lies down.
+  const theirs = map?.getPitch() ? heading : null;
   edit.start(fresh);
-  // The edit's own bar takes the location line's place along the foot, and stands there only from
-  // here: the opening's glide, just begun, is turned to a frame clear of it, or a route in two
-  // areas opened with the lower one under the bar.
-  if (!editing.value || touched || points.value.length < 2) return;
   await nextTick();
-  const to = editing.value && !touched ? fitCamera() : null;
-  if (to) glide(to, moveMs());
+  if (!editing.value) return;
+  // The edit's own bar takes the location line's place along the foot, and stands there only from
+  // here: the glide to our own view is turned to a frame clear of it, or a route in two areas
+  // opened with the lower one under the bar.
+  const to = touched ? theirs : points.value.length >= 2 ? fitCamera() : null;
+  if (to) glide({ ...to, pitch: 0 }, moveMs());
 }
 
 /**
@@ -364,8 +374,9 @@ let touched = false;
 const OURS = { ours: true };
 /** where the camera stands, as two are compared: its middle, zoom, bearing and lean */
 const cameraNow = (m: GlMap) => [m.getCenter().lng, m.getCenter().lat, m.getZoom(), m.getBearing(), m.getPitch()];
-/** An animated move of ours still under way (frame, showHere), until it lands. */
-let flying = false;
+/** Where an animated move of ours still under way is taking the map, until it lands or is cut short.
+ *  Set once the move has begun: beginning it lands the one before, which clears this. */
+let heading: Camera | null = null;
 
 /** The map's deepest zoom: past it the vector tiles are only stretched. */
 const MAX_ZOOM = 17;
@@ -383,16 +394,15 @@ const NEAR_ZOOM = 14;
  */
 function frame(animate = false) {
   if (!map) return;
-  const f = framing();
-  if (!f) return void map.jumpTo({ center: [0, 0], zoom: 1 }, OURS);
-  const cam = fitClear(f.box, f.maxZoom);
+  if (!framing()) return void map.jumpTo({ center: [0, 0], zoom: 1 }, OURS);
+  const cam = fitCamera();
   if (cam) goTo(cam, animate);
 }
 /** a move of ours to a fit, flown there or, not animated, cut */
-function goTo(cam: Fit, animate: boolean) {
+function goTo(cam: Camera, animate: boolean) {
   if (!animate || motionIsInstant()) return void map?.jumpTo(cam, OURS);
-  flying = true;
   map?.flyTo({ ...cam, duration: FLY_MS }, OURS);
+  heading = cam;
 }
 
 /**
@@ -446,11 +456,12 @@ function readoutHeight(): number {
 type Pad = { top: number; right: number; bottom: number; left: number };
 const NO_PAD: Pad = { top: 0, right: 0, bottom: 0, left: 0 };
 const addPad = (a: Pad, b: Pad): Pad => ({ top: a.top + b.top, right: a.right + b.right, bottom: a.bottom + b.bottom, left: a.left + b.left });
-type Fit = NonNullable<ReturnType<GlMap["cameraForBounds"]>>;
+type Camera = { center: LngLatLike; zoom: number; bearing?: number; pitch?: number };
 /** The camera that frames `view` inside `padding`, facing the way the map faces now. MapLibre's
- *  own turns a fit back to north unless it's told the bearing, so every fit is made here. */
-function fitTo(view: LngLatBox, padding: Pad, maxZoom: number): Fit | undefined {
-  return map?.cameraForBounds(view, { padding, maxZoom, bearing: map.getBearing() });
+ *  own turns a fit back to north unless it's told the bearing, so every fit is made here. Its type
+ *  leaves the middle and the zoom out; a fit has both, or there is none. */
+function fitTo(view: LngLatBox, padding: Pad, maxZoom: number): Camera | undefined {
+  return map?.cameraForBounds(view, { padding, maxZoom, bearing: map.getBearing() }) as Camera | undefined;
 }
 
 /**
@@ -464,10 +475,10 @@ function fitTo(view: LngLatBox, padding: Pad, maxZoom: number): Fit | undefined 
  * and a wide one under them. Then room for the pins' names (nameSpill). `outer` is a box inside
  * the map the fit is for (the page's map, as an expanded one closes into it).
  */
-function fitClear(view: LngLatBox, maxZoom: number, { m = 16, outer = NO_PAD }: { m?: number; outer?: Pad } = {}): Fit | undefined {
+function fitClear(view: LngLatBox, maxZoom: number, { m = 16, outer = NO_PAD }: { m?: number; outer?: Pad } = {}): Camera | undefined {
   const base = fitPadding(m);
   const corners = cornersTaken();
-  let best: { pad: Pad; cam: Fit } | null = null;
+  let best: { pad: Pad; cam: Camera } | null = null;
   // every way of clearing each corner, from the side (bit off) or from its end (bit on); all from
   // the side first, which keeps a view centred when every way fits it as large
   for (let ways = 0; ways < 1 << corners.length; ways++) {
@@ -478,7 +489,7 @@ function fitClear(view: LngLatBox, maxZoom: number, { m = 16, outer = NO_PAD }: 
       else pad[c.end] = Math.max(pad[c.end], c.along + m);
     });
     const cam = fitTo(view, addPad(pad, outer), maxZoom);
-    if (cam?.zoom != null && (!best || cam.zoom > best.cam.zoom! + 1e-6)) best = { pad, cam };
+    if (cam && (!best || cam.zoom > best.cam.zoom + 1e-6)) best = { pad, cam };
   }
   let pad = addPad(best?.pad ?? base, outer);
   let cam = best?.cam ?? fitTo(view, pad, maxZoom);
@@ -491,7 +502,7 @@ function fitClear(view: LngLatBox, maxZoom: number, { m = 16, outer = NO_PAD }: 
     const next = addPad(pad, addPad(more, more));
     // a name longer than the map leaves no fit at all, and then it goes without its name
     const nextCam = fitTo(view, next, maxZoom);
-    if (nextCam?.zoom == null) break;
+    if (!nextCam) break;
     [pad, cam] = [next, nextCam];
   }
   return cam;
@@ -545,8 +556,8 @@ function inMap(r: DOMRect, at = map!.getContainer().getBoundingClientRect()): Bo
  * would put each pin, without moving it (screenAt). Null when every name has a side.
  */
 const NAME_EDGE_PX = 4;
-function nameSpill(view: LngLatBox, cam: Fit, outer: Pad): Pad | null {
-  if (!map || !cam.center || cam.zoom == null) return null;
+function nameSpill(view: LngLatBox, cam: Camera, outer: Pad): Pad | null {
+  if (!map) return null;
   const host = map.getContainer();
   if (!host.clientWidth) return null;
   const size = { w: host.clientWidth, h: host.clientHeight };
@@ -619,7 +630,7 @@ function checkLost() {
   const fit = fitClear(f.box, f.maxZoom);
   const bounds = map.getBounds();
   const inSight = (focusLeg.value?.points ?? points.value).some((p) => bounds.contains([p.lon, p.lat]));
-  lost.value = !inSight || (fit?.zoom != null && map.getZoom() < fit.zoom - LOST_ZOOMS);
+  lost.value = !inSight || (!!fit && map.getZoom() < fit.zoom - LOST_ZOOMS);
 }
 function reframe(e: MouseEvent) {
   const keyed = document.activeElement === e.currentTarget;
@@ -824,7 +835,7 @@ function inSight(at: { lat: number; lon: number }): boolean {
 function showHere() {
   const f = props.here?.fix;
   if (!map || !f || f.kind === "far") return;
-  if (f.kind === "on" && f.day != null && (flying || inSight(f))) return;
+  if (f.kind === "on" && f.day != null && (heading || inSight(f))) return;
   const on = f.kind === "near" ? pointAlong(points.value, f.lineM, cum.value) : null;
   // the view is the walker's from here, so a resize keeps it rather than framing the route
   touched = true;
@@ -1536,33 +1547,35 @@ function insetOf(r?: DOMRect): Record<string, string> {
  * in the page, then glides to where it is going on the clip's own spring, and closing runs the
  * same the other way.
  */
-type Camera = { center: LngLatLike; zoom: number };
 /** a window point (the middle of a box on the page) as the map's own, inside its border */
 function mapPoint(x: number, y: number): [number, number] {
   const host = map!.getContainer();
   const r = host.getBoundingClientRect();
   return [x - r.left - host.clientLeft, y - r.top - host.clientTop];
 }
-/** the camera that puts `c` at the window point x, y rather than in the map's middle */
+/** The camera that puts `c` at the window point x, y rather than in the map's middle. MapLibre
+ *  works it out (an ease of no length, by its offset): on a leaning map the middle can't be
+ *  mirrored across the glass, where the far side runs off to the horizon. */
 function cameraAt(c: Camera, x: number, y: number): Camera {
   const m = map!;
   const host = m.getContainer();
-  m.jumpTo(c, OURS);
   const [px, py] = mapPoint(x, y);
-  return { center: m.unproject([host.clientWidth - px, host.clientHeight - py]), zoom: c.zoom };
+  m.easeTo({ ...c, offset: [px - host.clientWidth / 2, py - host.clientHeight / 2], duration: 0 }, OURS);
+  const center = m.getCenter();
+  m.jumpTo(c, OURS);
+  return { center, zoom: c.zoom };
 }
 /** what the map frames (framing), as frame() would, inside a box `outer` in from the map's
  *  edges (the page's map, as a closing map lands in it) */
-function fitCamera(outer: Pad = NO_PAD): Camera | null {
+function fitCamera(outer?: Pad): Camera | undefined {
   const f = framing();
-  const cam = f ? fitClear(f.box, f.maxZoom, { outer }) : undefined;
-  return cam?.center && cam.zoom != null ? { center: cam.center, zoom: cam.zoom } : null;
+  return f ? fitClear(f.box, f.maxZoom, { outer }) : undefined;
 }
 /** a camera move of ours on the clip's beat and curve */
 function glide(to: Camera, ms: number) {
   if (!map) return;
-  if (ms > 0) flying = true;
   springTo(map, to, ms, OURS);
+  heading = ms > 0 ? to : null;
 }
 /**
  * Open and close, as the map GROWING OUT OF ITS OWN PLACE on the page.
@@ -1625,7 +1638,7 @@ async function reshape(on: boolean, frameBox: HTMLElement) {
     // Where the picture is going, measured with the window open: the route framed while the view
     // is still ours, and once it is the reader's (someone who has zoomed into a col wants that col
     // bigger, not the whole route back), their own view brought to the window's middle.
-    const to = touched ? (was?.cam ?? null) : fitCamera();
+    const to = touched ? was?.cam : fitCamera();
     // ...from where it stood in the page, and the window there with it
     if (was && to) map!.jumpTo(cameraAt(was.cam, was.x, was.y), OURS);
     else if (!touched) frame();
@@ -1840,7 +1853,7 @@ async function draw() {
   m.on("moveend", (e) => {
     const was = rested;
     rested = cameraNow(m);
-    if ((e as { ours?: boolean }).ours) flying = false;
+    if ((e as { ours?: boolean }).ours) heading = null;
     else if (rested.some((v, i) => v !== was[i])) touched = true;
     checkLost();
   });
@@ -2113,32 +2126,43 @@ onBeforeUnmount(() => {
           </div>
           <template v-if="editing">
             <div class="routemap__bar routemap__tools" role="toolbar" aria-label="Route editing">
-              <button type="button" :aria-pressed="edit.tool.value === 'drag'" aria-label="Drag the line" title="Drag the line" @click="edit.setTool('drag')">
-                <SvgIcon :icon="IconCursor1" aria-hidden="true" />
-              </button>
-              <button type="button" :aria-pressed="edit.tool.value === 'draw'" aria-label="Draw a line" title="Draw a line" @click="edit.setTool('draw')">
-                <SvgIcon :icon="IconDraw" aria-hidden="true" />
-              </button>
-              <button type="button" :aria-pressed="edit.tool.value === 'erase'" aria-label="Erase part of the line" title="Erase part of the line" @click="edit.setTool('erase')">
-                <SvgIcon :icon="IconEraser" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                :aria-pressed="edit.free.value"
-                aria-label="Draw straight, off the trails"
-                title="Straight, off the trails (or hold ⌥)"
-                @click="edit.free.value = !edit.free.value"
-              >
-                <SvgIcon :icon="IconRuler" aria-hidden="true" />
-              </button>
+              <Tooltip text="Drag the line onto a trail. Tap a point to take it out." preferred-placement="right">
+                <button type="button" :aria-pressed="edit.tool.value === 'drag'" aria-label="Drag the line" @click="edit.setTool('drag')">
+                  <SvgIcon :icon="IconCursor1" aria-hidden="true" />
+                </button>
+              </Tooltip>
+              <Tooltip :text="edit.segmentCount.value ? 'Draw from the route back onto it, or on from an end.' : 'Draw the hike along the trails.'" preferred-placement="right">
+                <button type="button" :aria-pressed="edit.tool.value === 'draw'" aria-label="Draw a line" @click="edit.setTool('draw')">
+                  <SvgIcon :icon="IconDraw" aria-hidden="true" />
+                </button>
+              </Tooltip>
+              <Tooltip text="Drag along the line to erase it, or tap between two points." preferred-placement="right">
+                <button type="button" :aria-pressed="edit.tool.value === 'erase'" aria-label="Erase part of the line" @click="edit.setTool('erase')">
+                  <SvgIcon :icon="IconEraser" aria-hidden="true" />
+                </button>
+              </Tooltip>
+              <Tooltip text="Draw straight, off the trails (or hold ⌥)" preferred-placement="right">
+                <button
+                  type="button"
+                  :aria-pressed="edit.free.value"
+                  aria-label="Draw straight, off the trails"
+                  @click="edit.free.value = !edit.free.value"
+                >
+                  <SvgIcon :icon="IconRuler" aria-hidden="true" />
+                </button>
+              </Tooltip>
             </div>
             <div class="routemap__bar">
-              <button type="button" aria-label="Undo" title="Undo (⌘Z)" :disabled="!edit.canUndo.value" @click="edit.undo()">
-                <SvgIcon :icon="IconStepBack" aria-hidden="true" />
-              </button>
-              <button type="button" aria-label="Redo" title="Redo (⇧⌘Z)" :disabled="!edit.canRedo.value" @click="edit.redo()">
-                <SvgIcon :icon="IconStepForwards" aria-hidden="true" />
-              </button>
+              <Tooltip text="Undo (⌘Z)" preferred-placement="right">
+                <button type="button" aria-label="Undo" :disabled="!edit.canUndo.value" @click="edit.undo()">
+                  <SvgIcon :icon="IconStepBack" aria-hidden="true" />
+                </button>
+              </Tooltip>
+              <Tooltip text="Redo (⇧⌘Z)" preferred-placement="right">
+                <button type="button" aria-label="Redo" :disabled="!edit.canRedo.value" @click="edit.redo()">
+                  <SvgIcon :icon="IconStepForwards" aria-hidden="true" />
+                </button>
+              </Tooltip>
             </div>
           </template>
         </div>
@@ -2199,16 +2223,39 @@ onBeforeUnmount(() => {
            stays in sight with the map filling the window, which is how it's read on a
            phone on the trail. At the foot, in the middle, clear of the credit's corner. -->
       <p v-if="here?.message && !editing" class="routemap__here" role="status">{{ here.message }}</p>
-      <!-- EDITING THE ROUTE (useRouteMapEdit): at the foot, what to do and the way out. Its
+      <!-- EDITING THE ROUTE (useRouteMapEdit): at the foot, its segments and the way out. Its
            tools are in the left column, under the zoom. -->
       <div v-if="editing" class="routemap__editbar">
         <!-- Nothing here says a route is being found: the line says so itself, straight and
              dashed to the finger until its way along the trails comes, and words or a dimmed
              Done flashed in and out on every move of a drag (Ryan, 2026-12-08: "the finding a
              trail state can flash in too much"). Done pressed meanwhile waits for it. -->
+        <RouteSegments
+          v-if="edit.segmentCount.value > 1"
+          :segments="edit.segments.value"
+          :days="dayDistancesM.length"
+          :unit="distanceUnit ?? 'km'"
+          :disabled="edit.saving.value"
+          @assign="edit.setDays"
+          @light="edit.light"
+        />
+        <!-- only what the edit has to say: how a tool works is its tooltip's -->
         <p class="routemap__editnote" role="status">{{ edit.note.value }}</p>
-        <button type="button" class="btn btn--ghost" :disabled="edit.saving.value" @click="edit.cancel()">Cancel</button>
-        <button type="button" class="btn btn--primary" :disabled="edit.saving.value" @click="edit.done()">Done</button>
+        <div class="routemap__editactions">
+          <Tooltip v-if="edit.segmentCount.value" text="Draw a separate line">
+            <button
+              type="button"
+              class="btn routemap__newsegment"
+              :aria-pressed="edit.tool.value === 'segment'"
+              :disabled="edit.saving.value"
+              @click="edit.setTool(edit.tool.value === 'segment' ? 'draw' : 'segment')"
+            >
+              New segment
+            </button>
+          </Tooltip>
+          <button type="button" class="btn btn--ghost" :disabled="edit.saving.value" @click="edit.cancel()">Cancel</button>
+          <button type="button" class="btn btn--primary" :disabled="edit.saving.value" @click="edit.done()">Done</button>
+        </div>
       </div>
     </div>
     <!-- The FAILURE, and only that: it is the reason the picture above looks wrong, and it
@@ -2444,7 +2491,7 @@ onBeforeUnmount(() => {
   align-items: flex-start;
 }
 
-.routemap__bar > button {
+.routemap__bar button {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2461,7 +2508,7 @@ onBeforeUnmount(() => {
 // THE GLYPH'S GREY is its ink faded as one piece (tokens.scss has the why): a glyph, the compass's
 // letter. A button wearing a colour of its own, the tool in use or the location while it shows,
 // wears it whole.
-:is(.routemap__bar > button, .routemap__credit-toggle) > svg,
+:is(.routemap__bar button, .routemap__credit-toggle) > svg,
 .routemap__tilt-word,
 .routemap__facing {
   opacity: var(--map-control-glyph-opacity);
@@ -2470,7 +2517,7 @@ onBeforeUnmount(() => {
 // "make the hairline between the buttons not go full width"): it parts two buttons inside one
 // bar, rather than cutting the bar in two. Drawn over the lower button's top edge, so it takes
 // no height and the glyphs stay centred in their squares.
-.routemap__bar > button + button {
+.routemap__bar > * + * {
   position: relative;
 
   &::before {
@@ -2491,9 +2538,12 @@ onBeforeUnmount(() => {
   border-bottom-left-radius: var(--routemap-radius);
   border-bottom-right-radius: var(--routemap-radius);
 }
+.routemap__bar > .tooltip-trigger > button {
+  border-radius: inherit;
+}
 // a button with nothing to do is faded: zoomed all the way in or out, nothing to undo, the
 // expand button while the route is being edited
-.routemap__bar > button:disabled {
+.routemap__bar button:disabled {
   cursor: default;
 
   svg {
@@ -2545,7 +2595,7 @@ onBeforeUnmount(() => {
 // sits ON the map, so a latched grey square stayed visible over the ground for the
 // whole time you then spent panning around.
 @media (hover: hover) and (pointer: fine) {
-  .routemap__bar > button:not(:disabled):hover {
+  .routemap__bar button:not(:disabled):hover {
     background: var(--map-control-hover);
   }
 }
@@ -2684,8 +2734,8 @@ onBeforeUnmount(() => {
 
 // EDITING THE ROUTE (useRouteMapEdit), in the expanded map only. Its tools are bars in the left
 // column, under the zoom (.routemap__bar); the one in use wears the edit's colour. At the foot,
-// what to do and the way out, where the location line would stand (it gives way while editing).
-.routemap__tools > button[aria-pressed="true"] {
+// its segments and the way out, where the location line would stand (it gives way while editing).
+.routemap__tools button[aria-pressed="true"] {
   background: var(--map-control-selected);
   color: var(--map-route-edit);
 
@@ -2698,26 +2748,62 @@ onBeforeUnmount(() => {
   z-index: 1;
   bottom: var(--routemap-bottom);
   left: var(--routemap-left);
-  right: calc(var(--routemap-right) + var(--routemap-credit-h) + var(--routemap-inset));
+  // to the right edge, over the credit's (i) on a phone (Ryan, 2026-12-21), which is back once
+  // the edit is left
+  right: var(--routemap-right);
   display: flex;
-  align-items: center;
-  gap: var(--space-2);
+  flex-direction: column;
+  gap: var(--space-1);
   width: fit-content;
-  max-width: calc(100% - 2 * var(--routemap-inset));
+  max-width: min(calc(100% - 2 * var(--routemap-inset)), calc(560 * var(--px)));
   margin: 0 auto;
-  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
-  border-radius: var(--routemap-radius);
+  padding: var(--space-2);
+  // Done's round end, and the padding round it
+  border-radius: calc(var(--control-h) / 2 + var(--space-2));
   color: var(--map-foreground-primary);
 }
+// a phone's is the map's width, inset as the tools over it are
+@media (max-width: 480px) {
+  .routemap__editbar {
+    width: auto;
+  }
+}
+// what it says takes the bar's width, never widens it
 .routemap__editnote {
-  flex: 1 1 auto;
+  width: 0;
+  min-width: 100%;
   margin: 0;
+  padding: var(--space-1) var(--space-2);
   font-size: var(--text-chrome);
   line-height: var(--leading-snug);
   text-wrap: pretty;
+
+  &:empty {
+    display: none;
+  }
 }
-.routemap__editbar > .btn {
-  flex: none;
+.routemap__editactions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+
+  > .tooltip-trigger {
+    margin-right: auto;
+  }
+  .btn {
+    padding-inline: var(--space-4);
+    font-size: var(--text-chrome);
+    white-space: nowrap;
+  }
+  // its word in line with the segments over it
+  .routemap__newsegment {
+    padding-inline: var(--space-2);
+  }
+}
+.routemap__newsegment[aria-pressed="true"] {
+  background: var(--map-control-selected);
+  color: var(--map-route-edit);
 }
 // While editing, the pins stand aside: Done puts them back where they belong on the new line.
 .routemap.is-editing .routemap__pin {

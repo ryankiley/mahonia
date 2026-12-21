@@ -175,6 +175,14 @@ export interface TripDay {
    */
   rest?: true;
   /**
+   * Which segments of a route in pieces (shared/routeCodec) the day walks, by index in the
+   * route's order: the Kuju on days 2 and 3, Aso on day 4. A segment several days say is shared
+   * between them. Once any day says, only the days that do walk the route (shared/tripDay
+   * tripDayRanges); while none does, a day with no distance walks the next one. Of this route
+   * only: a new line takes them with it, as it does the pins (setMeta).
+   */
+  pieces?: number[];
+  /**
    * What kind of night the day ends in, when it isn't a camp: a hut or refuge, or a
    * hotel, B&B or guesthouse. Absent is a camp, which is what every list written before
    * this meant, so only the other two are stored (as `rest` stores only `true`).

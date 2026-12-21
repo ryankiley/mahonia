@@ -58,7 +58,7 @@ const arrows = () =>
 /** the dots on the line, as pixels across the map */
 const dots = () => (drawn.get("route-edit-anchors")?.features ?? []).map((f) => Math.round(toPx(...(f.geometry.coordinates as [number, number])).x));
 
-function editing(line: LatLon[], save = vi.fn(), fresh = false) {
+function editing(line: LatLon[], save = vi.fn(), fresh = false, days?: { of: number[][]; said: boolean }) {
   const edit = useRouteMapEdit({
     map: () => map,
     styled: () => true,
@@ -69,6 +69,7 @@ function editing(line: LatLon[], save = vi.fn(), fresh = false) {
     mapPoint: (x, y) => [x, y],
     ink: () => ({ line: "#000", edge: "#fff", rim: "#fff" }),
     save,
+    days: () => days ?? { of: [], said: false },
     redraw: () => {},
   });
   edit.start(fresh);
@@ -222,7 +223,7 @@ describe("a tap with the drag tool", () => {
     await gesture(edit, across(650, 1050, 400));
     edit.setTool("drag");
     await gesture(edit, [[850, 400]]);
-    expect(edit.note.value).toBe("Drag the line onto a trail. Tap a point to take it out.");
+    expect(edit.note.value).toBe("");
     expect(routeOnMapTrails).toHaveBeenCalledTimes(1);
     edit.undo();
     expect(edit.note.value).toBe("Tap the gap to join it along the trails, or drag it onto one.");
@@ -410,7 +411,7 @@ describe("the edit bar, as a gesture ends", () => {
     edit.setTool("erase");
     await gesture(edit, across(650, 1050, 400));
     edit.undo();
-    expect(edit.note.value).toBe("Drag along the line to erase it, or tap between two points to erase that part.");
+    expect(edit.note.value).toBe("");
     edit.redo();
     expect(edit.note.value).toBe("Done keeps the two sides apart. To join them, tap the gap with Drag the line, or draw across it.");
   });
@@ -444,7 +445,61 @@ describe("the edit bar, as a gesture ends", () => {
     edit.setTool("draw");
     // from 1 km along the route to 600 m north of it
     await gesture(edit, through([600, 400], [600, 100]));
-    expect(edit.note.value).toBe("Start the line on the route and finish it back on the route, draw on from an end, or draw clear of it for a separate part.");
+    expect(edit.note.value).toBe("Start the line on the route and finish it back on the route, draw on from an end, or draw clear of it for a separate segment.");
+  });
+});
+
+// Two areas a road apart, each walked on days of its own: the pen's own reading joins a line to
+// the route wherever it touches it, and New segment never does.
+describe("a new segment, and the days that walk one", () => {
+  /** a stroke stays on the trail it was drawn on */
+  const drawnAsSketched = () => vi.mocked(snapToMapTrails).mockImplementation(async (_o, pts) => ({ stretches: [{ points: [...pts], onTrail: true }] }) as never);
+
+  it("starts anywhere, on the route's own end too, and joins nothing", async () => {
+    drawnAsSketched();
+    const save = vi.fn();
+    const edit = (live = editing(east(1000), save));
+    edit.setTool("segment");
+    expect(edit.note.value).toBe("");
+    // from the route's finish, where Draw a line would have drawn it on
+    await gesture(edit, across(600, 900, 400));
+    expect(edit.segments.value).toHaveLength(2);
+    expect(edit.segments.value.map((s) => Math.round(s.lengthM / 100))).toEqual([10, 6]);
+    expect(edit.note.value).toBe("");
+    // one line to a press of it: the pen is Draw a line's again
+    expect(edit.tool.value).toBe("draw");
+    await edit.done();
+    expect(routePieces(decodePolyline(save.mock.calls[0]![1].geometry))).toHaveLength(2);
+    // nobody said a day, so the list goes on working them out
+    expect(save.mock.calls[0]![2]).toBeUndefined();
+  });
+
+  it("hands over every segment's days once one is given its own, and undoes it", async () => {
+    const save = vi.fn();
+    const two = joinPieces([east(1000), east(1000).map((p) => ({ ...p, lat: p.lat - 0.01 }))]);
+    const edit = (live = editing(two, save, false, { of: [[1], [2]], said: false }));
+    expect(edit.segments.value.map((s) => s.days)).toEqual([[1], [2]]);
+    edit.setDays(0, [1, 2]);
+    edit.setDays(1, [3]);
+    expect(edit.edited.value).toBe(true);
+    edit.undo();
+    edit.undo();
+    expect(edit.segments.value.map((s) => s.days)).toEqual([[1], [2]]);
+    expect(edit.edited.value).toBe(false);
+    edit.redo();
+    edit.redo();
+    await edit.done();
+    expect(save.mock.calls[0]![2]).toEqual([[1, 2], [3]]);
+  });
+
+  it("keeps what the list says through an edit that says nothing of days", async () => {
+    drawnAsSketched();
+    const save = vi.fn();
+    const edit = (live = editing(east(1000), save, false, { of: [[1, 2]], said: true }));
+    edit.setTool("segment");
+    await gesture(edit, across(700, 900, 200));
+    await edit.done();
+    expect(save.mock.calls[0]![2]).toEqual([[1, 2], []]);
   });
 });
 
@@ -497,11 +552,11 @@ describe("the draft, through a gesture", () => {
 describe("the edit bar, before a press", () => {
   const says = (tool: Tool, line: boolean, gaps = false, drawable = true) => editHint({ tool, line, gaps, drawable });
 
-  it("says to draw the route first, while there's nothing to drag or erase", () => {
+  it("says to draw the route first, while there's nothing to drag or erase, and nothing once there is", () => {
     expect(says("drag", false)).toBe("Use Draw a line to draw the route first.");
     expect(says("erase", false)).toBe("Use Draw a line to draw the route first.");
     expect(says("draw", false)).toBe("Draw the hike along the trails, from where it starts.");
-    expect(says("drag", true)).toBe("Drag the line onto a trail. Tap a point to take it out.");
+    expect(says("drag", true)).toBe("");
   });
 
   it("says the pen's press takes the map in, further out than it draws", () => {
@@ -510,7 +565,7 @@ describe("the edit bar, before a press", () => {
     expect(says("draw", true, true, false)).toBe("Tap the map to zoom in close enough to draw.");
     expect(says("draw", true, true, true)).toBe("Draw across the gap to join the two sides.");
     // the other tools work at any zoom
-    expect(says("drag", true, false, false)).toBe("Drag the line onto a trail. Tap a point to take it out.");
+    expect(says("drag", true, false, false)).toBe("");
   });
 
   it("speaks of a hike, never a walk", () => {
@@ -545,7 +600,7 @@ describe("the edit bar, before a press", () => {
     const edit = (live = editing(east(3000)));
     edit.setTool("draw");
     await gesture(edit, through([600, 400], [600, 100]));
-    const refused = "Start the line on the route and finish it back on the route, draw on from an end, or draw clear of it for a separate part.";
+    const refused = "Start the line on the route and finish it back on the route, draw on from an end, or draw clear of it for a separate segment.";
     expect(edit.note.value).toBe(refused);
     zoom = 13;
     edit.onZoomEnd();

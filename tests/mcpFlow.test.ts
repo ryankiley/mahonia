@@ -10,6 +10,7 @@ import { dbState } from "./helpers/dbMock";
 import { applyOpsByEditHash, getByShareCode } from "../server/utils/listRepo";
 import { isRouteEnd } from "../shared/ops";
 import { imageResponse, makeEvent, stubFetch } from "./helpers/http";
+import { SLOPE_TILE, webpOf } from "./helpers/webp";
 
 // The MCP tools end to end against a real (in-memory) database: an assistant makes a
 // list, adds to it, sets its trip, and reads it back the way a person would see it on
@@ -918,6 +919,10 @@ describe("the itinerary, day by day", () => {
   });
 });
 
+/** the share code in an edit link, and the row it's stored in */
+const codeOf = (link: string) => link.split("/e/")[1]!.split("#")[0]!;
+const stored = async (link: string) => (await db.select().from(schema.lists).where(eq(schema.lists.shareCode, codeOf(link))))[0]!;
+
 describe("a route from a link to its map file", () => {
   // A public address by its number, so no lookup stands between the call and the stub.
   const HOST = "https://93.184.216.34";
@@ -945,10 +950,6 @@ describe("a route from a link to its map file", () => {
     "/huge.gpx": new Uint8Array(10_000_001),
   };
   let fetched: string[] = [];
-  const stored = async (link: string) => {
-    const [row] = await db.select().from(schema.lists).where(eq(schema.lists.shareCode, link.split("/e/")[1]!.split("#")[0]!));
-    return row!;
-  };
 
   beforeAll(() => {
     fetched = stubFetch((url) => {
@@ -1091,5 +1092,151 @@ describe("a route from a link to its map file", () => {
     expect(edited.isError).toBe(true);
     expect(edited.text).toContain(says);
     expect((await stored(link)).title).toBe("Kept");
+  });
+});
+
+// A trip in two areas a road apart, its lines given by their coordinates: the Kuju on days 2
+// and 3, and the Aso on day 4.
+describe("a route changed one segment at a time, by coordinates and day", () => {
+  /** from the Makinoto pass over Mt Kuju */
+  const KUJU = [[33.0966, 131.2103], [33.0915, 131.2262], [33.0861, 131.2412], [33.0823, 131.2489]];
+  /** Mt Aso's Naka-dake from Sensui gorge */
+  const ASO = [[32.9035, 131.1108], [32.8921, 131.1076], [32.8843, 131.104]];
+  type Segment = { segment: number; distance_m: number; ascent_m: number | null; days?: number[] };
+  const segmentsOf = (r: { data: Record<string, unknown> }) => (r.data.trail as { segments?: Segment[] } | null)?.segments ?? [];
+  const daysOf = (r: { data: Record<string, unknown> }) => segmentsOf(r).map((s) => s.days ?? []);
+  const distances = (r: { data: Record<string, unknown> }) => (r.data.days as { distance_m: number | null }[]).map((d) => d.distance_m);
+  const pieces = async (link: string) => (await stored(link)).routeGeometry?.split(",") ?? [];
+  const edit = (link: string, segments: unknown, more: object = {}) => call("edit_list", { edit_link: link, segments, ...more });
+  const list = async (more: object = {}) => (await call("create_list", { title: `Kyushu ${Math.random()}`, start_date: "2027-05-01", end_date: "2027-05-04", ...more })).data.edit_link as string;
+  const trip = async () => {
+    const link = await list();
+    const r = await edit(link, [{ points: KUJU, days: [2, 3] }, { points: ASO, days: [4] }]);
+    expect(r.isError, r.text).toBe(false);
+    return { link, r };
+  };
+
+  let up = true;
+  beforeAll(() => {
+    stubFetch((url) => (up && url.startsWith("https://tiles.mapterhorn.com/") ? { ok: true, status: 200, arrayBuffer: async () => webpOf(SLOPE_TILE).buffer as ArrayBuffer } : null));
+  });
+  afterAll(() => void stubFetch(() => null));
+
+  it("maps a Kuju segment on days 2 and 3 and an Aso one on day 4", async () => {
+    const { link, r } = await trip();
+    const [kuju, aso] = segmentsOf(r) as [Segment, Segment];
+    expect(daysOf(r)).toEqual([[2, 3], [4]]);
+    expect(kuju.distance_m).toBeGreaterThan(3_500);
+    expect(aso.ascent_m).not.toBeNull();
+    // the arrival day walks nothing, two days share the Kuju, and nobody walks the road between
+    const [arrival, two, three, four] = distances(r);
+    expect(arrival).toBeNull();
+    expect(Math.abs(two! + three! - kuju.distance_m)).toBeLessThanOrEqual(1);
+    expect(four).toBe(aso.distance_m);
+    expect((await stored(link)).trailProfile).toBeTruthy();
+    // read again, it says the same
+    const again = await call("get_list", { share_code: codeOf(link) });
+    expect(segmentsOf(again)).toEqual(segmentsOf(r));
+  });
+
+  it("adds one to a route it has, and puts them in the order they're walked", async () => {
+    const link = await list();
+    await edit(link, [{ points: ASO, days: [4] }]);
+    const [aso] = await pieces(link);
+    const r = await edit(link, [{ points: KUJU, days: [2, 3] }]);
+    expect(r.isError, r.text).toBe(false);
+    expect(daysOf(r)).toEqual([[2, 3], [4]]);
+    expect((await pieces(link))[1]).toBe(aso);
+  });
+
+  it("replaces one, or takes one off, and leaves the others and their pins as they were", async () => {
+    const { link, r } = await trip();
+    const [kuju, aso] = await pieces(link);
+    const onAso = (segmentsOf(r)[0]!.distance_m) + 400;
+    await applyOpsByEditHash(editHashFrom(link)!, [{ t: "addWaypoint", waypoint: { id: "hut", kind: "water", alongM: onAso } }]);
+    const hut = async () => ((await stored(link)).data as { waypoints: { id: string; alongM: number }[] }).waypoints.find((w) => w.id === "hut")?.alongM;
+
+    const shorter = await edit(link, [{ segment: 1, points: KUJU.slice(0, 3) }]);
+    expect(shorter.isError, shorter.text).toBe(false);
+    expect((await pieces(link))[0]).not.toBe(kuju);
+    expect((await pieces(link))[1]).toBe(aso);
+    expect(daysOf(shorter)).toEqual([[2, 3], [4]]);
+    expect(Math.abs((await hut())! - segmentsOf(shorter)[0]!.distance_m - 400)).toBeLessThan(5);
+
+    const gone = await edit(link, [{ segment: 1, remove: true }]);
+    expect(await pieces(link)).toEqual([aso]);
+    expect(daysOf(gone)).toEqual([[4]]);
+    expect(Math.abs((await hut())! - 400)).toBeLessThan(5);
+  });
+
+  it("moves one to other days, and leaves the line alone", async () => {
+    const { link } = await trip();
+    const before = await pieces(link);
+    const r = await edit(link, [{ segment: 1, days: [2] }, { segment: 2, days: [3, 4] }]);
+    expect(daysOf(r)).toEqual([[2], [3, 4]]);
+    expect(await pieces(link)).toEqual(before);
+    // swapped, they are walked the other way about, and so are they stored
+    expect(daysOf(await edit(link, [{ segment: 1, days: [4] }, { segment: 2, days: [1] }]))).toEqual([[1], [4]]);
+    expect(await pieces(link)).toEqual([before[1], before[0]]);
+    // and none is none
+    expect(daysOf(await edit(link, [{ segment: 1, days: [] }]))).toEqual([[], [4]]);
+  });
+
+  it("writes down the days the others had, on a list that worked them out", async () => {
+    const link = await list();
+    // nobody says a day: each blank day walks the next
+    expect(daysOf(await edit(link, [{ points: KUJU }, { points: ASO }], { days: [{ day: 1, rest: true }, { day: 2, title: "Kuju" }, { day: 3, title: "Aso" }] }))).toEqual([[2], [3]]);
+    expect(daysOf(await edit(link, [{ segment: 2, days: [4] }]))).toEqual([[2], [4]]);
+  });
+
+  it("keeps a segment's days when the whole route is given again around it", async () => {
+    const { link } = await trip();
+    const r = await call("edit_list", { edit_link: link, list: { segments: [{ keep: 2 }] } });
+    expect(r.isError, r.text).toBe(false);
+    expect(daysOf(r)).toEqual([[4]]);
+  });
+
+  it("takes a repeated call for a retry, not a second removal", async () => {
+    const { link } = await trip();
+    await edit(link, [{ segment: 1, remove: true }]);
+    const retried = await edit(link, [{ segment: 1, remove: true }]);
+    expect(retried.data.repeated).toBe(true);
+    expect(await pieces(link)).toHaveLength(1);
+  });
+
+  it.each([
+    ["a segment it doesn't have", [{ segment: 3, days: [1] }], "there is no segment 3"],
+    ["one twice", [{ segment: 1, days: [1] }, { segment: 1, remove: true }], "named twice"],
+    ["a day past the trip's dates", [{ segment: 1, days: [5] }], "no day 5"],
+    ["nothing to add", [{ days: [1] }], "names no segment"],
+    ["nothing to change", [{ segment: 1 }], "nothing to change on segment 1"],
+    ["longitude first", [{ points: KUJU.map(([a, b]) => [b, a]) }], "latitude first"],
+    ["one point", [{ points: [KUJU[0]] }], "at least two"],
+    ["a field it doesn't take", [{ segment: 1, gpx_url: "https://example.com/a.gpx" }], "gpx_url"],
+    ["a removal with points", [{ segment: 1, remove: true, points: KUJU }], "takes no points"],
+    ["every segment's removal", [{ segment: 1, remove: true }, { segment: 2, remove: true }], "last segment"],
+  ])("refuses %s, and changes nothing", async (_, segments, says) => {
+    const { link } = await trip();
+    const before = await stored(link);
+    const r = await edit(link, segments, { list: { title: "Changed" } });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain(says);
+    expect(await stored(link)).toMatchObject({ title: before.title, routeGeometry: before.routeGeometry, data: before.data });
+  });
+
+  it("refuses a rest day, and the whole route beside a change to it", async () => {
+    const { link } = await trip();
+    expect((await edit(link, [{ segment: 1, days: [1] }], { days: [{ day: 1, rest: true }] })).text).toContain("Day 1 is a day with no walking");
+    expect((await edit(link, [{ segment: 1, days: [1] }], { list: { segments: [{ keep: 1 }] } })).text).toContain("not both");
+  });
+
+  it("refuses a line whose ground can't be read, and changes nothing", async () => {
+    const link = await list();
+    up = false;
+    const r = await edit(link, [{ points: KUJU, days: [2] }]);
+    up = true;
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("ground’s heights");
+    expect(await pieces(link)).toEqual([]);
   });
 });
