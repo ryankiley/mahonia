@@ -81,10 +81,10 @@ async function copyLink() {
         class="linkcard__icon"
         :src="icon"
         alt=""
-        width="14"
-        height="14"
+        width="20"
+        height="20"
       />
-      <SvgIcon :icon="IconGlobe2" v-else class="linkcard__icon linkcard__icon--fallback" size="sm" aria-hidden="true" />
+      <SvgIcon :icon="IconGlobe2" v-else class="linkcard__icon linkcard__icon--fallback" aria-hidden="true" />
       <a
         class="linkcard__url t-clip foreground-quiet"
         :href="link.href"
@@ -97,18 +97,12 @@ async function copyLink() {
         aria-label="Copy link"
         @click="copyLink"
       >
-        <!-- sm, tracking the card's own 14px type; md is for marks beside 16px text (the
-             link row) and reads oversized in here. The line drops a step below sm's
-             1.25px as well: among these words a fuller outline carries more
-             foreground than they do and stops reading as their equal. 1px is what the
-             old tuning drew (1.75 on the 24 grid at 14px); lighter still went
-             spindly. -->
-        <SvgIcon :icon="IconSquareBehindSquare1" size="sm" :stroke-width="1" aria-hidden="true" />
+        <SvgIcon :icon="IconSquareBehindSquare1" aria-hidden="true" />
       </button>
       <!-- no Remove here: removal lives one level in, behind Edit (the fields row
            below carries it). Keeping a destructive action out of a surface that
            appears on hover is also just safer. -->
-      <!-- 6px gaps between the mark, the URL and the copy glyph, then 12px before
+      <!-- 8px gaps between the mark, the URL and the copy glyph, then 12px before
            "Edit" — the icon belongs to the URL it acts on, so it sits with it; the
            word is a separate control and takes the wider gap. -->
       <button
@@ -160,16 +154,15 @@ async function copyLink() {
   /* --radius-3 is the small-card step; inner surfaces derive from it with calc() so a
      nested curve can never end up rounder than the box holding it. */
   padding: var(--space-2) var(--space-3);
-  /* --radius-3 stays: this card is ~32px tall, and --radius-4 on that is the lozenge
-     the token's own note warns about. The SHADOW no longer diverges — the local ring
-     and tight drop were there because --shadow-soft had a 48px spread that read mushy
-     at this size, and it hasn't since the token became one value for every surface. */
+  /* --radius-3 stays: --radius-4 on a card one line tall is the lozenge the token's own
+     note warns about. */
   border-radius: var(--radius-3);
   /* (no --popover-item-radius of its own: nothing in this card takes the menus' row
      corner — a mark, a link and two bare text buttons) */
-  font-size: var(--text-chrome);
-  /* tight leading, not the inherited 1.5 — the card's height is content + padding, and
-     1.5 alone pushed it past the 32px that squares it with the row's icon buttons */
+  /* body text, as the menus and the panel Edit opens are: at the chrome size it read a
+     step smaller than everything round it (Ryan, 2026-12-21) */
+  font-size: var(--text-base);
+  /* tight leading, not the inherited 1.5: one line in a card, its height is its padding's */
   line-height: var(--leading-tight);
   white-space: nowrap;
   opacity: 0;
@@ -195,8 +188,7 @@ async function copyLink() {
    so the ACTION beside it takes the emphasis. (Darkening it was a guess; it wants to be the
    other way round.) */
 /* block, not the browser's default inline: an inline <img> sits on the text baseline and
-   reserves descender space under it, which was making the card 34px rather than the 32
-   that squares it with the icon buttons in the row above (--icon-btn) */
+   reserves descender space under it, which makes the card taller than its line */
 .linkcard__icon--fallback {
   color: var(--foreground-tertiary);
 }
@@ -204,8 +196,8 @@ async function copyLink() {
   flex: none;
   display: block;
   /* type pixels, as .head__icon above */
-  width: var(--icon-sm);
-  height: var(--icon-sm);
+  width: var(--icon);
+  height: var(--icon);
   border-radius: var(--radius-icon);
 }
 /* The URL FLEXES between a floor and a ceiling rather than being sized by its content.
@@ -226,13 +218,10 @@ async function copyLink() {
      worn in the markup. */
 }
 /* the actions are the emphasis in this card: primary foreground, at .btn--quiet's regular
-   weight. The explicit font-size is load-bearing — .btn hard-sets --text-base (16px), which would otherwise
-   leave "Edit" at 16px beside a 12px URL and push the card to 40px tall against the
-   reference's 32px. */
+   weight. */
 .linkcard__btn {
   flex: none;
   color: var(--foreground-primary);
-  font-size: var(--text-chrome);
 }
 /* opens the row's 8px gap out to 12 before the word (see the template note) */
 .linkcard__edit {

@@ -207,7 +207,6 @@
 // The distance rides after the name as a detail OF it, one step quieter, and never gives
 // way: a long trail name ellipsizes (.t-clip) before the number is squeezed — the name
 // can afford to lose characters, and four characters of distance are useless truncated.
-.head__dist,
 .view__dist {
   flex: none;
   color: var(--foreground-tertiary);

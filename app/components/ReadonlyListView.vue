@@ -135,13 +135,12 @@ const VIEW_MODES = [
 
 const days = computed(() => props.list?.days ?? []);
 const distanceUnit = computed(() => resolveDistanceUnit(props.list?.trailDistanceUnit));
-// the route's length, for the trail line up in the header — same helper the editor's
-// head row formats with, so a shared list quotes the distance its owner sees. Not on the
-// Trip view, where the editor's head row leaves it out too (ListHead's distanceIsHeadline):
-// the big figure there is the trip's length, and the trail's own beside it read as a
-// second answer (8.5 mi under a 17 mi headline).
+// the route's length, for the trail line up in the header, on a list with no Trip tab: there
+// it reads nowhere else. With one it's that tab's big number, on both tabs and in the
+// editor's head row alike (the trail's own beside it read as a second answer, 8.5 mi under a
+// 17 mi headline).
 const distanceLabel = computed(() =>
-  props.list?.trailDistanceM && view.value !== "trip" ? formatDistance(props.list.trailDistanceM, distanceUnit.value) : "",
+  props.list?.trailDistanceM && !hasTrip.value ? formatDistance(props.list.trailDistanceM, distanceUnit.value) : "",
 );
 const profile = computed(() => parseProfile(props.list?.trailProfile));
 // Nothing to show is nothing to draw — a list with no days and no route keeps the shape
@@ -238,7 +237,7 @@ const figure = computed(() => {
       <p v-if="trail || trails > 1 || distanceLabel || dateLabel" class="view__where">
         <span v-if="trails > 1" class="view__dates">
           <SvgIcon :icon="IconMapPin" aria-hidden="true" />
-          <span>{{ counted(trails, "trail") }}<template v-if="distanceLabel"> · {{ distanceLabel }}</template></span>
+          <span>{{ counted(trails, "trail") }}</span>
         </span>
         <!-- nofollow ugc: a viewer-submitted outbound link, on a page that is already
              noindex (pages/s/[code].vue); the rel says so to anything that reads the
@@ -267,11 +266,7 @@ const figure = computed(() => {
           <SvgIcon :icon="IconGlobe2" v-else class="view__trailicon view__trailicon--fallback" aria-hidden="true" />
           <span class="t-clip">{{ trail.name }}</span>
           <!-- How far it goes — the one fact about the route that isn't in its name,
-               and the second thing anybody asks after it. The editor's own head row
-               carries it (ListHead's .head__dist, same helper, same muted step after
-               the name); the share views were dropping it, so a link that read
-               "Kearsarge Pass Trail 41.4 mi" to its owner reached everyone they sent
-               it to as a bare name. `flex: none` so a long trail name ellipses instead
+               and the second thing anybody asks after it. `flex: none` so a long trail name ellipses instead
                of squeezing out four characters that are useless truncated. -->
           <span v-if="distanceLabel" class="view__dist">{{ distanceLabel }}</span>
         </a>

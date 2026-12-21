@@ -280,9 +280,9 @@ describe("a shared day's night", () => {
     expect(days[2]!.text()).toContain("July 3");
   });
 
-  // the editor's Trip tab leaves the trail's own length out of the head row, under a
-  // headline that is the trip's length; the link said 8.5 mi under 17
-  it("leaves the trail's length out of the header on the Trip view, as the editor does", async () => {
+  // the Trip tab's headline is the trip's length, and the link said 8.5 mi under 17; on the
+  // Gear tab alone it read as two tabs disagreeing (Ryan, 2026-12-21)
+  it("leaves the trail's length to the Trip tab, and says it by the link where there is none", async () => {
     const list = blankList({
       trailDistanceM: 8000,
       trailUrl: "https://example.com/trail",
@@ -293,9 +293,10 @@ describe("a shared day's night", () => {
       ],
     });
     const w = mountView(list);
-    expect(w.find(".view__dist").exists()).toBe(true);
+    expect(w.find(".view__dist").exists()).toBe(false);
     await openTrip(w);
     expect(w.find(".view__dist").exists()).toBe(false);
+    expect(mountView({ ...list, days: [] }).find(".view__dist").exists()).toBe(true);
   });
 
   // (Ryan, 2026-12-20, on day 1 listing Trailhead, Trailhead 0.0 mi, End 8.5 mi and Trail

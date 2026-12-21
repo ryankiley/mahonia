@@ -7,7 +7,6 @@ import { MAX_TITLE_LEN } from "~~/shared/ops";
 import {
   distanceAsTyped,
   distanceFieldValue,
-  formatDistance,
   parseDistanceM,
   resolveDistanceUnit,
 } from "~~/shared/trailDistance";
@@ -32,21 +31,7 @@ import { textDraft } from "~/composables/useLinkPanel";
 // there's a pointer that hovers, on a press on the name everywhere (see `pinned`). ONE
 // card, one layout, every device. The title lives in here rather than beside it so DOM
 // order matches visual order and tab order follows the eye.
-const props = withDefaults(
-  defineProps<{
-    snapshot: ListSnapshot;
-    /**
-     * Whether the page's big number is already this route's LENGTH.
-     *
-     * Planning's headline is the distance at display size, so repeating it here as a
-     * caption on the trail link is the same fact twice, six inches apart. The other two
-     * views headline the pack's WEIGHT, and there the trail's length is the only place it
-     * appears at all — so this is hidden by mode rather than deleted.
-     */
-    distanceIsHeadline?: boolean;
-  }>(),
-  { distanceIsHeadline: false },
-);
+const props = defineProps<{ snapshot: ListSnapshot }>();
 
 // A trip whose hikes link to two trails or more says how many here: one link would pass for
 // the whole trip (shared/trailLink trailCount). Pressed, it opens the panel at what is still
@@ -286,13 +271,6 @@ function pickDistanceUnit(unit: string) {
 const distanceValue = computed(() =>
   distanceFieldValue(props.snapshot.trailDistanceM, distanceUnit.value),
 );
-// What the link row shows at rest, beside the name.
-const distanceLabel = computed(() =>
-  props.snapshot.trailDistanceM && !props.distanceIsHeadline
-    ? formatDistance(props.snapshot.trailDistanceM, distanceUnit.value)
-    : null,
-);
-
 // A bare "12" means the list's own unit; "7.5 mi" on a metric list still means miles,
 // because the parser reads a unit when one is typed. An unparseable value clears,
 // which is the reducer's rule for this field too.
@@ -458,10 +436,10 @@ function openFields(next: "add" | "edit") {
              The two globes below are different — they're the fallback mark for a site
              with no favicon, standing in for "a website", which a pin would misstate. -->
         <SvgIcon :icon="IconMapPin" aria-hidden="true" />
-        <!-- A distance with no link reads in the slot, as a set date does beside it: a
-             fact rather than an invitation, and still the way into the panel (where the
-             link can be added and the distance changed or cleared). -->
-        {{ trails > 1 ? [counted(trails, "trail"), distanceLabel].filter(Boolean).join(" · ") : (distanceLabel ?? "Add a trail") }}
+        <!-- No distance here, on any tab: it's the Trip tab's big number, and this row saying
+             it on the others only read as two tabs disagreeing (Ryan, 2026-12-21: "I don't
+             like that distance is not on trip page but on gear"). -->
+        {{ trails > 1 ? counted(trails, "trail") : "Add a trail" }}
       </button>
 
       <!-- the resolved link: the site's mark + the trail's name. No hostname — the mark
@@ -494,10 +472,6 @@ function openFields(next: "add" | "edit") {
           />
           <SvgIcon :icon="IconGlobe2" v-else class="head__icon head__icon--fallback" aria-hidden="true" />
           <span class="t-clip">{{ link.name }}</span>
-          <!-- The one fact about the route that isn't in its name. Muted and after the
-               name, so it reads as a detail OF the trail rather than a second link;
-               absent entirely until it's set, like every other optional field here. -->
-          <span v-if="distanceLabel" class="head__dist">{{ distanceLabel }}</span>
         </button>
         </template>
       </LinkCard>
@@ -843,9 +817,8 @@ img.head__icon {
   height: calc(var(--icon) * 0.8);
   margin: calc(var(--icon) * 0.1);
 }
-/* The globe that stands in for a real mark (.head__icon--fallback) and the distance that
-   rides after the name (.head__dist) are drawn with the read view's own, beside .link
-   in atoms/controls.scss: the trail link reads the same on both. */
+/* The globe that stands in for a real mark (.head__icon--fallback) is drawn with the read
+   view's own, beside .link in atoms/controls.scss: the trail link reads the same on both. */
 .head__anchor {
   /* deliberately NOT a positioning context: the floating card below is absolute, and
      anchoring it here made .head__anchor its containing block — so `max-width: 100%`

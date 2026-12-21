@@ -2,9 +2,8 @@
 //
 // It used to live only in the panel that edits a link, and it was cleared with the link,
 // so a list with no route page to point at had no way to say how far the trip went.
-// Now the Add a trail panel takes it too, a distance with no link reads in the row where
-// "Add a trail" was (as a set date reads where "Add dates" was), and removing a link
-// leaves it.
+// Now the Add a trail panel takes it too, and removing a link leaves it. The row itself
+// doesn't say it: that's the Trip tab's big number.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { mount, type VueWrapper } from "@vue/test-utils";
@@ -41,11 +40,10 @@ describe("a trip distance without a trail link", () => {
     expect(setMeta).toHaveBeenCalledWith({ trailDistanceM: 12_000 });
   });
 
-  it("reads in the row where Add a trail was, and still opens the panel", async () => {
+  it("is in the panel to change, and left to the Trip tab's big number to say", async () => {
     wrapper = mount(ListHead, { props: { snapshot: snap({ trailDistanceM: 12_000, trailDistanceUnit: "km" }) } });
     const row = wrapper.find("button.head__add");
-    expect(row.text()).toContain("12 km");
-    expect(row.text()).not.toContain("Add a trail");
+    expect(row.text()).toBe("Add a trail");
     await row.trigger("click");
     await nextTick();
     expect(wrapper.find<HTMLInputElement>("input.head__distinput").element.value).toBe("12");
