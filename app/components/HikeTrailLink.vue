@@ -9,7 +9,7 @@ defineProps<{ link: TrailLink }>();
 </script>
 
 <template>
-  <a class="link hiketrail" :href="link.href" :title="link.href" target="_blank" rel="nofollow ugc noopener noreferrer" data-trail-link>
+  <a class="link hiketrail" :href="link.href" :title="link.href" target="_blank" rel="nofollow ugc noopener noreferrer">
     <SiteName :href="link.href" :name="link.name" />
   </a>
 </template>
