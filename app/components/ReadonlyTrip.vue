@@ -466,7 +466,9 @@ const tripId = useId();
               <span v-if="d.label"><span class="visually-hidden">{{ nightOf(i).label }}: </span>{{ d.label }}</span>
               <span v-else class="trip__unnamed">{{ nightOf(i).label }}</span>
             </span>
-            <span v-if="dayEnds[i]" class="trip__at">{{ distanceAt(dayEnds[i]!.alongM) }}</span>
+            <!-- only on a route, as the editor's: without one it's the days' miles added up,
+                 which says nothing about where the lodge is -->
+            <span v-if="list.routeGeometry && dayEnds[i]" class="trip__at">{{ distanceAt(dayEnds[i]!.alongM) }}</span>
             <span v-if="campHeights[i]" class="trip__sub">
               <span class="tripday__fig">{{ campHeights[i] }}</span>
             </span>
@@ -683,6 +685,7 @@ const tripId = useId();
   .trip__at {
     grid-column: 1 / -1;
     justify-self: start;
+    margin-left: var(--name-x);
   }
 }
 </style>

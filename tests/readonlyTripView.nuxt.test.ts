@@ -516,6 +516,24 @@ describe("a shared day's times", () => {
 // A day picked in the chips under the map narrows the days below to it, as on the editor's
 // Trip tab (planDayFocus) and as the people chips narrow the gear (Ryan, 2026-12-07:
 // "Should the date chips also filter out the days in the list below?").
+// (Ryan, 2026-12-21: a stray "10.5 mi" under the lodge, on a trip with no route)
+describe("how far along a night is", () => {
+  it.each([[true], [false]])("is said only where there is a route to be along (%s)", async (routed) => {
+    const w = mountView(
+      blankList({
+        routeGeometry: routed ? encodePolyline([{ lat: 45.9, lon: 6.8 }, { lat: 45.95, lon: 6.9 }]) : undefined,
+        days: [
+          { id: "d1", sortOrder: 0, label: "Hokkein lodge", distanceM: 2000 },
+          { id: "d2", sortOrder: 1, distanceM: 2000 },
+        ],
+      }),
+    );
+    const [first] = await openTrip(w);
+    expect(first!.get(".trip__night .trip__what").text()).toContain("Hokkein lodge");
+    expect(first!.find(".trip__night .trip__at").exists()).toBe(routed);
+  });
+});
+
 describe("a day picked under the share page's map", () => {
   it("narrows the days to it, and All days brings them all back", async () => {
     const list = blankList({
