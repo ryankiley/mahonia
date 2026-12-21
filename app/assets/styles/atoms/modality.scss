@@ -35,7 +35,8 @@
 // with Enter, or with Go on a phone's keyboard, where this rule left it silent on the
 // commonest path there is. So its length (--spring-shake-dur) is not in the list
 // below. Reduced motion still flattens it (main.scss).
-// And the weight bar, which says why where it is made (CategoryBar.vue).
+// And the weight bar and the trip map opening and closing, which say why where they are made
+// (CategoryBar.vue, RouteMap).
 @mixin lengths($none) {
   --spring-fade-dur: #{$none};
   --spring-step-dur: #{$none};
