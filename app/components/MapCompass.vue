@@ -109,20 +109,16 @@ function onDialClick() {
     opacity var(--spring-fade-dur) var(--spring-fade),
     scale var(--spring-pop-dur) var(--spring-pop),
     visibility 0s;
-
-  // hidden once it has faded, and shown at once
-  &.is-north {
+}
+// Facing north, hidden once it has faded, and shown at once. Not for a mouse, whose compass
+// always stands: hidden only where it hides, so nothing here sets the opacity a press dims
+// (reset.scss's button:active, which a scoped rule would outrank).
+@media not all and (hover: hover) and (pointer: fine) {
+  .routemap__compass.is-north {
     opacity: 0;
     scale: 0.6;
     visibility: hidden;
     transition-delay: 0s, 0s, var(--spring-fade-dur);
-  }
-}
-@media (hover: hover) and (pointer: fine) {
-  .routemap__compass.is-north {
-    opacity: 1;
-    scale: 1;
-    visibility: visible;
   }
 }
 .routemap__dial {

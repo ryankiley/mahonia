@@ -408,7 +408,7 @@ function flushPendingEdit(e: Event) {
 // the picture a consumable row's mark wears, and water's fixed one: the droplet, the
 // fuel can, or the cookie — the same one the share view and /gear draw for the row
 // (consumableIcon is the one rule all three read). What else a fuel name decides — no
-// calorie field — is kcalOffered below, reading shared/fuel for itself.
+// calorie field — is ItemClassCard's, reading shared/fuel for itself.
 const consumableGlyph = computed(() => consumableIcon(props.item));
 
 // renaming in place via the same autocomplete: a catalog pick re-links + fills the
@@ -1576,8 +1576,8 @@ function dismissFix() {
                   :worn-count="wornCount"
                   :split-offered="splitOffered"
                   :bare-group="bareGroup"
+                  :set-worn="setWornCount"
                   @pick="pickClass"
-                  @worn="setWornCount"
                 />
               </Transition>
             </div>
@@ -2573,7 +2573,7 @@ function dismissFix() {
    underneath, not the floating row. */
 .item-wrap.is-dragging {
   @include drag.lifted;
-  /* no `cursor` here. This row is pointer-events:none two lines up, so it is never
+  /* no `cursor` here. This row is pointer-events:none (drag.lifted), so it is never
      hit-tested and never gets to set one — the `cursor: grabbing` that used to sit
      here had been dead since it was written (measured: the rule computed `grabbing`
      while the pointer showed `grab`, off a grip underneath). pointerDrag paints the

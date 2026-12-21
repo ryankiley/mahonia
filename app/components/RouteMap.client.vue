@@ -2684,7 +2684,7 @@ onBeforeUnmount(() => {
    the dead `var(--fs-xs)` (a --fs-* scale this app has never had, so the declaration was
    invalid and the caption had always rendered at the inherited --text-base).
    --text-chrome, not --text-micro: this is a caption under a figure, the register a
-   popover's own text is set in (the pin popup's, above) — where --text-micro is for a
+   popover's own text is set in (the pin popup's, routemap/popup.scss) — where --text-micro is for a
    label sitting above a field, as that popup's head line is. The only text it ever holds is
    a failure line, and reporting that the map didn't load at the same size as an item name
    overstates it. */

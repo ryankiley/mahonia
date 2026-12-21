@@ -135,7 +135,7 @@
   }
 }
 
-/* A DOT WHERE A PIN GAVE WAY (declutter, in the script): the marker folds down to a dot in its
+/* A DOT WHERE A PIN GAVE WAY (RouteMap's declutter): the marker folds down to a dot in its
    family's colours and its rim, so it reads on any contour, its glyph fading as it goes, and
    unfolds again when a zoom gives it room (Ryan, 2026-12-07: "can we nicely scale the dot to the
    drop pin design?"). It still opens what the pin would, and its smaller self takes the press:
@@ -153,7 +153,7 @@
   }
 }
 
-/* A PIN'S NAME (nameTag, in the script), as a phone's own map writes the names of its points,
+/* A PIN'S NAME (mapPins' nameTag), as a phone's own map writes the names of its points,
    measured off it at 3x (2026-12-08; Ryan: "use [its] colours and drop shadows and styles
    exact"): beside the icon and level with its middle, right of it or left where the right is
    taken (is-left), a few words a line, ranged toward the icon. Small and heavy, in the

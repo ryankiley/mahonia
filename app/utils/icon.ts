@@ -4,7 +4,7 @@ import { type FunctionalComponent, h, mergeProps } from "vue";
 // [tag, attrs] pairs. The glyphs are Central's (app/icons/central, generated
 // from the licensed package) and Mahonia's own (app/icons/mahonia, drawn in
 // Central's grammar for what it doesn't draw). Both are plain data, so a glyph costs
-// its path strings and nothing else, and RouteMap can serialise one for a map pin.
+// its path strings and nothing else, and utils/mapPins can serialise one for a map pin.
 //
 // SIZE is a named step (ICON_STROKES' keys), not a number, so a step moves in one place:
 // CSS sizes each step from its token (--icon-xs … --icon-xl, tokens.scss; main.scss

@@ -35,8 +35,12 @@ const props = defineProps<{
   splitOffered: boolean;
   /** a group whose own line is nothing (isBareGroup) */
   bareGroup: boolean;
+  /** Counts this many as worn. A function and not an emit: a swipe closes the card with its
+   *  field still focused, and the field's change then fires after this has unmounted, when an
+   *  emit reaches nobody. */
+  setWorn: (n: number) => void;
 }>();
-const emit = defineEmits<{ pick: [Classification]; worn: [number] }>();
+const emit = defineEmits<{ pick: [Classification] }>();
 const c = useGearList();
 
 // What a row can count as, in the totals bar's order and its words. `name` is the
@@ -116,7 +120,7 @@ function keepPopInView(e: Event) {
 function onWornCount(e: Event) {
   const el = e.target as HTMLInputElement;
   const n = el.value.trim() === "" ? NaN : Number(el.value);
-  if (Number.isFinite(n)) emit("worn", n);
+  if (Number.isFinite(n)) props.setWorn(n);
   el.value = String(props.wornCount);
 }
 function onKcal(e: Event) {
@@ -190,7 +194,7 @@ function onKcal(e: Event) {
             type="button"
             :disabled="wornCount <= 0"
             aria-label="One fewer worn"
-            @click="emit('worn', wornCount - 1)"
+            @click="setWorn(wornCount - 1)"
           >
             <SvgIcon :icon="IconMinusMedium" />
           </button>
@@ -210,7 +214,7 @@ function onKcal(e: Event) {
             type="button"
             :disabled="wornCount >= item.qty"
             aria-label="One more worn"
-            @click="emit('worn', wornCount + 1)"
+            @click="setWorn(wornCount + 1)"
           >
             <SvgIcon :icon="IconPlusMedium" />
           </button>
@@ -225,7 +229,7 @@ function onKcal(e: Event) {
           type="button"
           :disabled="wornCount >= item.qty"
           :title="`All ${item.qty} worn`"
-          @click="emit('worn', item.qty)"
+          @click="setWorn(item.qty)"
         >
           All
         </button>

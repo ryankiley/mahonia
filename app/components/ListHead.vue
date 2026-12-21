@@ -1401,7 +1401,10 @@ img.head__icon {
 .head__panelinput + .head__gpx {
   margin-block-start: var(--space-2);
 }
+/* over the (?)'s press area, which reaches past the gap between them */
 .head__gpxbtn {
+  position: relative;
+  z-index: 1;
   color: var(--foreground-secondary);
   cursor: pointer;
   text-decoration: underline;
@@ -1414,6 +1417,7 @@ img.head__icon {
 }
 /* the (?) that replaced a line of caveats (HelpTip) */
 .head__gpxwhy {
+  display: inline-flex;
   margin-left: var(--space-1);
 }
 .head__gpxerr {

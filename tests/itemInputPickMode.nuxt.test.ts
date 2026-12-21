@@ -53,7 +53,7 @@ describe("the add row's name field: the catalog only, and only picks commit", ()
     expect(w.text()).not.toContain("My Gear");
   });
 
-  it("lights the last suggestion on the first press up, and the first on a press down", async () => {
+  it("lights the last suggestion on the first press up, and the first on the press down after it", async () => {
     catalogHits = [LONG, { ...LONG, id: 3, name: "Triplex" }, { ...LONG, id: 4, name: "Plex Solo" }];
     vaultHits = [];
     const { w, input } = mountAddField();

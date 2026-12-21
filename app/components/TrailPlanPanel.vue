@@ -31,7 +31,6 @@ import {
   parseDistanceM,
 } from "~~/shared/trailDistance";
 import { gripStep, refocusGrip } from "~/composables/dom";
-import { createPointerDrag } from "~/utils/pointerDrag";
 import { useTrailPlanRoute } from "~/composables/useTrailPlanRoute";
 import { useRouteSave } from "~/composables/useRouteSave";
 import { trailSearchName } from "~/utils/mapOpening";

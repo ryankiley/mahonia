@@ -1325,8 +1325,7 @@ input[type="search"]::-webkit-search-decoration {
 // equal. Do not read that as a rule — sRGB is not symmetric and --background-selected
 // needed 6.5/8.5 for the same job; it is just what this amount does on these grounds.
 .well {
-  /* the text's inset from the tint, which every well had restated as --space-3; a
-     box that wants another (the feedback box) sets its own */
+  /* the text's inset from the tint, which every well had restated as --space-3 */
   padding-inline: var(--space-3);
   background: var(--background-field);
   border-radius: var(--popover-item-radius);
