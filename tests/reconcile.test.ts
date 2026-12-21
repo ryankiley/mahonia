@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { isReactive, reactive } from "vue";
 import { reconcileSnapshot } from "../shared/reconcile";
 import type { ListSnapshot } from "../shared/types";
+import { item } from "./helpers/list";
 
 const base = (): ListSnapshot => ({
   shareCode: "abc",
@@ -24,9 +25,9 @@ const base = (): ListSnapshot => ({
     { id: "f2", name: "Kitchen", defaultClassification: "base", sortOrder: 1 },
   ],
   items: [
-    { id: "i1", folderId: "f1", name: "Tent", unitWeightMg: 900_000, qty: 1, classification: null, sortOrder: 0 },
-    { id: "i2", folderId: "f1", name: "Stakes", unitWeightMg: 50_000, qty: 1, classification: null, sortOrder: 1, parentId: "i1" },
-    { id: "i3", folderId: "f2", name: "Stove", unitWeightMg: 80_000, qty: 1, classification: null, wornQty: undefined, sortOrder: 0 },
+    item({ id: "i1", name: "Tent", unitWeightMg: 900_000 }),
+    item({ id: "i2", name: "Stakes", unitWeightMg: 50_000, sortOrder: 1, parentId: "i1" }),
+    item({ id: "i3", folderId: "f2", name: "Stove", unitWeightMg: 80_000 }),
   ],
   people: [{ id: "p1", name: "Sam", sortOrder: 0 }],
 });
@@ -68,7 +69,7 @@ describe("reconcileSnapshot", () => {
     const source = copy(target);
     // drop the stove, add a pot, and put the pot before the tent
     source.items = [
-      { id: "i9", folderId: "f2", name: "Pot", unitWeightMg: 120_000, qty: 1, classification: null, sortOrder: 1 },
+      item({ id: "i9", folderId: "f2", name: "Pot", unitWeightMg: 120_000, sortOrder: 1 }),
       source.items[0]!,
       source.items[1]!,
     ];
@@ -139,7 +140,7 @@ describe("reconcileSnapshot", () => {
     const tent = target.items[0]!;
     const source = copy(base());
     source.items[0]!.name = "Tent v2";
-    source.items.push({ id: "i4", folderId: "f2", name: "Fuel", unitWeightMg: 100_000, qty: 1, classification: "consumable", sortOrder: 1 });
+    source.items.push(item({ id: "i4", folderId: "f2", name: "Fuel", unitWeightMg: 100_000, classification: "consumable", sortOrder: 1 }));
     source.days = [{ id: "d1", sortOrder: 0 }];
     reconcileSnapshot(target, source);
     expect(target.items[0]).toBe(tent);

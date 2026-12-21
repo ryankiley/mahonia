@@ -32,6 +32,7 @@ import { vaultToCsv, vaultToJson } from "../shared/exporters/vault";
 import { parseVaultImport } from "../shared/vaultImport";
 import type { Item } from "../shared/types";
 import { createTestDb, type TestDb } from "./helpers/db";
+import { item } from "./helpers/list";
 
 let db: TestDb;
 let vault = 0;
@@ -63,16 +64,8 @@ async function cookKit() {
   return { stove, pot, lighter, kit };
 }
 
-const row = (name: string, grams: number, over: Partial<Item> = {}): Item => ({
-  id: `i-${name}`,
-  folderId: "f1",
-  name,
-  unitWeightMg: grams * 1000,
-  qty: 1,
-  classification: null,
-  sortOrder: 0,
-  ...over,
-});
+const row = (name: string, grams: number, over: Partial<Item> = {}): Item =>
+  item({ id: `i-${name}`, name, unitWeightMg: grams * 1000, ...over });
 
 beforeEach(async () => {
   db = await createTestDb(VAULT_DDL, CATALOG_DDL);

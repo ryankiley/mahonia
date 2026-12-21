@@ -732,13 +732,13 @@ function onKeydown(e: KeyboardEvent) {
     e.preventDefault();
     if (n) {
       open.value = true;
-      active.value = (active.value + 1) % n;
+      active.value = stepOption(active.value, n, true);
       scrollActiveIntoView();
     }
   } else if (e.key === "ArrowUp") {
     e.preventDefault();
     if (n) {
-      active.value = (active.value - 1 + n) % n;
+      active.value = stepOption(active.value, n, false);
       scrollActiveIntoView();
     }
   } else if (e.key === "Enter") {

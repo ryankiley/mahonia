@@ -252,7 +252,6 @@ const tripId = useId();
          put the map on one day -->
     <DayKey
       v-if="list.routeGeometry && days.length"
-      class="trip__key"
       :days="days"
       :colors="dayColors"
       :distances-m="dayDistancesM"
@@ -269,7 +268,7 @@ const tripId = useId();
          (atoms/tripday.scss, the look the two views share). -->
     <ol v-if="days.length" class="trip__days tripday__days">
       <!-- a day picked in the chips above narrows the days to it, as on the editor's -->
-      <li v-for="(d, i) in days" v-show="focusDay == null || focusDay === i" :key="d.id" class="trip__day">
+      <li v-for="(d, i) in days" v-show="focusDay == null || focusDay === i" :key="d.id" class="trip__day tripday__day">
         <!-- THE EDITOR'S DAY, group for group (atoms/tripday.scss): the heading, a
              folder's header as the editor's is, the owner's title and then the number and
              date on a quiet line under it; the note; the day's own figures; then the list.
@@ -346,9 +345,9 @@ const tripId = useId();
              pins it passes right after it, then the night it ends in, each row's glyph on
              a dotted line down the left, at a gear row's glyph size, and its time leading
              its sub-line -->
-        <ol v-if="listsDay(i)" class="trip__pins trip__pins--day tripday__list">
+        <ol v-if="listsDay(i)" class="trip__pins tripday__rail tripday__list">
           <template v-for="e in timelines[i]" :key="e.id">
-            <li class="trip__row" :class="{ trip__onhike: isWalk(e) && listsTrailEnd(e, i) }">
+            <li class="trip__row" :class="{ tripday__onhike: isWalk(e) && listsTrailEnd(e, i) }">
               <span class="trip__what">
                 <SvgIcon :icon="isWalk(e) ? HIKE_END_ICON.trailhead : PLACE_KIND_META[placeKindOf(e)].icon" class="trip__node" aria-hidden="true" />
                 <!-- its common name, as the editor's row reads it: the hike's Trailhead
@@ -362,16 +361,15 @@ const tripId = useId();
                    Maps where it knows where it is, with the arrow every link out of the
                    page wears (Forecast's); then its time; then the note in the aside
                    voice. -->
-              <span v-if="placeOf(e) || subParts(e, i).length" class="trip__sub trip__parts">
-                <span v-if="placeOf(e)" class="trip__subpart"><TripPlaceAt :place="placeOf(e)!" /></span>
-                <span v-for="(part, k) in subParts(e, i)" :key="k" class="trip__subpart" :class="part.c"><span v-if="part.sr" class="visually-hidden">{{ part.sr }}</span><span v-if="part.approx" aria-hidden="true">~</span><NoteText :text="part.t" /></span>
+              <span v-if="placeOf(e) || subParts(e, i).length" class="trip__sub tripday__parts">
+                <span v-if="placeOf(e)" class="tripday__part"><TripPlaceAt :place="placeOf(e)!" /></span>
+                <span v-for="(part, k) in subParts(e, i)" :key="k" class="tripday__part" :class="part.c"><span v-if="part.sr" class="visually-hidden">{{ part.sr }}</span><span v-if="part.approx" aria-hidden="true">~</span><NoteText :text="part.t" /></span>
               </span>
               <!-- THE HIKE'S FIGURES AND GROUND, under its row and not at the top of the
                    day, as the editor's TWO QUIET LINES have them (Ryan, 2026-12-06:
                    "details like the hike info all being in the hike area"). The first is
-                   how far, where the chart under them doesn't end at it, the climb and
-                   the descent; the editor's walking time is its own, worked out from the
-                   owner's pack. The second is the ground: the high point, the steepest
+                   how far, where the chart under them doesn't end at it, the walking
+                   time, the climb and the descent. The second is the ground: the high point, the steepest
                    stretch, the longest carry, and where the trail ends on a day whose
                    hotel has its own row. Each behind its glyph (Ryan, 2026-12-06: "I also
                    miss the icons we had"). -->
@@ -423,7 +421,7 @@ const tripId = useId();
             </li>
             <!-- the pins on this day's stretch, in the order you pass them: on the walk -->
             <template v-if="isWalk(e)">
-              <li v-for="w in folds[i]!.pins" :key="w.id" class="trip__row" :class="{ trip__onhike: listsTrailEnd(e, i) }">
+              <li v-for="w in folds[i]!.pins" :key="w.id" class="trip__row" :class="{ tripday__onhike: listsTrailEnd(e, i) }">
                 <span class="trip__what">
                   <SvgIcon
                     :icon="waypointKindMeta(w.kind).icon"
@@ -438,7 +436,7 @@ const tripId = useId();
               </li>
               <!-- the hike's trail end, its own row, and its height where the night's
                    row folded into the hotel's -->
-              <li v-if="listsTrailEnd(e, i)" class="trip__row trip__trailend">
+              <li v-if="listsTrailEnd(e, i)" class="trip__row tripday__trailend">
                 <span class="trip__what">
                   <!-- the night it ends in, or the finish, in its glyph, spoken since the
                        glyph isn't (trailEndMeta) -->
@@ -446,9 +444,9 @@ const tripId = useId();
                   <span><span v-if="trailEndMeta(e, i)" class="visually-hidden">{{ trailEndMeta(e, i)!.label }}: </span>{{ TRAIL_END }}</span>
                 </span>
                 <span v-if="trailEndOf(i, e.id)?.trailEndM != null" class="trip__at">{{ distanceAt(trailEndOf(i, e.id)!.trailEndM!) }}</span>
-                <span class="trip__sub trip__parts">
-                  <span v-if="e.to" class="trip__subpart"><TripPlaceAt :place="e.to" /></span>
-                  <span v-for="(part, k) in endParts(e, i)" :key="k" class="trip__subpart" :class="part.c"><span v-if="part.sr" class="visually-hidden">{{ part.sr }}</span><span v-if="part.approx" aria-hidden="true">~</span><NoteText :text="part.t" /></span>
+                <span class="trip__sub tripday__parts">
+                  <span v-if="e.to" class="tripday__part"><TripPlaceAt :place="e.to" /></span>
+                  <span v-for="(part, k) in endParts(e, i)" :key="k" class="tripday__part" :class="part.c"><span v-if="part.sr" class="visually-hidden">{{ part.sr }}</span><span v-if="part.approx" aria-hidden="true">~</span><NoteText :text="part.t" /></span>
                 </span>
               </li>
             </template>
@@ -475,7 +473,7 @@ const tripId = useId();
     <!-- the ground no day has claimed, and the pins on it; no day's, so not while one is picked -->
     <section v-if="list.routeGeometry && grouped.rest.length && focusDay == null" class="trip__rest">
       <h3 class="folder__name tripday__heading trip__restname">Rest of the route</h3>
-      <ol class="trip__pins trip__pins--day trip__pins--norail tripday__list">
+      <ol class="trip__pins trip__pins--norail tripday__rail tripday__list">
         <li v-for="w in grouped.rest" :key="w.id" class="trip__row">
           <span class="trip__what">
             <SvgIcon :icon="waypointKindMeta(w.kind).icon" class="trip__node" :style="{ color: waypointKindMeta(w.kind).color }" aria-hidden="true" />
@@ -500,9 +498,6 @@ const tripId = useId();
 /* the map stands the editor's block gap (.plan) clear of the profile's figures above it */
 .trip > :deep(.routemap) {
   margin-top: var(--space-4);
-}
-.trip__key {
-  margin-top: var(--space-3);
 }
 
 /* THE COLUMNS. A day is the grid: the name takes what's left, and where a place is
@@ -541,22 +536,12 @@ const tripId = useId();
    row of the day's grid. */
 .trip__day {
   row-gap: 0;
-  /* A DAY OFF SCREEN IS NOT RENDERED, as the editor's isn't (TrailPlanPanel's
-     .plan__day). The days are four fifths of this view and every one but the first
-     starts below the map: opening Trip laid all twelve of a twelve-day walk out inside
-     the press, 125ms of style and layout in WebKit against 25 with the ones off screen
-     skipped. A day that has been drawn keeps its size, one that hasn't is guessed at a
-     typical day's, and the page's height settles as they come into view. */
-  content-visibility: auto;
-  contain-intrinsic-size: auto calc(830 * var(--px));
-  /* Paint containment comes with it and clips at this box's padding edge, so the box
-     reaches past what a day hangs outside it and pads the same amount back, the
-     editor's answer, and the layout does not move: a link's focus ring at either end
-     of a line, and above the heading. */
-  --day-bleed: var(--space-4);
-  --day-bleed-block: var(--space-1);
-  padding: var(--day-bleed-block) var(--day-bleed);
-  margin: calc(-1 * var(--day-bleed-block)) calc(-1 * var(--day-bleed));
+  /* Off screen it isn't rendered (.tripday__day). The days are four fifths of this view and
+     every one but the first starts below the map: opening Trip laid all twelve of a
+     twelve-day walk out inside the press, 125ms of style and layout in WebKit against 25
+     with the ones off screen skipped. What its box reaches past: a link's focus ring at
+     either end of a line, and above the heading. */
+  --day-guess: 830;
 }
 .trip__day > * {
   grid-column: 1 / -1;
@@ -578,7 +563,7 @@ const tripId = useId();
 }
 /* a line under a row, flush with its name past the glyph: a place's note, the night's
    height (the editor's .wprow__sub). Set in by a margin, not padding, so a box that clips
-   (.trip__parts) clips at the name's edge. */
+   (.tripday__parts) clips at the name's edge. */
 .trip__sub {
   grid-column: 1 / -1;
   margin-left: var(--name-x);
@@ -589,41 +574,8 @@ const tripId = useId();
 .trip__placenote {
   font-style: italic;
 }
-/* A ROW'S SUB-LINE IN PARTS, the editor's (TrailPlanPanel .plan__placesub): where it is,
-   its time, its note, each after the last where it fits and under it where it doesn't, a
-   dot between two on a shared line and none before one that starts a line (Ryan,
-   2026-12-06: "when on its own line can we omit the dot?"). The dot rides a strip on a
-   part's left that a negative margin gives back: between two parts on a shared line, and
-   hanging off this clipped box's left edge at the start of one. */
-.trip__parts {
-  --sub-sep: calc(2 * var(--space-1) + 0.35em);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  overflow: hidden;
-}
-.trip__subpart {
+.tripday__part {
   min-width: 0;
-}
-.trip__subpart:has(+ .trip__subpart) {
-  margin-right: var(--sub-sep);
-}
-.trip__subpart + .trip__subpart {
-  position: relative;
-  flex: 0 1 auto;
-  max-width: calc(100% + var(--sub-sep));
-  margin-left: calc(-1 * var(--sub-sep));
-  padding-left: var(--sub-sep);
-}
-.trip__subpart + .trip__subpart::before {
-  content: "·";
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: var(--sub-sep);
-  text-align: center;
-  font-style: normal;
-  color: var(--foreground-tertiary);
 }
 .trip__at {
   grid-column: 2 / -1;
@@ -638,21 +590,23 @@ const tripId = useId();
   color: var(--foreground-tertiary);
   font-style: italic;
 }
-/* A DAY'S TIMELINE, as the editor's (TrailPlanPanel's .plan__wplist--day): each row's
+/* A DAY'S TIMELINE, as the editor's (atoms/tripday.scss .tripday__rail): each row's
    glyph, at a gear row's size (Ryan, 2026-12-06: "timeline icons should match our icon
    size we use for gear items"), on a dotted line, a segment a row from under its glyph to
    over the next's. The sub-lines start where the names do.
    ITS MEASURES ARE THE EDITOR'S (Ryan, 2026-12-06: "same padding layouts as edit view"):
    the glyph's track, where a name and its sub-lines and the hairline over it start, and a
    row's padding (folder__items'). */
-.trip__pins--day {
+.trip__pins {
   --rail-w: calc((var(--icon-btn) + var(--icon)) / 2);
   --name-x: calc(var(--rail-w) + var(--space-3));
+  /* a row's glyph's middle, down from its top: the middle of its first line */
+  --rail-mid: calc(var(--space-2) + 0.5lh);
   row-gap: 0;
 }
 /* the ground no day claims lists its pins as a day does, less the dotted line, as the
    editor's rest of the route does */
-.trip__pins--norail > .trip__row::before {
+.trip__pins--norail.tripday__rail > li::before {
   content: none;
 }
 /* the day's own chart under the hike's ground, shorter than the route's, its sub-lines' inset */
@@ -667,46 +621,8 @@ const tripId = useId();
   grid-column: 1 / -1;
   margin-left: var(--name-x);
 }
-.trip__pins--day > .trip__row {
-  position: relative;
+.trip__pins > .trip__row {
   padding-block: var(--space-2);
-}
-/* from under a row's glyph, the middle of its first line, to over the next row's */
-.trip__pins--day > .trip__row:not(:last-child)::before {
-  --rail-clear: calc(var(--icon) / 2 + var(--space-1));
-  --rail-mid: calc(var(--space-2) + 0.5lh);
-  content: "";
-  position: absolute;
-  left: calc(var(--icon) / 2 - 1px);
-  top: calc(var(--rail-mid) + var(--rail-clear));
-  bottom: calc(var(--rail-clear) - var(--rail-mid));
-  border-left: 2px dotted var(--border-strong);
-  pointer-events: none;
-}
-/* the hike, from its trailhead's row through its pins to its trail end's: one walk, one
-   light wavy line, the editor's (tokens.scss --wave-mask). As specific as the dotted
-   line's rule above, which it replaces: one class short, the dotted line's place and
-   border won, and the wave stood 3px right of the editor's with dots showing through it. */
-.trip__pins--day > .trip__onhike:not(:last-child)::before {
-  left: calc(var(--icon) / 2 - var(--wave-w) / 2);
-  width: var(--wave-w);
-  border-left: 0;
-  background: var(--border-strong);
-  padding-block: var(--wave-r);
-  mask: var(--wave-mask);
-}
-/* THE HAIRLINES START AT THE NAME, as the editor's do, and none over the trail end: the
-   hike's two ends are one walk */
-.trip__pins--day > .trip__row + .trip__row::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: var(--name-x);
-  right: 0;
-  border-top: 1px solid var(--border-primary);
-}
-.trip__pins--day > .trip__row.trip__trailend::after {
-  content: none;
 }
 /* a row's time, its sub-line's first part: a figure, upright */
 .trip__when {
@@ -742,14 +658,14 @@ const tripId = useId();
 /* under a thumb the editor's rail is as wide as its touch-sized buttons; the names here
    start where the editor's do */
 @media (pointer: coarse) {
-  .trip__pins--day {
+  .trip__pins {
     --rail-w: calc((var(--touch-target) + var(--icon)) / 2);
   }
 }
 /* A phone: a place's distance drops under its name. */
 @media (max-width: $bp-stack) {
   /* the editor's phone gap between a glyph and its name */
-  .trip__pins--day {
+  .trip__pins {
     --name-x: calc(var(--rail-w) + var(--space-2));
   }
   .trip__day,

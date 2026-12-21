@@ -339,7 +339,7 @@ export const TERRAIN = "topo-terrain";
 /**
  * THE BUILDINGS STOOD UP, for a map leant back: each at the height OpenMapTiles gives it, in
  * the flat ones' colour, the light shading its walls. Ours in both schemes (Dark has none of
- * its own), and hidden until the map tilts, when RouteMap shows it and fades it in (its
+ * its own), and hidden until the map tilts, when useMapTilt shows it and fades it in (its
  * syncRelief): a block is only worth its walls seen from the side.
  */
 function blocksOf(p: Palette): LayerSpecification {
@@ -517,7 +517,7 @@ export function topoStyle(base: StyleSpecification, o: TopoOptions): StyleSpecif
       ...base.sources,
       "topo-dem": dem,
       "topo-contours": { type: "vector", tiles: [o.contourTiles], maxzoom: 15 },
-      // the same elevation again, for raising the ground of a map leant back (RouteMap's
+      // the same elevation again, for raising the ground of a map leant back (useMapTilt's
       // syncRelief): MapLibre wants the shading and the raised ground on a source each
       [TERRAIN]: dem,
     },

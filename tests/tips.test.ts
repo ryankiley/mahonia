@@ -54,7 +54,7 @@ describe("the welcome", () => {
     expect(pickTip({ started: NOW, last: 0, done: [] }, NEW, NOW)).toBe("welcome");
   });
 
-  it("is never shown twice", () => {
+  it("is never shown twice, and no card follows it on a blank list", () => {
     expect(pickTip(started("welcome"), NEW, NOW)).toBeNull();
   });
 });
@@ -75,10 +75,6 @@ describe("the cards", () => {
     const today: TipState = { ...started("welcome", "signin"), last: NOW - HOUR };
     expect(pickTip(today, working(SHARING_AT), NOW)).toBeNull();
     expect(pickTip(today, working(SHARING_AT), NOW + DAY)).toBe("sharing");
-  });
-
-  it("never come on a blank list", () => {
-    expect(pickTip(started("welcome"), NEW, NOW)).toBeNull();
   });
 
   it("keep Sharing for a list long enough to send", () => {

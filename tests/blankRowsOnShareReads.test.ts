@@ -7,6 +7,7 @@ import { isBlankRow } from "../shared/weights";
 import type { Item, ListData } from "../shared/types";
 import { byToken, createTestDb } from "./helpers/db";
 import { dbState } from "./helpers/dbMock";
+import { item } from "./helpers/list";
 
 // createList, getByEditHash and the share-code reads take no db argument
 vi.mock("../server/utils/db", async (o) => (await import("./helpers/dbMock")).mockDbModule(o));
@@ -17,16 +18,7 @@ vi.mock("../server/utils/db", async (o) => (await import("./helpers/dbMock")).mo
 // and a share link drew it as a bare "—". The editor keeps its row (it is the editor's,
 // and it still tidies itself there); a reader is never shown one.
 
-const row = (over: Partial<Item>): Item => ({
-  id: "r",
-  folderId: null,
-  name: "",
-  unitWeightMg: 0,
-  qty: 1,
-  classification: null,
-  sortOrder: 0,
-  ...over,
-});
+const row = (over: Partial<Item>): Item => item({ id: "r", folderId: null, ...over });
 
 describe("isBlankRow", () => {
   it("is a row nobody has put anything in", () => {

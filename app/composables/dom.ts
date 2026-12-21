@@ -337,6 +337,16 @@ export function fitTextarea(el: HTMLTextAreaElement | null | undefined): void {
 }
 
 /**
+ * The option an arrow key lights next in a list of suggestions, wrapping at either end.
+ * `active` is the lit one's position, −1 for none: down then lights the first and up the
+ * last.
+ */
+export function stepOption(active: number, count: number, down: boolean): number {
+  if (active < 0) return down ? 0 : count - 1;
+  return (active + (down ? 1 : count - 1)) % count;
+}
+
+/**
  * Arrow keys over a radiogroup whose options carry `ref="opts"` — the mode bar's and
  * the people chips', which had the same ten lines each ("ModeBar's roving arrows,
  * verbatim", the second copy said).

@@ -14,6 +14,7 @@ import type { KvStorage } from "../server/utils/rateLimit";
 import { sortedKeys } from "./helpers/fields";
 import { makeEvent } from "./helpers/http";
 import { upstashKv } from "./helpers/kv";
+import { item as listItem } from "./helpers/list";
 
 // The MCP endpoint, driven as a client would drive it: a real H3 event over bare node
 // mocks, one JSON-RPC message per POST, the repo and the limiter stubbed. What is pinned
@@ -82,10 +83,10 @@ const snap = (over: Partial<ListSnapshot> = {}): ListSnapshot => ({
     { id: "f2", name: "Food", defaultClassification: "consumable", sortOrder: 1 },
   ],
   items: [
-    { id: "i1", folderId: "f1", name: "Duplex", brand: "Zpacks", variant: "Regular", commonName: "Tent", unitWeightMg: 538_000, qty: 1, classification: null, sortOrder: 0, catalogItemId: 7 },
-    { id: "i2", folderId: "f1", name: "Stakes", unitWeightMg: 60_000, qty: 6, classification: null, sortOrder: 1, parentId: "i1" },
-    { id: "i3", folderId: "f2", name: "Bars", unitWeightMg: 68_000, qty: 4, classification: null, sortOrder: 0, kcal: 250, description: "chocolate" },
-    { id: "i4", folderId: null, name: "Rain jacket", unitWeightMg: 300_000, qty: 1, classification: "worn", sortOrder: 0, personId: "p1" },
+    listItem({ id: "i1", name: "Duplex", brand: "Zpacks", variant: "Regular", commonName: "Tent", unitWeightMg: 538_000, catalogItemId: 7 }),
+    listItem({ id: "i2", name: "Stakes", unitWeightMg: 60_000, qty: 6, sortOrder: 1, parentId: "i1" }),
+    listItem({ id: "i3", folderId: "f2", name: "Bars", unitWeightMg: 68_000, qty: 4, kcal: 250, description: "chocolate" }),
+    listItem({ id: "i4", folderId: null, name: "Rain jacket", unitWeightMg: 300_000, classification: "worn", personId: "p1" }),
   ],
   people: [{ id: "p1", name: "Sam", colorKey: "shelter", sortOrder: 0 }],
   days: [{ id: "d1", sortOrder: 0, distanceM: 20_000, ascentM: 900 }],
@@ -1026,14 +1027,14 @@ describe("describeList", () => {
   it("marks the rows with no weight yet, and counts them in the totals", () => {
     const s = snap();
     s.items.push(
-      { id: "i5", folderId: "f1", name: "Pillow", unitWeightMg: 0, qty: 1, classification: null, sortOrder: 2 },
-      { id: "i6", folderId: "f2", name: "Day 1", unitWeightMg: 0, qty: 1, classification: null, sortOrder: 1 },
-      { id: "i7", folderId: "f2", parentId: "i6", name: "Oatmeal", unitWeightMg: 0, qty: 2, classification: null, sortOrder: 0 },
-      { id: "i8", folderId: "f2", parentId: "i6", name: "Wraps", unitWeightMg: 40_000, qty: 2, classification: null, sortOrder: 1 },
+      listItem({ id: "i5", name: "Pillow", sortOrder: 2 }),
+      listItem({ id: "i6", folderId: "f2", name: "Day 1", sortOrder: 1 }),
+      listItem({ id: "i7", folderId: "f2", parentId: "i6", name: "Oatmeal", qty: 2 }),
+      listItem({ id: "i8", folderId: "f2", parentId: "i6", name: "Wraps", unitWeightMg: 40_000, qty: 2, sortOrder: 1 }),
       // weighed, and not packed this time: qty 0 is a stored state, and not a gap
-      { id: "i9", folderId: "f1", name: "Spare stakes", unitWeightMg: 10_000, qty: 0, classification: null, sortOrder: 3 },
+      listItem({ id: "i9", name: "Spare stakes", unitWeightMg: 10_000, qty: 0, sortOrder: 3 }),
       // water's figure is a volume; an empty one is water not planned yet
-      { id: "i10", folderId: "f2", name: "Water", unitWeightMg: 0, qty: 1, classification: null, sortOrder: 2 },
+      listItem({ id: "i10", folderId: "f2", name: "Water", sortOrder: 2 }),
     );
     const out = describeList(s, "https://mahonia.app");
     expect(out.totals).toMatchObject({ unweighed: 2 });
@@ -1097,7 +1098,7 @@ describe("describeList", () => {
       ],
     });
     s.items[0]!.personId = "p1"; // the tent, carried by Sam; its stakes inherit
-    s.items.push({ id: "i5", folderId: "f1", parentId: "i1", name: "Fly", unitWeightMg: 10_000, qty: 1, classification: null, sortOrder: 2, personId: "p2" });
+    s.items.push(listItem({ id: "i5", parentId: "i1", name: "Fly", unitWeightMg: 10_000, sortOrder: 2, personId: "p2" }));
     const out = describeList(s, "https://mahonia.app");
     const days = out.days as { ascent_m: number | null }[];
     expect(days[0]!.ascent_m).toBeGreaterThan(500); // half a 1,195 m climb, read off the profile
@@ -1199,7 +1200,7 @@ describe("fitList", () => {
 
   it("cuts inside a group, so one large group can't empty the answer or hide the folders after it", () => {
     // one parent carrying more nested rows than the ceiling holds, then a plain folder
-    const parent: Item = { id: "p", folderId: "f0", name: "Food bag", unitWeightMg: 0, qty: 1, classification: null, sortOrder: 0 };
+    const parent: Item = listItem({ id: "p", folderId: "f0", name: "Food bag" });
     const kids: Item[] = Array.from({ length: 400 }, (_, i) => ({ id: `k${i}`, folderId: "f0", parentId: "p", name: `Snack ${i}`, brand: "Maker", variant: "Regular", commonName: "Food", unitWeightMg: 50_000, qty: 1, classification: null, sortOrder: i }));
     const plain: Item[] = Array.from({ length: 20 }, (_, i) => ({ id: `s${i}`, folderId: "f1", name: `Item ${i}`, unitWeightMg: 20_000, qty: 1, classification: null, sortOrder: i }));
     const s = snap({
