@@ -3,7 +3,7 @@ import { IconGlobe2, IconSquareBehindSquare1 } from "~/icons/central";
 import { SvgIcon } from "~/utils/icon";
 import { displayUrl, safeUrl, type TrailLink } from "~~/shared/trailLink";
 import { COPY_FAILED, copyText } from "~/utils/clipboard";
-import { ROW_FLASH } from "~/components/ItemRow.vue";
+import { ROW_FLASH } from "~/utils/rowFlash";
 
 // A TRAIL LINK'S NAME AND THE CARD IT RAISES, with the destination and what can be done to
 // it: the list's own, under its title (ListHead), and a hike's (HikeTrail). The name is the

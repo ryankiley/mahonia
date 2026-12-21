@@ -37,7 +37,8 @@ import type { Item } from "~~/shared/types";
 import { UNASSIGNED } from "~~/shared/people";
 import { rowCount } from "~~/shared/weights";
 import type { EditorMode } from "~/composables/useEditorMode";
-import { CHILDREN_BY_PARENT, PEOPLE_CTX, ROW_FLASH } from "~/components/ItemRow.vue";
+import { CHILDREN_BY_PARENT, PEOPLE_CTX } from "~/components/ItemRow.vue";
+import { ROW_FLASH } from "~/utils/rowFlash";
 import { useGearEditorView } from "~/composables/useGearEditorView";
 import { editorCapability } from "~/utils/editorRoute";
 import {

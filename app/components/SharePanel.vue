@@ -2,7 +2,7 @@
 import { IconArrowsRepeatCircle, IconClock, IconEyeOpen, IconPencil2, IconSquareBehindSquare1, IconUserAdd, IconUserDuo } from "~/icons/central";
 import { counted } from "~~/shared/tidyText";
 import { SvgIcon } from "~/utils/icon";
-import { ROW_FLASH } from "~/components/ItemRow.vue";
+import { ROW_FLASH } from "~/utils/rowFlash";
 import type { ChangeAuthor, ListSnapshot, SnapshotMeta } from "~~/shared/types";
 
 // Everything about getting this list to someone else, in ONE place, as two tabs.
