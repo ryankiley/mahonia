@@ -20,6 +20,7 @@
 // own label. Every heuristic below therefore prefers to decline rather than to invent
 // a title — a wrong name is worse than no name.
 
+import { DAY_WALK, type TripDay } from "./types";
 import { tidyText } from "./tidyText";
 
 /** A stored trail URL resolved into the three pieces a view renders. */
@@ -251,3 +252,18 @@ export function parseHikeLink(rawUrl: string | null | undefined, rawLabel?: stri
   const link = parseTrailLink(rawUrl, rawLabel);
   return link && { ...link, name: (rawLabel ?? "").trim() || SITE_NAMES[link.host] || link.host };
 }
+
+// ---- a trip's hikes, each with a page of its own ----
+// Here and not beside the day's other readers (tripDay.ts): the list's head asks, on the
+// editor's first load, and that module brings the whole of the trip's arithmetic with it.
+
+/** Whether a day's hike has a trail page of its own (DayEntry.trailUrl): a day that names
+ *  the trail it walks is a day that walks, before it has a distance; a rest day isn't. */
+export const linksTrail = (d: Pick<TripDay, "entries" | "rest"> | null | undefined): boolean =>
+  !d?.rest && !!d?.entries?.some((e) => e.kind === DAY_WALK && e.trailUrl);
+
+/** How many trails the trip's hikes link to, two days on one page counted once. From two
+ *  up, the list's head says how many rather than naming one link as if it were the trip
+ *  (Ryan, 2026-12-21: "the truth of a multi-day trip changes with multiple links"). */
+export const trailCount = (days: readonly TripDay[] | undefined): number =>
+  new Set((days ?? []).filter(linksTrail).flatMap((d) => d.entries!.flatMap((e) => (e.kind === DAY_WALK && e.trailUrl) || []))).size;

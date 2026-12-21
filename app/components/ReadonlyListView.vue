@@ -2,9 +2,8 @@
 import { IconBackpack, IconCloudOff, IconMap, IconMapPin, IconGlobe2, IconSquareChecklist } from "~/icons/central";
 import { datesIcon } from "~/utils/datesIcon";
 import { SvgIcon } from "~/utils/icon";
-import { parseTrailLink } from "~~/shared/trailLink";
+import { parseTrailLink, trailCount } from "~~/shared/trailLink";
 import { counted } from "~~/shared/tidyText";
-import { trailCount } from "~~/shared/tripDay";
 import { parseProfile } from "~~/shared/profile";
 import { formatDistance, resolveDistanceUnit, tripHeadline, type DisplayDistanceUnit } from "~~/shared/trailDistance";
 import { packCaption, type PersonSelection } from "~~/shared/people";
@@ -81,7 +80,7 @@ const editedAt = computed(() => parseIsoTime(props.list?.updatedAt));
 const trail = computed(() => parseTrailLink(props.list?.trailUrl, props.list?.trailLabel));
 // A trip whose hikes link to two trails or more says how many, as a fact
 // like the dates beside it (Ryan, 2026-12-21: "this being clickable is odd"):
-// one link up here would pass for the whole trip (shared/tripDay trailCount).
+// one link up here would pass for the whole trip (shared/trailLink trailCount).
 const trails = computed(() => trailCount(props.list?.days));
 // empty string when the list has no dates, which the v-if reads as absent.
 // A trip in the coming week reads "Tomorrow" / "Friday" — but only once this is running

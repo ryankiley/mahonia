@@ -1,7 +1,8 @@
 import type { DayPatch } from "~~/shared/ops";
+import { linksTrail } from "~~/shared/trailLink";
 import { dayColorSequence } from "~~/shared/categories";
 import { dayEnds as endsForDays, lastOwnedDayIndex, nextOwnedDay } from "~~/shared/tripPlan";
-import { dayDate, dayStay, isWalk, linksTrail, nightIsTrailEnd, nightKindOf, sameRanges, type TripDayRange } from "~~/shared/tripDay";
+import { dayDate, dayStay, isWalk, nightIsTrailEnd, nightKindOf, sameRanges, type TripDayRange } from "~~/shared/tripDay";
 import { locatedPlaces } from "~~/shared/places";
 import { cumulativeM, decodePolyline, jumpsOnTrailM, lineToTrail, pointAlong, snapAlong, type LatLon } from "~~/shared/polyline";
 import { dryCarries, longestCarryForDay } from "~~/shared/dryCarry";

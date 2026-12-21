@@ -5,7 +5,7 @@ import { cloneListData } from "../shared/clone";
 import { jsonToListImport, listToJson } from "../shared/exporters/json";
 import { summarizeOps } from "../shared/changeSummary";
 import { tripDays } from "../shared/foodPlan";
-import { trailCount } from "../shared/tripDay";
+import { trailCount } from "../shared/trailLink";
 import type { ListState, TripDay } from "../shared/types";
 import { blankState, item } from "./helpers/list";
 import { inZones } from "./helpers/tz";

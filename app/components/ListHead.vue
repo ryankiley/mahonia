@@ -11,9 +11,8 @@ import {
   parseDistanceM,
   resolveDistanceUnit,
 } from "~~/shared/trailDistance";
-import { parseTrailLink, CLEARS_WITH_LINK } from "~~/shared/trailLink";
+import { parseTrailLink, trailCount, CLEARS_WITH_LINK } from "~~/shared/trailLink";
 import { counted } from "~~/shared/tidyText";
-import { trailCount } from "~~/shared/tripDay";
 // shared/gpx is deliberately absent here AND in useGpxImport, which now owns the
 // reading — it is reached through `await import()` inside onGpx, so the file reader
 // isn't on the first load of a list nobody imports into. Not even MAX_GPX_BYTES: one
@@ -50,7 +49,7 @@ const props = withDefaults(
 );
 
 // A trip whose hikes link to two trails or more says how many here: one link would pass for
-// the whole trip (shared/tripDay trailCount). Pressed, it opens the panel at what is still
+// the whole trip (shared/trailLink trailCount). Pressed, it opens the panel at what is still
 // the whole trip's, a map file and a distance, with no card and no link to edit on the way
 // (Ryan, 2026-12-21, of a card with "Show on their days" and "Edit": "this confuses me").
 // A link set here before then is kept, and is back when the hikes' links are one or none.
