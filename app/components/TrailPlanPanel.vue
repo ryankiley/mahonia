@@ -1835,9 +1835,13 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    token). Over 16px, so a phone still never zooms on focus; the snug leading because an
    18px line at the body's 1.5 opens wide gaps between a note's lines. */
 /* the day's note, and a glyph after it for each number or web address it holds
-   (NoteLinks), in the note's own line so the glyph stands on its first line */
+   (NoteLinks), in the note's own line so the glyph stands on its first line. Room is
+   kept for one glyph; two or more beside a note that fills its line go under it, on a
+   line of their own, as a place's do (.plan__placesub), rather than squeezing the note
+   into a column on a phone. */
 .plan__daynoteline {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
 }
 .plan__daynote {
