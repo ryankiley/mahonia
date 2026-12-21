@@ -823,14 +823,8 @@ async function onSignOut() {
 
     <!-- "Account deleted", over the sign-in screen the deletion lands on: the app's own
          toast (atoms/controls.scss), the pill the read views' menu confirms a copy
-         with, drawn here in place. The status region is ALWAYS here and only its words come and
-         go: a live region that arrives already holding its text is one a screen reader
-         may not announce. Empty, it is a block of no height. -->
-    <div role="status">
-      <Transition name="toast">
-        <div v-if="gone" class="toast">{{ gone }}</div>
-      </Transition>
-    </div>
+         with, drawn here in place. -->
+    <ToastRegion :toast="gone" />
   </div>
 </template>
 

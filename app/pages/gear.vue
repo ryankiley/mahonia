@@ -641,7 +641,7 @@ async function exportGear(kind: string) {
           <!-- Sharing is a glyph in the bar, where the editor keeps its own (account,
                share, ⋯), not a row in the ⋯: one act, one place, on every page. Only
                when there is gear to share and an account to share it from. -->
-          <div v-if="canShare" ref="shareRef" class="menu gear__sharemenu">
+          <div v-if="canShare" ref="shareRef" class="menu menu--bar">
             <Tooltip text="Sharing" preferred-placement="bottom" :disabled="shareOpen">
               <button
                 type="button"
@@ -792,7 +792,7 @@ async function exportGear(kind: string) {
           <!-- a change's failure shows offline too: Undo, pressed after the signal went,
                failed in silence while this line was the note's alternative. The load's
                own failure is in the note then. -->
-          <p v-if="opError || (loadError && !offline)" class="vault__error">{{ opError || loadError }}</p>
+          <p v-if="opError || (loadError && !offline)" role="alert">{{ opError || loadError }}</p>
 
           <!-- only while there is nothing to show yet. An add reloads the gear, and
                blanking a page you are working on for the length of a round trip
@@ -949,30 +949,21 @@ async function exportGear(kind: string) {
     />
 
     <!-- Removal lands as the editor's own undo bar: same component, same timer, same
-         place on screen, inside the same always-present status region. -->
-    <div role="status">
-      <Transition name="toast">
-        <UndoBar
-          v-if="undoable"
-          :undo="undoable"
-          @take="undo()"
-          @hold="(held: boolean) => (held ? holdUndo() : releaseUndo())"
-        />
-        <div v-else-if="toast" class="toast">{{ toast }}</div>
-      </Transition>
-    </div>
+         place on screen. -->
+    <ToastRegion :toast="toast">
+      <UndoBar
+        v-if="undoable"
+        :undo="undoable"
+        @take="undo()"
+        @hold="(held: boolean) => (held ? holdUndo() : releaseUndo())"
+      />
+      <div v-else-if="toast" class="toast">{{ toast }}</div>
+    </ToastRegion>
   </div>
 </template>
 
 <style scoped lang="scss">
 /* the switcher's width before it hydrates: its word and chevron, unseen */
-/* On a phone the Sharing panel measures from the bar, not its glyph (.menu__panel), as
-   the editor's does (.editor__sharemenu). */
-@media (max-width: $bp-stack) {
-  .gear__sharemenu {
-    position: static;
-  }
-}
 .gear__leadhold,
 .gear__endhold {
   visibility: hidden;
@@ -984,14 +975,7 @@ async function exportGear(kind: string) {
    left-aligned list of gear, which is why this is scoped to the signed-out block
    rather than the page. */
 .vault__auth {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-4);
-  max-width: 34rem;
-  margin-inline: auto;
   padding-block: var(--space-5) var(--space-6);
-  text-align: center;
 }
 /* balance, as the gear pane's copy of this sentence takes: it's centred, so a
    ragged right edge reads as a mistake rather than as rag, and at a narrow window
@@ -999,9 +983,6 @@ async function exportGear(kind: string) {
 .vault__sentline {
   color: var(--foreground-primary);
   text-wrap: balance;
-}
-.vault__error {
-  color: var(--foreground-primary);
 }
 
 /* --- the head: the list's title block, measure for measure ---

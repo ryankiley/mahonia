@@ -10,7 +10,6 @@ import type { CatalogSearchResult } from "~~/shared/catalogSearch";
 import { MAX_TITLE_LEN } from "~~/shared/ops";
 import { editLinkPath, shareCodeInText } from "~~/shared/links";
 import { pickListMeta, type ListData, type ListMeta, type ListSnapshot } from "~~/shared/types";
-import { IconQuestionmarkCircle } from "~/icons/central";
 import { SvgIcon } from "~/utils/icon";
 
 // "Import a list" dialog — mint a NEW list from a LighterPack share link, a
@@ -249,7 +248,7 @@ function importFile(text: string, file: File) {
 
     <input
       v-model="title"
-      class="field well import__name"
+      class="field well dlg__line"
       :maxlength="MAX_TITLE_LEN"
       placeholder="List name"
       aria-label="List name"
@@ -260,7 +259,7 @@ function importFile(text: string, file: File) {
     <textarea
       ref="textBox"
       v-model="text"
-      class="field well import__text"
+      class="field well dlg__box"
       rows="5"
       placeholder="https://lighterpack.com/r/… or paste a CSV"
       aria-label="LighterPack link or CSV"
@@ -275,14 +274,10 @@ function importFile(text: string, file: File) {
          CSV or a file. -->
     <div class="import__pick">
       <FilePickButton @text="importFile" />
-      <Tooltip :text="FORMATS" preferred-placement="top">
-        <button type="button" class="import__why foreground-quiet" aria-label="Which files and columns can be imported">
-          <SvgIcon :icon="IconQuestionmarkCircle" aria-hidden="true" />
-        </button>
-      </Tooltip>
+      <HelpTip :text="FORMATS" label="Which files and columns can be imported" />
     </div>
 
-    <p v-if="error" class="import__err">{{ error }}</p>
+    <p v-if="error" role="alert">{{ error }}</p>
 
     <div class="dlg__actions">
       <button class="btn btn--soft" @click="emit('close')">Cancel</button>
@@ -294,57 +289,12 @@ function importFile(text: string, file: File) {
 </template>
 
 <style scoped>
-/* overlay + dialog shell live in atoms/dialog.scss; only the import-specific
-   body is scoped here */
-/* the tint is the shared .well atom (controls.scss) */
-/* ONE GROUP, one distance. The name, the paste box and the file button are the dialog's
-   inputs, so they sit the card's own gap apart (--space-3), and
-   the two wider steps are the shared ones on either side of them: under the lede and
-   over the buttons. The name used to push the box a further --space-2 away and the hint
-   itself the same from the button, so the steps down the card ran 12, 20, 20, 12, 20,
-   20 and nothing read as belonging with anything.
-   Its placeholder says what the field IS, in the words the editor's own title field
-   uses. It said "Imported list", the name an empty field falls back to, which read as
-   a caption on the box below it.
-   The name is CONTAINED, in the paste box's own tint (.well). Bare, its placeholder
-   was a grey phrase adrift between the lede and the box, with nothing to say it was a
-   field or what it named: on a floating card there are no rows around a control to
-   imply its edges. */
-.import__name {
-  /* the height the copy-link field has (AppDialogs), the other one-line well on a card */
-  padding-block: var(--space-2);
-}
-/* No font-size of its own. .field sets the literal 16px (--text-input) that keeps
-   iOS from zooming the page when the box takes focus; a var(--text-base) here
-   overrode it with the fluid max(), which iOS mis-reads and zooms on anyway
-   (controls.scss, .field). */
-.import__text {
-  padding: var(--space-3);
-  /* no resize: the native grip drew a square notch over the rounded corner, and
-     the box scrolls anyway (the dialog is fixed-width, rows are fixed) */
-  resize: none;
-}
+/* overlay, dialog shell and the fields' places are atoms/dialog.scss's (.dlg__line, .dlg__box);
+   only the import-specific body is scoped here */
 /* the file button and the (?) that says what it takes, on one line */
 .import__pick {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-}
-/* the header's (?) for map files, the same quiet treatment (.foreground-quiet, in the
-   markup), at the icon scale's full step and not its small one: the small glyph is sized
-   to sit in a row of figures, and beside a 40px button it was a speck. The padding is its
-   press area, taken back by the margin so the row's spacing is the glyph's. */
-.import__why {
-  display: inline-flex;
-  padding: var(--space-2);
-  margin: calc(-1 * var(--space-2));
-  cursor: help;
-}
-/* a round ring for a round glyph, on focus only (the Trip panel's (?) does the same) */
-.import__why:focus-visible {
-  border-radius: var(--radius-pill);
-}
-.import__err {
-  color: var(--foreground-primary);
 }
 </style>

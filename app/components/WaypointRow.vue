@@ -126,7 +126,7 @@ const spokenAt = computed(() => formatDistance(props.atM ?? props.waypoint.along
     <button
       v-if="removable"
       type="button"
-      class="btn btn--icon btn--ghost wprow__del"
+      class="btn btn--icon btn--ghost foreground-quiet wprow__del"
       :aria-label="`Remove the ${spoken} at ${spokenAt}`"
       @click="c.removeWaypoint(waypoint.id)"
     >

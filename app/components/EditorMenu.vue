@@ -245,18 +245,13 @@ function act(event: MenuEvent | FootEvent) {
    red is what this menu reserves for that. */
 .editor__delete {
   color: var(--danger);
-  /* --background-hover's amounts, mixed from this row's own colour (currentColor) */
-  --delete-wash: light-dark(
-    color-mix(in oklab, currentColor var(--background-hover-opacity), transparent),
-    color-mix(in oklab, currentColor var(--background-hover-opacity-dark), transparent)
-  );
 }
 .editor__delete:focus-visible {
-  background: var(--delete-wash);
+  background: var(--danger-hover);
 }
 @media (hover: hover) and (pointer: fine) {
   .editor__delete:hover {
-    background: var(--delete-wash);
+    background: var(--danger-hover);
   }
 }
 </style>

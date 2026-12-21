@@ -141,6 +141,14 @@
     background: transparent;
   }
 }
+// ON: the pane or the panel this button opens is open. Primary foreground and a soft
+// ground, so it reads as a held state rather than a hover, and --background-selected for
+// the ground, the one tone the app uses for "on" (the mode tabs, the person filter, the
+// row toggles).
+.btn--icon.is-on {
+  color: var(--foreground-primary);
+  background: var(--background-selected);
+}
 
 // text-only button — reads as a plain link (no box, no fill): same size + weight
 // as the wordmark beside it, but a step lighter at rest so it's a calm link, and
@@ -610,6 +618,16 @@ input[type="search"]::-webkit-search-decoration {
 .menu {
   position: relative;
   display: inline-flex;
+}
+// A topbar menu whose panel measures from the BAR on a phone, not from its own trigger.
+// `.menu` makes the 32px button the containing block, so `right: 0` put the sharing panel's
+// right edge at the BUTTON's, which on a 375px phone landed a ~343px panel's left edge at
+// -11. Out of the positioning chain, the sticky .topbar is the containing block instead, and
+// the panel takes the page gutter on both sides (.menu__panel).
+@media (max-width: t.$bp-stack) {
+  .menu--bar {
+    position: static;
+  }
 }
 // (.menu__btn, the trigger's class, has no rule: every trigger also wears .btn--ghost,
 // whose --foreground-secondary is the resting foreground it wants. The class stays in the

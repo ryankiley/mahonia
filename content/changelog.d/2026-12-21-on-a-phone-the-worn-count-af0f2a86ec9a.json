@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-21",
+  "changed": [
+    "On a phone, the worn count in a row’s Base, Worn or Consumable card has full-size buttons.",
+    "In the gear panel, arrow keys move between Gear, Kits and Food."
+  ],
+  "fixed": [
+    "Screen readers now read out errors when an import, feedback or a gear change fails.",
+    "Pressing Up in a list of suggestions now starts at the last one instead of the one before it."
+  ]
+}

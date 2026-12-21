@@ -1,0 +1,209 @@
+// The trip map's popup and what stands in it (utils/mapCards). A <style src> of RouteMap's, so it
+// arrives with the map and not with every page.
+
+/* A PIN'S POPUP, drawn as the app's own popover and not as MapLibre's. The card's corner,
+   ground, shadow and forced-colors edge are the popover recipe's (.popover in
+   atoms/controls.scss lists this card beside .dlg); the rest is restated here from the tokens
+   the other popovers read. In the device's scheme, like everything over the map.
+
+   OVER EVERY MARK. MapLibre puts the card in among the pins, unordered, and the pins carry a
+   z-index (declutter's 1 and 2, you at 3), so any pin near the card drew across it (Ryan,
+   2026-12-08: "also seeing some z order collisions"). The card you opened is what you're
+   reading: it goes over them all. */
+.routemap .maplibregl-popup {
+  /* toward its pin: under the card when it opens above (the default), and so on round */
+  --pop-from: 0 4px;
+  --pop-origin: 50% 100%;
+
+  z-index: 4;
+  transition: opacity var(--spring-fade-dur) var(--spring-fade);
+}
+.routemap .maplibregl-popup-anchor-bottom-left {
+  --pop-origin: 0 100%;
+}
+.routemap .maplibregl-popup-anchor-bottom-right {
+  --pop-origin: 100% 100%;
+}
+.routemap .maplibregl-popup-anchor-top {
+  --pop-from: 0 -4px;
+  --pop-origin: 50% 0;
+}
+.routemap .maplibregl-popup-anchor-top-left {
+  --pop-from: 0 -4px;
+  --pop-origin: 0 0;
+}
+.routemap .maplibregl-popup-anchor-top-right {
+  --pop-from: 0 -4px;
+  --pop-origin: 100% 0;
+}
+.routemap .maplibregl-popup-anchor-left {
+  --pop-from: -4px 0;
+  --pop-origin: 0 50%;
+}
+.routemap .maplibregl-popup-anchor-right {
+  --pop-from: 4px 0;
+  --pop-origin: 100% 50%;
+}
+/* IT ARRIVES as every popover in the app does, the menu family's entrance (atoms/controls.scss):
+   a quick fade, and a short rise out of the pin on the pop spring, growing a touch from the
+   edge that faces it (Ryan, 2026-12-08: "can the map popovers use a nice entrance motion?").
+   MapLibre places the card with a transform of its own on .maplibregl-popup, so the move rides
+   on the card and its point inside it, in `translate` and `scale`, which compose with a
+   transform where a second transform would replace it. The card scales from the edge its point
+   hangs off, so the point, which only rises, stays on it. A starting style rather than Vue's
+   <Transition>, since MapLibre inserts the card itself. No exit: MapLibre takes a closed card
+   out at once. */
+.routemap .maplibregl-popup :is(.maplibregl-popup-content, .maplibregl-popup-tip) {
+  transition:
+    translate var(--spring-pop-dur) var(--spring-pop),
+    scale var(--spring-pop-dur) var(--spring-pop);
+}
+.routemap .maplibregl-popup-content {
+  transform-origin: var(--pop-origin);
+}
+@starting-style {
+  .routemap .maplibregl-popup {
+    opacity: 0;
+  }
+  .routemap .maplibregl-popup :is(.maplibregl-popup-content, .maplibregl-popup-tip) {
+    translate: var(--pop-from);
+  }
+  .routemap .maplibregl-popup-content {
+    scale: 0.98;
+  }
+}
+.routemap .maplibregl-popup-content {
+  /* the card's padding: its fields stand 12 in and its words 20, as the trail panel's
+     do (ListHead), the 8 between them being each control's own inset */
+  padding: var(--space-3);
+  color: var(--foreground-primary);
+  font-size: var(--text-chrome);
+  line-height: var(--leading-normal);
+
+  p {
+    margin: 0;
+  }
+}
+/* THE CARD'S POINT is the app's own (.pointed in atoms/controls.scss, which lists this card),
+   tapered and soft-tipped like the tips' and the "Your packs" hint's, not MapLibre's sharp border triangle.
+   MapLibre's tip stays only as a spacer the point's height, so the card stands where it did
+   and the point's tip lands on the pin. Which edge is MapLibre's anchor class: it opens the
+   card on whichever side has room, and re-picks as the map moves. */
+.routemap .maplibregl-popup-tip {
+  width: var(--pointer-rise);
+  height: var(--pointer-rise);
+  border: 0;
+}
+.routemap :is(.maplibregl-popup-anchor-bottom, .maplibregl-popup-anchor-bottom-left, .maplibregl-popup-anchor-bottom-right) .maplibregl-popup-content {
+  --pointer-y: 100%;
+  --pointer-turn: 180deg;
+}
+.routemap .maplibregl-popup-anchor-left .maplibregl-popup-content {
+  --pointer-y: 50%;
+  --pointer-x: 0;
+  --pointer-turn: -90deg;
+}
+.routemap .maplibregl-popup-anchor-right .maplibregl-popup-content {
+  --pointer-y: 50%;
+  --pointer-x: 100%;
+  --pointer-turn: 90deg;
+}
+/* At a corner MapLibre puts the card's corner on the pin, and squares it off there. The card
+   keeps its rounding, its point moves in off the curve, and the card shifts out by the same
+   amount so the point still lands on the pin. */
+.routemap .maplibregl-popup .maplibregl-popup-content {
+  border-radius: var(--radius-4);
+}
+.routemap :is(.maplibregl-popup-anchor-top-left, .maplibregl-popup-anchor-bottom-left) .maplibregl-popup-content {
+  --pointer-at: var(--pointer-inset);
+  margin-left: calc(-1 * var(--pointer-inset));
+}
+.routemap :is(.maplibregl-popup-anchor-top-right, .maplibregl-popup-anchor-bottom-right) .maplibregl-popup-content {
+  --pointer-at: calc(100% - var(--pointer-inset));
+  margin-right: calc(-1 * var(--pointer-inset));
+}
+.routemap__wp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+/* the ground, placeholder, focus and box are .well and .well--compact's (in the markup);
+   the corner is this card's, concentric with it, one padding in */
+.routemap__wpname {
+  width: 100%;
+  border-radius: calc(var(--radius-4) - var(--space-3));
+}
+/* A CARD TO READ: a place's, or a reader's pin. Its name is the title, at an item name's
+   size and ink; what it is and when under it, a step back.
+   Every line stands one inset in from the card's padding, where an editor's card has the
+   words in its field and its Remove (the 20 the card's comment above describes). They sat
+   flush at 12 under a head line at 20, so the card read as two columns (Ryan, 2026-12-07:
+   "fix some of the popover text styling"). Selectable, every line: a name or a
+   coordinate is what gets copied out of here. */
+.routemap__wptext {
+  display: flex;
+  flex-direction: column;
+  padding-inline: var(--space-2);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+/* A card to read stands its words as far in from the top and bottom as from the sides
+   (Ryan, 2026-12-07: "is the padding even?"). The card's 12 is measured to the line boxes,
+   and the ink sits inside them: the title's capitals start about 7 under its line's top,
+   the last line's baseline about 5 over its line's foot. With the sides at 20 to the
+   letters, the capitals stood 18.7 from the top and the last baseline 17 from the bottom.
+   These two put both at about 21. */
+.routemap__wp--read {
+  padding-block: var(--space-half) var(--space-1);
+}
+/* an editor's card that ends on its line of words (a route's own end has no Remove) keeps the
+   same foot under them */
+.routemap__wp > .routemap__wptext:last-child {
+  padding-block-end: var(--space-1);
+}
+.routemap__wptitle {
+  font-size: var(--text-base);
+  color: var(--foreground-primary);
+}
+.routemap__wpfact {
+  color: var(--foreground-secondary);
+}
+/* a place's way out to Google Maps, its arrow after it as on the place's row, on the
+   text's inset. In the title's ink, brighter than the lines it follows (Ryan, 2026-12-08:
+   "this should use the brighter tone"): the one thing on the card that does something. */
+.routemap__wplink {
+  color: var(--foreground-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-half);
+  align-self: flex-start;
+  margin-inline-start: var(--space-2);
+}
+.routemap__wplink > svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+/* A menu's destructive row: the one red on the map, and under the pointer a wash of that
+   red, the menus' amount, with the word left alone (EditorMenu says why the state is the
+   wash and not a deeper red). */
+.routemap__wpdel {
+  min-height: var(--control-compact);
+  padding-inline: var(--space-2);
+  border-radius: calc(var(--radius-4) - var(--space-3));
+  color: var(--danger);
+  text-align: start;
+  transition: background var(--spring-fade-dur) var(--spring-fade);
+}
+.routemap__wpdel:focus-visible {
+  background: var(--danger-hover);
+}
+@media (hover: hover) and (pointer: fine) {
+  .routemap__wpdel:hover {
+    background: var(--danger-hover);
+  }
+}
+@media (pointer: coarse) {
+  .routemap__wpdel {
+    min-height: var(--touch-target);
+  }
+}
