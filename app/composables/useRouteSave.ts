@@ -1,12 +1,13 @@
 import { computed, ref, type ComputedRef, type Ref } from "vue";
-import { decodePolyline, sliceAlong } from "~~/shared/polyline";
-import { parseProfile, profileOf, profileToString } from "~~/shared/profile";
+import { decodePolyline, routePieces, sliceAlong } from "~~/shared/polyline";
+import { parseProfile, profileToString } from "~~/shared/profile";
 import type { LatLon } from "~~/shared/routeCodec";
 import { carryPlan, spliceHeights, type Reshaped } from "~~/shared/routeEdit";
 import { differsFromTyped } from "~~/shared/trailDistance";
 import type { TripDayRange } from "~~/shared/tripDay";
 
 import type { ListSnapshot, TripDay, Waypoint } from "~~/shared/types";
+import { routeHeights } from "~/utils/routeHeights";
 import { heightsOnMapTerrain } from "~/utils/trails";
 
 interface RouteSaveInput {
@@ -60,8 +61,7 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }
     const trailM = s.trailDistanceM;
     if (profile.length < 2 || !trailM) {
       try {
-        const series = await heightsOnMapTerrain(origin, decodePolyline(r.geometry));
-        const whole = profileOf(series, r.trailM);
+        const whole = await routeHeights(origin, decodePolyline(r.geometry), r.trailM);
         return whole.profile.length ? whole : null;
       } catch {
         return null;
@@ -74,7 +74,9 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }
         Promise.all(r.runs.map((run) => (run.points.length < 2 ? Promise.resolve([]) : heightsOnMapTerrain(origin, run.points)))),
         Promise.all(
           r.runs.map((run) =>
-            run.oldTo - run.oldFrom > 1 ? heightsOnMapTerrain(origin, sliceAlong(oldLine, run.oldFrom, run.oldTo)) : Promise.resolve([]),
+            run.oldTo - run.oldFrom > 1
+              ? Promise.all(routePieces(sliceAlong(oldLine, run.oldFrom, run.oldTo)).filter((p) => p.length > 1).map((p) => heightsOnMapTerrain(origin, p)))
+              : Promise.resolve([]),
           ),
         ),
       ]);

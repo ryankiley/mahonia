@@ -2,12 +2,13 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as schema from "../server/db/schema";
 import mcp from "../server/routes/mcp.post";
-import { accountUse } from "../server/utils/mcp";
+import { accountUse, editHashFrom } from "../server/utils/mcp";
 import { CATALOG_DDL } from "../server/utils/catalog";
 import { LISTS_DDL, SNAPSHOTS_DDL, TRAIL_FAVICONS_DDL } from "../server/utils/db";
 import { createTestDb, type TestDb } from "./helpers/db";
 import { dbState } from "./helpers/dbMock";
-import { getByShareCode } from "../server/utils/listRepo";
+import { applyOpsByEditHash, getByShareCode } from "../server/utils/listRepo";
+import { isRouteEnd } from "../shared/ops";
 import { imageResponse, makeEvent, stubFetch } from "./helpers/http";
 
 // The MCP tools end to end against a real (in-memory) database: an assistant makes a
@@ -919,8 +920,12 @@ describe("a route from a link to its map file", () => {
     <trkpt lat="45.83" lon="6.8"><ele>1200</ele></trkpt>
   </trkseg></trk>
 </gpx>`;
+  // the valley again, and a second track 100 km south: 2.2 km, climbing 100 m from 400
+  const FAR = `<trk><trkseg><trkpt lat="44.80" lon="6.8"><ele>400</ele></trkpt><trkpt lat="44.81" lon="6.8"><ele>450</ele></trkpt><trkpt lat="44.82" lon="6.8"><ele>500</ele></trkpt></trkseg></trk>`;
   const files: Record<string, Uint8Array> = {
     "/valley.gpx": new TextEncoder().encode(TRACK),
+    "/far.gpx": new TextEncoder().encode(TRACK.replace(/<trk>[\s\S]*<\/trk>/, FAR)),
+    "/both.gpx": new TextEncoder().encode(TRACK.replace("</gpx>", `${FAR}</gpx>`)),
     "/page.html": new TextEncoder().encode("<!doctype html><html><body><p>Download the GPX<br></p></body></html>"),
     "/pins.gpx": new TextEncoder().encode(`<gpx xmlns="http://www.topografix.com/GPX/1/1"><wpt lat="45.8" lon="6.8"/></gpx>`),
     "/huge.gpx": new Uint8Array(10_000_001),
@@ -974,6 +979,84 @@ describe("a route from a link to its map file", () => {
     // the same file again keeps the pins where they are: the line didn't change
     await call("edit_list", { edit_link: link, list: { gpx_url: `${HOST}/valley.gpx` } });
     expect(((await stored(link)).data as { waypoints?: unknown[] }).waypoints).toHaveLength(2);
+  });
+
+  type Segment = { segment: number; distance_m: number; ascent_m: number; descent_m: number; days?: number[] };
+  const segmentsOf = (data: Record<string, unknown>) => (data.trail as { segments?: Segment[] }).segments ?? [];
+
+  it("gives each track of a file as a segment, with its own figures and the days that walk it", async () => {
+    const made = await call("create_list", { title: "Two valleys", gpx_url: `${HOST}/both.gpx`, start_date: "2027-05-01", end_date: "2027-05-03" });
+    expect(made.isError, made.text).toBe(false);
+    const link = made.data.edit_link as string;
+    // an arrival, then a segment a day
+    const edited = await call("edit_list", { edit_link: link, days: [{ day: 1, rest: true }, { day: 2, title: "North" }, { day: 3, title: "South" }] });
+    expect(edited.isError, edited.text).toBe(false);
+    const { data } = await call("get_list", { share_code: made.data.share_code });
+    const [north, south] = segmentsOf(data) as [Segment, Segment];
+    expect(segmentsOf(data)).toHaveLength(2);
+    expect(north).toMatchObject({ segment: 1, days: [2] });
+    expect(south).toMatchObject({ segment: 2, days: [3], descent_m: 0 });
+    expect(north.distance_m).toBeGreaterThan(3_300);
+    expect(south.distance_m).toBeGreaterThan(2_200);
+    expect(south.distance_m).toBeLessThan(2_250);
+    expect((data.trail as { distance_m: number }).distance_m).toBeLessThan(5_600);
+    const days = data.days as { distance_m: number | null; ascent_m: number | null }[];
+    expect(days.map((d) => d.distance_m)).toEqual([null, north.distance_m, south.distance_m]);
+    expect(days[2]!.ascent_m).toBeLessThan(120);
+    // the line stays the list's own: no answer carries it
+    expect(JSON.stringify(data)).not.toContain((await stored(link)).routeGeometry!.slice(0, 12));
+  });
+
+  it("says a route of one line is one segment, and adds to it, reorders and takes away by segment", async () => {
+    const made = await call("create_list", { title: "Segments", gpx_url: `${HOST}/valley.gpx` });
+    const link = made.data.edit_link as string;
+    const change = (segments: unknown) => call("edit_list", { edit_link: link, list: { segments } });
+    const lengths = (r: { data: Record<string, unknown> }) => segmentsOf(r.data).map((s) => Math.round(s.distance_m / 100) / 10);
+    expect(lengths(await call("get_list", { share_code: made.data.share_code }))).toEqual([3.3]);
+
+    // a pin on the first valley's trail, as the Trip tab drops one
+    await applyOpsByEditHash(editHashFrom(link)!, [{ t: "addWaypoint", waypoint: { id: "spring", kind: "water", alongM: 1_500, label: "Spring" } }]);
+    const pins = async () => ((await stored(link)).data as { waypoints: { id: string; kind: string; alongM: number }[] }).waypoints;
+
+    const added = await change([{ keep: 1 }, { gpx_url: `${HOST}/far.gpx` }]);
+    expect(added.isError, added.text).toBe(false);
+    expect(lengths(added)).toEqual([3.3, 2.2]);
+    expect((await pins()).find((w) => w.id === "spring")?.alongM).toBe(1_500);
+    expect((await pins()).filter(isRouteEnd)).toHaveLength(2);
+
+    expect(lengths(await change([{ keep: 2 }, { keep: 1 }]))).toEqual([2.2, 3.3]);
+    // the spring went with its valley, 2.2 km further along now
+    const spring = (await pins()).find((w) => w.id === "spring")!.alongM;
+    expect(spring).toBeGreaterThan(3_700);
+    expect(spring).toBeLessThan(3_750);
+
+    expect(lengths(await change([{ keep: 1 }]))).toEqual([2.2]);
+    expect((await pins()).some((w) => w.id === "spring")).toBe(false);
+    // a file of two tracks is two of them
+    expect(lengths(await change([{ gpx_url: `${HOST}/both.gpx` }, { keep: 1 }]))).toEqual([3.3, 2.2, 2.2]);
+  });
+
+  it.each([
+    ["one the route doesn't have", [{ keep: 2 }], "there is no segment 2"],
+    ["one kept twice", [{ keep: 1 }, { keep: 1 }], "twice"],
+    ["an entry that is neither", [{ distance_km: 4 }], "entry 1 must be"],
+    ["an entry that is both", [{ keep: 1, gpx_url: `${HOST}/far.gpx` }], "entry 1 must be"],
+    ["an empty list of them", [], "at least one segment"],
+    ["a file that doesn't come", [{ keep: 1 }, { gpx_url: `${HOST}/missing.gpx` }], "Couldn’t fetch"],
+  ])("refuses segments naming %s, and changes nothing", async (_, segments, says) => {
+    const link = (await call("create_list", { title: "Kept whole", gpx_url: `${HOST}/valley.gpx` })).data.edit_link as string;
+    const before = (await stored(link)).routeGeometry;
+    const r = await call("edit_list", { edit_link: link, list: { title: "Changed", segments } });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain(says);
+    expect(await stored(link)).toMatchObject({ title: "Kept whole", routeGeometry: before });
+  });
+
+  it("refuses segments beside a gpx_url, which would each be the whole route", async () => {
+    const link = (await call("create_list", { title: "Both ways" })).data.edit_link as string;
+    const r = await call("edit_list", { edit_link: link, list: { gpx_url: `${HOST}/valley.gpx`, segments: [{ gpx_url: `${HOST}/far.gpx` }] } });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("not both");
   });
 
   it.each([

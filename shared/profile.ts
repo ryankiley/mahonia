@@ -12,7 +12,7 @@
 // import back the other way silently drags the whole parser onto the first load again,
 // which is exactly the state this split exists to leave.
 
-import { segmentAt } from "./polyline";
+import { cutAt, segmentAt } from "./polyline";
 import { dayRanges } from "./tripPlan";
 
 export { parseProfile, profileToString } from "./profileCodec";
@@ -131,22 +131,39 @@ export function heightAt(profile: readonly number[], f: number): number {
   return profile[i]! + (profile[i + 1]! - profile[i]!) * (at - i);
 }
 
-/** the height `alongM` into a profile sampled evenly over `routeM` */
-export const elevationAt = (profile: readonly number[], routeM: number, alongM: number) =>
-  heightAt(profile, (alongM / routeM) * (profile.length - 1));
+/**
+ * The height `alongM` into a profile sampled evenly over `routeM`.
+ *
+ * `jumpsM`: where a route in pieces breaks, in the same metres (routeCodec's PIECES). Between
+ * the last sample of one piece and the first of the next there is no ground, so a height there
+ * is one or the other, never on the line between them: read across, a day that ended at one
+ * area's trailhead camped partway up to the next area's. At the jump itself it is the end of
+ * the piece before, unless `after`, for a stretch that starts there.
+ */
+export function elevationAt(profile: readonly number[], routeM: number, alongM: number, jumpsM: readonly number[] = [], after = false): number {
+  const n = profile.length - 1;
+  const f = (alongM / routeM) * n;
+  const i = Math.floor(f + AT_SAMPLE);
+  // the jump between this sample and the next, where there is one
+  const jump = jumpsM.map((m) => (m / routeM) * n).find((j) => i < n && Math.floor(j + AT_SAMPLE) === i);
+  if (jump == null) return heightAt(profile, f);
+  return profile[f > jump + (after ? -AT_SAMPLE : AT_SAMPLE) ? i + 1 : i]!;
+}
+/** how near a place is to a sample, in samples, to be at it: what scaling a distance rounds off */
+const AT_SAMPLE = 1e-6;
 
 /**
  * One stretch of a route's profile, for the chart on a day's hike row: the profile is
  * sampled evenly over `totalM`, and the stretch from `fromM` to `toM` is sampled again at
  * the same spacing (two samples at least), so its grade reads as the route's chart reads
- * it there. Empty where the stretch owns no ground.
+ * it there. Empty where the stretch owns no ground. `jumpsM` as elevationAt takes them.
  */
-export function profileStretch(profile: readonly number[], totalM: number, fromM: number, toM: number): number[] {
+export function profileStretch(profile: readonly number[], totalM: number, fromM: number, toM: number, jumpsM: readonly number[] = []): number[] {
   const n = profile.length - 1;
   const end = Math.min(toM, totalM);
   if (n < 1 || !(totalM > 0) || !(end > fromM)) return [];
   const count = Math.max(2, Math.ceil(((end - fromM) / totalM) * n) + 1);
-  return Array.from({ length: count }, (_, k) => elevationAt(profile, totalM, fromM + ((end - fromM) * k) / (count - 1)));
+  return Array.from({ length: count }, (_, k) => elevationAt(profile, totalM, fromM + ((end - fromM) * k) / (count - 1), jumpsM, k === 0));
 }
 
 /**
@@ -172,16 +189,7 @@ export function segmentClimbs(
   shares: readonly number[],
   routeM?: number,
 ): { ascentM: number; descentM: number }[] {
-  return segmentClimbsInEasedProfile(smooth(profile, SMOOTH_WINDOW), shares, routeM);
-}
-
-/** The shared ascent pass after a caller has already smoothed the profile. */
-function segmentClimbsInEasedProfile(
-  eased: readonly number[],
-  shares: readonly number[],
-  routeM?: number,
-): { ascentM: number; descentM: number }[] {
-  return rangeClimbsInEasedProfile(eased, dayRanges(shares), routeM);
+  return rangeClimbsInEasedProfile(smooth(profile, SMOOTH_WINDOW), dayRanges(shares), routeM);
 }
 
 /**
@@ -196,6 +204,7 @@ function rangeClimbsInEasedProfile(
   eased: readonly number[],
   ranges: readonly { fromM: number; toM: number }[],
   routeM?: number,
+  breaks: ReadonlySet<number> = NO_BREAKS,
 ): { ascentM: number; descentM: number }[] {
   // The profile is the route's, sampled over the route's length: days typed past its end
   // don't stretch it, they run off it. Sizing it to the furthest day's end instead laid an
@@ -215,6 +224,9 @@ function rangeClimbsInEasedProfile(
     if (!(to > from)) return;
     if (from !== lastEnd) reference = eased[from]!;
     for (let i = from + 1; i <= to; i++) {
+      // a route in pieces starts again at each piece: the step up or down to the next piece's
+      // first height is nobody's climb (pieceBreaks)
+      if (breaks.has(i)) reference = eased[i]!;
       const delta = eased[i]! - reference;
       if (delta >= ASCENT_THRESHOLD_M) {
         out[k]!.ascentM += delta;
@@ -267,12 +279,31 @@ export function resampleByDistance(cumulative: readonly number[], elevations: re
  * A line's profile and climb from the ground's heights every CLIMB_SAMPLE_M along it (the
  * trails worker's Terrain.heightsAlong, shared/trails/terrain): the profile a file's would be,
  * and the climb measured over the whole series at the spacing its arithmetic is calibrated for.
+ *
+ * Each piece of the line (routeCodec's PIECES) has its heights and its length, in order: a line
+ * of one piece is a list of one. One profile over them all, end to end, and a climb that is each
+ * piece's own, summed: the step from one's last height to the next one's first is nobody's. No
+ * heights for any one of them is no profile: the rest would be drawn over the wrong ground.
  */
-export function profileOf(series: readonly number[], totalM: number): { profile: number[]; ascentM: number; descentM: number } {
-  if (series.length < 2 || !(totalM > 0)) return { profile: [], ascentM: 0, descentM: 0 };
-  const cum = series.map((_, i) => Math.min(i * CLIMB_SAMPLE_M, totalM));
-  cum[cum.length - 1] = totalM;
-  return { profile: resampleByDistance(cum, series), ...totalClimb(series) };
+export function profileOfPieces(
+  series: readonly (readonly number[])[],
+  lengthsM: readonly number[],
+): { profile: number[]; ascentM: number; descentM: number } {
+  const none = { profile: [], ascentM: 0, descentM: 0 };
+  if (!series.length || series.some((s, k) => s.length < 2 || !(lengthsM[k]! > 0))) return none;
+  const cum: number[] = [];
+  let from = 0;
+  let ascentM = 0;
+  let descentM = 0;
+  series.forEach((s, k) => {
+    const lengthM = lengthsM[k]!;
+    s.forEach((_, i) => cum.push(from + (i === s.length - 1 ? lengthM : Math.min(i * CLIMB_SAMPLE_M, lengthM))));
+    from += lengthM;
+    const climb = totalClimb(s);
+    ascentM += climb.ascentM;
+    descentM += climb.descentM;
+  });
+  return { profile: resampleByDistance(cum, series.flat()), ascentM, descentM };
 }
 
 
@@ -301,19 +332,25 @@ export function dayClimbs(
 
 /** dayClimbs, for days cut as stretches of the route (shared/tripDay tripDayRanges) rather
  *  than end to end from their distances: the editor's, the share page's and the
- *  connector's, so a day placed by its walk's ends climbs what it walks. */
+ *  connector's, so a day placed by its walk's ends climbs what it walks.
+ *
+ *  `jumpsM`: where a route in pieces breaks, in the profile's metres (routeCodec's PIECES).
+ *  Each piece is smoothed and measured on its own, so neither the step between two pieces'
+ *  heights nor the smoothing across it is anybody's climb. */
 export function dayClimbsForRanges(
   profile: readonly number[],
   ranges: readonly { fromM: number; toM: number }[],
   routeM: number | undefined,
   routeAscentM: number | undefined,
+  jumpsM: readonly number[] = [],
 ): { ascentM: number; descentM: number }[] {
   if (!profile.length) return [];
+  const breaks = pieceBreaks(profile.length, jumpsM, routeM || ranges.reduce((m, r) => Math.max(m, r.toM), 0));
   // Both calls use the same filtered ground. Keeping the prepared series local avoids
   // smoothing an unchanged route twice whenever an itinerary cell changes.
-  const eased = smooth(profile, SMOOTH_WINDOW);
-  const parts = rangeClimbsInEasedProfile(eased, ranges, routeM || undefined);
-  const scale = climbScale(eased, routeAscentM);
+  const eased = smoothPieces(profile, SMOOTH_WINDOW, breaks);
+  const parts = rangeClimbsInEasedProfile(eased, ranges, routeM || undefined, breaks);
+  const scale = climbScale(eased, routeAscentM, breaks);
   return parts.map((x) => ({
     ascentM: Math.round(x.ascentM * scale),
     descentM: Math.round(x.descentM * scale),
@@ -327,9 +364,26 @@ export function dayClimbsForRanges(
  * Exported for shared/dayFacts, whose longest climb is scaled by the same factor as the
  * day total it sits beside.
  */
-export function climbScale(eased: readonly number[], routeAscentM: number | undefined): number {
-  const wholeProfileClimb = segmentClimbsInEasedProfile(eased, [1])[0]!.ascentM;
+export function climbScale(eased: readonly number[], routeAscentM: number | undefined, breaks: ReadonlySet<number> = NO_BREAKS): number {
+  const wholeProfileClimb = rangeClimbsInEasedProfile(eased, [{ fromM: 0, toM: 1 }], 1, breaks)[0]!.ascentM;
   return routeAscentM && wholeProfileClimb > 0 ? routeAscentM / wholeProfileClimb : 1;
+}
+
+const NO_BREAKS: ReadonlySet<number> = new Set();
+
+/**
+ * The samples of a profile that start a piece of a route in pieces: the first sample past
+ * each jump (`jumpsM`, in the profile's metres over `totalM`). A sample exactly at a jump is
+ * the earlier piece's last, as a distance there is its end (shared/polyline pointAlong).
+ */
+export function pieceBreaks(samples: number, jumpsM: readonly number[], totalM: number): Set<number> {
+  return new Set(jumpsM.map((m) => Math.floor((m / totalM) * (samples - 1) + AT_SAMPLE) + 1).filter((k) => k > 0 && k < samples));
+}
+
+/** smooth, piece by piece of a route in pieces (pieceBreaks), so no piece is eased toward
+ *  another's heights */
+export function smoothPieces(values: readonly number[], window: number, breaks: ReadonlySet<number>): number[] {
+  return cutAt(0, [...breaks], values.length).flatMap(([a, b]) => smooth(values.slice(a, b), window));
 }
 
 
@@ -397,15 +451,18 @@ export function gradeBandFor(gradePct: number): GradeBand {
  * Central difference over the smoothed series: steadier on noisy ground than looking one
  * sample ahead, and it doesn't lurch at the ends, where it falls back to the one neighbour
  * that exists.
+ *
+ * A route in pieces (`breaks`, pieceBreaks) is graded a piece at a time, each piece's ends as
+ * the series' own: the step between two pieces' heights is no slope anyone walks.
  */
-export function gradeSeries(profile: readonly number[], totalDistanceM: number): number[] {
+export function gradeSeries(profile: readonly number[], totalDistanceM: number, breaks: ReadonlySet<number> = NO_BREAKS): number[] {
   if (profile.length < 2 || !(totalDistanceM > 0)) return [];
   const runM = totalDistanceM / (profile.length - 1);
   if (!(runM > 0)) return [];
-  const eased = smooth(profile, GRADE_WINDOW);
+  const eased = smoothPieces(profile, GRADE_WINDOW, breaks);
   return eased.map((_, i) => {
-    const lo = Math.max(0, i - 1);
-    const hi = Math.min(eased.length - 1, i + 1);
+    const lo = breaks.has(i) ? i : Math.max(0, i - 1);
+    const hi = breaks.has(i + 1) ? i : Math.min(eased.length - 1, i + 1);
     const run = runM * (hi - lo);
     return run > 0 ? ((eased[hi]! - eased[lo]!) / run) * 100 : 0;
   });
@@ -422,8 +479,9 @@ export function gradeSeries(profile: readonly number[], totalDistanceM: number):
 export function gradeRuns(
   profile: readonly number[],
   totalDistanceM: number,
+  breaks: ReadonlySet<number> = NO_BREAKS,
 ): { from: number; to: number; band: GradeBand }[] {
-  const grades = gradeSeries(profile, totalDistanceM);
+  const grades = gradeSeries(profile, totalDistanceM, breaks);
   if (!grades.length) return [];
   // Banded on the ROUNDED grade, because that is the number a reader can see. The readout
   // prints "10%" for a true 9.6, and if the fill banded the raw value the label and the
@@ -449,9 +507,10 @@ export function gradeRuns(
 export function gradeSpread(
   profile: readonly number[],
   totalDistanceM: number,
+  breaks: ReadonlySet<number> = NO_BREAKS,
 ): Record<GradeBand, number> {
   const spread: Record<GradeBand, number> = { easy: 0, moderate: 0, hard: 0 };
   const per = totalDistanceM / (profile.length - 1);
-  for (const r of gradeRuns(profile, totalDistanceM)) spread[r.band] += (r.to - r.from) * per;
+  for (const r of gradeRuns(profile, totalDistanceM, breaks)) spread[r.band] += (r.to - r.from) * per;
   return spread;
 }

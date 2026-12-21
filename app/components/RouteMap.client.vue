@@ -333,6 +333,13 @@ async function startEdit(fresh = false) {
   creditOpen.value = false;
   if (!expanded.value) await setExpanded(true);
   edit.start(fresh);
+  // The edit's own bar takes the location line's place along the foot, and stands there only from
+  // here: the opening's glide, just begun, is turned to a frame clear of it, or a route in two
+  // areas opened with the lower one under the bar.
+  if (!editing.value || touched || points.value.length < 2) return;
+  await nextTick();
+  const to = editing.value && !touched ? fitCamera() : null;
+  if (to) glide(to, moveMs());
 }
 
 /**
@@ -408,18 +415,19 @@ async function findTrail() {
 
 /**
  * How far in from the map's edges a fit puts what it frames: `m` all round, and at the foot
- * clear of the location line while it shows, which sits along the bottom in the middle.
- * Without it, the day the first fix flies to could put the blue dot and the day's last pin
- * under the line about them. A pin stands above its point, so only its dot has to clear it.
- * Measured rather than known, as the line wraps to two on a narrow phone.
+ * clear of the location line while it shows, which sits along the bottom in the middle, or of
+ * an edit's bar in its place. Without it, the day the first fix flies to could put the blue
+ * dot and the day's last pin under the line about them. A pin stands above its point, so only
+ * its dot has to clear it. Measured rather than known, as the line wraps to two on a narrow
+ * phone.
  */
 function fitPadding(m: number) {
   const under = readoutHeight();
   return { top: m, right: m, bottom: under ? Math.max(m, under + DOT_PX) : m, left: m };
 }
-/** how far up from the map's foot the location line reaches, or 0 with none showing */
+/** how far up from the map's foot the location line reaches, or an edit's bar, or 0 with neither */
 function readoutHeight(): number {
-  const line = floating(".routemap__here")[0];
+  const line = floating(editing.value ? ".routemap__editbar" : ".routemap__here")[0];
   return map && line ? map.getContainer().clientHeight - line.y : 0;
 }
 

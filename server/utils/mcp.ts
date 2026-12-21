@@ -42,15 +42,13 @@ import { PRICE_MAX_CENTS } from "../../shared/money";
 import { carrierName } from "../../shared/people";
 import { type CatalogPickOwn, keptGearType, pickFromCatalog, withCatalogPick } from "../../shared/catalogMatch";
 import { CATALOG_CATEGORIES, normKey } from "../../shared/catalogQuality";
-import { decodePolyline } from "../../shared/polyline";
-import { parseProfile } from "../../shared/profile";
 import { stableJson } from "../../shared/record";
 import { MAX_DISTANCE_M } from "../../shared/trailDistance";
 import { enoughToSearch, SEARCH_QUERY_MAX } from "../../shared/searchText";
 import { dropHidden, sameText, tidyText } from "../../shared/tidyText";
 import { CLEARS_WITH_LINK, MAX_TRAIL_LABEL_LEN, MAX_TRAIL_URL_LEN, normalizeTrailUrl } from "../../shared/trailLink";
 import { dayLabel, dayTimeline, nightKindOf, shownDayCount } from "../../shared/tripDay";
-import { hikeStretches, isPerHike, trailLines } from "../../shared/hikes";
+import { dayRangesOf, hikeStretches, mainLine, trailLines } from "../../shared/hikes";
 import { daySum, hikeReadings, type HikeReading } from "../../shared/hikeReadings";
 import { parseAttributeCell } from "../../shared/catalogSpecs";
 import { variantYear } from "../../shared/modelYear";
@@ -68,6 +66,7 @@ import { sizeConflict } from "./catalogSizes";
 import { undoCatalogEdit, VERIFY_NOTES_MAX, VERIFY_QUOTE_MAX, VERIFY_SOURCES, VERIFY_URL_MAX, verifyCatalogItem, type VerifyIdentity } from "./catalogVerify";
 import { claimLists, claimedEditHash, listClaimedLists } from "./claimRepo";
 import { DAY_ROWS_SCHEMA, dayRowsFrom, describeDayRow, saysSomething } from "./mcpDayRows";
+import { describeSegments, planSegments, readSegments, SEGMENTS_ARG } from "./mcpSegments";
 import { useDb, type Db } from "./db";
 import { applyOpsByEditHash, createList, getByEditHash, getByShareCode, getTextByShareCode } from "./listRepo";
 import { trustedOrigin } from "./origin";
@@ -199,7 +198,7 @@ const UNIT_SCHEMA = { type: "string", enum: UNITS, description: "The unit the li
 const GPX_URL_ARG = {
   type: "string",
   maxLength: MAX_TRAIL_URL_LEN,
-  description: "A public link to the route’s map file itself (GPX, KML, KMZ, TCX, FIT or GeoJSON): it gives the list its map, profile, distance and climb.",
+  description: "A public link to the route’s map file itself (GPX, KML, KMZ, TCX, FIT or GeoJSON): it gives the list its map, profile, distance and climb. Each track in it is a segment of its own, never joined to the next; on a route of several, a day with no distance walks the next one.",
 };
 
 /** how many folder changes, updates or removals one edit call may name; add is held to MAX_ITEMS */
@@ -354,7 +353,7 @@ const MCP_TOOL_REGISTRY: RegisteredMcpTool[] = [
   {
     name: "get_list",
     title: "Read a list",
-    description: `A shared list by its share code or link, as data or as Markdown; or, with no share_code, the lists filed under the connector’s account. Data, the default: title, unit, dates, trail, the itinerary’s days and their rows, totals in grams, and every folder with its rows (brand, name, variant, quantity, weight of one unit in grams, classification, note, calories, who carries it; a row with items is a group, and a nested row without carried_by is carried by its parent’s carrier); every row and folder carries the id edit_list takes. Markdown (format: "markdown"): one table per folder and a totals block, the text the site’s own Markdown export produces. An edit link’s address carries the share code too. A list too large to return whole comes back cut and says so: as data, in a truncated field (notes go first, then rows off the end, nested rows one by one); as Markdown, rows off the end of the tables and a line saying how many. The totals still count every row. With no share_code, which asks for a sign-in: each filed list’s title, share code and share link, display unit, total weight in grams, and when it last changed, most recently changed first. A list is filed when it was made while signed in to Mahonia, added to the account from its sharing panel, or made by create_list with read-and-change access; one its owner only ever opened by its link isn’t, and still reads from that link. ${PROVENANCE}`,
+    description: `A shared list by its share code or link, as data or as Markdown; or, with no share_code, the lists filed under the connector’s account. Data, the default: title, unit, dates, trail (a mapped route’s segments each with its own distance, climb and days), the itinerary’s days and their rows, totals in grams, and every folder with its rows (brand, name, variant, quantity, weight of one unit in grams, classification, note, calories, who carries it; a row with items is a group, and a nested row without carried_by is carried by its parent’s carrier); every row and folder carries the id edit_list takes. Markdown (format: "markdown"): one table per folder and a totals block, the text the site’s own Markdown export produces. An edit link’s address carries the share code too. A list too large to return whole comes back cut and says so: as data, in a truncated field (notes go first, then rows off the end, nested rows one by one); as Markdown, rows off the end of the tables and a line saying how many. The totals still count every row. With no share_code, which asks for a sign-in: each filed list’s title, share code and share link, display unit, total weight in grams, and when it last changed, most recently changed first. A list is filed when it was made while signed in to Mahonia, added to the account from its sharing panel, or made by create_list with read-and-change access; one its owner only ever opened by its link isn’t, and still reads from that link. ${PROVENANCE}`,
     inputSchema: {
       type: "object",
       properties: {
@@ -452,6 +451,7 @@ const MCP_TOOL_REGISTRY: RegisteredMcpTool[] = [
             trail_label: { type: "string", maxLength: MAX_TRAIL_LABEL_LEN, description: "What to call the trail, when the link’s own name won’t do; it needs a trail link. An empty string clears it." },
             trail_distance_km: { type: "number", minimum: 0, maximum: MAX_DISTANCE_M / 1000, description: "Stored in metres and shown in the list’s own distance unit." },
             gpx_url: GPX_URL_ARG,
+            segments: SEGMENTS_ARG,
           },
         },
         days: {
@@ -785,41 +785,46 @@ function describeTotals(snap: ListSnapshot, unweighed = unweighedIds(snap.items)
 /** The trip's dates as the tools answer them, when the list has either. */
 const datesOf = (snap: ListSnapshot) => (snap.startDate || snap.endDate ? { start: snap.startDate ?? null, end: snap.endDate ?? null } : undefined);
 
-/** The list's trail as the tools answer it, when it has a link or a distance; `route`
- *  when its distance and climb came off a map file (an import, or gpx_url). The line
- *  itself is the owner's, and no answer carries it. */
-const trailOf = (snap: ListSnapshot) =>
-  snap.trailUrl || snap.trailDistanceM
-    ? {
-        url: snap.trailUrl ?? null,
-        label: snap.trailLabel ?? null,
-        distance_m: snap.trailDistanceM ?? null,
-        ascent_m: snap.trailAscentM ?? null,
-        descent_m: snap.trailDescentM ?? null,
-        ...(snap.trailProfile || snap.routeGeometry ? { route: true } : {}),
-      }
-    : undefined;
-
-/** The itinerary as the tools answer it: every stored day in order, named as the Trip
- *  tab names it. get_list and edit_list's answer both read it here. */
-function describeDays(snap: ListSnapshot): Record<string, unknown>[] {
+/** The trip as every answer about it reads it: its days in order, the trails they walk, and each
+ *  hike's stretch of its own, as the Trip tab and the share page cut them (shared/hikes). */
+function tripOf(snap: ListSnapshot) {
   // the days the dates span, as the Trip tab shows them: one stored past the end date
   // stays stored and comes back with the date, but edit_list can't name it meanwhile
   const stored = [...(snap.days ?? [])].sort(bySortOrder);
   const days = stored.slice(0, shownDayCount(snap, stored.length));
+  const routes = trailLines(snap.routes);
+  const main = mainLine(snap);
+  return { days, routes, main, stretches: hikeStretches(days, { main: main?.points ?? [], trailM: snap.trailDistanceM, routes }) };
+}
+
+/** The list's trail as the tools answer it, when it has a link or a distance; `route`
+ *  when its distance and climb came off a map file (an import, or gpx_url). The line
+ *  itself is the owner's, and no answer carries it: a route in separate segments says
+ *  what each measures and which days walk it (mcpSegments). */
+function trailOf(snap: ListSnapshot, trip: ReturnType<typeof tripOf>) {
+  if (!snap.trailUrl && !snap.trailDistanceM) return undefined;
+  const segments = describeSegments(trip.main, dayRangesOf(trip.stretches, trip.days.length));
+  return {
+    url: snap.trailUrl ?? null,
+    label: snap.trailLabel ?? null,
+    distance_m: snap.trailDistanceM ?? null,
+    ascent_m: snap.trailAscentM ?? null,
+    descent_m: snap.trailDescentM ?? null,
+    ...(snap.trailProfile || snap.routeGeometry ? { route: true } : {}),
+    ...(segments.length ? { segments } : {}),
+  };
+}
+
+/** The itinerary as the tools answer it: every stored day in order, named as the Trip
+ *  tab names it. get_list and edit_list's answer both read it here. */
+function describeDays(snap: ListSnapshot, { days, routes, main, stretches } = tripOf(snap)): Record<string, unknown>[] {
   if (!days.length) return [];
   // each hike's stretch and figures, as the Trip tab and the share page read them
   // (shared/hikes, shared/hikeReadings): on a list that follows one trail, between its two
   // ends where both were picked, else on from the one before by its distance; on a trip of
   // several, along its own. A climb is typed, or read off the trail over that stretch;
   // null only when neither can say. A day's figures are its hikes' together.
-  const routes = trailLines(snap.routes);
-  const main = isPerHike(snap) ? [] : decodePolyline(snap.routeGeometry ?? "");
-  const stretches = hikeStretches(days, { main, trailM: snap.trailDistanceM, routes });
-  const line = isPerHike(snap)
-    ? undefined
-    : { points: main, trailM: snap.trailDistanceM, profile: parseProfile(snap.trailProfile), ascentM: snap.trailAscentM };
-  const readings = hikeReadings(days, stretches, { main: line, routes });
+  const readings = hikeReadings(days, stretches, { main, routes });
   const byDay: HikeReading[][] = days.map(() => []);
   stretches.forEach((s, k) => byDay[s.day]!.push(readings[k]!));
   const figure = (i: number, k: "distanceM" | "ascentM") => {
@@ -895,9 +900,10 @@ export function describeList(snap: ListSnapshot, origin: string): Record<string,
   if (snap.description) out.description = snap.description;
   const dates = datesOf(snap);
   if (dates) out.dates = dates;
-  const trail = trailOf(snap);
+  const trip = tripOf(snap);
+  const trail = trailOf(snap, trip);
   if (trail) out.trail = trail;
-  const days = describeDays(snap);
+  const days = describeDays(snap, trip);
   if (days.length) out.days = days;
   if (snap.people?.length) out.people = [...snap.people].sort(bySortOrder).map((p) => p.name);
   if (snap.authorName) out.author = snap.authorName;
@@ -1944,7 +1950,7 @@ function planMeta(raw: unknown, { work, plan }: Work, route: RouteMeta | null): 
   if (typeof typed === "string") return typed;
   const meta = withRoute(typed, route);
   // list: {} beside other parts sets nothing; fields none of which it knows are a mistake
-  if (!Object.keys(meta).length) return Object.keys(raw).length ? "list has nothing to set: give a title, unit, start_date, end_date, trail_url, trail_label, trail_distance_km, or gpx_url." : null;
+  if (!Object.keys(meta).length) return Object.keys(raw).length ? "list has nothing to set: give a title, unit, start_date, end_date, trail_url, trail_label, trail_distance_km, gpx_url, or segments." : null;
   // a list keeps a name, as a row does: a blank one was stored blank, and read as an
   // empty row in "Your lists" (create_list makes it "Untitled list" instead)
   // (judged as the reducer stores it, cut and tidied: a zero-width space is blank too)
@@ -2278,11 +2284,17 @@ async function applyEdit(
 ): Promise<Record<string, unknown> | string> {
   // the map file first, which can take seconds, so the list is read as it stands once it
   // has come; a link that brings no route refuses the call before anything is planned
-  const gpx = argsOf(args.list).gpx_url;
-  const route = gpx != null ? await routeFromLink(gpx) : null;
-  if (typeof route === "string") return route;
+  const { gpx_url: gpx, segments } = argsOf(args.list);
+  if (gpx != null && segments != null) return "Give the route as gpx_url or as segments, not both; a segments entry takes a gpx_url of its own.";
+  const file = gpx != null ? await routeFromLink(gpx) : null;
+  if (typeof file === "string") return file;
+  const entries = segments != null ? await readSegments(segments) : null;
+  if (typeof entries === "string") return entries;
   const w = await openForEdit(hash);
   if (typeof w === "string") return w;
+  const made = entries && planSegments(entries, w.work);
+  if (typeof made === "string") return made;
+  const route = made?.route ?? file;
   if (typeof args.edit_link === "string" && /\/e\//i.test(args.edit_link) && shareCodeFrom(args.edit_link) !== w.shareCode) {
     return "That edit link’s code and the token after its # belong to different lists. Copy the edit link again, whole.";
   }
@@ -2294,6 +2306,8 @@ async function applyEdit(
   if (args.list != null) {
     const problem = planMeta(args.list, w, route);
     if (problem) return problem;
+    // the new line cleared the pins (setMeta); those on the segments kept go back on it
+    for (const op of made?.pins(w.work) ?? []) w.plan(op);
   }
   // after the list's own fields, so a new end date makes room for the days it adds
   if (days.length) {
@@ -2330,12 +2344,13 @@ async function applyEdit(
   // asks for what the list already holds (a retried move) answers the list as it stands
   const after = w.ops.length ? await applyOpsByEditHash(hash, w.ops, undefined, { actor: "assistant" }) : await getByEditHash(hash);
   if (!after) return NO_EDIT_LIST;
+  const trip = tripOf(after);
   // the list's own facts only: the rows aren't echoed, so they aren't described
   return {
     title: after.title,
     unit: after.displayUnit,
     dates: datesOf(after) ?? null,
-    trail: trailOf(after) ?? null,
+    trail: trailOf(after, trip) ?? null,
     share_link: shareLink(trustedOrigin(event), after.shareCode),
     totals: describeTotals(after),
     added,
@@ -2346,7 +2361,7 @@ async function applyEdit(
     folders: [...w.work.folders].sort(bySortOrder).map((f) => f.name),
     // the itinerary as it now stands, when the call changed it: what it says is the
     // check that it landed where it was meant to
-    ...(days.length ? { days: describeDays(after) } : {}),
+    ...(days.length ? { days: describeDays(after, trip) } : {}),
     repeated: false,
   };
 }

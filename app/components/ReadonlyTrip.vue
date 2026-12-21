@@ -73,6 +73,7 @@ const {
   onTrail,
   profile,
   profileM,
+  jumpsM,
   ranges,
   routeFinishM,
   routePoints,
@@ -89,6 +90,7 @@ const { here, toggle: toggleHere } = useHere({
   ranges,
   profile,
   profileM,
+  jumpsM,
   unit: distanceUnit,
   focusDay,
 });
@@ -131,7 +133,7 @@ const campHeights = computed(() => campM.value.map((m) => (m == null ? null : he
  *  typed into: the editor's walksNowhere (TrailPlanPanel), which says why */
 const walksNowhere = (i: number) => {
   const d = days.value[i];
-  return !!d?.rest || (!!props.list.routeGeometry && !d?.distanceM && climbFor(i) == null);
+  return !!d?.rest || (!!props.list.routeGeometry && !dayDistancesM.value[i] && climbFor(i) == null);
 };
 
 /** each day's rows in the order they happen, the walk among them, as the editor lists
@@ -241,6 +243,7 @@ const tripId = useId();
       :ranges="ranges"
       :distance-unit="distanceUnit"
       :total-distance-m="profileM"
+      :jumps-m="jumpsM"
       :ascent-m="list.trailAscentM"
       :descent-m="list.trailDescentM"
       :focus-day="focusDay"

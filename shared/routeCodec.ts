@@ -56,6 +56,47 @@ export const MAX_ROUTE_POINTS = MAX_GEOMETRY_LEN / 2;
 export interface LatLon {
   lat: number;
   lon: number;
+  /**
+   * Set on the first point of every PIECE of a route after its first (see PIECES below): the
+   * line is not walked from the point before this one to it. Absent everywhere on a route of
+   * one piece, which is every route stored before pieces were.
+   */
+  jump?: true;
+}
+
+// ---- PIECES ----
+//
+// A route can be several lines that never meet (Ryan, 2026-12-21: a trip to Kuju and then to
+// Aso, two areas a day's drive apart, drew one line with a stretch of road between them).
+// Each piece is drawn on its own and measured on its own, and nothing joins them.
+//
+// The route stays ONE spine of metres along, as every reader takes it (a pin's alongM, a day's
+// stretch, the profile's samples): the pieces lie end to end on it and the step from one
+// piece's last point to the next one's first is ZERO metres long. So a day that runs on from
+// the end of one piece starts at the start of the next, a pin keeps a single number, and a
+// route of one piece reads exactly as it always has. What the jump changes is only what
+// would draw or measure across it: cumulativeM counts nothing for it, the nearest point on
+// the route is never on it, and a line drawn from the points breaks at it (polyline.ts
+// routePieces).
+//
+// STORED IN THE ONE STRING: the pieces' polylines, each encoded on its own, joined by
+// PIECE_JOIN. A character the encoding never writes (it writes 63 to 126), so the string
+// still says by itself where its pieces part: no second field to fall out of step with the
+// line when either is written alone. Every piece starts from zero, so each is a polyline any
+// decoder reads.
+
+/** what parts one piece's polyline from the next in the stored string */
+const PIECE_JOIN = ",";
+
+/** The most pieces a route holds: one a day is the point (a trip's days are at most 60). */
+export const MAX_ROUTE_PIECES = 60;
+
+/** The indices of the points that start a piece, after the route's first. The first point of
+ *  all starts the route, whatever it carries. */
+export function pieceStarts(points: readonly LatLon[]): number[] {
+  const out: number[] = [];
+  for (let i = 1; i < points.length; i++) if (points[i]!.jump) out.push(i);
+  return out;
 }
 
 /**
@@ -72,9 +113,9 @@ export interface LatLon {
 export const LOOP_CLOSE_M = 50;
 
 /** Whether the route ends where it began — so a loop gets ONE end marker, not two on top
- *  of each other. */
+ *  of each other. A route in pieces is no loop: its start and finish are different lines'. */
 export function isLoop(points: readonly LatLon[]): boolean {
-  if (points.length < 3) return false;
+  if (points.length < 3 || pieceStarts(points).length) return false;
   return approxM(points[0]!, points[points.length - 1]!) <= LOOP_CLOSE_M;
 }
 
@@ -87,12 +128,18 @@ function encodeSigned(value: number, out: string[]): void {
   out.push(String.fromCharCode(v + 63));
 }
 
-/** Points → the stored string. Deltas, so a route's own length barely matters to the size. */
+/** Points → the stored string. Deltas, so a route's own length barely matters to the size.
+ *  A jump starts a piece of its own (PIECES), from zero again. */
 export function encodePolyline(points: readonly LatLon[]): string {
   const out: string[] = [];
   let lastLat = 0;
   let lastLon = 0;
   for (const p of points) {
+    if (p.jump && out.length) {
+      out.push(PIECE_JOIN);
+      lastLat = 0;
+      lastLon = 0;
+    }
     const lat = Math.round(p.lat * PRECISION);
     const lon = Math.round(p.lon * PRECISION);
     encodeSigned(lat - lastLat, out);
@@ -109,8 +156,19 @@ export function encodePolyline(points: readonly LatLon[]): string {
  * Refuses rather than repairs. A malformed run of characters is not a route with a bad
  * point in it; it is not a route, and drawing a line through a salvaged fragment of one
  * would put a confident shape on screen that nothing produced.
+ *
+ * A string of several pieces (PIECES) is read piece by piece, the first point of each after
+ * the first marked as a jump; an empty piece is no route either.
  */
 export function decodePolyline(raw: string, precision = PRECISION): LatLon[] {
+  const pieces = raw.split(PIECE_JOIN).map((part) => decodePiece(part, precision));
+  if (pieces.some((piece) => !piece.length)) return [];
+  for (const piece of pieces.slice(1)) piece[0]!.jump = true;
+  return pieces.flat();
+}
+
+/** One piece's polyline → its points, or `[]` for anything that isn't one. */
+function decodePiece(raw: string, precision: number): LatLon[] {
   const out: LatLon[] = [];
   let i = 0;
   /** The next signed delta, or null when the string can't supply one. */
@@ -153,12 +211,19 @@ export function decodePolyline(raw: string, precision = PRECISION): LatLon[] {
  *
  * Returns the CANONICAL re-encoding rather than the input, so a hand-edited value can
  * never round-trip back out in a shape this codec didn't produce.
+ *
+ * Every piece of a route in pieces is a line, two points at the least, and there are no more
+ * than MAX_ROUTE_PIECES of them; a string with a piece of one point is refused whole, as any
+ * other malformed run of characters is.
  */
 export function normalizeRouteGeometry(raw: unknown, maxLen = MAX_GEOMETRY_LEN): string | undefined {
   if (typeof raw !== "string" || !raw || raw.length > maxLen) return undefined;
   const points = decodePolyline(raw);
   if (points.length < 2 || points.length > maxLen / 2) return undefined;
   for (const p of points) if (!validLatLon(p.lat, p.lon)) return undefined;
+  const starts = pieceStarts(points);
+  if (starts.length >= MAX_ROUTE_PIECES) return undefined;
+  if ([...starts, points.length].some((end, k) => end - (starts[k - 1] ?? 0) < 2)) return undefined;
   return encodePolyline(points);
 }
 
@@ -191,10 +256,11 @@ export function approxM(a: LatLon, b: LatLon): number {
 }
 
 
-/** Cumulative metres along the route at each point — the spine `alongM` is measured on. */
+/** Cumulative metres along the route at each point — the spine `alongM` is measured on. The
+ *  step to a jump is no metres at all: nobody walks from one piece to the next (PIECES). */
 export function cumulativeM(points: readonly LatLon[]): number[] {
   const out = [0];
-  for (let i = 1; i < points.length; i++) out.push(out[i - 1]! + approxM(points[i - 1]!, points[i]!));
+  for (let i = 1; i < points.length; i++) out.push(out[i - 1]! + (points[i]!.jump ? 0 : approxM(points[i - 1]!, points[i]!)));
   return out;
 }
 

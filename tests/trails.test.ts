@@ -12,7 +12,7 @@ import { anchorReachAt, routeBetween } from "../shared/trails/route";
 import { TrailService } from "../shared/trails/service";
 import { TOO_LONG } from "../shared/trails/limits";
 import { Terrain, terrarium } from "../shared/trails/terrain";
-import { profileOf } from "../shared/profile";
+import { profileOfPieces } from "../shared/profile";
 import { at, dense, distToLine, en, encodeTiles, lengthM, networkOf, TILE, TILE_ORIGIN, tileServer } from "./helpers/trailTiles";
 
 /** A deterministic wobble, so a noisy line is the same noisy line on every run. */
@@ -500,7 +500,7 @@ describe("heights from the terrain", () => {
     const line = [at(0, -500), at(2000, -500)];
     const series = await terrain.heightsAlong(line);
     expect(series.length).toBe(Math.ceil(lengthM(line) / 18) + 1);
-    const { profile, ascentM, descentM } = profileOf(series, lengthM(line));
+    const { profile, ascentM, descentM } = profileOfPieces([series], [lengthM(line)]);
     const rise = heightAt(line[1]!.lon) - heightAt(line[0]!.lon);
     expect(profile).toHaveLength(240);
     // rounded, as a file's are, and held inside the tile at its edge (half a pixel, 9 cm here)

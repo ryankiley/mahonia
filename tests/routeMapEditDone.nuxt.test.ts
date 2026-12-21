@@ -77,3 +77,38 @@ describe("the map's view when the route changes", () => {
     expect(view()).not.toBe(before);
   });
 });
+
+// The edit's own bar stands along the map's foot, where the opened map had framed the route's
+// lower end: a route in two areas opened with the lower one under it.
+describe("the map's view as the pen opens", () => {
+  /** the opened map, 1200 by 800, and the edit's bar 48 tall and 12 up from its foot */
+  function boxed() {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1200);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(800);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return this.matches(".routemap__editbar") ? new DOMRect(300, 740, 600, 48) : new DOMRect(0, 0, 1200, 800);
+    });
+  }
+  afterEach(() => vi.restoreAllMocks());
+  const open = async (moved: boolean) => {
+    boxed();
+    const { wrapper, root } = await mountRouteMap({ saveRoute: async () => {} });
+    const m = mapIn(root)!;
+    if (moved) m.jumpTo({ center: [WALK[0]!.lon, WALK[0]!.lat], zoom: 15 });
+    await wrapper.find('[aria-label="Edit the route"]').trigger("click");
+    await vi.waitFor(() => expect(root.querySelector(".routemap__editbar")).not.toBeNull(), { timeout: 2_000, interval: 10 });
+    await new Promise((r) => setTimeout(r, 50));
+    return m;
+  };
+
+  it("has the whole route clear of the edit's bar", async () => {
+    const m = await open(false);
+    const ys = WALK.map((p) => m.project([p.lon, p.lat]).y);
+    expect(Math.max(...ys)).toBeLessThan(740);
+    expect(Math.min(...ys)).toBeGreaterThan(0);
+  });
+
+  it("stays where the reader had put it", async () => {
+    expect((await open(true)).getZoom()).toBe(15);
+  });
+});

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { Window } from "happy-dom";
 import { fitRoute, isFit, MAX_FIT_PINS } from "../shared/fit";
 import { gpxPoints, gpxStats, pinKind, zipMember } from "../shared/gpx";
+import { parseXml as xml } from "./helpers/xml";
 import { zipEntries } from "./helpers/zip";
 
 // A FIT file is built here byte by byte, the way the KMZ tests build a real zip, so the
@@ -10,8 +10,6 @@ import { zipEntries } from "./helpers/zip";
 // and the first claim below is the one that matters: a watch's file lands on the same
 // TrackPoint[] as a GPX of the same walk.
 
-const parser = new (new Window().DOMParser)();
-const xml = (s: string) => parser.parseFromString(s, "application/xml") as unknown as Document;
 const GPX = `<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1"><trk><trkseg>
   <trkpt lat="45.33" lon="-121.71"><ele>1800</ele></trkpt>
   <trkpt lat="45.34" lon="-121.70"><ele>1850</ele></trkpt>

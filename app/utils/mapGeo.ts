@@ -2,17 +2,28 @@
 // a point, the circle of a phone's doubt, and a line as its sources take one. MapLibre takes a box
 // as [[west, south], [east, north]], longitude first.
 
-import type { Feature, LineString } from "geojson";
+import type { Feature, LineString, MultiLineString } from "geojson";
+import { routePieces } from "~~/shared/polyline";
 
 export type LngLatBox = [[number, number], [number, number]];
 type At = { lat: number; lon: number };
 
-/** A line for a map's source, with what its layers read off it. */
-export const lineFeature = (points: readonly At[], properties: Record<string, unknown> = {}): Feature<LineString> => ({
-  type: "Feature",
-  properties,
-  geometry: { type: "LineString", coordinates: points.map((p) => [p.lon, p.lat]) },
-});
+/**
+ * A line for a map's source, with what its layers read off it: one LineString, or a
+ * MultiLineString of its pieces where it jumps (shared/routeCodec's PIECES), so nothing is drawn,
+ * and no arrow stands, between one piece and the next.
+ */
+export function lineFeature(
+  points: readonly (At & { jump?: true })[],
+  properties: Record<string, unknown> = {},
+): Feature<LineString | MultiLineString> {
+  const lines = routePieces(points)
+    .filter((piece) => piece.length > 1)
+    .map((piece) => piece.map((p) => [p.lon, p.lat]));
+  const geometry: LineString | MultiLineString =
+    lines.length === 1 ? { type: "LineString", coordinates: lines[0]! } : { type: "MultiLineString", coordinates: lines };
+  return { type: "Feature", properties, geometry };
+}
 
 /** The box round some points, or null for none. */
 export function boxOf(points: readonly At[]): LngLatBox | null {

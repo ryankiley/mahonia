@@ -13,7 +13,8 @@ import { dayRanges, descentIsDistinct } from "~~/shared/tripPlan";
 // thresholds — so the number under the cursor and the colour under the cursor can never
 // disagree about what "steep" means. There used to be a STEEP_PCT in this file saying 10
 // as well; two constants holding one idea is how a chart starts contradicting its tooltip.
-import { type GradeBand, gradeBandFor, gradeRuns, gradeSeries, gradeSpread, heightAt } from "~~/shared/profile";
+import { elevationAt, type GradeBand, gradeBandFor, gradeRuns, gradeSeries, gradeSpread, pieceBreaks } from "~~/shared/profile";
+import { cutAt } from "~~/shared/polyline";
 
 // The route's shape, cut into days.
 //
@@ -44,6 +45,9 @@ const props = withDefaults(defineProps<{
   distanceUnit: DisplayDistanceUnit;
   /** the length the profile is sampled over: the route's, never the days' sum past it */
   totalDistanceM: number;
+  /** where a route in pieces breaks, in the same metres (shared/polyline jumpsOnTrailM): the
+   *  drawing stops there and starts again, with no slope from one area's height to the next's */
+  jumpsM: readonly number[];
   /** the route's climb and drop, at FULL track resolution — see ListMeta.trailAscentM */
   ascentM?: number;
   descentM?: number;
@@ -166,8 +170,14 @@ const daySpans = computed(() => {
     claimed = Math.max(claimed, r.toM);
   });
   if (claimed < total) spans.push({ index: -1, xa: toX(claimed), xb: VB_W });
-  return spans;
+  // a stretch across a break in the route is drawn as the pieces it is
+  const cuts = props.jumpsM.map(toX);
+  return spans.flatMap((s) =>
+    cutAt(s.xa, cuts.filter((c) => c > s.xa && c < s.xb), s.xb).map(([xa, xb]) => ({ index: s.index, xa, xb })),
+  );
 });
+/** the samples that start a piece of a route in pieces */
+const breaks = computed(() => pieceBreaks(props.profile.length, props.jumpsM, props.totalDistanceM));
 
 /** Whether day `index`'s stretch steps back for the day picked under the map. Ground no day
  *  walks (-1) is grey already. */
@@ -244,6 +254,11 @@ function inset(i: number, px: number): { xa: number; xb: number } {
 const pts = computed(() => props.profile.map((ele, i) => ({ x: x(i), y: y(ele) })));
 
 type Pt = { x: number; y: number };
+/** The ground's height `xv` across the drawing, which its ridge, its cursor and the dot that
+ *  marks you all read. Where the route breaks, the end of the piece before, or, `after`, the
+ *  start of the next (shared/profile elevationAt). */
+const heightOn = (xv: number, after = false) =>
+  elevationAt(props.profile, props.totalDistanceM, (xv / VB_W) * props.totalDistanceM, props.jumpsM, after);
 /**
  * The profile between two x positions: the samples strictly inside, and the curve cut
  * exactly at each end, so a day's marks stop where its gap starts rather than at whichever
@@ -251,8 +266,8 @@ type Pt = { x: number; y: number };
  */
 function stretch(xa: number, xb: number): Pt[] {
   const n = props.profile.length - 1;
-  const at = (xv: number): Pt => ({ x: xv, y: y(heightAt(props.profile, (xv / VB_W) * n)) });
-  const out = [at(xa)];
+  const at = (xv: number, after = false): Pt => ({ x: xv, y: y(heightOn(xv, after)) });
+  const out = [at(xa, true)];
   for (let i = Math.floor((xa / VB_W) * n) + 1; i < (xb / VB_W) * n; i++) out.push(pts.value[i]!);
   out.push(at(xb));
   return out;
@@ -321,7 +336,7 @@ const gradeFills = computed(() => {
   const n = props.profile.length - 1;
   const spans = daySpans.value.map((d, i) => ({ ...inset(i, DAY_GAP_PX / 2), day: d.index }));
   const out: { fill: string; band: GradeBand; key: number; day: number }[] = [];
-  for (const r of gradeRuns(props.profile, props.totalDistanceM)) {
+  for (const r of gradeRuns(props.profile, props.totalDistanceM, breaks.value)) {
     const ra = (r.from / n) * VB_W;
     const rb = (r.to / n) * VB_W;
     for (const s of spans) {
@@ -346,7 +361,7 @@ const description = computed(() => {
   // The shading is the only place difficulty is stated, and a profile has no legend and
   // no <text> — so the spoken version has to carry it in figures. Proportions, not colour
   // names: "6.2 mi of it steep" is the fact; "red" is how it happens to be drawn.
-  const spread = gradeSpread(props.profile, props.totalDistanceM);
+  const spread = gradeSpread(props.profile, props.totalDistanceM, breaks.value);
   const hard = spread.hard > 0 ? `${formatDistance(Math.round(spread.hard), props.distanceUnit)} of it steep going` : "";
   const mod = spread.moderate > 0 ? `${formatDistance(Math.round(spread.moderate), props.distanceUnit)} moderate` : "";
   const going = [hard, mod].filter(Boolean).join(" and ");
@@ -463,7 +478,7 @@ const onLeave = () => (hoverIdx.value = null);
  * as easy, because the shading reads a smoothed series. Two defensible answers to one
  * question is still a contradiction on screen.
  */
-const grades = computed(() => gradeSeries(props.profile, props.totalDistanceM));
+const grades = computed(() => gradeSeries(props.profile, props.totalDistanceM, breaks.value));
 
 /**
  * Evenly spaced marks along the route. CSS decides how many are shown; this just supplies
@@ -502,7 +517,7 @@ const hover = computed(() => {
   const extreme = near(hiIdx.value) ? "highest" : near(loIdx.value) ? "lowest" : null;
   const at = extreme === "highest" ? hiIdx.value : extreme === "lowest" ? loIdx.value : raw;
   // the height on the ridge between the two samples either side, as the line is drawn
-  const ele = heightAt(props.profile, at);
+  const ele = heightOn(x(at));
   const grade = grades.value[Math.min(Math.round(at), grades.value.length - 1)] ?? 0;
   return {
     extreme,
@@ -519,8 +534,8 @@ const you = computed(() => {
   if (props.hereM == null || props.profile.length < 2 || !(props.totalDistanceM > 0)) return null;
   const along = props.hereM - (props.fromM ?? 0);
   if (along < 0 || along > props.totalDistanceM) return null;
-  const at = (along / props.totalDistanceM) * (props.profile.length - 1);
-  return { x: x(at), ele: heightAt(props.profile, at) };
+  const xv = (along / props.totalDistanceM) * VB_W;
+  return { x: xv, ele: heightOn(xv) };
 });
 
 // Fired from a WATCHER, not written into the readout above: the parent is being told the
@@ -569,8 +584,8 @@ const id = useId();
            scales anisotropically, giving a fat horizontal ridge and a hairline vertical
            one. This is the single easiest thing to get wrong in this file. -->
       <path
-        v-for="s in dayRuns"
-        :key="s.index"
+        v-for="(s, i) in dayRuns"
+        :key="`r${i}`"
         :d="s.ridge"
         :stroke="s.color"
         class="tprofile__ridge"

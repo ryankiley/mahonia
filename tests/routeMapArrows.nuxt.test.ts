@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import { mapIn, resetFake } from "./helpers/fakeMapKit";
 import { mountRouteMap } from "./helpers/routeMap";
+import { joinPieces } from "~~/shared/polyline";
 import { at, east, en } from "./helpers/trailTiles";
 
 vi.mock("~/utils/mapKit", () => import("./helpers/fakeMapKit"));
@@ -66,5 +67,26 @@ describe("the arrows on the route", () => {
     await t.wrapper.setProps({ dayDistancesM: [1000, 1000, 0], focusDay: 2 });
     await nextTick();
     expect(t.arrows()).toEqual([]);
+  });
+
+  it("never cross from one part of a route to the next", async () => {
+    // a kilometre, and another that starts 5 km north of its end
+    const parts = [east(1000), [at(1000, 5000), at(2000, 5000)]];
+    const t = await open(joinPieces(parts));
+    await t.press();
+    /** each line the arrows stand along, as how many kilometres north it runs */
+    const north = () =>
+      mapIn(t.wrapper.element as HTMLElement)!
+        .getSource<{ data: GeoJSON.FeatureCollection<GeoJSON.LineString | GeoJSON.MultiLineString> }>("route-arrows")!
+        .data.features.flatMap((f) => (f.geometry.type === "LineString" ? [f.geometry.coordinates] : f.geometry.coordinates))
+        .map((line) => [...new Set(line.map(([lon, lat]) => Math.round(en({ lon: lon!, lat: lat! }).n / 1000)))]);
+    expect(north()).toEqual([[0], [5]]);
+    // one day that walks in both, picked or not
+    await t.wrapper.setProps({ dayDistancesM: [2000] });
+    await nextTick();
+    expect(north()).toEqual([[0], [5]]);
+    await t.wrapper.setProps({ focusDay: 0 });
+    await nextTick();
+    expect(north()).toEqual([[0], [5]]);
   });
 });

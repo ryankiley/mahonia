@@ -1,13 +1,14 @@
 import { ref, watch, type Ref } from "vue";
-import { profileOf, profileToString } from "~~/shared/profile";
-import { cumulativeM, decodePolyline, nearestAlongM, routeGeometryFromPoints } from "~~/shared/polyline";
+import { profileToString } from "~~/shared/profile";
+import { cumulativeM, decodePolyline, joinPieces, nearestAlongM, routeGeometryFromPoints, routePieces } from "~~/shared/polyline";
 import type { FilePin } from "~~/shared/gpx";
 import type { LatLon } from "~~/shared/routeCodec";
 import { MAX_WAYPOINTS, type Op } from "~~/shared/ops";
 import type { ListSnapshot, Waypoint, WaypointKind } from "~~/shared/types";
 import { carryPinsByPlace } from "~~/shared/routeEdit";
 import { differsFromTyped } from "~~/shared/trailDistance";
-import { heightsOnMapTerrain, snapToMapTrails } from "~/utils/trails";
+import { routeHeights } from "~/utils/routeHeights";
+import { snapToMapTrails } from "~/utils/trails";
 
 import { MIN_COVERAGE, TOO_LONG } from "~~/shared/trails/limits";
 
@@ -32,6 +33,11 @@ import { MIN_COVERAGE, TOO_LONG } from "~~/shared/trails/limits";
  * (shared/trails) and that is what's kept, with the file's own line one tap away
  * (`snapped`, below). Where the map has no trail, a glacier or a pathless pass, the file's
  * line is kept as it is: snapping never invents a way.
+ *
+ * A FILE OF SEVERAL TRACKS is a route in as many pieces (shared/routeCodec's PIECES), each
+ * matched on its own: matched as one, the trails would be asked for a way from the end of one
+ * area to the start of the next. A piece the trails can't take keeps the file's line for it,
+ * and the others are snapped all the same.
  *
  * It FILLS IN the route's distance and shape; it does not take them over. The
  * distance stays an editable field afterwards, so a mangled track can't quietly
@@ -233,13 +239,19 @@ export function useGpxImport(c: GpxTarget, opts: { trailOrigin?: string; elevati
       if (opts.trailOrigin && fileGeometry) {
         gpxStage.value = "snapping";
         try {
-          const matched = await snapToMapTrails(opts.trailOrigin, points.map((p) => ({ lat: p.lat, lon: p.lon })), "track");
+          const drawn = routePieces(points).map((piece) => piece.map((p) => ({ lat: p.lat, lon: p.lon })));
+          const answers = await Promise.allSettled(drawn.map((piece) => snapToMapTrails(opts.trailOrigin!, piece, "track")));
           if (!current()) return;
-          const snappedGeometry = matched.coverage >= MIN_COVERAGE ? routeGeometryFromPoints(matched.points) : undefined;
+          const onTrails = answers.map((a) => (a.status === "fulfilled" && a.value.coverage >= MIN_COVERAGE ? a.value.points : null));
+          const failed = answers.find((a) => a.status === "rejected");
+          // none of it on the trails, and some of it never answered: that is what to say
+          if (failed && !onTrails.some(Boolean)) throw failed.reason;
+          const matched: LatLon[] = joinPieces(drawn.map((piece, i) => onTrails[i] ?? piece));
+          const snappedGeometry = onTrails.some(Boolean) ? routeGeometryFromPoints(matched) : undefined;
           if (snappedGeometry) {
             geometry = snappedGeometry;
-            line = matched.points;
-            distanceM = Math.round(cumulativeM(matched.points).at(-1) ?? distanceM);
+            line = matched;
+            distanceM = Math.round(cumulativeM(matched).at(-1) ?? distanceM);
             notice = { kind: "snapped", geometry, file: { geometry: fileGeometry, distanceM: stats.distanceM }, epoch };
           } else notice = { kind: "sparse", geometry, epoch };
         } catch (err) {
@@ -254,9 +266,9 @@ export function useGpxImport(c: GpxTarget, opts: { trailOrigin?: string; elevati
       let heights = { profile: stats.profile, ascentM: stats.ascentM, descentM: stats.descentM };
       if (!stats.profile.length && opts.elevationOrigin && geometry) {
         try {
-          const series = await heightsOnMapTerrain(opts.elevationOrigin, line.map((p) => ({ lat: p.lat, lon: p.lon })));
+          const ground = await routeHeights(opts.elevationOrigin, line, distanceM);
           if (!current()) return;
-          heights = profileOf(series, distanceM);
+          heights = ground;
         } catch {
           if (!current()) return;
         }

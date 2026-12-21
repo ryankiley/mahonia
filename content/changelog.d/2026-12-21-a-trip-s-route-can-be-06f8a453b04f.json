@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-21",
+  "added": [
+    "A trip’s route can be several separate lines, such as one a day, each drawn and measured on its own.",
+    "A map file with several tracks comes in as separate lines, never joined by the way between them.",
+    "On the map, a line drawn clear of the route, or a gap left open, becomes a separate part of it.",
+    "Assistants connected to Mahonia can read a route’s separate lines, and add, reorder or remove them."
+  ],
+  "fixed": [
+    "Tapping a zoomed-out map with the pen zooms in to where you tapped.",
+    "On a phone, a tap with the pen no longer becomes the start of the next line you draw."
+  ]
+}

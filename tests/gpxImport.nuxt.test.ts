@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ref, shallowRef, nextTick } from "vue";
 import { useGpxImport } from "~/composables/useGpxImport";
 import { applyOps, MAX_WAYPOINTS, type Op } from "~~/shared/ops";
-import { cumulativeM, decodePolyline } from "~~/shared/polyline";
+import { cumulativeM, decodePolyline, routePieces } from "~~/shared/polyline";
 import { TOO_LONG } from "~~/shared/trails/limits";
 import type { ListSnapshot, Waypoint } from "~~/shared/types";
 import { snapshotFor } from "./helpers/list";
@@ -290,6 +290,52 @@ describe("an imported line onto the map's trails", () => {
     expect(importer.snapped.value).toBeNull();
   });
 
+  // two areas of one trip: the trails would be asked for a way from one to the other, 100 km of
+  // road, if the two were matched as one line
+  describe("a file of several tracks", () => {
+    const far = `<trk><trkseg><trkpt lat="44.5000" lon="-121.7000"><ele>500</ele></trkpt><trkpt lat="44.5100" lon="-121.6900"><ele>650</ele></trkpt></trkseg></trk>`;
+    const two = track.replace("</gpx>", `${far}</gpx>`);
+    const snapsOnly = (ok: (lat: number) => boolean) =>
+      snapToMapTrails.mockImplementation(async (_o: string, pts: { lat: number; lon: number }[]) => {
+        if (!ok(pts[0]!.lat)) throw new Error("tile 1/2: 503");
+        const bend = { lat: pts[0]!.lat + 0.005, lon: -121.6955 };
+        return { points: [pts[0]!, bend, pts[1]!], stretches: [], coverage: 1 };
+      });
+
+    it("matches each track on its own, and keeps them apart", async () => {
+      snapsOnly(() => true);
+      const { current, importer } = importerOn();
+      await importer.onGpx(fileOf(two));
+      expect(snapToMapTrails.mock.calls.map((c) => c[1])).toEqual([
+        [{ lat: 45.5, lon: -121.7 }, { lat: 45.51, lon: -121.69 }],
+        [{ lat: 44.5, lon: -121.7 }, { lat: 44.51, lon: -121.69 }],
+      ]);
+      expect(routePieces(decodePolyline(current.value!.routeGeometry!)).map((p) => p.length)).toEqual([3, 3]);
+      // 2.8 km or so of trail, and none of the 110 between
+      expect(current.value!.trailDistanceM).toBeLessThan(3_000);
+      expect(current.value!.trailAscentM).toBe(250);
+      expect(current.value!.trailDescentM ?? 0).toBe(0);
+      importer.keepFileLine();
+      expect(routePieces(decodePolyline(current.value!.routeGeometry!)).map((p) => p.length)).toEqual([2, 2]);
+    });
+
+    it("keeps the file's line for the one the trails can't take", async () => {
+      snapsOnly((lat) => lat > 45);
+      const { current, importer } = importerOn();
+      await importer.onGpx(fileOf(two));
+      expect(routePieces(decodePolyline(current.value!.routeGeometry!)).map((p) => p.length)).toEqual([3, 2]);
+      expect(importer.snapped.value?.kind).toBe("snapped");
+    });
+
+    it("says the trails couldn't be reached when none could", async () => {
+      snapsOnly(() => false);
+      const { current, importer } = importerOn();
+      await importer.onGpx(fileOf(two));
+      expect(routePieces(decodePolyline(current.value!.routeGeometry!)).map((p) => p.length)).toEqual([2, 2]);
+      expect(importer.snapped.value?.kind).toBe("unreached");
+    });
+  });
+
   it("keeps the file's line when the trails can't be reached, and says so", async () => {
     snapToMapTrails.mockRejectedValue(new Error("tile 1/2: 503"));
     const { current, importer } = importerOn();
@@ -354,6 +400,21 @@ describe("a file with no heights", () => {
     expect(patch.trailAscentM).toBeGreaterThan(250);
     expect(patch.trailDescentM).toBe(0);
     expect(patch.trailProfile).toBeTruthy();
+  });
+
+  it("reads each track's ground apart, and climbs nothing between them", async () => {
+    // 1,000 m up to 1,300 under the first, 200 up to 300 under the second
+    heightsOnMapTerrain.mockImplementation(async (_o: string, line: { lat: number }[]) =>
+      Array.from({ length: 80 }, (_, i) => (line[0]!.lat > 45 ? 1000 + (300 * i) / 79 : 200 + (100 * i) / 79)),
+    );
+    const { importer, setMeta } = importerOn();
+    const second = `<trk><trkseg><trkpt lat="44.5000" lon="-121.7000"/><trkpt lat="44.5100" lon="-121.6900"/></trkseg></trk>`;
+    await importer.onGpx(fileOf(flat.replace("</gpx>", `${second}</gpx>`)));
+    expect(heightsOnMapTerrain).toHaveBeenCalledTimes(2);
+    const patch = setMeta.mock.calls[0]![0];
+    expect(patch.trailAscentM).toBeGreaterThan(350);
+    expect(patch.trailAscentM).toBeLessThanOrEqual(400);
+    expect(patch.trailDescentM).toBe(0);
   });
 
   it("keeps none when the terrain can't be had", async () => {
