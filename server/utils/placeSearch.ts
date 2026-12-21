@@ -29,6 +29,9 @@ export function photonUrl(q: string, near?: LatLon | null): string {
   const u = new URL(PHOTON);
   u.searchParams.set("q", q);
   u.searchParams.set("limit", String(ASK));
+  // In English, as the site is: unasked, Photon answers in each place's own language, and
+  // "Makinoto Pass" was a menu of kanji. A place with no English name keeps its own.
+  u.searchParams.set("lang", "en");
   if (near) {
     u.searchParams.set("lat", String(near.lat));
     u.searchParams.set("lon", String(near.lon));
