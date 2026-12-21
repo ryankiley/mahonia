@@ -18,6 +18,7 @@ import { defaultExclude } from "vitest/config";
 export default defineVitestConfig({
   test: {
     include: ["tests/**/*.test.ts"],
+    setupFiles: ["./tests/setup.ts"],
     // A git WORKTREE lives at .claude/worktrees/<name>/ — a second full checkout of
     // this repo, nested inside it. Its tests/ answers the include above, so a run
     // from the main checkout collected every worktree's copy of the suite too: 110
