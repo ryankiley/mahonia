@@ -107,7 +107,7 @@ export function createEdits({
   /** A pin at a distance along the route, named where it's known. No sortOrder — route
    *  order is the only order. */
   function addWaypoint(alongM: number, kind: WaypointKind = "landmark", label?: string) {
-    dispatch({ t: "addWaypoint", waypoint: { id: uid(), kind, alongM, ...(label ? { label } : {}) } });
+    dispatch({ t: "addWaypoint", waypoint: { id: uid(), kind, alongM, label } });
   }
   const updateWaypoint = (id: string, patch: Partial<Waypoint>) =>
     dispatch({ t: "updateWaypoint", id, patch });

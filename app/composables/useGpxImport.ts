@@ -3,7 +3,7 @@ import { profileOf, profileToString } from "~~/shared/profile";
 import { cumulativeM, decodePolyline, nearestAlongM, routeGeometryFromPoints } from "~~/shared/polyline";
 import type { FilePin } from "~~/shared/gpx";
 import type { LatLon } from "~~/shared/routeCodec";
-import { MAX_LABEL_LEN, MAX_WAYPOINTS, type Op } from "~~/shared/ops";
+import { MAX_WAYPOINTS, type Op } from "~~/shared/ops";
 import type { ListSnapshot, Waypoint, WaypointKind } from "~~/shared/types";
 import { carryPinsByPlace } from "~~/shared/routeEdit";
 import { differsFromTyped } from "~~/shared/trailDistance";
@@ -60,8 +60,7 @@ interface GpxTarget {
    *  the held pin offer has to react to it, not only compare it. */
   readonly epochRef?: Readonly<Ref<number>>;
   snapshot: Ref<ListSnapshot | null>;
-  addWaypoint: (alongM: number, kind: WaypointKind) => void;
-  updateWaypoint: (id: string, patch: { label?: string }) => void;
+  addWaypoint: (alongM: number, kind: WaypointKind, label?: string) => void;
   setMeta: (patch: Extract<Op, { t: "setMeta" }>["patch"]) => void;
   /** a new line for the same walk, its pins carried onto it (useGearListEdits) */
   reshapeRoute: (patch: Extract<Op, { t: "setMeta" }>["patch"] & { routeGeometry: string }, pins: readonly Waypoint[]) => void;
@@ -185,15 +184,9 @@ export function useGpxImport(c: GpxTarget, opts: { trailOrigin?: string; elevati
       // holds for a second import onto an existing set too.
       if (taken.some((t) => Math.abs(t - alongM) < PIN_DEDUP_M)) continue;
       taken.push(alongM);
-      c.addWaypoint(alongM, p.kindOf(pin));
+      // named in the same op, the reducer trimming the name to a label's length
+      c.addWaypoint(alongM, p.kindOf(pin), pin.name || undefined);
       room--;
-      // The label is a separate op because addWaypoint mints the id — see useGearList.
-      // The reducer sorts by alongM, so the pin just added is findable by the position
-      // we gave it.
-      if (pin.name) {
-        const made = (c.snapshot.value?.waypoints ?? []).find((w) => w.alongM === alongM);
-        if (made) c.updateWaypoint(made.id, { label: pin.name.slice(0, MAX_LABEL_LEN) });
-      }
     }
   }
 

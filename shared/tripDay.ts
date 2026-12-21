@@ -11,7 +11,21 @@ import { naturalTime } from "./dayTimes";
 import { placeKindOf } from "./places";
 import { cumulativeM, type LatLon, lineToTrail, snapAlong } from "./polyline";
 import { dayRanges, type DayRange } from "./tripPlan";
-import { DAY_WALK, SLEEP_KINDS, type DayEntry, type TripDay } from "./types";
+import { DAY_WALK, SLEEP_KINDS, type DayEntry, type ListMeta, type TripDay } from "./types";
+import { tripDays } from "./foodPlan";
+import { MAX_DAYS } from "./ops";
+
+/**
+ * How many days a trip shows: as many as its dates cover, or with no dates as many as it
+ * holds (`stored`). The dates decide; a day stored past the end date stays stored, and comes
+ * back with the date. Never past the reducer's ceiling: a date picker can describe a two-year
+ * trip, and a row past MAX_DAYS took typing the reducer dropped. The editor's Trip tab, the
+ * share page's and the connector all count the trip by this.
+ */
+export function shownDayCount(meta: Pick<ListMeta, "startDate" | "endDate">, stored: number): number {
+  return Math.min(MAX_DAYS, tripDays(meta.startDate, meta.endDate) ?? stored);
+}
+
 
 /**
  * "Monday, Day 2" once the trip has dates, "Day 2" before that.

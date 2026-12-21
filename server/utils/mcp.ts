@@ -49,7 +49,7 @@ import { MAX_DISTANCE_M } from "../../shared/trailDistance";
 import { enoughToSearch, SEARCH_QUERY_MAX } from "../../shared/searchText";
 import { dropHidden, sameText, tidyText } from "../../shared/tidyText";
 import { CLEARS_WITH_LINK, MAX_TRAIL_LABEL_LEN, MAX_TRAIL_URL_LEN, normalizeTrailUrl } from "../../shared/trailLink";
-import { dayLabel, dayTimeline, nightKindOf } from "../../shared/tripDay";
+import { dayLabel, dayTimeline, nightKindOf, shownDayCount } from "../../shared/tripDay";
 import { hikeStretches, isPerHike, trailLines } from "../../shared/hikes";
 import { daySum, hikeReadings, type HikeReading } from "../../shared/hikeReadings";
 import { parseAttributeCell } from "../../shared/catalogSpecs";
@@ -805,8 +805,8 @@ const trailOf = (snap: ListSnapshot) =>
 function describeDays(snap: ListSnapshot): Record<string, unknown>[] {
   // the days the dates span, as the Trip tab shows them: one stored past the end date
   // stays stored and comes back with the date, but edit_list can't name it meanwhile
-  const dated = tripDays(snap.startDate, snap.endDate);
-  const days = [...(snap.days ?? [])].sort(bySortOrder).slice(0, dated == null ? MAX_DAYS : Math.min(MAX_DAYS, dated));
+  const stored = [...(snap.days ?? [])].sort(bySortOrder);
+  const days = stored.slice(0, shownDayCount(snap, stored.length));
   if (!days.length) return [];
   // each hike's stretch and figures, as the Trip tab and the share page read them
   // (shared/hikes, shared/hikeReadings): on a list that follows one trail, between its two
@@ -1985,9 +1985,10 @@ function planDays(entries: unknown[], { work, ops, plan }: Work): string | null 
   // (key order aside: the store hands a day's rows back with their keys in its own order)
   const before = stableJson([work.days, work.startDate, work.endDate]);
   const planned = ops.length;
-  const dated = tripDays(work.startDate, work.endDate);
-  const count = dated == null ? null : Math.min(MAX_DAYS, dated);
   const stored = [...(work.days ?? [])].sort(bySortOrder);
+  // the days there are to name: the dates' (and a day past them waits for the date), or with none the list's
+  const dated = tripDays(work.startDate, work.endDate) != null;
+  const count = shownDayCount(work, stored.length);
   // a null patch removes the day
   const changes: { index: number; patch: DayPatch | null }[] = [];
   for (const raw of entries) {
@@ -1998,9 +1999,9 @@ function planDays(entries: unknown[], { work, ops, plan }: Work): string | null 
     if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > MAX_DAYS) return `Each day names its number, a whole number from 1 to ${MAX_DAYS}: 1 for the trip’s first day.`;
     if (changes.some((c) => c.index === n - 1)) return `Day ${n} is named twice; give each day’s changes in one entry.`;
     if (e.remove !== undefined && typeof e.remove !== "boolean") return "remove must be true or false.";
-    if (count != null && n > count) return `The trip’s dates (${work.startDate} to ${work.endDate}) make it ${count} days, so there is no day ${n}${e.remove === true ? " to remove" : ". To add days, move end_date in list in the same call"}.`;
+    if (dated && n > count) return `The trip’s dates (${work.startDate} to ${work.endDate}) make it ${count} days, so there is no day ${n}${e.remove === true ? " to remove" : ". To add days, move end_date in list in the same call"}.`;
     if (e.remove === true) {
-      if (count == null && n > stored.length) return `The list has ${stored.length} days, so there is no day ${n} to remove.`;
+      if (n > count) return `The list has ${count} days, so there is no day ${n} to remove.`;
       changes.push({ index: n - 1, patch: null });
       continue;
     }

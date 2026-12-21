@@ -400,15 +400,28 @@ export function bodyWeightFieldValue(grams: number | undefined, unit: BodyWeight
   return String(Math.round(grams / G_PER_BODY_UNIT[unit]));
 }
 
+/** How far a route's measured length has to be from a typed distance to be a different
+ *  figure: 2% of it, and never less than 100 m. Two honest measurements of one trail
+ *  differ by about that much. */
+const SAME_FIGURE_SHARE = 0.02;
+const SAME_FIGURE_M = 100;
+
 /**
  * Whether a route's measured length says something different from the distance somebody
- * typed before there was a route: by more than 2% of it, and never less than 100 m. Two
- * honest measurements of one trail differ by about that much, so a typed "8.2" beside a
+ * typed before there was a route (SAME_FIGURE_SHARE, SAME_FIGURE_M): a typed "8.2" beside a
  * measured 8.23 is the same figure, and replacing it is no news.
  */
 export function differsFromTyped(typedM: number, measuredM: number): boolean {
-  return Math.abs(measuredM - typedM) > Math.max(100, typedM * 0.02);
+  return Math.abs(measuredM - typedM) > Math.max(SAME_FIGURE_M, typedM * SAME_FIGURE_SHARE);
 }
+
+/**
+ * A distance as its field writes it, with its unit: "25 km", "6.11 mi". For a notice about
+ * the figure in the field under it (a file's or a drawn route's length taking the place of a
+ * typed one), so the two read as one number: formatDistance's one place put "6.1 mi" over a
+ * field reading 6.11.
+ */
+export const distanceAsTyped = (metres: number, unit: DisplayDistanceUnit) => `${distanceFieldValue(metres, unit)} ${unit}`;
 
 /**
  * The route's length as a denominator: the stated distance, or the days' sum where
