@@ -142,6 +142,7 @@ describe("asking Photon", () => {
     const u = new URL(photonUrl("bouton d'or", { lat: 45.79, lon: 6.96 }));
     expect(u.origin + u.pathname).toBe("https://photon.komoot.io/api/");
     expect(u.searchParams.get("q")).toBe("bouton d'or");
+    expect(u.searchParams.get("lang")).toBe("en");
     expect([u.searchParams.get("lat"), u.searchParams.get("lon")]).toEqual(["45.79", "6.96"]);
     // hard: a hotel down the road over a famous place of the same name elsewhere
     expect(u.searchParams.get("location_bias_scale")).toBe("0.1");

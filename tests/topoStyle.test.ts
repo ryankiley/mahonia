@@ -5,6 +5,7 @@
 // almost no layer ids with the light one, draws its water before its land and its first label
 // before its roads, and a splice at Liberty's ids put the relief over the dark map's roads.
 import { describe, expect, it } from "vitest";
+import { expression, latest } from "@maplibre/maplibre-gl-style-spec";
 import type { LayerSpecification, StyleSpecification } from "maplibre-gl";
 import { anchors, bareStyle, contourThresholds, groundColour, routeUnder, topoStyle, VEIL, veiled } from "~/utils/topoStyle";
 
@@ -243,6 +244,27 @@ describe("the palette", () => {
     base.layers[2] = { ...base.layers[2]!, paint: { "line-color": "#0c0c0c" } } as LayerSpecification;
     const out = topoStyle(base, { scheme: "dark", heights: "m", ...OPTS });
     expect(layer(out, "railway_dashline").paint!["line-color"]).toBe(layer(out, "background").paint!["background-color"]);
+  });
+});
+
+describe("a peak's name", () => {
+  /** the label MapLibre would draw for a peak with these tile properties */
+  const label = (properties: Record<string, unknown>) => {
+    const field = layer(topoStyle(LIBERTY, { scheme: "light", heights: "m", ...OPTS }), "topo-peak").layout!["text-field"];
+    const parsed = expression.createExpression(field, latest.layout_symbol["text-field"] as never);
+    if (parsed.result !== "success") throw new Error(JSON.stringify(parsed.value));
+    return String(parsed.value.evaluate({ zoom: 12 }, { type: "Point", properties } as never));
+  };
+
+  // the properties are the tiles' own (OpenFreeMap, 2026-12-21)
+  it("is in English over the name on the signs, where that's in other letters", () => {
+    expect(label({ name: "久住山", "name:latin": "Mt. Kuju", "name:nonlatin": "久住山", ele: 1787 })).toBe("▲ Mt. Kuju\n久住山\n1,787 m");
+  });
+
+  it("is said once where it's in Latin letters already, or in no others", () => {
+    expect(label({ name: "Matterhorn", "name:latin": "Matterhorn", ele: 478 })).toBe("▲ Matterhorn\n478 m");
+    expect(label({ name: "시루봉", "name:nonlatin": "시루봉", ele: 578 })).toBe("▲ 시루봉\n578 m");
+    expect(label({ ele: 578 })).toBe("▲ \n578 m");
   });
 });
 

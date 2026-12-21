@@ -470,6 +470,14 @@ export function topoStyle(base: StyleSpecification, o: TopoOptions): StyleSpecif
       "line-opacity": 0.85,
     },
   };
+  // A peak's name the way the style's towns say theirs: in Latin letters, over the name on
+  // its signs where that is written in others ("Mt. Kuju" over 久住山)
+  const peakName: ExpressionSpecification = [
+    "case",
+    ["all", ["has", "name:latin"], ["has", "name:nonlatin"]],
+    ["concat", ["get", "name:latin"], "\n", ["get", "name:nonlatin"]],
+    ["coalesce", ["get", "name:latin"], ["get", "name"], ""],
+  ];
   // OpenMapTiles carries a peak's height in both units
   const peak: LayerSpecification = {
     id: "topo-peak",
@@ -482,7 +490,7 @@ export function topoStyle(base: StyleSpecification, o: TopoOptions): StyleSpecif
       "text-field": [
         "concat",
         "▲ ",
-        ["coalesce", ["get", "name"], ""],
+        peakName,
         "\n",
         heightText(["get", o.heights === "ft" ? "ele_ft" : "ele"]),
       ],
