@@ -2,7 +2,7 @@
 // Kyushu), one list's route. Each is drawn and measured on its own, and nothing the app says of
 // the route counts the 40 km of road between them.
 import { describe, expect, it } from "vitest";
-import { lineGeometry } from "../app/utils/mapGeo";
+import { lineFeature } from "../app/utils/mapGeo";
 import { routeOutline } from "../app/utils/routeOutline";
 import { dayFactsForRanges } from "../shared/dayFacts";
 import { geoJsonPoints, gpxPoints, gpxStats } from "../shared/gpx";
@@ -129,8 +129,8 @@ describe("a distance along it", () => {
 
 describe("drawn", () => {
   it("as separate lines", () => {
-    expect(lineGeometry(KUJU).type).toBe("LineString");
-    const both = lineGeometry(BOTH);
+    expect(lineFeature(KUJU).geometry.type).toBe("LineString");
+    const both = lineFeature(BOTH).geometry;
     expect(both.type).toBe("MultiLineString");
     expect(both.coordinates).toHaveLength(2);
     expect((both.coordinates as number[][][])[1]![0]).toEqual([ASO[0]!.lon, ASO[0]!.lat]);

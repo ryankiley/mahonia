@@ -87,6 +87,9 @@ const LIFT_EASE_M = 400;
  *  past its start) would be a stub of a second strand, so it is left out and its ends joined,
  *  and the line runs on as if the walk hadn't gone back. */
 const LIFT_LEAST_SHARE = 0.05;
+/** The most strands lifted over one way out. Each walk over the same ground is lifted above the one
+ *  before it, but laps of a track would be a tower, so the rest stay on the top one. */
+const LIFTS_MOST = 4;
 /** Heights are averaged over this far either side along the track. A watch's or a phone's
  *  elevation jitters by a few metres from one point to the next, nothing at the size of a
  *  walk, but on a flat route drawn at twelve times life it stood up as a row of spikes. */
@@ -247,12 +250,14 @@ export function spinTimeline(
  * of that segment's height (when there is height to compare). A run of such points counts once
  * it is RETRACE_MIN_M long, and two runs a brief wander apart (RETRACE_BRIDGE_M) count as one.
  * Positions in metres; a grid of the path walked so far keeps it linear in the track's length.
+ * Given `among`, it looks only at those points, as if the rest hadn't been walked (liftsOf).
  */
 export function retraces(
   x: readonly number[],
   y: readonly number[],
   z: readonly number[] | null,
   along = alongOf(x, y),
+  among: (i: number) => boolean = () => true,
 ): [first: number, last: number, from: number, to: number][] {
   const count = x.length;
   const cell = RETRACE_ACROSS_M;
@@ -260,6 +265,7 @@ export function retraces(
   const grid = new Map<number, number[]>();
   /** segment s runs from point s − 1 to point s; filed in every cell its line passes */
   const file = (s: number) => {
+    if (!among(s - 1) || !among(s)) return;
     const steps = Math.max(1, Math.ceil(Math.hypot(x[s]! - x[s - 1]!, y[s]! - y[s - 1]!) / (cell / 2)));
     for (let k = 0; k <= steps; k++) {
       const px = x[s - 1]! + ((x[s]! - x[s - 1]!) * k) / steps;
@@ -312,7 +318,7 @@ export function retraces(
   };
   for (let i = 0; i < count; i++) {
     while (filed + 1 < count && along[filed + 1]! <= along[i]! - RETRACE_LAG_M) file(++filed);
-    const on = onEarlierPath(i);
+    const on = among(i) ? onEarlierPath(i) : -1;
     if (on >= 0) {
       if (from < 0) [from, wayFrom] = [i, on];
       wayTo = on;
@@ -461,8 +467,7 @@ export function spinModel(points: readonly TrackPoint[]): SpinModel | null {
   // between, and the line runs on from its first point to the way out where the walk turned back
   // along it, and picks up from the way out where the walk left it into its last: points of the
   // line's own (joinFrom, joinTo), so it never breaks where the walk didn't.
-  const ways = retraces(x, y, z, along);
-  const { lift, short } = liftsOf(ways, along);
+  const { lift, short } = liftsOf(x, y, z, along);
   const skip = new Uint8Array(x.length);
   const joinFrom = new Int32Array(x.length).fill(-1);
   const joinTo = new Int32Array(x.length).fill(-1);
@@ -527,27 +532,35 @@ export function spinModel(points: readonly TrackPoint[]): SpinModel | null {
 
 /**
  * How far above its height each of the thinned track's points is drawn (lift, in units of the
- * radius), and the ways back too short to lift (short), from the track's retraces and how far
- * along it each point is, in metres.
+ * radius), and the ways back too short to lift (short), from the track's retraces.
  * A way back of LIFT_LEAST_SHARE of the walk or more is drawn LIFT_OF_RADIUS up, easing up
  * from where it peels off the way out and back down to where it rejoins it (LIFT_EASE_M), so it
  * runs as a second strand over the first and lands back on the line where the walk does.
+ * Ground walked again after that (out, back and out once more, a third lap, a trunk to two tops)
+ * is a way back over what was just lifted, found and lifted the same way, or the third strand
+ * would lie on the second.
  */
-function liftsOf(ways: ReturnType<typeof retraces>, along: Float64Array) {
+function liftsOf(x: readonly number[], y: readonly number[], z: readonly number[] | null, along: Float64Array) {
   const walk = along[along.length - 1]!;
   const lift = new Float64Array(along.length);
-  const short: typeof ways = [];
-  for (const way of ways) {
-    const [first, last] = way;
-    const length = along[last]! - along[first]!;
-    if (length < LIFT_LEAST_SHARE * walk) {
-      short.push(way);
-      continue;
-    }
-    const ramp = Math.min(LIFT_EASE_M, length / 3);
-    for (let i = first; i <= last; i++) {
-      const [from, to] = [along[i]! - along[first]!, along[last]! - along[i]!];
-      lift[i] = LIFT_OF_RADIUS * smoothstep(share(from, 0, ramp)) * smoothstep(share(to, 0, ramp));
+  /** how many times each point has been lifted */
+  const times = new Uint8Array(along.length);
+  const short: ReturnType<typeof retraces> = [];
+  for (let n = 0; n < LIFTS_MOST; n++) {
+    for (const way of retraces(x, y, z, along, (i) => times[i] === n)) {
+      const [first, last] = way;
+      const length = along[last]! - along[first]!;
+      if (length < LIFT_LEAST_SHARE * walk) {
+        // one over a strand already lifted stays on it
+        if (n === 0) short.push(way);
+        continue;
+      }
+      const ramp = Math.min(LIFT_EASE_M, length / 3);
+      for (let i = first; i <= last; i++) {
+        const [from, to] = [along[i]! - along[first]!, along[last]! - along[i]!];
+        lift[i]! += LIFT_OF_RADIUS * smoothstep(share(from, 0, ramp)) * smoothstep(share(to, 0, ramp));
+        times[i] = n + 1;
+      }
     }
   }
   return { lift, short };

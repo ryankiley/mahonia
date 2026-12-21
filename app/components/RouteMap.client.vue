@@ -37,10 +37,13 @@ import { FLY_MS, trailHit, TRAILS_ZOOM } from "~/utils/mapOpening";
 import { findPlaces } from "~/utils/findPlaces";
 import { isLoneRouteEnd, isRouteEnd, MAX_LABEL_LEN } from "~~/shared/ops";
 import { nearestAlongM, pointAlong, sliceAlong } from "~~/shared/polyline";
+import { between } from "~~/shared/wayBack";
 import { SvgIcon, type IconNode } from "~/utils/icon";
 import { formatDistance, heightUnitFor, type DisplayDistanceUnit } from "~~/shared/trailDistance";
 import { waypointKindMeta } from "~/utils/waypointKinds";
 import { PIN_HUES, type PinHue } from "~/utils/pinHues";
+import { roomImage } from "~/utils/mapRoom";
+import { arrowLayer, arrowsAlong } from "~/utils/routeArrows";
 import { routeStrokes } from "~/utils/routeInk";
 import { nightKindMeta } from "~/utils/nightKinds";
 import type { NightKind } from "~~/shared/types";
@@ -52,7 +55,7 @@ import { namesToShow, pinsToDot, type Box } from "~/utils/mapDeclutter";
 import { daysAlong, inFocus } from "~/utils/mapFocus";
 import { loadMapKit, type MapKit } from "~/utils/mapKit";
 import { bareStyle, BLOCKS, GROUND_SOURCE, groundColour, routeUnder, TERRAIN, topoStyle, VEIL, veiled, type Held, type MapScheme } from "~/utils/topoStyle";
-import { boxHas, boxOf, boxWith, circleRing, lineGeometry, padBox, screenAt, type LngLatBox } from "~/utils/mapGeo";
+import { boxHas, boxOf, boxWith, circleRing, lineFeature, padBox, screenAt, type LngLatBox } from "~/utils/mapGeo";
 import { resolveColour } from "~/utils/cssColour";
 import { routeOutline } from "~/utils/routeOutline";
 import { spring, springAt, springCss } from "~/utils/spring";
@@ -239,6 +242,8 @@ const { boundaries, cum, dayLegs, onLine, onTrail, points, ranges, routeLengthM 
   ranges: toRef(props, "ranges"),
   trailM: toRef(props, "trailM"),
 });
+/** the leg of the day picked under the map, if one is and it has ground */
+const focusLeg = computed(() => dayLegs.value.find((l) => l.day - 1 === props.focusDay));
 
 /** what the contours and the peaks are measured in: the trip's own system */
 const heights = computed(() => heightUnitFor(props.distanceUnit ?? "km"));
@@ -267,6 +272,8 @@ const paint = (css: string) => (frameEl.value ? resolveColour(frameEl.value, css
  * a change to the day palette carries here for free.
  */
 const strokesOf = (color: string) => routeStrokes(paint(color), scheme.value);
+/** The same with the rim of what sits on the line, the pins' own: an arrow, an edit's dot. */
+const inkOf = (color: string) => ({ ...strokesOf(color), rim: paint("var(--map-pin-rim)") });
 
 /**
  * THE ROUTE'S OUTLINE, WHERE NO MAP CAME: MapLibre itself not arriving (a first map opened
@@ -305,7 +312,7 @@ const edit = useRouteMapEdit({
   origin: config.mapStyleOrigin,
   reachPx: () => TAP_REACH_PX(),
   mapPoint,
-  ink: () => ({ ...strokesOf("var(--map-route-edit)"), rim: paint("var(--map-pin-rim)") }),
+  ink: () => inkOf("var(--map-route-edit)"),
   save: (oldLine, r) => {
     ownLine = r.geometry;
     return props.saveRoute!(oldLine, r);
@@ -578,7 +585,7 @@ function dayView(): LngLatBox | null {
   const focus = props.focusDay;
   if (focus == null) return null;
   const own = (props.places ?? []).filter((p) => p.day === focus + 1);
-  const leg = dayLegs.value.find((l) => l.day === focus + 1);
+  const leg = focusLeg.value;
   if (!leg) return boxOf(own);
   let view = boxOf(leg.points);
   if (!view) return boxOf(own);
@@ -602,9 +609,8 @@ function checkLost() {
   if (!map || !view) return void (lost.value = false);
   const maxZoom = props.focusDay == null ? MAX_ZOOM : NEAR_ZOOM;
   const fit = fitTo(view, clearPadding(view, 16, maxZoom), maxZoom);
-  const leg = props.focusDay == null ? null : dayLegs.value.find((l) => l.day === props.focusDay! + 1);
   const bounds = map.getBounds();
-  const inSight = (leg?.points ?? points.value).some((p) => bounds.contains([p.lon, p.lat]));
+  const inSight = (focusLeg.value?.points ?? points.value).some((p) => bounds.contains([p.lon, p.lat]));
   lost.value = !inSight || (fit?.zoom != null && map.getZoom() < fit.zoom - LOST_ZOOMS);
 }
 function reframe(e: MouseEvent) {
@@ -1579,6 +1585,8 @@ const GROUND = "var(--map-route-ground)";
 /** the ground's one line, and the days' lines (each feature's `day` its index) */
 const ROUTE = "route";
 const LEGS = "route-legs";
+/** the way the walk goes, on both */
+const ARROWS = "route-arrows";
 const legId = (day: number) => `route-leg-${day}`;
 const casingId = (day: number) => `route-leg-casing-${day}`;
 
@@ -1636,6 +1644,8 @@ function addOurLayers() {
     },
     namesFrom,
   );
+  map.addSource(ARROWS, { type: "geojson", data: EMPTY });
+  map.addLayer(arrowLayer(ARROWS), namesFrom);
   // last, so it is the top of the style, whose labels are placed first (renderRoom)
   map.addSource(ROOM, { type: "geojson", data: EMPTY });
   map.addLayer({
@@ -1689,8 +1699,7 @@ function renderRoom(rooms: Room[]) {
   const m = map;
   const features = rooms.map((r) => {
     const [w, h] = size(r);
-    const img = `room-${w}x${h}`;
-    if (!m.hasImage(img)) m.addImage(img, { width: w, height: h, data: new Uint8Array(w * h * 4) });
+    const img = roomImage(m, w, h);
     // a name's box stands off the pin's middle by half the pin and the gap, on its side
     const dir = r.side === "right" ? 1 : r.side === "left" ? -1 : 0;
     return {
@@ -1726,24 +1735,36 @@ function renderLegs() {
   const track = editing.value ? [] : points.value;
   source(ROUTE)?.setData({
     type: "FeatureCollection",
-    features: track.length >= 2 ? [{ type: "Feature", properties: {}, geometry: lineGeometry(track) }] : [],
+    features: track.length >= 2 ? [lineFeature(track)] : [],
   });
   for (const day of legDays) for (const id of [legId(day), casingId(day)]) if (m.getLayer(id)) m.removeLayer(id);
   const legs = editing.value ? [] : dayLegs.value;
-  source(LEGS)?.setData({
-    type: "FeatureCollection",
-    features: legs.map((l) => ({
-      type: "Feature",
-      properties: { day: l.day - 1 },
-      geometry: lineGeometry(l.points),
-    })),
-  });
+  source(LEGS)?.setData({ type: "FeatureCollection", features: legs.map((l) => lineFeature(l.points, { day: l.day - 1 })) });
   legDays = legs.map((l) => l.day - 1);
   // under the circle round you, over the ground
   const ink = legs.map((l) => strokesOf(l.color));
   legs.forEach((l, i) => m.addLayer(stroke(casingId(l.day - 1), LEGS, ink[i]!.edge, 7, l.day - 1), "here-halo"));
   legs.forEach((l, i) => m.addLayer(stroke(legId(l.day - 1), LEGS, ink[i]!.line, 4, l.day - 1), "here-halo"));
+  renderArrows();
   applyFocus();
+}
+
+/**
+ * WHICH WAY THE WALK GOES (utils/routeArrows): arrows along each day's leg in its own colour, and
+ * along the ground no day has claimed in the ground's. A picked day (focusDay) is drawn as a walk
+ * of its own, so its arrows are too: the way back it shares with another day is one way that day.
+ * Only on the map filling the window, where the route is being read closely: on the page's small
+ * one they were more marks than line (Ryan, 2026-12-21).
+ */
+function renderArrows() {
+  if (!map || !styled) return;
+  const leg = focusLeg.value;
+  // the edit's line has its own (useRouteMapEdit), and a picked day with no walking has none
+  if (!headedOpen.value || editing.value || (props.focusDay != null && !leg)) return void source(ARROWS)?.setData(EMPTY);
+  if (leg) return void source(ARROWS)?.setData(arrowsAlong(map, leg.points, [{ fromM: 0, toM: Infinity, ink: inkOf(leg.color) }]));
+  const days = dayLegs.value.map((l) => ({ fromM: onLine(l.fromM), toM: onLine(l.toM), ink: inkOf(l.color) }));
+  const unclaimed = between(days).map((s) => ({ ...s, ink: inkOf(GROUND) }));
+  source(ARROWS)?.setData(arrowsAlong(map, points.value, [...days, ...unclaimed]));
 }
 
 /**
@@ -2167,6 +2188,7 @@ const expanded = ref(false);
  *  moment it starts back, where `expanded` (the layout) stays open until the map has landed in
  *  the page. The expand button follows this, so its arrows turn as the map does, not after. */
 const headedOpen = ref(false);
+watch(headedOpen, renderArrows);
 /** How many expands or closes are carrying the map between the page and the window. While one
  *  is, the camera is its own, and the resizes it causes are no reader's to re-frame for (the
  *  ResizeObserver in draw). */
@@ -2836,6 +2858,7 @@ watch(
   () => props.focusDay,
   () => {
     closePopup();
+    renderArrows();
     applyFocus();
     touched = false;
     frame(true);
