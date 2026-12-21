@@ -1,0 +1,243 @@
+// The trip map's pins, whose elements utils/mapPins builds. A <style src> of RouteMap's, so it
+// arrives with the map and not with every page.
+
+// TWO SIZES, drawn to a phone's own map's measure (Ryan, 2026-12-07: "really measure and
+// replicate their map pin"; 2026-12-08, of its sizes: "Match it exactly"). At rest a MARKER, the
+// family's disc in its rim, centred on its spot; the pin whose card is open, or that is picked up,
+// RISES into the BALLOON, a disc on a short point over a ringed dot on the same spot (BALLOON's
+// shape). The box is the balloon's, standing on that spot (addDrop anchors there), and takes no
+// presses itself: only what shows does.
+//
+// COLOUR FIRST, THEN THE GLYPH. A filled disc is found by its colour from across the map and
+// read by its glyph once found. The rim, the map's own white by day and a night navy by night,
+// parts it from the lines under it, and a shadow lifts it off the sheet.
+//
+// EACH KIND OF PLACE IN ITS FAMILY'S COLOURS (utils/pinHues; dropEl sets them), a top and a
+// foot measured off that map's own icons, under a white glyph by day and a near-black one by
+// night, which is how that map keeps a glyph legible on its lighter hues.
+.routemap__pin {
+  // a press opens its card, so the hand that says a click does something (see the map's arrow)
+  cursor: pointer;
+  pointer-events: none;
+  // BROWSER scrolling only — MapLibre pans with its own handlers, so a drag that starts on
+  // a pin still moves the map. What this stops is the page scrolling out from under a hold,
+  // which would make the gesture impossible on a phone.
+  touch-action: none;
+}
+.routemap__pin i,
+.routemap__pin b,
+.routemap__pinmark {
+  position: absolute;
+  color: var(--map-pin-glyph);
+  filter: drop-shadow(var(--map-pin-shadow));
+}
+.routemap__pin i > svg,
+.routemap__pinmark > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+// THE MARKER. It shrinks to a dot and grows back on the step spring, its glyph going with it, so
+// a zoom out plays the same fold a zoom in does, backwards (Ryan, 2026-12-08: "they don't seem
+// to do that animation in reverse zooming out?"; the disc used to fade out on the quicker fade
+// before its shrink could be seen).
+.routemap__pinmark {
+  top: var(--pin-tip);
+  left: 50%;
+  width: var(--pin-mark);
+  height: var(--pin-mark);
+  translate: -50% -50%;
+  transition:
+    scale var(--spring-step-dur) var(--spring-step),
+    opacity var(--spring-fade-dur) var(--spring-fade);
+
+  svg svg {
+    transition: opacity var(--spring-step-dur) var(--spring-step);
+  }
+
+  // a finger's target round the mark, without the mark growing
+  &::after {
+    content: "";
+    position: absolute;
+    inset: calc(-5 * var(--px));
+    border-radius: var(--radius-round);
+  }
+}
+.routemap__pin.is-pressable .routemap__pinmark {
+  pointer-events: auto;
+}
+// A finger's, on touch, as every control on the map is (--touch-target): the marker is drawn at
+// that map's own size on a phone, and its target grows instead.
+@media (pointer: coarse) {
+  .routemap__pinmark::after {
+    inset: calc((var(--pin-mark) - var(--touch-target)) / 2);
+  }
+}
+// THE BALLOON, folded away into the marker: from its spot, to the marker's size.
+.routemap__pin i {
+  inset: 0 0 auto;
+  height: var(--pin-balloon);
+  transform-origin: 50% var(--pin-tip);
+  scale: var(--pin-fold);
+  opacity: 0;
+  transition:
+    scale var(--spring-step-dur) var(--spring-step),
+    opacity var(--spring-fade-dur) var(--spring-fade),
+    filter var(--spring-fade-dur) var(--spring-fade);
+}
+.routemap__pin b {
+  top: var(--pin-tip);
+  left: 50%;
+  box-sizing: border-box;
+  width: var(--pin-point-px);
+  height: var(--pin-point-px);
+  translate: -50% -50%;
+  border: var(--pin-ring) solid var(--map-pin-rim);
+  border-radius: var(--radius-round);
+  background: var(--pin-bottom);
+  scale: 0;
+  transition: scale var(--spring-step-dur) var(--spring-step);
+}
+// RAISED: the balloon grows up out of the marker, and the dot comes up under its point.
+.routemap__pin:is(.is-open, .is-lifted) {
+  i {
+    scale: 1;
+    opacity: 1;
+  }
+  b {
+    scale: 1;
+  }
+  .routemap__pinmark {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+.routemap__pin.is-pressable:is(.is-open, .is-lifted) :is(i, b) {
+  pointer-events: auto;
+}
+// HOVER: the marker grows a little. The whole job is answering "am I on it" before you press,
+// which is the only thing a hover on a pin is asked. Pointer-gated: a tap fakes a hover that
+// stays, and a pin left swollen after you tapped it reads as picked up when it isn't.
+@media (hover: hover) and (pointer: fine) {
+  .routemap__pin.is-pressable:hover .routemap__pinmark {
+    scale: 1.15;
+  }
+}
+// LIFTED: the hold registered and the pin is now following the route. It has to be
+// unmistakable — the whole risk of a press-and-hold is not knowing whether it took — so the
+// balloon stands up off the sheet on a deeper shadow.
+.routemap__pin.is-lifted {
+  cursor: grabbing;
+
+  i {
+    filter: drop-shadow(var(--map-pin-shadow-lifted));
+  }
+}
+
+/* A DOT WHERE A PIN GAVE WAY (RouteMap's declutter): the marker folds down to a dot in its
+   family's colours and its rim, so it reads on any contour, its glyph fading as it goes, and
+   unfolds again when a zoom gives it room (Ryan, 2026-12-07: "can we nicely scale the dot to the
+   drop pin design?"). It still opens what the pin would, and its smaller self takes the press:
+   the rest of its old round lets presses through to the pin it gave way to. */
+.routemap__pin.is-dot:not(.is-open, .is-lifted) .routemap__pinmark {
+  scale: var(--pin-dot-scale);
+
+  svg svg {
+    opacity: 0;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .routemap__pin.is-pressable.is-dot:not(.is-open, .is-lifted):hover .routemap__pinmark {
+    scale: calc(var(--pin-dot-scale) * 1.15);
+  }
+}
+
+/* A PIN'S NAME (mapPins' nameTag), as a phone's own map writes the names of its points,
+   measured off it at 3x (2026-12-08; Ryan: "use [its] colours and drop shadows and styles
+   exact"): beside the icon and level with its middle, right of it or left where the right is
+   taken (is-left), a few words a line, ranged toward the icon. Small and heavy, in the
+   family's own ink, darker than the disc by day and lighter by night (--pin-name). Under it a
+   HALO, a hard 2px stroke and not a blur: white at 60% by day, black at 40% by night, over
+   whatever ground it lands on. The stroke is the same words drawn again underneath (::before,
+   from data-name) and faded as one layer, since a translucent stroke drawn letter by letter
+   darkens wherever two letters' strokes meet. Where it would cover something it fades out
+   (is-crowded), and it goes with its pin to a dot. */
+.routemap__pinname {
+  position: absolute;
+  top: var(--pin-tip);
+  left: calc(50% + var(--pin-mark) / 2 + var(--pin-name-gap));
+  width: max-content;
+  max-width: calc(110 * var(--px));
+  translate: 0 -50%;
+  color: var(--pin-name);
+  font-size: calc(11 * var(--px));
+  font-weight: var(--font-weight-semibold);
+  line-height: calc(12 * var(--px));
+  text-wrap: balance;
+  pointer-events: none;
+  transition: opacity var(--spring-fade-dur) var(--spring-fade);
+
+  &::before {
+    content: attr(data-name);
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    color: var(--map-pin-name-halo);
+    -webkit-text-stroke: calc(4 * var(--px)) var(--map-pin-name-halo);
+    opacity: 0.6;
+  }
+}
+.routemap.is-night .routemap__pinname::before {
+  opacity: 0.4;
+}
+.routemap__pinname.is-left {
+  left: auto;
+  right: calc(50% + var(--pin-mark) / 2 + var(--pin-name-gap));
+  text-align: right;
+}
+.routemap__pinname.is-crowded,
+.routemap__pin.is-dot .routemap__pinname,
+.routemap__pin:is(.is-open, .is-lifted) .routemap__pinname {
+  opacity: 0;
+}
+// A press on a name is a press on its pin, which opens the card (Ryan, 2026-12-08: "clicking on
+// the names of places on map should open their popover too"): the name is inside the pin, so the
+// pin's own click hears it. Only a name showing: one faded out takes nothing from the map under it.
+.routemap__pin.is-pressable:not(.is-dot, .is-open, .is-lifted) .routemap__pinname:not(.is-crowded) {
+  pointer-events: auto;
+}
+
+/* THE CHART'S CURSOR, ON THE GROUND.
+   The same mark the profile draws at the same moment — foreground with a background ring
+   — because it IS the same mark: one reading shown twice, once on the shape and once on
+   the place. It takes no presses: it sits on the route, which a tap places a pin on.
+   No transition. It follows a pointer, and easing a dot toward where the finger already is
+   reads as lag rather than as polish. */
+.routemap__trace {
+  border-radius: var(--radius-round);
+  background: var(--map-foreground-primary);
+  /* the ring separates it from the day colour it sits on; the shadow lifts it off the
+     contours, the same two jobs the pins' own casing does */
+  box-shadow:
+    0 0 0 2px var(--map-background),
+    var(--map-trace-shadow);
+  pointer-events: none;
+}
+
+// A DAY PICKED UNDER THE MAP (applyFocus): every other day's marks go, faded, then out of
+// the way of presses once they have gone (visibility waits out the fade). Coming back,
+// they're pressable at once. Two classes, to outrank MapLibre's own fade on a marker (its
+// stylesheet loads after this one).
+.routemap .routemap__pin {
+  transition:
+    opacity var(--spring-fade-dur) var(--spring-fade),
+    visibility 0s;
+}
+.routemap .routemap__pin.is-away {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--spring-fade-dur) var(--spring-fade),
+    visibility 0s linear var(--spring-fade-dur);
+}

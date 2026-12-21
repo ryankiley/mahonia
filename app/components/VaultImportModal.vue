@@ -110,7 +110,7 @@ const summary = computed(() => {
 
       <textarea
         v-model="text"
-        class="field well vimport__text"
+        class="field well dlg__box"
         rows="5"
         placeholder="A CSV like Folder,Item Name,Brand,Weight,Unit… or a JSON backup from “Download JSON”"
         aria-label="CSV or JSON backup"
@@ -120,7 +120,7 @@ const summary = computed(() => {
            it (FilePickButton); choosing a file imports immediately -->
       <FilePickButton @text="send" />
 
-      <p v-if="error" class="vimport__err">{{ error }}</p>
+      <p v-if="error" role="alert">{{ error }}</p>
 
       <div class="dlg__actions">
         <button class="btn btn--soft" @click="emit('close')">Cancel</button>
@@ -131,20 +131,3 @@ const summary = computed(() => {
     </template>
   </BaseModal>
 </template>
-
-<style scoped>
-/* the overlay, shell and action row are atoms/dialog.scss; the tint is .well */
-/* no font-size: .field's literal 16px is what stops iOS zooming on focus, and the
-   fluid --text-base that used to override it here zoomed (ImportModal says more) */
-.vimport__text {
-  padding: var(--space-3);
-  /* no resize — ImportModal's reasoning: the grip notches the rounded corner and
-     the box scrolls anyway */
-  resize: none;
-}
-/* plain foreground, not --danger: colour is reserved for the data viz and irreversible
-   acts, and an import that didn't go through is neither (matches .vitem__err) */
-.vimport__err {
-  color: var(--foreground-primary);
-}
-</style>

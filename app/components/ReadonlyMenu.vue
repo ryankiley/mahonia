@@ -151,11 +151,6 @@ const MENU_ACTIONS = [
   <!-- to body so the fixed toast escapes the topbar's stacking/overflow context;
        the pill + its motion come from the shared .toast atom (controls.scss) -->
   <Teleport to="body">
-    <!-- the status region stays and only the toast comes and goes, so it is announced -->
-    <div role="status">
-      <Transition name="toast">
-        <div v-if="toast" class="toast">{{ toast }}</div>
-      </Transition>
-    </div>
+    <ToastRegion :toast="toast" />
   </Teleport>
 </template>

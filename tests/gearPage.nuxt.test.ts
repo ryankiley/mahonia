@@ -144,7 +144,7 @@ describe("the /gear page's vault calls", () => {
     listRows = [entry(1, "Duplex"), entry(2, "Kakwa 40")];
     const w = await openPage();
     // the error line rendering instead of rows is exactly the shipped bug
-    expect(w.find(".vault__error").exists()).toBe(false);
+    expect(w.find('[role="alert"]').exists()).toBe(false);
     expect(rows(w)).toHaveLength(2);
     expect(w.text()).toContain("Duplex");
     expect(w.text()).toContain("Kakwa 40");
@@ -175,7 +175,7 @@ describe("the /gear page's vault calls", () => {
     await w.get('button[aria-label="Remove Brand Duplex from My Gear"]').trigger("click");
     await vi.waitFor(() => expect(rows(w)).toHaveLength(0));
     expect(removedIds).toEqual([7]);
-    expect(w.find(".vault__error").exists()).toBe(false);
+    expect(w.find('[role="alert"]').exists()).toBe(false);
   });
 
   // Cancel stays live while a save is out. The answer that lands after it is the
@@ -433,8 +433,8 @@ describe("a kit on /gear", () => {
     const w = mount(GearPage, { attachTo: document.body });
     await vi.waitFor(() => expect(w.findAll(".kitsec")).toHaveLength(1));
     await w.get('button[aria-label="Take Pot out of Brand Cook kit"]').trigger("click");
-    await vi.waitFor(() => expect(w.find(".vault__error").exists()).toBe(true));
-    expect(w.get(".vault__error").text()).toContain("Couldn’t save the kit");
+    await vi.waitFor(() => expect(w.find('[role="alert"]').exists()).toBe(true));
+    expect(w.get('[role="alert"]').text()).toContain("Couldn’t save the kit");
     // and the reload put the kit back as the vault has it
     await vi.waitFor(() => expect(total(w)).toBe("350 g"));
   });
@@ -450,7 +450,7 @@ describe("a kit on /gear", () => {
     try {
       await w.get('button[aria-label="Take Pot out of Brand Cook kit"]').trigger("click");
       await vi.waitFor(() => expect(w.text()).toContain("Offline · last updated"));
-      expect(w.get(".vault__error").text()).toContain("Couldn’t save the kit");
+      expect(w.get('[role="alert"]').text()).toContain("Couldn’t save the kit");
       // and offline the kit is still there, but can't be changed any further: its
       // controls stand down (kept in place, so nothing shifts)
       expect(w.findAll(".kitsec")).toHaveLength(1);

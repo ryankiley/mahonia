@@ -927,7 +927,7 @@ const saveLabel = computed(() => {
 .spin-save-glyph-leave-to {
   opacity: 0;
   scale: 0.25;
-  filter: blur(2px);
+  filter: blur(var(--blur-pop));
 }
 /* The words cross on the same beat, with the blur and no shrink: a word that shrank would read as
    the button changing size. Only the step's own word shows, and only it names the button: the
@@ -936,7 +936,7 @@ const saveLabel = computed(() => {
 .spin-save__word {
   visibility: hidden;
   opacity: 0;
-  filter: blur(2px);
+  filter: blur(var(--blur-pop));
   transition-property: opacity, filter, visibility;
   transition-duration: var(--spring-fade-dur);
   transition-timing-function: var(--spring-fade);

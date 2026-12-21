@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconChevronDownMedium, IconGlobe2, IconMapPin, IconPencil2, IconQuestionmarkCircle, IconSquareBehindSquare1, IconTrashCan } from "~/icons/central";
+import { IconChevronDownMedium, IconGlobe2, IconMapPin, IconPencil2, IconSquareBehindSquare1, IconTrashCan } from "~/icons/central";
 import { datesIcon } from "~/utils/datesIcon";
 import { SvgIcon } from "~/utils/icon";
 import { MAX_TITLE_LEN } from "~~/shared/ops";
@@ -834,16 +834,16 @@ useMenuDismiss(trailUp, trailEl, dismissTrail);
               <input type="file" :accept="ROUTE_FILE_ACCEPT" @change="onGpx" />
               {{ gpxBusy ? (gpxSnapping ? "Snapping to trails…" : "Reading…") : snapshot.trailProfile ? "Replace map file" : "Import map file" }}
             </label>
-            <Tooltip
-              text="GPX, KML, KMZ, TCX, FIT, GeoJSON, or GeoRSS. Gives the route’s distance and climb. The file stays in your browser."
-              preferred-placement="bottom"
-            >
-              <button type="button" class="head__gpxwhy foreground-quiet" aria-label="Which map files can be read">
-                <SvgIcon :icon="IconQuestionmarkCircle" size="sm" aria-hidden="true" />
-              </button>
-            </Tooltip>
+            <span class="head__gpxwhy">
+              <HelpTip
+                text="GPX, KML, KMZ, TCX, FIT, GeoJSON, or GeoRSS. Gives the route’s distance and climb. The file stays in your browser."
+                label="Which map files can be read"
+                placement="bottom"
+                size="sm"
+              />
+            </span>
           </p>
-          <p v-if="gpxError" class="head__gpxerr">{{ gpxError }}</p>
+          <p v-if="gpxError" class="head__gpxerr" role="alert">{{ gpxError }}</p>
           <!-- An OFFER, not an import. The route is already in by the time this appears —
                this is only the pins the file also carried, as many as the list still has room
                for, and they wait because a file can hold thousands and undoing them would be
@@ -1401,7 +1401,10 @@ img.head__icon {
 .head__panelinput + .head__gpx {
   margin-block-start: var(--space-2);
 }
+/* over the (?)'s press area, which reaches past the gap between them */
 .head__gpxbtn {
+  position: relative;
+  z-index: 1;
   color: var(--foreground-secondary);
   cursor: pointer;
   text-decoration: underline;
@@ -1412,16 +1415,10 @@ img.head__icon {
 .head__gpxbtn input {
   display: none;
 }
-/* the (?) that replaced a line of caveats — the same quiet treatment the planning rows
-   use, and the same class for it: .foreground-quiet (atoms/controls.scss), in the markup */
+/* the (?) that replaced a line of caveats (HelpTip) */
 .head__gpxwhy {
   display: inline-flex;
   margin-left: var(--space-1);
-  cursor: help;
-}
-/* a round ring for a round glyph, on focus only (the Trip panel's (?) does the same) */
-.head__gpxwhy:focus-visible {
-  border-radius: var(--radius-pill);
 }
 .head__gpxerr {
   color: var(--foreground-secondary);

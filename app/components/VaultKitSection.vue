@@ -140,7 +140,7 @@ function onAddKey(e: KeyboardEvent) {
     const n = choices.value.length;
     if (!n) return;
     e.preventDefault();
-    active.value = (active.value + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
+    active.value = stepOption(active.value, n, e.key === "ArrowDown");
     nextTick(() => document.getElementById(`${addId}-${active.value}`)?.scrollIntoView({ block: "nearest" }));
   } else if (e.key === "Escape") {
     if (addQuery.value) addQuery.value = "";
