@@ -5,7 +5,7 @@ import { carryFromLabel } from "~/utils/dayFactLines";
 import { SvgIcon } from "~/utils/icon";
 import { nightKindMeta } from "~/utils/nightKinds";
 import { waypointKindMeta } from "~/utils/waypointKinds";
-import { dayStay, dayTimeline, isWalk, nightKindOf, shownDayCount } from "~~/shared/tripDay";
+import { dayTimeline, isWalk, nightKindOf, shownDayCount } from "~~/shared/tripDay";
 import { formatClockSpan } from "~~/shared/clockTime";
 import { formatHours, guessDayTimes } from "~~/shared/dayTimes";
 import { walkerLoad } from "~~/shared/tripLoad";
@@ -65,6 +65,7 @@ const {
   dayFactLines,
   dayHikes,
   dayEnds,
+  dayPlaces,
   dayProfiles,
   descentFor,
   distanceOnChart,
@@ -73,6 +74,7 @@ const {
   foldDays,
   grouped,
   mapPlaces,
+  nightFolded,
   nightKinds,
   onTrail,
   profile,
@@ -100,10 +102,8 @@ const { here, toggle: toggleHere } = useHere({
   focusDay,
 });
 const { daySunTimes, dayWeather } = useRouteReadings({
-  geometry: () => props.list.routeGeometry,
-  ranges: () => ranges.value,
+  places: () => dayPlaces.value,
   startDate: () => props.list.startDate,
-  trailM: () => props.list.trailDistanceM,
   dayHeights: () => campM.value,
   unit: () => distanceUnit.value,
 });
@@ -144,9 +144,6 @@ const trailEndMeta = (e: DayEntry, i: number) => {
 /** a day whose list is worth showing: any row, the walk's included, since its figures are
  *  under it, pins, or its night */
 const listsDay = (i: number) => !!grouped.value.byDay[i]?.length || !!timelines.value[i]?.length || listsNight(i);
-/** a day whose hotel has a row of its own, so the night under the day's name would say
- *  where you sleep twice (the editor's nightFolded), the finish's day as any other */
-const nightFolded = (i: number) => !!dayStay(days.value[i]);
 /** whether the hike's first line, its figures, has one to show */
 const hikeFigs = (i: number) => (!!dayDistancesM.value[i] && !distanceOnChart(i)) || !!dayHours.value[i] || climbFor(i) != null || descentFor(i) != null;
 /** whether the hike's row has facts to carry: what the ground is like, the longest carry,

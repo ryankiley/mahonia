@@ -3,7 +3,7 @@ import { dayColorSequence } from "~~/shared/categories";
 import { dayEnds as endsForDays, lastOwnedDayIndex, nextOwnedDay } from "~~/shared/tripPlan";
 import { dayDate, dayStay, isWalk, nightIsTrailEnd, nightKindOf, sameRanges, type TripDayRange } from "~~/shared/tripDay";
 import { locatedPlaces } from "~~/shared/places";
-import { cumulativeM, decodePolyline, jumpsOnTrailM, lineToTrail, snapAlong, type LatLon } from "~~/shared/polyline";
+import { cumulativeM, decodePolyline, jumpsOnTrailM, lineToTrail, pointAlong, snapAlong, type LatLon } from "~~/shared/polyline";
 import { dryCarries, longestCarryForDay } from "~~/shared/dryCarry";
 import { dayRangesOf, hikeStretches, isPerHike, trailLines, type TrailLine } from "~~/shared/hikes";
 import { daySum, hikeReadings, sameReading, type DayProfileStretch, type HikeReading } from "~~/shared/hikeReadings";
@@ -33,6 +33,12 @@ export interface DayFold {
   night: boolean;
   /** whether that Trail end is the finish */
   finish: boolean;
+}
+
+/** Where a day's walking is half done and where it ends, or null where nothing says. */
+export interface DayPlaces {
+  middle: LatLon | null;
+  end: LatLon | null;
 }
 
 /**
@@ -115,6 +121,27 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
     if (!r || !(r.toM > r.fromM)) return null;
     return snapAlong(routePoints.value, at, lineCum.value, r.fromM / scale.value, r.toM / scale.value);
   };
+  /**
+   * Where each day's walking is half done and where it ends, on the earth, for its Sun and its
+   * weather (useRouteReadings); null for a day that owns no ground. On a trip of several trails
+   * that's the day's last hike with a trail of its own: the list's own route is set aside, and
+   * a distance along a hike's trail says nothing about a place on that one.
+   */
+  const dayPlaces = computed<DayPlaces[]>(() => {
+    const placed = (points: readonly LatLon[], cum: ReturnType<typeof cumulativeM>, length: number | undefined, r: TripDayRange) => {
+      const toTrail = lineToTrail(cum.at(-1) ?? 0, length);
+      const at = (m: number) => pointAlong(points, m / toTrail, cum);
+      return { middle: at((r.fromM + r.toM) / 2), end: at(r.toM) };
+    };
+    const none = { middle: null, end: null };
+    if (!perHike.value)
+      return ranges.value.map((r) => (r.toM > r.fromM ? placed(routePoints.value, lineCum.value, trailM.value, r) : none));
+    return days.value.map((_, i) => {
+      const s = stretches.value.findLast((x) => x.day === i && x.toM > x.fromM);
+      const line = s?.routeId ? routeLines.value.get(s.routeId) : undefined;
+      return s && line ? placed(line.points, cumulativeM(line.points), line.trailM, s) : none;
+    });
+  });
   // ---- each hike, and each day as its hikes together ----
   // The editor's Trip tab and the share page's Trip view say a day the same way, so both
   // read it from here rather than each working it out and drifting apart.
@@ -298,6 +325,14 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
     const last = i === days.value.length - 1 && i > finishIndex.value && !days.value[i]?.label;
     return !last && !(routed(i) && !dayEnds.value[i]);
   };
+  /**
+   * Whether day `i`'s night is already named by a place on it (shared/tripDay dayStay): it
+   * lists no night row, since the hotel's row says where you sleep, and the trail end's height
+   * goes in the hike's rows. The finish's day too: its flag row under the hotel's said the same
+   * place again (Ryan, 2026-12-06: "I don't know where this came from either"). Not a day whose
+   * finish an end pin marks, which had no such row to fold.
+   */
+  const nightFolded = (i: number) => endsWithRow(i) && !!dayStay(days.value[i]);
   /** whether day `i` ends the walk: its end the finish, or with no end of its own, the route's */
   const finishesOn = (i: number) => !endsWithRow(i) || (routed(i) ? dayEnds.value[i]!.kind === "finish" : i === finishIndex.value);
   /** the route's own trailhead and end, as seedRouteEnds places them: the first trailhead on
@@ -363,8 +398,10 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
   return {
     climbFor,
     dayHikes,
+    dayPlaces,
     endsWithRow,
     finishesOn,
+    nightFolded,
     foldDays,
     hikeOf,
     perHike,

@@ -213,4 +213,15 @@ describe("useTrailPlanRoute on a trip of several trails", () => {
     expect(plan.waypoints.value).toEqual([]);
     expect(plan.hasRest.value).toBe(false);
   });
+
+  it("ends the day on the last of its hikes with a trail of its own, and a day with none nowhere", () => {
+    const { live, plan } = open([...days, { id: "d2", sortOrder: 1, entries: [{ id: "town", label: "Springdale", kind: "walk", distanceM: 2_000 }] }]);
+    live.value = { ...live.value, routes: [{ id: "r1", geometry: zion, distanceM: 8_700 }] };
+    const [d1, d2] = plan.dayPlaces.value;
+    // the trail's length is longer than its line measures, and still ends where the line does
+    expect(d1!.end!.lat).toBeCloseTo(37.269, 5);
+    expect(d1!.end!.lon).toBeCloseTo(-112.947, 5);
+    expect(d1!.middle!.lat).toBeCloseTo(37.264, 4);
+    expect(d2).toEqual({ middle: null, end: null });
+  });
 });

@@ -12,7 +12,7 @@ import { estimateHikes, restingKcal } from "~~/shared/tripPlan";
 import { carryHours } from "~~/shared/dryCarry";
 import { MAX_DAYS, MAX_LABEL_LEN, MAX_NOTE_LEN, type DayPatch } from "~~/shared/ops";
 import { shiftIsoDate } from "~~/shared/calendar";
-import { dayLabel, dayStay, dayTimeline, END_OFF_ROUTE_M, isWalk, moveDayRow, nightKindOf, placeByTime, shownDayCount, tripDayRanges } from "~~/shared/tripDay";
+import { dayLabel, dayTimeline, END_OFF_ROUTE_M, isWalk, moveDayRow, nightKindOf, placeByTime, shownDayCount, tripDayRanges } from "~~/shared/tripDay";
 import { formatClockSpan, parseClockSpan } from "~~/shared/clockTime";
 import { formatHours, guessDayTimes, newRowIndex } from "~~/shared/dayTimes";
 import { guessPlaceKind, locatedPlaces, placeKindOf, placeOf, routePinKind, TRAIL_END, trailEndIdOf, TRAILHEAD, type PickedPlace } from "~~/shared/places";
@@ -235,6 +235,7 @@ const {
   dayColors,
   dayDistancesM,
   dayEnds,
+  dayPlaces,
   dayProfiles,
   descentFor,
   distanceOnChart,
@@ -243,6 +244,7 @@ const {
   foldDays,
   grouped,
   mapPlaces,
+  nightFolded,
   nightKinds,
   onBoundary,
   onTrail,
@@ -306,11 +308,9 @@ const dayCarries = computed(() =>
 
 // Where a point on the route is, the weather where each day ends, and each day's
 // daylight: the share page's Trip view reads the same (app/composables/useRouteReadings).
-const { dayEndPoints, dayDaylight, daySunTimes, dayWeather } = useRouteReadings({
-  geometry: () => props.snapshot.routeGeometry,
-  ranges: () => ranges.value,
+const { dayDaylight, daySunTimes, dayWeather } = useRouteReadings({
+  places: () => dayPlaces.value,
   startDate: () => props.snapshot.startDate,
-  trailM: () => props.snapshot.trailDistanceM,
   dayHeights: () => campM.value,
   unit: () => distanceUnit.value,
 });
@@ -551,14 +551,6 @@ function pinOnRoute(i: number, p: PickedPlace): boolean {
   c.addWaypoint(hit.alongM, kind, p.label);
   return true;
 }
-/**
- * Each day whose night a place on it already names (shared/tripDay dayStay): it lists no
- * night row, since the hotel's row says where you sleep. The finish's day too: its flag
- * row under the hotel's said the same place again, with the route's end and its height,
- * which the trail end's row already carries (Ryan, 2026-12-06: "I don't know where this
- * came from either").
- */
-const nightFolded = computed(() => days.value.map((d, i) => !!dayEndRows.value[i] && !!dayStay(d)));
 /** the days whose night was set apart from the trail end on this screen ("Sleep somewhere
  *  else"), by row key, until its name is emptied again: only the screen's, never stored */
 const nightApart = ref(new Set<string>());
@@ -627,11 +619,11 @@ function timeEntry(i: number, id: string, e: Event) {
  * walk stopped in). Null on a list with no route, which searches everywhere.
  */
 const placeBias = computed(() => {
-  const ends = dayEndPoints.value;
+  const ends = dayPlaces.value;
   // with no route, where the day's own places are: its trail end, its hotel, its trailhead
   // (Ryan, 2026-12-06: "stress test this UX"; "Breakfast" found a creek in Australia)
   const own = days.value.map((d) => locatedPlaces([d]).at(-1) ?? null);
-  const near = (k: number) => ends[k] ?? own[k] ?? null;
+  const near = (k: number) => ends[k]?.end ?? own[k] ?? null;
   return days.value.map((_, i) => {
     for (let k = 0; k < days.value.length; k++) {
       const at = near(i - k) ?? near(i + k);
@@ -1516,7 +1508,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                   <!-- when it's reached, from the trailhead's time and the walking time, a
                        guess's quieter shade while the trailhead's is one too -->
                   <span v-if="arrivalText(i, e)" class="plan__subpart" :class="{ plan__guess: !e.time }"><span class="visually-hidden">Reached about </span>{{ arrivalText(i, e) }}</span>
-                  <span v-if="(nightFolded[i] || trailEndOf(i, e.id)?.night) && campHeights[i]" class="plan__subpart"><span class="visually-hidden">Height </span><span class="plan__fig tripday__fig">{{ campHeights[i] }}</span></span>
+                  <span v-if="(nightFolded(i) || trailEndOf(i, e.id)?.night) && campHeights[i]" class="plan__subpart"><span class="visually-hidden">Height </span><span class="plan__fig tripday__fig">{{ campHeights[i] }}</span></span>
                   <!-- the night somewhere other than the trail end: its own row back, to name
                        it. Offered while the row is being edited, as its note is, and pressed
                        without taking focus (ItemRow's action buttons say why): on macOS
@@ -1562,7 +1554,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                  name (the hut is often the first thing known about a trip), and its
                  position cells hold a neighbour's readings, unseen (dayEndRows). Not on a
                  day whose hotel has a row of its own (nightFolded). -->
-            <li v-if="dayEndRows[i] && !nightFolded[i] && !folds[i]!.night" class="wprow">
+            <li v-if="dayEndRows[i] && !nightFolded(i) && !folds[i]!.night" class="wprow">
               <input
                 :id="`${nightFieldId}-${i}`"
                 class="field wprow__name"

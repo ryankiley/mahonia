@@ -229,6 +229,28 @@ describe("a shared day's night", () => {
     expect(days[2]!.findAll(".trip__pins .trip__what").map((p) => p.text())).toContain("Hotel");
   });
 
+  // the editor's rule (useTrailPlanRoute nightFolded): the height is the folded night's, and a
+  // day whose finish an end pin marks had no night row to fold
+  it("says the trail end's height for a night folded into its hotel, not where an end pin marks the finish", async () => {
+    const line = [{ lat: 45.9, lon: 6.8 }, { lat: 45.95, lon: 6.9 }];
+    const heights = (withPin: boolean) =>
+      blankList({
+        startDate: "2026-07-01",
+        endDate: "2026-07-01",
+        trailDistanceM: 8000,
+        routeGeometry: encodePolyline(line),
+        trailProfile: "1000,1200,1400",
+        waypoints: withPin ? [{ id: "route-end", kind: "end", alongM: Math.round(cumulativeM(line).at(-1)!) }] : [],
+        days: [{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "w", label: "Hike", kind: "walk" }, { id: "h", label: "Hotel", kind: "stay" }] }],
+      });
+    const said = async (withPin: boolean) => {
+      const [day] = await openTrip(mountView(heights(withPin)));
+      return day!.text().includes("Height ") || day!.text().includes("Ends at");
+    };
+    expect(await said(false)).toBe(true);
+    expect(await said(true)).toBe(false);
+  });
+
   it("reads a day the route doesn't reach, with nothing in it, as no walking too", async () => {
     const list = blankList({
       startDate: "2026-07-01",
@@ -354,6 +376,21 @@ describe("a shared day's night", () => {
     const link = days[0]!.get(".tripday__forecast");
     expect(link.text()).toMatch(/^-?\d.*°/);
     expect(link.attributes("aria-label")).toMatch(/^Forecast .*, snow, on weather\.gov$/);
+  });
+
+  // a trip of several trails sets the list's own route aside (shared/hikes), here one left in
+  // the Alps: its weather and its Sun are its hike's, in Yosemite
+  it("reads a day's weather on the trail its hike walks, not on the list's route set aside", async () => {
+    const list = blankList({
+      startDate: TODAY,
+      endDate: TODAY,
+      trailDistanceM: 8000,
+      routeGeometry: encodePolyline([{ lat: 45.9, lon: 6.8 }, { lat: 45.95, lon: 6.9 }]),
+      routes: [{ id: "r1", geometry: encodePolyline([{ lat: 37.79, lon: -119.27 }, { lat: 37.8, lon: -119.25 }]), distanceM: 8000 }],
+      days: [{ id: "d1", sortOrder: 0, entries: [{ id: "w", label: "Hike", kind: "walk", routeId: "r1" }] }],
+    });
+    const [day] = await openTrip(mountView(list));
+    expect(day!.get(".tripday__forecast").attributes("aria-label")).toMatch(/on weather\.gov$/);
   });
 
   // Ryan, 2026-12-20: "I'd like to keep that weather listed on a trip after the fact"

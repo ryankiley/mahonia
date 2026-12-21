@@ -329,6 +329,9 @@ const editing = edit.editing;
  *  no route, `fresh`: drawing it. */
 async function startEdit(fresh = false) {
   creditOpen.value = false;
+  // pressed while the map is still going back into the page, it lets that land and opens again:
+  // begun mid-close, the edit was left in the page's small map
+  if (!headedOpen.value) await moving;
   if (!expanded.value) await setExpanded(true);
   edit.start(fresh);
   // The edit's own bar takes the location line's place along the foot, and stands there only from
@@ -2330,9 +2333,14 @@ async function setExpanded(on: boolean) {
   // an edit is left by its own Cancel or Done
   if (!on && editing.value) return;
   headedOpen.value = on;
+  await (moving = move(on, frameEl.value));
+}
+/** the last open or close, until it lands, for an edit pressed during a close (startEdit) */
+let moving: Promise<void> | undefined;
+async function move(on: boolean, frameBox: HTMLElement) {
   reshaping++;
   try {
-    await reshape(on, frameEl.value);
+    await reshape(on, frameBox);
     // the observer reports the size this left the map at in the frame after, and that report
     // is still this move's
     await twoFrames();

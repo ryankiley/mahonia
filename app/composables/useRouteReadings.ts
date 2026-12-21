@@ -5,8 +5,9 @@ import { forecastLink } from "~~/shared/forecast";
 import { alertLine, forecastReach, forecastWords, inForecastRange, type Forecast, type ForecastDay, type ForecastLook } from "~~/shared/forecastDays";
 import { IconCloud, IconCloudSnow, IconCloudySun, IconRainy, IconSun, IconThermostat, IconThunder } from "~/icons/central";
 import type { IconNode } from "~/utils/icon";
+import type { DayPlaces } from "~/composables/useTrailPlanRoute";
 import { pastQuery } from "~~/shared/pastWeather";
-import { cumulativeM, decodePolyline, lineToTrail, pointAlong, type LatLon } from "~~/shared/polyline";
+import type { LatLon } from "~~/shared/polyline";
 import type { DisplayDistanceUnit } from "~~/shared/trailDistance";
 
 /**
@@ -24,28 +25,14 @@ import type { DisplayDistanceUnit } from "~~/shared/trailDistance";
  * the geometry into `data` for every edit to keep in step.
  */
 export function useRouteReadings(input: {
-  geometry: () => string | undefined;
-  /** each day's stretch, from dayRanges */
-  ranges: () => readonly { fromM: number; toM: number }[];
+  /** where each day's walking is half done and where it ends (useTrailPlanRoute) */
+  places: () => readonly DayPlaces[];
   startDate: () => string | undefined;
-  /** the trail's own length, the days' metres; the line measures short of it */
-  trailM: () => number | undefined;
   /** the height in metres where each day ends, from the profile; null where it has none */
   dayHeights: () => readonly (number | null | undefined)[];
   /** the list's system, for the conditions' degrees and the camp's height */
   unit: () => DisplayDistanceUnit;
 }) {
-  const points = computed(() => decodePolyline(input.geometry() ?? ""));
-  // the route's spine, summed once per geometry rather than once per row per render —
-  // see the note on the walkers in shared/polyline.ts
-  const cum = computed(() => cumulativeM(points.value));
-  /** where a distance in the days' metres is, put on the line first (lineToTrail) */
-  const scale = computed(() => lineToTrail(cum.value.at(-1) ?? 0, input.trailM()));
-  const dayPointAt = (trailAt: number) => (points.value.length ? pointAlong(points.value, trailAt / scale.value, cum.value) : null);
-
-  /** where each day ends on the earth, or null for a day that owns no ground */
-  const dayEndPoints = computed(() => input.ranges().map((r) => (r.toM > r.fromM ? dayPointAt(r.toM) : null)));
-
   /**
    * Each day's Sun: sunrise to sunset at the middle of the day's stretch, on the day's date
    * (shared/daylight). Arithmetic on two things the list already holds, so nothing is
@@ -55,12 +42,8 @@ export function useRouteReadings(input: {
    */
   const daySky = computed<({ sun: SunDay; at: LatLon } | null)[]>(() => {
     const start = input.startDate();
-    const ranges = input.ranges();
-    if (!start || !points.value.length) return ranges.map(() => null);
-    return ranges.map((r, i) => {
-      if (!(r.toM > r.fromM)) return null;
-      const at = dayPointAt((r.fromM + r.toM) / 2);
-      const sun = at ? sunDay(at, shiftIsoDate(start, i)) : null;
+    return input.places().map(({ middle: at }, i) => {
+      const sun = start && at ? sunDay(at, shiftIsoDate(start, i)) : null;
       return at && sun ? { sun, at } : null;
     });
   });
@@ -126,7 +109,7 @@ export function useRouteReadings(input: {
   const weatherAsks = computed(() => {
     const start = input.startDate();
     const heights = input.dayHeights();
-    return dayEndPoints.value.map((at, i) => {
+    return input.places().map(({ end: at }, i) => {
       if (!start || !at) return null;
       const date = shiftIsoDate(start, i);
       const ask = conditionsAsk(at, date, heights[i]);
@@ -187,7 +170,7 @@ export function useRouteReadings(input: {
     });
   });
 
-  return { dayEndPoints, dayDaylight, daySunTimes, dayWeather };
+  return { dayDaylight, daySunTimes, dayWeather };
 }
 
 /** a day's glyph by its look, and a thermometer where it has none (forecastWords) */
