@@ -1,5 +1,5 @@
 import { dayColorSequence } from "~~/shared/categories";
-import { cumulativeM, decodePolyline, jumpsAlongM, lineToTrail, sliceAlong, type LatLon } from "~~/shared/polyline";
+import { cumulativeM, decodePolyline, jumpsOnTrailM, lineToTrail, sliceAlong, type LatLon } from "~~/shared/polyline";
 import { dayRanges, nextOwnedDay } from "~~/shared/tripPlan";
 import type { TripDayRange } from "~~/shared/tripDay";
 import type { Ref } from "vue";
@@ -60,7 +60,7 @@ export function useRouteMapGeometry({ geometry, dayDistancesM, ranges: placedRan
   const boundaries = computed(() => {
     const distances = dayDistancesM.value;
     const total = onTrail(routeLengthM.value);
-    const jumps = jumpsAlongM(points.value, cum.value).map(onTrail);
+    const jumps = jumpsOnTrailM(points.value, trailM?.value, cum.value);
     const out: { index: number; alongM: number; minM: number; maxM: number }[] = [];
     ranges.value.forEach(({ fromM, toM, placed, assigned }, index) => {
       if (!(distances[index]! > 0)) return;

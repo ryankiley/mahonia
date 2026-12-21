@@ -109,7 +109,7 @@ interface EditDeps {
   ink: () => { line: string; edge: string; rim: string };
   /** the days each segment is walked on, in the line's order, and whether the list says so
    *  itself or they fall out of its days (shared/routeDays) */
-  days?: () => { of: readonly PieceDays[]; said: boolean };
+  days: () => { of: readonly PieceDays[]; said: boolean };
   /** Where a reshaped line goes; resolves once it's in the list. `days`: each of its segments'
    *  days, where the list says them or this edit did. */
   save: (oldLine: LatLon[], r: Reshaped, days?: readonly PieceDays[]) => Promise<void>;
@@ -194,6 +194,8 @@ export function useRouteMapEdit(d: EditDeps) {
   const canUndo = computed(() => (version.value, editor.value?.canUndo ?? false));
   const canRedo = computed(() => (version.value, editor.value?.canRedo ?? false));
   const edited = computed(() => (version.value, editor.value?.edited ?? false));
+  /** how many segments: all the bar reads while there's one, so a drag of it draws no bar again */
+  const segmentCount = computed(() => (version.value, editor.value?.segments().length ?? 0));
   /** the route's segments as the line stands: how long each is, in the trail's metres, and the
    *  days that walk it */
   const segments = computed(() => {
@@ -377,7 +379,11 @@ export function useRouteMapEdit(d: EditDeps) {
     const ed = editor.value;
     const at = lit >= 0 ? ed?.segments()[lit] : undefined;
     const band = at ? ed!.legs.slice(at.from, at.to).flatMap((l) => l.points) : [];
-    const drafts = [...(band.length > 1 ? [{ kind: "lit", points: band }] : []), ...(sketch.length > 1 ? [{ kind: "sketch", points: sketch }] : []), ...(rubbed.length > 1 ? [{ kind: "erasing", points: rubbed }] : [])];
+    const drafts = [
+      { kind: "lit", points: band },
+      { kind: "sketch", points: sketch },
+      { kind: "erasing", points: rubbed },
+    ].filter((x) => x.points.length > 1);
     if (!drafts.length && !drafted) return;
     const src = source(EDIT_DRAFT);
     if (!src) return;
@@ -388,7 +394,7 @@ export function useRouteMapEdit(d: EditDeps) {
   /** Into the edit: on the route there is, or, `fresh`, on a list with none yet, drawing it. */
   function start(fresh = false) {
     if (editing.value || (!fresh && d.line().length < 2)) return;
-    editor.value = new RouteEditor(fresh ? [] : d.line(), fresh ? [] : d.days?.().of);
+    editor.value = new RouteEditor(fresh ? [] : d.line(), fresh ? [] : d.days().of);
     lit = -1;
     tool.value = fresh ? "draw" : "drag";
     note.value = hint();
@@ -429,7 +435,7 @@ export function useRouteMapEdit(d: EditDeps) {
     note.value = "Saving the route…";
     try {
       const oldLine = [...ed.oldLine];
-      const days = ed.daysEdited || d.days?.().said ? ed.days() : undefined;
+      const days = ed.daysEdited || d.days().said ? ed.days() : undefined;
       await d.save(oldLine, reshape(oldLine, legs, d.trailM()), days);
       stop(true);
     } catch {
@@ -947,6 +953,7 @@ export function useRouteMapEdit(d: EditDeps) {
     canUndo,
     canRedo,
     edited,
+    segmentCount,
     segments,
     setDays,
     light,

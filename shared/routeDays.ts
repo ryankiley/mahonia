@@ -10,7 +10,10 @@
  * pieces themselves are kept in the order they're walked (daysOrder), so the trip still runs one
  * way along its line. Import-light: the map's edit, the save and the connector all read it.
  */
+import { uid } from "./id";
+import type { Op } from "./ops";
 import type { TripDay } from "./types";
+import { bySortOrder } from "./weights";
 
 /** One piece's days, by index from the trip's first; none for a piece nobody walks yet */
 export type PieceDays = readonly number[];
@@ -26,11 +29,10 @@ export function pieceDays(
   spans: readonly { fromM: number; toM: number }[],
   ranges: readonly { fromM: number; toM: number }[],
 ): number[][] {
-  const said = saysPieces(days);
-  return spans.map((s, k) => {
-    const walks = (i: number) => (said ? !!days[i]?.pieces?.includes(k) : Math.min(ranges[i]?.toM ?? 0, s.toM) - Math.max(ranges[i]?.fromM ?? 0, s.fromM) > 1);
-    return days.flatMap((_, i) => (walks(i) ? [i] : []));
-  });
+  const walks = saysPieces(days)
+    ? (i: number, k: number) => !!days[i]?.pieces?.includes(k)
+    : (i: number, k: number) => Math.min(ranges[i]?.toM ?? 0, spans[k]!.toM) - Math.max(ranges[i]?.fromM ?? 0, spans[k]!.fromM) > 1;
+  return spans.map((_, k) => days.flatMap((_d, i) => (walks(i, k) ? [i] : [])));
 }
 
 /**
@@ -51,3 +53,28 @@ export function daysOrder(of: readonly PieceDays[]): number[] {
 /** the same, the other way about: what each of `count` days walks, by the piece's index */
 export const piecesOfDays = (of: readonly PieceDays[], count: number): number[][] =>
   Array.from({ length: count }, (_, i) => of.flatMap((days, k) => (days.includes(i) ? [k] : [])));
+
+/** The list's days in order, with the blank ones its dates show made as far as index `furthest`:
+ *  every one's id, and the ops that make those not stored yet. */
+export function daysUpTo(list: { days?: readonly TripDay[] }, furthest: number): { stored: TripDay[]; ids: string[]; ops: Op[] } {
+  const stored = [...(list.days ?? [])].sort(bySortOrder);
+  const ids = stored.map((d) => d.id);
+  const ops: Op[] = [];
+  let order = stored.reduce((max, d) => Math.max(max, d.sortOrder), -1);
+  while (ids.length <= furthest) {
+    const id = uid();
+    ops.push({ t: "addDay", day: { id, sortOrder: ++order } });
+    ids.push(id);
+  }
+  return { stored, ids, ops };
+}
+
+/** Each day told which pieces it walks, where it doesn't say so already. Read off the list with
+ *  its new line in: a line set clears what the days said (setMeta). */
+export function pieceOps(of: readonly PieceDays[], list: { days?: readonly TripDay[] }): Op[] {
+  const { stored, ids, ops } = daysUpTo(list, Math.max(-1, ...of.flat()));
+  piecesOfDays(of, ids.length).forEach((pieces, i) => {
+    if (`${pieces}` !== `${stored[i]?.pieces ?? []}`) ops.push({ t: "updateDay", id: ids[i]!, patch: { pieces } });
+  });
+  return ops;
+}

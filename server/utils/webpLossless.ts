@@ -101,6 +101,11 @@ function extended(bits: Bits, symbol: number): number {
   return ((2 + (symbol & 1)) << extra) + bits.read(extra) + 1;
 }
 
+/** how many blocks of 2^b pixels cover n of them */
+const blocks = (n: number, b: number) => (n + (1 << b) - 1) >> b;
+/** which block the i-th pixel of a picture `w` wide is in, `across` of them to a row */
+const blockAt = (i: number, w: number, b: number, across: number) => (Math.floor(i / w) >> b) * across + ((i % w) >> b);
+
 /** One entropy-coded image, ARGB: the picture itself (`whole`), or a transform's own data. */
 function readImage(bits: Bits, w: number, h: number, whole = false): Int32Array {
   const cacheBits = bits.bit() ? bits.read(4) : 0;
@@ -111,9 +116,9 @@ function readImage(bits: Bits, w: number, h: number, whole = false): Int32Array 
   let which: Int32Array | null = null;
   if (whole && bits.bit()) {
     block = bits.read(3) + 2;
-    which = readImage(bits, (w + (1 << block) - 1) >> block, (h + (1 << block) - 1) >> block).map((p) => (p >> 8) & 0xffff);
+    which = readImage(bits, blocks(w, block), blocks(h, block)).map((p) => (p >> 8) & 0xffff);
   }
-  const across = (w + (1 << block) - 1) >> block;
+  const across = blocks(w, block);
   const groups = Array.from({ length: (which?.reduce((a, b) => Math.max(a, b), 0) ?? 0) + 1 }, () => [256 + 24 + cache.length, 256, 256, 256, 40].map((size) => readCode(bits, size)));
   const out = new Int32Array(w * h);
   const put = (i: number, argb: number) => {
@@ -121,7 +126,7 @@ function readImage(bits: Bits, w: number, h: number, whole = false): Int32Array 
     if (cacheBits) cache[Math.imul(0x1e35a7bd, argb) >>> (32 - cacheBits)] = argb;
   };
   for (let i = 0; i < out.length; ) {
-    const [green, red, blue, alpha, distance] = groups[which ? which[(Math.floor(i / w) >> block) * across + ((i % w) >> block)]! : 0]! as [Code, Code, Code, Code, Code];
+    const [green, red, blue, alpha, distance] = groups[which ? which[blockAt(i, w, block, across)]! : 0]! as [Code, Code, Code, Code, Code];
     const g = green.next(bits);
     if (g < 256) {
       const r = red.next(bits);
@@ -182,7 +187,10 @@ export function decodeWebpLossless(file: ArrayBuffer): Rgba {
   const tag = (at: number) => String.fromCharCode(...all.subarray(at, at + 4));
   if (all.length < 20 || tag(0) !== "RIFF" || tag(8) !== "WEBP") throw new Error(BAD);
   let at = 12;
-  while (at + 8 <= all.length && tag(at) !== "VP8L") at += 8 + view.getUint32(at + 4, true) + (view.getUint32(at + 4, true) & 1);
+  while (at + 8 <= all.length && tag(at) !== "VP8L") {
+    const size = view.getUint32(at + 4, true);
+    at += 8 + size + (size & 1);
+  }
   if (all[at + 8] !== 0x2f) throw new Error(BAD);
   const bits = new Bits(all.subarray(at + 9));
   const width = bits.read(14) + 1;
@@ -205,21 +213,21 @@ export function decodeWebpLossless(file: ArrayBuffer): Rgba {
       // a small palette's pixels are packed several to one, in its green
       const pack = colors.length <= 2 ? 3 : colors.length <= 4 ? 2 : colors.length <= 16 ? 1 : 0;
       const wide = w;
-      const packed = (w = (w + (1 << pack) - 1) >> pack);
-      const each = 8 >> pack;
+      const packed = (w = blocks(w, pack));
+      const depth = 8 >> pack;
       undo.push((px) =>
         new Int32Array(wide * height).map((_, i) => {
           const x = i % wide;
           const p = ch(px[Math.floor(i / wide) * packed + (x >> pack)]!, 8);
-          return colors[(p >> ((x & ((1 << pack) - 1)) * each)) & ((1 << each) - 1)] ?? 0;
+          return colors[(p >> ((x & ((1 << pack) - 1)) * depth)) & ((1 << depth) - 1)] ?? 0;
         }),
       );
     } else {
       const block = bits.read(3) + 2;
-      const across = (w + (1 << block) - 1) >> block;
+      const across = blocks(w, block);
       const wide = w;
-      const data = readImage(bits, across, (height + (1 << block) - 1) >> block);
-      const of = (i: number) => data[(Math.floor(i / wide) >> block) * across + ((i % wide) >> block)]!;
+      const data = readImage(bits, across, blocks(height, block));
+      const of = (i: number) => data[blockAt(i, wide, block, across)]!;
       undo.push((px) => {
         for (let i = 0; i < px.length; i++) {
           const p = px[i]!;

@@ -277,8 +277,6 @@ const { saveRoute, replaced: drawnReplaced } = useRouteSave({
   ranges,
   stored,
   waypoints,
-  assign: (i, pieces) => patchDay(days.value[i] ?? null, i, { pieces }, !pieces.length),
-  dayCount: () => days.value.length,
   controller: c,
 });
 /** the days that walk each of the route's segments, for the map's edit (shared/routeDays) */

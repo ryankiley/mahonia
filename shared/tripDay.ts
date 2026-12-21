@@ -223,8 +223,8 @@ export const END_OFF_ROUTE_M = 2000;
 const MIN_WALK_M = 200;
 
 /** A day's stretch of the route, `placed` where its walk's two ends put it there, `piece`
- *  where it walks a piece of a route in pieces, or its share of one, having no distance of its own, and
- *  `assigned` where it says which it walks (TripDay.pieces) */
+ *  where it walks a piece of a route in pieces, or its share of one, having no distance of its
+ *  own, and `assigned` where it says which it walks (TripDay.pieces) */
 export type TripDayRange = DayRange & { placed?: true; piece?: true; assigned?: true };
 
 /** whether two days' stretches are the same ground, so a reader can keep the old array
@@ -306,11 +306,12 @@ export function tripDayRanges(
   const cum = spine.cum;
   // the ends are found on the line and the days are in the trail's metres (lineToTrail)
   const scale = lineToTrail(cum.at(-1)!, trailM);
-  // where each piece ends, in the trail's metres; one piece is no say in where a day ends
-  const pieceEnds = spine.jumps.length ? [...spine.jumps, cum.at(-1)!].map((m) => m * scale) : [];
+  // where each piece ends, in the trail's metres
+  const ends = [...spine.jumps, cum.at(-1)!].map((m) => m * scale);
+  // one piece is no say in where a day ends
+  const pieceEnds = spine.jumps.length ? ends : [];
   const orEnd = (m: number) => pieceEnds.find((end) => Math.abs(end - m) <= 1) ?? m;
   const said = saysPieces(days);
-  const ends = said ? [...spine.jumps, cum.at(-1)!].map((m) => m * scale) : [];
   /** how far along each piece the days so far have come */
   const reached = [0, ...ends.slice(0, -1)];
   /** the pieces day `i` walks, of those the route has */

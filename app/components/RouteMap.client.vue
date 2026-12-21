@@ -2125,7 +2125,7 @@ onBeforeUnmount(() => {
                   <SvgIcon :icon="IconCursor1" aria-hidden="true" />
                 </button>
               </Tooltip>
-              <Tooltip :text="edit.segments.value.length ? 'Draw from the route back onto it, or on from an end.' : 'Draw the hike along the trails.'" preferred-placement="right">
+              <Tooltip :text="edit.segmentCount.value ? 'Draw from the route back onto it, or on from an end.' : 'Draw the hike along the trails.'" preferred-placement="right">
                 <button type="button" :aria-pressed="edit.tool.value === 'draw'" aria-label="Draw a line" @click="edit.setTool('draw')">
                   <SvgIcon :icon="IconDraw" aria-hidden="true" />
                 </button>
@@ -2225,7 +2225,7 @@ onBeforeUnmount(() => {
              Done flashed in and out on every move of a drag (Ryan, 2026-12-08: "the finding a
              trail state can flash in too much"). Done pressed meanwhile waits for it. -->
         <RouteSegments
-          v-if="edit.segments.value.length > 1"
+          v-if="edit.segmentCount.value > 1"
           :segments="edit.segments.value"
           :days="dayDistancesM.length"
           :unit="distanceUnit ?? 'km'"
@@ -2236,7 +2236,7 @@ onBeforeUnmount(() => {
         <!-- only what the edit has to say: how a tool works is its tooltip's -->
         <p class="routemap__editnote" role="status">{{ edit.note.value }}</p>
         <div class="routemap__editactions">
-          <Tooltip v-if="edit.segments.value.length" text="Draw a separate line">
+          <Tooltip v-if="edit.segmentCount.value" text="Draw a separate line">
             <button
               type="button"
               class="btn routemap__newsegment"
@@ -2485,7 +2485,7 @@ onBeforeUnmount(() => {
   align-items: flex-start;
 }
 
-:is(.routemap__bar, .routemap__bar > .tooltip-trigger) > button {
+.routemap__bar button {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2502,7 +2502,7 @@ onBeforeUnmount(() => {
 // THE GLYPH'S GREY is its ink faded as one piece (tokens.scss has the why): a glyph, the compass's
 // letter. A button wearing a colour of its own, the tool in use or the location while it shows,
 // wears it whole.
-:is(.routemap__bar > button, .routemap__bar > .tooltip-trigger > button, .routemap__credit-toggle) > svg,
+:is(.routemap__bar button, .routemap__credit-toggle) > svg,
 .routemap__tilt-word,
 .routemap__facing {
   opacity: var(--map-control-glyph-opacity);
@@ -2511,7 +2511,7 @@ onBeforeUnmount(() => {
 // "make the hairline between the buttons not go full width"): it parts two buttons inside one
 // bar, rather than cutting the bar in two. Drawn over the lower button's top edge, so it takes
 // no height and the glyphs stay centred in their squares.
-:is(.routemap__bar > button + button, .routemap__bar > .tooltip-trigger + .tooltip-trigger > button) {
+.routemap__bar > * + * {
   position: relative;
 
   &::before {
@@ -2537,7 +2537,7 @@ onBeforeUnmount(() => {
 }
 // a button with nothing to do is faded: zoomed all the way in or out, nothing to undo, the
 // expand button while the route is being edited
-:is(.routemap__bar, .routemap__bar > .tooltip-trigger) > button:disabled {
+.routemap__bar button:disabled {
   cursor: default;
 
   svg {
@@ -2589,7 +2589,7 @@ onBeforeUnmount(() => {
 // sits ON the map, so a latched grey square stayed visible over the ground for the
 // whole time you then spent panning around.
 @media (hover: hover) and (pointer: fine) {
-  :is(.routemap__bar, .routemap__bar > .tooltip-trigger) > button:not(:disabled):hover {
+  .routemap__bar button:not(:disabled):hover {
     background: var(--map-control-hover);
   }
 }
@@ -2729,7 +2729,7 @@ onBeforeUnmount(() => {
 // EDITING THE ROUTE (useRouteMapEdit), in the expanded map only. Its tools are bars in the left
 // column, under the zoom (.routemap__bar); the one in use wears the edit's colour. At the foot,
 // its segments and the way out, where the location line would stand (it gives way while editing).
-.routemap__tools > .tooltip-trigger > button[aria-pressed="true"] {
+.routemap__tools button[aria-pressed="true"] {
   background: var(--map-control-selected);
   color: var(--map-route-edit);
 

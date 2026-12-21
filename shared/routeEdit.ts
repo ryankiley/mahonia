@@ -57,7 +57,7 @@ const EDIT_SPACING_M = 1000;
  * brought back by an undo has the days it should: a segment's are its legs' together.
  * `said`: this edit put them there (setDays), rather than the list.
  */
-export type Leg = { points: LatLon[]; days?: PieceDays; said?: true } & (
+export type Leg = { points: LatLon[]; days?: PieceDays; said?: boolean } & (
   | { kind: "kept"; from: number; to: number }
   | { kind: "trail" | "free" | "gap" }
   | { kind: "jump"; at?: number; added?: true }
@@ -72,10 +72,7 @@ const sameLegs = (a: readonly Leg[], b: readonly Leg[]) =>
   a.every((l, i) => l.kind === b[i]!.kind && `${l.days ?? ""}` === `${b[i]!.days ?? ""}` && l.points.length === b[i]!.points.length && l.points.every((p, j) => same(p, b[i]!.points[j]!)));
 
 /** what one leg in place of these carries: their days, and whether this edit said them */
-const daysFrom = (legs: readonly Leg[]): Pick<Leg, "days" | "said"> => {
-  const days = daysOf(legs);
-  return { ...(days.length ? { days } : {}), ...(legs.some((l) => l.said) ? { said: true as const } : {}) };
-};
+const daysFrom = (legs: readonly Leg[]): Pick<Leg, "days" | "said"> => ({ days: daysOf(legs), said: legs.some((l) => l.said) || undefined });
 /** the days these legs are walked on, together, in order */
 const daysOf = (legs: readonly Leg[]): number[] => [...new Set(legs.flatMap((l) => l.days ?? []))].sort((a, b) => a - b);
 
@@ -164,9 +161,13 @@ export class RouteEditor {
   /** The legs of each segment the route would be saved as, by index: a gap still open parts it
    *  as a jump does (apart). */
   segments(): { from: number; to: number }[] {
+    return this.spans((l) => l.kind === "jump" || l.kind === "gap");
+  }
+  /** the runs of legs between those that part the line */
+  private spans(parts: (l: Leg) => boolean): { from: number; to: number }[] {
     const out: { from: number; to: number }[] = [];
     this.legs.forEach((l, i) => {
-      if (l.kind === "jump" || l.kind === "gap") return;
+      if (parts(l)) return;
       const last = out.at(-1);
       if (last?.to === i) last.to = i + 1;
       else out.push({ from: i, to: i + 1 });
@@ -182,11 +183,8 @@ export class RouteEditor {
     const s = this.segments()[k];
     if (s) this.putDays(s, days, true);
   }
-  private putDays({ from, to }: { from: number; to: number }, days: PieceDays, said?: true) {
-    for (let i = from; i < to; i++) {
-      const { days: _was, said: _said, ...leg } = this.legs[i]!;
-      this.legs[i] = { ...leg, ...(days.length ? { days } : {}), ...(said ? { said } : {}) };
-    }
+  private putDays({ from, to }: { from: number; to: number }, days: PieceDays, said?: boolean) {
+    for (let i = from; i < to; i++) this.legs[i] = { ...this.legs[i]!, days, said };
   }
   /** Whether this edit said any segment's days (setDays). A line only drawn, rubbed or cut
    *  leaves them to fall out of the trip's days, where the list does. */
@@ -221,13 +219,7 @@ export class RouteEditor {
 
   /** the anchors each piece runs between, in order: one pair on a route of one line */
   ends(): { from: number; to: number }[] {
-    const out: { from: number; to: number }[] = [];
-    this.legs.forEach((l, i) => {
-      if (l.kind === "jump") return;
-      if (stops(this.legs[i - 1])) out.push({ from: i, to: i + 1 });
-      else out.at(-1)!.to = i + 1;
-    });
-    return out;
+    return this.spans((l) => l.kind === "jump");
   }
 
   /** The legs with every gap still open left open: a stretch rubbed out of the middle and not

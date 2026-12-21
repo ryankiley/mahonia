@@ -25,18 +25,15 @@ function saving(over: Partial<ListSnapshot>, pins: Waypoint[] = []) {
   const snapshot = ref(snapshotFor(over));
   // the list's own meta change, as the editor's applies it
   const setMeta = vi.fn((patch: Partial<ListSnapshot>) => void (snapshot.value = { ...snapshot.value, ...patch }));
-  const controller = { setMeta, reshapeRoute: vi.fn() };
-  const assign = vi.fn();
+  const controller = { setMeta, reshapeRoute: vi.fn(), sayPieces: vi.fn() };
   const { saveRoute: save, replaced } = useRouteSave({
     snapshot,
     ranges: ref<TripDayRange[]>([]),
     stored: computed<TripDay[]>(() => []),
     waypoints: ref(pins),
-    assign,
-    dayCount: () => 4,
     controller,
   });
-  return { save, controller, replaced, snapshot, assign };
+  return { save, controller, replaced, snapshot };
 }
 
 describe("saving the days that walk each segment", () => {
@@ -54,16 +51,16 @@ describe("saving the days that walk each segment", () => {
 
   it("tells each day its own once the line is in", async () => {
     heightsOnMapTerrain.mockResolvedValue([1000, 1000]);
-    const { save, controller, assign } = saving({ routeGeometry: encodePolyline(first) }, [pin("spring", 500)]);
+    const { save, controller } = saving({ routeGeometry: encodePolyline(first) }, [pin("spring", 500)]);
     await save(first, edited(), [[1, 2], [3]]);
     expect(lengths(controller.reshapeRoute.mock.calls[0]![0].routeGeometry)).toEqual([20, 10]);
-    expect(assign.mock.calls).toEqual([[0, []], [1, [0]], [2, [0]], [3, [1]]]);
-    expect(assign.mock.invocationCallOrder[0]).toBeGreaterThan(controller.reshapeRoute.mock.invocationCallOrder[0]!);
+    expect(controller.sayPieces.mock.calls).toEqual([[[[1, 2], [3]]]]);
+    expect(controller.sayPieces.mock.invocationCallOrder[0]).toBeGreaterThan(controller.reshapeRoute.mock.invocationCallOrder[0]!);
   });
 
   it("puts a segment walked first at the front, the pins of the rest with it", async () => {
     heightsOnMapTerrain.mockResolvedValue([1000, 1000]);
-    const { save, controller, assign } = saving({ routeGeometry: encodePolyline(first) }, [{ ...pin("head", 0), kind: "trailhead", label: "First area" }, pin("spring", 500), { ...pin("finish", 1990), kind: "end" }]);
+    const { save, controller } = saving({ routeGeometry: encodePolyline(first) }, [{ ...pin("head", 0), kind: "trailhead", label: "First area" }, pin("spring", 500), { ...pin("finish", 1990), kind: "end" }]);
     await save(first, edited(), [[2, 3], [0]]);
     const [patch, pins] = controller.reshapeRoute.mock.calls[0]!;
     expect(lengths(patch.routeGeometry)).toEqual([10, 20]);
@@ -76,14 +73,14 @@ describe("saving the days that walk each segment", () => {
     expect(ends[0]![0]).toMatchObject({ alongM: 0 });
     expect(ends[0]![0].label).toBeUndefined();
     expect(Math.abs(ends[1]![0].alongM - cumulativeM(decodePolyline(patch.routeGeometry)).at(-1)!)).toBeLessThan(15);
-    expect(assign.mock.calls).toEqual([[0, [0]], [1, []], [2, [1]], [3, [1]]]);
+    expect(controller.sayPieces.mock.calls).toEqual([[[[0], [2, 3]]]]);
   });
 
   it("leaves the days alone where nobody said", async () => {
     heightsOnMapTerrain.mockResolvedValue([1000, 1000]);
-    const { save, assign } = saving({ routeGeometry: encodePolyline(first) });
+    const { save, controller } = saving({ routeGeometry: encodePolyline(first) });
     await save(first, edited());
-    expect(assign).not.toHaveBeenCalled();
+    expect(controller.sayPieces).not.toHaveBeenCalled();
   });
 });
 

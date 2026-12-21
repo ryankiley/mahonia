@@ -3,7 +3,7 @@ import { decodePolyline, routePieces, sliceAlong } from "~~/shared/polyline";
 import { parseProfile, profileToString } from "~~/shared/profile";
 import type { LatLon } from "~~/shared/routeCodec";
 import { carryPlan, spliceHeights, type Reshaped } from "~~/shared/routeEdit";
-import { piecesOfDays, type PieceDays } from "~~/shared/routeDays";
+import type { PieceDays } from "~~/shared/routeDays";
 import { inDayOrder } from "~~/shared/routeSegments";
 import { differsFromTyped } from "~~/shared/trailDistance";
 import type { TripDayRange } from "~~/shared/tripDay";
@@ -26,13 +26,11 @@ interface RouteSaveInput {
   stored: Readonly<ComputedRef<TripDay[]>>;
   /** the list's own pins on the old line */
   waypoints: Readonly<Ref<Waypoint[]>>;
-  /** the segments day `i` walks, by index in the new line's order; none for a day that says none */
-  assign: (i: number, pieces: number[]) => void;
-  /** how many days the trip shows */
-  dayCount: () => number;
   controller: {
     setMeta: (patch: RoutePatch) => void;
     reshapeRoute: (patch: RoutePatch, pins: readonly Waypoint[], days: readonly { id: string; distanceM: number }[]) => void;
+    /** each segment's days, in the order of the line the list now holds */
+    sayPieces: (of: readonly PieceDays[]) => void;
   };
 }
 
@@ -58,7 +56,7 @@ interface RouteSaveInput {
  * the only way to notice was to remember the old number. With no Keep, since the list's
  * distance is also the drawn line's scale (shared/polyline lineToTrail).
  */
-export function useRouteSave({ snapshot, ranges, stored, waypoints, assign, dayCount, controller }: RouteSaveInput) {
+export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }: RouteSaveInput) {
   const origin = useRuntimeConfig().public.mapElevationOrigin;
   const said = ref<{ wasM: number; nowM: number } | null>(null);
   /** a typed distance a first drawn route's length just took the place of: about the figure
@@ -114,17 +112,13 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, assign, dayC
         ? { trailProfile: profileToString(heights.profile) ?? "", trailAscentM: heights.ascentM, trailDescentM: heights.descentM }
         : {}),
     };
-    // after the line is in: a new one takes the days' segments with it (setMeta)
-    const tellDays = (days: readonly PieceDays[]) => {
-      if (of) piecesOfDays(days, dayCount()).forEach((pieces, i) => assign(i, pieces));
-    };
     if (oldLine.length < 2) {
       // read before the write: a distance with no route behind it is one somebody typed
       const before = snapshot.value;
       const typedM = before.trailProfile ? undefined : before.trailDistanceM;
       const first = inDayOrder(patch, of ?? [], []);
       controller.setMeta(first.route);
-      tellDays(first.days);
+      if (of) controller.sayPieces(first.days);
       said.value = typedM && differsFromTyped(typedM, r.trailM) ? { wasM: typedM, nowM: r.trailM } : null;
       return;
     }
@@ -138,7 +132,7 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, assign, dayC
     const plan = carryPlan(r, waypoints.value, typed);
     const sorted = inDayOrder(patch, of ?? [], plan.pins);
     controller.reshapeRoute(sorted.route, sorted.pins, plan.days);
-    tellDays(sorted.days);
+    if (of) controller.sayPieces(sorted.days);
   }
 
   return { saveRoute, replaced };

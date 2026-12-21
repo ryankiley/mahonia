@@ -34,6 +34,7 @@ import { listToMarkdown, MD_HEADER, MD_RULE } from "../../shared/exporters/markd
 import { exportSections } from "../../shared/exporters/rows";
 import { colorKeyForName, usedColorKeys } from "../../shared/categories";
 import { uid } from "../../shared/id";
+import { daysUpTo } from "../../shared/routeDays";
 import { editLinkPath, normalizeShareCode } from "../../shared/links";
 import { applyOps, type DayPatch, isCatalogId, isSerialId, type ItemPatch, KCAL_MAX, MAX_BRAND_LEN, MAX_CATALOG_ID, MAX_DAY_ASCENT_M, MAX_DAY_DISTANCE_M, MAX_DAYS, MAX_FOLDER_NAME_LEN, MAX_FOLDERS, MAX_GEAR_TYPE_LEN, MAX_ITEM_NAME_LEN, MAX_ITEM_NOTE_LEN, MAX_ITEMS, MAX_LABEL_LEN, MAX_NOTE_LEN, MAX_PERSON_NAME_LEN, MAX_QTY, MAX_TITLE_LEN, MAX_VARIANT_LEN, normalizeCalendarDate, type Op, seedRouteEnds, UNIT_WEIGHT_MAX_MG } from "../../shared/ops";
 import { shiftIsoDate } from "../../shared/calendar";
@@ -2053,14 +2054,8 @@ function planDays(entries: unknown[], { work, ops, plan }: Work): string | null 
     changes.push({ index: n - 1, patch });
   }
 
-  const ids = stored.map((d) => d.id);
-  const furthest = Math.max(-1, ...changes.filter((c) => c.patch).map((c) => c.index));
-  let order = stored.reduce((max, d) => Math.max(max, d.sortOrder), -1);
-  while (ids.length <= furthest) {
-    const id = uid();
-    plan({ t: "addDay", day: { id, sortOrder: ++order } });
-    ids.push(id);
-  }
+  const { ids, ops: made } = daysUpTo(work, Math.max(-1, ...changes.filter((c) => c.patch).map((c) => c.index)));
+  made.forEach(plan);
   for (const c of changes) if (c.patch) plan({ t: "updateDay", id: ids[c.index]!, patch: c.patch });
   // a blank row the dates show has nothing stored to take out; the end date still moves
   const removed = changes.filter((c) => !c.patch);

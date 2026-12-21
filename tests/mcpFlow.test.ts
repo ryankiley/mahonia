@@ -905,6 +905,10 @@ describe("the itinerary, day by day", () => {
   });
 });
 
+/** the share code in an edit link, and the row it's stored in */
+const codeOf = (link: string) => link.split("/e/")[1]!.split("#")[0]!;
+const stored = async (link: string) => (await db.select().from(schema.lists).where(eq(schema.lists.shareCode, codeOf(link))))[0]!;
+
 describe("a route from a link to its map file", () => {
   // A public address by its number, so no lookup stands between the call and the stub.
   const HOST = "https://93.184.216.34";
@@ -932,10 +936,6 @@ describe("a route from a link to its map file", () => {
     "/huge.gpx": new Uint8Array(10_000_001),
   };
   let fetched: string[] = [];
-  const stored = async (link: string) => {
-    const [row] = await db.select().from(schema.lists).where(eq(schema.lists.shareCode, link.split("/e/")[1]!.split("#")[0]!));
-    return row!;
-  };
 
   beforeAll(() => {
     fetched = stubFetch((url) => {
@@ -1092,8 +1092,7 @@ describe("a route changed one segment at a time, by coordinates and day", () => 
   const segmentsOf = (r: { data: Record<string, unknown> }) => (r.data.trail as { segments?: Segment[] } | null)?.segments ?? [];
   const daysOf = (r: { data: Record<string, unknown> }) => segmentsOf(r).map((s) => s.days ?? []);
   const distances = (r: { data: Record<string, unknown> }) => (r.data.days as { distance_m: number | null }[]).map((d) => d.distance_m);
-  const row = async (link: string) => (await db.select().from(schema.lists).where(eq(schema.lists.shareCode, link.split("/e/")[1]!.split("#")[0]!)))[0]!;
-  const pieces = async (link: string) => (await row(link)).routeGeometry?.split(",") ?? [];
+  const pieces = async (link: string) => (await stored(link)).routeGeometry?.split(",") ?? [];
   const edit = (link: string, segments: unknown, more: object = {}) => call("edit_list", { edit_link: link, segments, ...more });
   const list = async (more: object = {}) => (await call("create_list", { title: `Kyushu ${Math.random()}`, start_date: "2027-05-01", end_date: "2027-05-04", ...more })).data.edit_link as string;
   const trip = async () => {
@@ -1120,9 +1119,9 @@ describe("a route changed one segment at a time, by coordinates and day", () => 
     expect(arrival).toBeNull();
     expect(Math.abs(two! + three! - kuju.distance_m)).toBeLessThanOrEqual(1);
     expect(four).toBe(aso.distance_m);
-    expect((await row(link)).trailProfile).toBeTruthy();
+    expect((await stored(link)).trailProfile).toBeTruthy();
     // read again, it says the same
-    const again = await call("get_list", { share_code: link.split("/e/")[1]!.split("#")[0] });
+    const again = await call("get_list", { share_code: codeOf(link) });
     expect(segmentsOf(again)).toEqual(segmentsOf(r));
   });
 
@@ -1141,7 +1140,7 @@ describe("a route changed one segment at a time, by coordinates and day", () => 
     const [kuju, aso] = await pieces(link);
     const onAso = (segmentsOf(r)[0]!.distance_m) + 400;
     await applyOpsByEditHash(editHashFrom(link)!, [{ t: "addWaypoint", waypoint: { id: "hut", kind: "water", alongM: onAso } }]);
-    const hut = async () => ((await row(link)).data as { waypoints: { id: string; alongM: number }[] }).waypoints.find((w) => w.id === "hut")?.alongM;
+    const hut = async () => ((await stored(link)).data as { waypoints: { id: string; alongM: number }[] }).waypoints.find((w) => w.id === "hut")?.alongM;
 
     const shorter = await edit(link, [{ segment: 1, points: KUJU.slice(0, 3) }]);
     expect(shorter.isError, shorter.text).toBe(false);
@@ -1204,11 +1203,11 @@ describe("a route changed one segment at a time, by coordinates and day", () => 
     ["every segment's removal", [{ segment: 1, remove: true }, { segment: 2, remove: true }], "last segment"],
   ])("refuses %s, and changes nothing", async (_, segments, says) => {
     const { link } = await trip();
-    const before = await row(link);
+    const before = await stored(link);
     const r = await edit(link, segments, { list: { title: "Changed" } });
     expect(r.isError).toBe(true);
     expect(r.text).toContain(says);
-    expect(await row(link)).toMatchObject({ title: before.title, routeGeometry: before.routeGeometry, data: before.data });
+    expect(await stored(link)).toMatchObject({ title: before.title, routeGeometry: before.routeGeometry, data: before.data });
   });
 
   it("refuses a rest day, and the whole route beside a change to it", async () => {

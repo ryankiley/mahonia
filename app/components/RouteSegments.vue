@@ -24,7 +24,7 @@ const emit = defineEmits<{
 const colors = computed(() => dayColorSequence(props.days));
 function toggle(k: number, day: number) {
   const on = props.segments[k]!.days;
-  emit("assign", k, on.includes(day) ? on.filter((d) => d !== day) : [...on, day].sort((a, b) => a - b));
+  emit("assign", k, on.includes(day) ? on.filter((d) => d !== day) : [...on, day]);
 }
 </script>
 <template>

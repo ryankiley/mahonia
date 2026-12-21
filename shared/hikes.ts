@@ -131,10 +131,10 @@ export function hikeStretches<D extends Day>(
     distanceM: typedOf(days[h.day], h.walk, "distanceM"),
     entries: h.walk ? [h.walk] : undefined,
     rest: days[h.day]?.rest,
-    pieces: days[h.day]?.pieces,
   });
   if (!lines.routes.size) {
-    const ranges = tripDayRanges(hikes.map(asDay), lines.main, lines.trailM);
+    // the segments a day names are the list's own route's: not one of several trails', below
+    const ranges = tripDayRanges(hikes.map((h) => ({ ...asDay(h), pieces: days[h.day]?.pieces })), lines.main, lines.trailM);
     return hikes.map((h, k) => ({ ...h, ...ranges[k]! }));
   }
   const out: HikeStretch[] = hikes.map((h) => ({ ...h, fromM: 0, toM: 0 }));
@@ -142,8 +142,7 @@ export function hikeStretches<D extends Day>(
   hikes.forEach((h, k) => h.routeId && onRoute.set(h.routeId, [...(onRoute.get(h.routeId) ?? []), k]));
   for (const [id, ks] of onRoute) {
     const line = lines.routes.get(id)!;
-    // the segments a day names are the list's own route's, not one of its several trails'
-    const ranges = tripDayRanges(ks.map((k) => ({ ...asDay(hikes[k]!), pieces: undefined })), line.points, line.trailM);
+    const ranges = tripDayRanges(ks.map((k) => asDay(hikes[k]!)), line.points, line.trailM);
     ks.forEach((k, j) => {
       const r = ranges[j]!;
       Object.assign(out[k]!, ks.length === 1 && !r.placed ? { fromM: 0, toM: line.trailM ?? 0 } : r);

@@ -27,7 +27,7 @@ import {
 } from "../shared/polyline";
 import { CLIMB_SAMPLE_M, dayClimbsForRanges, elevationAt, gradeSeries, pieceBreaks, profileOfPieces, profileStretch } from "../shared/profile";
 import { isLoop, type LatLon } from "../shared/routeCodec";
-import { daysOrder, pieceDays, piecesOfDays } from "../shared/routeDays";
+import { daysOrder, pieceDays, pieceOps, piecesOfDays } from "../shared/routeDays";
 import { reshape, RouteEditor, spliceHeights } from "../shared/routeEdit";
 import { pinsOnKept, routeFromSegments, routeSegments } from "../shared/routeSegments";
 import { tripDayRanges } from "../shared/tripDay";
@@ -286,6 +286,13 @@ describe("days that say which segments they walk", () => {
     const blank = [{}, {}];
     expect(pieceDays(blank, spans, tripDayRanges(blank, BOTH))).toEqual([[0], [1]]);
     expect(piecesOfDays([[1, 2], [3]], 4)).toEqual([[], [0], [0], [1]]);
+    // written to the list: only the days it changes, the ones not stored yet made first
+    const ops = pieceOps([[0, 1], [2]], { days: [{ id: "a", sortOrder: 0, pieces: [0] }, { id: "b", sortOrder: 1 }] });
+    expect(ops).toEqual([
+      { t: "addDay", day: { id: expect.any(String), sortOrder: 2 } },
+      { t: "updateDay", id: "b", patch: { pieces: [0] } },
+      { t: "updateDay", id: (ops[0] as { day: { id: string } }).day.id, patch: { pieces: [1] } },
+    ]);
   });
 
   it("order the segments as they're walked, one with no day staying after the one it follows", () => {

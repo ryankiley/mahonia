@@ -10,10 +10,9 @@
 import { MAP_ELEVATION_ORIGIN } from "../../config/security";
 import { isLatLon } from "../../shared/coord";
 import { dayRangesOf, hikeStretches, mainLine, trailLines, type TrailLine } from "../../shared/hikes";
-import { uid } from "../../shared/id";
 import { isRouteEnd, MAX_DAYS, type Op } from "../../shared/ops";
 import { cumulativeM, type LatLon } from "../../shared/routeCodec";
-import { daysOrder, pieceDays, piecesOfDays, saysPieces, type PieceDays } from "../../shared/routeDays";
+import { daysOrder, pieceDays, pieceOps, saysPieces, type PieceDays } from "../../shared/routeDays";
 import { shownDayCount } from "../../shared/tripDay";
 import { tripDays } from "../../shared/foodPlan";
 import { TOO_LONG } from "../../shared/trails/limits";
@@ -165,7 +164,7 @@ function routeOf(segments: readonly RouteSegment[], work: ListState, of: readonl
         const seeded = now.waypoints?.find((w) => !w.routeId && w.kind === pin.kind && isRouteEnd(w));
         return [...(seeded ? [{ t: "removeWaypoint" as const, id: seeded.id }] : []), { t: "addWaypoint", waypoint: pin }];
       }),
-      ...(of ? sayDays(of, now) : []),
+      ...(of ? pieceOps(of, now) : []),
     ],
   };
 }
@@ -179,24 +178,6 @@ function daysNow(work: ListState, segments: readonly RouteSegment[]): number[][]
   const line = mainLine(work);
   const stretches = hikeStretches(days, { main: line?.points ?? [], trailM: work.trailDistanceM, routes: trailLines(work.routes) });
   return pieceDays(days, segments, dayRangesOf(stretches, days.length));
-}
-
-/** Each day told which segments it walks, where it doesn't say so already; a day not stored yet
- *  is made, with the blank ones before it, as the `days` part makes them. */
-function sayDays(of: readonly PieceDays[], work: ListState): Op[] {
-  const stored = storedDays(work);
-  const ops: Op[] = [];
-  const ids = stored.map((d) => d.id);
-  let order = stored.reduce((max, d) => Math.max(max, d.sortOrder), -1);
-  while (ids.length <= Math.max(-1, ...of.flat())) {
-    const id = uid();
-    ops.push({ t: "addDay", day: { id, sortOrder: ++order } });
-    ids.push(id);
-  }
-  piecesOfDays(of, ids.length).forEach((pieces, i) => {
-    if (`${pieces}` !== `${stored[i]?.pieces ?? []}`) ops.push({ t: "updateDay", id: ids[i]!, patch: { pieces } });
-  });
-  return ops;
 }
 
 /** One change to a segment: the one it names, by index, or none for a new one. */
@@ -262,7 +243,7 @@ export async function readSegmentEdits(raw: readonly unknown[]): Promise<Segment
         : `Couldn’t read the ground’s heights along segments entry ${edits.indexOf(e) + 1}, so nothing was changed. Check its points are [latitude, longitude] and on land, then try again in a moment.`;
     }
   }
-  return edits.map(({ points: _points, ...e }) => e);
+  return edits;
 }
 
 /** a line's points as sent, or what's wrong with them */
@@ -306,6 +287,6 @@ export function planSegmentEdits(edits: readonly SegmentEdit[], work: ListState)
   const order = daysOrder(segments.map((x) => x.days));
   const sorted = order.map((k) => segments[k]!);
   const days = sorted.map((x) => x.days);
-  if (sorted.length === now.length && sorted.every((x, k) => x.s.kept === k)) return { route: null, after: (w) => sayDays(days, w) };
+  if (sorted.length === now.length && sorted.every((x, k) => x.s.kept === k)) return { route: null, after: (w) => pieceOps(days, w) };
   return routeOf(sorted.map((x) => x.s), work, days);
 }
