@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-20",
+  "changed": [
+    "A new list now saves and gets its links once it has a route, a trail distance, both trip dates or a day filled in, not only an item.",
+    "A list with a route, a trail distance, both trip dates or a day filled in is never cleared automatically, however few items it has."
+  ]
+}

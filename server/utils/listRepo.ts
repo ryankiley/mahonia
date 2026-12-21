@@ -21,6 +21,7 @@ import { CLAIMED_LIST_CAP, LIST_META_KEYS, stateData } from "../../shared/types"
 import type { CatalogSearchResult } from "../../shared/catalogSearch";
 import type { ChangeAuthor, Item, ListData, ListMeta, ListMetaKey, ListSnapshot, ListState, SnapshotMeta, Totals } from "../../shared/types";
 import { normalizeShareCode } from "../../shared/links";
+import { DAY_KEYS } from "../../shared/localList";
 import { LIST_PURGE_GRACE_DAYS, LIST_REAP_STALE_DAYS } from "../../shared/retention";
 import { isRecord } from "../../shared/record";
 import { MAX_SUMMARY_LEN, summarizeOps } from "../../shared/changeSummary";
@@ -28,7 +29,7 @@ import { normalizeDistanceUnit } from "../../shared/trailDistance";
 import { normalizeRouteGeometry } from "../../shared/polyline";
 import { tidyProse, tidyText } from "../../shared/tidyText";
 import { displayHost, normalizeTrailUrl, safeUrl } from "../../shared/trailLink";
-import { atomically, isUniqueViolation, useDb, type Db } from "./db";
+import { atomically, isUniqueViolation, NO_TRIP_IN_COLUMNS, useDb, type Db } from "./db";
 import { getFavicon, warmFavicon } from "./trailFavicon";
 import { liveCatalogRows } from "./catalog";
 import { unitOf } from "./vaultRepo";
@@ -1247,25 +1248,34 @@ export async function applyOpsByEditHash(
 }
 
 // ---- maintenance: reap near-empty abandoned lists -------------------------
-// A pack list with 0 or 1 items isn't a real list — the editor won't even create a
-// server row until a list has real content (useGearList.hasRealContent), so these
-// are fully-emptied drafts or direct-API junk. Left alone they only accrete,
-// padding the table and burning slug/share-code space. A nightly cron soft-deletes
-// the stale ones.
+// A list with 0 or 1 items and no trip isn't a real list — the editor won't even
+// create a server row until a list has real content (hasRealContent in
+// shared/localList), so these are fully-emptied drafts, a link asked for and never
+// used, or direct-API junk. Left alone they only accrete, padding the table and
+// burning slug/share-code space. A nightly cron soft-deletes the stale ones.
 //
-// The CONTENT test is item count (<= 1): a real list (2+ items) is NEVER eligible,
-// however old — staleness is NOT grounds to delete a real list (a finished list can
-// sit untouched forever and must survive). Staleness (updated_at) is only a
-// debounce so we don't reap a near-empty list that's being actively built right
-// now. Soft-delete (deleted_at, mirroring the rest of the schema) drops the row from
-// every live query, frees the slug/share_code/edit_token (the unique indexes are WHERE
-// deleted_at IS NULL), and stays reversible. The window is LIST_REAP_STALE_DAYS.
+// The CONTENT test is item count (<= 1) and the trip (holdsTrip in shared/localList):
+// a real list (2+ items, or a trip with any number) is NEVER eligible, however old —
+// staleness is NOT grounds to delete a real list (a finished list can sit untouched
+// forever and must survive). Staleness (updated_at) is only a debounce so we don't
+// reap a near-empty list that's being actively built right now. Soft-delete
+// (deleted_at, mirroring the rest of the schema) drops the row from every live query,
+// frees the slug/share_code/edit_token (the unique indexes are WHERE deleted_at IS
+// NULL), and stays reversible. The window is LIST_REAP_STALE_DAYS.
 
 /**
- * Soft-delete near-empty abandoned lists (<= 1 item, untouched for `staleDays`).
- * Real lists (2+ items) are never eligible, however stale. Batched (`limit`) so one
- * run can never issue an unbounded delete — a backlog just drains over successive
- * nights. Returns how many were reaped.
+ * holdsTrip's half that reads `data` (shared/localList), as one JSON path: a trail of a
+ * trip of several, or a day with something on it. Lax, so a `days` or `routes` that
+ * isn't an array, or isn't there, is no trip rather than an error that stops the sweep.
+ */
+const TRIP_IN_DATA =
+  `lax $ ? (exists(@.routes[*]) || exists(@.days[*] ? (${DAY_KEYS.map((k) => `exists(@.${k})`).join(" || ")})))`;
+
+/**
+ * Soft-delete near-empty abandoned lists (<= 1 item, no trip, untouched for
+ * `staleDays`). Real lists (2+ items, or a trip) are never eligible, however stale.
+ * Batched (`limit`) so one run can never issue an unbounded delete — a backlog just
+ * drains over successive nights. Returns how many were reaped.
  */
 export async function reapAbandonedLists(
   d: Db,
@@ -1276,7 +1286,9 @@ export async function reapAbandonedLists(
   // One statement: a bounded subquery picks the eligible ids and the UPDATE
   // soft-deletes them, counted via RETURNING. The jsonb_array_length guard is
   // belt-and-suspenders: reap only rows whose ACTUAL item array holds <= 1 item, so
-  // a drifted item_count rollup can't cause a real (2+ item) list to be reaped.
+  // a drifted item_count rollup can't cause a real (2+ item) list to be reaped. The
+  // trip's columns are the reap index's own predicate (NO_TRIP_IN_COLUMNS); its half
+  // in `data` is, like the length guard, a recheck on the rows the index yields.
   const eligible = d
     .select({ id: lists.id })
     .from(lists)
@@ -1284,7 +1296,9 @@ export async function reapAbandonedLists(
       and(
         isLive(),
         lte(lists.itemCount, 1),
+        sql.raw(NO_TRIP_IN_COLUMNS),
         sql`jsonb_array_length(coalesce(${lists.data} -> 'items', '[]'::jsonb)) <= 1`,
+        sql`NOT jsonb_path_exists(${lists.data}, ${TRIP_IN_DATA}::jsonpath)`,
         lt(lists.updatedAt, cutoff),
       ),
     )

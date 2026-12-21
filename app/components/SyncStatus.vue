@@ -22,8 +22,8 @@ const now = useNow();
 // poll pulls in moves it too. Absent on a never-server-saved draft.
 const editedAt = computed(() => parseIsoTime(snapshot.value?.updatedAt));
 
-// the controller's own hasRealContent gate (a name or a weight; a bare
-// "Add an item" row doesn't count) — drives the empty-new-list case below
+// the controller's own hasRealContent gate (a bare "Add an item" row doesn't count) —
+// drives the empty-new-list case below
 const hasContent = computed(() => !!snapshot.value && hasRealContent(snapshot.value));
 
 // state word (announced on change) and the time suffix (silent, updates in place)

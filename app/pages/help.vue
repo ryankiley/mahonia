@@ -34,8 +34,10 @@ usePageSeo({
         <!-- ================= Links ================= -->
         <h2 id="links" class="help__section">Your list and its links</h2>
         <p>
-          A list needs no account. Once its first item has a name or a weight, it’s saved and gets
-          two links, both in the Sharing panel.
+          A list needs no account. It’s saved, and gets two links, both in the Sharing panel, once it
+          has an item with a name or a weight, or a trip: a route or the trail’s distance, both of the
+          trip’s dates, or a day filled in on the Trip tab. A trail link on its own isn’t a trip.
+          Copying either link saves the list straight away, whatever it holds.
         </p>
         <ul>
           <li>
@@ -76,9 +78,9 @@ usePageSeo({
           so if something older is lost, email me.
         </p>
         <p>
-          “Delete this list” removes it for everyone and can’t be undone in the app. Only a list with
-          one item or none is ever cleared automatically, after {{ LIST_REAP_STALE_DAYS }} days untouched. The
-          <NuxtLink to="/legal#privacy">privacy policy</NuxtLink> has the details.
+          “Delete this list” removes it for everyone and can’t be undone in the app. The only lists
+          cleared automatically are ones left untouched for {{ LIST_REAP_STALE_DAYS }} days with one item or
+          none and no trip. The <NuxtLink to="/legal#privacy">privacy policy</NuxtLink> has the details.
         </p>
 
         <h3>Packing</h3>

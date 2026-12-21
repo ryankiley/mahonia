@@ -12,7 +12,7 @@
 // the share views, none of which edit anything.
 
 import type { Op } from "./ops";
-import type { ListSnapshot } from "./types";
+import type { ListMeta, ListSnapshot, TripDay } from "./types";
 
 /** A list persisted to this browser's IndexedDB so its edits survive a reload. */
 export interface LocalListRecord {
@@ -26,18 +26,50 @@ export interface LocalListRecord {
 }
 
 /**
- * A list "has content" once any ITEM carries a name or a weight — nothing else counts.
- * The editor doesn't persist a draft (or count it as a keepable list) until then, so
- * opening the site and bouncing leaves no row behind; the sync line reads the same
- * gate to say "Saved on device" only when there's something saved.
- *
- * Deliberately NOT counted: a title, and a trail link. Both are things you can set
- * while circling a list you never actually make, and a pack list with no gear in it
- * isn't a pack list. A link-only draft still shows its site mark — ListHead asks
- * /api/trail-favicon directly, so nothing about the icon depends on having a row.
+ * A list "has content" once any ITEM carries a name or a weight, or once it holds a
+ * trip (holdsTrip). The editor doesn't save a draft to the server, links and all,
+ * until then, so opening the site and bouncing leaves no row behind; the sync line
+ * reads the same gate to say "Saved on device" only when there's something saved.
+ * Asking for a link saves a list whatever it holds (useGearList's saveDraft).
  */
-export function hasRealContent(s: Pick<ListSnapshot, "items">): boolean {
-  return s.items.some((i) => i.name.trim() !== "" || i.unitWeightMg > 0);
+export function hasRealContent(s: ListSnapshot): boolean {
+  return s.items.some((i) => i.name.trim() !== "" || i.unitWeightMg > 0) || holdsTrip(s);
+}
+
+/** The list's fields that are each a trip on their own: a typed distance, a route's line,
+ *  its profile (holdsTrip). */
+export const TRIP_META_KEYS = [
+  "trailDistanceM", "trailProfile", "routeGeometry",
+] as const satisfies readonly (keyof ListMeta)[];
+/** The trip's dates, which are one only as a pair (holdsTrip). */
+export const TRIP_DATE_KEYS = ["startDate", "endDate"] as const satisfies readonly (keyof ListMeta)[];
+/** A day's fields that each put something on it (holdsTrip). */
+export const DAY_KEYS = [
+  "distanceM", "ascentM", "descentM", "label", "title", "note", "entries", "rest", "night",
+] as const satisfies readonly (keyof TripDay)[];
+
+/**
+ * Whether a list holds a trip someone planned: a typed distance or a route
+ * (TRIP_META_KEYS), a trail of a trip of several, both of the trip's dates, or a day
+ * with something on it (DAY_KEYS). A trip is often where a list starts (Ryan,
+ * 2026-12-20: "Yes, save it"), so it saves a draft (hasRealContent), and the nightly
+ * reap keeps a list that holds one however few items it has (reapAbandonedLists says
+ * this rule in SQL, built from the same keys).
+ *
+ * Not a trip on its own: a title, the people coming, a trail link or its title, one
+ * date (the range picker stores the start on the first press), a day added and left
+ * empty, or the distance's unit. Each is something set while circling a list never made.
+ *
+ * Each field is read for being THERE, as SQL's IS NOT NULL and jsonpath's exists() read
+ * it: the reducer stores a blank one as absent, never as "", 0, false or [].
+ */
+function holdsTrip(s: ListSnapshot): boolean {
+  return (
+    TRIP_META_KEYS.some((k) => s[k] != null) ||
+    TRIP_DATE_KEYS.every((k) => s[k] != null) ||
+    !!s.routes?.length ||
+    !!s.days?.some((d) => DAY_KEYS.some((k) => d[k] != null))
+  );
 }
 
 /** Fixed key for the single in-progress, not-yet-saved draft (one at a time). */

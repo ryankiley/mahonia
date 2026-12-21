@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DRAFT_KEY, claimedLocalKey, copyReadableBy, localKey } from "../shared/localList";
+import { DRAFT_KEY, claimedLocalKey, copyReadableBy, hasRealContent, localKey } from "../shared/localList";
 import { rebaseOnto } from "../shared/ops";
 import type { ListSnapshot } from "../shared/types";
+import { item, snapshotFor } from "./helpers/list";
 
 // A small authoritative snapshot, as the server would return it.
 const server = (): ListSnapshot => ({
@@ -16,6 +17,16 @@ const server = (): ListSnapshot => ({
   shareCode: "abc",
   slug: "trip",
   version: 3,
+});
+
+// The gate on a draft's first save, which is when it gets its links. What makes a trip,
+// the other thing that counts, is tests/reapLists.test.ts's table, beside the reap.
+describe("hasRealContent", () => {
+  it("counts an item with a name or a weight, and not a blank one", () => {
+    expect(hasRealContent(snapshotFor({ items: [item({ id: "i1" })] }))).toBe(false);
+    expect(hasRealContent(snapshotFor({ items: [item({ id: "i1", name: "Tent" })] }))).toBe(true);
+    expect(hasRealContent(snapshotFor({ items: [item({ id: "i1", unitWeightMg: 900_000 })] }))).toBe(true);
+  });
 });
 
 describe("localKey", () => {

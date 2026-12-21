@@ -152,8 +152,8 @@ describe("runDdl", () => {
   it("makes an index that is missing from a table that is there", async () => {
     const db = await createTestDb(SCHEMA_DDL);
     const all = await indexesOf(db);
-    await db.execute(sql`drop index idx_lists_reap`);
-    expect(await indexesOf(db)).not.toContain("idx_lists_reap");
+    await db.execute(sql`drop index idx_lists_reapable`);
+    expect(await indexesOf(db)).not.toContain("idx_lists_reapable");
 
     await runDdl(db, SCHEMA_DDL);
     expect(await indexesOf(db)).toEqual(all);

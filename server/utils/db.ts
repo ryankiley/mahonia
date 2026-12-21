@@ -13,6 +13,7 @@ import { VAULT_DDL } from "./vaultSchema";
 import { ACCOUNT_DDL } from "./accountSchema";
 import { alteringLast, runDdl } from "./ddl";
 import { memoized } from "./memoize";
+import { TRIP_DATE_KEYS, TRIP_META_KEYS } from "../../shared/localList";
 
 /**
  * The connection handle every repo takes: Neon's HTTP driver in production,
@@ -158,6 +159,17 @@ export async function writtenByAnotherPostgres(
   );
 }
 
+const columnsOf = (keys: readonly (keyof typeof schema.lists.$inferSelect)[]) =>
+  keys.map((k) => schema.lists[k].name).join(", ");
+
+/**
+ * holdsTrip's column half (shared/localList), negated: no typed distance or route, and
+ * not both dates. Literal text with no bound parameters, in the reap's index predicate
+ * and in its query alike, so the planner can prove the index serves the query.
+ */
+export const NO_TRIP_IN_COLUMNS =
+  `num_nonnulls(${columnsOf(TRIP_META_KEYS)}) = 0 AND num_nulls(${columnsOf(TRIP_DATE_KEYS)}) > 0`;
+
 // lists DDL. Safe on PGlite + Neon.
 // CREATE TABLE IF NOT EXISTS won't add a column to a table that already exists, so a
 // new column ships as an ALTER beside its CREATE and is folded in once it has
@@ -206,10 +218,16 @@ export const LISTS_DDL: string[] = [
   // the `updated_at < cutoff` RANGE — the query takes no order, it just takes the
   // first `limit` rows the scan yields. Without this the sweep is a full table scan
   // that gets slower every day the table grows. The predicate is written to match the
-  // query's exactly, so the planner can prove one implies the other. The
-  // jsonb_array_length guard in the query stays out of it: it is a cheap recheck on
-  // an already-narrow candidate set, not something to index.
-  `CREATE INDEX IF NOT EXISTS idx_lists_reap ON lists(updated_at) WHERE status='active' AND deleted_at IS NULL AND item_count <= 1`,
+  // query's exactly, so the planner can prove one implies the other. It leaves out a
+  // list whose columns hold a trip (NO_TRIP_IN_COLUMNS), which the reap keeps for good,
+  // so the scan doesn't read every such list ever made again each night. What the
+  // query reads out of `data` (the item array's length, the days, a trip's trails)
+  // stays out of it and is rechecked per row: a list kept only by its days or trails
+  // still sits in the index and is read each night.
+  `CREATE INDEX IF NOT EXISTS idx_lists_reapable ON lists(updated_at) WHERE status='active' AND deleted_at IS NULL AND item_count <= 1 AND ${NO_TRIP_IN_COLUMNS}`,
+  // the reap's index before it left out lists that hold a trip. Delete this once it
+  // has deployed.
+  `DROP INDEX IF EXISTS idx_lists_reap`,
   // the second stage (purgeDeletedLists) walks the OPPOSITE condition to every
   // partial index above: soft-deleted rows past the grace window. `WHERE deleted_at
   // IS NULL` cannot serve `WHERE deleted_at IS NOT NULL`, so this is its own index.
