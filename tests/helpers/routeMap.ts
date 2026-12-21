@@ -32,6 +32,7 @@ type MapProps = {
   here?: Here | null;
   saveRoute?: (oldLine: Point[], r: Reshaped) => Promise<void>;
   distanceUnit?: "mi" | "km";
+  trailName?: string | null;
 };
 
 /**

@@ -35,6 +35,7 @@ import { fitTextarea, gripStep, refocusGrip } from "~/composables/dom";
 import { createPointerDrag } from "~/utils/pointerDrag";
 import { useTrailPlanRoute } from "~/composables/useTrailPlanRoute";
 import { useRouteSave } from "~/composables/useRouteSave";
+import { trailSearchName } from "~/utils/mapOpening";
 import { useTripLoadModel } from "~/composables/useTripLoadModel";
 
 // Planning mode's body: the trip broken into days, and what the pack weighs on each.
@@ -272,6 +273,8 @@ watch(
     if (g) drawingRoute.value = false;
   },
 );
+/** the name that empty map looks for (RouteMap's trailName) */
+const trailName = computed(() => trailSearchName(props.snapshot));
 
 // "Show my location": where the phone is, and where that puts you in the plan. Kept on
 // this device and nowhere else (app/composables/useHere).
@@ -991,6 +994,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       v-if="snapshot.routeGeometry || drawingRoute"
       :geometry="snapshot.routeGeometry ?? ''"
       :draw-first="drawingRoute && !snapshot.routeGeometry"
+      :trail-name="trailName"
       :day-distances-m="dayDistancesM"
       :ranges="ranges"
       :trail-m="snapshot.trailDistanceM"

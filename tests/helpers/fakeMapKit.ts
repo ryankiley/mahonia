@@ -26,6 +26,7 @@ type Box = [[number, number], [number, number]];
 type Padding = { top: number; right: number; bottom: number; left: number };
 /** what a fit is asked for: the room round the box, how far in it may go, which way it faces */
 type FitOptions = { padding?: Padding; maxZoom?: number; bearing?: number };
+type Camera = { lng: number; lat: number; zoom: number; bearing: number; pitch: number };
 
 /** How the kit behaves for the next mount, and what it was asked for. */
 export const fake = {
@@ -170,8 +171,20 @@ export class FakeMap extends Evented {
       this.fire("click", { point, lngLat: this.unproject([point.x, point.y]), originalEvent: e });
     });
     fake.maps.push(this);
+    // where MapLibre's map is made: its options' camera, held inside its limits
+    this.zoom = this.clampZoom(0);
+    // MapLibre's own, its constructor's first listener: a camera nothing has moved yet takes the
+    // style's as the style loads, a move carrying nobody's event data. A map left where it was
+    // made, on the world, is one; a reader's move it is not.
+    this.on("style.load", () => {
+      if (!this.unmodified) return;
+      const { center, zoom, bearing, pitch } = (this.styles.at(-1) ?? {}) as { center?: LngLatLike; zoom?: number; bearing?: number; pitch?: number };
+      this.jumpTo({ center, zoom, bearing, pitch });
+    });
     this.setStyle(options.style as Record<string, unknown>);
   }
+  /** no move since it was made has changed the camera (MapLibre's renderedState.unmodified) */
+  private unmodified = true;
 
   // ---- the style: loaded a beat after it's set, as MapLibre's is
   setStyle(style: Record<string, unknown>, _opts?: unknown) {
@@ -280,42 +293,57 @@ export class FakeMap extends Evented {
   private size() {
     return { w: this.container.clientWidth || 400, h: this.container.clientHeight || 320 };
   }
-  private moved(eventData: object = {}, zoomed = true, turned = false) {
-    this.fire("movestart", eventData as Record<string, unknown>);
-    this.fire("move", eventData as Record<string, unknown>);
-    if (zoomed) this.fire("zoom", eventData as Record<string, unknown>);
-    if (turned) this.fire("rotate", eventData as Record<string, unknown>);
-    this.fire("moveend", eventData as Record<string, unknown>);
-    if (zoomed) this.fire("zoomend", eventData as Record<string, unknown>);
+  private camera(): Camera {
+    return { lng: this.center.lng, lat: this.center.lat, zoom: this.zoom, bearing: this.bearing, pitch: this.pitch };
+  }
+  /** A move from `was` to where the camera is now, as MapLibre tells one: a zoom's events only if
+   *  it zoomed, a turn's only if it turned, a lean's only if it leant. One that changed the camera
+   *  leaves it no longer where it was made (`unmodified`), unless it was only a limit closing in
+   *  (`keep`, MapLibre's keepUnmodified). */
+  private moved(was: Camera, eventData: object = {}, keep = false) {
+    const now = this.camera();
+    const [zoomed, turned, leant] = [now.zoom !== was.zoom, now.bearing !== was.bearing, now.pitch !== was.pitch];
+    if (!keep && (zoomed || turned || leant || now.lng !== was.lng || now.lat !== was.lat)) this.unmodified = false;
+    const data = eventData as Record<string, unknown>;
+    this.fire("movestart", data);
+    this.fire("move", data);
+    if (zoomed) this.fire("zoom", data);
+    if (turned) this.fire("rotate", data);
+    this.fire("moveend", data);
+    if (zoomed) this.fire("zoomend", data);
+    if (leant) {
+      this.fire("pitch", data);
+      this.fire("pitchend", data);
+    }
   }
   private clampZoom(z: number, max = this.maxZoom) {
     return Math.min(Math.min(max, this.maxZoom), Math.max(this.minZoom, z));
   }
   jumpTo(o: { center?: LngLatLike; zoom?: number; bearing?: number; pitch?: number }, eventData?: object) {
+    const was = this.camera();
     if (o.center) this.center = toLngLat(o.center);
     if (o.zoom != null) this.zoom = this.clampZoom(o.zoom);
-    const turned = o.bearing != null && o.bearing !== this.bearing;
-    if (turned) this.bearing = o.bearing!;
-    const leant = o.pitch != null && Math.min(o.pitch, this.maxPitch) !== this.pitch;
-    if (leant) this.pitch = Math.min(o.pitch!, this.maxPitch);
-    this.moved(eventData, true, turned);
-    if (leant) {
-      this.fire("pitch", eventData as Record<string, unknown>);
-      this.fire("pitchend", eventData as Record<string, unknown>);
-    }
+    if (o.bearing != null) this.bearing = o.bearing;
+    if (o.pitch != null) this.pitch = Math.min(o.pitch, this.maxPitch);
+    this.moved(was, eventData);
     return this;
   }
   getPitch() {
     return this.pitch;
   }
-  /** a test's moves land at once, so the map is never caught mid-move */
+  /** A test's moves land at once, so the map is caught mid-move only where a test says it is:
+   *  a reader's drag or pinch, or a flight, under way. */
+  moving = false;
   isMoving() {
-    return false;
+    return this.moving;
   }
   /** the furthest it may lean; a map leaning further is stood up to it, as MapLibre's is */
   setMaxPitch(max: number) {
     this.maxPitch = max;
-    if (this.pitch > max) this.jumpTo({ pitch: max });
+    if (this.pitch <= max) return this;
+    const was = this.camera();
+    this.pitch = max;
+    this.moved(was, {}, true);
     return this;
   }
   getBearing() {
@@ -323,8 +351,9 @@ export class FakeMap extends Evented {
   }
   /** a turn, as a reader's drag makes one: no zoom, and no eventData of ours */
   setBearing(b: number, eventData?: object) {
+    const was = this.camera();
     this.bearing = b;
-    this.moved(eventData, false, true);
+    this.moved(was, eventData);
     return this;
   }
   /** where a fit would go, without going (the box's middle, as MapLibre puts it), and
@@ -365,20 +394,17 @@ export class FakeMap extends Evented {
     };
   }
   panBy([x, y]: [number, number], _o?: unknown, eventData?: object) {
+    const was = this.camera();
     const c = this.project(this.center);
     this.center = this.unproject([c.x + x, c.y + y]);
-    this.moved(eventData, false);
+    this.moved(was, eventData);
     return this;
   }
   zoomIn() {
-    this.zoom = this.clampZoom(this.zoom + 1);
-    this.moved();
-    return this;
+    return this.jumpTo({ zoom: this.zoom + 1 });
   }
   zoomOut() {
-    this.zoom = this.clampZoom(this.zoom - 1);
-    this.moved();
-    return this;
+    return this.jumpTo({ zoom: this.zoom - 1 });
   }
   resize(eventData?: object) {
     this.fire("resize", (eventData ?? {}) as Record<string, unknown>);

@@ -7,6 +7,8 @@ import { cumulativeM, type LatLon } from "~~/shared/routeCodec";
 import { metresPerPixel } from "~~/shared/trails/grid";
 import type { Stretch } from "~~/shared/trails/match";
 import { routeOnMapTrails, snapToMapTrails } from "~/utils/trails";
+import { FLY_MS, TRAILS_ZOOM } from "~/utils/mapOpening";
+import { motionIsInstant } from "~/plugins/inputModality.client";
 
 /**
  * RESHAPING THE ROUTE ON THE MAP (Ryan, 2026-12-08: "grab the line anywhere and drag it onto a
@@ -48,6 +50,13 @@ const DRAG_SLOP_PX = 4;
 const MIN_STROKE_M = 40;
 /** The closest out a line can be drawn from: a valley's trails, a few kilometres across. */
 const DRAW_ZOOM = 10;
+/**
+ * The most a pen press further out than DRAW_ZOOM takes the map in (zoomInAt): from a county or
+ * a state, straight to where the trails show; from a continent or the world, to a region first,
+ * since a fingertip there covers a hundred kilometres, and a press that went all the way in
+ * would land somewhere nobody pressed.
+ */
+const ZOOM_IN_STEP = 6;
 
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 const linesOf = (lines: { kind: string; points: LatLon[] }[]): FeatureCollection => ({
@@ -98,6 +107,27 @@ interface EditDeps {
 }
 
 export type Tool = "drag" | "draw" | "erase";
+
+/**
+ * WHAT THE BAR SAYS, as the edit stands: what a press does now, with this tool, on this line, at
+ * this zoom. Before anything is drawn, only the pen does anything, so the other two say to draw
+ * the route first rather than how to drag or rub out a line that isn't there (a first-time
+ * walkthrough, 2026-12-20, read "Drag the line onto a trail" over an empty map). And the pen,
+ * further out than it draws (`drawable`), says that a press takes the map in, which it does.
+ *
+ * `line`: there is a line, gaps and all. `gaps`: it has a gap in it.
+ */
+export function editHint(s: { tool: Tool; line: boolean; gaps: boolean; drawable: boolean }): string {
+  if (!s.line && s.tool !== "draw") return "Use Draw a line to draw the route first.";
+  if (s.tool === "erase")
+    return s.gaps
+      ? "Erase more, or join the gap up: tap it with Drag the line, or draw across it."
+      : "Drag along the line to erase it, or tap between two points to erase that part.";
+  if (s.tool === "drag") return s.gaps ? "Tap the gap to join it along the trails, or drag it onto one." : "Drag the line onto a trail. Tap a point to take it out.";
+  if (!s.drawable) return s.line ? "Tap the map to zoom in close enough to draw." : "Tap where the hike starts to zoom in there.";
+  if (s.gaps) return "Draw across the gap to join the route up.";
+  return s.line ? "Draw from the route back onto it, or on from an end." : "Draw the hike along the trails, from where it starts.";
+}
 
 const straight = (pts: readonly LatLon[]): Stretch[] => pts.slice(1).map((p, i) => ({ points: [pts[i]!, p], onTrail: false }));
 
@@ -151,15 +181,15 @@ export function useRouteMapEdit(d: EditDeps) {
   const canRedo = computed(() => (version.value, editor.value?.canRedo ?? false));
   const edited = computed(() => (version.value, editor.value?.edited ?? false));
 
+  /** close enough in for the pen to draw (DRAW_ZOOM) */
+  const drawable = () => (d.map()?.getZoom() ?? DRAW_ZOOM) >= DRAW_ZOOM;
+  /** whether the map was close enough to draw when the bar last said the tool's hint, so a zoom
+   *  that changes it says so (onZoomEnd) */
+  let hintedDrawable: boolean | null = null;
   const hint = () => {
     const ed = editor.value;
-    if (tool.value === "erase")
-      return ed?.gaps
-        ? "Erase more, or join the gap up: tap it with Drag the line, or draw across it."
-        : "Drag along the line to erase it, or tap between two points to erase that part.";
-    if (ed?.gaps) return tool.value === "draw" ? "Draw across the gap to join the route up." : "Tap the gap to join it along the trails, or drag it onto one.";
-    if (tool.value === "drag") return "Drag the line onto a trail. Tap a point to take it out.";
-    return ed?.legs.length ? "Draw from the route back onto it, or on from an end." : "Zoom in to where the walk starts, and draw it along the trails.";
+    hintedDrawable = drawable();
+    return editHint({ tool: tool.value, line: !!ed?.legs.length, gaps: !!ed?.gaps, drawable: hintedDrawable });
   };
 
   const source = (id: string) => d.map()?.getSource<GeoJSONSource>(id);
@@ -364,6 +394,18 @@ export function useRouteMapEdit(d: EditDeps) {
     note.value = hint();
     hover(null);
   }
+  /**
+   * The map come to rest at a new zoom, while nothing is being drawn, dragged or saved: the pen's
+   * hint says what a press does there, before one is tried, rather than after a stroke has
+   * panned the map (a first-time walkthrough, 2026-12-20). Only when the zoom has crossed into or
+   * out of where the pen draws, the one thing a zoom changes in the hint, so what the last
+   * stroke had to say stays until then.
+   */
+  function onZoomEnd() {
+    if (!editing.value || gesture || saving.value || tool.value !== "draw" || drawable() === hintedDrawable) return;
+    note.value = hint();
+    hover(null);
+  }
 
   // ---- a gesture ----
 
@@ -417,7 +459,8 @@ export function useRouteMapEdit(d: EditDeps) {
     if (gesture) return true;
     const canvas = m.getCanvas();
     const over = () => !!e && !!hitAt(e.point.x, e.point.y, { lat: e.lngLat.lat, lon: e.lngLat.lng });
-    if (tool.value === "draw") canvas.style.cursor = "crosshair";
+    // the pen too far out to draw: a press zooms in (zoomInAt), and the pointer says so
+    if (tool.value === "draw") canvas.style.cursor = drawable() ? "crosshair" : "zoom-in";
     else if (tool.value === "erase") canvas.style.cursor = over() ? "crosshair" : "";
     else canvas.style.cursor = over() ? "grab" : "";
     return true;
@@ -434,6 +477,15 @@ export function useRouteMapEdit(d: EditDeps) {
     const ll = { lat: e.lngLat.lat, lon: e.lngLat.lng };
     const press: Press = { x0: at.clientX, y0: at.clientY, moved: false, free: free.value || !!oe.altKey };
     let act: Act | null;
+    if (tool.value === "draw" && (m.isZooming() || !drawable())) {
+      // Too far out to draw: the press takes the map in, to where it was made, and doesn't pan it
+      // (MapLibre pans a press nobody claims). The next stroke draws, once the map is there. A
+      // press while it's still zooming draws nothing and starts no other zoom: a tap on a phone
+      // is a touch and then, as it lifts, the mouse press the browser makes of it.
+      e.preventDefault();
+      if (!m.isZooming()) zoomInAt(m, ll);
+      return;
+    }
     if (tool.value === "draw") act = drawing(press, m, ll);
     else {
       // a drag or a rub starts on the line; a press beside it is the map's pan
@@ -503,15 +555,22 @@ export function useRouteMapEdit(d: EditDeps) {
 
   // ---- the three tools ----
 
+  /**
+   * A pen press further out than it draws, taken in toward: centred on where it was pressed, at the
+   * zoom where the map's paths show (TRAILS_ZOOM), or ZOOM_IN_STEP closer from a long way out. A
+   * stroke across a whole range is more of the map's trails than a sketch is matched over, and
+   * too coarse to say which, so the pen doesn't draw out there; it used to refuse, and the press
+   * panned the map instead. The reader's own move: the view is theirs from here (RouteMap's
+   * `touched`).
+   */
+  function zoomInAt(m: GlMap, at: LatLon) {
+    const zoom = Math.min(TRAILS_ZOOM, m.getZoom() + ZOOM_IN_STEP);
+    m.easeTo({ center: [at.lon, at.lat], zoom, duration: motionIsInstant() ? 0 : FLY_MS });
+  }
+
   /** THE PENCIL: the stroke gathered as the finger moves, and put into the route as it lifts
-   *  (applyStroke). */
-  function drawing(press: Press, m: GlMap, from: LatLon): Act | null {
-    // a stroke across a whole range is more of the map's trails than a sketch is matched
-    // over, and too coarse to say which: further out, the press is the map's pan
-    if (m.getZoom() < DRAW_ZOOM) {
-      note.value = "Zoom in closer to draw.";
-      return null;
-    }
+   *  (applyStroke). Only close enough in to draw (onDown, zoomInAt). */
+  function drawing(press: Press, m: GlMap, from: LatLon): Act {
     sketch = [from];
     return {
       move(p, x, y) {
@@ -795,6 +854,7 @@ export function useRouteMapEdit(d: EditDeps) {
     setTool,
     hover,
     onDown,
+    onZoomEnd,
     dispose: endGesture,
   };
 }

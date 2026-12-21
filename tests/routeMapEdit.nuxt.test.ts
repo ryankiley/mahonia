@@ -3,7 +3,7 @@
 // the gesture's end used to write over with the tool's own hint.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Map as GlMap, MapMouseEvent } from "maplibre-gl";
-import { useRouteMapEdit } from "~/composables/useRouteMapEdit";
+import { editHint, useRouteMapEdit, type Tool } from "~/composables/useRouteMapEdit";
 import { routeOnMapTrails, snapToMapTrails } from "~/utils/trails";
 import { cumulativeM, decodePolyline } from "~~/shared/polyline";
 import type { LatLon } from "~~/shared/routeCodec";
@@ -26,10 +26,18 @@ const fromPx = (x: number, y: number) => {
 
 /** what the edit has handed the map to draw, by source */
 const drawn = new Map<string, { features: { geometry: { coordinates: unknown } }[] }>();
+/** the map's zoom: close in, unless a test takes it out (the pixels above stay two metres) */
+let zoom = 15;
+/** a zoom the edit asks of the camera lands at once, as a test has no frames to ease through;
+ *  the map is caught mid-zoom only where a test says so */
+let zooming = false;
+const easeTo = vi.fn((o: { zoom?: number }) => void (zoom = o.zoom ?? zoom));
 const map = {
   project: ([lon, lat]: [number, number]) => toPx(lon, lat),
   unproject: ([x, y]: [number, number]) => fromPx(x, y),
-  getZoom: () => 15,
+  getZoom: () => zoom,
+  isZooming: () => zooming,
+  easeTo,
   getCenter: () => ({ lat: at(0, 0).lat, lng: at(0, 0).lon }),
   getCanvas: () => ({ style: {} }),
   dragPan: { enable: () => {}, disable: () => {} },
@@ -42,7 +50,7 @@ const map = {
 /** the dots on the line, as pixels across the map */
 const dots = () => (drawn.get("route-edit-anchors")?.features ?? []).map((f) => Math.round(toPx(...(f.geometry.coordinates as [number, number])).x));
 
-function editing(line: LatLon[], save = vi.fn()) {
+function editing(line: LatLon[], save = vi.fn(), fresh = false) {
   const edit = useRouteMapEdit({
     map: () => map,
     styled: () => true,
@@ -55,24 +63,21 @@ function editing(line: LatLon[], save = vi.fn()) {
     save,
     redraw: () => {},
   });
-  edit.start();
+  edit.start(fresh);
   return edit;
 }
 
 /** a press at (x, y), moves through the points after it, and a lift at the last, which is not
- *  waited for */
+ *  waited for; what the map heard is handed back */
 function press(edit: ReturnType<typeof editing>, path: [number, number][]) {
   const [x0, y0] = path[0]!;
   const ll = fromPx(x0, y0);
-  edit.onDown({
-    originalEvent: { button: 0, clientX: x0, clientY: y0 },
-    point: { x: x0, y: y0 },
-    lngLat: ll,
-    preventDefault: () => {},
-  } as unknown as MapMouseEvent);
+  const down = { originalEvent: { button: 0, clientX: x0, clientY: y0 }, point: { x: x0, y: y0 }, lngLat: ll, preventDefault: vi.fn() };
+  edit.onDown(down as unknown as MapMouseEvent);
   for (const [x, y] of path.slice(1)) window.dispatchEvent(new MouseEvent("pointermove", { clientX: x, clientY: y }));
   const [x1, y1] = path.at(-1)!;
   window.dispatchEvent(new MouseEvent("pointerup", { clientX: x1, clientY: y1 }));
+  return down;
 }
 
 /** the same, and whatever the gesture's end waits on has come */
@@ -101,6 +106,9 @@ let live: ReturnType<typeof editing> | null = null;
 afterEach(() => {
   live?.cancel();
   live = null;
+  zoom = 15;
+  zooming = false;
+  easeTo.mockClear();
   vi.mocked(routeOnMapTrails).mockReset();
   vi.mocked(snapToMapTrails).mockReset();
 });
@@ -312,5 +320,125 @@ describe("the draft, through a gesture", () => {
     expect(sent.some((d) => d.features.length > 0)).toBe(true);
     expect(sent.at(-1)!.features).toEqual([]);
     expect(drawn.get("route-edit-draft")!.features).toEqual([]);
+  });
+});
+
+// What the bar says before anything is tried (a first-time walkthrough, 2026-12-20): the drag
+// tool over a map with nothing drawn said "Drag the line onto a trail", and the pen at county
+// zoom said nothing until a stroke had already panned the map instead of drawing.
+describe("the edit bar, before a press", () => {
+  const says = (tool: Tool, line: boolean, gaps = false, drawable = true) => editHint({ tool, line, gaps, drawable });
+
+  it("says to draw the route first, while there's nothing to drag or erase", () => {
+    expect(says("drag", false)).toBe("Use Draw a line to draw the route first.");
+    expect(says("erase", false)).toBe("Use Draw a line to draw the route first.");
+    expect(says("draw", false)).toBe("Draw the hike along the trails, from where it starts.");
+    expect(says("drag", true)).toBe("Drag the line onto a trail. Tap a point to take it out.");
+  });
+
+  it("says the pen's press takes the map in, further out than it draws", () => {
+    expect(says("draw", false, false, false)).toBe("Tap where the hike starts to zoom in there.");
+    expect(says("draw", true, false, false)).toBe("Tap the map to zoom in close enough to draw.");
+    expect(says("draw", true, true, false)).toBe("Tap the map to zoom in close enough to draw.");
+    expect(says("draw", true, true, true)).toBe("Draw across the gap to join the route up.");
+    // the other tools work at any zoom
+    expect(says("drag", true, false, false)).toBe("Drag the line onto a trail. Tap a point to take it out.");
+  });
+
+  it("speaks of a hike, never a walk", () => {
+    const all = (["drag", "draw", "erase"] as Tool[]).flatMap((tool) =>
+      [false, true].flatMap((line) => [false, true].flatMap((gaps) => [false, true].map((drawable) => editHint({ tool, line, gaps, drawable })))),
+    );
+    expect(all.filter((s) => /\bwalk/i.test(s))).toEqual([]);
+  });
+
+  it("on a route not yet drawn, says so for each tool picked", () => {
+    const edit = (live = editing([], vi.fn(), true));
+    expect(edit.note.value).toBe("Draw the hike along the trails, from where it starts.");
+    edit.setTool("drag");
+    expect(edit.note.value).toBe("Use Draw a line to draw the route first.");
+    edit.setTool("erase");
+    expect(edit.note.value).toBe("Use Draw a line to draw the route first.");
+  });
+
+  it("follows the zoom as the map comes to rest, so the pen's hint is right before it's tried", () => {
+    zoom = 8;
+    const edit = (live = editing([], vi.fn(), true));
+    expect(edit.note.value).toBe("Tap where the hike starts to zoom in there.");
+    zoom = 12;
+    edit.onZoomEnd();
+    expect(edit.note.value).toBe("Draw the hike along the trails, from where it starts.");
+    zoom = 9;
+    edit.onZoomEnd();
+    expect(edit.note.value).toBe("Tap where the hike starts to zoom in there.");
+  });
+
+  it("leaves what a stroke had to say until a zoom changes what the pen can do", async () => {
+    const edit = (live = editing(east(3000)));
+    edit.setTool("draw");
+    await gesture(edit, across(300, 900, 100));
+    const refused = "Start the line on the route and finish it back on the route, or draw on from an end.";
+    expect(edit.note.value).toBe(refused);
+    zoom = 13;
+    edit.onZoomEnd();
+    expect(edit.note.value).toBe(refused);
+    zoom = 9;
+    edit.onZoomEnd();
+    expect(edit.note.value).toBe("Tap the map to zoom in close enough to draw.");
+  });
+});
+
+// The pen further out than it draws: the press was refused and MapLibre panned the map under it
+// (a first-time walkthrough, 2026-12-20). Now the press takes the map in, to where it was made.
+describe("a pen press too far out to draw", () => {
+  it("zooms the map in to where the trails show, centred on the press, and pans nothing", async () => {
+    zoom = 9;
+    const edit = (live = editing([], vi.fn(), true));
+    const down = press(edit, [[400, 300]]);
+    expect(down.preventDefault).toHaveBeenCalled();
+    const ll = fromPx(400, 300);
+    expect(easeTo).toHaveBeenCalledTimes(1);
+    expect(easeTo.mock.calls[0]![0]).toMatchObject({ center: [ll.lng, ll.lat], zoom: 13 });
+    await vi.waitFor(() => expect(edit.busy.value).toBe(false));
+    expect(edit.canUndo.value).toBe(false);
+    expect(snapToMapTrails).not.toHaveBeenCalled();
+  });
+
+  it("goes no more than six levels at a press, so a press on the whole world lands on a region", () => {
+    zoom = 2;
+    const edit = (live = editing([], vi.fn(), true));
+    press(edit, [[400, 300]]);
+    expect(easeTo.mock.calls[0]![0]).toMatchObject({ zoom: 8 });
+  });
+
+  it("draws nothing on a press while it's still zooming, as a phone's tap presses twice", async () => {
+    zoom = 9;
+    const edit = (live = editing([], vi.fn(), true));
+    press(edit, [[400, 300]]);
+    // still zooming, and past where the pen draws: the mouse press a tap becomes, as it lifts
+    zooming = true;
+    const down = press(edit, [
+      [400, 300],
+      [500, 300],
+      [600, 300],
+    ]);
+    expect(down.preventDefault).toHaveBeenCalled();
+    expect(easeTo).toHaveBeenCalledTimes(1);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(snapToMapTrails).not.toHaveBeenCalled();
+    zooming = false;
+    vi.mocked(snapToMapTrails).mockImplementation(async (_origin, pts) => ({ stretches: [{ points: [...pts], onTrail: true }] }) as never);
+    await gesture(edit, across(300, 900, 300));
+    expect(edit.canUndo.value).toBe(true);
+  });
+
+  it("draws, once the map is in", async () => {
+    zoom = 9;
+    const edit = (live = editing([], vi.fn(), true));
+    press(edit, [[400, 300]]);
+    vi.mocked(snapToMapTrails).mockImplementation(async (_origin, pts) => ({ stretches: [{ points: [...pts], onTrail: true }] }) as never);
+    await gesture(edit, across(300, 900, 300));
+    expect(edit.canUndo.value).toBe(true);
+    expect(easeTo).toHaveBeenCalledTimes(1);
   });
 });

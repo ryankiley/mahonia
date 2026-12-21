@@ -9,7 +9,16 @@
 // was a management view with room for it; a switcher doesn't, because beside a name
 // it competed with the one thing you scan a switcher for.
 
+const UNTITLED = "Untitled list";
+
 /** An untitled list still needs a name in a list of names. */
 export function savedListTitle(title: string): string {
-  return title?.trim() || "Untitled list";
+  return title?.trim() || UNTITLED;
+}
+
+/** What a list's title names: the title without the "(copy)" a copy adds (useCopyList), and ""
+ *  for a list never named, its copies too. */
+export function listName(title: string | undefined): string {
+  const name = title?.trim().replace(/(\s*\(copy\))+$/, "") ?? "";
+  return name === UNTITLED ? "" : name;
 }

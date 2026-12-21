@@ -2,6 +2,7 @@
 import { PLACE_QUERY_MIN, type PickedPlace, type PlaceHit } from "~~/shared/places";
 import type { LatLon } from "~~/shared/polyline";
 import { MAX_LABEL_LEN } from "~~/shared/ops";
+import { findPlaces } from "~/utils/findPlaces";
 
 // A trip day's "Add a place", become a field: typed into, it suggests places as the gear
 // list's add row suggests gear (Ryan, 2026-12-06: "similar to how typing into a gear list
@@ -40,14 +41,7 @@ const emit = defineEmits<{
 const text = ref(props.value ?? "");
 /** the name the field holds as it stands: typing it again asks nothing, adds nothing */
 const settled = ref(props.value ?? "");
-const { results, search, clear } = useDebouncedSearch<PlaceHit>(async (q, signal) => {
-  const near = props.near;
-  const { places } = await $fetch<{ places: PlaceHit[] }>("/api/places", {
-    query: { q, ...(near ? { lat: near.lat.toFixed(2), lon: near.lon.toFixed(2) } : {}) },
-    signal,
-  });
-  return places;
-});
+const { results, search, clear } = useDebouncedSearch<PlaceHit>((q, signal) => findPlaces(q, { near: props.near, signal }));
 watch(text, (t) => (t.trim().length >= PLACE_QUERY_MIN && t !== settled.value ? search(t) : clear()));
 
 const id = useId();
