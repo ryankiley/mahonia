@@ -230,3 +230,24 @@ export function parseTrailLink(
   const label = (rawLabel ?? "").trim();
   return { href: url.href, host, name: label || deriveName(url) || host };
 }
+
+/** The trail sites people link most, as each writes its own name; any other goes by its host. */
+const SITE_NAMES: Record<string, string> = {
+  "alltrails.com": "AllTrails",
+  "caltopo.com": "CalTopo",
+  "gaiagps.com": "Gaia GPS",
+  "komoot.com": "Komoot",
+  "strava.com": "Strava",
+  "wikiloc.com": "Wikiloc",
+};
+
+/**
+ * A hike's own trail link as its row reads it: the owner's name for it, or the SITE. Not
+ * the name off its address, which the list's link takes: the day's title and the trailhead
+ * right above already name the hike, so the page's longer version said it again (Ryan,
+ * 2026-12-21: "like the name is there twice").
+ */
+export function parseHikeLink(rawUrl: string | null | undefined, rawLabel?: string | null): TrailLink | null {
+  const link = parseTrailLink(rawUrl, rawLabel);
+  return link && { ...link, name: (rawLabel ?? "").trim() || SITE_NAMES[link.host] || link.host };
+}

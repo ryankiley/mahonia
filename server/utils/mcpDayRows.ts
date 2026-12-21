@@ -2,6 +2,7 @@ import { parseClockSpan } from "../../shared/clockTime";
 import { isLatLon } from "../../shared/coord";
 import { uid } from "../../shared/id";
 import { MAX_DAY_ENTRIES, MAX_LABEL_LEN, MAX_NOTE_LEN } from "../../shared/ops";
+import { MAX_TRAIL_LABEL_LEN, MAX_TRAIL_URL_LEN, normalizeTrailUrl } from "../../shared/trailLink";
 import { isWalk, placeByTime, WALK_LABEL } from "../../shared/tripDay";
 import { DAY_WALK, PLACE_KINDS, type DayEntry, type HikeEnd } from "../../shared/types";
 
@@ -15,9 +16,9 @@ import { DAY_WALK, PLACE_KINDS, type DayEntry, type HikeEnd } from "../../shared
 const HIKE = "hike";
 /** a row's kinds as the connector names them: the hike, then the kinds of place */
 export const DAY_ROW_KINDS = [HIKE, ...PLACE_KINDS] as const;
-const ROW_FIELDS = ["name", "kind", "place", "lat", "lon", "time", "until", "note", "trailhead", "trail_end", "trail_end_note"];
+const ROW_FIELDS = ["name", "kind", "place", "lat", "lon", "time", "until", "note", "trailhead", "trail_end", "trail_end_note", "trail_url", "trail_label"];
 /** on the hike only, and the three a hike can't take */
-const HIKE_ONLY = ["trailhead", "trail_end", "trail_end_note"];
+const HIKE_ONLY = ["trailhead", "trail_end", "trail_end_note", "trail_url", "trail_label"];
 const NOT_ON_HIKE = ["place", "lat", "lon"];
 
 /** edit_list's schema for a day's rows: a few words a field, since every byte of it is
@@ -41,6 +42,8 @@ export const DAY_ROWS_SCHEMA = {
       trailhead: { type: "object", description: "The hike’s start, {name, lat, lon}; with both ends placed the day walks the route between them." },
       trail_end: { type: "object", description: "The hike’s end, {name, lat, lon}." },
       trail_end_note: { type: "string", description: "The hike’s trail end’s note." },
+      trail_url: { type: "string", description: "The hike’s own trail page, an http(s) link such as AllTrails." },
+      trail_label: { type: "string", description: "A name for it; left out, the site’s." },
     },
   },
 };
@@ -62,6 +65,8 @@ export function describeDayRow(e: DayEntry): Record<string, unknown> {
     trailhead: endOut(e.from),
     trail_end: endOut(e.to),
     trail_end_note: e.endNote,
+    trail_url: e.trailUrl,
+    trail_label: e.trailLabel,
   };
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
 }
@@ -69,7 +74,7 @@ export function describeDayRow(e: DayEntry): Record<string, unknown> {
 /** Whether a day's stored row says anything a reader needs: the hike the day makes
  *  anyway, named Hike and holding nothing, doesn't. */
 export const saysSomething = (e: DayEntry) =>
-  !isWalk(e) || e.label !== WALK_LABEL || !!(e.from || e.to || e.time || e.note || e.endNote);
+  !isWalk(e) || e.label !== WALK_LABEL || !!(e.from || e.to || e.time || e.note || e.endNote || e.trailUrl);
 
 /**
  * A day's rows from a call, as the day stores them, or what's wrong with them. They
@@ -116,8 +121,14 @@ function parseRow(raw: unknown, at: string): Omit<DayEntry, "id"> | string {
   const place = text("place", MAX_LABEL_LEN);
   const note = text("note", MAX_NOTE_LEN);
   const endNote = text("trail_end_note", MAX_NOTE_LEN);
-  for (const v of [name, place, note, endNote]) if (v instanceof Error) return v.message;
+  const trailUrl = text("trail_url", MAX_TRAIL_URL_LEN);
+  const trailLabel = text("trail_label", MAX_TRAIL_LABEL_LEN);
+  for (const v of [name, place, note, endNote, trailUrl, trailLabel]) if (v instanceof Error) return v.message;
   if (!name && !hike) return `${at} needs a name: what it is on the day, such as Breakfast or Bus to Courmayeur.`;
+
+  const href = trailUrl ? normalizeTrailUrl(trailUrl) : undefined;
+  if (href === null) return `${at}: trail_url "${trailUrl as string}" isn’t an http(s) link.`;
+  if (trailLabel && !href) return `${at}: trail_label names the hike’s trail_url, and there is none: send it too.`;
 
   const time = clock(r.time);
   const until = clock(r.until);
@@ -141,6 +152,8 @@ function parseRow(raw: unknown, at: string): Omit<DayEntry, "id"> | string {
     ...(from ? { from } : {}),
     ...(to ? { to } : {}),
     ...(endNote ? { endNote: endNote as string } : {}),
+    ...(href ? { trailUrl: href } : {}),
+    ...(trailLabel ? { trailLabel: trailLabel as string } : {}),
   };
 }
 

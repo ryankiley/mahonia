@@ -534,3 +534,23 @@ describe("a day picked under the share page's map", () => {
     expect(visible()).toBe(2);
   });
 });
+
+// (Ryan, 2026-12-21: "the truth of a multi-day trip changes with multiple links")
+describe("a trip whose hikes have their own trail links", () => {
+  const hike = (id: string, trailUrl: string): DayEntry => ({ id, label: "Hike", kind: "walk", trailUrl });
+
+  it("says how many at the top in place of one link, and goes to them", async () => {
+    const list = withTrip({ trailUrl: "https://www.alltrails.com/trail/japan/oita/kuju-mountain-range" });
+    list.days![0]!.entries = [hike("a", "https://www.alltrails.com/trail/japan/oita/mount-taisen")];
+    const one = mountView(structuredClone(list));
+    expect(one.get(".view__where").text()).toContain("Kuju Mountain Range");
+    list.days![1] = { id: "d2", sortOrder: 1, entries: [{ ...hike("b", "https://www.alltrails.com/trail/japan/kumamoto/mount-takadake"), trailLabel: "Taisen, short way" }] };
+    const w = mountView(list);
+    expect(w.get(".view__where").text()).toContain("2 trails");
+    expect(w.get(".view__where").find("a").exists()).toBe(false);
+    await w.get("button.view__trail").trigger("click");
+    const days = await openTrip(w);
+    // the second has no distance, and its hike is listed for its link
+    expect(days.map((d) => d.get("a.hiketrail").text())).toEqual(["AllTrails", "Taisen, short way"]);
+  });
+});

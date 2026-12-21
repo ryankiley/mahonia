@@ -3,6 +3,9 @@ import { IconBackpack, IconCloudOff, IconMap, IconMapPin, IconGlobe2, IconSquare
 import { datesIcon } from "~/utils/datesIcon";
 import { SvgIcon } from "~/utils/icon";
 import { parseTrailLink } from "~~/shared/trailLink";
+import { counted } from "~~/shared/tidyText";
+import { trailCount } from "~~/shared/tripDay";
+import { showTrailLinks } from "~/utils/showTrailLinks";
 import { parseProfile } from "~~/shared/profile";
 import { formatDistance, resolveDistanceUnit, tripHeadline, type DisplayDistanceUnit } from "~~/shared/trailDistance";
 import { packCaption, type PersonSelection } from "~~/shared/people";
@@ -77,6 +80,13 @@ const editedAt = computed(() => parseIsoTime(props.list?.updatedAt));
 
 // The route this list was packed for.
 const trail = computed(() => parseTrailLink(props.list?.trailUrl, props.list?.trailLabel));
+// A trip whose hikes link to two trails or more says how many, on the way to their days:
+// one link up here would pass for the whole trip (shared/tripDay trailCount).
+const trails = computed(() => trailCount(props.list?.days));
+function showTrails() {
+  view.value = "trip";
+  showTrailLinks();
+}
 // empty string when the list has no dates, which the v-if reads as absent.
 // A trip in the coming week reads "Tomorrow" / "Friday" — but only once this is running
 // in the reader's browser: /s is server-rendered, and the server's clock is in the wrong
@@ -230,14 +240,19 @@ const figure = computed(() => {
            line wherever there's room — each is icon-led, so they read as two facts side
            by side without a separator between them. A narrow phone wraps them onto two
            lines rather than squeezing the trail name down to an ellipsis. -->
-      <p v-if="trail || distanceLabel || dateLabel" class="view__where">
+      <p v-if="trail || trails > 1 || distanceLabel || dateLabel" class="view__where">
+        <button v-if="trails > 1" type="button" class="link view__trail" @click="showTrails">
+          <SvgIcon :icon="IconMapPin" class="view__trailicon view__trailicon--fallback" aria-hidden="true" />
+          <span>{{ counted(trails, "trail") }}</span>
+          <span v-if="distanceLabel" class="view__dist">{{ distanceLabel }}</span>
+        </button>
         <!-- nofollow ugc: a viewer-submitted outbound link, on a page that is already
              noindex (pages/s/[code].vue); the rel says so to anything that reads the
              page anyway. The favicon is a data:
              URL (fetched server-side, cached per host), so no third-party request leaves
              the viewer's browser and img-src stays 'self' data:. -->
         <a
-          v-if="trail"
+          v-else-if="trail"
           class="link view__trail"
           :href="trail.href"
           :title="trail.href"

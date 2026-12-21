@@ -5,7 +5,8 @@ import { carryFromLabel, factLinesFor } from "~/utils/dayFactLines";
 import { SvgIcon } from "~/utils/icon";
 import { nightKindMeta } from "~/utils/nightKinds";
 import { waypointKindMeta } from "~/utils/waypointKinds";
-import { dayDate, dayStay, dayTimeline, isWalk, nightKindOf, shownDayCount } from "~~/shared/tripDay";
+import { parseHikeLink } from "~~/shared/trailLink";
+import { dayDate, dayStay, dayTimeline, isWalk, linksTrail, nightKindOf, shownDayCount } from "~~/shared/tripDay";
 import { formatClockSpan } from "~~/shared/clockTime";
 import { formatHours, guessDayTimes } from "~~/shared/dayTimes";
 import { walkerLoad } from "~~/shared/tripLoad";
@@ -133,14 +134,14 @@ const campHeights = computed(() => campM.value.map((m) => (m == null ? null : he
  *  typed into: the editor's walksNowhere (TrailPlanPanel), which says why */
 const walksNowhere = (i: number) => {
   const d = days.value[i];
-  return !!d?.rest || (!!props.list.routeGeometry && !dayDistancesM.value[i] && climbFor(i) == null);
+  return !!d?.rest || (!!props.list.routeGeometry && !linksTrail(d) && !dayDistancesM.value[i] && climbFor(i) == null);
 };
 
 /** each day's rows in the order they happen, the walk among them, as the editor lists
  *  them (shared/tripDay dayTimeline) */
 const timelines = computed(() => days.value.map((d, i) => dayTimeline(d.entries, d.id, walks(i))));
-/** a day with a walk to list: one that goes some way or climbs, its figures under its row */
-const walks = (i: number) => !walksNowhere(i) && (!!dayDistancesM.value[i] || climbFor(i) != null);
+/** a day with a walk to list: one that goes some way, climbs or names its trail, its figures under its row */
+const walks = (i: number) => !walksNowhere(i) && (!!dayDistancesM.value[i] || climbFor(i) != null || linksTrail(days.value[i]));
 /** each day's ends in the rows that say them, as the editor lays them out (useTrailPlanRoute foldDays) */
 const { folds, trailheadAt, trailEndOf } = foldDays(timelines);
 /** a day whose night has a row, the list's last: one that ends anywhere its rows say
@@ -221,6 +222,9 @@ function endParts(e: DayEntry, i: number): SubPart[] {
     e.endNote ? { t: e.endNote, c: "trip__placenote" } : null,
   ].filter(isPart);
 }
+
+/** the hike's own trail page (DayEntry.trailUrl), on a trip of several */
+const trailOf = (e: DayEntry) => (isWalk(e) ? parseHikeLink(e.trailUrl, e.trailLabel) : null);
 
 /** a height's figure and its unit apart, the unit in the lesser ink, as the editor's */
 const heightFig = (m: number) => heightValue(m, distanceUnit.value, heightStepFor(distanceUnit.value));
@@ -387,6 +391,7 @@ const tripId = useId();
                 <span v-if="placeOf(e)" class="trip__subpart"><TripPlaceAt :place="placeOf(e)!" /></span>
                 <span v-for="(part, k) in subParts(e, i)" :key="k" class="trip__subpart" :class="part.c"><span v-if="part.sr" class="visually-hidden">{{ part.sr }}</span><span v-if="part.approx" aria-hidden="true">~</span><NoteText :text="part.t" /></span>
               </span>
+              <span v-if="trailOf(e)" class="trip__sub trip__trail"><HikeTrailLink :link="trailOf(e)!" /></span>
               <!-- THE HIKE'S FIGURES AND GROUND, under its row and not at the top of the
                    day, as the editor's TWO QUIET LINES have them (Ryan, 2026-12-06:
                    "details like the hike info all being in the hike area"). The first is
@@ -664,6 +669,11 @@ const tripId = useId();
   text-align: center;
   font-style: normal;
   color: var(--foreground-tertiary);
+}
+/* its trail's page, clipped at the column's edge */
+.trip__trail {
+  display: flex;
+  min-width: 0;
 }
 .trip__at {
   grid-column: 2 / -1;

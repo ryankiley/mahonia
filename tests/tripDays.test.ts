@@ -5,6 +5,7 @@ import { cloneListData } from "../shared/clone";
 import { jsonToListImport, listToJson } from "../shared/exporters/json";
 import { summarizeOps } from "../shared/changeSummary";
 import { tripDays } from "../shared/foodPlan";
+import { trailCount } from "../shared/tripDay";
 import type { ListState, TripDay } from "../shared/types";
 import { blankState, item } from "./helpers/list";
 import { inZones } from "./helpers/tz";
@@ -277,6 +278,31 @@ describe("normalizeDay", () => {
       { id: "w", label: "Hike", kind: "walk", endNote: "Bus back at 5:10" },
       { id: "c", label: "Bus" },
     ]);
+  });
+
+  // (Ryan, 2026-12-21: "my japan trip with multiple hikes, one gear pack")
+  it("keeps a trail's page on the hike alone, as an http(s) link, and its name only with it", () => {
+    const got = normalizeDay(
+      day({
+        entries: [
+          { id: "w", label: "Hike", kind: "walk", trailUrl: "alltrails.com/trail/japan/oita/mount-taisen", trailLabel: " Mount  Taisen " },
+          { id: "v", label: "Hike", kind: "walk", trailUrl: "javascript:alert(1)", trailLabel: "Bad" },
+          { id: "c", label: "Bus", trailUrl: "https://alltrails.com" },
+        ],
+      }),
+    ).entries;
+    expect(got).toEqual([
+      { id: "w", label: "Hike", kind: "walk", trailUrl: "https://alltrails.com/trail/japan/oita/mount-taisen", trailLabel: "Mount Taisen" },
+      { id: "v", label: "Hike", kind: "walk" },
+      { id: "c", label: "Bus" },
+    ]);
+  });
+
+  it("counts the trails a trip links to, a page two days share once and a rest day's not at all", () => {
+    const hike = (id: string, trailUrl?: string, rest?: true) => day({ id, rest, entries: [{ id: `w${id}`, label: "Hike", kind: "walk", trailUrl }] });
+    expect(trailCount(undefined)).toBe(0);
+    expect(trailCount([hike("a", "https://x.com/a"), hike("b", "https://x.com/a"), hike("c")])).toBe(1);
+    expect(trailCount([hike("a", "https://x.com/a"), hike("b", "https://x.com/b"), hike("c", "https://x.com/c", true)])).toBe(2);
   });
 
   it("a rest day is expressible, where a zero distance is not", () => {

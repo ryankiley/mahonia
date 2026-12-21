@@ -47,7 +47,7 @@ import { MAX_DISTANCE_M } from "../../shared/trailDistance";
 import { enoughToSearch, SEARCH_QUERY_MAX } from "../../shared/searchText";
 import { dropHidden, sameText, tidyText } from "../../shared/tidyText";
 import { CLEARS_WITH_LINK, MAX_TRAIL_LABEL_LEN, MAX_TRAIL_URL_LEN, normalizeTrailUrl } from "../../shared/trailLink";
-import { dayLabel, dayTimeline, nightKindOf, shownDayCount } from "../../shared/tripDay";
+import { dayLabel, dayTimeline, linksTrail, nightKindOf, shownDayCount } from "../../shared/tripDay";
 import { dayRangesOf, hikeStretches, mainLine, trailLines } from "../../shared/hikes";
 import { daySum, hikeReadings, type HikeReading } from "../../shared/hikeReadings";
 import { parseAttributeCell } from "../../shared/catalogSpecs";
@@ -842,8 +842,9 @@ function describeDays(snap: ListSnapshot, { days, routes, main, stretches } = tr
     ...(d.rest ? { rest: true } : {}),
     ...(d.note ? { note: d.note } : {}),
     // the day's rows, the hike among them where the day has it (shared/tripDay), in the
-    // shape edit_list takes back (mcpDayRows); none on a day with nothing but its hike
-    ...(d.entries?.some(saysSomething) ? { rows: dayTimeline(d.entries, d.id, !!distances[i]).map(describeDayRow) } : {}),
+    // shape edit_list takes back (mcpDayRows); none on a day with nothing but its hike.
+    // A hike with a trail link shows without a distance too, or sending the rows back drops it
+    ...(d.entries?.some(saysSomething) ? { rows: dayTimeline(d.entries, d.id, !!distances[i] || linksTrail(d)).map(describeDayRow) } : {}),
     distance_m: distances[i],
     ascent_m: figure(i, "ascentM"),
   }));

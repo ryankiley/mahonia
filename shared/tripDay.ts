@@ -205,6 +205,17 @@ export const nightIsTrailEnd = (d: Pick<TripDay, "label"> | null | undefined, la
 /** the day's walk, when it is stored: the one row a day's ends are kept on */
 export const walkOf = (d: Pick<TripDay, "entries"> | null | undefined): DayEntry | undefined => d?.entries?.find(isWalk);
 
+/** Whether a day's hike has a trail page of its own (DayEntry.trailUrl): a day that names
+ *  the trail it walks is a day that walks, before it has a distance; a rest day isn't. */
+export const linksTrail = (d: Pick<TripDay, "entries" | "rest"> | null | undefined): boolean =>
+  !d?.rest && !!d?.entries?.some((e) => isWalk(e) && e.trailUrl);
+
+/** How many trails the trip's hikes link to, two days on one page counted once. From two
+ *  up, the list's head says how many rather than naming one link as if it were the trip
+ *  (Ryan, 2026-12-21: "the truth of a multi-day trip changes with multiple links"). */
+export const trailCount = (days: readonly TripDay[] | undefined): number =>
+  new Set((days ?? []).filter(linksTrail).flatMap((d) => d.entries!.flatMap((e) => (isWalk(e) && e.trailUrl) || []))).size;
+
 /** A walk's two ends, where both were picked from the place search; null otherwise. */
 export function hikeEnds(d: Pick<TripDay, "entries"> | null | undefined): { from: LatLon; to: LatLon } | null {
   const w = walkOf(d);

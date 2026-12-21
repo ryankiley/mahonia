@@ -25,6 +25,7 @@ export function playOnce(el: HTMLElement, cls: string, ms: number): () => void {
 
 <script setup lang="ts">
 import { IconBackpack, IconDotGrid1x3Horizontal, IconMap, IconShareAndroid, IconSquareCheck, IconSafeSimple } from "~/icons/central";
+import { showTrailLinks } from "~/utils/showTrailLinks";
 import { SvgIcon, type IconNode } from "~/utils/icon";
 import type { Spring } from "~/utils/spring";
 import { motionIsInstant } from "~/plugins/inputModality.client";
@@ -189,6 +190,12 @@ const anyItemDrag = computed(() => itemDnd.dragId.value != null);
 // browser paint the whole view into a layer of its own to blend it, and in WebKit that
 // is the entire list, top to bottom: 100ms or more to start a fade and again to end
 // one on a 190-row list, where a cover the colour of the page costs nothing.
+
+/** The head's "3 trails": to the hikes that link to them, on the Trip tab. */
+function showTrails() {
+  mode.value = "plan";
+  showTrailLinks();
+}
 
 // GEAR ↔ PACKING: THE ROWS' HEIGHT. Each row swaps faces in one frame (atoms/item.scss).
 // The two faces are one design and mostly one height, but not always: the edit face
@@ -1437,7 +1444,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
       <!-- The list name is a page title, not a toolbar field: large, borderless, with a
            ghosted placeholder, at the top of the content — matching what the two read
            views have always done (ReadonlyListView's h1). -->
-      <ListHead :key="listKey" :snapshot="snapshot" :distance-is-headline="mode === 'plan'" />
+      <ListHead :key="listKey" :snapshot="snapshot" :distance-is-headline="mode === 'plan'" @trails="showTrails" />
       <!-- The totals bar stands down while planning: that view has its own headline (the
            route's distance), and two display-size figures on one screen would make you
            choose which one the page is about. The pack's weight isn't lost — it rides in

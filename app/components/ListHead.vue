@@ -12,6 +12,7 @@ import {
 } from "~~/shared/trailDistance";
 import { displayUrl, normalizeTrailUrl, parseTrailLink, safeUrl, CLEARS_WITH_LINK } from "~~/shared/trailLink";
 import { counted } from "~~/shared/tidyText";
+import { trailCount } from "~~/shared/tripDay";
 // shared/gpx is deliberately absent here AND in useGpxImport, which now owns the
 // reading — it is reached through `await import()` inside onGpx, so the file reader
 // isn't on the first load of a list nobody imports into. Not even MAX_GPX_BYTES: one
@@ -47,6 +48,16 @@ const props = withDefaults(
   }>(),
   { distanceIsHeadline: false },
 );
+
+const emit = defineEmits<{ trails: [] }>();
+// A trip whose hikes link to two trails or more says how many here, and its card goes to
+// their days: one link would pass for the whole trip (shared/tripDay trailCount). A link
+// set here before then is kept, in Edit, and is back when the hikes' links are one or none.
+const trails = computed(() => trailCount(props.snapshot.days));
+function showTrails() {
+  surface.value = null;
+  emit("trails");
+}
 
 const c = useGearList();
 // Everything that hangs off this row overlaps in the same space, so which one is up is
@@ -601,7 +612,7 @@ useMenuDismiss(trailUp, trailEl, dismissTrail);
            atoms/controls.scss. -->
       <Transition name="trailswap" mode="out-in">
       <button
-        v-if="!link"
+        v-if="!link && trails < 2"
         type="button"
         class="btn btn--quiet head__add"
         :aria-expanded="open"
@@ -640,8 +651,9 @@ useMenuDismiss(trailUp, trailEl, dismissTrail);
           <!-- every link carries a mark. The site's own once we've cached it; a globe
                until then — some hosts block the fetch outright. Same 20px box (--icon)
                either way, so nothing shifts when the real icon arrives. -->
+          <SvgIcon v-if="trails > 1" :icon="IconMapPin" class="head__icon head__icon--fallback" aria-hidden="true" />
           <img
-            v-if="icon"
+            v-else-if="icon"
             class="head__icon"
             :src="icon"
             alt=""
@@ -649,7 +661,7 @@ useMenuDismiss(trailUp, trailEl, dismissTrail);
             height="20"
           />
           <SvgIcon :icon="IconGlobe2" v-else class="head__icon head__icon--fallback" aria-hidden="true" />
-          <span class="t-clip">{{ link.name }}</span>
+          <span class="t-clip">{{ trails > 1 ? counted(trails, "trail") : link?.name }}</span>
           <!-- The one fact about the route that isn't in its name. Muted and after the
                name, so it reads as a detail OF the trail rather than a second link;
                absent entirely until it's set, like every other optional field here. -->
@@ -667,6 +679,8 @@ useMenuDismiss(trailUp, trailEl, dismissTrail);
           class="head__card popover"
           :class="{ 'is-pinned': pinned, 'is-above': cardAbove }"
         >
+          <button v-if="trails > 1" type="button" class="btn btn--quiet head__cardbtn" @click="showTrails">Show on their days</button>
+          <template v-else-if="link">
           <img
             v-if="icon"
             class="head__cardicon"
@@ -696,6 +710,7 @@ useMenuDismiss(trailUp, trailEl, dismissTrail);
                  spindly. -->
             <SvgIcon :icon="IconSquareBehindSquare1" size="sm" :stroke-width="1" aria-hidden="true" />
           </button>
+          </template>
           <!-- no Remove here: removal lives one level in, behind Edit (the fields row
                below carries it). Keeping a destructive action out of a surface that
                appears on hover is also just safer. -->
@@ -707,7 +722,7 @@ useMenuDismiss(trailUp, trailEl, dismissTrail);
             class="btn btn--quiet head__cardbtn head__cardedit"
             :aria-expanded="open"
             :aria-controls="fieldsId"
-            @click="openFields('edit')"
+            @click="openFields(link ? 'edit' : 'add')"
           >
             Edit
           </button>

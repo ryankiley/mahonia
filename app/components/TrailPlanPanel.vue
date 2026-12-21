@@ -11,7 +11,7 @@ import { estimateHikes, restingKcal } from "~~/shared/tripPlan";
 import { carryHours } from "~~/shared/dryCarry";
 import { MAX_DAYS, MAX_LABEL_LEN, type DayPatch } from "~~/shared/ops";
 import { shiftIsoDate } from "~~/shared/calendar";
-import { dayDate, dayLabel, dayStay, dayTimeline, END_OFF_ROUTE_M, isWalk, moveDayRow, nightKindOf, placeByTime, shownDayCount, tripDayRanges } from "~~/shared/tripDay";
+import { dayDate, dayLabel, dayStay, dayTimeline, END_OFF_ROUTE_M, isWalk, linksTrail, moveDayRow, nightKindOf, placeByTime, shownDayCount, tripDayRanges } from "~~/shared/tripDay";
 import { formatClockSpan, parseClockSpan } from "~~/shared/clockTime";
 import { formatHours, guessDayTimes, newRowIndex } from "~~/shared/dayTimes";
 import { guessPlaceKind, locatedPlaces, placeKindOf, placeOf, routePinKind, TRAIL_END, trailEndIdOf, TRAILHEAD, type PickedPlace } from "~~/shared/places";
@@ -403,7 +403,7 @@ const opened = ref(new Set<number>());
  */
 function walksNowhere(d: TripDay | null, i: number): boolean {
   if (opened.value.has(i)) return false;
-  return !!d?.rest || (!!props.snapshot.routeGeometry && !dayDistancesM.value[i] && climbFor(i) == null);
+  return !!d?.rest || (!!props.snapshot.routeGeometry && !linksTrail(d) && !dayDistancesM.value[i] && climbFor(i) == null);
 }
 // "No walking", pressed: the figures it stands in for, to type a distance into.
 function openWalking(i: number) {
@@ -841,6 +841,10 @@ function kindEntry(i: number, id: string, kind: PlaceKind) {
 function noteEntry(i: number, id: string, e: Event, key: "note" | "endNote" = "note") {
   const note = (e.target as HTMLTextAreaElement).value.trim() || undefined;
   setEntries(i, rowsFor(i, id).map((x) => (x.id === id ? { ...x, [key]: note } : x)));
+}
+/** The hike's trail link (HikeTrailField), {} to take it off. */
+function linkEntry(i: number, id: string, link: Pick<DayEntry, "trailUrl" | "trailLabel">) {
+  setEntries(i, rowsFor(i, id).map((x) => (x.id === id ? { ...x, trailUrl: link.trailUrl, trailLabel: link.trailLabel } : x)));
 }
 /** The place whose row is being edited, which offers its note: set by focus landing in
  *  one of its fields, held while focus moves within the row, and let go when it leaves,
@@ -1381,6 +1385,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                   </div>
                 </Transition>
               </div>
+              <!-- the trail's page, the hike's own on a trip of several -->
+              <HikeTrailField v-if="isWalk(e)" class="wprow__sub" :day="i + 1" :hike="e" :active="notingPlace === e.id" @change="(l) => linkEntry(i, e.id, l)" />
               <!-- THE HIKE'S FIGURES, under its name and not at the top of the day (Ryan,
                    2026-12-06: "still looking for that hike row edit with relevant data
                    there instead of the day top"), as TWO QUIET LINES, the shape a gear

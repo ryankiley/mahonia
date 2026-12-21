@@ -230,6 +230,13 @@ export interface DayEntry {
    *  walk's own row): "Bus back at 5:10" (Ryan, 2026-12-06: "trailhead and trail end can
    *  take notes too") */
   endNote?: string;
+  /** The trail's page for this walk, on the walk only: AllTrails, or any http(s) link, as
+   *  ListMeta's trailUrl is the whole trip's, and stored the same way (normalizeTrailUrl).
+   *  A trip of several hikes has one a hike. It only points at the page: the distance and
+   *  the line are still typed, drawn or read off a file. */
+  trailUrl?: string;
+  /** the owner's name for that page, over the site's; none without it */
+  trailLabel?: string;
   /**
    * The trail this walk follows, on a trip of several: one of ListData.routes, by id. A
    * park trip walks Angels Landing on day 2 and the Navajo Loop on day 4, each read off its
