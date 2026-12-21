@@ -4,14 +4,10 @@ import { hydrateCatalogNames } from "../server/utils/listRepo";
 import type { Item, ListSnapshot } from "../shared/types";
 import { seedCatalogRow } from "./helpers/catalog";
 import { createTestDb } from "./helpers/db";
+import { item, snapshotFor } from "./helpers/list";
 
-function snap(items: Partial<Item>[]): ListSnapshot {
-  return {
-    shareCode: "X", slug: "x", title: "t", displayUnit: "g", version: 1,
-    folders: [],
-    items: items.map((p, i) => ({ id: String(i), folderId: null, name: "", unitWeightMg: 0, qty: 1, classification: null, sortOrder: i, ...p })),
-  };
-}
+const snap = (rows: Partial<Item>[]): ListSnapshot =>
+  snapshotFor({ items: rows.map((p, i) => item({ id: String(i), folderId: null, sortOrder: i, ...p })) });
 
 describe("hydrateCatalogNames (trickle-down)", () => {
   it("resolves linked items to the catalog's CURRENT brand/name/variant", async () => {

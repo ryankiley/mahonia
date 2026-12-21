@@ -1,66 +1,11 @@
-import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { Window } from "happy-dom";
-import { filePins, gpxPoints, pinKind } from "../shared/gpx";
-import {
-  LOOP_CLOSE_M,
-  cumulativeM,
-  decodePolyline,
-  isLoop,
-  nearestAlongM,
-  routeGeometryFromPoints,
-} from "../shared/polyline";
+import { pinKind } from "../shared/gpx";
+import { LOOP_CLOSE_M, isLoop, routeGeometryFromPoints } from "../shared/polyline";
 import { applyOps, type Op } from "../shared/ops";
-import type { ListState } from "../shared/types";
+import { blankState } from "./helpers/list";
 
-// The pins a route file carries, and the two every route has anyway.
-//
-// Read against the REAL AllTrails exports rather than fixtures, because every interesting
-// thing here is a fact about what real exporters actually write, and a fixture is just a
-// restatement of what I already believed. Two of these assertions exist only because the
-// real files disagreed with me: AllTrails writes no <sym> at all in GPX, and writes its
-// entire style enumeration as the KML styleUrl.
-//
-// `text/html`, not `application/xml`: happy-dom's XML parser errors on these files' CDATA,
-// which real browsers parse without complaint — the app has imported all of them.
-const HOME = process.env.HOME ?? "";
-const parser = new (new Window().DOMParser)();
-const parse = (t: string) => parser.parseFromString(t, "text/html") as unknown as Document;
-const read = (name: string) => parse(readFileSync(`${HOME}/Downloads/${name}`, "utf8"));
-
-// The real exports live on the machine that has them, not in the repo — they are 300 KB
-// to 1.2 MB each and they are somebody's files, not fixtures. So the checks that need them
-// run where they exist and skip where they don't, rather than being replaced by a synthetic
-// track that would only restate what I already assumed. Everything below that is pure
-// arithmetic runs everywhere.
-const REAL_FILES = ["Timberline_Trail_600.gpx", "Timberline_Trail_600.kml", "Wildwood_Trail.gpx"];
-const haveReal = REAL_FILES.every((f) => existsSync(`${HOME}/Downloads/${f}`));
-const withRealFiles = describe.skipIf(!haveReal);
-
-const state = (over: Partial<ListState> = {}): ListState => ({
-  title: "T",
-  description: "",
-  displayUnit: "g",
-  folders: [],
-  items: [],
-  days: [],
-  waypoints: [],
-  version: 0,
-  ...over,
-});
-
-withRealFiles("a route's own two ends, on the real exports", () => {
-  it("Timberline closes on itself, so it gets ONE end marker", () => {
-    // A loop's start and finish are the same car park. A second pin there sits on top of
-    // the first and reads as a rendering fault rather than as a fact about the walk.
-    expect(isLoop(gpxPoints(read("Timberline_Trail_600.gpx")))).toBe(true);
-  });
-
-  it("Wildwood does not, so it gets two", () => {
-    expect(isLoop(gpxPoints(read("Wildwood_Trail.gpx")))).toBe(false);
-  });
-
-});
+// A pin's kind, read off what real exporters write, and which route a pin belongs to.
+// Reading the pins out of a file is gpx.test.ts's.
 
 describe("loop detection", () => {
   it("the threshold is loose on purpose", () => {
@@ -72,47 +17,6 @@ describe("loop detection", () => {
     expect(isLoop([a, { lat: 45.4, lon: -121.8 }, near])).toBe(true);
     expect(isLoop([a, { lat: 45.4, lon: -121.8 }, far])).toBe(false);
     expect(LOOP_CLOSE_M).toBeGreaterThanOrEqual(25);
-  });
-});
-
-withRealFiles("what the exporters actually write", () => {
-  it("the GPX carries pins that are NOT part of the track", () => {
-    const doc = read("Timberline_Trail_600.gpx");
-    const track = gpxPoints(doc);
-    const pins = filePins(doc);
-    expect(pins.length).toBe(11);
-    expect(track.length).toBeGreaterThan(3000);
-    // the miles the route measures must be unaffected by the pins existing — this is the
-    // bug that read a 39.8-mile trail as 58.5 by treating markers as steps
-    const miles = cumulativeM(track).at(-1)! / 1609.34;
-    expect(miles).toBeGreaterThan(39);
-    expect(miles).toBeLessThan(41);
-  });
-
-  it("the KML's pins come from Placemark/Point, never from its LineString", () => {
-    const doc = read("Timberline_Trail_600.kml");
-    const pins = filePins(doc);
-    expect(pins.length).toBe(11);
-    expect(pins.map((p) => p.name)).toContain("Cairn Basin Shelter");
-    const miles = cumulativeM(gpxPoints(doc)).at(-1)! / 1609.34;
-    expect(miles).toBeGreaterThan(39);
-    expect(miles).toBeLessThan(41);
-  });
-
-  it("every pin projects onto the line at a sane chainage, in route order", () => {
-    const doc = read("Timberline_Trail_600.kml");
-    const line = decodePolyline(routeGeometryFromPoints(gpxPoints(doc))!);
-    const total = cumulativeM(line).at(-1)!;
-    const along = filePins(doc).map((p) => nearestAlongM(line, p));
-    for (const m of along) {
-      expect(m).toBeGreaterThanOrEqual(0);
-      expect(m).toBeLessThanOrEqual(total);
-    }
-    // the file lists them in walking order, and projection must preserve that
-    expect([...along].sort((a, b) => a - b)).toEqual(along);
-    // Timberline Lodge is the start; Cloud Cap is most of the way round
-    expect(along[0]! / 1609.34).toBeLessThan(0.5);
-    expect(along.at(-1)! / 1609.34).toBeGreaterThan(25);
   });
 });
 
@@ -174,7 +78,7 @@ describe("pins belong to the route they were placed on", () => {
     // "Water at 6.2 miles" describes one route and describes nothing on another. Carried
     // over, it silently means whatever is now 6.2 miles in — which looks exactly like a
     // pin somebody placed.
-    const s = applyOps(state(), [...withPins, { t: "setMeta", patch: { routeGeometry: B } }]);
+    const s = applyOps(blankState(), [...withPins, { t: "setMeta", patch: { routeGeometry: B } }]);
     expect(s.waypoints!.some((w) => w.id === "w1")).toBe(false);
     expect(s.routeGeometry).toBe(B);
     // What IS there is the new route's own two ends, seeded by the same branch that
@@ -184,7 +88,7 @@ describe("pins belong to the route they were placed on", () => {
   });
 
   it("clearing the route clears them too", () => {
-    const s = applyOps(state(), [...withPins, { t: "setMeta", patch: { routeGeometry: "" } }]);
+    const s = applyOps(blankState(), [...withPins, { t: "setMeta", patch: { routeGeometry: "" } }]);
     expect(s.waypoints).toEqual([]);
     expect("routeGeometry" in s).toBe(false);
   });
@@ -192,12 +96,12 @@ describe("pins belong to the route they were placed on", () => {
   it("but re-saving the SAME route keeps them", () => {
     // The geometry rides ordinary setMeta patches, so an unconditional clear would empty
     // the pins on any autosave that happened to carry it.
-    const s = applyOps(state(), [...withPins, { t: "setMeta", patch: { routeGeometry: A } }]);
+    const s = applyOps(blankState(), [...withPins, { t: "setMeta", patch: { routeGeometry: A } }]);
     expect(s.waypoints!.some((w) => w.id === "w1")).toBe(true);
   });
 
   it("and a patch that says nothing about the route leaves them alone", () => {
-    const s = applyOps(state(), [...withPins, { t: "setMeta", patch: { title: "Renamed" } }]);
+    const s = applyOps(blankState(), [...withPins, { t: "setMeta", patch: { title: "Renamed" } }]);
     expect(s.waypoints!.some((w) => w.id === "w1")).toBe(true);
   });
 });

@@ -670,6 +670,10 @@ describe("a KML full of markers", () => {
     expect(pts.some((p) => p.lon === -121.65)).toBe(false);
   });
 
+  it("reads the markers as pins, and the line as none", () => {
+    expect(filePins(xml(REAL_SHAPE)).map((p) => p.name)).toEqual(["Trailhead", "Viewpoint"]);
+  });
+
   it("does not inflate the distance with a marker's leg", () => {
     const withMarkers = gpxStats(gpxPoints(xml(REAL_SHAPE)))!;
     const lineOnly = gpxStats(gpxPoints(xml(KML)))!;

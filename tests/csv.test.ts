@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { twoFolderList as snap } from "./helpers/list";
+import { item, twoFolderList as snap } from "./helpers/list";
 import { csvToListData, listToCsv, parseCsv } from "../shared/exporters/csv";
 import { MAX_FOLDERS, MAX_ITEMS } from "../shared/ops";
 import { toMg } from "../shared/weights";
@@ -24,7 +24,7 @@ describe("CSV round-trip", () => {
 
   it("round-trips a worn split via its own Worn Qty column", () => {
     const s = snap();
-    s.items.push({ id: "i3", folderId: "f1", name: "Socks", unitWeightMg: 100000, qty: 3, wornQty: 1, classification: null, sortOrder: 1 });
+    s.items.push(item({ id: "i3", name: "Socks", unitWeightMg: 100000, qty: 3, wornQty: 1, sortOrder: 1 }));
     const csv = listToCsv(s);
     expect(csv.split("\n")[0]).toContain("Worn Qty");
     const data = csvToListData(csv);
@@ -76,7 +76,7 @@ describe("CSV row order", () => {
     const s = snap();
     s.folders[0]!.sortOrder = 1;
     s.folders[1]!.sortOrder = 0;
-    s.items.push({ id: "i9", folderId: null, name: "Loose spork", unitWeightMg: 18000, qty: 1, classification: null, sortOrder: 0 });
+    s.items.push(item({ id: "i9", folderId: null, name: "Loose spork", unitWeightMg: 18000 }));
     const names = listToCsv(s).split("\n").slice(1).map((r) => r.split(",")[1]);
     expect(names).toEqual(["Rain jacket", "Zpacks Duplex", "Loose spork"]);
   });
@@ -154,7 +154,7 @@ describe("CSV: calories", () => {
   it("round-trips kcal on a consumable row", () => {
     const s = snap();
     s.folders.push({ id: "f3", name: "Food", defaultClassification: "consumable", sortOrder: 2 });
-    s.items.push({ id: "i4", folderId: "f3", name: "Bars", unitWeightMg: 60000, qty: 4, classification: null, kcal: 250, sortOrder: 0 });
+    s.items.push(item({ id: "i4", folderId: "f3", name: "Bars", unitWeightMg: 60000, qty: 4, kcal: 250 }));
     const csv = listToCsv(s);
     expect(csv.split("\n")[0]).toContain("Kcal");
     const bars = csvToListData(csv).items.find((i) => i.name === "Bars")!;
@@ -231,7 +231,7 @@ describe("CSV round-trip — nothing changes weight", () => {
 
   it("keeps a row that has a weight but no name", () => {
     const list = snap();
-    list.items.push({ id: "i3", folderId: "f1", name: "", unitWeightMg: 450_000, qty: 1, classification: null, sortOrder: 1 });
+    list.items.push(item({ id: "i3", name: "", unitWeightMg: 450_000, sortOrder: 1 }));
     const back = csvToListData(listToCsv(list));
     expect(back.items).toHaveLength(3);
     expect(totalMg(back.items)).toBe(totalMg(list.items));
@@ -254,7 +254,7 @@ describe("CSV round-trip — nothing changes weight", () => {
   it("carries sub-gram and fractional weights back unchanged", () => {
     for (const [mg, unit] of [[1, "g"], [499, "g"], [12_345, "g"], [12_345, "oz"], [12_345, "kg"], [12_345, "lb"], [100_000_000, "lb"]] as const) {
       const list = snap();
-      list.items = [{ id: "i1", folderId: null, name: "Item", unitWeightMg: mg, qty: 1, classification: null, sortOrder: 0, entryUnit: unit }];
+      list.items = [item({ id: "i1", folderId: null, name: "Item", unitWeightMg: mg, entryUnit: unit })];
       const back = csvToListData(listToCsv(list));
       expect(back.items[0]!.unitWeightMg, `${mg} mg in ${unit}`).toBe(mg);
     }
@@ -396,11 +396,11 @@ describe("CSV round trip: what a flat file used to lose", () => {
   it("puts a group's rows back inside it, telling two groups of one name apart by order", () => {
     const s = snap();
     s.items.push(
-      { id: "m1", folderId: "f1", name: "Monday", description: "Meals", unitWeightMg: 0, qty: 1, classification: null, sortOrder: 5 },
-      { id: "m1a", folderId: "f1", parentId: "m1", name: "Risotto", unitWeightMg: 213_000, qty: 1, classification: null, sortOrder: 0 },
-      { id: "m2", folderId: "f1", name: "Monday", description: "Snacks", unitWeightMg: 0, qty: 1, classification: null, sortOrder: 6 },
-      { id: "m2a", folderId: "f1", parentId: "m2", name: "Bloks", unitWeightMg: 60_000, qty: 1, classification: null, sortOrder: 0 },
-      { id: "m2b", folderId: "f1", parentId: "m2", name: "Bar", unitWeightMg: 68_000, qty: 1, classification: null, sortOrder: 1 },
+      item({ id: "m1", name: "Monday", description: "Meals", sortOrder: 5 }),
+      item({ id: "m1a", parentId: "m1", name: "Risotto", unitWeightMg: 213_000 }),
+      item({ id: "m2", name: "Monday", description: "Snacks", sortOrder: 6 }),
+      item({ id: "m2a", parentId: "m2", name: "Bloks", unitWeightMg: 60_000 }),
+      item({ id: "m2b", parentId: "m2", name: "Bar", unitWeightMg: 68_000, sortOrder: 1 }),
     );
     const data = csvToListData(listToCsv(s));
     const byId = new Map(data.items.map((i) => [i.id, i]));
@@ -418,9 +418,9 @@ describe("CSV round trip: what a flat file used to lose", () => {
   it("nests nothing under a row with no name", () => {
     const s = snap();
     s.items.push(
-      { id: "n", folderId: "f1", name: "", unitWeightMg: 50_000, qty: 1, classification: null, sortOrder: 1 },
-      { id: "t", folderId: "f1", name: "Tarp", unitWeightMg: 200_000, qty: 1, classification: null, sortOrder: 2 },
-      { id: "u", folderId: null, name: "Loose", unitWeightMg: 10_000, qty: 1, classification: null, sortOrder: 0 },
+      item({ id: "n", name: "", unitWeightMg: 50_000, sortOrder: 1 }),
+      item({ id: "t", name: "Tarp", unitWeightMg: 200_000, sortOrder: 2 }),
+      item({ id: "u", folderId: null, name: "Loose", unitWeightMg: 10_000 }),
     );
     const data = csvToListData(listToCsv(s));
     const row = (name: string) => data.items.find((i) => i.name === name)!;
@@ -431,7 +431,7 @@ describe("CSV round trip: what a flat file used to lose", () => {
 
   it("brings a row in no folder back in no folder", () => {
     const s = snap();
-    s.items.push({ id: "u", folderId: null, name: "Loose", unitWeightMg: 10_000, qty: 1, classification: null, sortOrder: 0 });
+    s.items.push(item({ id: "u", folderId: null, name: "Loose", unitWeightMg: 10_000 }));
     const data = csvToListData(listToCsv(s));
     expect(data.items.find((i) => i.name === "Loose")!.folderId).toBeNull();
     expect(data.folders.map((f) => f.name)).not.toContain("Imported");
@@ -441,7 +441,7 @@ describe("CSV round trip: what a flat file used to lose", () => {
     const s = snap();
     s.displayUnit = "lb";
     s.items[0]!.entryUnit = "oz";
-    const data = csvToListData(listToCsv({ ...s, items: [...s.items, { id: "x", folderId: "f1", name: "Pad", unitWeightMg: 400_000, qty: 1, classification: null, sortOrder: 3 }] }));
+    const data = csvToListData(listToCsv({ ...s, items: [...s.items, item({ id: "x", name: "Pad", unitWeightMg: 400_000, sortOrder: 3 })] }));
     expect(data.displayUnit).toBe("lb");
     expect(data.items.find((i) => i.name === "Zpacks Duplex")!.entryUnit).toBe("oz");
     expect(data.items.find((i) => i.name === "Pad")!.entryUnit).toBeUndefined();

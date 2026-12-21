@@ -12,9 +12,9 @@
 // is the one thing that decides the outcome in a browser — whether the touchmove was
 // cancelled.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
+import { enableAutoUnmount } from "@vue/test-utils";
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
-import VaultPane from "~/components/VaultPane.vue";
+import { openPane as openVaultPane, paneController } from "./helpers/vaultPane";
 
 const entry = (id: number) => ({
   id,
@@ -29,43 +29,24 @@ const entry = (id: number) => ({
 // scrolling one, two rows is the list with nothing to scroll.
 let rowCount = 30;
 
-// The pane's three collaborators, stubbed to the surface it actually touches. The
-// real ones would drag in the local-list store, a sync poll and four endpoints —
-// none of which has any say in what a finger on the sheet does.
 mockNuxtImport("useVaultAccess", () => () => ({
   hasVault: ref(true),
   vaultFetch: async () => ({ items: Array.from({ length: rowCount }, (_, i) => entry(i + 1)) }),
 }));
 // one instance across calls, so a case can see what the pane added
 const addVaultItem = vi.fn();
-mockNuxtImport("useGearList", () => () => ({
-  snapshot: ref({ folders: [], items: [], displayUnit: "g" }),
-  addVaultItem,
-  moveItem: vi.fn(),
-  // What My Gear holds of this list's gear, and which keys have an answer at all
-  // — ItemRow renders its save button against these. Empty-but-answered here:
-  // these suites are not about the vault, and a row that has been asked about and
-  // isn't banked is the plainest state to render.
-  vaultGear: ref(new Map()),
-  vaultGearAsked: ref(new Set()),
-  vaultGearSettled: ref(true),
-}));
+mockNuxtImport("useGearList", () => () => paneController({ addVaultItem }));
 // dragId is the live-drag flag the touch guard reads (a non-null id = a drag in flight)
 const dragId = ref<string | null>(null);
 const startInsert = vi.fn();
 mockNuxtImport("useItemDnd", () => () => ({ startInsert, dragId }));
-
-let wrapper: ReturnType<typeof mount> | undefined;
 
 // the pane hangs an Escape listener on window; unmounting takes it with it
 enableAutoUnmount(afterEach);
 
 /** Mount the pane with its gear loaded, and hand back its root + row list. */
 async function openPane() {
-  wrapper = mount(VaultPane, { props: { width: 368 }, attachTo: document.body });
-  await flushPromises();
-  await nextTick();
-  const pane = wrapper.element as HTMLElement;
+  const pane = (await openVaultPane()).element as HTMLElement;
   return { pane, list: pane.querySelector<HTMLElement>(".vp__list") };
 }
 

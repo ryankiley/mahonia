@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mountSuspended, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { createError, getHeader, readBody, type H3Event } from "h3";
+import { deviceRecords as records, stubIndexedDb } from "./helpers/idb";
 import { folder, gear, snapshotFor } from "./helpers/list";
 import { stubLocalStorage } from "./helpers/storage";
 import { accountSlot, claimedLocalKey, type LocalListRecord } from "~~/shared/localList";
@@ -23,25 +24,7 @@ import type { StampedOp } from "~~/shared/opStamp";
 import { _setFlushBackoff, _setFlushDebounce } from "~/composables/useGearList";
 import GearEditor from "~/components/GearEditor.client.vue";
 
-// IndexedDB's one request, over a Map: whose copy is whose is the real store's to
-// decide. A request takes effect when it is made and answers on a later task, as
-// IndexedDB's do, so one made in the answer to another comes after everything the
-// page did in between.
-const records = vi.hoisted(() => new Map<string, LocalListRecord>());
-vi.mock("~~/shared/idb", () => ({
-  idbRequest: async (_n: string, _v: number, _s: string, _m: string, run: (s: unknown) => { result: unknown }) => {
-    const { result } = run({
-      get: (k: string) => ({ result: structuredClone(records.get(k)) }),
-      put: (v: LocalListRecord, k: string) => (records.set(k, structuredClone(v)), { result: k }),
-      delete: (k: string) => (records.delete(k), { result: undefined }),
-      getAllKeys: (range: { lower: string; upper: string }) => ({
-        result: [...records.keys()].filter((k) => k >= range.lower && k <= range.upper),
-      }),
-    });
-    await new Promise((r) => setTimeout(r));
-    return result;
-  },
-}));
+vi.mock("~~/shared/idb", async () => (await import("./helpers/idb")).mockIdb());
 const storage = stubLocalStorage();
 
 const CODE = "TESTC0DE0001";
@@ -159,8 +142,7 @@ async function leftUnsentByA() {
 beforeEach(() => {
   _setFlushDebounce(20);
   _setFlushBackoff(20);
-  vi.stubGlobal("indexedDB", {}); // the store stands down with no IndexedDB at all
-  vi.stubGlobal("IDBKeyRange", { bound: (lower: string, upper: string) => ({ lower, upper }) });
+  stubIndexedDb();
   records.clear();
   storage.clear();
   serverList = fresh();

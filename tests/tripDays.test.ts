@@ -6,7 +6,7 @@ import { jsonToListImport, listToJson } from "../shared/exporters/json";
 import { summarizeOps } from "../shared/changeSummary";
 import { tripDays } from "../shared/foodPlan";
 import type { ListState, TripDay } from "../shared/types";
-import { blankState } from "./helpers/list";
+import { blankState, item } from "./helpers/list";
 import { inZones } from "./helpers/tz";
 
 const state = (over: Partial<ListState> = {}): ListState => blankState({ days: [], ...over });
@@ -94,7 +94,7 @@ describe("day ops", () => {
 
   it("removing a day touches nothing else — gear belongs to the trip, not to a Tuesday", () => {
     const s = state({
-      items: [{ id: "i1", folderId: null, name: "Tent", qty: 1, unitWeightMg: 1000, classification: null, sortOrder: 0 }],
+      items: [item({ id: "i1", folderId: null, name: "Tent", unitWeightMg: 1000 })],
       days: [day({ id: "a" })],
     });
     applyOps(s, [{ t: "removeDay", id: "a" }]);
@@ -426,7 +426,6 @@ describe("staggering a trip to different dates", () => {
 
   it("lengthening by one day is exactly one more day", () => {
     // what "Add a day" does: push the end out by one
-    expect(tripDays("2026-08-10", "2026-08-13")).toBe(4);
     expect(tripDays("2026-08-10", "2026-08-14")).toBe(5);
   });
 

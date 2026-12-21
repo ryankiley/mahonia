@@ -12,7 +12,7 @@ const server = (): ListSnapshot => ({
   displayUnit: "g",
   folders: [{ id: "f1", name: "Shelter", defaultClassification: "base", sortOrder: 0 }],
   items: [
-    { id: "i1", folderId: "f1", name: "Tent", unitWeightMg: 1000, qty: 1, classification: null, sortOrder: 0 },
+    item({ id: "i1", name: "Tent", unitWeightMg: 1000 }),
   ],
   shareCode: "abc",
   slug: "trip",
@@ -50,7 +50,7 @@ describe("rebaseOnto", () => {
       { t: "updateItem", id: "i1", patch: { unitWeightMg: 2000 } },
       {
         t: "addItem",
-        item: { id: "i2", folderId: "f1", name: "Stakes", unitWeightMg: 50, qty: 6, classification: null, sortOrder: 1 },
+        item: item({ id: "i2", name: "Stakes", unitWeightMg: 50, qty: 6, sortOrder: 1 }),
       },
     ]);
 

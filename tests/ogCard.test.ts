@@ -6,6 +6,7 @@ import { DRAWABLE_RANGES, OG_FONT_FACES, ogCardAlt, ogCardModel, ogCardTitle } f
 import { ogCardSvg, renderOgCard, renderOgSiteCard } from "../server/utils/ogCard";
 import type { Totals, Unit } from "../shared/types";
 import { totals } from "./helpers/totals";
+import { item } from "./helpers/list";
 
 // a minimal card source: the model reads title/displayUnit and, only when no
 // totals are handed in, rolls up the (empty) items
@@ -39,8 +40,8 @@ describe("ogCardModel — what the social card says", () => {
       displayUnit: "g",
       folders: [],
       items: [
-        { id: "a", name: "a", folderId: null, unitWeightMg: 700_000, qty: 1, classification: null, sortOrder: 0 },
-        { id: "b", name: "b", folderId: null, unitWeightMg: 200_000, qty: 1, classification: "worn", sortOrder: 1 },
+        item({ id: "a", name: "a", folderId: null, unitWeightMg: 700_000 }),
+        item({ id: "b", name: "b", folderId: null, unitWeightMg: 200_000, classification: "worn", sortOrder: 1 }),
       ],
     });
     expect(m.big).toEqual({ value: "900", unit: "g" });
