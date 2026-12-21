@@ -46,7 +46,14 @@ const map = {
   removeSource: (id: string) => drawn.delete(id),
   addLayer: () => {},
   getLayer: () => undefined,
+  hasImage: () => true,
 } as unknown as GlMap;
+/** the arrows on the line: which image each stretch carries, and its ends as pixels across the map */
+const arrows = () =>
+  ((drawn.get("route-edit-arrows")?.features ?? []) as unknown as GeoJSON.Feature<GeoJSON.LineString>[]).map((f) => {
+    const across = f.geometry.coordinates.map((c) => Math.round(toPx(c[0]!, c[1]!).x));
+    return { both: String(f.properties!.icon).startsWith("route-arrows "), from: across[0]!, to: across.at(-1)! };
+  });
 /** the dots on the line, as pixels across the map */
 const dots = () => (drawn.get("route-edit-anchors")?.features ?? []).map((f) => Math.round(toPx(...(f.geometry.coordinates as [number, number])).x));
 
@@ -223,6 +230,41 @@ describe("a line drawn on from the walk's end", () => {
   it("and between two places part-way along is that stretch redrawn, whichever way it's drawn", async () => {
     // against the route: from 2 km along, 200 m north, and back onto it at 1 km
     expect(await drawn([1100, 400], [1100, 300], [600, 300], [600, 400])).toBe(3.4);
+  });
+});
+
+// A way back drawn over its way out was one line with no way back in it (Ryan, 2026-12-21).
+describe("the arrows on the line being edited", () => {
+  it("point the way it was drawn", () => {
+    live = editing(east(3000));
+    expect(arrows()).toEqual([{ both: false, from: 100, to: 1600 }]);
+  });
+
+  it("point both ways over a way back, as soon as it is drawn", async () => {
+    const edit = (live = editing(east(3000)));
+    vi.mocked(snapToMapTrails).mockImplementation(async (_origin, pts) => ({ stretches: [{ points: [...pts], onTrail: true }] }) as never);
+    edit.setTool("draw");
+    // from the end, 3 km out, back over the route to a kilometre from its start
+    await gesture(edit, across(1600, 600, 400));
+    // one way up to where the way back stops, and pairs along the way back, pointing the way it goes
+    const out = arrows().find((a) => !a.both);
+    const back = arrows().find((a) => a.both);
+    expect(out!.from).toBe(100);
+    expect(Math.abs(out!.to - 600)).toBeLessThan(15);
+    expect(Math.abs(back!.from - 1600)).toBeLessThan(5);
+    expect(back!.to).toBe(600);
+  });
+
+  it("stop at a gap and start again after it", async () => {
+    const edit = (live = editing(east(3000)));
+    edit.setTool("erase");
+    await gesture(edit, across(650, 1050, 400));
+    const [before, after, ...rest] = arrows();
+    expect(rest).toEqual([]);
+    expect(before!.from).toBe(100);
+    expect(before!.to).toBeLessThan(700);
+    expect(after!.from).toBeGreaterThan(1000);
+    expect(after!.to).toBe(1600);
   });
 });
 

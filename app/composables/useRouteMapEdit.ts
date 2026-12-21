@@ -4,10 +4,14 @@ import { computed, ref, shallowRef } from "vue";
 import { RouteEditor, reshape, type Reshaped } from "~~/shared/routeEdit";
 import { nearestAlongM, pointAlong, sliceAlong } from "~~/shared/polyline";
 import { cumulativeM, type LatLon } from "~~/shared/routeCodec";
+import { between } from "~~/shared/wayBack";
 import { metresPerPixel } from "~~/shared/trails/grid";
 import type { Stretch } from "~~/shared/trails/match";
 import { routeOnMapTrails, snapToMapTrails } from "~/utils/trails";
 import { FLY_MS, TRAILS_ZOOM } from "~/utils/mapOpening";
+import { lineFeature } from "~/utils/mapGeo";
+import { roomImage } from "~/utils/mapRoom";
+import { arrowLayer, arrowsAlong, type ArrowInk } from "~/utils/routeArrows";
 import { motionIsInstant } from "~/plugins/inputModality.client";
 
 /**
@@ -40,10 +44,16 @@ const EDIT_LINE = "route-edit";
  *  in a source of its own so the whole route isn't handed to the map again on every move */
 const EDIT_DRAFT = "route-edit-draft";
 const EDIT_ANCHORS = "route-edit-anchors";
-const SOURCES = [EDIT_LINE, EDIT_DRAFT, EDIT_ANCHORS];
+/** the way the walk goes, as the line stands (utils/routeArrows) */
+const EDIT_ARROWS = "route-edit-arrows";
+const SOURCES = [EDIT_LINE, EDIT_DRAFT, EDIT_ANCHORS, EDIT_ARROWS];
 /** Below this zoom only the anchors that matter show: the ends and those an edit placed. The
  *  others are a kilometre apart, and on a whole route they'd be beads on a string. */
 const ANCHOR_ZOOM = 12;
+/** Room for an anchor's dot, so an arrow gives way to it rather than showing half of itself from
+ *  under it (utils/mapRoom). */
+const ANCHOR_ROOM = "route-edit-anchor-room";
+const ANCHOR_ROOM_PX = 18;
 /** How far a press has to travel before it is a drag rather than a tap. */
 const DRAG_SLOP_PX = 4;
 /** A stroke shorter than this is a slip, not a line. */
@@ -61,11 +71,7 @@ const ZOOM_IN_STEP = 6;
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 const linesOf = (lines: { kind: string; points: LatLon[] }[]): FeatureCollection => ({
   type: "FeatureCollection",
-  features: lines.map((l) => ({
-    type: "Feature",
-    properties: { kind: l.kind },
-    geometry: { type: "LineString", coordinates: l.points.map((p) => [p.lon, p.lat]) },
-  })),
+  features: lines.map((l) => lineFeature(l.points, { kind: l.kind })),
 });
 
 /** how far a place is from a point of the map's canvas, in pixels */
@@ -202,6 +208,8 @@ export function useRouteMapEdit(d: EditDeps) {
 
   /** the edit's layers, as addLayers made them: what removeLayers takes off */
   const layerIds = new Set<string>();
+  /** the arrows' colours, read as the layers are made: every move of a drag draws them again */
+  let arrowInk: ArrowInk | null = null;
 
   /** The edit's sources and layers, on top, while there is an edit: as it starts, and on each
    *  style the map loads during one. A map nobody is editing carries none of them. */
@@ -210,6 +218,7 @@ export function useRouteMapEdit(d: EditDeps) {
     for (const id of SOURCES) m.addSource(id, { type: "geojson", data: EMPTY });
     drafted = false;
     const ink = d.ink();
+    arrowInk = ink;
     /** a line layer over the legs (or the draft) of these kinds; dashed, its caps are butt unless said */
     const line = (
       id: string,
@@ -241,6 +250,16 @@ export function useRouteMapEdit(d: EditDeps) {
     line(`${EDIT_LINE}-sketch`, ["sketch"], ink.line, 3, { source: EDIT_DRAFT, dash: [1, 1.5] });
     // the stretch a rub has reached, hollowed out of the line: what lifting the finger takes
     line(`${EDIT_LINE}-erasing`, ["erasing"], ink.edge, 4, { source: EDIT_DRAFT });
+    // over the line, under the points a press takes hold of
+    layerIds.add(EDIT_ARROWS).add(ANCHOR_ROOM);
+    m.addLayer(arrowLayer(EDIT_ARROWS));
+    m.addLayer({
+      id: ANCHOR_ROOM,
+      type: "symbol",
+      source: EDIT_ANCHORS,
+      minzoom: ANCHOR_ZOOM,
+      layout: { "icon-image": roomImage(m, ANCHOR_ROOM_PX, ANCHOR_ROOM_PX), "icon-allow-overlap": true },
+    });
     const dot = (id: string, key: boolean) => {
       layerIds.add(id);
       m.addLayer({
@@ -306,7 +325,18 @@ export function useRouteMapEdit(d: EditDeps) {
         geometry: { type: "Point", coordinates: [a.p.lon, a.p.lat] },
       })),
     });
+    renderArrows(ed);
     renderDraft();
+  }
+  /** Which way the line goes, each side of a gap: a gap is no walk yet, so it has no way. */
+  function renderArrows(ed: RouteEditor | null) {
+    const m = d.map();
+    const ink = arrowInk;
+    if (!m || !ink) return;
+    if (!ed) return void source(EDIT_ARROWS)?.setData(EMPTY);
+    const at = ed.anchorsAlong();
+    const gaps = ed.legs.flatMap((l, k) => (l.kind === "gap" ? [{ fromM: at[k]!, toM: at[k + 1]! }] : []));
+    source(EDIT_ARROWS)?.setData(arrowsAlong(m, ed.line(), between(gaps).map((s) => ({ ...s, ink }))));
   }
   /**
    * Whether the draft's source holds anything, so an empty draft isn't handed to the map again.

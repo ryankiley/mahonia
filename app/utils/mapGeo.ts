@@ -1,9 +1,18 @@
 // The little geometry the trip map does itself: boxes round what it frames, where a fit would put
-// a point, and the circle of a phone's doubt. MapLibre takes a box as [[west, south], [east,
-// north]], longitude first.
+// a point, the circle of a phone's doubt, and a line as its sources take one. MapLibre takes a box
+// as [[west, south], [east, north]], longitude first.
+
+import type { Feature, LineString } from "geojson";
 
 export type LngLatBox = [[number, number], [number, number]];
 type At = { lat: number; lon: number };
+
+/** A line for a map's source, with what its layers read off it. */
+export const lineFeature = (points: readonly At[], properties: Record<string, unknown> = {}): Feature<LineString> => ({
+  type: "Feature",
+  properties,
+  geometry: { type: "LineString", coordinates: points.map((p) => [p.lon, p.lat]) },
+});
 
 /** The box round some points, or null for none. */
 export function boxOf(points: readonly At[]): LngLatBox | null {

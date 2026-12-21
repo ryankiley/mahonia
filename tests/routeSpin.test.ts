@@ -369,6 +369,37 @@ describe("spinModel on an out-and-back", () => {
   });
 });
 
+describe("spinModel on ground walked more than twice", () => {
+  /** a walk straight from place to place, in thousandths of a degree east and north, on the flat */
+  const past = (...places: [number, number][]): TrackPoint[] =>
+    places.slice(1).flatMap(([e, n], k) => {
+      const [e0, n0] = places[k]!;
+      const at = (t: number) => ({ lat: 44.1 + (n0 + (n - n0) * t) / 1000, lon: -121.77 + (e0 + (e - e0) * t) / 1000, ele: 1700 });
+      return Array.from({ length: 200 }, (_, i) => at((i + 1) / 200));
+    });
+  /** how high above the ground each walk is drawn as it passes half way between the walk's two ends, in the order walked */
+  const heights = (m: SpinModel) => {
+    const middle = (Math.min(...m.e) + Math.max(...m.e)) / 2;
+    const passes = [...m.e.keys()].slice(1).filter((i) => m.e[i - 1]! < middle !== m.e[i]! < middle);
+    return passes.map((i) => +(m.u[i]! - Math.min(...m.u)).toFixed(2));
+  };
+
+  it("draws each walk out and back on its own strand, above the one before it", () => {
+    expect(heights(spinModel(past([0, 0], [40, 0], [0, 0], [40, 0], [0, 0]))!)).toEqual([0, 0.13, 0.26, 0.39]);
+  });
+
+  it("keeps a trunk's strands apart when new ground is walked between them", () => {
+    // from home up a trunk to one top, home, up it again to another top, and home
+    const m = spinModel(past([0, 0], [40, 0], [50, 20], [40, 0], [0, 0], [40, 0], [50, -20], [40, 0], [0, 0]))!;
+    expect(heights(m)).toEqual([0, 0.13, 0.26, 0.39]);
+  });
+
+  it("stacks laps only so high", () => {
+    const laps = Array.from({ length: 9 }, (_, i): [number, number] => (i % 2 ? [40, 0] : [0, 0]));
+    expect(Math.max(...heights(spinModel(past(...laps))!))).toBe(0.52);
+  });
+});
+
 describe("the stage's loop, running and held", () => {
   it("runs on its own, and starts again", () => {
     expect(stageAfter({ clock: 9000 }, 2000, 10_000, false).clock).toBe(1000);
