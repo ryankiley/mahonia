@@ -398,6 +398,18 @@ async function startEdit(fresh = false) {
   if (to) glide({ ...to, pitch: 0 }, moveMs());
 }
 
+/** Drawing, asked for from outside the map: the pen out, for day `i`'s line where one is given. */
+async function drawFor(i?: number) {
+  if (editing.value) return;
+  // no map to draw on: it says why itself
+  if (!drawn.value) return void host.value?.scrollIntoView({ block: "center" });
+  await startEdit(points.value.length < 2);
+  if (!editing.value) return;
+  if (i != null && edit.dayList.value.length) edit.drawDay(i);
+  else edit.setTool("draw");
+}
+defineExpose({ draw: drawFor });
+
 /**
  * Whether the person looking at this has moved the map themselves.
  *
@@ -2205,9 +2217,9 @@ onBeforeUnmount(() => {
               <div v-if="canEdit && !editing" key="edit" class="routemap__bar routemap__edit">
                 <!-- with a pointed tip while there's nothing to edit, always out since a phone has no
                      hover: the glyph alone doesn't say a route can be drawn (Ryan, 2026-12-21) -->
-                <button v-if="points.length < 2" type="button" class="routemap__draw" @click="startEdit(true)">
+                <button v-if="points.length < 2" type="button" class="routemap__draw" :aria-label="$slots.drawtip && 'Draw route'" :title="$slots.drawtip && 'Draw route'" @click="startEdit(true)">
                   <SvgIcon :icon="IconDraw" aria-hidden="true" />
-                  <span class="popover pointed" data-pointer="left">Draw route</span>
+                  <span v-if="!$slots.drawtip" class="popover pointed" data-pointer="left">Draw route</span>
                 </button>
                 <button v-else type="button" aria-label="Edit the route" title="Edit the route" @click="startEdit()">
                   <SvgIcon :icon="IconPencil2" aria-hidden="true" />
@@ -2254,6 +2266,11 @@ onBeforeUnmount(() => {
                   </Tooltip>
                 </div>
               </div>
+            </Transition>
+            <!-- a longer tip in the label's place, with presses of its own so not in the button: a
+                 trail link with no route (RouteLinkTip) -->
+            <Transition name="menu">
+              <div v-if="$slots.drawtip && canEdit && !editing && points.length < 2" class="routemap__drawtip"><slot name="drawtip" /></div>
             </Transition>
           </div>
         </div>
@@ -2678,6 +2695,19 @@ onBeforeUnmount(() => {
     font-size: var(--text-chrome);
     white-space: nowrap;
   }
+}
+// …and in its place, a card of a sentence or two, centred on the pen and inside the map
+.routemap__editing {
+  position: relative;
+}
+.routemap__drawtip {
+  position: absolute;
+  top: calc(var(--routemap-button) / 2);
+  left: calc(var(--routemap-button) + var(--pointer-rise) + var(--space-1));
+  // a phone's map is the screen less the page's margins, and the card stops short of the
+  // buttons down its right side
+  width: min(calc(320 * var(--px)), calc(100vw - 2 * var(--space-4) - 2 * var(--routemap-button) - var(--pointer-rise) - var(--routemap-left) - var(--routemap-right) - 2 * var(--space-1)));
+  translate: 0 -50%;
 }
 // Double back, pointing at the end of the line it would return along
 .routemap__back {

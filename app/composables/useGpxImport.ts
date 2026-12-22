@@ -198,7 +198,9 @@ export function useGpxImport(c: GpxTarget, opts: { trailOrigin?: string; elevati
     }
   }
 
-  async function onGpx(e: Event) {
+  /** `into`: where the line goes instead of taking the route's place, as one day's own beside
+   *  the others' (useRouteSave addForDay). */
+  async function onGpx(e: Event, into?: (line: LatLon[]) => Promise<void>) {
     const input = e.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = ""; // so choosing the same file twice still fires a change
@@ -257,6 +259,18 @@ export function useGpxImport(c: GpxTarget, opts: { trailOrigin?: string; elevati
           if (!current()) return;
           notice = { kind: err instanceof Error && err.message === TOO_LONG ? "long" : "unreached", geometry, epoch };
         }
+      }
+      if (into) {
+        await into(line);
+        if (!current()) return;
+        // what's said is about the route it's now part of. Not that it was moved onto the trails:
+        // the way back from that is the file's line as the whole route
+        const whole = c.snapshot.value?.routeGeometry ?? "";
+        const room = Math.max(0, MAX_WAYPOINTS - (c.snapshot.value?.waypoints?.length ?? 0));
+        const offered = pins.slice(0, room);
+        pending.value = whole && offered.length ? { geometry: whole, pins: offered, kindOf: pinKind, epoch } : null;
+        snapped.value = notice && notice.kind !== "snapped" ? { ...notice, geometry: whole } : null;
+        return;
       }
       // A FILE WITH NO HEIGHTS takes them from the ground under its line, the map's own
       // elevation tiles (shared/trails/terrain.ts): a planner's export of a line drawn on a map

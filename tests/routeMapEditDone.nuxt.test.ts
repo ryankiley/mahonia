@@ -137,3 +137,16 @@ describe("Double back, on the map", () => {
     await vi.waitFor(() => expect(tag()).toBeNull(), { timeout: 2_000, interval: 10 });
   });
 });
+
+// "draw it on the map" beside a trail link (RouteStart) opens the map with the pen out
+describe("drawing asked for from outside the map", () => {
+  it("opens the edit on the day asked for", async () => {
+    const { wrapper, root } = await mountRouteMap(
+      { dayDistancesM: [0, 0, 0], saveRoute: async () => {}, segmentDays: () => ({ of: [], said: false, count: 3 }) },
+      { points: [], ready: (r) => r.querySelector(".routemap__draw") != null },
+    );
+    void (wrapper.vm as unknown as { draw: (day?: number) => Promise<void> }).draw(1);
+    await vi.waitFor(() => expect(root.querySelector('[aria-label="Draw day 2"]')?.getAttribute("aria-pressed")).toBe("true"), { timeout: 2_000, interval: 10 });
+    expect(root.querySelector('[aria-label="Draw day 1"]')?.getAttribute("aria-pressed")).toBe("false");
+  });
+});

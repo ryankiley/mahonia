@@ -27,15 +27,15 @@ function saving(over: Partial<ListSnapshot>, pins: Waypoint[] = [], days: TripDa
   const snapshot = ref(snapshotFor(over));
   // the list's own meta change, as the editor's applies it
   const setMeta = vi.fn((patch: object) => void (snapshot.value = { ...snapshot.value, ...patch }));
-  const controller = { setMeta, reshapeRoute: vi.fn(), sayPieces: vi.fn() };
-  const { saveRoute: save, replaced } = useRouteSave({
+  const controller = { setMeta, reshapeRoute: vi.fn(), updateDay: vi.fn(), sayPieces: vi.fn() };
+  const { saveRoute: save, addForDay, replaced } = useRouteSave({
     snapshot,
     ranges: ref(stretches),
     stored: computed(() => days),
     waypoints: ref(pins),
     controller,
   });
-  return { save, controller, replaced, snapshot };
+  return { save, addForDay, controller, replaced, snapshot };
 }
 
 describe("saving the days that walk each segment", () => {
@@ -95,6 +95,27 @@ describe("saving the days that walk each segment", () => {
     const { save, controller } = saving({ routeGeometry: encodePolyline(first), trailDistanceM: 2000 }, [], [{ id: "d1", sortOrder: 0, distanceM: 5000 }], [{ fromM: 0, toM: 2000 }]);
     await save(first, edited());
     expect(controller.reshapeRoute.mock.calls[0]![2]).toEqual([]);
+  });
+
+  it("puts a file's line in as one day's own, beside what the others walk", async () => {
+    heightsOnMapTerrain.mockResolvedValue([1000, 1000]);
+    const { addForDay, controller } = saving({ routeGeometry: encodePolyline(first) }, [pin("spring", 500)]);
+    await addForDay(second, 3, [[0]]);
+    const [patch, pins] = controller.reshapeRoute.mock.calls[0]!;
+    expect(lengths(patch.routeGeometry)).toEqual([20, 10]);
+    expect(pins.map((p: Waypoint) => p.id)).toContain("spring");
+    expect(controller.sayPieces.mock.calls).toEqual([[[[0], [3]]]]);
+  });
+
+  it("puts a file's line in as a day's own on a list with no route yet", async () => {
+    heightsOnMapTerrain.mockResolvedValue([1000, 1000]);
+    const days = [{ id: "d1", sortOrder: 0, distanceM: 4000 }, { id: "d2", sortOrder: 1, distanceM: 5000 }];
+    const { addForDay, controller } = saving({}, [], days);
+    await addForDay(second, 1, []);
+    // that day walks the file's line, whatever was typed for it; the other keeps what it had
+    expect(controller.updateDay.mock.calls).toEqual([["d2", { distanceM: "" }]]);
+    expect(lengths((controller.setMeta.mock.calls[0]![0] as { routeGeometry: string }).routeGeometry)).toEqual([10]);
+    expect(controller.sayPieces.mock.calls).toEqual([[[[1]]]]);
   });
 
   it("leaves the days alone where nobody said", async () => {
@@ -202,7 +223,7 @@ describe("a run of saves in one edit", () => {
       applyOps(next, ops);
       snapshot.value = next;
     };
-    const { reshapeRoute, sayPieces, setMeta } = createEdits({
+    const { reshapeRoute, sayPieces, setMeta, updateDay } = createEdits({
       snapshot,
       dispatch: (op: Op) => run([op]),
       dispatchAll: run,
@@ -212,7 +233,7 @@ describe("a run of saves in one edit", () => {
       ranges: ref(stretches),
       stored: computed(() => snapshot.value.days ?? []),
       waypoints: computed(() => snapshot.value.waypoints ?? []),
-      controller: { reshapeRoute, sayPieces, setMeta } as never,
+      controller: { reshapeRoute, sayPieces, setMeta, updateDay } as never,
     });
     const line = decodePolyline(over.routeGeometry ?? "");
     const ed = new RouteEditor(line);
@@ -221,7 +242,7 @@ describe("a run of saves in one edit", () => {
       ed.erase(from, to);
       ed.commit();
     };
-    return { snapshot, run, rub, ed, line, save: () => saveRoute(line, reshape(line, ed.apart(), 3000)), put: (r: "before" | "none") => saveRoute(line, r) };
+    return { snapshot, run, rub, ed, line, save: (of?: number[][]) => saveRoute(line, reshape(line, ed.apart(), 3000), of), put: (r: "before" | "none") => saveRoute(line, r) };
   }
   const plan = () =>
     real(
@@ -285,5 +306,18 @@ describe("a run of saves in one edit", () => {
     expect(p.snapshot.value.routeGeometry).toBeUndefined();
     expect(p.snapshot.value.waypoints ?? []).toEqual([]);
     expect(p.snapshot.value.trailDistanceM).toBe(8000);
+  });
+
+  it("gives a day back its typed distance once the first line drawn for it is undone", async () => {
+    heightsOnMapTerrain.mockResolvedValue([1000, 1000]);
+    const p = real({}, [], [{ id: "d1", sortOrder: 0, distanceM: 5000 }] as TripDay[], []);
+    p.ed.begin();
+    p.ed.addPiece([{ points: [P(0, 0), P(1000, 0)], onTrail: true }]);
+    p.ed.setDays(0, [0]);
+    p.ed.commit();
+    await p.save(p.ed.days());
+    expect(p.snapshot.value.days![0]!.distanceM).toBeUndefined();
+    await p.put("before");
+    expect(p.snapshot.value.days![0]!.distanceM).toBe(5000);
   });
 });

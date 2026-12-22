@@ -14,7 +14,7 @@ import { shiftIsoDate } from "~~/shared/calendar";
 import { dayLabel, dayTimeline, END_OFF_ROUTE_M, isWalk, moveDayRow, nightKindOf, placeByTime, shownDayCount, tripDayRanges } from "~~/shared/tripDay";
 import { formatClockSpan, parseClockSpan } from "~~/shared/clockTime";
 import { formatHours, guessDayTimes, newRowIndex } from "~~/shared/dayTimes";
-import { trailCount } from "~~/shared/trailLink";
+import { parseHikeLink, parseTrailLink, trailCount } from "~~/shared/trailLink";
 import { guessPlaceKind, locatedPlaces, placeKindOf, placeOf, routePinKind, TRAIL_END, trailEndIdOf, TRAILHEAD, type PickedPlace } from "~~/shared/places";
 import { HIKE_END_ICON, placeWhat } from "~/utils/placeKinds";
 import { sameText } from "~~/shared/tidyText";
@@ -34,7 +34,7 @@ import {
 import { gripStep, refocusGrip } from "~/composables/dom";
 import { useTrailPlanRoute } from "~/composables/useTrailPlanRoute";
 import { useRouteSave } from "~/composables/useRouteSave";
-import { mainLine } from "~~/shared/hikes";
+import { mainLine, walksOf } from "~~/shared/hikes";
 import { editDays } from "~~/shared/routeDays";
 import { routeSegments } from "~~/shared/routeSegments";
 import { trailSearchName } from "~/utils/mapOpening";
@@ -272,7 +272,7 @@ const {
 // The route reshaped on the expanded map (RouteMap's Edit): the line, the pins and the days
 // carried onto it in one change. Not on a trip whose hikes each walk their own trail, whose
 // list route isn't drawn.
-const { saveRoute, replaced: drawnReplaced } = useRouteSave({
+const { saveRoute, addForDay, replaced: drawnReplaced } = useRouteSave({
   snapshot: toRef(props, "snapshot"),
   ranges,
   stored,
@@ -285,6 +285,16 @@ const segmentDays = () => editDays(days.value, routeSegments(mainLine(props.snap
  *  panel to hold it); not where each walks a route of its own, and the list's isn't drawn */
 const takesFile = computed(() => !perHike.value && trailCount(props.snapshot) > 1);
 const routeFile = useRouteFile();
+const routeMap = useTemplateRef<{ draw: (day?: number) => Promise<void> }>("routeMap");
+/** the trip's own link, under the title, and nothing but its name from it (RouteStart) */
+const linkOnly = computed(
+  () => !perHike.value && trailCount(props.snapshot) < 2 && !!parseTrailLink(props.snapshot.trailUrl) && !props.snapshot.routeGeometry && !props.snapshot.trailProfile,
+);
+/** the days a line of the route is walked on */
+const drawnDays = computed(() => new Set(segmentDays().of.flat()));
+/** whether a hike's own link has no route to go with it: once a day, on its first with a link */
+const hikeLinkOnly = (i: number, e: DayEntry) =>
+  !perHike.value && !linkOnly.value && !drawnDays.value.has(i) && walksOf(days.value[i]).find((w) => parseHikeLink(w.trailUrl))?.id === e.id;
 /** the name that empty map looks for (RouteMap's trailName) */
 const trailName = computed(() => trailSearchName(props.snapshot));
 
@@ -878,7 +888,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
     <div v-if="takesFile" class="plan__file">
       <RouteFileField :state="routeFile" :has-route="!!snapshot.trailProfile" :unit="distanceUnit" />
     </div>
+    <RouteFileField v-else-if="routeFile.said" class="plan__file" :state="routeFile" notices :has-route="false" :unit="distanceUnit" />
     <LazyRouteMap
+      ref="routeMap"
       :geometry="snapshot.routeGeometry ?? ''"
       :trail-name="trailName"
       :day-distances-m="dayDistancesM"
@@ -900,11 +912,15 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       @boundary="onBoundary"
       @rename="(m) => c.updateWaypoint(m.id, { label: m.label })"
       @remove="(id) => c.removeWaypoint(id)"
-    />
+    >
+      <template v-if="linkOnly" #drawtip>
+        <RouteLinkTip :state="routeFile" pointer="left" @draw="routeMap?.draw()" />
+      </template>
+    </LazyRouteMap>
     <!-- A first route drawn on a list that had a typed distance: its length is the list's
          now, and that is said, as an imported file's is in the trail panel (useRouteSave). -->
     <p v-if="drawnReplaced" class="plan__replaced" role="status">
-      Distance changed from {{ distanceAsTyped(drawnReplaced.wasM, distanceUnit) }} to the drawn route’s
+      Distance changed from {{ distanceAsTyped(drawnReplaced.wasM, distanceUnit) }} to the route’s
       {{ distanceAsTyped(drawnReplaced.nowM, distanceUnit) }}.
       <button type="button" class="plan__replacedok foreground-quiet" @click="drawnReplaced = null">OK</button>
     </p>
@@ -1282,10 +1298,17 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                    while focus moves through its fields (closeWalking). The worked-out
                    time is its own explanation's trigger, a button a keyboard can reach. -->
               <div v-if="isWalk(e)" class="wprow__sub plan__hikefigs tripday__hikefigs">
-                <p class="plan__hikeline tripday__hikeline tripday__hikeline--figs">
+                <div class="plan__hikeline tripday__hikeline tripday__hikeline--figs">
                   <!-- the walk's page, first (Ryan, 2026-12-21), its own on a trip
                        of several -->
                   <HikeTrail :day="i + 1" :hike="e" :active="notingPlace === e.id" @change="(l) => linkEntry(i, e.id, l)" />
+                  <RouteStart
+                    v-if="e.trailUrl"
+                    :offer="hikeLinkOnly(i, e)"
+                    :unit="distanceUnit"
+                    :into="(line) => addForDay(line, i, segmentDays().of)"
+                    @draw="routeMap?.draw(i)"
+                  />
                   <!-- together, so they drop under the link as one where they don't fit beside it -->
                   <span class="tripday__hikefigsrow">
                     <!-- not where the day's chart is drawn under it, whose scale ends at the
@@ -1339,7 +1362,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                       <span><span class="visually-hidden">Descent </span><span class="plan__fig tripday__fig">{{ ascentReadout(descentFor(i)) }}</span> {{ ascentUnit }}</span>
                     </span>
                   </span>
-                </p>
+                </div>
                 <p v-if="dayDistancesM[i] && (dayFactLines[i]?.length || dayCarries[i])" class="plan__facts tripday__hikeline">
                   <span v-for="line in dayFactLines[i]" :key="line.key" class="tripday__hikepart plan__hikepart plan__fact">
                     <SvgIcon :icon="line.icon" class="tripday__gl" :class="{ 'tripday__gl--down': line.down }" aria-hidden="true" />
@@ -1592,7 +1615,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    context, as each day after it is, so it steps above them for as long as the menu is
    there, and stays under the top bar. (Not a day whose row is being dragged: the next
    rule's.) */
-.plan__day:has(.popover):not(:has(.is-dragging)) {
+.plan__day:has(.popover:not(.linktip)):not(:has(.is-dragging)) {
   content-visibility: visible;
   contain: layout style;
   position: relative;
@@ -1800,6 +1823,22 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 /* what the trail link's card and panel hang from, and as wide as they get (HikeTrail) */
 .plan__hikeline {
   position: relative;
+}
+/* a link with no route has a tip to it (RouteStart): under the link, the figures beside the link
+   where there's room for both and below the tip where there isn't. The card and the panel hang
+   from the link's line still, not from under the tip */
+.plan__hikeline > .routestart {
+  order: 1;
+  flex-basis: 100%;
+}
+.plan__hikeline:has(> .routestart) {
+  --link-drop: 1lh;
+
+  @media (max-width: $bp-stack) {
+    > .tripday__hikefigsrow {
+      order: 2;
+    }
+  }
 }
 /* a row's sub-line (atoms/tripday.scss .tripday__parts) with nothing in it, a place typed by
    name and no note, takes no line at all */

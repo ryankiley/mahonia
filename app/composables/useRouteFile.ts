@@ -1,4 +1,5 @@
 import type { Ref } from "vue";
+import type { LatLon } from "~~/shared/routeCodec";
 
 type GpxImpl = ReturnType<typeof import("~/composables/useGpxImport")["useGpxImport"]>;
 
@@ -61,9 +62,11 @@ export function useRouteFile() {
     replaced: notice((from) => from.replaced),
     /** what became of the file's line: snapped, with the file's own a tap away, or kept as it was */
     snapped: notice((from) => from.snapped),
+    /** whether there's anything to say about a file, an error or a notice */
+    said: computed(() => !!(impl.value?.gpxError.value || impl.value?.pending.value || impl.value?.replaced.value || impl.value?.snapped.value)),
     // the <input>'s files are still there after the await: nothing has cleared them, and
     // the reader clears the input itself, once it has the file
-    choose: async (e: Event) => (await load()).onGpx(e),
+    choose: async (e: Event, into?: (line: LatLon[]) => Promise<void>) => (await load()).onGpx(e, into),
     confirmPins: () => impl.value?.confirmPins(),
     keepTyped: () => impl.value?.keepTyped(),
     keepFileLine: () => impl.value?.keepFileLine(),

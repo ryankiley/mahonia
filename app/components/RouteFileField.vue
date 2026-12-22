@@ -9,6 +9,8 @@ const props = defineProps<{
   state: RouteFileState;
   /** a file would take the place of a route already here */
   hasRoute: boolean;
+  /** only what's said about a file: the way in is elsewhere (RouteLinkTip) */
+  notices?: boolean;
   unit: DisplayDistanceUnit;
 }>();
 // a figure in the notice, as the distance field writes it
@@ -17,7 +19,7 @@ const asTyped = (m: number) => distanceAsTyped(m, props.unit);
 
 <template>
   <div class="routefile">
-    <p class="routefile__row">
+    <p v-if="!notices" class="routefile__row">
       <label class="routefile__btn">
         <input type="file" :accept="ROUTE_FILE_ACCEPT" @change="state.choose" />
         {{ state.busy ? (state.snapping ? "Snapping to trails…" : "Reading…") : hasRoute ? "Replace map file" : "Import map file" }}
