@@ -10,6 +10,7 @@ import {
 } from "~~/shared/trailDistance";
 import { parseTrailLink, trailCount, CLEARS_WITH_LINK } from "~~/shared/trailLink";
 import { counted } from "~~/shared/tidyText";
+import type { TripDates } from "~~/shared/tripDates";
 import type { ListSnapshot } from "~~/shared/types";
 import { textDraft } from "~/composables/useLinkPanel";
 
@@ -35,6 +36,7 @@ const props = defineProps<{ snapshot: ListSnapshot }>();
 const trails = computed(() => trailCount(props.snapshot));
 
 const c = useGearList();
+const { confirm: askConfirm } = useDialogs();
 // Everything that hangs off this row overlaps in the same space, so which one is up is
 // one value and at most one can be. null = at rest.
 //
@@ -251,6 +253,8 @@ function toggleCard() {
 
 function openDates() {
   surface.value = "dates";
+  // in hand by the second press, offline by then or not
+  if (props.snapshot.days?.length) void tripDates().catch(() => {});
   // focus is the picker's own job: it lands on the grid's one tab stop from onMounted,
   // which fires on every open (it sits under a v-if) — a lookup here found nothing on
   // the very first open, the Lazy chunk still loading, and was redundant on the rest
@@ -258,12 +262,51 @@ function openDates() {
 // One write for both ends. The picker hands back the whole span rather than firing
 // per field, so a click that begins a new range clears the old end in the SAME op —
 // two separate setMeta calls would leave a moment where the end predates the start.
+//
+// A whole range over another carries the trip's days with it: added or taken off at the front
+// when only the start moved, moved when both ends did (shared/tripDates). The range it
+// replaces is kept from the first press, which clears it, until the second.
+let wasDates: (TripDates & { list: number }) | null = null;
 function commitDates(next: { start?: string; end?: string }) {
+  const { startDate, endDate, days } = props.snapshot;
+  // the open session, not the share code: a draft gains its code as it saves
+  const list = c.epochRef.value;
+  if (startDate && endDate) wasDates = { startDate, endDate, list };
+  const was = wasDates?.list === list ? wasDates : null;
+  const whole = next.start && next.end ? { startDate: next.start, endDate: next.end } : null;
+  if (whole) wasDates = null;
+  if (whole && was && days?.length) return carryDays(was, whole);
   c.setMeta({ startDate: next.start ?? "", endDate: next.end ?? "" });
+  closeDatesSoon(!!whole);
+}
+const tripDates = () => import("~~/shared/tripDates");
+async function carryDays({ startDate, endDate }: TripDates, next: TripDates) {
+  const was = { startDate, endDate };
+  const list = c.epochRef.value;
+  closeDatesSoon(true);
+  // offline before it was ever fetched: the dates still go in, as they always did
+  const m = await tripDates().catch(() => null);
+  if (c.epochRef.value !== list) return;
+  if (!m) return c.setMeta(next);
+  const change = m.datesChange(props.snapshot, was, next);
+  if (change.loses.length) {
+    finishDates();
+    const { removed, loses } = change;
+    const ok = await askConfirm({
+      title: removed === 1 ? "Remove the first day?" : `Remove the first ${removed} days?`,
+      message: `${loses.length === 1 ? `Day ${loses[0]} has` : `Days ${loses.join(", ")} have`} plans, and the trip would start after ${loses.length === 1 ? "it" : "them"}.`,
+      confirmLabel: removed === 1 ? "Remove day" : "Remove days",
+    });
+    if (c.epochRef.value !== list) return;
+    if (!ok) return c.setMeta(was);
+  }
+  c.changeDates(change);
+}
+function closeDatesSoon(whole: boolean) {
   // any pick restarts the wait: a new start within the beat is a change of mind, and
   // the calendar stays for the end that goes with it
   cancelDatesClose();
-  if (next.start && next.end) datesCloseTimer = setTimeout(finishDates, DATES_CLOSE_BEAT);
+  if (whole) datesCloseTimer = setTimeout(finishDates, DATES_CLOSE_BEAT);
 }
 // THE CALENDAR PUTS ITSELF AWAY ONCE THE RANGE IS WHOLE. It stayed up after the second
 // date until a click somewhere else, which is one press more than the job has, every
@@ -281,7 +324,7 @@ function cancelDatesClose() {
   datesCloseTimer = null;
 }
 function finishDates() {
-  datesCloseTimer = null;
+  cancelDatesClose();
   if (surface.value !== "dates") return;
   const root = datesEl.value;
   const heldFocus = !!root?.contains(document.activeElement);
@@ -290,6 +333,7 @@ function finishDates() {
 }
 onBeforeUnmount(cancelDatesClose);
 function clearDates() {
+  wasDates = null;
   c.setMeta({ startDate: "", endDate: "" });
   closeDates();
 }

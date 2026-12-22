@@ -89,6 +89,14 @@ const focusDay = useDayFocus(
   () => days.value.length,
   () => editorShown.value === "plan",
 );
+// a day added or taken off at the front (shared/tripDates) moves the picked one along the
+// chips: the pick follows its day
+watch(stored, (now, was) => {
+  const id = focusDay.value == null ? undefined : was[focusDay.value]?.id;
+  if (!id) return;
+  const at = now.findIndex((d) => d.id === id);
+  if (at !== focusDay.value) focusDay.value = at < 0 ? null : at;
+});
 
 /**
  * One more day on the trip — by moving the END DATE, when there is one.

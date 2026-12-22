@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-21",
+  "changed": [
+    "Moving only a trip’s start date adds or removes days at the front, so every other day keeps its date. You can undo it."
+  ]
+}
