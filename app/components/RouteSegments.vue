@@ -14,7 +14,6 @@ const props = defineProps<{
   /** how many days the trip shows */
   days: number;
   unit: DisplayDistanceUnit;
-  disabled?: boolean;
 }>();
 const emit = defineEmits<{
   assign: [segment: number, days: number[]];
@@ -51,7 +50,6 @@ function toggle(k: number, day: number) {
             :style="{ '--day': color }"
             :aria-pressed="s.days.includes(i)"
             :aria-label="`Day ${i + 1}`"
-            :disabled="disabled"
             @click="toggle(k, i)"
           >
             {{ i + 1 }}
@@ -69,7 +67,7 @@ function toggle(k: number, day: number) {
   column-gap: var(--space-5);
   max-height: calc(3.5 * var(--control-h));
   margin: 0;
-  // the discs' right edge is Done's, under them, each being held in by as much in its press
+  // the discs' right edge is the panel's padding, each being held in by as much in its press
   margin-right: calc(-1 * var(--space-1));
   padding: 0 0 0 var(--space-2);
   overflow-y: auto;

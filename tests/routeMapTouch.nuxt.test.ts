@@ -65,8 +65,8 @@ async function open(props: Parameters<typeof mountRouteMap>[0] = {}) {
     // is a wrapper around it, so it's found rather than assumed
     expanded: () => wrapper.element.querySelector(".routemap")!.classList.contains("is-expanded"),
     expand: () => wrapper.find(".routemap__expand").trigger("click"),
-    /** the edit's own bar is up */
-    editing: () => wrapper.findAll("button").some((b) => b.text() === "Done"),
+    /** the edit's own tools are up */
+    editing: () => wrapper.find(".routemap__tools").exists(),
   };
 }
 const escape = () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));

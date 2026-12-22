@@ -151,6 +151,8 @@ export class RouteEditor {
   private past: Leg[][] = [];
   private future: Leg[][] = [];
   private held: Leg[] | null = null;
+  /** counts every change kept, undone or redone: what's saved is behind it, or level with it */
+  step = 0;
 
   /** `days`: each segment's, in the line's order (shared/routeDays) */
   constructor(
@@ -287,6 +289,7 @@ export class RouteEditor {
     if (!was || sameLegs(was, this.legs)) return;
     this.past.push(was);
     this.future = [];
+    this.step++;
   }
   /** the gesture undone, as if it never began */
   cancel() {
@@ -298,12 +301,14 @@ export class RouteEditor {
     if (!was) return;
     this.future.push(this.legs);
     this.legs = was;
+    this.step++;
   }
   redo() {
     const next = this.future.pop();
     if (!next) return;
     this.past.push(this.legs);
     this.legs = next;
+    this.step++;
   }
 
   /**
@@ -482,6 +487,13 @@ export interface Reshaped {
   /** where the old line jumped, in the old trail's metres (jumpsOnTrailM) */
   oldJumps: number[];
 }
+
+/**
+ * Where an edit's line goes, after every change of it. `oldLine` is the line the edit began on,
+ * the same array for the whole edit, and each save is worked out from the list as it was then.
+ * "before": everything undone, so the list has what it had. "none": the route rubbed out whole.
+ */
+export type SaveRoute = (oldLine: readonly LatLon[], r: Reshaped | "before" | "none", days?: readonly PieceDays[]) => Promise<void>;
 
 /** A stretch of the new line, in the trail's new metres, and where its heights come from. */
 type Piece = { newFrom: number; newTo: number } & ({ kind: "old"; oldFrom: number; oldTo: number } | { kind: "new"; run: number });

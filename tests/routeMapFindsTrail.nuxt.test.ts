@@ -185,9 +185,11 @@ describe("a map with nothing to open on", () => {
   it("opens out to draw a first route, and goes back into the page when that's left", async () => {
     const { wrapper } = await open({ saveRoute: async () => {} });
     await wrapper.findAll("button").find((b) => b.text() === "Draw route")!.trigger("click");
-    await vi.waitFor(() => expect(wrapper.find(".routemap__editbar").exists()).toBe(true), { interval: 10 });
+    await vi.waitFor(() => expect(wrapper.find(".routemap__tools").exists()).toBe(true), { interval: 10 });
     expect(wrapper.get("figure").classes()).toContain("is-expanded");
-    await wrapper.findAll("button").find((b) => b.text() === "Done")!.trigger("click");
+    // nothing to say and nothing to add a segment to, so no bar at the foot
+    expect(wrapper.find(".routemap__editbar").exists()).toBe(false);
+    await wrapper.get(".routemap__expand").trigger("click");
     await vi.waitFor(() => expect(wrapper.get("figure").classes()).not.toContain("is-expanded"), { interval: 10, timeout: 3000 });
   });
 });

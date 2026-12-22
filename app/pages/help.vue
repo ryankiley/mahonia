@@ -180,8 +180,9 @@ usePageSeo({
           <li>
             To change a route, press the pencil on the map. Drag the line onto another trail, draw
             a stretch by hand, or erase part of it and join the gap up again. The straight-line
-            switch draws off the trails, for ground the map has no path on. Undo steps back, and
-            Done saves the route with its pins and days where they were.
+            switch draws off the trails, for ground the map has no path on. Every change is
+            saved as you make it, with your pins and days where they were, and Undo steps back.
+            Shrink the map when you’re finished.
           </li>
           <li>
             The days follow the trip’s dates. Type how far each day goes, or drag the camps along the

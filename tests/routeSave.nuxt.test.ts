@@ -3,7 +3,9 @@
 // heights of what's new read off the ground.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { computed, ref } from "vue";
+import { createEdits } from "~/composables/useGearListEdits";
 import { useRouteSave } from "~/composables/useRouteSave";
+import { applyOps, type Op } from "~~/shared/ops";
 import { cumulativeM, decodePolyline, encodePolyline, routePieces } from "~~/shared/polyline";
 import { profileToString } from "~~/shared/profileCodec";
 import type { LatLon } from "~~/shared/routeCodec";
@@ -24,7 +26,7 @@ const pin = (id: string, alongM: number) => ({ id, kind: "water", alongM }) as W
 function saving(over: Partial<ListSnapshot>, pins: Waypoint[] = [], days: TripDay[] = [], stretches: TripDayRange[] = []) {
   const snapshot = ref(snapshotFor(over));
   // the list's own meta change, as the editor's applies it
-  const setMeta = vi.fn((patch: Partial<ListSnapshot>) => void (snapshot.value = { ...snapshot.value, ...patch }));
+  const setMeta = vi.fn((patch: object) => void (snapshot.value = { ...snapshot.value, ...patch }));
   const controller = { setMeta, reshapeRoute: vi.fn(), sayPieces: vi.fn() };
   const { saveRoute: save, replaced } = useRouteSave({
     snapshot,
@@ -179,5 +181,109 @@ describe("saving a route drawn on the map", () => {
     const at = Object.fromEntries((pins as Waypoint[]).map((p) => [p.id, p.alongM]));
     expect(at.a).toBeCloseTo(500, -1);
     expect(at.b).toBeCloseTo(2500 + 800, -1);
+  });
+});
+
+// Every stroke is a save of its own, each against the real list: what a run of them leaves is what
+// one would have, and undoing them all leaves what was there.
+describe("a run of saves in one edit", () => {
+  const START = {
+    routeGeometry: encodePolyline(east(3000)),
+    trailDistanceM: 3000,
+    trailProfile: profileToString(Array.from({ length: 240 }, () => 1000)),
+    trailAscentM: 100,
+    trailDescentM: 100,
+  };
+  function real(over: Partial<ListSnapshot>, pins: Waypoint[], days: TripDay[], stretches: TripDayRange[]) {
+    heightsOnMapTerrain.mockResolvedValue([1000, 1000]);
+    const snapshot = ref<ListSnapshot>(snapshotFor({ ...over, waypoints: pins, days }));
+    const run = (ops: Op[]) => {
+      const next = JSON.parse(JSON.stringify(snapshot.value));
+      applyOps(next, ops);
+      snapshot.value = next;
+    };
+    const { reshapeRoute, sayPieces, setMeta } = createEdits({
+      snapshot,
+      dispatch: (op: Op) => run([op]),
+      dispatchAll: run,
+    } as never);
+    const { saveRoute } = useRouteSave({
+      snapshot,
+      ranges: ref(stretches),
+      stored: computed(() => snapshot.value.days ?? []),
+      waypoints: computed(() => snapshot.value.waypoints ?? []),
+      controller: { reshapeRoute, sayPieces, setMeta } as never,
+    });
+    const line = decodePolyline(over.routeGeometry ?? "");
+    const ed = new RouteEditor(line);
+    const rub = (from: number, to: number) => {
+      ed.begin();
+      ed.erase(from, to);
+      ed.commit();
+    };
+    return { snapshot, run, rub, ed, line, save: () => saveRoute(line, reshape(line, ed.apart(), 3000)), put: (r: "before" | "none") => saveRoute(line, r) };
+  }
+  const plan = () =>
+    real(
+      START,
+      [{ ...pin("head", 0), kind: "trailhead" }, pin("a", 500), pin("b", 2500), { ...pin("finish", 2999), kind: "end" }],
+      [{ id: "d1", sortOrder: 0, distanceM: 1500 }, { id: "d2", sortOrder: 1, distanceM: 1500 }] as TripDay[],
+      [{ fromM: 0, toM: 1500 }, { fromM: 1500, toM: 3000 }],
+    );
+  const kept = (s: ListSnapshot) => ({
+    route: [s.routeGeometry, s.trailDistanceM, s.trailProfile, s.trailAscentM, s.trailDescentM],
+    pins: (s.waypoints ?? []).map((w) => [w.id, w.kind, w.alongM]).sort(),
+    days: (s.days ?? []).map((d) => [d.id, d.distanceM, d.pieces]),
+  });
+
+  it("leaves what one save of the last line would", async () => {
+    const many = plan();
+    many.rub(2600, 3000);
+    await many.save();
+    many.rub(0, 300);
+    await many.save();
+    const once = plan();
+    once.rub(2600, 3000);
+    once.rub(0, 300);
+    await once.save();
+    expect(kept(many.snapshot.value)).toEqual(kept(once.snapshot.value));
+  });
+
+  it("puts everything back once it is all undone, the whole route rubbed out included", async () => {
+    const p = plan();
+    const was = kept(p.snapshot.value);
+    p.rub(1000, 3000);
+    await p.save();
+    expect(kept(p.snapshot.value)).not.toEqual(was);
+    await p.put("none");
+    expect(p.snapshot.value.routeGeometry).toBeUndefined();
+    await p.put("before");
+    expect(kept(p.snapshot.value)).toEqual(was);
+  });
+
+  it("keeps a pin put on by somebody else meanwhile, and one they took off, off", async () => {
+    const p = plan();
+    p.rub(2800, 3000);
+    await p.save();
+    p.run([{ t: "addWaypoint", waypoint: { id: "theirs", kind: "water", alongM: 900 } }, { t: "removeWaypoint", id: "a" }]);
+    p.rub(2600, 2800);
+    await p.save();
+    const ids = (p.snapshot.value.waypoints ?? []).map((w) => w.id);
+    expect(ids).toContain("theirs");
+    expect(ids).toContain("b");
+    expect(ids).not.toContain("a");
+  });
+
+  it("leaves a list that had no route without one, its typed distance back", async () => {
+    const p = real({ trailDistanceM: 8000 }, [], [], []);
+    p.ed.begin();
+    p.ed.extend([{ points: [P(0, 0), P(1000, 0)], onTrail: true }], "end");
+    p.ed.commit();
+    await p.save();
+    expect(p.snapshot.value.routeGeometry).toBeTruthy();
+    await p.put("before");
+    expect(p.snapshot.value.routeGeometry).toBeUndefined();
+    expect(p.snapshot.value.waypoints ?? []).toEqual([]);
+    expect(p.snapshot.value.trailDistanceM).toBe(8000);
   });
 });
