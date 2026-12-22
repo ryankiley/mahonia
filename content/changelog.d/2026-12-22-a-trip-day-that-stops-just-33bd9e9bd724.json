@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-22",
+  "changed": [
+    "A trip day that stops just short of the route’s end now walks to it, with no tiny “Rest of the route” left over."
+  ]
+}

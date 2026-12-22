@@ -86,6 +86,14 @@ describe("each day's stretch of the route", () => {
     expect(tripDayRanges([hike(at(0), at(0.02))], [])).toEqual(dayRanges([0]));
   });
 
+  it("gives the last walking day a very short leftover, and leaves a longer one", () => {
+    const end = (distances: number[]) => tripDayRanges([...distances.map((distanceM) => ({ distanceM })), {}], route).map((r) => r.toM);
+    expect(end([1000, total - 1000 - 150])).toEqual([1000, total, total]);
+    expect(end([1000, total - 1000 - 250])[1]).toBeCloseTo(total - 250, 6);
+    // a day typed past the end keeps what was typed
+    expect(end([total + 500])[0]).toBeCloseTo(total + 500, 6);
+  });
+
   it("runs a day between its ends, and the next day on from where it stopped", () => {
     // a bus skips the first kilometre: day 1 starts at it, wherever its typed distance said
     const got = tripDayRanges([{ distanceM: 500, ...hike(at(0.009), at(0.027)) }, { distanceM: 1000 }], route);

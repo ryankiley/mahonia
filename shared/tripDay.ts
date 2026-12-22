@@ -218,7 +218,8 @@ export function hikeEnds(d: Pick<TripDay, "entries"> | null | undefined): { from
  *  as a sight or water picked for a day may be and still be one the hike passes (the
  *  editor's pinOnRoute): a lighthouse down a short spur, a summit a little off the path. */
 export const END_OFF_ROUTE_M = 2000;
-/** a day shorter than this between its ends is two picks of one place, not a walk */
+/** a day shorter than this between its ends is two picks of one place, not a walk, and a
+ *  shorter stretch nobody walks is the day before's (foldLeftovers) */
 const MIN_WALK_M = 200;
 
 /** A day's stretch of the route, `placed` where its walk's two ends put it there, `piece`
@@ -294,6 +295,10 @@ function snapOnce(points: readonly LatLon[], spine: Spine, at: LatLon, afterM: n
  * piece split what's left of it, a typed distance as typed and the rest evenly, until somebody
  * drags the line between them. The other days own no ground, so an arrival with nothing typed
  * doesn't take the first area; nor does a rest day.
+ *
+ * A VERY SHORT LEFTOVER IS THE DAY'S (foldLeftovers): "3.3" typed for a 3.36-mile route walks
+ * all of it, and the next day with nothing typed starts on the next piece, not on the last
+ * 100 metres of this one.
  */
 export function tripDayRanges(
   days: readonly (Pick<TripDay, "distanceM" | "entries" | "rest" | "pieces"> | null | undefined)[],
@@ -339,7 +344,7 @@ export function tripDayRanges(
   };
   let run = 0;
   let floor = 0;
-  return days.map((d, i) => {
+  const ranges = days.map((d, i): TripDayRange => {
     const picked = hikeEnds(d);
     const a = picked ? snapOnce(points, spine, picked.from, floor) : null;
     const b = a && a.offM <= END_OFF_ROUTE_M ? snapOnce(points, spine, picked!.to, a.alongM) : null;
@@ -353,13 +358,40 @@ export function tripDayRanges(
       run = r.toM;
       return r;
     }
-    const fromM = run;
-    const end = pieceEnds.find((e) => e > run);
-    if (d?.distanceM == null && !d?.rest && end != null) {
-      run = end;
-      return { fromM, toM: run, piece: true };
+    if (d?.distanceM == null && !d?.rest) {
+      const k = pieceEnds.findIndex((e) => e > run);
+      const over = k >= 0 && run > (pieceEnds[k - 1] ?? 0) && pieceEnds[k]! - run < MIN_WALK_M;
+      const end = pieceEnds[over ? k + 1 : k];
+      if (end != null) {
+        const fromM = over ? pieceEnds[k]! : run;
+        run = end;
+        return { fromM, toM: run, piece: true };
+      }
     }
+    const fromM = run;
     run = orEnd(run + (d?.distanceM ?? 0));
     return { fromM, toM: run };
   });
+  return foldLeftovers(ranges, ends);
+}
+
+/**
+ * The days' stretches with each very short leftover (under MIN_WALK_M) at the end of a piece,
+ * or of the route, given to the day that stopped just before it, where no other day walks it.
+ * A distance is typed to a tenth of a mile and a line isn't that round, so a day typed to the
+ * end left a sliver over, which was listed as "Rest of the route" and kept the day from
+ * finishing (Ryan, 2026-12-21). The day keeps the distance typed.
+ */
+function foldLeftovers(ranges: TripDayRange[], ends: readonly number[]): TripDayRange[] {
+  const out = [...ranges];
+  ends.forEach((end, k) => {
+    const start = ends[k - 1] ?? 0;
+    const i = out.findLastIndex((r) => r.toM > r.fromM && r.toM > start && r.toM < end && end - r.toM < MIN_WALK_M);
+    const day = out[i];
+    if (!day || out.some((r) => r.toM > r.fromM && r.fromM < end && r.toM > day.toM)) return;
+    out[i] = { ...day, toM: end };
+    // the days after it that walk nothing stand where it stops
+    for (let j = i + 1; j < out.length && out[j]!.toM === day.toM; j++) out[j] = { ...out[j]!, fromM: end, toM: end };
+  });
+  return out;
 }
