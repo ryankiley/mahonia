@@ -7,15 +7,14 @@ import type { DayEntry } from "~~/shared/types";
 // its trail end: the page is the whole walk's, whose two ends are named apart (Ryan,
 // 2026-12-21: "we already have that row between trailhead and end"). Set and named as the
 // list's link is, with the same card and panel (LinkCard, LinkPanel: "renaming in the same
-// component we already use to name links"). With none, a button to add one, there while the
-// hike's row is being edited, as its note is.
+// component we already use to name links"). With none, a button to add one, always there: shown
+// only while the hike's row was being edited, it couldn't be found (Ryan, 2026-12-22: "I'm not
+// sure how to attach the alltrails link for that hike").
 type HikeLink = Pick<DayEntry, "trailUrl" | "trailLabel">;
 const props = defineProps<{
   hike: HikeLink;
   /** the day's number, for the button's spoken name */
   day: number;
-  /** the hike's row is being edited, so a missing link is offered */
-  active: boolean;
 }>();
 const emit = defineEmits<{ change: [link: HikeLink] }>();
 
@@ -48,9 +47,7 @@ const icon = useSiteIcon(() => link.value?.href);
 </script>
 
 <template>
-  <span v-if="link || active || open" ref="root" class="hiketrail">
-    <!-- pressed without taking focus: the press would blur the row's field first, and the
-         button goes with the edit before the click lands (ItemRow's action buttons) -->
+  <span ref="root" class="hiketrail">
     <button
       v-if="!link"
       type="button"
@@ -58,10 +55,9 @@ const icon = useSiteIcon(() => link.value?.href);
       :aria-expanded="open"
       :aria-controls="panel.id"
       :aria-label="`Add a trail link to the hike on day ${day}`"
-      @mousedown.prevent
       @click="openPanel('add')"
     >
-      <SiteName :icon="IconMapPin" name="Add trail link" />
+      <SiteName :icon="IconMapPin" name="Add a trail link" />
     </button>
     <LinkCard v-else on-demand :link="link" :icon="icon" :pinned="surface === 'card'" :open="open" :panel-id="panel.id" @edit="openPanel('edit')">
       <template #trigger>

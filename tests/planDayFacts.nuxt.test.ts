@@ -39,13 +39,10 @@ const plan = (): ListSnapshot =>
 const mountPlan = () => mount(TrailPlanPanel, { props: { snapshot: plan(), personFilter: null } });
 
 describe("a day's facts", () => {
-  it("read the ground on one line, each fact behind its glyph and each figure marked", () => {
+  it("leave the high point and the steepest stretch to the day's chart, which shows both", () => {
     const w = mountPlan();
-    const lines = w.findAll(".plan__day .plan__hikefigs .plan__facts .plan__fact");
-    expect(lines.map((l) => l.text())).toEqual(["High point 2,500 m", "Steepest 31% up"]);
-    expect(lines.every((l) => l.find("svg").exists())).toBe(true);
-    // the figures, and only the figures, stand forward of the words
-    expect(lines.map((l) => l.findAll(".plan__fig").map((f) => f.text()))).toEqual([["2,500 m"], ["31%"]]);
+    expect(w.find(".plan__day .dayprofile").exists()).toBe(true);
+    expect(w.find(".plan__day .plan__facts").exists()).toBe(false);
   });
 
   it("put the hike's figures on the line above, with no longest climb or descent", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatClockSpan, formatClockTime, isClock, parseClockSpan } from "../shared/clockTime";
+import { formatClockSpan, formatClockTime, isClock, parseClockEnd, parseClockSpan } from "../shared/clockTime";
 
 // A time on a trip day's row, kept as the wall clock of the place it happens in ("16:30")
 // and read back on the reader's own clock. Intl may put a narrow no-break space before the
@@ -51,5 +51,19 @@ describe("a row's time as it reads", () => {
     expect(plain(formatClockSpan("08:00", "08:20", "en-US"))).toBe("8:00 to 8:20 AM");
     expect(plain(formatClockSpan("11:30", "13:00", "en-US"))).toBe("11:30 AM to 1:00 PM");
     expect(formatClockSpan("15:00", "19:00", "en-GB")).toBe("15:00 to 19:00");
+  });
+});
+
+describe("a hike's end time, typed", () => {
+  it("reads a bare hour as the one after the start, and refuses an end before it", () => {
+    expect(parseClockEnd("4 pm", "06:00")).toBe("16:00");
+    expect(parseClockEnd("4", "06:00")).toBe("16:00");
+    expect(parseClockEnd("9:30", "06:00")).toBe("09:30");
+    // a span typed there is over when it ends
+    expect(parseClockEnd("6 to 4 pm", "06:00")).toBe("16:00");
+    expect(parseClockEnd("5 am", "06:00")).toBeNull();
+    expect(parseClockEnd("4", "17:00")).toBeNull();
+    expect(parseClockEnd("late", "06:00")).toBeNull();
+    expect(parseClockEnd(" ", "06:00")).toBe("");
   });
 });

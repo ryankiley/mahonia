@@ -7,7 +7,7 @@ import { nightKindMeta } from "~/utils/nightKinds";
 import { waypointKindMeta } from "~/utils/waypointKinds";
 import { linksTrail, parseHikeLink } from "~~/shared/trailLink";
 import { dayTimeline, isWalk, nightKindOf, shownDayCount } from "~~/shared/tripDay";
-import { formatClockSpan } from "~~/shared/clockTime";
+import { formatClockSpan, formatClockTime } from "~~/shared/clockTime";
 import { formatHours, guessDayTimes } from "~~/shared/dayTimes";
 import { walkerLoad } from "~~/shared/tripLoad";
 import { burnDownMg, hikesWalkingHours } from "~~/shared/tripPlan";
@@ -170,17 +170,18 @@ const isPart = (p: SubPart | null): p is SubPart => !!p;
 const dayGuesses = computed(() => timelines.value.map((rows, i) => guessDayTimes(rows, dayHours.value[i])));
 /** a row's time: as typed, or the editor's guess at it, a step quieter behind its "~" */
 function timePart(e: DayEntry, i: number): SubPart | null {
-  if (e.time) return { t: formatClockSpan(e.time, e.until), c: "trip__when" };
+  // a hike's is its start: its end is its trail end's (arrivalPart)
+  if (e.time) return { t: formatClockSpan(e.time, isWalk(e) ? undefined : e.until), c: "trip__when" };
   const g = dayGuesses.value[i]?.get(e.id);
-  return g ? { t: formatClockSpan(g.time, g.until), c: "trip__when trip__guess", sr: "About ", approx: true } : null;
+  return g ? { t: formatClockTime(g.time), c: "trip__when trip__guess", sr: "About ", approx: true } : null;
 }
-/** when the hike reaches its trail end, from the trailhead's time and the walking time: a
- *  guess's shade while the trailhead's time is one too, as the editor's */
+/** when the hike reaches its trail end: as typed, or worked out from the trailhead's time and
+ *  the walking time, a guess's shade, as the editor's */
 function arrivalPart(walk: DayEntry, i: number): SubPart | null {
   const g = dayGuesses.value[i]?.get(trailEndIdOf(walk.id));
   if (!g) return null;
-  const guessed = !walk.time;
-  return { t: formatClockSpan(g.time, g.until), c: guessed ? "trip__when trip__guess" : "trip__when", sr: "Reached about ", approx: guessed };
+  if (walk.time && walk.until) return { t: formatClockTime(g.time), c: "trip__when", sr: "Reached at " };
+  return { t: formatClockTime(g.time), c: "trip__when trip__guess", sr: "Reached about ", approx: true };
 }
 /** a timeline row's sub-line after where it is (placeOf), part by part: its time, its
  *  note. The walk's figures are a block under it (hikeFacts). */

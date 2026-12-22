@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import handler from "../server/api/places.get";
 import { photonUrl, readPhoton, searchPlaces } from "../server/utils/placeSearch";
-import { biasPoint, guessPlaceKind, locatedPlaces, mapsHref, mapStops, placeKindOf, routePinKind, type MapPlace } from "../shared/places";
+import { biasPoint, guessPlaceKind, locatedPlaces, mapsHref, mapStops, namesNoPlace, placeKindOf, routePinKind, type MapPlace } from "../shared/places";
 import { jsonResponse, makeEvent, stubFetch } from "./helpers/http";
 
 // A trip day's "Add a place" search: Photon's GeoJSON read into the menu's rows, and the
@@ -300,6 +300,21 @@ describe("mapStops", () => {
       at("h", 4, "Check in", "Cresta et Duc", 45.78837, 6.97238, "stay"),
     ]);
     expect(stops).toHaveLength(2);
+  });
+});
+
+describe("words that name no place", () => {
+  it("are what a day does, with or without the small words between", () => {
+    for (const t of ["Lunch", "dinner", "Drive", "drive to", "Pack up and check out", "Early breakfast", "Free day", "Bus back"]) expect([t, namesNoPlace(t, true)]).toEqual([t, true]);
+  });
+
+  it("aren't, once anything else is said", () => {
+    for (const t of ["Bus to Chamonix", "Lunch Counter", "Driv", "Kyoto", "The", "昼食", ""]) expect([t, namesNoPlace(t, true)]).toEqual([t, false]);
+  });
+
+  it("are a kind of place too, only with nowhere to look near", () => {
+    for (const t of ["Hotel", "supermarket", "Dinner restaurant"]) expect([t, namesNoPlace(t, true), namesNoPlace(t, false)]).toEqual([t, false, true]);
+    expect(namesNoPlace("Hotel Saint Antoine", false)).toBe(false);
   });
 });
 

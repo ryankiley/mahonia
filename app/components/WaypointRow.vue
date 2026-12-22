@@ -244,14 +244,16 @@ const spokenAt = computed(() => formatDistance(props.atM ?? props.waypoint.along
   }
   .wprow__kind,
   .wprow__fixedkind,
-  .wprow__del {
+  .wprow__del,
+  .wprow__grip {
     margin-block: var(--icon-pull);
   }
 }
 @media (max-width: $bp-stack) and (pointer: coarse) {
   .wprow__kind,
   .wprow__fixedkind,
-  .wprow__del {
+  .wprow__del,
+  .wprow__grip {
     margin-block: var(--touch-target-pull);
   }
 }

@@ -286,9 +286,11 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
   const distanceUnit = computed(() => resolveDistanceUnit(snapshot.value.trailDistanceUnit));
   /** those ends as they read, for the night's row or the hike's */
   const campHeights = computed(() => campM.value.map((m) => (m == null ? null : heightWithUnit(m, distanceUnit.value))));
-  /** each walking day's ground, in lines (app/utils/dayFactLines) */
+  /** each walking day's ground, in lines (app/utils/dayFactLines), where no chart of the day
+   *  shows it: the chart has the high point and every grade (Ryan, 2026-12-22, removing
+   *  redundancy: "removing the text in the row") */
   const dayFactLines = computed(() =>
-    facts.value.map((f, i): FactLine[] => (f && dayDistancesM.value[i] ? factLinesFor(f, distanceUnit.value) : [])),
+    facts.value.map((f, i): FactLine[] => (f && dayDistancesM.value[i] && !dayProfiles.value[i] ? factLinesFor(f, distanceUnit.value) : [])),
   );
   /** each day's date, "Monday, July 6", or null on a list with no dates */
   const dayDates = computed(() => days.value.map((_, i) => dayDate(i, snapshot.value.startDate)));
@@ -310,9 +312,9 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
     return walksOf(days.value[i]).some((w) => !!w.to?.label || (!!w.from?.label && w.from.label !== handed));
   };
   /** whether a day's distance is read off the chart under its hike row, whose scale ends at
-   *  it (Ryan, 2026-12-06: "remove this one since it's on the graph"): placed by its ends,
-   *  so it's a readout and not a field to type */
-  const distanceOnChart = (i: number) => !!(ranges.value[i]?.placed && dayProfiles.value[i]);
+   *  it (Ryan, 2026-12-06: "remove this one since it's on the graph"): placed by its ends or
+   *  walking a line drawn for it, so it's a readout and not a field to type */
+  const distanceOnChart = (i: number) => !!((ranges.value[i]?.placed || ranges.value[i]?.piece) && dayProfiles.value[i]);
   /**
    * The day the walk finishes, for its facts line and its night row: with a profile, the
    * facts line's finish (finishDayIndex, none while route lies past the last day); without
@@ -374,7 +376,9 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
           pins: start || end ? pins.filter((w) => w !== start && w !== end) : pins,
           firstWalkId: walks[0]?.id,
           lastWalkId: last?.id,
-          trailheadM: start ? onTrail(start.alongM) : null,
+          // the start of the route is no distance along it, and "0.0 mi" says nothing
+          // (Ryan, 2026-12-22: "where that stray mileage came from")
+          trailheadM: start && onTrail(start.alongM) > ROUTE_END_FOLD_M ? onTrail(start.alongM) : null,
           trailEndM: (night && routed(i) ? dayEnds.value[i]?.alongM : undefined) ?? endM,
           night,
           finish: (night || !!end) && finishesOn(i),

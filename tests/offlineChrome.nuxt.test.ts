@@ -236,3 +236,33 @@ describe("the status line, offline", () => {
     expect(useSyncOffline().value).toBeNull();
   });
 });
+
+// Most saves are done in a few milliseconds, and "Saving…" flashed in the bar for one frame
+// (Ryan, 2026-12-22: "a little blip in the top app bar").
+describe("the status line, saving", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    status.value = "synced";
+    snapshot.value = { updatedAt: new Date().toISOString(), folders: [] };
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("says so only once a save is slow, and a failed one at once", async () => {
+    const w = mount(SyncStatus);
+    const rest = w.text();
+    expect(rest).toMatch(/^Edited/);
+    status.value = "saving";
+    await nextTick();
+    expect(w.text()).toBe(rest);
+    status.value = "synced";
+    await nextTick();
+    status.value = "saving";
+    await vi.advanceTimersByTimeAsync(900);
+    expect(w.text()).toBe(rest);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(w.text()).toBe("Saving…");
+    status.value = "error";
+    await nextTick();
+    expect(w.text()).toBe("Not saved");
+  });
+});

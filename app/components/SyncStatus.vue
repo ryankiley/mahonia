@@ -5,14 +5,28 @@ import { hasRealContent } from "~~/shared/localList";
 // The list's live sync state + last-edit time, in one quiet text line on the
 // leading edge of the editor's top bar. The words carry the state — "Saving…",
 // "Edited 1 hour ago", "Not saved" — and the state word
-// swaps in place on change. No animation here: a save
-// cycle flips the word Synced→Syncing…→Synced in ~15ms, so animating a word that
-// changes faster than the motion runs looked like it was racing itself. A subtler
-// motion is worth revisiting, but plain-swap is the calm baseline. Self-contained:
+// swaps in place on change, with no animation. "Saving…" waits until a save has taken
+// SLOW_SAVE_MS: most are done in a few milliseconds, and the word flashed for one frame
+// (Ryan, 2026-12-22: "a little blip in the top app bar"). Self-contained:
 // reads the editor singleton, so callers just drop in <SyncStatus />.
 const c = useGearList();
 const status = c.status;
 const snapshot = c.snapshot;
+
+/** how long a save runs before the line says so; until then it reads as it did at rest */
+const SLOW_SAVE_MS = 1000;
+const slow = ref(false);
+let slowTimer: ReturnType<typeof setTimeout> | undefined;
+watch(
+  status,
+  (s) => {
+    clearTimeout(slowTimer);
+    slow.value = false;
+    if (s === "saving" && import.meta.client) slowTimer = setTimeout(() => (slow.value = true), SLOW_SAVE_MS);
+  },
+  { immediate: true },
+);
+onScopeDispose(() => clearTimeout(slowTimer));
 
 // tick the relative time as it ages (30s is finer than the smallest "N minutes"
 // step, so "just now" → "1 minute ago" flips promptly without a per-second churn)
@@ -36,7 +50,7 @@ const stateWord = computed(() => {
       // and only once the wait is long enough to need saying.
       return "";
     case "saving":
-      return "Saving…";
+      return slow.value ? "Saving…" : "";
     case "offline":
       // NOTHING TO THE EYE. The account control beside this line is a cloud with a line
       // through it while offline, and pressing it says the rest: you're offline, and the
@@ -73,7 +87,7 @@ const stateWord = computed(() => {
 // Stands alone: the only state that shows a time is the resting one, whose word has
 // stood down (above), so there is never a state word for it to join.
 const timeSuffix = computed(() =>
-  status.value === "synced" && editedAt.value != null
+  (status.value === "synced" || (status.value === "saving" && !slow.value)) && editedAt.value != null
     ? `Edited ${timeAgo(editedAt.value, now.value.getTime())}`
     : "",
 );

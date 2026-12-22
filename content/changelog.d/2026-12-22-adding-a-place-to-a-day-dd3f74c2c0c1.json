@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "changed": [
+    "Adding a place to a day opens its whole row, with location, time and note, and keeps the add links underneath."
+  ],
+  "fixed": [
+    "“Saving…” no longer flickers in the top bar on every edit; it shows only when a save is slow."
+  ]
+}
