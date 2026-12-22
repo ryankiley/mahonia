@@ -100,4 +100,13 @@ describe("a day picked under the editor's trip map", () => {
     expect(removeDay).toHaveBeenCalledWith("d2");
     expect(chip(w, "All days").attributes("aria-checked")).toBe("true");
   });
+
+  it("stays on its day when one is added at the front", async () => {
+    const w = mountPlan();
+    await chip(w, "Day 2").trigger("click");
+    expect(shown(w)).toEqual(["Over the col"]);
+    const days = [{ id: "new", sortOrder: 0 }, ...plan().days!.map((d) => ({ ...d, sortOrder: d.sortOrder + 1 }))];
+    await w.setProps({ snapshot: { ...plan(), days } });
+    expect(shown(w)).toEqual(["Over the col"]);
+  });
 });

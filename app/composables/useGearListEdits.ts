@@ -9,6 +9,7 @@ import { isWaterName, waterMgFromMl, waterPhrase } from "~~/shared/water";
 import { colorKeyForName, nextFolderColor, usedColorKeys } from "~~/shared/categories";
 import { sortedPeople } from "~~/shared/people";
 import { pieceOps, type PieceDays } from "~~/shared/routeDays";
+import type { DatesChange } from "~~/shared/tripDates";
 import type { Folder, Item, ListSnapshot, Person, Unit, Waypoint, WaypointKind } from "~~/shared/types";
 import type { VaultEntry } from "~~/shared/vault";
 import { vaultRowFields } from "~~/shared/vault";
@@ -36,7 +37,7 @@ interface EditDeps {
    *  Left out, that loop itself. */
   dispatchAll?: (ops: readonly Op[]) => void;
   /** Offer to take a removal (or a paste's additions) back. */
-  offerUndo: (label: string, restore: () => void, verb?: "Added" | "Removed") => void;
+  offerUndo: (label: string, restore: () => void, verb?: string, tail?: string) => void;
   /** The row that should take the caret once it renders — see useGearList. */
   pendingBlankId: Ref<string | null>;
 }
@@ -152,6 +153,13 @@ export function createEdits({
     renumber((snapshot.value?.days ?? []).slice().sort(bySortOrder), (id, sortOrder) =>
       updateDay(id, { sortOrder }),
     );
+  }
+
+  /** The trip's dates changed, with its days added, taken off or moved to match
+   *  (shared/tripDates), and the way back in the undo bar. */
+  function changeDates({ ops, back, said }: Pick<DatesChange, "ops" | "back" | "said">) {
+    dispatchAll(ops);
+    if (said) offerUndo(said.label, () => dispatchAll(back(snapshot.value ?? {})), said.verb, said.tail);
   }
 
   // ---- people ----
@@ -548,7 +556,7 @@ export function createEdits({
 
   return {
     setMeta, setUnit, addFolder, updateFolder, moveFolderBefore, addDay,
-    updateDay, addWaypoint, updateWaypoint, removeWaypoint, reshapeRoute, sayPieces, removeDay,
+    updateDay, addWaypoint, updateWaypoint, removeWaypoint, reshapeRoute, sayPieces, removeDay, changeDates,
     addPerson, updatePerson, removePerson, removeFolder, addBlankItem, addVaultItem,
     addBlankItemAfter, pasteItemsAfter, isEmptyRow, discardEmpty, updateItem, updateItems, removeItem,
     setItemWeight,

@@ -439,8 +439,8 @@ function create() {
   // `label`: removes, its first tenant, say nothing and read "Removed"; a paste that
   // made rows says "Added" (pasteItemsAfter).
   const undo = useUndo();
-  function offerUndo(label: string, restore: () => void, verb?: "Added" | "Removed") {
-    undo.offer({ label, restore, verb });
+  function offerUndo(label: string, restore: () => void, verb?: string, tail?: string) {
+    undo.offer({ label, restore, verb, tail });
   }
   // Something just ADDED as a set (a kit from My Gear, unfolded into a group): offer to
   // take it back off. The group's row goes and its rows with it (the reducer's

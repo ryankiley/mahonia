@@ -8,11 +8,13 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { effectScope, nextTick } from "vue";
 import DateRangePicker from "~/components/DateRangePicker.vue";
 import ListHead from "~/components/ListHead.vue";
+import { useDialogs } from "~/composables/useDialogs";
 import { onKeyStroke } from "~/composables/dom";
 import { snapshotFor } from "./helpers/list";
 
 const setMeta = vi.fn();
-mockNuxtImport("useGearList", () => () => ({ setMeta }));
+const changeDates = vi.fn();
+mockNuxtImport("useGearList", () => () => ({ setMeta, changeDates, epochRef: { value: 1 } }));
 
 let wrapper: VueWrapper;
 
@@ -41,6 +43,7 @@ async function press(key: string) {
 
 beforeEach(() => {
   setMeta.mockClear();
+  changeDates.mockClear();
   wrapper = mount(ListHead, {
     props: {
       snapshot: {
@@ -303,5 +306,49 @@ describe("a trip whose hikes link to several trails", () => {
     await wrapper.setProps({ snapshot: list(1) });
     await flushPromises();
     expect(panel().exists()).toBe(false);
+  });
+});
+
+// The first press on a whole range clears its end, so what the trip's dates were is kept until
+// the second, for the days to be carried by (shared/tripDates).
+describe("new dates over a trip with days", () => {
+  const WAS = { startDate: "2026-08-04", endDate: "2026-08-06" };
+  async function pickOver(start: string, end: string) {
+    const snapshot = () => (wrapper.props() as { snapshot: object }).snapshot;
+    await wrapper.setProps({ snapshot: { ...snapshot(), ...WAS, days: [{ id: "a", sortOrder: 0, title: "Up" }] } });
+    await datesButton().trigger("click");
+    await flushPromises();
+    const picker = wrapper.findComponent(DateRangePicker);
+    picker.vm.$emit("update", { start });
+    await wrapper.setProps({ snapshot: { ...snapshot(), startDate: start, endDate: undefined } });
+    setMeta.mockClear();
+    picker.vm.$emit("update", { start, end });
+  }
+  const { confirmState, settleConfirm } = useDialogs();
+
+  it("adds a day at the front for an earlier start", async () => {
+    await pickOver("2026-08-03", WAS.endDate);
+    await vi.waitFor(() => expect(changeDates).toHaveBeenCalledOnce());
+    expect(changeDates.mock.calls[0]![0].said).toMatchObject({ verb: "Added", label: "a day" });
+    expect(confirmState.open).toBe(false);
+  });
+
+  it("asks before a day with plans goes, and puts the dates back on a no", async () => {
+    await pickOver("2026-08-05", WAS.endDate);
+    await vi.waitFor(() => expect(confirmState.open).toBe(true));
+    expect(confirmState.message).toBe("Day 1 has plans, and the trip would start after it.");
+    expect(changeDates).not.toHaveBeenCalled();
+    settleConfirm(false);
+    await flushPromises();
+    expect(changeDates).not.toHaveBeenCalled();
+    expect(setMeta).toHaveBeenLastCalledWith(WAS);
+  });
+
+  it("takes it off on a yes", async () => {
+    await pickOver("2026-08-05", WAS.endDate);
+    await vi.waitFor(() => expect(confirmState.open).toBe(true));
+    settleConfirm(true);
+    await vi.waitFor(() => expect(changeDates).toHaveBeenCalledOnce());
+    expect(changeDates.mock.calls[0]![0].removed).toBe(1);
   });
 });
