@@ -346,6 +346,11 @@ export function stepOption(active: number, count: number, down: boolean): number
   return (active + (down ? 1 : count - 1)) % count;
 }
 
+/** Whether a mousemove over a suggestion is the pointer moving, and so pointing at it. A menu
+ *  that opens or redraws under a still pointer is entered too, and lighting its row then made
+ *  Enter take a thing nobody chose: "headlamp" typed came out as one maker's headlamp. */
+export const pointerMoved = (e: MouseEvent) => !!(e.movementX || e.movementY);
+
 /**
  * Arrow keys over a radiogroup whose options carry `ref="opts"` — the mode bar's and
  * the people chips', which had the same ten lines each ("ModeBar's roving arrows,

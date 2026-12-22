@@ -24,7 +24,8 @@
 import { UNASSIGNED, type PersonSelection } from "./people";
 import type { ListData, ListMeta, Person, Totals } from "./types";
 import { tripDays } from "./calendar";
-import { formatDistance, resolveDistanceUnit, tripLengthM } from "./trailDistance";
+import { formatDistance, resolveDistanceUnit } from "./trailDistance";
+import { tripLengthM } from "./hikeReadings";
 
 /** How a day's calorie figure reads against the planning band. */
 export type FoodReading = "light" | "typical" | "generous";

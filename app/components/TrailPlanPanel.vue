@@ -398,7 +398,7 @@ function commitNightName(d: TripDay | null, i: number, e: Event) {
 /**
  * Days opened to type a distance into while they read "No walking", by index: see
  * showsNoWalking. Only the screen's, never stored, and closed again once focus leaves the
- * day's figures with nothing typed.
+ * day's rows with nothing typed: its trailhead and trail end are rows beside the figures.
  */
 const opened = ref(new Set<number>());
 /** a day that walks nowhere (useTrailPlanRoute walksNowhere) and isn't open to be typed into */
@@ -408,14 +408,14 @@ function openWalking(i: number) {
   opened.value = new Set(opened.value).add(i);
   nextTick(() => document.querySelector<HTMLInputElement>(`input[aria-label^="Distance on day ${i + 1},"]`)?.focus());
 }
-// focus left an opened day's figures: it reads as whatever it now is. Asked a tick later: a
+// focus left an opened day's rows: it reads as whatever it now is. Asked a tick later: a
 // link refused by the Enter that blurred it takes focus back, and one refused by a press
 // elsewhere holds its panel open to say why, and the row they are in has to be there.
 async function closeWalking(i: number, e: FocusEvent) {
-  const figures = e.currentTarget as HTMLElement;
-  if (!opened.value.has(i) || figures.contains(e.relatedTarget as Node | null)) return;
+  const rows = e.currentTarget as HTMLElement;
+  if (!opened.value.has(i) || rows.contains(e.relatedTarget as Node | null)) return;
   await nextTick();
-  if (figures.contains(document.activeElement) || figures.querySelector('.linkpanel [role="alert"]')) return;
+  if (rows.contains(document.activeElement) || rows.querySelector('.linkpanel [role="alert"]')) return;
   opened.value = without(opened.value, i);
 }
 /** a typed zero, with or without its unit: "0", "0.0", "0 mi" */
@@ -505,7 +505,7 @@ function rowsFor(i: number, id: string): DayEntry[] {
  * exported) then says what the day walks, and a typed distance from before stands down
  * rather than disagreeing.
  */
-function setHikeEnd(i: number, id: string, end: "from" | "to", place: HikeEnd) {
+function setHikeEnd(i: number, id: string, end: "from" | "to", place: HikeEnd, handed = false) {
   const at: HikeEnd | undefined = place.label
     ? { label: place.label, ...(place.lat != null && place.lon != null ? { lat: place.lat, lon: place.lon } : {}) }
     : undefined;
@@ -530,13 +530,15 @@ function setHikeEnd(i: number, id: string, end: "from" | "to", place: HikeEnd) {
   const last = end === "to" && folds.value[i]?.lastWalkId === id;
   const named = at?.label ?? "";
   const night = last && folds.value[i]!.night && named !== (d?.label ?? "") ? { label: named } : {};
-  patchDay(d, i, placed?.placed ? { entries, distanceM: Math.round(placed.toM - placed.fromM), ...night } : { entries, ...night });
+  // a day marked as not walking walks once its hike is given an end, as it does given a distance
+  const walks = at && d?.rest && !handed ? { rest: false } : {};
+  patchDay(d, i, placed?.placed ? { entries, distanceM: Math.round(placed.toM - placed.fromM), ...night, ...walks } : { entries, ...night, ...walks });
   // The next day starts there, until it's told otherwise: the bus or the cable car between
   // them is its trailhead to change. A trailhead that was the last trail end follows it; one
   // typed itself stays.
   if (!last || !at || i + 1 >= days.value.length) return;
   const next = timelines.value[i + 1]?.find(isWalk);
-  if (next && (!next.from || (!!was?.label.trim() && sameText(next.from.label, was.label)))) setHikeEnd(i + 1, next.id, "from", at);
+  if (next && (!next.from || (!!was?.label.trim() && sameText(next.from.label, was.label)))) setHikeEnd(i + 1, next.id, "from", at, true);
 }
 /**
  * A place typed or picked joins the day where its words put it (shared/dayTimes
@@ -1164,7 +1166,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              them. What isn't on the route (the dinner booking, the bus, the bakery in town)
              is typed under "Add a place", the gear list's own add row: the link becomes the
              field you type into, and what's typed joins this list. -->
-        <div class="plan__wps plan__wps--day tripday__list">
+        <div class="plan__wps plan__wps--day tripday__list" @focusout="closeWalking(i, $event)">
           <ol class="plan__wplist plan__wplist--day tripday__rail folder__items" data-day-rows>
             <!-- THE DAY IN THE ORDER IT HAPPENS (Ryan, 2026-12-06: "hike is after
                  breakfast or hotel", and Macs Adventure's dotted line down the day): its
@@ -1305,7 +1307,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                    row's time is. A No-walking day opened to type a distance keeps the row
                    while focus moves through its fields (closeWalking). The worked-out
                    time is its own explanation's trigger, a button a keyboard can reach. -->
-              <div v-if="isWalk(e)" class="wprow__sub plan__hikefigs tripday__hikefigs" @focusout="closeWalking(i, $event)">
+              <div v-if="isWalk(e)" class="wprow__sub plan__hikefigs tripday__hikefigs">
                 <p class="plan__hikeline tripday__hikeline tripday__hikeline--figs">
                   <!-- the walk's page, first (Ryan, 2026-12-21), its own on a trip
                        of several -->

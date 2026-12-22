@@ -21,15 +21,15 @@ beforeEach(() => heightsOnMapTerrain.mockReset());
 
 const pin = (id: string, alongM: number) => ({ id, kind: "water", alongM }) as Waypoint;
 
-function saving(over: Partial<ListSnapshot>, pins: Waypoint[] = []) {
+function saving(over: Partial<ListSnapshot>, pins: Waypoint[] = [], days: TripDay[] = [], stretches: TripDayRange[] = []) {
   const snapshot = ref(snapshotFor(over));
   // the list's own meta change, as the editor's applies it
   const setMeta = vi.fn((patch: Partial<ListSnapshot>) => void (snapshot.value = { ...snapshot.value, ...patch }));
   const controller = { setMeta, reshapeRoute: vi.fn(), sayPieces: vi.fn() };
   const { saveRoute: save, replaced } = useRouteSave({
     snapshot,
-    ranges: ref<TripDayRange[]>([]),
-    stored: computed<TripDay[]>(() => []),
+    ranges: ref(stretches),
+    stored: computed(() => days),
     waypoints: ref(pins),
     controller,
   });
@@ -74,6 +74,25 @@ describe("saving the days that walk each segment", () => {
     expect(ends[0]![0].label).toBeUndefined();
     expect(Math.abs(ends[1]![0].alongM - cumulativeM(decodePolyline(patch.routeGeometry)).at(-1)!)).toBeLessThan(15);
     expect(controller.sayPieces.mock.calls).toEqual([[[[0], [2, 3]]]]);
+  });
+
+  it("lets a day put on a new segment walk it, whatever was typed for where it was", async () => {
+    heightsOnMapTerrain.mockResolvedValue([1000, 1000]);
+    // the second day typed 5 km with 100 m of the line left to it
+    const days = [{ id: "d1", sortOrder: 0, distanceM: 1900 }, { id: "d2", sortOrder: 1, distanceM: 5000 }];
+    const stretches = [{ fromM: 0, toM: 1900 }, { fromM: 1900, toM: 2000 }];
+    const { save, controller } = saving({ routeGeometry: encodePolyline(first), trailDistanceM: 2000 }, [], days, stretches);
+    await save(first, edited(), [[0], [1]]);
+    const sent = controller.reshapeRoute.mock.calls[0]![2];
+    expect(sent.find((d: { id: string }) => d.id === "d2")).toEqual({ id: "d2", distanceM: "" });
+    expect(Math.abs(sent.find((d: { id: string }) => d.id === "d1").distanceM - 1900)).toBeLessThan(15);
+  });
+
+  it("keeps a distance typed past the route's end", async () => {
+    heightsOnMapTerrain.mockResolvedValue([1000, 1000]);
+    const { save, controller } = saving({ routeGeometry: encodePolyline(first), trailDistanceM: 2000 }, [], [{ id: "d1", sortOrder: 0, distanceM: 5000 }], [{ fromM: 0, toM: 2000 }]);
+    await save(first, edited());
+    expect(controller.reshapeRoute.mock.calls[0]![2]).toEqual([]);
   });
 
   it("leaves the days alone where nobody said", async () => {

@@ -26,7 +26,7 @@ import { parseNumberToken, TYPED_NUMBER } from "./typedNumber";
 import { DAY_WALK, type ListData, type ListMeta, type TripDay } from "./types";
 
 /** Metres per distance unit: the one place each conversion factor is written. */
-const M_PER_UNIT = {
+export const M_PER_UNIT = {
   m: 1,
   km: 1000,
   mi: 1609.344,
@@ -446,30 +446,4 @@ export function ownTrailM(list: Trip): number | undefined {
   const measured = list.routeGeometry || list.trailProfile || list.routes?.length;
   const aside = !measured && trailCount(list) > 1 && shownDays(list).some((d) => typedDayM(d) > 0);
   return aside ? undefined : list.trailDistanceM;
-}
-
-/** How far the trip goes, in metres; 0 where nothing says. */
-export const tripLengthM = (list: Trip): number => routeLengthM(ownTrailM(list), shownDays(list).map(typedDayM));
-
-/**
- * The trip's headline distance and the unit it reads in — the figure planning mode puts
- * at the top of the page.
- *
- * Shared because TWO components need the same answer: the planning panel, which draws the
- * route beneath it, and the editor, which draws the big figure itself so that one element
- * serves all three views. Working it out twice is how the two would start to disagree,
- * and a headline that disagrees with the chart under it is worse than either number.
- *
- * The MAX, not the route alone: an itinerary can legitimately add up to more than the
- * straight-line route — a side trip, an out-and-back to water — and a figure somebody
- * typed must never be quietly discarded in favour of one read off a file. (Several trails
- * are the days alone: ownTrailM.)
- */
-export function tripHeadline(list: Trip & Pick<Partial<ListMeta>, "trailDistanceUnit">): { value: string; unit: DisplayDistanceUnit } {
-  const unit = resolveDistanceUnit(list.trailDistanceUnit);
-  const metres = tripLengthM(list);
-  // Bare number to one decimal, never a unit switch: formatDistance drops below a
-  // kilometre to metres, which is right in prose and wrong beside the headline's
-  // own unit control still saying "km".
-  return { value: String(Number((metres / M_PER_UNIT[unit]).toFixed(1))), unit };
 }

@@ -9,8 +9,8 @@ import {
   ownTrailM,
   parseDistanceM,
   resolveDistanceUnit,
-  tripLengthM,
 } from "../shared/trailDistance";
+import { tripLengthM } from "../shared/hikeReadings";
 import type { TripDay } from "../shared/types";
 
 describe("parseDistanceM", () => {

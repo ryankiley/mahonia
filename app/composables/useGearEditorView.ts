@@ -1,5 +1,5 @@
 import type { Item, Unit } from "~~/shared/types";
-import { tripHeadline } from "~~/shared/trailDistance";
+import { tripHeadline } from "~~/shared/hikeReadings";
 import { formatWeight, computeTotals, groupItemsByFolder, groupItemsByParent, keepUnchangedGroups, keepUnchangedRows, ungroupedTopLevel, bySortOrder } from "~~/shared/weights";
 import { chipWeightLabels, filterItemsForPerson, hasUnassignedTopLevel, packCaption, personName, personSlot, selectionGone, sortedPeople, UNASSIGNED } from "~~/shared/people";
 import { countedForPacking } from "~~/shared/packing";

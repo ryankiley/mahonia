@@ -128,7 +128,7 @@ export function createEdits({
   function reshapeRoute(
     patch: Extract<Op, { t: "setMeta" }>["patch"] & { routeGeometry: string },
     pins: readonly Waypoint[],
-    days: readonly { id: string; distanceM: number }[] = [],
+    days: readonly { id: string; distanceM: number | "" }[] = [],
   ) {
     setMeta(patch);
     const carried = new Set(pins.map((p) => p.id));

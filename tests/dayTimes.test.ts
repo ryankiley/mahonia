@@ -25,6 +25,13 @@ describe("a guessed time for each row of a day without one", () => {
     expect(times(g)).toEqual({ "d.walk.to": "10:45-11:15" });
   });
 
+  it("ends the hike when its own typed span does, however long the walking comes to", () => {
+    const rows = [walk({ time: "07:00", until: "16:30" }), row("x", "Bath")];
+    expect(times(guessDayTimes(rows, 5))["d.walk.to"]).toBe("16:30");
+    // and with no walking time to go by
+    expect(times(guessDayTimes(rows))["d.walk.to"]).toBe("16:30");
+  });
+
   it("keeps the guesses in the order the rows are listed", () => {
     // breakfast typed late: the trailhead goes half an hour after it, not at eight
     const g = times(guessDayTimes([row("b", "Breakfast", { time: "08:15" }), walk(), row("x", "Lunch")], 4));

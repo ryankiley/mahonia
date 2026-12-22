@@ -6,7 +6,7 @@ import { dayDate, dayStay, isWalk, nightIsTrailEnd, nightKindOf, sameRanges, typ
 import { locatedPlaces } from "~~/shared/places";
 import { cumulativeM, decodePolyline, jumpsOnTrailM, lineToTrail, pointAlong, snapAlong, type LatLon } from "~~/shared/polyline";
 import { dryCarries, longestCarryForDay } from "~~/shared/dryCarry";
-import { dayRangesOf, hikeStretches, isPerHike, trailLines, type TrailLine } from "~~/shared/hikes";
+import { dayRangesOf, hikeStretches, isPerHike, trailLines, walksOf, type TrailLine } from "~~/shared/hikes";
 import { daySum, hikeReadings, sameReading, type DayProfileStretch, type HikeReading } from "~~/shared/hikeReadings";
 import { parseProfile } from "~~/shared/profile";
 import { heightWithUnit, ownTrailM, resolveDistanceUnit, routeLengthM } from "~~/shared/trailDistance";
@@ -303,7 +303,13 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
    * keeps its dashes for a blank day: there, it's one still to be typed in.
    */
   const walksNowhere = (i: number) =>
-    !!days.value[i]?.rest || (!!snapshot.value.routeGeometry && !linksTrail(days.value[i]) && !dayDistancesM.value[i] && climbFor(i) == null);
+    !!days.value[i]?.rest || (!!snapshot.value.routeGeometry && !linksTrail(days.value[i]) && !dayDistancesM.value[i] && climbFor(i) == null && !saysWhere(i));
+  /** whether a day's hike was given an end of its own: not the trailhead it was handed from
+   *  the day before's trail end, which says nothing of a walk */
+  const saysWhere = (i: number) => {
+    const handed = walksOf(days.value[i - 1]).at(-1)?.to?.label;
+    return walksOf(days.value[i]).some((w) => !!w.to?.label || (!!w.from?.label && w.from.label !== handed));
+  };
   /** whether a day's distance is read off the chart under its hike row, whose scale ends at
    *  it (Ryan, 2026-12-06: "remove this one since it's on the graph"): placed by its ends,
    *  so it's a readout and not a field to type */

@@ -5,12 +5,13 @@
 // The editor's Trip tab, the share page's Trip view and the connector all read a hike from
 // here, so the three can't say different things about one walk.
 
+import { shownDays } from "./calendar";
 import { dayFactsForRanges, type DayFacts } from "./dayFacts";
-import type { HikeStretch, TrailLine } from "./hikes";
-import { typedOf } from "./hikes";
+import { hikeStretches, mainLine, trailLines, typedOf, type HikeStretch, type TrailLine } from "./hikes";
 import { dayClimbsForRanges, profileStretch } from "./profile";
 import { shownHeightM } from "./tripPlan";
-import type { TripDay } from "./types";
+import { M_PER_UNIT, ownTrailM, resolveDistanceUnit, routeLengthM, type DisplayDistanceUnit } from "./trailDistance";
+import type { ListMeta, TripDay } from "./types";
 
 /** a hike's stretch of its trail's profile, for the chart on its row (DayProfile): the
  *  heights, where along the trail it starts, its length, as the one cut the chart takes, and
@@ -37,6 +38,15 @@ export interface HikeReading {
 
 type Day = Pick<TripDay, "id" | "distanceM" | "ascentM" | "descentM" | "entries"> | null | undefined;
 
+/** how far each hike walks, as hikeReadings says */
+function hikeDistances(days: readonly Day[], stretches: readonly HikeStretch[], oneTrail: boolean): (number | undefined)[] {
+  return stretches.map((s) => {
+    const typed = typedOf(days[s.day], s.walk, "distanceM");
+    if (oneTrail) return s.placed || s.piece ? s.toM - s.fromM : typed;
+    return typed ?? (s.routeId ? s.toM - s.fromM : undefined);
+  });
+}
+
 /**
  * Each hike's reading, in the order of `stretches`.
  *
@@ -54,13 +64,7 @@ export function hikeReadings(
   lines: { main?: TrailLine; routes: ReadonlyMap<string, TrailLine> },
 ): HikeReading[] {
   const typed = (s: HikeStretch, k: "distanceM" | "ascentM" | "descentM") => typedOf(days[s.day], s.walk, k);
-  const distances = stretches.map((s) =>
-    lines.main
-      ? s.placed || s.piece
-        ? s.toM - s.fromM
-        : typed(s, "distanceM")
-      : (typed(s, "distanceM") ?? (s.routeId ? s.toM - s.fromM : undefined)),
-  );
+  const distances = hikeDistances(days, stretches, !!lines.main);
   // the hikes on each line, read together: a profile is smoothed and calibrated once
   const groups = new Map<string, number[]>();
   stretches.forEach((s, k) => {
@@ -124,4 +128,32 @@ export function daySum(readings: readonly HikeReading[], k: "distanceM" | "ascen
   let sum: number | undefined;
   for (const r of readings) if (r[k] != null) sum = (sum ?? 0) + r[k]!;
   return sum;
+}
+
+type Trip = Parameters<typeof ownTrailM>[0];
+
+/**
+ * How far the trip goes, in metres; 0 where nothing says. The one trail's length (ownTrailM),
+ * or the days' together when they walk further than it: an itinerary can add up to more than
+ * its route (a side trip, an out-and-back to water), and a figure somebody typed is never
+ * quietly dropped for one read off a file. The days' are what their rows say, a day placed on
+ * the route included: counting only the typed ones left a day drawn on the map out of its own
+ * trip's total.
+ */
+export function tripLengthM(list: Trip): number {
+  const days = shownDays(list);
+  const main = mainLine(list);
+  const trailM = ownTrailM(list);
+  const stretches = hikeStretches(days, { main: main?.points ?? [], trailM, routes: trailLines(list.routes) });
+  return routeLengthM(trailM, hikeDistances(days, stretches, !!main));
+}
+
+/** The trip's headline distance and the unit it reads in: the figure planning mode puts at the
+ *  top of the page, and the share page over its trip. */
+export function tripHeadline(list: Trip & Pick<Partial<ListMeta>, "trailDistanceUnit">): { value: string; unit: DisplayDistanceUnit } {
+  const unit = resolveDistanceUnit(list.trailDistanceUnit);
+  // Bare number to one decimal, never a unit switch: formatDistance drops below a
+  // kilometre to metres, which is right in prose and wrong beside the headline's
+  // own unit control still saying "km".
+  return { value: String(Number((tripLengthM(list) / M_PER_UNIT[unit]).toFixed(1))), unit };
 }
