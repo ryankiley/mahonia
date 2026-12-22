@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createEdits } from "~/composables/useGearListEdits";
 import { useTrailPlanRoute } from "~/composables/useTrailPlanRoute";
 import { cloneListData } from "~~/shared/clone";
+import { dayTimeline } from "~~/shared/tripDay";
 import { applyOps, type DayPatch } from "~~/shared/ops";
 import { encodePolyline } from "~~/shared/polyline";
 import { pickListMeta, type ListSnapshot, type TripDay } from "~~/shared/types";
@@ -223,5 +224,30 @@ describe("useTrailPlanRoute on a trip of several trails", () => {
     expect(d1!.end!.lon).toBeCloseTo(-112.947, 5);
     expect(d1!.middle!.lat).toBeCloseTo(37.264, 4);
     expect(d2).toEqual({ middle: null, end: null });
+  });
+});
+
+describe("the map's trail ends", () => {
+  /** a day whose hike ends at a picked place, a kilometre apart so no two are one spot */
+  const day = (n: number, extra: Partial<TripDay> = {}): TripDay => ({
+    id: `d${n}`,
+    sortOrder: n - 1,
+    distanceM: 1_000,
+    entries: [{ id: `w${n}`, label: "", kind: "walk", to: { label: `Place ${n}`, lat: 45 + n / 100, lon: 7 } }],
+    ...extra,
+  });
+  const endsOf = (days: TripDay[], apart?: (i: number) => boolean) => {
+    const { plan } = open(days);
+    const rows = computed(() => days.map((d) => dayTimeline(d.entries, d.id, true)));
+    return plan.foldDays(rows, apart).mapPlaces.value.map((p) => p.end);
+  };
+
+  it("say what their rows do: the night, its kind, and the finish", () => {
+    expect(endsOf([day(1), day(2, { night: "hut" }), day(3)])).toEqual(["camp", "hut", "finish"]);
+  });
+
+  it("are the trail end alone where the night is somewhere else", () => {
+    expect(endsOf([day(1, { label: "Refuge" }), day(2), day(3)])).toEqual([undefined, "camp", "finish"]);
+    expect(endsOf([day(1), day(2), day(3)], (i) => i === 1)).toEqual(["camp", undefined, "finish"]);
   });
 });

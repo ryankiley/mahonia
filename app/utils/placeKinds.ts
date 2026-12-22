@@ -40,7 +40,7 @@ export const PLACE_KIND_OPTIONS = PLACE_KINDS.map((k) => ({ key: k, ...PLACE_KIN
 
 /** The hike's two ends, wherever they're drawn (its rows, the share page's, the map's
  *  pins): the boot where it starts (Ryan, 2026-12-06: "use the boot for the main hike
- *  icon"), a flag where it ends. */
+ *  icon"), a flag where it ends, the walk's finish included (Ryan, 2026-12-21). */
 export const HIKE_END_ICON = { trailhead: HikingBootGlyph, trailend: IconFlag1 } as const;
 
 // What a place picked from the search IS, in words, the name its new row takes, as a gear

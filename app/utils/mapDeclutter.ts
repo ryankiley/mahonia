@@ -5,6 +5,9 @@
  */
 export interface MapMark {
   tier: number;
+  /** which mark of the walk's own ends it is: the route's (its end pins, its finish), or the
+   *  finish as a place its last trail end was picked at */
+  end?: "route" | "finish";
   x: number;
   y: number;
 }
@@ -21,7 +24,9 @@ const byTier = (marks: readonly MapMark[]) => marks.map((_, i) => i).sort((a, b)
  *  - a night gives way to nothing;
  *  - a hike end only to a night: the trail end and the hotel in one town are one place to
  *    the eye, and the hotel is the one that says where the day leaves you (Ryan,
- *    2026-12-07: "night wins"). Two hike ends both stand;
+ *    2026-12-07: "night wins"). Two hike ends both stand, but for the finish as a place,
+ *    which gives way to the route's own end: one row says both, and two flags on
+ *    one spot said it twice. On a loop that end is the trailhead's boot;
  *  - a waypoint or a place to anything standing.
  * A dot blocks nothing, so a run of places along a street dots every other one rather than
  * all but the first.
@@ -34,7 +39,7 @@ export function pinsToDot(marks: readonly MapMark[], reachPx: number): boolean[]
   const dot = marks.map(() => false);
   for (const i of byTier(marks)) {
     const m = marks[i]!;
-    const yieldsTo = (s: MapMark) => (m.tier === 1 ? s.tier === 0 : m.tier > 1);
+    const yieldsTo = (s: MapMark) => (m.tier === 1 ? s.tier === 0 || (m.end === "finish" && s.end === "route") : m.tier > 1);
     if (standing.some((s) => yieldsTo(s) && Math.hypot(s.x - m.x, s.y - m.y) < reachPx)) dot[i] = true;
     else standing.push(m);
   }

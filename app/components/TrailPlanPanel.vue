@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconDotGrid2x3, IconDraw, IconExclamationTriangle, IconDrop, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
+import { IconDotGrid2x3, IconDraw, IconExclamationTriangle, IconDrop, IconFire2, IconFootsteps, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
 import { carryFromLabel } from "~/utils/dayFactLines";
 import { clockIcon } from "~/utils/clockIcon";
 import { StairsGlyph } from "~/icons/mahonia";
@@ -245,7 +245,6 @@ const {
   finishesOn,
   foldDays,
   grouped,
-  mapPlaces,
   nightFolded,
   nightKinds,
   onBoundary,
@@ -486,7 +485,7 @@ function setEntries(i: number, entries: DayEntry[]) {
 const timelines = computed(() => days.value.map((d, i) => dayTimeline(d?.entries, dayKey(d, i), !showsNoWalking(i))));
 /** each day's ends in the rows that say them (useTrailPlanRoute foldDays), a night set apart
  *  from its trail end on this screen among them */
-const { folds, trailheadAt, trailEndOf } = foldDays(timelines, (i) => nightApart.value.has(dayKey(days.value[i] ?? null, i)));
+const { folds, mapPlaces, trailheadAt, trailEndOf } = foldDays(timelines, (i) => nightApart.value.has(dayKey(days.value[i] ?? null, i)));
 /**
  * The rows an edit to row `id` of day `i` starts from: what's stored, a walk hidden on a
  * day that walks nowhere included, so the edit keeps it. The walk nobody has touched isn't
@@ -1406,8 +1405,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               <!-- the hike's other end, its own row: where the trail ends, and its height
                    there where the night's row folded into the hotel's and doesn't say it.
                    Where the day's walking stops, the night it ends in or the route's end
-                   (trailEndOf): its kind in the glyph's place, pickable, or the finish's
-                   flag, and its distance. -->
+                   (trailEndOf): its kind in the glyph's place, pickable, or the flag,
+                   and its distance. -->
               <li
                 class="wprow plan__entry plan__entry--trailend tripday__trailend"
                 :class="{ 'is-drop-after': e.id === lastRowId(i) && dropsLast(i) }"
@@ -1415,11 +1414,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 @focusin="onPlaceFocusIn(trailEndIdOf(e.id), $event)"
                 @focusout="onPlaceFocusOut(trailEndIdOf(e.id), $event)"
               >
-                <span v-if="trailEndOf(i, e.id)?.finish" class="wprow__fixedkind wprow__rail plan__campkind" role="img" aria-label="The finish">
-                  <SvgIcon :icon="IconRacingFlag" aria-hidden="true" />
-                </span>
-                <NightKindPicker v-else-if="trailEndOf(i, e.id)?.night" class="wprow__rail plan__campkind" :kind="nightKindOf(d)" :day="i + 1" @pick="(k) => pickNight(d, i, k)" />
-                <span v-else class="wprow__fixedkind wprow__rail plan__campkind" role="img" aria-label="The trail end">
+                <NightKindPicker v-if="trailEndOf(i, e.id)?.night && !trailEndOf(i, e.id)!.finish" class="wprow__rail plan__campkind" :kind="nightKindOf(d)" :day="i + 1" @pick="(k) => pickNight(d, i, k)" />
+                <span v-else class="wprow__fixedkind wprow__rail plan__campkind" role="img" :aria-label="trailEndOf(i, e.id)?.finish ? 'The finish' : 'The trail end'">
                   <SvgIcon :icon="HIKE_END_ICON.trailend" aria-hidden="true" />
                 </span>
                 <span class="wprow__name plan__at">
@@ -1476,7 +1472,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 @change="commitNightName(d, i, $event)"
               />
               <span v-if="dayEndRows[i]!.finish" class="wprow__fixedkind wprow__rail plan__campkind" role="img" aria-label="The finish">
-                <SvgIcon :icon="IconRacingFlag" aria-hidden="true" />
+                <SvgIcon :icon="HIKE_END_ICON.trailend" aria-hidden="true" />
               </span>
               <NightKindPicker v-else class="wprow__rail plan__campkind" :kind="nightKindOf(d)" :day="i + 1" @pick="(k) => pickNight(d, i, k)" />
               <span class="wprow__dist"><span :class="{ plan__ghost: dayEndRows[i]!.ghost }" :aria-hidden="dayEndRows[i]!.ghost || undefined">{{ dayEndRows[i]!.dist }}</span></span>

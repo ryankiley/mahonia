@@ -3,7 +3,7 @@ import { linksTrail } from "~~/shared/trailLink";
 import { dayColorSequence } from "~~/shared/categories";
 import { dayEnds as endsForDays, lastOwnedDayIndex, nextOwnedDay } from "~~/shared/tripPlan";
 import { dayDate, dayStay, isWalk, nightIsTrailEnd, nightKindOf, sameRanges, type TripDayRange } from "~~/shared/tripDay";
-import { locatedPlaces } from "~~/shared/places";
+import { locatedPlaces, trailEndIdOf, type MapPlace } from "~~/shared/places";
 import { cumulativeM, decodePolyline, jumpsOnTrailM, lineToTrail, pointAlong, snapAlong, type LatLon } from "~~/shared/polyline";
 import { dryCarries, longestCarryForDay } from "~~/shared/dryCarry";
 import { dayRangesOf, hikeStretches, isPerHike, trailLines, walksOf, type TrailLine } from "~~/shared/hikes";
@@ -294,8 +294,6 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
   const dayDates = computed(() => days.value.map((_, i) => dayDate(i, snapshot.value.startDate)));
   /** each day's night, by index, for the map's pins */
   const nightKinds = computed(() => days.value.map(nightKindOf));
-  /** each day's places that know where they are, for the map's stars */
-  const mapPlaces = computed(() => locatedPlaces(days.value));
   /**
    * A day that walks nowhere: an arrival, a departure, a day off. Stored as `rest`, or, on a
    * list with a route, a day the route doesn't reach with nothing typed into it and no trail linked (Ryan,
@@ -382,15 +380,29 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
         };
       }),
     );
+    const trailEndOf = (i: number, walkId: string) => {
+      const f = folds.value[i];
+      return f && f.lastWalkId === walkId && (f.night || f.trailEndM != null) ? f : null;
+    };
+    /** each day's places that know where they are, for the map's pins, a trail end's saying
+     *  what its row does: the finish, else the night, else the trail end alone */
+    const mapPlaces = computed(() =>
+      locatedPlaces(days.value).map((p): MapPlace => {
+        if (p.kind !== "trailend") return p;
+        const i = p.day - 1;
+        const walk = walksOf(days.value[i]).find((w) => trailEndIdOf(w.id) === p.id);
+        const f = walk && trailEndOf(i, walk.id);
+        if (f?.finish) return { ...p, end: "finish" };
+        return f?.night ? { ...p, end: nightKindOf(days.value[i]) ?? "camp" } : p;
+      }),
+    );
     return {
       folds,
+      mapPlaces,
       /** where a hike's Trailhead is along the route, where the route's trailhead says it */
       trailheadAt: (i: number, walkId: string) => (folds.value[i]?.firstWalkId === walkId ? folds.value[i]!.trailheadM : null),
       /** a hike's Trail end where it says more than that: the day's night, or the route's end */
-      trailEndOf: (i: number, walkId: string) => {
-        const f = folds.value[i];
-        return f && f.lastWalkId === walkId && (f.night || f.trailEndM != null) ? f : null;
-      },
+      trailEndOf,
     };
   }
   // The longest stretch between water each day walks any part of (shared/dryCarry), from
@@ -420,7 +432,6 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
     dayFactLines,
     dayDates,
     nightKinds,
-    mapPlaces,
     walksNowhere,
     distanceOnChart,
     profile,

@@ -104,7 +104,6 @@ export { IconPerplexity } from "./IconPerplexity";
 export { IconPhone } from "./IconPhone";
 export { IconPlusMedium } from "./IconPlusMedium";
 export { IconQuestionmarkCircle } from "./IconQuestionmarkCircle";
-export { IconRacingFlag } from "./IconRacingFlag";
 export { IconRainy } from "./IconRainy";
 export { IconRuler } from "./IconRuler";
 export { IconSafeSimple } from "./IconSafeSimple";

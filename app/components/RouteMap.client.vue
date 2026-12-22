@@ -49,7 +49,7 @@ import type { TripDayRange } from "~~/shared/tripDay";
 import { useRouteMapGeometry } from "~/composables/useRouteMapGeometry";
 import type { Here } from "~/composables/useHere";
 import { motionIsInstant } from "~/plugins/inputModality.client";
-import { namesToShow, pinsToDot, type Box } from "~/utils/mapDeclutter";
+import { namesToShow, pinsToDot, type Box, type MapMark } from "~/utils/mapDeclutter";
 import { daysAlong, inFocus } from "~/utils/mapFocus";
 import { loadMapKit, type MapKit } from "~/utils/mapKit";
 import { bareStyle, GROUND_SOURCE, groundColour, routeUnder, topoStyle, VEIL, veiled, type Held, type MapScheme } from "~/utils/topoStyle";
@@ -232,7 +232,7 @@ let me: Marker | null = null;
 let finish: Marker | null = null;
 /** What each mark is: its tier for declutter (pinsToDot: 0 a night, 1 a hike end, 2 a waypoint,
  *  3 a place), and the days it belongs to, by index, for the day picked under the map (applyFocus). */
-const facts = new WeakMap<Marker, { tier: number; days: number[] }>();
+const facts = new WeakMap<Marker, { tier: number; days: number[]; end?: MapMark["end"] }>();
 /** whether a mark is one the picked day keeps, or no day is picked */
 const kept = (mark: Marker) => inFocus(facts.get(mark)!.days, props.focusDay ?? null);
 /** the days whose legs are drawn, by index, each its own pair of layers so a pick can fade it */
@@ -675,11 +675,11 @@ const ME_PX = 16;
  * raised. The point is the claim: it lands on the metre of route the pin stores, and a raised
  * balloon floats above it out of the way of the line it is marking (PIN_TIP_PX).
  */
-function addDrop(el: HTMLElement, at: { lat: number; lon: number }, tier: number, days: number[]): Marker {
+function addDrop(el: HTMLElement, at: { lat: number; lon: number }, tier: number, days: number[], end?: MapMark["end"]): Marker {
   const marker = new kit!.gl.Marker({ element: el, anchor: "bottom", offset: [0, PIN_BOX_PX - PIN_TIP_PX], ...UNROUNDED })
     .setLngLat([at.lon, at.lat])
     .addTo(map!);
-  facts.set(marker, { tier, days });
+  facts.set(marker, { tier, days, end });
   return marker;
 }
 /** A round mark centred on its point: the trace, and you. Takes no presses (see the CSS). */
@@ -843,7 +843,7 @@ function showHere() {
   if (cam) goTo(cam, true);
 }
 
-/** The finish, wearing the same chequered flag its row does. Not draggable: nobody put it
+/** The finish, wearing the same flag its row does. Not draggable: nobody put it
  *  there, the itinerary did, and it moves when the days do. */
 function renderFinish() {
   if (!map || !kit) return;
@@ -861,7 +861,7 @@ function renderFinish() {
   // thresholds eventually disagree.
   const wps = props.waypoints ?? [];
   if (wps.some((w) => w.kind === "trailhead") && !wps.some((w) => w.kind === "end")) return;
-  finish = addDrop(pinEl("end", " routemap__pin--dark"), at, 1, daysAlong(ranges.value, props.finishM!));
+  finish = addDrop(pinEl("end", " routemap__pin--dark"), at, 1, daysAlong(ranges.value, props.finishM!), "route");
   applyFocus();
 }
 
@@ -891,7 +891,7 @@ function renderPins() {
     const end = isRouteEnd(w);
     const el = pinEl(w.kind, end ? " routemap__pin--dark" : "", undefined, w.label);
     // a pin's distance is the line's, the days' the trail's
-    const marker = addDrop(el, at, end ? 1 : 2, daysAlong(ranges.value, onTrail(w.alongM)));
+    const marker = addDrop(el, at, end ? 1 : 2, daysAlong(ranges.value, onTrail(w.alongM)), end ? "route" : undefined);
     pins.set(w.id, marker);
     keyPin(el, `pin:${w.id}`);
     // NO TOOLTIP. It said what the pin's own glyph already says and what its row says
@@ -1028,11 +1028,11 @@ function renderPlaces() {
   // ONE PIN A SPOT (mapStops): a hotel slept in, breakfasted at and sent a bag from on
   // three days was seven drops on one coordinate, the top one hiding the rest
   placeMarks = mapStops(props.places ?? []).map((s) => {
-    const el = dropEl(placeHue(s.kind), placeGlyph(s.kind), " routemap__pin--place", s.label);
+    const el = dropEl(placeHue(s.kind), placeGlyph(s), " routemap__pin--place", s.label);
     const tier = NIGHTS.has(s.kind) ? 0 : s.kind === "trailhead" || s.kind === "trailend" ? 1 : 3;
     // each day it's on, and a night's next day too, which starts from it
     const days = [...new Set(s.visits.flatMap((v) => (NIGHTS.has(v.kind) ? [v.day - 1, v.day] : [v.day - 1])))];
-    const marker = addDrop(el, s, tier, days);
+    const marker = addDrop(el, s, tier, days, s.end === "finish" ? "finish" : undefined);
     keyPin(el, `place:${s.lat},${s.lon}`);
     pressable(marker, () => placeCard(s));
     return marker;
@@ -1081,7 +1081,7 @@ function declutter() {
   const marks = allMarks().filter(kept);
   const at = marks.map((mark) => {
     const p = m.project(mark.getLngLat());
-    return { tier: facts.get(mark)!.tier, x: p.x, y: p.y };
+    return { tier: facts.get(mark)!.tier, end: facts.get(mark)!.end, x: p.x, y: p.y };
   });
   const dots = pinsToDot(at, MARK.px);
   // and then the names, which give way to every pin left standing and every dot
@@ -1142,8 +1142,10 @@ function pinPopup(w: { id: string; kind: string; alongM: number; label?: string 
     close: closePopup,
   });
 }
-/** a place's glyph, or a walk end's, as their rows have them */
-function placeGlyph(kind: MapPlace["kind"]): IconNode {
+/** a place's glyph, or a walk end's, as their rows have them: a trail end that is also the
+ *  night wears the night's */
+function placeGlyph({ kind, end }: Pick<MapPlace, "kind" | "end">): IconNode {
+  if (end && end !== "finish") return nightKindMeta(end).icon;
   return kind === "trailhead" || kind === "trailend" ? HIKE_END_ICON[kind] : PLACE_KIND_META[kind].icon;
 }
 /** a place's pin family, or a walk end's: the trail's green, as a phone's map colours a trail */

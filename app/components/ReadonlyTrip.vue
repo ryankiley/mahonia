@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconDrop, IconExclamationTriangle, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown } from "~/icons/central";
+import { IconDrop, IconExclamationTriangle, IconFootsteps, IconSun, IconSunriseArrowUp, IconSunsetArrowDown } from "~/icons/central";
 import { StairsGlyph } from "~/icons/mahonia";
 import { carryFromLabel } from "~/utils/dayFactLines";
 import { SvgIcon } from "~/utils/icon";
@@ -74,7 +74,6 @@ const {
   finishesOn,
   foldDays,
   grouped,
-  mapPlaces,
   nightFolded,
   nightKinds,
   onTrail,
@@ -109,7 +108,7 @@ const { daySunTimes, dayWeather } = useRouteReadings({
   unit: () => distanceUnit.value,
 });
 
-const FINISH = { label: "Finish", icon: IconRacingFlag };
+const FINISH = { label: "Finish", icon: HIKE_END_ICON.trailend };
 /** the glyph and name of where day `i` ends: the finish's flag, or its night's kind */
 const nightOf = (i: number) => (finishesOn(i) ? FINISH : nightKindMeta(nightKindOf(days.value[i])));
 /**
@@ -130,7 +129,7 @@ const timelines = computed(() => days.value.map((d, i) => dayTimeline(d.entries,
 /** a day with a walk to list: one that goes some way, climbs or names its trail, its figures under its row */
 const walks = (i: number) => !walksNowhere(i) && (!!dayDistancesM.value[i] || climbFor(i) != null || linksTrail(days.value[i]));
 /** each day's ends in the rows that say them, as the editor lays them out (useTrailPlanRoute foldDays) */
-const { folds, trailheadAt, trailEndOf } = foldDays(timelines);
+const { folds, mapPlaces, trailheadAt, trailEndOf } = foldDays(timelines);
 /** a day whose night has a row, the list's last: one that ends anywhere its rows say
  *  (endsWithRow), names its night or has a place on the route, and whose hotel or trail end
  *  doesn't already say where you sleep */
