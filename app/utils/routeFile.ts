@@ -16,3 +16,12 @@ export const ROUTE_FILE_ACCEPT =
 
 export const ROUTE_FILE_TOO_BIG = "That file is too big to read here.";
 export const ROUTE_FILE_UNREADABLE = "Couldn’t read a route out of that file.";
+
+/** The file a picker's change event chose, its selection cleared so that choosing the same one
+ *  twice still fires a change. */
+export function pickedFile(e: Event): File | undefined {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  return file;
+}

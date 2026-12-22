@@ -9,12 +9,57 @@ const props = defineProps<{
   state: RouteFileState;
   /** a file would take the place of a route already here */
   hasRoute: boolean;
-  /** only what's said about a file: the way in is elsewhere (RouteLinkTip) */
+  /** only what's said about a file: the way in is elsewhere (RouteLinkTip, the trip's map) */
   notices?: boolean;
+  /** said in a card of its own over the trip's map, its answers buttons */
+  card?: boolean;
   unit: DisplayDistanceUnit;
 }>();
 // a figure in the notice, as the distance field writes it
 const asTyped = (m: number) => distanceAsTyped(m, props.unit);
+
+interface Note {
+  text: string;
+  alert?: boolean;
+  no?: [label: string, press: () => void];
+  yes?: [label: string, press: () => void];
+}
+/**
+ * What there is to say, ONE THING AT A TIME, the next once this is answered: a file could leave
+ * three sentences with an answer or two each in one small box (Ryan, 2026-12-22: "this looks
+ * bad"). First what became of the route, which is already in, then the pins it could add.
+ */
+const note = computed<Note | null>(() => {
+  const s = props.state;
+  if (s.error) return { text: s.error, alert: true, no: props.card ? ["OK", () => (s.error = "")] : undefined };
+  if (s.snapped) {
+    const no: Note["no"] = ["OK", () => (s.snapped = null)];
+    // the file's own line is one press away for as long as the route is the snapped one
+    if (s.snapped.kind === "snapped") return { text: "Moved onto the map’s trails.", no, yes: ["Use the file’s line", s.keepFileLine] };
+    const why = {
+      unreached: "The map’s trails couldn’t be reached.",
+      long: "It’s too long to match to the map’s trails.",
+      sparse: "The map has few trails here.",
+    }[s.snapped.kind];
+    return { text: `Kept your file’s line. ${why}`, no };
+  }
+  // the file's distance is already the list's; this holds the typed one it took the place of
+  if (s.replaced)
+    return {
+      text: `Distance changed from ${asTyped(s.replaced.wasM)} to the file’s ${asTyped(s.replaced.nowM)}.`,
+      no: ["OK", () => (s.replaced = null)],
+      yes: [`Keep ${asTyped(s.replaced.wasM)}`, s.keepTyped],
+    };
+  // an offer: a file can hold thousands, and undoing them would be one tap each. The count is
+  // what a yes will add, as many as the list still has room for.
+  if (s.pending)
+    return {
+      text: `Your file has ${counted(s.pending.pins.length, "waypoint")} to add.`,
+      no: ["No thanks", () => (s.pending = null)],
+      yes: ["Add", s.confirmPins],
+    };
+  return null;
+});
 </script>
 
 <template>
@@ -33,43 +78,13 @@ const asTyped = (m: number) => distanceAsTyped(m, props.unit);
         />
       </span>
     </p>
-    <p v-if="state.error" class="routefile__note" role="alert">{{ state.error }}</p>
-    <!-- An OFFER, not an import. The route is already in by the time this appears —
-         this is only the pins the file also carried, as many as the list still has room
-         for, and they wait because a file can hold thousands and undoing them would be
-         one tap each. Phrased with the count so the answer is informed: "add 11" is a
-         different question from "add 98" — and 98 is what a yes will do, not a guess. -->
-    <p v-if="state.pending" class="routefile__note">
-      This route can add {{ counted(state.pending.pins.length, "waypoint") }}.
-      <button type="button" class="routefile__yes" @click="state.confirmPins">Add them</button>
-      <button type="button" class="routefile__no foreground-quiet" @click="state.pending = null">No thanks</button>
-    </p>
-    <!-- A NOTICE, with the way back in it. The file's distance is already the
-         list's; this says it took the place of one that was typed, and holds
-         that figure for as long as the line is here. The same quiet sentence and
-         text buttons as the offer, which it can stand beside. -->
-    <!-- What became of the file's line. Snapped, with the file's own line one tap away for
-         as long as the route is the snapped one; or kept as the file drew it, and why. -->
-    <p v-if="state.snapped?.kind === 'snapped'" class="routefile__note">
-      Moved onto the map’s trails.
-      <button type="button" class="routefile__yes" @click="state.keepFileLine">Use the file’s line</button>
-      <button type="button" class="routefile__no foreground-quiet" @click="state.snapped = null">OK</button>
-    </p>
-    <p v-else-if="state.snapped" class="routefile__note">
-      {{
-        state.snapped.kind === "unreached"
-          ? "Couldn’t reach the map’s trails, so the file’s line is kept."
-          : state.snapped.kind === "long"
-            ? "Too long to match to the map’s trails, so the file’s line is kept."
-            : "Few of the map’s trails along this route, so the file’s line is kept."
-      }}
-      <button type="button" class="routefile__no foreground-quiet" @click="state.snapped = null">OK</button>
-    </p>
-    <p v-if="state.replaced" class="routefile__note">
-      Distance changed from {{ asTyped(state.replaced.wasM) }} to the file’s {{ asTyped(state.replaced.nowM) }}.
-      <button type="button" class="routefile__yes" @click="state.keepTyped">Keep {{ asTyped(state.replaced.wasM) }}</button>
-      <button type="button" class="routefile__no foreground-quiet" @click="state.replaced = null">OK</button>
-    </p>
+    <div v-if="note" :key="note.text" class="routefile__note" :class="{ 'is-card': card }">
+      <p class="routefile__text" :role="note.alert ? 'alert' : undefined">{{ note.text }}</p>
+      <p v-if="note.yes || note.no" class="routefile__answers">
+        <button v-if="note.no" type="button" :class="card ? 'btn btn--ghost' : 'routefile__no foreground-quiet'" @click="note.no[1]">{{ note.no[0] }}</button>
+        <button v-if="note.yes" type="button" :class="card ? 'btn btn--soft' : 'routefile__yes'" @click="note.yes[1]">{{ note.yes[0] }}</button>
+      </p>
+    </div>
   </div>
 </template>
 
@@ -83,8 +98,44 @@ const asTyped = (m: number) => distanceAsTyped(m, props.unit);
   margin: 0;
 }
 .routefile__note {
-  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-2);
   color: var(--foreground-secondary);
+}
+.routefile__text,
+.routefile__answers {
+  margin: 0;
+}
+.routefile__answers {
+  display: flex;
+  gap: var(--space-2);
+}
+/* In the card the words are on the left and the answers at its right edge. On a phone the words
+   wrap beside an "OK", and two answers drop under them. */
+.routefile__note.is-card {
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.is-card > .routefile__text {
+  flex: 1 1 auto;
+  max-width: 100%;
+  padding-block: var(--space-1);
+  text-wrap: pretty;
+}
+/* over their answers, as much room above the words as beside them (Ryan, 2026-12-22: "top doesn't
+   look right") */
+@media (max-width: 480px) {
+  .is-card > .routefile__text {
+    flex-basis: calc(200 * var(--px));
+  }
+  .is-card > .routefile__text:has(+ .routefile__answers > button + button) {
+    flex-basis: 100%;
+    padding-block: var(--space-2) 0;
+  }
+}
+.is-card > .routefile__answers {
+  margin-left: auto;
 }
 /* over the (?)'s press area, which reaches past the gap between them */
 .routefile__btn {
@@ -105,7 +156,7 @@ const asTyped = (m: number) => distanceAsTyped(m, props.unit);
   display: inline-flex;
   margin-left: var(--space-1);
 }
-/* The answers to an offer or a notice. Text buttons rather than real ones: this sits inside
+/* The answers in the header's panel and under a hike. Text buttons rather than real ones: this sits inside
    a sentence in a quiet place, and a pair of chrome buttons here would outweigh the
    "Import map file" that caused it. */
 .routefile__yes,
@@ -116,10 +167,6 @@ const asTyped = (m: number) => distanceAsTyped(m, props.unit);
 /* the yes stands at primary foreground, so it has nowhere to lift to; the no rests a step
    back and lifts to meet it: .foreground-quiet (atoms/controls.scss), in the markup */
 .routefile__yes {
-  margin-left: var(--space-1);
   color: var(--foreground-primary);
-}
-.routefile__no {
-  margin-left: var(--space-2);
 }
 </style>

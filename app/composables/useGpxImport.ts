@@ -201,10 +201,11 @@ export function useGpxImport(c: GpxTarget, opts: { trailOrigin?: string; elevati
   /** `into`: where the line goes instead of taking the route's place, as one day's own beside
    *  the others' (useRouteSave addForDay). */
   async function onGpx(e: Event, into?: (line: LatLon[]) => Promise<void>) {
-    const input = e.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = ""; // so choosing the same file twice still fires a change
-    if (!file) return;
+    const file = pickedFile(e);
+    if (file) await openFile(file, into);
+  }
+  /** the same for a file already in hand, one dropped on the map */
+  async function openFile(file: File, into?: (line: LatLon[]) => Promise<void>) {
     const mine = ++reads;
     const epoch = targetEpoch();
     // still the read that matters, and still the list it was chosen for
@@ -331,5 +332,5 @@ export function useGpxImport(c: GpxTarget, opts: { trailOrigin?: string; elevati
     });
   }
 
-  return { gpxError, gpxBusy, gpxStage, pending, confirmPins, replaced, keepTyped, snapped, keepFileLine, onGpx };
+  return { gpxError, gpxBusy, gpxStage, pending, confirmPins, replaced, keepTyped, snapped, keepFileLine, onGpx, openFile };
 }

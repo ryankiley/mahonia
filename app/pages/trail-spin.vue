@@ -128,37 +128,14 @@ async function open(file: File) {
   }
 }
 function onPick(e: Event) {
-  const input = e.target as HTMLInputElement;
-  const file = input.files?.[0];
-  input.value = ""; // so choosing the same file twice still fires a change
+  const file = pickedFile(e);
   if (file) open(file);
 }
 
 // A file dropped ANYWHERE on the page opens like a picked one: the page is one tool, and
 // a drop that missed a target would otherwise be the browser opening the GPX as text in
 // place of the page. Only a drag that carries files lights the stage.
-const dropping = ref(false);
-const carriesFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
-function onDragOver(e: DragEvent) {
-  if (!carriesFiles(e)) return;
-  e.preventDefault();
-  if (!dropping.value) warmReader();
-  dropping.value = true;
-}
-function onDragLeave(e: DragEvent) {
-  // leaving the window, not crossing from one element to the next
-  if (!e.relatedTarget) dropping.value = false;
-}
-function onDrop(e: DragEvent) {
-  if (!carriesFiles(e)) return;
-  e.preventDefault();
-  dropping.value = false;
-  const file = e.dataTransfer?.files?.[0];
-  if (file) open(file);
-}
-useWindowEvent("dragover", onDragOver);
-useWindowEvent("dragleave", onDragLeave);
-useWindowEvent("drop", onDrop);
+const dropping = useFileDrop(open, { onEnter: warmReader });
 
 // ---- The video's shape, length and reveal (remembered), and its colours (not) ----
 // Shape, length and reveal are each one menu (OptionMenu, the app's own picker): the dock shows

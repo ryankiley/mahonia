@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "added": [
+    "Drop a GPX or other map file onto the trip’s map to add its route."
+  ],
+  "changed": [
+    "“Replace map file” is now a button in the map’s edit tools, and asks before replacing your route."
+  ]
+}
