@@ -188,6 +188,12 @@ export class RouteEditor {
     const s = this.segments()[k];
     if (s) this.putDays(s, days, true);
   }
+  /** Segment k taken for these days', without its being said: what the edit supposes of a line
+   *  until somebody says (shared/routeDays editDays). */
+  presumeDays(k: number, days: PieceDays) {
+    const s = this.segments()[k];
+    if (s) this.putDays(s, days);
+  }
   private putDays({ from, to }: { from: number; to: number }, days: PieceDays, said?: boolean) {
     for (let i = from; i < to; i++) this.legs[i] = { ...this.legs[i]!, days, said };
   }

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Map as GlMap, MapMouseEvent } from "maplibre-gl";
 import { editHint, useRouteMapEdit, type Tool } from "~/composables/useRouteMapEdit";
 import { routeOnMapTrails, snapToMapTrails } from "~/utils/trails";
+import { daysName, type EditDays } from "~~/shared/routeDays";
 import { cumulativeM, decodePolyline, joinPieces, routePieces } from "~~/shared/polyline";
 import type { LatLon } from "~~/shared/routeCodec";
 import { at, east, en } from "./helpers/trailTiles";
@@ -58,7 +59,7 @@ const arrows = () =>
 /** the dots on the line, as pixels across the map */
 const dots = () => (drawn.get("route-edit-anchors")?.features ?? []).map((f) => Math.round(toPx(...(f.geometry.coordinates as [number, number])).x));
 
-function editing(line: LatLon[], save = vi.fn(), fresh = false, days?: { of: number[][]; said: boolean }) {
+function editing(line: LatLon[], save = vi.fn(), fresh = false, days?: EditDays) {
   const edit = useRouteMapEdit({
     map: () => map,
     styled: () => true,
@@ -587,36 +588,83 @@ describe("the edit bar, as a gesture ends", () => {
     edit.setTool("draw");
     // from 1 km along the route to 600 m north of it
     await gesture(edit, through([600, 400], [600, 100]));
-    expect(edit.note.value).toBe("Start the line on the route and finish it back on the route, draw on from an end, or draw clear of it for a separate segment.");
+    expect(edit.note.value).toBe("Start the line on the route and finish it back on the route, draw on from an end, or draw clear of it for a separate line.");
   });
 });
 
 // Two areas a road apart, each walked on days of its own: the pen's own reading joins a line to
-// the route wherever it touches it, and New segment never does.
-describe("a new segment, and the days that walk one", () => {
+// the route wherever it touches it, and a day's Draw never does.
+describe("a day picked, then drawn", () => {
   /** a stroke stays on the trail it was drawn on */
   const drawnAsSketched = () => vi.mocked(snapToMapTrails).mockImplementation(async (_o, pts) => ({ stretches: [{ points: [...pts], onTrail: true }] }) as never);
+  /** the bar's list as it reads: each row's days, and its length or that it has none to draw */
+  const list = (edit: ReturnType<typeof editing>) =>
+    edit.dayList.value.map((r) => `${r.days.length ? daysName(r.days) : "No day"}: ${r.line == null ? "draw" : Math.round(edit.segments.value[r.line]!.lengthM / 100) / 10}`);
+  const lastDays = (save: ReturnType<typeof vi.fn>) => save.mock.calls.at(-1)![2];
 
-  it("starts anywhere, on the route's own end too, and joins nothing", async () => {
+  it("starts anywhere, on the route's own end too, joins nothing, and is that day's", async () => {
     drawnAsSketched();
     const save = vi.fn();
-    const edit = (live = editing(east(1000), save));
-    edit.setTool("segment");
-    expect(edit.note.value).toBe("");
+    const edit = (live = editing(east(1000), save, false, { of: [[0]], said: true, count: 3 }));
+    expect(list(edit)).toEqual(["Day 1: 1", "Day 2: draw", "Day 3: draw"]);
+    edit.drawDay(2);
+    expect([edit.tool.value, edit.picked.value]).toEqual(["day", 2]);
     // from the route's finish, where Draw a line would have drawn it on
     await gesture(edit, across(600, 900, 400));
-    expect(edit.segments.value).toHaveLength(2);
-    expect(edit.segments.value.map((s) => Math.round(s.lengthM / 100))).toEqual([10, 6]);
-    expect(edit.note.value).toBe("");
+    expect(list(edit)).toEqual(["Day 1: 1", "Day 2: draw", "Day 3: 0.6"]);
     // one line to a press of it: the pen is Draw a line's again
-    expect(edit.tool.value).toBe("draw");
-    await edit.leave();
+    expect([edit.tool.value, edit.picked.value]).toEqual(["draw", null]);
     expect(routePieces(decodePolyline(save.mock.calls.at(-1)![1].geometry))).toHaveLength(2);
-    // nobody said a day, so the list goes on working them out
-    expect(save.mock.calls.at(-1)![2]).toBeUndefined();
+    expect(lastDays(save)).toEqual([[0], [2]]);
+    edit.undo();
+    expect(list(edit)).toEqual(["Day 1: 1", "Day 2: draw", "Day 3: draw"]);
   });
 
-  it("hands over every segment's days once one is given its own, and undoes it", async () => {
+  it("is put down again by a second press, or by another tool", () => {
+    const edit = (live = editing(east(1000), vi.fn(), false, { of: [[0]], said: true, count: 3 }));
+    edit.drawDay(1);
+    edit.drawDay(1);
+    expect([edit.tool.value, edit.picked.value]).toEqual(["draw", null]);
+    edit.drawDay(1);
+    edit.setTool("erase");
+    expect(edit.picked.value).toBeNull();
+  });
+
+  it("takes a first line drawn with no day picked for every day's, and says nothing of days to the list", async () => {
+    drawnAsSketched();
+    const save = vi.fn();
+    const edit = (live = editing([], save, true, { of: [], said: false, count: 4, rest: [2] }));
+    expect(list(edit)).toEqual(["Day 1: draw", "Day 2: draw", "Day 4: draw"]);
+    await gesture(edit, across(100, 600, 400));
+    expect(list(edit)).toEqual(["Days 1–2, 4: 1"]);
+    expect(lastDays(save)).toBeUndefined();
+    // drawn clear of it, the next is the second day's, and the first line the first's
+    await gesture(edit, across(100, 600, 100));
+    expect(list(edit)).toEqual(["Day 1: 1", "Day 2: 1", "Day 4: draw"]);
+    expect(lastDays(save)).toEqual([[0], [1]]);
+  });
+
+  it("leaves a line cut along by days to them, once another is drawn", async () => {
+    drawnAsSketched();
+    const save = vi.fn();
+    const edit = (live = editing(east(1000), save, false, { of: [[0, 1, 2, 3]], said: false, count: 4, cut: [0, 1] }));
+    expect(list(edit)).toEqual(["Days 1–4: 1"]);
+    edit.setTool("draw");
+    await gesture(edit, across(700, 900, 100));
+    expect(list(edit)).toEqual(["Days 1–2: 1", "Day 3: 0.4", "Day 4: draw"]);
+  });
+
+  it("lists nothing on a trip of one day, and says nothing of its days", async () => {
+    drawnAsSketched();
+    const save = vi.fn();
+    const edit = (live = editing(east(1000), save, false, { of: [[0]], said: false, count: 1 }));
+    edit.setTool("draw");
+    await gesture(edit, across(700, 900, 100));
+    expect(edit.dayList.value).toEqual([]);
+    expect(lastDays(save)).toBeUndefined();
+  });
+
+  it("hands over every line's days once one is given its own, and undoes it", async () => {
     const save = vi.fn();
     const two = joinPieces([east(1000), east(1000).map((p) => ({ ...p, lat: p.lat - 0.01 }))]);
     const edit = (live = editing(two, save, false, { of: [[1], [2]], said: false }));
@@ -631,17 +679,7 @@ describe("a new segment, and the days that walk one", () => {
     edit.redo();
     edit.redo();
     await edit.leave();
-    expect(save.mock.calls.at(-1)![2]).toEqual([[1, 2], [3]]);
-  });
-
-  it("keeps what the list says through an edit that says nothing of days", async () => {
-    drawnAsSketched();
-    const save = vi.fn();
-    const edit = (live = editing(east(1000), save, false, { of: [[1, 2]], said: true }));
-    edit.setTool("segment");
-    await gesture(edit, across(700, 900, 200));
-    await edit.leave();
-    expect(save.mock.calls.at(-1)![2]).toEqual([[1, 2], []]);
+    expect(lastDays(save)).toEqual([[1, 2], [3]]);
   });
 });
 
@@ -742,7 +780,7 @@ describe("the edit bar, before a press", () => {
     const edit = (live = editing(east(3000)));
     edit.setTool("draw");
     await gesture(edit, through([600, 400], [600, 100]));
-    const refused = "Start the line on the route and finish it back on the route, draw on from an end, or draw clear of it for a separate segment.";
+    const refused = "Start the line on the route and finish it back on the route, draw on from an end, or draw clear of it for a separate line.";
     expect(edit.note.value).toBe(refused);
     zoom = 13;
     edit.onZoomEnd();

@@ -78,3 +78,67 @@ export function pieceOps(of: readonly PieceDays[], list: { days?: readonly TripD
   });
   return ops;
 }
+
+// ---- the map's edit: a day picked, then drawn ----
+
+/** What the map's edit is told of the trip's days as it begins. */
+export interface EditDays {
+  /** each line's days, in the route's order */
+  of: readonly PieceDays[];
+  /** whether the list says so itself, or they fall out of its days */
+  said: boolean;
+  /** how many days the trip shows; none said, or one, and there is nothing to pick between */
+  count?: number;
+  /** the days with no walking, which have no line to draw */
+  rest?: readonly number[];
+  /** Where one line is taken for every day's: the days that have distances along it so far. The
+   *  line is theirs, or the first day's, once another is drawn. */
+  cut?: PieceDays;
+}
+
+/**
+ * The days as an edit takes them. ONE LINE NOBODY HAS SPLIT UP IS EVERY DAY'S: a long trail is
+ * drawn once and its camps are dragged along it after, so until the days' distances reach its end
+ * the days with none yet are still on it, not days with no line to draw.
+ */
+export function editDays(
+  days: readonly (Pick<TripDay, "pieces" | "rest"> | null | undefined)[],
+  spans: readonly { fromM: number; toM: number }[],
+  ranges: readonly { fromM: number; toM: number }[],
+): EditDays {
+  const said = saysPieces(days);
+  const of = pieceDays(days, spans, ranges);
+  const count = days.length;
+  const rest = days.flatMap((d, i) => (d?.rest ? [i] : []));
+  if (said || spans.length !== 1) return { of, said, count, rest };
+  const reached = Math.max(0, ...ranges.map((r) => r.toM));
+  if (of[0]!.length && reached >= spans[0]!.toM - 1) return { of, said, count, rest };
+  return { of: [walkingDays(count, rest)], said, count, rest, cut: of[0]! };
+}
+
+export const walkingDays = (count: number, rest: readonly number[] = []): number[] => Array.from({ length: count }, (_, i) => i).filter((i) => !rest.includes(i));
+
+/** A row of the edit's list: a line and the days that walk it, or a day with no line yet. */
+export type DayRow = { line: number; days: PieceDays } | { line: null; days: readonly [number] };
+
+/** The trip's days in order, each beside its line. A line no day walks yet comes last. */
+export function dayRows(of: readonly PieceDays[], count: number, rest: readonly number[] = []): DayRow[] {
+  const drawn = new Set(of.flat());
+  const rows: DayRow[] = [
+    ...of.map((days, line) => ({ line, days })),
+    ...walkingDays(count, rest).filter((i) => !drawn.has(i)).map((i) => ({ line: null, days: [i] as const })),
+  ];
+  const first = (r: DayRow) => r.days[0] ?? Infinity;
+  return rows.sort((a, b) => (first(a) === first(b) ? 0 : first(a) - first(b)));
+}
+
+/** "Day 2", "Days 1–4", "Days 1–2, 4" */
+export function daysName(days: PieceDays): string {
+  const runs: [number, number][] = [];
+  for (const d of days) {
+    const last = runs.at(-1);
+    if (last && last[1] === d - 1) last[1] = d;
+    else runs.push([d, d]);
+  }
+  return `${days.length === 1 ? "Day" : "Days"} ${runs.map(([a, b]) => (a === b ? `${a + 1}` : `${a + 1}–${b + 1}`)).join(", ")}`;
+}

@@ -21,20 +21,20 @@ import type { WaypointKind } from "~~/shared/types";
  * exhausting the palette. All five avoid red, amber and orange: the elevation profile spends
  * exactly those on grade severity, and a waypoint will appear on that chart eventually.
  */
-export const WAYPOINT_KIND_META: Record<WaypointKind, { label: string; icon: IconNode; hue: PinHue; color: string }> = {
-  water: { label: "Water", icon: IconDrop, hue: "water", color: PIN_HUES.water.base },
-  camp: { label: "Camp", icon: TentGlyph, hue: "outdoors", color: PIN_HUES.outdoors.base },
+export const WAYPOINT_KIND_META: Record<WaypointKind, { label: string; prompt: string; icon: IconNode; hue: PinHue; color: string }> = {
+  water: { label: "Water", prompt: "Name this water source", icon: IconDrop, hue: "water", color: PIN_HUES.water.base },
+  camp: { label: "Camp", prompt: "Name this camp", icon: TentGlyph, hue: "outdoors", color: PIN_HUES.outdoors.base },
   // A SIGNPOST, not a map pin. Location01 is the "you are here" marker every map draws —
   // inside a pin on a map it says the same thing twice, and says nothing about what is
   // actually there. A signpost is a thing you pass on a walk.
-  landmark: { label: "Landmark", icon: IconDirection1, hue: "landmark", color: PIN_HUES.landmark.base },
+  landmark: { label: "Landmark", prompt: "Name this landmark", icon: IconDirection1, hue: "landmark", color: PIN_HUES.landmark.base },
   // EACH END WEARS ITS ROW'S GLYPH (Ryan, 2026-12-08: "make sure map icons match the row
   // icons"): the start the boot the hike's row wears from its trailhead (HIKE_END_ICON), the
   // finish the flag every trail end's row wears, the walk's last among them. It was a
   // chequered flag of its own until Ryan found two flags too fine a difference (2026-12-21). A loop's start and finish are one coordinate, and the map draws only
   // the start there (RouteMap's renderFinish).
-  trailhead: { label: "Trailhead", icon: HikingBootGlyph, hue: "ink", color: "var(--foreground-primary)" },
-  end: { label: "End", icon: IconFlag1, hue: "ink", color: "var(--foreground-primary)" },
+  trailhead: { label: "Trailhead", prompt: "Name the trailhead", icon: HikingBootGlyph, hue: "ink", color: "var(--foreground-primary)" },
+  end: { label: "End", prompt: "Name the trail end", icon: IconFlag1, hue: "ink", color: "var(--foreground-primary)" },
 };
 
 /** Anything unrecognised reads as a landmark, so a pin always has a glyph and a name. */

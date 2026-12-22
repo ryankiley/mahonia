@@ -26,6 +26,23 @@ const mountProfile = (over: { facts?: boolean } = {}) =>
     },
   });
 
+describe("a route with no shape to show", () => {
+  const over = (up: number[], more: { facts?: boolean; ascentM?: number; descentM?: number } = {}) =>
+    mount(TrailProfile, { props: { profile: up, dayDistancesM: [5000], distanceUnit: "km", totalDistanceM: 5000, jumpsM: [], ...more } });
+
+  it("draws no chart where it's flat, or as good as", () => {
+    expect(over([0, 0, 0, 0]).find("figure").exists()).toBe(false);
+    expect(over([2, 5, 1, 4]).find("figure").exists()).toBe(false);
+    expect(over([2, 5, 1, 12]).find(".tprofile").exists()).toBe(true);
+  });
+
+  it("still says its climb, where the page leaves that to it", () => {
+    const w = over([2, 5, 1, 4], { ascentM: 20, descentM: 20 });
+    expect(w.find(".tprofile").exists()).toBe(false);
+    expect(w.find(".tprofile__facts").text()).toContain("Route climb");
+  });
+});
+
 describe("the profile's own climb and drop figures", () => {
   it("are printed when the page doesn't say otherwise (the shared view)", () => {
     const w = mountProfile();

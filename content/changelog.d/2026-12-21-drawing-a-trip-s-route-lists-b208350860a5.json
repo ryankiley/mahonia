@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-21",
+  "changed": [
+    "Drawing a trip's route lists its days, with Draw beside each one that has no line yet.",
+    "“Double back” now sits on the map, at the end of the line you just drew.",
+    "A hike with next to no elevation change no longer shows an empty elevation chart.",
+    "An unnamed pin on the map asks for its name, like “Name this camp”, instead of only saying what it is."
+  ]
+}

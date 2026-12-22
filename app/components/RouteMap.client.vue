@@ -26,7 +26,7 @@ import {
 } from "~/icons/central";
 import { StraightLineGlyph } from "~/icons/mahonia";
 import type { LatLon } from "~~/shared/routeCodec";
-import type { PieceDays } from "~~/shared/routeDays";
+import type { EditDays } from "~~/shared/routeDays";
 import { inDayOrder } from "~~/shared/routeSegments";
 import type { SaveRoute } from "~~/shared/routeEdit";
 import { useRouteMapEdit } from "~/composables/useRouteMapEdit";
@@ -162,7 +162,7 @@ const props = defineProps<{
   saveRoute?: SaveRoute;
   /** the days that walk each of the route's segments as an edit begins, and whether the list
    *  says so itself (useRouteMapEdit) */
-  segmentDays?: () => { of: readonly PieceDays[]; said: boolean };
+  segmentDays?: () => EditDays;
   /** what a map with no route and no located place looks for, to open where the trail is
    *  (findTrail): the trail's name, or the list's */
   trailName?: string | null;
@@ -334,6 +334,48 @@ const edit = useRouteMapEdit({
   stopped: () => void setExpanded(false),
 });
 const editing = edit.editing;
+/** What the Double back tag is drawn in: a marker's element, at the end of the last line drawn.
+ *  The marker outlasts the offer by the tag's way out. */
+const backTag = shallowRef<{ el: HTMLElement; point: "top" | "bottom"; at: string } | null>(null);
+const backShown = ref(false);
+let backMark: Marker | null = null;
+watch(edit.backAt, (at) => {
+  // every change to the line says its end again; only one that moved comes in afresh
+  const where = at && `${at.lat},${at.lon},${at.fromAbove}`;
+  if (!at || !map || !kit) return void (backShown.value = false);
+  if (backShown.value && backTag.value?.at === where) return;
+  backMark?.remove();
+  // under the dot where the line comes down to it, or where the map's top edge is too near
+  const under = at.fromAbove || map.project([at.lon, at.lat]).y < 72;
+  const el = document.createElement("div");
+  // the map would start a stroke from a press on it
+  for (const t of ["mousedown", "touchstart", "click"]) el.addEventListener(t, (e) => e.stopPropagation());
+  backMark = new kit.gl.Marker({ element: el, anchor: under ? "top" : "bottom", offset: [0, under ? 22 : -22], ...UNROUNDED })
+    .setLngLat([at.lon, at.lat])
+    .addTo(map);
+  backTag.value = { el, point: under ? "top" : "bottom", at: where! };
+  backShown.value = true;
+  map.off("move", seatBack);
+  map.on("move", seatBack);
+  void nextTick(seatBack);
+});
+/** The tag kept inside the map's sides, its point staying on the dot as far as its corners let it. */
+function seatBack() {
+  const el = backTag.value?.el;
+  const wide = (el?.firstElementChild as HTMLElement | null)?.offsetWidth;
+  if (!el || !wide || !map || !backMark) return;
+  const { x } = map.project(backMark.getLngLat());
+  const half = wide / 2;
+  const [most, room] = [half - 20, half + 8];
+  const inside = Math.min(Math.max(x, room), map.getContainer().clientWidth - room) - x;
+  el.style.setProperty("--shift", `${Math.max(-most, Math.min(most, inside))}px`);
+}
+function backGone() {
+  if (backShown.value) return;
+  map?.off("move", seatBack);
+  backMark?.remove();
+  backMark = backTag.value = null;
+}
 /** Edit pressed: the map opens out first, since the editing is done full size. On a list with
  *  no route, `fresh`: drawing it. */
 async function startEdit(fresh = false) {
@@ -2175,7 +2217,7 @@ onBeforeUnmount(() => {
                     </button>
                   </Tooltip>
                   <Tooltip :text="edit.segmentCount.value ? 'Draw from the route back onto it, or on from an end.' : 'Draw the hike along the trails.'" preferred-placement="right">
-                    <button type="button" :aria-pressed="edit.tool.value === 'draw'" aria-label="Draw a line" @click="edit.setTool('draw')">
+                    <button type="button" :aria-pressed="edit.tool.value === 'draw' || edit.tool.value === 'day'" aria-label="Draw a line" @click="edit.setTool('draw')">
                       <SvgIcon :icon="IconDraw" aria-hidden="true" />
                     </button>
                   </Tooltip>
@@ -2286,51 +2328,34 @@ onBeforeUnmount(() => {
            stays in sight with the map filling the window, which is how it's read on a
            phone on the trail. At the foot, in the middle, clear of the credit's corner. -->
       <p v-if="here?.message && !editing" class="routemap__here" role="status">{{ here.message }}</p>
-      <!-- EDITING THE ROUTE (useRouteMapEdit): at the foot, its segments and the way out. Its
+      <Teleport v-if="backTag" :key="backTag.at" :to="backTag.el">
+        <Transition name="sprout" appear @after-leave="backGone">
+          <button v-if="backShown" type="button" class="popover pointed routemap__back" :data-pointer="backTag.point" :disabled="edit.busy.value" @click="edit.doubleBack()">
+            Double back
+          </button>
+        </Transition>
+      </Teleport>
+      <!-- EDITING THE ROUTE (useRouteMapEdit): at the foot, its days and their lines. Its
            tools are in the left column, under the zoom. -->
       <Transition name="rise">
-        <div v-if="editing && (edit.note.value || edit.segmentCount.value)" class="routemap__editbar">
+        <div v-if="editing && (edit.note.value || edit.dayList.value.length)" class="routemap__editbar">
           <!-- Nothing here says a route is being found: the line says so itself, straight and
                dashed to the finger until its way along the trails comes, and words flashed in and
                out on every move of a drag (Ryan, 2026-12-08: "the finding a trail state can flash
                in too much"). -->
-          <RouteSegments
-            v-if="edit.segmentCount.value > 1"
-            :segments="edit.segments.value"
+          <RouteDayLines
+            v-if="edit.dayList.value.length"
+            :rows="edit.dayList.value"
+            :lengths-m="edit.segments.value.map((s) => s.lengthM)"
             :days="dayDistancesM.length"
+            :picked="edit.picked.value"
             :unit="distanceUnit ?? 'km'"
+            @draw="edit.drawDay"
             @assign="edit.setDays"
             @light="edit.light"
           />
           <!-- only what the edit has to say: how a tool works is its tooltip's -->
           <p class="routemap__editnote" role="status">{{ edit.note.value }}</p>
-          <div class="routemap__editactions">
-            <!-- a word that joins or leaves the bar opens and closes its own width, so the bar
-                 stretches to it -->
-            <Transition name="stretch">
-              <div v-if="edit.segmentCount.value" class="routemap__editword">
-                <Tooltip text="Draw a separate line">
-                  <button
-                    type="button"
-                    class="btn routemap__newsegment"
-                    :aria-pressed="edit.tool.value === 'segment'"
-                    @click="edit.setTool(edit.tool.value === 'segment' ? 'draw' : 'segment')"
-                  >
-                    New segment
-                  </button>
-                </Tooltip>
-              </div>
-            </Transition>
-            <Transition name="stretch">
-              <div v-if="edit.canDoubleBack.value" class="routemap__editword">
-                <Tooltip text="Return the way you came">
-                  <button type="button" class="btn routemap__newsegment" :disabled="edit.busy.value" @click="edit.doubleBack()">
-                    Double back
-                  </button>
-                </Tooltip>
-              </div>
-            </Transition>
-          </div>
         </div>
       </Transition>
     </div>
@@ -2650,6 +2675,43 @@ onBeforeUnmount(() => {
     white-space: nowrap;
   }
 }
+// Double back, pointing at the end of the line it would return along
+.routemap__back {
+  --pointer-width: calc(15 * var(--px));
+  --pointer-rise: calc(7 * var(--px));
+
+  position: relative;
+  // moved in from the map's side by --shift (seatBack), its point left on the dot
+  --pointer-at: calc(50% - var(--shift, 0px));
+  translate: var(--shift, 0px) 0;
+  transform-origin: var(--pointer-at) calc(100% + var(--pointer-rise));
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-2);
+  background: var(--map-control-ground);
+  color: var(--map-foreground-primary);
+  font-size: var(--text-chrome);
+  white-space: nowrap;
+}
+.routemap__back[data-pointer="top"] {
+  transform-origin: var(--pointer-at) calc(-1 * var(--pointer-rise));
+}
+// it grows out of its point, on the line's end, and goes back into it
+.sprout-enter-active,
+.sprout-leave-active {
+  transition:
+    opacity var(--spring-fade-dur) var(--spring-fade),
+    scale var(--spring-pop-dur) var(--spring-pop);
+}
+.sprout-leave-active {
+  transition-duration: var(--spring-fade-dur);
+  pointer-events: none;
+}
+.sprout-enter-from,
+.sprout-leave-to {
+  opacity: 0;
+  scale: 0.6;
+}
 // "Search map", over an empty map's top edge between its two columns of bars
 .routemap__frame > .routemap__search {
   --search-side: calc(var(--routemap-button) + var(--space-2));
@@ -2922,7 +2984,7 @@ onBeforeUnmount(() => {
 
 // EDITING THE ROUTE (useRouteMapEdit), in the expanded map only. Its tools are bars in the left
 // column, under the zoom (.routemap__bar); the one in use wears the edit's colour. At the foot,
-// its segments and what adds one, where the location line would stand (it gives way while editing).
+// its days and their lines, where the location line would stand (it gives way while editing).
 .routemap__tools button[aria-pressed="true"] {
   background: var(--map-control-selected);
   color: var(--map-route-edit);
@@ -2953,10 +3015,10 @@ onBeforeUnmount(() => {
   border-radius: calc(var(--routemap-button) / 2 + var(--editbar-pad));
   color: var(--map-foreground-primary);
 }
-// With something to say or segments to list it's a panel: a popover's padding, its words a step
+// With something to say or days to list it's a panel: a popover's padding, its words a step
 // further in (LinkPanel; Ryan, 2026-12-21), and a phone's is the map's width, inset as the tools
 // over it are.
-.routemap__editbar:has(> .routemap__editnote:not(:empty), > .segments) {
+.routemap__editbar:has(> .routemap__editnote:not(:empty), > .daylines) {
   --editbar-pad: var(--space-3);
 
   @media (max-width: 480px) {
@@ -2988,54 +3050,23 @@ onBeforeUnmount(() => {
   opacity: 0;
   translate: 0 var(--space-2);
 }
-.routemap__editword {
-  display: grid;
-  // minmax, so the column closes past the button's own padding
-  grid-template-columns: minmax(0, 1fr);
-}
-.stretch-enter-active,
-.stretch-leave-active {
-  overflow: hidden;
-  transition:
-    grid-template-columns var(--spring-step-dur) var(--spring-step),
-    margin-left var(--spring-step-dur) var(--spring-step),
-    opacity var(--spring-fade-dur) var(--spring-fade);
-}
-.stretch-enter-from,
-.stretch-leave-to {
-  grid-template-columns: minmax(0, 0fr);
-  // and the gap before it, which would otherwise open at once
-  margin-left: calc(-1 * var(--editbar-gap));
-  opacity: 0;
-}
-.routemap__editactions {
-  display: flex;
-  align-items: center;
-  --editbar-gap: var(--space-1);
-  gap: var(--editbar-gap);
+// The days scroll to the panel's own edges, and its round corners cut them, not its padding
+// (Ryan, 2026-12-21: "clips too soon"). A trip's days all stand in it (Ryan, 2026-12-21: "does this need to scroll?"),
+// until they'd take two fifths of the window from the map; then half a row shows there are more.
+.routemap__editbar > .daylines {
+  max-height: calc(round(down, 40dvh, var(--control-h)) + var(--control-h) / 2 + var(--editbar-pad));
+  margin: calc(-1 * var(--editbar-pad));
+  padding: var(--editbar-pad);
+  border-radius: inherit;
+  scroll-padding-block: var(--editbar-pad);
 
-  .btn {
-    min-height: var(--routemap-button);
-    padding-inline: var(--space-4);
-    font-size: var(--text-chrome);
-    white-space: nowrap;
+  // what the edit has to say stands under them
+  &:has(+ .routemap__editnote:not(:empty)) {
+    margin-bottom: 0;
+    padding-bottom: 0;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
   }
-  @media (max-width: 480px) {
-    --editbar-gap: 0px;
-    flex-wrap: wrap;
-
-    .btn {
-      padding-inline: var(--space-3);
-    }
-  }
-  // its word in line with the segments over it
-  .routemap__newsegment {
-    padding-inline: var(--space-2);
-  }
-}
-.routemap__newsegment[aria-pressed="true"] {
-  background: var(--map-control-selected);
-  color: var(--map-route-edit);
 }
 // While editing, the pins stand aside: leaving puts them back, where they belong on the new line.
 .routemap.is-editing .routemap__pin {

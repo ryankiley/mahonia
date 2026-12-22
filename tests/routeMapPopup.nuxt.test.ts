@@ -48,7 +48,7 @@ describe("a pin's popup on the route map", () => {
     const fact = () => popup.querySelector(".routemap__wpfact")!.textContent;
     expect(popup.firstElementChild).toBe(input);
     // unnamed, the field says what it is, so the line under it says only where
-    expect(input.placeholder).toBe("Water");
+    expect(input.placeholder).toBe("Name this water source");
     expect(fact()).toBe("400 m");
     input.value = "Spring by the hut";
     input.dispatchEvent(new Event("input"));
