@@ -53,6 +53,22 @@ describe("the add row's name field: the catalog only, and only picks commit", ()
     expect(w.text()).not.toContain("My Gear");
   });
 
+  it("lights a suggestion the mouse moves over, and not one that opened under it", async () => {
+    catalogHits = [LONG];
+    vaultHits = [];
+    const { w, input } = mountAddField();
+    await typeAndSettle(w, input, "duplex");
+    const opt = w.get('[role="option"]');
+    const over = async (movementX: number) => {
+      // the DOM here drops movementX from a mouse event's init
+      for (const type of ["mouseenter", "mousemove"]) opt.element.dispatchEvent(Object.defineProperty(new MouseEvent(type, { bubbles: true }), "movementX", { value: movementX }));
+      await w.vm.$nextTick();
+      return opt.attributes("aria-selected");
+    };
+    expect(await over(0)).not.toBe("true");
+    expect(await over(3)).toBe("true");
+  });
+
   it("lights the last suggestion on the first press up, and the first on the press down after it", async () => {
     catalogHits = [LONG, { ...LONG, id: 3, name: "Triplex" }, { ...LONG, id: 4, name: "Plex Solo" }];
     vaultHits = [];

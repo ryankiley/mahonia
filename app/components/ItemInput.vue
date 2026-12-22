@@ -822,7 +822,7 @@ const hlVersion = (text: string) => highlightParts(text, sizingText.value);
       @paste="onPaste"
       @focus="focused = true; open = suggest"
     />
-    <!-- pointer leaving the menu clears the hover highlight (mouseenter on options
+    <!-- pointer leaving the menu clears the hover highlight (moving over one
          sets it; without this the last row stays lit). Keyboard arrows re-set it.
          The card (div) and the scroller (ul) are SEPARATE elements: a native
          scrollbar isn't clipped by border-radius, so scrolling happens on the
@@ -870,7 +870,7 @@ const hlVersion = (text: string) => highlightParts(text, sizingText.value);
         :aria-selected="i === active"
         :class="{ 'is-active': i === active, 'ac__opt--size': sized || 'other' in opt }"
         @mousedown.prevent="selectOption(opt)"
-        @mouseenter="active = i"
+        @mousemove="pointerMoved($event) && (active = i)"
       >
         <template v-if="'water' in opt">
           <span class="ac__name">

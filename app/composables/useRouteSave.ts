@@ -1,5 +1,5 @@
 import { computed, ref, type ComputedRef, type Ref } from "vue";
-import { decodePolyline, routePieces, sliceAlong } from "~~/shared/polyline";
+import { cutAt, decodePolyline, jumpsOnTrailM, routePieces, sliceAlong } from "~~/shared/polyline";
 import { parseProfile, profileToString } from "~~/shared/profile";
 import type { LatLon } from "~~/shared/routeCodec";
 import { carryPlan, spliceHeights, type Reshaped } from "~~/shared/routeEdit";
@@ -10,6 +10,10 @@ import type { TripDayRange } from "~~/shared/tripDay";
 import type { ListSnapshot, TripDay, Waypoint } from "~~/shared/types";
 import { routeHeights } from "~/utils/routeHeights";
 import { heightsOnMapTerrain } from "~/utils/trails";
+
+/** how far past its stretch a typed distance runs before it's one typed past the route's end,
+ *  and not a figure rounded for the stretch */
+const PAST_END = 1.1;
 
 interface RoutePatch {
   routeGeometry: string;
@@ -28,7 +32,7 @@ interface RouteSaveInput {
   waypoints: Readonly<Ref<Waypoint[]>>;
   controller: {
     setMeta: (patch: RoutePatch) => void;
-    reshapeRoute: (patch: RoutePatch, pins: readonly Waypoint[], days: readonly { id: string; distanceM: number }[]) => void;
+    reshapeRoute: (patch: RoutePatch, pins: readonly Waypoint[], days: readonly { id: string; distanceM: number | "" }[]) => void;
     /** each segment's days, in the order of the line the list now holds */
     sayPieces: (of: readonly PieceDays[]) => void;
   };
@@ -48,6 +52,11 @@ interface RouteSaveInput {
  * THE SEGMENTS' DAYS (shared/routeDays), where the list says them or the edit did: the line goes
  * in with its segments in the order they're walked, so one drawn last and walked first is first,
  * and then each day is told which are its own.
+ *
+ * A DAY PUT ON A SEGMENT OF ITS OWN walks that segment, so a distance typed for where it was
+ * goes. Carried like the rest, it was the end of the old line's: 5.3 mi on Aso came out as the
+ * 0.1 mi of Kuju the day had been left. Nor is a distance typed past the route's end cut to
+ * what the route had left for it.
  *
  * A FIRST ROUTE, drawn on a list that had none, is a new route as an imported file is: set
  * alone, so the list seeds its two ends, and the days keep the distances typed into them.
@@ -103,6 +112,17 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }
     }
   }
 
+  /** whether the edit gave a day a segment to itself that its old stretch wasn't on */
+  function movedDays(r: Reshaped, of: readonly PieceDays[] | undefined): (i: number) => boolean {
+    const spans = of ? cutAt(0, jumpsOnTrailM(decodePolyline(r.geometry), r.trailM), r.trailM) : [];
+    if (spans.length !== of?.length) return () => false;
+    return (i) => {
+      const was = ranges.value[i];
+      const [from, to] = was && was.toM > was.fromM ? [r.carryTrail(was.fromM), r.carryTrail(was.toM)] : [0, 0];
+      return spans.some(([a, b], k) => of[k]!.length === 1 && of[k]![0] === i && Math.min(b, to) - Math.max(a, from) <= 1);
+    };
+  }
+
   async function saveRoute(oldLine: LatLon[], r: Reshaped, of?: readonly PieceDays[]): Promise<void> {
     const heights = await heightsFor(oldLine, r);
     const patch: RoutePatch = {
@@ -122,16 +142,18 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }
       said.value = typedM && differsFromTyped(typedM, r.trailM) ? { wasM: typedM, nowM: r.trailM } : null;
       return;
     }
+    const moved = movedDays(r, of);
     // read after the heights arrive: a day typed meanwhile is the one carried
     const typed = ranges.value.flatMap((range, i) => {
       const day = stored.value[i];
-      return day?.id && day.distanceM != null && !range.placed && range.toM > range.fromM
+      return day?.id && day.distanceM != null && !range.placed && range.toM > range.fromM && day.distanceM <= (range.toM - range.fromM) * PAST_END && !moved(i)
         ? [{ id: day.id, fromM: range.fromM, toM: range.toM }]
         : [];
     });
     const plan = carryPlan(r, waypoints.value, typed);
     const sorted = inDayOrder(patch, of ?? [], plan.pins);
-    controller.reshapeRoute(sorted.route, sorted.pins, plan.days);
+    const freed = stored.value.flatMap((day, i) => (day.distanceM != null && moved(i) ? [{ id: day.id, distanceM: "" as const }] : []));
+    controller.reshapeRoute(sorted.route, sorted.pins, [...plan.days, ...freed]);
     if (of) controller.sayPieces(sorted.days);
   }
 

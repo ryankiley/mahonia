@@ -155,7 +155,7 @@ onMounted(() => props.value == null && field.value?.querySelector("input")?.focu
             role="option"
             :aria-selected="i === active"
             @mousedown.prevent="take(hit)"
-            @mouseenter="active = i"
+            @mousemove="pointerMoved($event) && (active = i)"
           >
             <span class="t-clip">{{ hit.name }}</span>
             <span v-if="hit.detail" class="t-clip t-muted">{{ hit.detail }}</span>

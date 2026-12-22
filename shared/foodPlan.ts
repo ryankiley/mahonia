@@ -22,9 +22,9 @@
 // the comparison band named as a rule of thumb and nothing more.
 
 import { UNASSIGNED, type PersonSelection } from "./people";
-import type { ListData, ListMeta, Person, Totals } from "./types";
+import type { ListMeta, Person, Totals } from "./types";
 import { tripDays } from "./calendar";
-import { formatDistance, resolveDistanceUnit, tripLengthM } from "./trailDistance";
+import { formatDistance, resolveDistanceUnit } from "./trailDistance";
 
 /** How a day's calorie figure reads against the planning band. */
 export type FoodReading = "light" | "typical" | "generous";
@@ -83,11 +83,12 @@ export interface FoodPlan {
  * trip nobody logged food for.
  *
  * `people` is foodHeadcount's answer: the calories are split across them as well as
- * the days, so the figure is always one person's day.
+ * the days, so the figure is always one person's day. `lengthM` is how far the trip goes
+ * (shared/tripLength).
  */
 export function foodPlan(
   totals: Pick<Totals, "kcalTotal" | "hasKcal">,
-  meta: Pick<ListMeta, "startDate" | "endDate" | "trailDistanceM" | "trailDistanceUnit"> & Partial<Pick<ListMeta, "routeGeometry" | "trailProfile"> & Pick<ListData, "days" | "routes">>,
+  meta: Pick<ListMeta, "startDate" | "endDate" | "trailDistanceUnit"> & { lengthM?: number },
   people = 1,
 ): FoodPlan | null {
   if (!totals.hasKcal || totals.kcalTotal <= 0) return null;
@@ -103,9 +104,8 @@ export function foodPlan(
         ? "generous"
         : "typical";
 
-  const distance = tripLengthM(meta);
-  const perDayDistance = distance
-    ? formatDistance(Math.round(distance / days), resolveDistanceUnit(meta.trailDistanceUnit))
+  const perDayDistance = meta.lengthM
+    ? formatDistance(Math.round(meta.lengthM / days), resolveDistanceUnit(meta.trailDistanceUnit))
     : null;
 
   return { days, people: eaters, kcalPerDay, reading, perDayDistance };

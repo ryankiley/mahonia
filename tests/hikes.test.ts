@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { dayFactsForRanges } from "../shared/dayFacts";
 import { daySum, hikeReadings } from "../shared/hikeReadings";
+import { distanceHeadline } from "../shared/trailDistance";
+import { tripLengthM } from "../shared/tripLength";
 import { dayRangesOf, hikeStretches, trailLines, typedOf, type TrailLine } from "../shared/hikes";
 import { cumulativeM, encodePolyline, type LatLon } from "../shared/polyline";
 import { dayClimbsForRanges, profileStretch } from "../shared/profile";
@@ -253,5 +255,24 @@ describe("a day of several hikes' estimate", () => {
   it("is nothing when no hike has a distance", () => {
     expect(estimateHikes([{}, { ascentM: 300 }], body)).toBeNull();
     expect(hikesWalkingHours([{}], 6)).toBeNull();
+  });
+});
+
+describe("the trip's headline distance", () => {
+  const tripHeadline = (l: Parameters<typeof tripLengthM>[0] & { trailDistanceUnit?: "km" }) => distanceHeadline(tripLengthM(l), l.trailDistanceUnit);
+  const trail = line(0);
+  const km = cumulativeM(trail).at(-1)!;
+  const list = (days: TripDay[], over = {}) => ({ routeGeometry: encodePolyline(trail), trailDistanceM: Math.round(km), trailDistanceUnit: "km" as const, days, ...over });
+
+  it("adds a day placed on the route to one typed past it", () => {
+    const placed = day("d1", { entries: [walk("w", { from: at(0, 0), to: at(0, 0.04) })] });
+    const typed = day("d2", { sortOrder: 1, distanceM: 8500 });
+    expect(Number(tripHeadline(list([placed, typed])).value)).toBeCloseTo((km + 8500) / 1000, 0);
+  });
+
+  it("is the route's own length while the days walk less, and theirs with no route", () => {
+    expect(tripHeadline(list([day("d1", { distanceM: 1000 })])).value).toBe((Math.round(km) / 1000).toFixed(1));
+    expect(tripHeadline({ trailDistanceUnit: "km", days: [day("d1", { distanceM: 1000 }), day("d2", { distanceM: 2500 })] })).toEqual({ value: "3.5", unit: "km" });
+    expect(tripHeadline({ trailDistanceUnit: "km" }).value).toBe("0");
   });
 });

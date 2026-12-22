@@ -88,8 +88,8 @@ interface Slot {
 /**
  * A guessed time for each row of a day without one, by id, in the order `rows` lists them
  * (dayTimeline's). The walk's row is its trailhead; its trail end (trailEndIdOf) is always
- * worked out, from the trailhead's time typed or guessed, as the walking time's band on
- * from it, when `walkHours` is known.
+ * worked out: the end of a span typed for the hike, else the walking time's band on from the
+ * trailhead's time, typed or guessed, when `walkHours` is known.
  */
 export function guessDayTimes(rows: readonly Row[], walkHours?: number | null): Map<string, TimeGuess> {
   const slots: Slot[] = [];
@@ -111,7 +111,9 @@ export function guessDayTimes(rows: readonly Row[], walkHours?: number | null): 
   let last = -Infinity;
   slots.forEach((s, k) => {
     if (s === trailEnd) {
-      if (walkHours && walk?.at != null) {
+      // a hike typed with its end ("7:00 AM to 4:30 PM") is over then, however long it walks
+      if (walk?.typed && walk.end != null && walk.end > walk.at!) s.at = walk.end;
+      else if (walkHours && walk?.at != null) {
         const [lo, hi] = hourBand(walkHours);
         [s.at, s.end] = [walk.at + lo * 60, walk.at + hi * 60];
       } else s.unknown = true;

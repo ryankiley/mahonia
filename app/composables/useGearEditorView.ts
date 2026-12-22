@@ -1,5 +1,5 @@
 import type { Item, Unit } from "~~/shared/types";
-import { tripHeadline } from "~~/shared/trailDistance";
+import { distanceHeadline } from "~~/shared/trailDistance";
 import { formatWeight, computeTotals, groupItemsByFolder, groupItemsByParent, keepUnchangedGroups, keepUnchangedRows, ungroupedTopLevel, bySortOrder } from "~~/shared/weights";
 import { chipWeightLabels, filterItemsForPerson, hasUnassignedTopLevel, packCaption, personName, personSlot, selectionGone, sortedPeople, UNASSIGNED } from "~~/shared/people";
 import { countedForPacking } from "~~/shared/packing";
@@ -104,9 +104,10 @@ export function useGearEditorView({
     if (!selected || selected === UNASSIGNED || filteredItems.value.length) return null;
     return personName(snapshot.value?.people, selected) ?? null;
   });
+  const tripLengthM = useTripLength(() => snapshot.value);
   const headline = computed(() => {
     if (mode.value === "plan") {
-      const trip = tripHeadline(snapshot.value ?? {});
+      const trip = distanceHeadline(tripLengthM.value, snapshot.value?.trailDistanceUnit);
       return {
         value: trip.value,
         unit: trip.unit as string,
@@ -171,6 +172,7 @@ export function useGearEditorView({
     rowFace,
     shown,
     sortedFolders,
+    tripLengthM,
     ungrouped,
     view,
   };

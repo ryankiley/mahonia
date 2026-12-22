@@ -73,7 +73,7 @@ describe("foodPlan", () => {
     // miles is the default now, whatever the list weighs gear in
     const byDefault = foodPlan(
       totals(9000),
-      meta({ startDate: "2026-08-04", endDate: "2026-08-06", trailDistanceM: 30_000 }),
+      meta({ startDate: "2026-08-04", endDate: "2026-08-06", lengthM: 30_000 }),
     );
     expect(byDefault?.perDayDistance).toBe("6.2 mi");
 
@@ -82,7 +82,7 @@ describe("foodPlan", () => {
       meta({
         startDate: "2026-08-04",
         endDate: "2026-08-06",
-        trailDistanceM: 30_000,
+        lengthM: 30_000,
         trailDistanceUnit: "km",
       }),
     );
@@ -95,7 +95,7 @@ describe("foodPlan", () => {
       meta({
         startDate: "2026-08-04",
         endDate: "2026-08-06",
-        trailDistanceM: 30_000,
+        lengthM: 30_000,
         displayUnit: "g", // metric list…
         trailDistanceUnit: "mi", // …whose owner reads distance in miles
       }),

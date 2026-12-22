@@ -318,7 +318,7 @@ watch(
                 role="option"
                 :aria-selected="i === active"
                 @mousedown.prevent="add(g)"
-                @mouseenter="active = i"
+                @mousemove="pointerMoved($event) && (active = i)"
               >
                 <span class="t-clip">{{ itemDisplayName(g.brand, g.name, g.variant) }}</span>
                 <span class="t-num t-muted">{{ formatWeight(g.weightMg, g.entryUnit ?? unit) }}</span>

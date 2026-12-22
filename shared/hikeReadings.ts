@@ -6,10 +6,10 @@
 // here, so the three can't say different things about one walk.
 
 import { dayFactsForRanges, type DayFacts } from "./dayFacts";
-import type { HikeStretch, TrailLine } from "./hikes";
-import { typedOf } from "./hikes";
+import { typedOf, type HikeStretch, type TrailLine } from "./hikes";
 import { dayClimbsForRanges, profileStretch } from "./profile";
 import { shownHeightM } from "./tripPlan";
+import { hikeDistances } from "./tripLength";
 import type { TripDay } from "./types";
 
 /** a hike's stretch of its trail's profile, for the chart on its row (DayProfile): the
@@ -54,13 +54,7 @@ export function hikeReadings(
   lines: { main?: TrailLine; routes: ReadonlyMap<string, TrailLine> },
 ): HikeReading[] {
   const typed = (s: HikeStretch, k: "distanceM" | "ascentM" | "descentM") => typedOf(days[s.day], s.walk, k);
-  const distances = stretches.map((s) =>
-    lines.main
-      ? s.placed || s.piece
-        ? s.toM - s.fromM
-        : typed(s, "distanceM")
-      : (typed(s, "distanceM") ?? (s.routeId ? s.toM - s.fromM : undefined)),
-  );
+  const distances = hikeDistances(days, stretches, !!lines.main);
   // the hikes on each line, read together: a profile is smoothed and calibrated once
   const groups = new Map<string, number[]>();
   stretches.forEach((s, k) => {

@@ -396,6 +396,24 @@ describe("a day with no walking", () => {
     expect(row(1).get<HTMLInputElement>("input[type=url]").element.value).toBe("not a link");
   });
 
+  it("stays open while focus is on the hike's other rows, and once it has a trailhead", async () => {
+    mountRoute([{ id: "d2", sortOrder: 1 }]);
+    await noWalk(1).trigger("click");
+    await flushPromises();
+    const head = row(1).get('input[aria-label="Where the hike on day 2 starts"]');
+    await row(1).get(".plan__hikefigs").trigger("focusout", { relatedTarget: head.element });
+    expect(noWalk(1).exists()).toBe(false);
+    // a day with its trailhead said walks, whatever has the focus
+    mountRoute([{ id: "d2", sortOrder: 1, entries: [{ id: "w", label: "Hike", kind: "walk", from: { label: "Kasuga" } }] }]);
+    expect(noWalk(1).exists()).toBe(false);
+    // unless that's only where the day before left off
+    mountWith([
+      { id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "v", label: "Hike", kind: "walk", to: { label: "Kasuga" } }] },
+      { id: "d2", sortOrder: 1, entries: [{ id: "w", label: "Hike", kind: "walk", from: { label: "Kasuga" } }] },
+    ], { trailDistanceM: 8000, routeGeometry: ROUTE });
+    expect(noWalk(1).exists()).toBe(true);
+  });
+
   it("comes off a day marked so when a distance is typed into it", async () => {
     mountRoute([{ id: "d2", sortOrder: 1, rest: true }]);
     await noWalk(1).trigger("click");

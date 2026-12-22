@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-21",
+  "fixed": [
+    "A trip's total counts the days placed on its map, and a day moved to a new segment walks all of it.",
+    "Adding gear or a place by keyboard no longer picks a suggestion the mouse happens to be resting on.",
+    "A day with no walking stays open while you name its trailhead, and a hike's typed end time is its trail end's."
+  ]
+}
