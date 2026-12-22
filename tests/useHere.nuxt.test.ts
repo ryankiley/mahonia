@@ -88,7 +88,7 @@ describe("useHere", () => {
     await nextTick();
     expect(here.value.state).toBe("on");
     expect(here.value.fix).toMatchObject({ kind: "on", day: 0, accuracyM: 12 });
-    expect(here.value.message).toMatch(/^Day 1 · 1 km done · 2 km and \d+ m up to Refuge Bonatti$/);
+    expect(here.value.message).toMatch(/^1 km done · 2 km and \d+ m up to Refuge Bonatti$/);
     expect(focusDay.value).toBe(0);
     // walking on, or a day picked to look ahead at, isn't taken back by the next fix
     focusDay.value = 1;
@@ -96,6 +96,8 @@ describe("useHere", () => {
     await nextTick();
     expect(focusDay.value).toBe(1);
     expect(here.value.fix!.day).toBe(0);
+    // and with another day's chip picked, the line says which day it counts
+    expect(here.value.message).toMatch(/^Day 1 · /);
   });
 
   it("names the night row's place where the day has nothing else to end at", async () => {
@@ -103,7 +105,7 @@ describe("useHere", () => {
     toggle();
     fixAt(pointAlong(ROUTE, 4000)!);
     await nextTick();
-    expect(here.value.message).toMatch(/^Day 2 · 1 km done · 3 km and \d+ m up to Refuge de Miage$/);
+    expect(here.value.message).toMatch(/^1 km done · 3 km and \d+ m up to Refuge de Miage$/);
   });
 
   it("a far first answer doesn't count; the first one on the route puts the map on its day", async () => {

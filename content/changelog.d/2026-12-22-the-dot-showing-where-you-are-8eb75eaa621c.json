@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-22",
+  "changed": [
+    "The dot showing where you are on a trip's map now gently breathes, so it stands out from the pins.",
+    "The line showing your progress on a trip's map leaves out the day when that day is already picked.",
+    "Zoom or drag the map away from your route and a button appears to bring it back into view."
+  ],
+  "fixed": [
+    "The accuracy ring on a trip's map no longer looks like an outline around your location when zoomed out."
+  ]
+}

@@ -437,6 +437,8 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
      Water's is greener (225 against 258). The pins for getting about wear a blue near it,
      as a phone's own map colours them, but as a balloon: only you are a ringed dot */
   --map-here: oklch(0.57 0.2 258);
+  --map-here-ring: light-dark(#ffffff, #c7c7cc);
+  --map-here-shadow: 0 0 5.5px #00000040;
   --map-here-halo: oklch(0.57 0.2 258 / 0.12);
   --map-here-halo-edge: oklch(0.57 0.2 258 / 0.35);
 
@@ -645,6 +647,9 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
   --spring-shake: #{shake-curve(500, 6, 7)};
   --spring-shake-dur: 500ms;
   --spring-shake-reach: 8px;
+  /* THE BREATH: one way of the "you are here" dot's slow in and out (RouteMap), eased at both
+     ends. Not a spring either: it goes nowhere and never lands. */
+  --breathe-dur: 1500ms;
   /* The shake is the one curve still a linear(): no bezier swings both ways. linear()
      landed in Safari 17.2 / Firefox 112, and an older engine gets no shake at all,
      since half of one is a lurch.

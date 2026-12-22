@@ -62,6 +62,21 @@ describe("the route map's location button", () => {
     expect((north - WALK[1]!.lat) * 111_320).toBeCloseTo(25, 3);
   });
 
+  it("shows the circle of doubt only once it stands clear of the dot, sooner for a vaguer fix", async () => {
+    const { wrapper, root } = await mountRouteMap({ here: OFF });
+    // the zoom it switches on at: nothing below it, all of it above
+    const from = async (accuracyM: number) => {
+      await wrapper.setProps({ here: on(fix({ accuracyM })) });
+      await vi.waitFor(() => expect(halo(root)).not.toBeNull(), { interval: 25 });
+      const [, , before, zoom, after] = mapIn(root)!.getPaintProperty("here-halo-edge", "line-opacity") as number[];
+      expect([before, after]).toEqual([0, 1]);
+      return zoom!;
+    };
+    const near = await from(25);
+    // four times the doubt is the same size on the glass two zooms further out
+    expect(await from(100)).toBeCloseTo(near - 2, 6);
+  });
+
   it("far away, says how far and draws no dot", async () => {
     const { wrapper, root } = await mountRouteMap({ here: OFF });
     const far = fix({ kind: "far", offM: 8_612_000, lat: 45.52, lon: -122.68, line: "You’re 8,612 km from this route." });

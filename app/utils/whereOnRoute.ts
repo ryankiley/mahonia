@@ -109,6 +109,9 @@ export interface HereContext {
   /** the climb between two points of the route, in the trail's metres (the profile's,
    *  read as the day rows read theirs) */
   climb?: (fromM: number, toM: number) => number;
+  /** the day picked under the map, by index: its chip already names it, so the line doesn't
+   *  (Ryan, 2026-12-22: "maybe we don't need to say day 1 here") */
+  picked?: number | null;
 }
 
 /** A distance a long way off, grouped: "8,600 km" rather than "8600 km". */
@@ -118,7 +121,7 @@ function farDistance(m: number, unit: DisplayDistanceUnit): string {
 }
 
 /** The one line a fix reads as, under the map. */
-export function hereLine(fix: RouteFix, { unit, ranges, endName, climb }: HereContext): string {
+export function hereLine(fix: RouteFix, { unit, ranges, endName, climb, picked }: HereContext): string {
   const dist = (m: number) => formatDistance(Math.max(0, m), unit);
   if (fix.kind === "far") return `You’re ${farDistance(fix.offM, unit)} from this route.`;
   const r = fix.day == null ? undefined : ranges[fix.day];
@@ -137,5 +140,5 @@ export function hereLine(fix: RouteFix, { unit, ranges, endName, climb }: HereCo
     const way = up >= CLIMB_WORTH_M ? `${dist(left)} and ${heightWithUnit(up, unit)} up` : dist(left);
     ahead = name ? `${way} to ${name}` : `${way} to go`;
   }
-  return [`Day ${fix.day! + 1}`, done >= ARRIVED_M ? `${dist(done)} done` : null, ahead].filter(Boolean).join(" · ");
+  return [fix.day === picked ? null : `Day ${fix.day! + 1}`, done >= ARRIVED_M ? `${dist(done)} done` : null, ahead].filter(Boolean).join(" · ");
 }
