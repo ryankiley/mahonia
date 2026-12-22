@@ -2211,12 +2211,23 @@ function planRemoves(raw: unknown[], { work, plan }: Work): void {
   for (const id of ids) if (work.items.some((i) => i.id === id)) plan({ t: "removeItem", id });
 }
 
+/** An argument's array, sent as one or as its JSON: a client connected before a part existed
+ *  has no type for it, and sends it as text. */
+function arrayOf(v: unknown): unknown {
+  if (typeof v !== "string" || !v.trimStart().startsWith("[")) return v;
+  try {
+    return JSON.parse(v);
+  } catch {
+    return v;
+  }
+}
+
 /** The array parts of an edit call, each empty when left out and naming at most `max`
  *  entries. */
 function arrayParts<K extends string>(args: Record<string, unknown>, keys: readonly K[], max?: number): Record<K, unknown[]> {
   const out = {} as Record<K, unknown[]>;
   for (const key of keys) {
-    const v = args[key] ?? [];
+    const v = arrayOf(args[key]) ?? [];
     if (!Array.isArray(v)) refuse(`${key} must be an array.`);
     if (max != null && v.length > max) refuse(`At most ${max} pieces in ${key} in one call; send the rest in another.`);
     out[key] = v;

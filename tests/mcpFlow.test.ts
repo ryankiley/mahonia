@@ -1315,6 +1315,15 @@ describe("a route changed one segment at a time, by coordinates and day", () => 
     expect(segmentsOf(again)).toEqual(segmentsOf(r));
   });
 
+  // a client connected before `segments` existed has no type for it, and sends its JSON
+  it("takes the segments sent as text, and still refuses text that isn't a list", async () => {
+    const link = await list();
+    const r = await edit(link, JSON.stringify([{ points: KUJU, days: [2, 3] }, { points: ASO, days: [4] }]));
+    expect(r.isError, r.text).toBe(false);
+    expect(daysOf(r)).toEqual([[2, 3], [4]]);
+    for (const bad of ["the Kuju", "[[33.09, 131.2"]) expect((await edit(link, bad)).text).toContain("segments must be an array");
+  });
+
   it("adds one to a route it has, and puts them in the order they're walked", async () => {
     const link = await list();
     await edit(link, [{ points: ASO, days: [4] }]);
