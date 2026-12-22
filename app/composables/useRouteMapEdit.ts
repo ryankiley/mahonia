@@ -53,7 +53,7 @@ import { motionIsInstant } from "~/plugins/inputModality.client";
  *
  * A PATH SELECTED (Ryan, 2026-12-22: "select any path and then break it into equal pieces and say
  * how many I want"): a tap on a line with the drag tool, or its row in the bar, and the bar is that
- * line's (RoutePathPanel): split into days, given to others, or deleted. Its days are drawn in
+ * line's (RoutePathPanel): split into days, or deleted. Its days are drawn in
  * their colours with a dot where one ends, which slides along the line under a drag, the other
  * dots staying where they are. Where each day ends is worked out as the list will
  * (shared/tripDay tripDayRanges), so what's shown is what's saved.
@@ -624,12 +624,12 @@ export function useRouteMapEdit(d: EditDeps) {
     void keep();
   }
   /** One step of the edit, made at a press: to undo as a drag is, and saved. */
-  function change(ed: RouteEditor, make: () => void, say?: () => string) {
+  function change(ed: RouteEditor, make: () => void, say: () => string) {
     ed.begin();
     make();
     ed.commit();
     settle();
-    if (say) note.value = say();
+    note.value = say();
     render();
     void keep();
   }

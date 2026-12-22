@@ -11,7 +11,7 @@ import { SvgIcon } from "~/utils/icon";
 // they could draw one.
 //
 // Pressing a row selects its line, and the bar is that line's (RoutePathPanel). A row of several
-// opens on each, so half of a line erased in the middle can go to another day. Dumb on purpose:
+// opens on each, so half of a line erased in the middle can be split or deleted. Dumb on purpose:
 // the edit holds the lines, and each press is a step of it to undo.
 const props = defineProps<{
   rows: readonly DayRow[];
@@ -60,7 +60,7 @@ function press({ lines }: DayRow) {
         <span class="daylines__draw">Draw</span>
       </button>
       <template v-else>
-        <button type="button" class="daylines__line daylines__press daylines__drawn" :aria-expanded="row.lines.length > 1 ? open === row.lines[0] : undefined" @click="press(row)">
+        <button type="button" class="daylines__line daylines__press" :aria-expanded="row.lines.length > 1 ? open === row.lines[0] : undefined" @click="press(row)">
           <span class="daylines__name">{{ row.days.length ? daysName(row.days) : "No day yet" }}</span>
           <span class="t-num">{{ miles(row.lines) }}</span>
           <SvgIcon :icon="IconChevronDownMedium" size="sm" class="daylines__chevron" :class="{ 'is-in': row.lines.length === 1 }" aria-hidden="true" />
@@ -70,7 +70,7 @@ function press({ lines }: DayRow) {
             v-for="(line, n) in row.lines"
             :key="line"
             type="button"
-            class="daylines__line daylines__drawn daylines__part"
+            class="daylines__line daylines__press daylines__part"
             @pointerenter="emit('light', [line])"
             @pointerleave="emit('light', row.lines)"
             @focusin.stop="emit('light', [line])"

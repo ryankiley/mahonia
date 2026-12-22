@@ -24,8 +24,8 @@ describe("the days' rows", () => {
 
   it("select their line, and one of two parts opens on each", async () => {
     const w = await listed();
-    await w.findAll(".daylines__drawn")[0]!.trigger("click");
-    await w.findAll(".daylines__drawn")[1]!.trigger("click");
+    await w.findAll(".daylines__press")[0]!.trigger("click");
+    await w.findAll(".daylines__press")[1]!.trigger("click");
     expect(words(w)).toEqual(["Day 1 1 km", "Day 2 5 km", "Part 1 2 km", "Part 2 3 km", "Day 3 Draw"]);
     await w.findAll(".daylines__part")[1]!.trigger("click");
     expect(w.emitted("select")).toEqual([[0], [2]]);
@@ -33,7 +33,7 @@ describe("the days' rows", () => {
 });
 
 describe("a path selected", () => {
-  const path = { line: 0, lengthM: 9000, days: [0, 1], pieces: 2, most: 3, walks: [{ day: 0, m: 5000 }, { day: 1, m: 4000 }] };
+  const path = { lengthM: 9000, days: [0, 1], pieces: 2, most: 3, walks: [{ day: 0, m: 5000 }, { day: 1, m: 4000 }] };
   const panel = async (over = {}, days = 3) => (shown = await mountSuspended(RoutePathPanel, { props: { path: { ...path, ...over }, days, unit: "km" } }));
 
   it("says what each of its days walks, and is split a day more or fewer", async () => {

@@ -1,4 +1,4 @@
-// The map's edit lists the trip's days beside their lines (shared/routeDays): what each row is.
+// The map's edit lists the trip's days beside their lines (shared/routeDaysEdit): what each row is.
 import { describe, expect, it } from "vitest";
 import { pieceOps } from "~~/shared/routeDays";
 import { dayRows, daysName, editDays } from "~~/shared/routeDaysEdit";

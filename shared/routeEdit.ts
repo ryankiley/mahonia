@@ -199,7 +199,7 @@ export class RouteEditor {
     if (s) this.putDays(s, days, true);
   }
   /** Segment k taken for these days', without its being said: what the edit supposes of a line
-   *  until somebody says (shared/routeDays editDays). */
+   *  until somebody says (shared/routeDaysEdit editDays). */
   presumeDays(k: number, days: PieceDays) {
     const s = this.segments()[k];
     if (s) this.putDays(s, days);

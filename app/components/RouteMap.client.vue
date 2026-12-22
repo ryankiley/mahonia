@@ -369,7 +369,9 @@ watch(barSays, async () => {
 });
 /** What the Double back tag is drawn in: a marker's element, at the end of the last line drawn.
  *  The marker outlasts the offer by the tag's way out. */
-const backTag = shallowRef<{ el: HTMLElement; point: "top" | "bottom"; at: string } | null>(null);
+const backTag = shallowRef<{ el: HTMLElement; at: string } | null>(null);
+/** under its dot, where the line comes down to it or the map's top edge is too near, else over it */
+const backUnder = ref(false);
 const backShown = ref(false);
 let backMark: Marker | null = null;
 watch(edit.backAt, (at) => {
@@ -377,34 +379,21 @@ watch(edit.backAt, (at) => {
   const where = at && `${at.lat},${at.lon},${at.fromAbove}`;
   if (!at || !map || !kit) return void (backShown.value = false);
   if (backShown.value && backTag.value?.at === where) return;
-  markBack(at, where!);
+  backMark?.remove();
+  const el = document.createElement("div");
+  // the map would start a stroke from a press on it
+  for (const t of ["mousedown", "touchstart", "click"]) el.addEventListener(t, (e) => e.stopPropagation());
+  backMark = new kit.gl.Marker({ element: el, ...UNROUNDED }).setLngLat([at.lon, at.lat]).addTo(map);
+  backTag.value = { el, at: where! };
   backShown.value = true;
   map.off("move", seatBack);
   map.on("move", seatBack);
   void nextTick(seatBack);
 });
-/** whether the tag goes under the dot: where the line comes down to it, or where the map's top
- *  edge is too near */
-const underDot = (at: LatLon & { fromAbove: boolean }) => at.fromAbove || map!.project([at.lon, at.lat]).y < 72;
-function markBack(at: LatLon & { fromAbove: boolean }, key: string) {
-  backMark?.remove();
-  const under = underDot(at);
-  const el = document.createElement("div");
-  // the map would start a stroke from a press on it
-  for (const t of ["mousedown", "touchstart", "click"]) el.addEventListener(t, (e) => e.stopPropagation());
-  backMark = new kit!.gl.Marker({ element: el, anchor: under ? "top" : "bottom", offset: [0, under ? 22 : -22], ...UNROUNDED })
-    .setLngLat([at.lon, at.lat])
-    .addTo(map!);
-  backTag.value = { el, point: under ? "top" : "bottom", at: key };
-}
 /** The tag kept inside the map's sides, its point staying on the dot as far as its corners let it. */
 function seatBack() {
-  // the side it was on can run out as the map moves, or opens out under an edit
   const at = edit.backAt.value;
-  if (at && map && backShown.value && backTag.value?.point !== (underDot(at) ? "top" : "bottom")) {
-    markBack(at, backTag.value!.at);
-    return void nextTick(seatBack);
-  }
+  if (at && map) backUnder.value = at.fromAbove || map.project([at.lon, at.lat]).y < 72;
   const el = backTag.value?.el;
   const wide = (el?.firstElementChild as HTMLElement | null)?.offsetWidth;
   if (!el || !wide || !map || !backMark) return;
@@ -476,12 +465,6 @@ function pickFile(e: Event) {
   const file = pickedFile(e);
   if (file) emit("file", file);
 }
-/** what the pen of a map with no route says beside it. The file goes in from its tools, or dropped
- *  on the map, so it's words and no links of its own (Ryan, 2026-12-22). */
-const drawTag = computed(() => {
-  if (props.file?.busy) return props.file.snapping ? "Snapping to trails…" : "Reading…";
-  return props.file ? "Draw route or add a GPX file" : "Draw route";
-});
 const fileLabel = computed(() => (points.value.length >= 2 ? "Replace the route with a map file" : "Import a map file"));
 /** the line at the map's foot: a file being read, else where the phone is */
 const footLine = computed(() => {
@@ -2309,10 +2292,11 @@ onBeforeUnmount(() => {
             <Transition name="unfold">
               <div v-if="canEdit && !editing" key="edit" class="routemap__bar routemap__edit">
                 <!-- with a pointed tip while there's nothing to edit, always out since a phone has no
-                     hover: the glyph alone doesn't say a route can be drawn (Ryan, 2026-12-21) -->
+                     hover: the glyph alone doesn't say a route can be drawn (Ryan, 2026-12-21). No links in
+                     it: a file goes in from the tools it opens, or dropped on the map -->
                 <button v-if="points.length < 2" type="button" class="routemap__draw" @click="startEdit(true)">
                   <SvgIcon :icon="IconPencil2" aria-hidden="true" />
-                  <span class="popover pointed" data-pointer="left">{{ drawTag }}</span>
+                  <span class="popover pointed" data-pointer="left">{{ file ? "Draw route or add a GPX file" : "Draw route" }}</span>
                 </button>
                 <button v-else type="button" aria-label="Edit the route" title="Edit the route" @click="startEdit()">
                   <SvgIcon :icon="IconPencil2" aria-hidden="true" />
@@ -2451,7 +2435,7 @@ onBeforeUnmount(() => {
       </Transition>
       <Teleport v-if="backTag" :key="backTag.at" :to="backTag.el">
         <Transition name="sprout" appear @after-leave="backGone">
-          <button v-if="backShown" type="button" class="popover pointed routemap__back" :data-pointer="backTag.point" :disabled="edit.busy.value" @click="edit.doubleBack()">
+          <button v-if="backShown" type="button" class="popover pointed routemap__back" :data-pointer="backUnder ? 'top' : 'bottom'" :disabled="edit.busy.value" @click="edit.doubleBack()">
             <SvgIcon :icon="IconArrowsRightLeft" aria-hidden="true" />
             Double back?
           </button>
@@ -2802,47 +2786,43 @@ onBeforeUnmount(() => {
   position: relative;
 
   > .pointed {
-    // a tooltip's corners and a smaller point: one line high, a popover's round ends leave the
-    // point no straight edge to run into
-    --pointer-width: calc(15 * var(--px));
-    --pointer-rise: calc(7 * var(--px));
-
     position: absolute;
-    border-radius: var(--radius-2);
     left: calc(100% + var(--pointer-rise) + var(--space-1));
-    padding: var(--space-2) var(--space-3);
-    color: var(--foreground-primary);
-    font-size: var(--text-chrome);
-    white-space: nowrap;
   }
 }
-.routemap__editing {
-  position: relative;
-}
 // Double back, pointing at the end of the line it would return along
+.routemap__back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  position: absolute;
+  bottom: calc(22 * var(--px));
+  left: 0;
+  width: max-content;
+  // moved in from the map's side by --shift (seatBack), its point left on the dot
+  --pointer-at: calc(50% - var(--shift, 0px));
+  translate: calc(-50% + var(--shift, 0px)) 0;
+  transform-origin: var(--pointer-at) calc(100% + var(--pointer-rise));
+  border: 0;
+  font-weight: var(--font-weight-semibold);
+}
+// The map's two tags of one line: a tooltip's corners and a smaller point, since a popover's round
+// ends leave the point no straight edge to run into. On the popover's solid ground: through the map
+// controls' glass the point's join showed as a line.
+.routemap__draw > .pointed,
 .routemap__back {
   --pointer-width: calc(15 * var(--px));
   --pointer-rise: calc(7 * var(--px));
 
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  position: relative;
-  // moved in from the map's side by --shift (seatBack), its point left on the dot
-  --pointer-at: calc(50% - var(--shift, 0px));
-  translate: var(--shift, 0px) 0;
-  transform-origin: var(--pointer-at) calc(100% + var(--pointer-rise));
   padding: var(--space-2) var(--space-3);
-  border: 0;
   border-radius: var(--radius-2);
-  // on the popover's own solid ground, as the pen's tip is: through the map controls' glass the
-  // point's join showed as a line
   color: var(--foreground-primary);
   font-size: var(--text-chrome);
-  font-weight: var(--font-weight-semibold);
   white-space: nowrap;
 }
 .routemap__back[data-pointer="top"] {
+  top: calc(22 * var(--px));
+  bottom: auto;
   transform-origin: var(--pointer-at) calc(-1 * var(--pointer-rise));
 }
 // it grows out of its point, on the line's end, and goes back into it
