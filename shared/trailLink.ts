@@ -20,7 +20,8 @@
 // own label. Every heuristic below therefore prefers to decline rather than to invent
 // a title — a wrong name is worse than no name.
 
-import { DAY_WALK, type TripDay } from "./types";
+import { shownDays } from "./calendar";
+import { DAY_WALK, type ListData, type ListMeta, type TripDay } from "./types";
 import { tidyText } from "./tidyText";
 
 /** A stored trail URL resolved into the three pieces a view renders. */
@@ -264,8 +265,17 @@ export function parseHikeLink(rawUrl: string | null | undefined, rawLabel?: stri
 export const linksTrail = (d: Pick<TripDay, "entries" | "rest"> | null | undefined): boolean =>
   !d?.rest && !!d?.entries?.some((e) => e.kind === DAY_WALK && e.trailUrl);
 
-/** How many trails the trip's hikes link to, two days on one page counted once. From two
+/** What two links to one page share. An AllTrails share adds who sent it to the address
+ *  ("?u=i&sh=…"), which is no part of the page; elsewhere a query can be what names it. */
+function trailPage(href: string): string {
+  const url = safeUrl(href);
+  if (!url) return href;
+  const host = displayHost(url);
+  return (host + url.pathname).replace(/\/$/, "") + (host === "alltrails.com" ? "" : url.search + url.hash);
+}
+
+/** How many trails the hikes of the days a trip shows link to, two days on one page counted once. From two
  *  up, the list's head says how many rather than naming one link as if it were the trip
  *  (Ryan, 2026-12-21: "the truth of a multi-day trip changes with multiple links"). */
-export const trailCount = (days: readonly TripDay[] | undefined): number =>
-  new Set((days ?? []).filter(linksTrail).flatMap((d) => d.entries!.flatMap((e) => (e.kind === DAY_WALK && e.trailUrl) || []))).size;
+export const trailCount = (list: Partial<Pick<ListMeta, "startDate" | "endDate"> & Pick<ListData, "days">>): number =>
+  new Set(shownDays(list).filter(linksTrail).flatMap((d) => d.entries!.flatMap((e) => (e.kind === DAY_WALK && e.trailUrl ? trailPage(e.trailUrl) : [])))).size;

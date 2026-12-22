@@ -37,14 +37,13 @@ import { uid } from "../../shared/id";
 import { daysUpTo } from "../../shared/routeDays";
 import { editLinkPath, normalizeShareCode } from "../../shared/links";
 import { applyOps, type DayPatch, isCatalogId, isSerialId, type ItemPatch, KCAL_MAX, MAX_BRAND_LEN, MAX_CATALOG_ID, MAX_DAY_ASCENT_M, MAX_DAY_DISTANCE_M, MAX_DAYS, MAX_FOLDER_NAME_LEN, MAX_FOLDERS, MAX_GEAR_TYPE_LEN, MAX_ITEM_NAME_LEN, MAX_ITEM_NOTE_LEN, MAX_ITEMS, MAX_LABEL_LEN, MAX_NOTE_LEN, MAX_PERSON_NAME_LEN, MAX_QTY, MAX_TITLE_LEN, MAX_VARIANT_LEN, normalizeCalendarDate, type Op, seedRouteEnds, UNIT_WEIGHT_MAX_MG } from "../../shared/ops";
-import { shiftIsoDate } from "../../shared/calendar";
-import { tripDays } from "../../shared/foodPlan";
+import { shiftIsoDate, tripDays } from "../../shared/calendar";
 import { PRICE_MAX_CENTS } from "../../shared/money";
 import { carrierName } from "../../shared/people";
 import { type CatalogPickOwn, keptGearType, pickFromCatalog, withCatalogPick } from "../../shared/catalogMatch";
 import { CATALOG_CATEGORIES, normKey } from "../../shared/catalogQuality";
 import { stableJson } from "../../shared/record";
-import { MAX_DISTANCE_M } from "../../shared/trailDistance";
+import { MAX_DISTANCE_M, ownTrailM } from "../../shared/trailDistance";
 import { enoughToSearch, SEARCH_QUERY_MAX } from "../../shared/searchText";
 import { dropHidden, sameText, tidyText } from "../../shared/tidyText";
 import { CLEARS_WITH_LINK, MAX_TRAIL_LABEL_LEN, MAX_TRAIL_URL_LEN, normalizeTrailUrl } from "../../shared/trailLink";
@@ -804,7 +803,7 @@ function tripOf(snap: ListSnapshot) {
   const days = stored.slice(0, shownDayCount(snap, stored.length));
   const routes = trailLines(snap.routes);
   const main = mainLine(snap);
-  return { days, routes, main, stretches: hikeStretches(days, { main: main?.points ?? [], trailM: snap.trailDistanceM, routes }) };
+  return { days, routes, main, stretches: hikeStretches(days, { main: main?.points ?? [], trailM: ownTrailM(snap), routes }) };
 }
 
 /** The list's trail as the tools answer it, when it has a link or a distance; `route`
@@ -812,12 +811,14 @@ function tripOf(snap: ListSnapshot) {
  *  itself is the owner's, and no answer carries it: a route in separate segments says
  *  what each measures and which days walk it (mcpSegments). */
 function trailOf(snap: ListSnapshot, trip: ReturnType<typeof tripOf>) {
-  if (!snap.trailUrl && !snap.trailDistanceM) return undefined;
+  // none on a trip of several trails whose days say how far they go: the days are the total
+  const distanceM = ownTrailM(snap);
+  if (!snap.trailUrl && !distanceM) return undefined;
   const segments = describeSegments(trip.main, trip.days, dayRangesOf(trip.stretches, trip.days.length));
   return {
     url: snap.trailUrl ?? null,
     label: snap.trailLabel ?? null,
-    distance_m: snap.trailDistanceM ?? null,
+    distance_m: distanceM ?? null,
     ascent_m: snap.trailAscentM ?? null,
     descent_m: snap.trailDescentM ?? null,
     ...(snap.trailProfile || snap.routeGeometry ? { route: true } : {}),

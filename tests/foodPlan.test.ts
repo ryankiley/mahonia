@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { KCAL_PER_DAY_GENEROUS, KCAL_PER_DAY_LIGHT, foodHeadcount, foodPlan, tripDays } from "../shared/foodPlan";
+import { KCAL_PER_DAY_GENEROUS, KCAL_PER_DAY_LIGHT, foodHeadcount, foodPlan } from "../shared/foodPlan";
+import { tripDays } from "../shared/calendar";
 import { UNASSIGNED } from "../shared/people";
 import type { Unit } from "../shared/types";
 

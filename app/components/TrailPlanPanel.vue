@@ -296,7 +296,7 @@ watch(
 );
 /** a map file goes in here on a trip whose hikes link to several trails (ListHead's count has no
  *  panel to hold it); not where each walks a route of its own, and the list's isn't drawn */
-const takesFile = computed(() => !perHike.value && trailCount(props.snapshot.days) > 1);
+const takesFile = computed(() => !perHike.value && trailCount(props.snapshot) > 1);
 const routeFile = useRouteFile();
 /** the name that empty map looks for (RouteMap's trailName) */
 const trailName = computed(() => trailSearchName(props.snapshot));
@@ -1572,7 +1572,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   color: var(--foreground-secondary);
 }
 /* a text button in a row's sub-line or inside the sentence, as the trail panel's answers
-   to a file's notice are (ListHead .head__gpxno) */
+   to a file's notice are (RouteFileField .routefile__no) */
 .plan__apart,
 .plan__replacedok {
   text-decoration: underline;

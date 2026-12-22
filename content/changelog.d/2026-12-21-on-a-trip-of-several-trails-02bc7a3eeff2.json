@@ -2,5 +2,8 @@
   "date": "2026-12-21",
   "changed": [
     "On a trip of several trails, the total distance is the days added up, and a map file goes in on the Trip tab."
+  ],
+  "fixed": [
+    "A list's Markdown export and food per day now go by the same total distance as the Trip tab."
   ]
 }

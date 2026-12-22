@@ -4,7 +4,7 @@ import { applyListDiff, diffListState, fullSnapToState, stateToFullSnap } from "
 import { cloneListData } from "../shared/clone";
 import { jsonToListImport, listToJson } from "../shared/exporters/json";
 import { summarizeOps } from "../shared/changeSummary";
-import { tripDays } from "../shared/foodPlan";
+import { tripDays } from "../shared/calendar";
 import { trailCount } from "../shared/trailLink";
 import type { ListState, TripDay } from "../shared/types";
 import { blankState, item } from "./helpers/list";
@@ -300,9 +300,12 @@ describe("normalizeDay", () => {
 
   it("counts the trails a trip links to, a page two days share once and a rest day's not at all", () => {
     const hike = (id: string, trailUrl?: string, rest?: true) => day({ id, rest, entries: [{ id: `w${id}`, label: "Hike", kind: "walk", trailUrl }] });
-    expect(trailCount(undefined)).toBe(0);
-    expect(trailCount([hike("a", "https://x.com/a"), hike("b", "https://x.com/a"), hike("c")])).toBe(1);
-    expect(trailCount([hike("a", "https://x.com/a"), hike("b", "https://x.com/b"), hike("c", "https://x.com/c", true)])).toBe(2);
+    expect(trailCount({})).toBe(0);
+    expect(trailCount({ days: [hike("a", "https://x.com/a"), hike("b", "https://x.com/a"), hike("c")] })).toBe(1);
+    expect(trailCount({ days: [hike("a", "https://x.com/a"), hike("b", "https://x.com/b"), hike("c", "https://x.com/c", true)] })).toBe(2);
+    // one AllTrails page, copied from the address bar and from its Share; a map named by its query is its own
+    expect(trailCount({ days: [hike("a", "https://www.alltrails.com/trail/x"), hike("b", "https://alltrails.com/trail/x?u=i&sh=abc")] })).toBe(1);
+    expect(trailCount({ days: [hike("a", "https://x.com/map?id=1"), hike("b", "https://x.com/map?id=2")] })).toBe(2);
   });
 
   it("a rest day is expressible, where a zero distance is not", () => {

@@ -6,7 +6,7 @@ import type { LatLon } from "~~/shared/routeCodec";
 import { MAX_WAYPOINTS, type Op } from "~~/shared/ops";
 import type { ListSnapshot, Waypoint, WaypointKind } from "~~/shared/types";
 import { carryPinsByPlace } from "~~/shared/routeEdit";
-import { differsFromTyped } from "~~/shared/trailDistance";
+import { differsFromTyped, ownTrailM } from "~~/shared/trailDistance";
 import { routeHeights } from "~/utils/routeHeights";
 import { snapToMapTrails } from "~/utils/trails";
 import { MIN_COVERAGE, TOO_LONG } from "~~/shared/trails/limits";
@@ -268,8 +268,9 @@ export function useGpxImport(c: GpxTarget, opts: { trailOrigin?: string; elevati
         if (!current()) return;
       }
       // read before the write below: a distance with no file behind it is one somebody typed
+      // (and one several trails set aside is no figure this replaces: ownTrailM)
       const before = c.snapshot.value;
-      const typedM = before && !before.trailProfile && !before.routeGeometry ? before.trailDistanceM : undefined;
+      const typedM = before && !before.trailProfile && !before.routeGeometry ? ownTrailM(before) : undefined;
       c.setMeta({
         trailDistanceM: distanceM,
         trailProfile: profileToString(heights.profile) ?? "",

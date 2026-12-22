@@ -14,7 +14,7 @@ import { isRouteEnd, MAX_DAYS, type Op } from "../../shared/ops";
 import { cumulativeM, type LatLon } from "../../shared/routeCodec";
 import { daysOrder, pieceDays, pieceOps, saysPieces, type PieceDays } from "../../shared/routeDays";
 import { shownDayCount } from "../../shared/tripDay";
-import { tripDays } from "../../shared/foodPlan";
+import { tripDays } from "../../shared/calendar";
 import { TOO_LONG } from "../../shared/trails/limits";
 import { Terrain } from "../../shared/trails/terrain";
 import { bySortOrder } from "../../shared/weights";

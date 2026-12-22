@@ -5,7 +5,7 @@ import type { LatLon } from "~~/shared/routeCodec";
 import { carryPlan, spliceHeights, type Reshaped } from "~~/shared/routeEdit";
 import type { PieceDays } from "~~/shared/routeDays";
 import { inDayOrder } from "~~/shared/routeSegments";
-import { differsFromTyped } from "~~/shared/trailDistance";
+import { differsFromTyped, ownTrailM } from "~~/shared/trailDistance";
 import type { TripDayRange } from "~~/shared/tripDay";
 import type { ListSnapshot, TripDay, Waypoint } from "~~/shared/types";
 import { routeHeights } from "~/utils/routeHeights";
@@ -115,7 +115,7 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }
     if (oldLine.length < 2) {
       // read before the write: a distance with no route behind it is one somebody typed
       const before = snapshot.value;
-      const typedM = before.trailProfile ? undefined : before.trailDistanceM;
+      const typedM = before.trailProfile ? undefined : ownTrailM(before);
       const first = inDayOrder(patch, of ?? [], []);
       controller.setMeta(first.route);
       if (of) controller.sayPieces(first.days);

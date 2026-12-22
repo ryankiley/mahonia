@@ -32,7 +32,7 @@ const props = defineProps<{ snapshot: ListSnapshot }>();
 // a map file goes in on the Trip tab, beside drawing one (Ryan, 2026-12-21: "that top area
 // seems like it's been outgrown a bit"). A link or a distance set here before then is kept,
 // and is back when the hikes' links are one or none.
-const trails = computed(() => trailCount(props.snapshot.days));
+const trails = computed(() => trailCount(props.snapshot));
 
 const c = useGearList();
 // Everything that hangs off this row overlaps in the same space, so which one is up is
@@ -227,6 +227,11 @@ const now = useNow();
 const dateLabel = computed(() =>
   formatDateRange(props.snapshot.startDate, props.snapshot.endDate, now.value, { relative: true }),
 );
+
+// a second trail linked from elsewhere takes the panel away: closed, so it isn't back unasked
+watch(trails, (n) => {
+  if (n > 1) closeTrail();
+});
 
 // Opening a surface replaces whatever was up, so no opener has anything to remember.
 // Dismissing is the opposite: each one is about its own side. A panel on its way out

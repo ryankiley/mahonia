@@ -251,4 +251,16 @@ describe("how far a trip goes", () => {
     });
     expect(tripLengthM({ days: [twice] })).toBe(5_000);
   });
+
+  it("leaves out a day stored past the trip's end date, its distance and its trail", () => {
+    const days = [hike("a", 10_000), { ...hike("b", 8_000), sortOrder: 1 }, { ...hike("c", 20_000), sortOrder: 2 }];
+    const dates = { startDate: "2026-07-01", endDate: "2026-07-02" };
+    expect(tripLengthM({ ...dates, days })).toBe(18_000);
+    expect(ownTrailM({ startDate: "2026-07-01", endDate: "2026-07-01", trailDistanceM: 50_000, days })).toBe(50_000);
+  });
+
+  it("keeps the stored length where hikes walk routes of their own", () => {
+    const routes = [{ id: "r", geometry: "abc", distanceM: 15_000, sortOrder: 0 }];
+    expect(ownTrailM({ trailDistanceM: 40_000, routes, days: [hike("a"), hike("b", 5_000)] })).toBe(40_000);
+  });
 });

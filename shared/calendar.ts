@@ -104,3 +104,30 @@ export function shiftIsoDate(iso: string, days: number): string {
   const next = shifted.toISOString().slice(0, 10);
   return ISO_DATE.test(next) ? next : iso;
 }
+
+/**
+ * Calendar days a trip covers, INCLUSIVE of both ends — 4th to 6th is three days,
+ * which is how many days you eat on. Null unless both dates are present and the end
+ * doesn't precede the start.
+ *
+ * Anchored at UTC midnight purely to subtract them (the note at the top says why: the
+ * stored values are calendar dates with no timezone, and a local-midnight Date would
+ * put the two ends in different offsets across a DST boundary and lose or gain a day).
+ */
+export function tripDays(
+  startDate: string | undefined,
+  endDate: string | undefined,
+): number | null {
+  if (!startDate || !endDate) return null;
+  const start = utcMidnight(startDate);
+  const end = utcMidnight(endDate);
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return null;
+  return Math.round((end - start) / DAY_MS) + 1;
+}
+
+/** The days a trip shows, in order: no more than its dates cover. One stored past the end date
+ *  stays stored, and comes back with the date, but is no part of the trip meanwhile. (A list
+ *  never holds more than the reducer's ceiling, so that needs no counting here; the rows a
+ *  trip draws, stored or not, are shared/tripDay shownDayCount.) */
+export const shownDays = <D extends { sortOrder: number }>(list: { startDate?: string; endDate?: string; days?: readonly D[] }): D[] =>
+  [...(list.days ?? [])].sort((a, b) => a.sortOrder - b.sortOrder).slice(0, tripDays(list.startDate, list.endDate) ?? undefined);

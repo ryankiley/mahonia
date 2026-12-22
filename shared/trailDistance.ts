@@ -18,7 +18,8 @@
 
 // tidyText.ts pins the locale numbers are grouped in (heights render on the
 // server-rendered share views too) and typedNumber.ts is the rule a typed number is read
-// by; neither imports anything itself, and trailLink.ts only tidyText, so nothing can cycle.
+// by; neither imports anything itself, and trailLink.ts nothing that comes back here, so nothing can cycle.
+import { shownDays } from "./calendar";
 import { formatCount } from "./tidyText";
 import { trailCount } from "./trailLink";
 import { parseNumberToken, TYPED_NUMBER } from "./typedNumber";
@@ -347,7 +348,7 @@ const AMOUNT = new RegExp(String.raw`^(${TYPED_NUMBER})\s*([a-z. ]*)$`);
  * comes back lower-case with its dots and spaces gone ("fl. oz" → "floz"), "" when there
  * is none. A body weight below and a water volume (shared/water.ts) both start here, so
  * what counts as an amount can't drift between them. (It lives in this file because this
- * file imports no domain module, so both can reach it without a cycle.)
+ * file imports neither, so both can reach it without a cycle.)
  */
 export function splitAmount(raw: unknown): { n: number; unit: string } | null {
   if (raw == null) return null;
@@ -423,7 +424,7 @@ export function routeLengthM(
   return Math.max(trailDistanceM ?? 0, dayDistancesM.reduce<number>((sum, d) => sum + (d ?? 0), 0));
 }
 
-type Trip = Partial<Pick<ListMeta, "trailDistanceM" | "routeGeometry"> & Pick<ListData, "days">>;
+type Trip = Partial<Pick<ListMeta, "startDate" | "endDate" | "trailDistanceM" | "trailProfile" | "routeGeometry"> & Pick<ListData, "days" | "routes">>;
 
 /** How far a day walks as typed: its hikes' own figures where it has several, which then
  *  keeps none of its own (shared/hikes typedOf), else the one hike's or the day's. */
@@ -438,15 +439,17 @@ function typedDayM(d: Pick<TripDay, "distanceM" | "entries">): number {
  * once a day says how far it goes: the trip is then its days together, and one distance
  * typed for the lot is a second answer nobody can see to correct (Ryan, 2026-12-21: "that
  * distance entry ux I think is confusing for multi day trip"). A route drawn or read from a
- * file is measured, and keeps its length, the one its map and chart are drawn to.
+ * file is measured, and keeps its length, the one its map and chart are drawn to; so does a
+ * trip whose hikes walk routes of their own, whose lengths no day has typed.
  */
 export function ownTrailM(list: Trip): number | undefined {
-  const aside = !list.routeGeometry && trailCount(list.days) > 1 && list.days!.some((d) => typedDayM(d) > 0);
+  const measured = list.routeGeometry || list.trailProfile || list.routes?.length;
+  const aside = !measured && trailCount(list) > 1 && shownDays(list).some((d) => typedDayM(d) > 0);
   return aside ? undefined : list.trailDistanceM;
 }
 
 /** How far the trip goes, in metres; 0 where nothing says. */
-export const tripLengthM = (list: Trip): number => routeLengthM(ownTrailM(list), (list.days ?? []).map(typedDayM));
+export const tripLengthM = (list: Trip): number => routeLengthM(ownTrailM(list), shownDays(list).map(typedDayM));
 
 /**
  * The trip's headline distance and the unit it reads in — the figure planning mode puts

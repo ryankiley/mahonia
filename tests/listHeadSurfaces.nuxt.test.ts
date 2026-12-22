@@ -286,4 +286,22 @@ describe("a trip whose hikes link to several trails", () => {
     expect(card().exists()).toBe(false);
     expect(panel().exists()).toBe(false);
   });
+
+  it("takes an open panel away for good when a second trail is linked", async () => {
+    const list = (n: number) => ({
+      ...snapshotFor({ shareCode: "SNAPCODE0001", slug: "test-list-aaa111", title: "Timberline" }),
+      days: ["taisen", "takadake"].slice(0, n).map((t, i) => ({
+        id: t,
+        sortOrder: i,
+        entries: [{ id: `${t}-hike`, label: "Hike", kind: "walk" as const, trailUrl: `https://www.alltrails.com/trail/japan/${t}` }],
+      })),
+    });
+    await wrapper.setProps({ snapshot: list(1) });
+    await wrapper.get("button.head__add").trigger("click");
+    expect(panel().exists()).toBe(true);
+    await wrapper.setProps({ snapshot: list(2) });
+    await wrapper.setProps({ snapshot: list(1) });
+    await flushPromises();
+    expect(panel().exists()).toBe(false);
+  });
 });

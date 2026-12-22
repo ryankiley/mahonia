@@ -81,7 +81,7 @@ const trail = computed(() => parseTrailLink(props.list?.trailUrl, props.list?.tr
 // A trip whose hikes link to two trails or more says how many, as a fact
 // like the dates beside it (Ryan, 2026-12-21: "this being clickable is odd"):
 // one link up here would pass for the whole trip (shared/trailLink trailCount).
-const trails = computed(() => trailCount(props.list?.days));
+const trails = computed(() => trailCount(props.list ?? {}));
 // empty string when the list has no dates, which the v-if reads as absent.
 // A trip in the coming week reads "Tomorrow" / "Friday" — but only once this is running
 // in the reader's browser: /s is server-rendered, and the server's clock is in the wrong
