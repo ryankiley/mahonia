@@ -602,6 +602,11 @@ export function useRouteMapEdit(d: EditDeps) {
   /** the gesture just lifted, until what its end waits on (a last route, a match) has come */
   let lifting: Promise<void> | null = null;
 
+  /** How far from the line the eraser works. Wider than a press that takes hold of the line, which
+   *  has to be sure of the spot: a rub only has to say which line (Ryan, 2026-12-21: "eraser tool
+   *  needs me to be too close to the line to start using it"). */
+  const eraseReachPx = () => d.reachPx() * 2.5;
+
   /** where a press is: on an anchor (one showing), on the line, or neither */
   function hitAt(x: number, y: number, ll: LatLon): Hit | null {
     const m = d.map();
@@ -617,7 +622,9 @@ export function useRouteMapEdit(d: EditDeps) {
     if (bestD <= reach) return { anchor: best };
     const line = ed.line();
     const on = nearOn(m, line, cumulativeM(line), ll, x, y);
-    return on && on.px <= reach ? { along: on.s } : null;
+    if (!on || on.px > (tool.value === "erase" ? eraseReachPx() : reach)) return null;
+    // past a line's end it's the end's dot, which says which part's end: two parts can meet there
+    return bestD <= on.px + 0.5 ? { anchor: best } : { along: on.s };
   }
 
   /** The pointer over the map, while editing: a hand where a press takes hold. True when the
@@ -815,10 +822,9 @@ export function useRouteMapEdit(d: EditDeps) {
     let [from, to] = [s, s];
     // a rub stays on the piece it began on: a finger that crosses to another is over other ground
     const piece = pieceOf(ed, k, s);
-    /** where the finger last was on the line, on the map's canvas */
-    let at = m.project([line[0]!.lon, line[0]!.lat]);
-    const start = pointAlong(line, s, cum);
-    if (start) at = m.project([start.lon, start.lat]);
+    /** where the finger last was by the line, on the map's canvas */
+    const [x0, y0] = d.mapPoint(press.x0, press.y0);
+    let at = { x: x0, y: y0 };
     return {
       move(p, x, y) {
         // ONLY WHAT IT PASSES OVER (Ryan, 2026-12-21: "erase is prone to erasing too much"). The
@@ -830,7 +836,7 @@ export function useRouteMapEdit(d: EditDeps) {
         const near = sliceAlong(line, low, Math.min(piece.to, to + far), cum);
         const on = nearOn(m, near, cumulativeM(near), p, x, y);
         // the finger off the line reaches nothing more, until it comes back onto it
-        if (!on || on.px > d.reachPx() * 1.5) return;
+        if (!on || on.px > eraseReachPx()) return;
         const reached = low + on.s;
         at = m.project([p.lon, p.lat]);
         if (reached >= from && reached <= to) return;

@@ -409,6 +409,19 @@ describe("the eraser", () => {
     expect(to! - from!).toBeLessThan(60);
   });
 
+  it("takes hold from beside the line, and rubs out no more for it", async () => {
+    const edit = (live = editing(east(3000)));
+    edit.setTool("erase");
+    // over twice as far off as a press that drags the line, all the way along
+    await gesture(edit, across(600, 900, 372));
+    const [from, to] = dots().slice(1, 3);
+    expect([from! - 600, to! - 900].every((off) => Math.abs(off) < 5)).toBe(true);
+    // further off than that is the map's to pan
+    const before = dots();
+    await gesture(edit, across(1200, 1400, 360));
+    expect(dots()).toEqual(before);
+  });
+
   it("takes only what is rubbed on a line that comes back beside itself", async () => {
     const save = vi.fn();
     // 2 km out, and back 10 m north of the way out
