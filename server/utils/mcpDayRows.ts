@@ -3,7 +3,11 @@ import { isLatLon } from "../../shared/coord";
 import { uid } from "../../shared/id";
 import { MAX_DAY_ENTRIES, MAX_LABEL_LEN, MAX_NOTE_LEN } from "../../shared/ops";
 import { MAX_TRAIL_LABEL_LEN, MAX_TRAIL_URL_LEN, normalizeTrailUrl } from "../../shared/trailLink";
-import { isWalk, placeByTime, WALK_LABEL } from "../../shared/tripDay";
+import type { TimeGuess } from "../../shared/dayTimes";
+import { trailEndIdOf } from "../../shared/places";
+import { isRecord } from "../../shared/record";
+import { sameText } from "../../shared/tidyText";
+import { dayTimeline, isWalk, placeByTime, placeNewRow, WALK_LABEL, walkIdOf } from "../../shared/tripDay";
 import { DAY_WALK, PLACE_KINDS, type DayEntry, type HikeEnd } from "../../shared/types";
 import { refuse } from "./mcpRefusal";
 
@@ -21,6 +25,9 @@ const ROW_FIELDS = ["name", "kind", "place", "lat", "lon", "time", "until", "not
 /** on the hike only, and the three a hike can't take */
 const HIKE_ONLY = ["trailhead", "trail_end", "trail_end_note", "trail_url", "trail_label"];
 const NOT_ON_HIKE = ["place", "lat", "lon"];
+/** what get_list says of a row that isn't the row's to set: the page's guesses at its times.
+ *  Taken back without a word, so rows sent back as read aren't refused, and never stored */
+const ESTIMATES = ["estimated_time", "estimated_end"];
 
 /** edit_list's schema for a day's rows: a few words a field, since every byte of it is
  *  in every conversation with the connector on; the lengths are refused by name
@@ -28,10 +35,11 @@ const NOT_ON_HIKE = ["place", "lat", "lon"];
 export const DAY_ROWS_SCHEMA = {
   type: "array",
   maxItems: MAX_DAY_ENTRIES,
-  description: "The day’s rows in order, as get_list gives them, in place of the ones it has; [] clears. A timed row moves to where its time puts it.",
+  description: "The day’s rows in order, as get_list gives them, in place of the ones it has; [] clears. Kept in the order sent.",
   items: {
     type: "object",
     properties: {
+      id: { type: "string", description: "get_list’s, on a row the day already has." },
       name: { type: "string", description: "What it is: Breakfast, Check in, Bus to Courmayeur." },
       kind: { type: "string", enum: DAY_ROW_KINDS, description: "hike for the day’s walk, one a day; else the place’s kind, for its icon. Left out, read off the name." },
       place: { type: "string", description: "Where it is, by the map’s name; for transport, where you board." },
@@ -49,27 +57,43 @@ export const DAY_ROWS_SCHEMA = {
   },
 };
 
+/** edit_list's schema for changes to single rows. The fields are DAY_ROWS_SCHEMA's, said in
+ *  words: a second copy of them would be in every conversation too */
+export const DAY_ROW_EDITS_SCHEMA = {
+  type: "array",
+  maxItems: MAX_DAY_ENTRIES,
+  description: "Instead of rows, to change some and leave the rest: each {id} from get_list with only the fields to change, null clearing one, or {id, remove: true}; without an id, a new row. A new time moves its row to match. Fields as in rows.",
+  items: { type: "object" },
+};
+
+/** an object without its empty fields */
+const compact = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null));
+
 const endOut = (p: HikeEnd | undefined) => p && { name: p.label, ...(p.lat != null ? { lat: p.lat, lon: p.lon } : {}) };
 
-/** One row of a day as the connector answers with it: only what it has, the kind only
- *  when one was picked (left out, the app reads it off the name, and so does a write). */
-export function describeDayRow(e: DayEntry): Record<string, unknown> {
-  const out: Record<string, unknown> = {
+/** One row of a day as the connector answers with it: its id, only what it has, the kind only
+ *  when one was picked (left out, the app reads it off the name, and so does a write), and,
+ *  from `guesses`, the times the page shows behind a "~" where none was typed: when it
+ *  happens, and when a hike reaches its trail end. */
+export function describeDayRow(e: DayEntry, guesses?: ReadonlyMap<string, TimeGuess>): Record<string, unknown> {
+  return compact({
+    id: e.id,
     name: e.label,
     kind: isWalk(e) ? HIKE : e.kind,
     place: e.place,
     lat: e.lat,
     lon: e.lon,
     time: e.time,
+    estimated_time: guesses?.get(e.id)?.time,
     until: e.until,
+    estimated_end: e.until ? undefined : guesses?.get(trailEndIdOf(e.id))?.time,
     note: e.note,
     trailhead: endOut(e.from),
     trail_end: endOut(e.to),
     trail_end_note: e.endNote,
     trail_url: e.trailUrl,
     trail_label: e.trailLabel,
-  };
-  return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
+  });
 }
 
 /** Whether a day's stored row says anything a reader needs: the hike the day makes
@@ -79,31 +103,107 @@ export const saysSomething = (e: DayEntry) =>
 
 /**
  * A day's rows from a call, as the day stores them, or a refusal saying what's wrong. They
- * replace the day's rows in the order given, and a timed row then moves to where its
- * time puts it, as the Trip tab moves one (placeByTime). Each keeps a stored row's id,
- * the hike the stored hike's and the rest in order, so the rows get_list gave, sent back
- * unchanged, change nothing.
+ * replace the day's rows in the order given, which stands whatever their times say, as a row
+ * dragged on the Trip tab does: a flight over the date line lands, on the clock, before it
+ * left, and sorting them undid that and any order set by hand. A row naming a stored row's id is
+ * that row, and then one with no id is new; where none names any, the stored ids are handed
+ * out in order, the hike's to the hike. So the rows get_list gave, sent back unchanged,
+ * change nothing.
  */
 export function dayRowsFrom(raw: unknown, stored: readonly DayEntry[] | undefined, day: number): DayEntry[] {
   if (!Array.isArray(raw)) refuse(`Day ${day}'s rows must be an array of rows, or [] to clear them.`);
   if (raw.length > MAX_DAY_ENTRIES) refuse(`A day holds at most ${MAX_DAY_ENTRIES} rows; day ${day}'s has ${raw.length}.`);
-  const hikeId = stored?.find(isWalk)?.id ?? uid();
-  const ids = (stored ?? []).filter((e) => !isWalk(e)).map((e) => e.id);
+  const left = [...(stored ?? [])];
+  const take = (fits: (e: DayEntry) => boolean) => {
+    const k = left.findIndex(fits);
+    return k < 0 ? undefined : left.splice(k, 1)[0];
+  };
+  const parsed = raw.map((r, j) => {
+    const { id, ...fields } = objectOf(r, `Day ${day}'s row ${j + 1}`);
+    const row = parseRow(fields, `Day ${day}'s row ${j + 1}`);
+    return { row, was: take((e) => e.id === id && isWalk(e) === isWalk(row)) };
+  });
+  const hikes = parsed.filter((p) => isWalk(p.row));
+  if (hikes.length > 1 && hikes.some((p) => !p.was)) refuse(`Day ${day} has two hikes; a day has one, its walk.`);
+  const named = parsed.some((p) => p.was);
   const rows: DayEntry[] = [];
-  for (const [j, r] of raw.entries()) {
-    const row = parseRow(r, `Day ${day}'s row ${j + 1}`);
-    if (isWalk(row)) {
-      if (rows.some(isWalk)) refuse(`Day ${day} has two hikes; a day has one, its walk.`);
-      rows.push({ ...row, id: hikeId });
-    } else rows.push({ ...row, id: ids.shift() ?? uid() });
+  for (const { row, was } of parsed) {
+    const kept = was ?? (isWalk(row) ? take(isWalk) : named ? undefined : take((e) => !isWalk(e)));
+    rows.push({ ...unsaid(kept), ...row, id: kept?.id ?? uid() });
   }
-  return rows.reduce((placed, e) => (e.time ? placeByTime(placed, e.id) : placed), rows);
+  return rows;
+}
+
+/**
+ * A day's rows with single ones changed, added or taken off (edit_rows), the rest as they
+ * are stored. A row named by id takes only the fields given; what a changed field makes
+ * untrue goes with it (a new place's old pin, a cleared time's end, a new link's old name).
+ * A row given a time moves to where that puts it, and a new one goes where the Trip tab
+ * would put it (placeNewRow).
+ */
+export function editDayRows(raw: unknown, stored: readonly DayEntry[] | undefined, dayId: string | undefined, day: number): DayEntry[] {
+  if (!Array.isArray(raw)) refuse(`Day ${day}'s edit_rows must be an array of changes, each naming a row by its id, or a new row.`);
+  let rows = [...(stored ?? [])];
+  const seen = new Set<unknown>();
+  for (const [j, r] of raw.entries()) {
+    const at = `Day ${day}'s edit_rows entry ${j + 1}`;
+    const { id, remove, ...fields } = objectOf(r, at);
+    if (remove !== undefined && typeof remove !== "boolean") refuse(`${at}: remove must be true or false.`);
+    if (id == null) {
+      if (remove) refuse(`${at}: name the row to remove by its id, from get_list.`);
+      const row: DayEntry = { ...parseRow(fields, at), id: uid() };
+      if (isWalk(row) && rows.some(isWalk)) refuse(`Day ${day} already has a hike; change it by its id, from get_list.`);
+      rows = placeNewRow(rows, row);
+      continue;
+    }
+    if (seen.has(id)) refuse(`${at}: row "${String(id)}" is named twice; give its changes in one entry.`);
+    seen.add(id);
+    // the hike a day has before anybody touches it isn't stored; a change to it stores it
+    // where it stood, as the Trip tab does
+    if (dayId && id === walkIdOf(dayId) && !rows.some(isWalk)) {
+      if (remove) refuse(`${at}: that hike is there because the day has a distance or a climb; clear distance_km and ascent_m, or set rest: true.`);
+      rows = dayTimeline(rows, dayId, true);
+    }
+    const was = rows.find((e) => e.id === id);
+    if (!was) refuse(`Day ${day} has no row "${String(id)}". ${rows.length ? `Its rows are ${rows.map((e) => `${e.label} (${e.id})`).join(", ")}.` : "It has no rows."}`);
+    if (remove) {
+      rows = rows.filter((e) => e !== was);
+      continue;
+    }
+    if (!Object.keys(fields).length) refuse(`${at}: nothing to change on "${was.label}": give the fields to change, or remove: true.`);
+    if (fields.kind != null && (fields.kind === HIKE) !== isWalk(was)) refuse(`${at}: "${was.label}" is ${isWalk(was) ? "the hike and can’t become a place" : "a place and can’t become the hike"}; remove it and add the other.`);
+    const { id: _id, ...now } = describeDayRow(was);
+    const changes = (key: string) => key in fields && !sameText(String(fields[key] ?? ""), String(now[key] ?? ""));
+    if (changes("place")) {
+      delete now.lat;
+      delete now.lon;
+    }
+    if (!fields.time && "time" in fields) delete now.until;
+    if (changes("trail_url")) delete now.trail_label;
+    const merged = compact({ ...now, ...fields, ...(isWalk(was) ? { kind: HIKE } : {}) });
+    const row: DayEntry = { ...unsaid(was), ...parseRow(merged, at), id: was.id };
+    rows = rows.map((e) => (e === was ? row : e));
+    if (row.time !== was.time) rows = placeByTime(rows, row.id);
+  }
+  if (rows.length > MAX_DAY_ENTRIES) refuse(`A day holds at most ${MAX_DAY_ENTRIES} rows; that would make day ${day}'s ${rows.length}.`);
+  return rows;
+}
+
+/** what a stored hike holds that the connector's rows don't say, kept through a write: its
+ *  trail on a trip of several, and figures of its own */
+function unsaid(e: DayEntry | undefined): Partial<DayEntry> {
+  const { routeId, distanceM, ascentM, descentM } = e ?? {};
+  return compact({ routeId, distanceM, ascentM, descentM });
+}
+
+/** a row of a call, without the page's guesses at its times (ESTIMATES) */
+function objectOf(raw: unknown, at: string): Record<string, unknown> {
+  if (!isRecord(raw)) refuse(`${at} must be an object with a name.`);
+  return Object.fromEntries(Object.entries(raw).filter(([k]) => !ESTIMATES.includes(k)));
 }
 
 /** one row of a call, without its id */
-function parseRow(raw: unknown, at: string): Omit<DayEntry, "id"> {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) refuse(`${at} must be an object with a name.`);
-  const r = raw as Record<string, unknown>;
+function parseRow(r: Record<string, unknown>, at: string): Omit<DayEntry, "id"> {
   const stray = Object.keys(r).filter((k) => !ROW_FIELDS.includes(k));
   if (stray.length) refuse(`${at}: a row takes ${ROW_FIELDS.join(", ")}; ${stray.map((k) => `"${k}"`).join(", ")} isn’t one of them.`);
   if (r.kind !== undefined && !(DAY_ROW_KINDS as readonly unknown[]).includes(r.kind)) refuse(`${at}: kind is one of ${DAY_ROW_KINDS.join(", ")}, or left out to read it off the name.`);

@@ -44,9 +44,17 @@ describe("a guessed time for each row of a day without one", () => {
 
   it("counts back from the first anchor, and starts a day with none at nine", () => {
     expect(times(guessDayTimes([row("t", "Train from Geneva"), walk()]))).toEqual({ t: "07:30", "d.walk": "08:00" });
-    expect(times(guessDayTimes([row("f", "Flight in"), row("t", "Train to Chamonix")]))).toEqual({ f: "09:00", t: "09:30" });
+    expect(times(guessDayTimes([row("b", "Bus in"), row("t", "Train to Chamonix")]))).toEqual({ b: "09:00", t: "09:30" });
     // an arrival day hangs off its hotel's three o'clock
-    expect(times(guessDayTimes([row("f", "Flight in"), row("t", "Train"), row("h", "Hotel")]))).toEqual({ f: "14:00", t: "14:30", h: "15:00" });
+    expect(times(guessDayTimes([row("b", "Bus in"), row("t", "Train"), row("h", "Hotel")]))).toEqual({ b: "14:00", t: "14:30", h: "15:00" });
+  });
+
+  // its time is on the ticket (Ryan, 2026-12-22)
+  it("never guesses a flight's, by its name or its kind, nor counts from one with no time", () => {
+    expect(times(guessDayTimes([row("f", "Flight in"), row("t", "Train"), row("h", "Hotel")]))).toEqual({ t: "14:30", h: "15:00" });
+    expect(times(guessDayTimes([row("t", "Taxi"), row("f", "Seattle to Portland", { kind: "departure" }), row("s", "Supermarket")]))).toEqual({});
+    // typed, the rest of the day hangs off it as off any row
+    expect(times(guessDayTimes([row("t", "Taxi"), row("f", "Flight home", { time: "17:00" }), row("s", "Shop")]))).toEqual({ t: "16:30", s: "17:30" });
   });
 
   it("guesses nothing past midnight", () => {

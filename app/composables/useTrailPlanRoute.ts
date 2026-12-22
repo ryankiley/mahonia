@@ -2,7 +2,7 @@ import type { DayPatch } from "~~/shared/ops";
 import { linksTrail } from "~~/shared/trailLink";
 import { dayColorSequence } from "~~/shared/categories";
 import { dayEnds as endsForDays, lastOwnedDayIndex, nextOwnedDay } from "~~/shared/tripPlan";
-import { dayDate, dayStay, isWalk, nightIsTrailEnd, nightKindOf, sameRanges, walkIdOf, type TripDayRange } from "~~/shared/tripDay";
+import { dayDate, dayStay, fliesOff, isWalk, nightIsTrailEnd, nightKindOf, sameRanges, walkIdOf, type TripDayRange } from "~~/shared/tripDay";
 import { locatedPlaces, trailEndIdOf, type MapPlace } from "~~/shared/places";
 import { cumulativeM, decodePolyline, jumpsOnTrailM, lineToTrail, pointAlong, snapAlong, type LatLon } from "~~/shared/polyline";
 import { dryCarries, longestCarryForDay } from "~~/shared/dryCarry";
@@ -340,7 +340,11 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
    * place again (Ryan, 2026-12-06: "I don't know where this came from either"). Not a day whose
    * finish an end pin marks, which had no such row to fold.
    */
-  const nightFolded = (i: number) => endsWithRow(i) && !!dayStay(days.value[i]);
+  const nightFolded = (i: number) => endsWithRow(i) && !nightAway(i) && !!dayStay(days.value[i]);
+  /** whether day `i`'s night is away from everywhere its rows name, so it has a row of its own
+   *  whatever they say: in transit, or after a flight out (shared/tripDay fliesOff). The
+   *  last day's flight goes home, and asks for none */
+  const nightAway = (i: number) => days.value[i]?.night === "transit" || (i < days.value.length - 1 && fliesOff(days.value[i]));
   /** whether day `i` ends the walk: its end the finish, or with no end of its own, the route's */
   const finishesOn = (i: number) => !endsWithRow(i) || (routed(i) ? dayEnds.value[i]!.kind === "finish" : i === finishIndex.value);
   /** the route's own trailhead and end, as seedRouteEnds places them: the first trailhead on
@@ -370,7 +374,7 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
           w && last && m != null && pins.includes(w) && Math.abs(onTrail(w.alongM) - m) <= ROUTE_END_FOLD_M ? w : undefined;
         const start = near(ownEnds.value.start, ranges.value[i]?.fromM);
         const end = near(ownEnds.value.end, ranges.value[i]?.toM);
-        const night = !!last && endsWithRow(i) && !dayStay(d) && !apart(i) && nightIsTrailEnd(d, last);
+        const night = !!last && endsWithRow(i) && !nightAway(i) && !dayStay(d) && !apart(i) && nightIsTrailEnd(d, last);
         const endM = end ? onTrail(end.alongM) : null;
         return {
           pins: start || end ? pins.filter((w) => w !== start && w !== end) : pins,
@@ -425,6 +429,7 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
     dayPlaces,
     endsWithRow,
     finishesOn,
+    nightAway,
     nightFolded,
     foldDays,
     hikeOf,

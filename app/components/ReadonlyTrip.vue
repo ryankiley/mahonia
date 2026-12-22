@@ -6,11 +6,10 @@ import { SvgIcon } from "~/utils/icon";
 import { nightKindMeta } from "~/utils/nightKinds";
 import { waypointKindMeta } from "~/utils/waypointKinds";
 import { linksTrail, parseHikeLink } from "~~/shared/trailLink";
-import { dayTimeline, isWalk, nightKindOf, shownDayCount } from "~~/shared/tripDay";
+import { dayTimeline, isWalk, shownDayCount } from "~~/shared/tripDay";
 import { formatClockSpan, formatClockTime } from "~~/shared/clockTime";
 import { formatHours, guessDayTimes } from "~~/shared/dayTimes";
-import { walkerLoad } from "~~/shared/tripLoad";
-import { burnDownMg, hikesWalkingHours } from "~~/shared/tripPlan";
+import { walkingHoursByDay } from "~~/shared/tripLoad";
 import { clockIcon } from "~/utils/clockIcon";
 import { placeKindOf, placeOf, TRAIL_END, trailEndIdOf, TRAILHEAD } from "~~/shared/places";
 import { HIKE_END_ICON, PLACE_KIND_META } from "~/utils/placeKinds";
@@ -74,6 +73,7 @@ const {
   finishesOn,
   foldDays,
   grouped,
+  nightAway,
   nightFolded,
   nightKinds,
   onTrail,
@@ -109,19 +109,16 @@ const { daySunTimes, dayWeather } = useRouteReadings({
 });
 
 const FINISH = { label: "Finish", icon: HIKE_END_ICON.trailend };
-/** the glyph and name of where day `i` ends: the finish's flag, or its night's kind */
-const nightOf = (i: number) => (finishesOn(i) ? FINISH : nightKindMeta(nightKindOf(days.value[i])));
+/** the glyph and name of day `i`'s night row: the finish's flag, unless the night is away from
+ *  the trail, or the night's kind */
+const nightOf = (i: number) => (finishesOn(i) && !nightAway(i) ? FINISH : nightKindMeta(nightKinds.value[i]));
 /**
  * How long each day walks, the editor's figure: its pace is the gradient's and the pack's,
  * the pack the list's carried weight eaten down day by day (the editor's packMg, on its
  * Everyone view). Not its calories, which are the owner's body weight's, and that stays
  * theirs (bodyWeightPrivacy).
  */
-const dayHours = computed(() => {
-  const load = walkerLoad(props.list, null);
-  const packMg = burnDownMg(load.carriedMg, load.burnableMg, days.value.length);
-  return dayHikes.value.map((hs, i) => hikesWalkingHours(hs, (packMg[i] ?? 0) / 1e6));
-});
+const dayHours = computed(() => walkingHoursByDay(props.list, dayHikes.value));
 
 /** each day's rows in the order they happen, the walk among them, as the editor lists
  *  them (shared/tripDay dayTimeline) */
@@ -134,12 +131,14 @@ const { folds, mapPlaces, trailheadAt, trailEndOf } = foldDays(timelines);
  *  (endsWithRow), names its night or has a place on the route, and whose hotel or trail end
  *  doesn't already say where you sleep */
 const listsNight = (i: number) =>
-  endsWithRow(i) && !!(days.value[i]?.label || dayEnds.value[i]) && !nightFolded(i) && !folds.value[i]!.night;
+  days.value[i]?.night === "transit" ||
+  (endsWithRow(i) && !!(days.value[i]?.label || dayEnds.value[i]) && !nightFolded(i) && !folds.value[i]!.night);
 /** the glyph a hike's Trail end wears where it ends the day: the night it carries, or the
  *  finish's flag. Null where the row is the trail end alone. */
 const trailEndMeta = (e: DayEntry, i: number) => {
   const end = trailEndOf(i, e.id);
-  return end && (end.night || end.finish) ? nightOf(i) : null;
+  if (end?.finish) return FINISH;
+  return end?.night ? nightKindMeta(nightKinds.value[i]) : null;
 };
 /** a day whose list is worth showing: any row, the walk's included, since its figures are
  *  under it, pins, or its night */
@@ -467,8 +466,8 @@ const tripId = useId();
             </span>
             <!-- only on a route, as the editor's: without one it's the days' miles added up,
                  which says nothing about where the lodge is -->
-            <span v-if="list.routeGeometry && dayEnds[i]" class="trip__at">{{ distanceAt(dayEnds[i]!.alongM) }}</span>
-            <span v-if="campHeights[i]" class="trip__sub">
+            <span v-if="list.routeGeometry && dayEnds[i] && !nightAway(i)" class="trip__at">{{ distanceAt(dayEnds[i]!.alongM) }}</span>
+            <span v-if="campHeights[i] && !nightAway(i)" class="trip__sub">
               <span class="tripday__fig">{{ campHeights[i] }}</span>
             </span>
           </li>

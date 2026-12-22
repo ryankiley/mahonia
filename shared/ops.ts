@@ -11,7 +11,7 @@ import { tidyProse, tidyText } from "./tidyText";
 import { boundedRound, normalizeDistanceUnit, normalizeTrailAscentM, normalizeTrailDistanceM } from "./trailDistance";
 import { MAX_URL_LEN, normalizeTrailLabel, normalizeTrailUrl, safeUrl } from "./trailLink";
 import type { Classification, DayEntry, Folder, HikeEnd, Item, ListMeta, ListMetaKey, ListSnapshot, ListState, NightKind, Person, Route, TripDay, Unit, Waypoint } from "./types";
-import { CLASSIFICATIONS, DAY_WALK, PLACE_KINDS, UNITS, WAYPOINT_KINDS } from "./types";
+import { CLASSIFICATIONS, DAY_WALK, NIGHT_KINDS, PLACE_KINDS, UNITS, WAYPOINT_KINDS } from "./types";
 import { MAX_PERSON_NAME_LEN, personNameTaken, UNASSIGNED } from "./people";
 import { isLatLon, storedCoord } from "./coord";
 import { isClock } from "./clockTime";
@@ -904,9 +904,9 @@ function storedLatLon(lat: unknown, lon: unknown): { lat: number; lon: number } 
   return isLatLon(lat, lon) ? { lat: storedCoord(lat as number), lon: storedCoord(lon as number) } : {};
 }
 
-/** A day's night as stored: a hut or a hotel, and absent for a camp or anything else. */
+/** A day's night as stored: any kind but a camp, which is absent, as anything else is. */
 function storedNight(raw: unknown): TripDay["night"] {
-  return raw === "hut" || raw === "hotel" ? raw : undefined;
+  return raw !== "camp" && (NIGHT_KINDS as readonly unknown[]).includes(raw) ? (raw as TripDay["night"]) : undefined;
 }
 
 /** Metres along the route. Clamped rather than dropped: unlike a day's distance, a

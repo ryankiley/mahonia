@@ -48,6 +48,8 @@ import { enoughToSearch, SEARCH_QUERY_MAX } from "../../shared/searchText";
 import { dropHidden, sameText, tidyText } from "../../shared/tidyText";
 import { CLEARS_WITH_LINK, MAX_TRAIL_LABEL_LEN, MAX_TRAIL_URL_LEN, normalizeTrailUrl } from "../../shared/trailLink";
 import { dayLabel, dayTimeline, isWalk, nightKindOf, shownDayCount } from "../../shared/tripDay";
+import { guessDayTimes } from "../../shared/dayTimes";
+import { walkingHoursByDay } from "../../shared/tripLoad";
 import { dayRangesOf, hikeStretches, mainLine, trailLines } from "../../shared/hikes";
 import { daySum, hikeReadings, type HikeReading } from "../../shared/hikeReadings";
 import { parseAttributeCell } from "../../shared/catalogSpecs";
@@ -65,7 +67,7 @@ import { catalogRowsById, modelYears, productVariants, recentChanges, searchCata
 import { sizeConflict } from "./catalogSizes";
 import { undoCatalogEdit, VERIFY_NOTES_MAX, VERIFY_QUOTE_MAX, VERIFY_SOURCES, VERIFY_URL_MAX, verifyCatalogItem, type VerifyIdentity } from "./catalogVerify";
 import { claimLists, claimedEditHash, listClaimedLists } from "./claimRepo";
-import { DAY_ROWS_SCHEMA, dayRowsFrom, describeDayRow, saysSomething } from "./mcpDayRows";
+import { DAY_ROW_EDITS_SCHEMA, DAY_ROWS_SCHEMA, dayRowsFrom, describeDayRow, editDayRows, saysSomething } from "./mcpDayRows";
 import { orRefuse, reasonOf, refuse } from "./mcpRefusal";
 import { describeSegments, planSegmentEdits, planSegments, readSegmentEdits, readSegments, SEGMENT_EDITS_ARG, SEGMENTS_ARG } from "./mcpSegments";
 import { useDb, type Db } from "./db";
@@ -354,7 +356,7 @@ const MCP_TOOL_REGISTRY: RegisteredMcpTool[] = [
   {
     name: "get_list",
     title: "Read a list",
-    description: `A shared list by its share code or link, as data or as Markdown; or, with no share_code, the lists filed under the connector’s account. Data, the default: title, unit, dates, trail (a mapped route’s segments each with its own distance, climb and days), the itinerary’s days and their rows, totals in grams, and every folder with its rows (brand, name, variant, quantity, weight of one unit in grams, classification, note, calories, who carries it; a row with items is a group, and a nested row without carried_by is carried by its parent’s carrier); every row and folder carries the id edit_list takes. Markdown (format: "markdown"): one table per folder and a totals block, the text the site’s own Markdown export produces. An edit link’s address carries the share code too. A list too large to return whole comes back cut and says so: as data, in a truncated field (notes go first, then rows off the end, nested rows one by one); as Markdown, rows off the end of the tables and a line saying how many. The totals still count every row. With no share_code, which asks for a sign-in: each filed list’s title, share code and share link, display unit, total weight in grams, and when it last changed, most recently changed first. A list is filed when it was made while signed in to Mahonia, added to the account from its sharing panel, or made by create_list with read-and-change access; one its owner only ever opened by its link isn’t, and still reads from that link. ${PROVENANCE}`,
+    description: `A shared list by its share code or link, as data or as Markdown; or, with no share_code, the lists filed under the connector’s account. Data, the default: title, unit, dates, trail (a mapped route’s segments each with its own distance, climb and days), the itinerary’s days and their rows (estimated_time and estimated_end are the page’s guesses where no time is set), totals in grams, and every folder with its rows (brand, name, variant, quantity, weight of one unit in grams, classification, note, calories, who carries it; a row with items is a group, and a nested row without carried_by is carried by its parent’s carrier); every row and folder carries the id edit_list takes. Markdown (format: "markdown"): one table per folder and a totals block, the text the site’s own Markdown export produces. An edit link’s address carries the share code too. A list too large to return whole comes back cut and says so: as data, in a truncated field (notes go first, then rows off the end, nested rows one by one); as Markdown, rows off the end of the tables and a line saying how many. The totals still count every row. With no share_code, which asks for a sign-in: each filed list’s title, share code and share link, display unit, total weight in grams, and when it last changed, most recently changed first. A list is filed when it was made while signed in to Mahonia, added to the account from its sharing panel, or made by create_list with read-and-change access; one its owner only ever opened by its link isn’t, and still reads from that link. ${PROVENANCE}`,
     inputSchema: {
       type: "object",
       properties: {
@@ -466,12 +468,13 @@ const MCP_TOOL_REGISTRY: RegisteredMcpTool[] = [
               day: { type: "integer", minimum: 1, maximum: MAX_DAYS, description: "1 for the first day." },
               title: { type: ["string", "null"], maxLength: MAX_LABEL_LEN, description: "The day’s own title, shown after its number (\"Day 2 · Over the Col de Voza\"); never the number or date, which the list supplies. An empty string or null clears it." },
               label: { type: ["string", "null"], maxLength: MAX_LABEL_LEN, description: "Where the day ends: a camp, hut, or town, or the finish. An empty string or null clears it." },
-              night: { type: ["string", "null"], enum: [...NIGHT_KINDS, null], description: "What the night is spent in: camp (the default), hut, or hotel. null sets it back to camp." },
+              night: { type: ["string", "null"], enum: [...NIGHT_KINDS, null], description: "What the night is spent in: camp (the default), hut, hotel, or transit (an overnight flight or train). null sets it back to camp." },
               rest: { type: ["boolean", "null"], description: "True for a day with no walking, such as arriving or a rest day; false or null clears it." },
               note: { type: ["string", "null"], maxLength: MAX_NOTE_LEN, description: "Shown under the day; an empty string or null clears it." },
               distance_km: { type: ["number", "null"], minimum: 0, maximum: MAX_DAY_DISTANCE_M / 1000, description: "Kilometres walked; 0 or null clears it." },
               ascent_m: { type: ["number", "null"], minimum: 0, maximum: MAX_DAY_ASCENT_M, description: "Metres climbed; left out, read off the route’s profile when there is one. 0 or null clears it." },
               rows: DAY_ROWS_SCHEMA,
+              edit_rows: DAY_ROW_EDITS_SCHEMA,
               remove: { type: "boolean", description: "True to remove it: later days move up, and a dated trip’s end date comes in a day." },
             },
             required: ["day"],
@@ -843,6 +846,17 @@ function describeDays(snap: ListSnapshot, { days, routes, main, stretches } = tr
     return v == null ? null : Math.round(v);
   };
   const distances = days.map((_, i) => figure(i, "distanceM"));
+  // over every day the page shows, blank ones too: the food is eaten down across them all
+  const hours = walkingHoursByDay(snap, Array.from({ length: shownDayCount(snap, days.length) }, (_, i) => byDay[i] ?? []));
+  // the day's rows, the hike among them where the day has it (shared/tripDay), in the
+  // shape edit_list takes back (mcpDayRows). A stored hike that says anything shows without
+  // a distance too, on a rest day as well, or sending the rows back drops it; the times are
+  // guessed as the page guesses them, which shows a rest day no hike
+  const rowsOf = (d: (typeof days)[number], i: number) => {
+    const rows = dayTimeline(d.entries, d.id, !!distances[i] || !!d.entries?.some((e) => isWalk(e) && saysSomething(e)));
+    const guesses = guessDayTimes(d.rest ? rows.filter((e) => !isWalk(e)) : rows, hours[i]);
+    return rows.map((e) => describeDayRow(e, guesses));
+  };
   return days.map((d, i) => ({
     day: dayLabel(i, snap.startDate),
     ...(d.title ? { title: d.title } : {}),
@@ -852,10 +866,8 @@ function describeDays(snap: ListSnapshot, { days, routes, main, stretches } = tr
     ...(nightKindOf(d) ? { night: nightKindOf(d) } : {}),
     ...(d.rest ? { rest: true } : {}),
     ...(d.note ? { note: d.note } : {}),
-    // the day's rows, the hike among them where the day has it (shared/tripDay), in the
-    // shape edit_list takes back (mcpDayRows); none on a day with nothing but its hike.
-    // A hike with a trail link shows without a distance too, on a rest day as well, or sending the rows back drops it
-    ...(d.entries?.some(saysSomething) ? { rows: dayTimeline(d.entries, d.id, !!distances[i] || d.entries.some((e) => isWalk(e) && e.trailUrl)).map(describeDayRow) } : {}),
+    // none on a day with nothing but its hike
+    ...(d.entries?.some(saysSomething) ? { rows: rowsOf(d, i) } : {}),
     distance_m: distances[i],
     ascent_m: figure(i, "ascentM"),
   }));
@@ -1965,7 +1977,7 @@ function planMeta(raw: unknown, { work, plan }: Work, route: RouteMeta | null): 
   plan({ t: "setMeta", patch: meta as Extract<Op, { t: "setMeta" }>["patch"] });
 }
 
-const DAY_FIELDS = ["day", "title", "label", "night", "rest", "note", "distance_km", "ascent_m", "rows", "remove"];
+const DAY_FIELDS = ["day", "title", "label", "night", "rest", "note", "distance_km", "ascent_m", "rows", "edit_rows", "remove"];
 
 /**
  * The `days` part: the itinerary, edited as the Trip tab edits it.
@@ -2042,7 +2054,11 @@ function planDays(entries: unknown[], { work, ops, plan }: Work): void {
       patch[field] = v ? Math.round(v * toM) : "";
     }
     if (e.rows !== undefined) patch.entries = dayRowsFrom(e.rows, stored[n - 1]?.entries, n);
-    if (!Object.keys(patch).length) refuse(`Nothing to change on day ${n}: give it a title, label, night, rest, note, distance_km, ascent_m, or rows, or remove: true.`);
+    if (e.edit_rows !== undefined) {
+      if (e.rows !== undefined) refuse(`Day ${n} has both rows and edit_rows; give all of its rows or the changes to some, not both.`);
+      patch.entries = editDayRows(e.edit_rows, stored[n - 1]?.entries, stored[n - 1]?.id, n);
+    }
+    if (!Object.keys(patch).length) refuse(`Nothing to change on day ${n}: give it a title, label, night, rest, note, distance_km, ascent_m, rows, or edit_rows, or remove: true.`);
     changes.push({ index: n - 1, patch });
   }
 

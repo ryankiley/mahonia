@@ -206,9 +206,10 @@ describe("the endpoint's transport", () => {
     // the whole listing of the six tools, as a client is handed it: 31,957 characters
     // without the second copy, 33,323 once edit_list took the itinerary's days, 35,160
     // once it took each day's rows, 35,560 once both list tools took gpx_url, 36,478 once
-    // edit_list took a route's segments, 37,752 once it changed them one at a time; the copy
-    // (about 1,100) would still put it past this
-    expect(JSON.stringify(MCP_TOOLS).length).toBeLessThan(38_300);
+    // edit_list took a route's segments, 37,752 once it changed them one at a time, 38,474
+    // once it changed a day's rows one at a time; the copy (about 1,100) would still put it
+    // past this
+    expect(JSON.stringify(MCP_TOOLS).length).toBeLessThan(38_900);
   });
 
   // The registry listing (server.json) is what directories read before they connect.
@@ -1012,14 +1013,18 @@ describe("describeList", () => {
     const s = snap({ days: [{ id: "d1", sortOrder: 0, distanceM: 20_000, entries: [{ id: "e1", label: "Bus from Les Houches" }, { id: "e2", label: "Bakery" }] }, { id: "d2", sortOrder: 1 }] });
     const days = describeList(s, "https://mahonia.app").days as Record<string, unknown>[];
     // the day walks, so its hike is read among them, where the day has it
-    expect(days[0]!.rows).toEqual([{ name: "Bus from Les Houches" }, { name: "Hike", kind: "hike" }, { name: "Bakery" }]);
+    expect(days[0]!.rows).toEqual([
+      { id: "e1", name: "Bus from Les Houches", estimated_time: "07:30" },
+      { id: "d1.walk", name: "Hike", kind: "hike", estimated_time: "08:00", estimated_end: "12:45" },
+      { id: "e2", name: "Bakery", estimated_time: "13:30" },
+    ]);
     expect(days[1]).not.toHaveProperty("rows");
   });
 
   it("says where a place picked from the app's search is", () => {
     const s = snap({ days: [{ id: "d1", sortOrder: 0, entries: [{ id: "e1", label: "Hotel Bouton d'Or", lat: 45.79222, lon: 6.96443 }] }] });
     const days = describeList(s, "https://mahonia.app").days as Record<string, unknown>[];
-    expect(days[0]!.rows).toEqual([{ name: "Hotel Bouton d'Or", lat: 45.79222, lon: 6.96443 }]);
+    expect(days[0]!.rows).toEqual([{ id: "e1", estimated_time: "15:00", name: "Hotel Bouton d'Or", lat: 45.79222, lon: 6.96443 }]);
   });
 
   // a row's weight is optional, so a stored 0 is "not weighed yet", and the totals

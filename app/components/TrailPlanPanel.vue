@@ -11,9 +11,9 @@ import { estimateHikes, restingKcal } from "~~/shared/tripPlan";
 import { carryHours } from "~~/shared/dryCarry";
 import { MAX_DAYS, MAX_LABEL_LEN, type DayPatch } from "~~/shared/ops";
 import { shiftIsoDate } from "~~/shared/calendar";
-import { dayLabel, dayTimeline, END_OFF_ROUTE_M, isWalk, moveDayRow, nightKindOf, placeByTime, shownDayCount, tripDayRanges } from "~~/shared/tripDay";
+import { dayLabel, dayTimeline, END_OFF_ROUTE_M, isWalk, moveDayRow, nightKindOf, placeByTime, placeNewRow, shownDayCount, tripDayRanges } from "~~/shared/tripDay";
 import { formatClockSpan, formatClockTime, parseClockEnd, parseClockSpan } from "~~/shared/clockTime";
-import { formatHours, guessDayTimes, newRowIndex } from "~~/shared/dayTimes";
+import { formatHours, guessDayTimes } from "~~/shared/dayTimes";
 import { parseHikeLink, parseTrailLink, trailCount } from "~~/shared/trailLink";
 import { guessPlaceKind, locatedPlaces, placeKindOf, placeOf, routePinKind, TRAIL_END, trailEndIdOf, TRAILHEAD, type PickedPlace } from "~~/shared/places";
 import { HIKE_END_ICON, PLACE_KIND_META, placeWhat } from "~/utils/placeKinds";
@@ -254,6 +254,7 @@ const {
   finishesOn,
   foldDays,
   grouped,
+  nightAway,
   nightFolded,
   nightKinds,
   onBoundary,
@@ -494,16 +495,20 @@ const distanceAt = (m: number) => formatDistancePadded(m, distanceUnit.value);
  */
 const dayEndRows = computed(() =>
   days.value.map((_, i) => {
+    // a night away from the day's places is at no distance along the route, and no finish
+    const away = nightAway(i);
     // a day with no hike asks no night of its own: a place added to it says where you sleep
-    if (!endsWithRow(i) || (walksNowhere(i) && !days.value[i]?.label && !days.value[i]?.night)) return null;
-    const ends = dayEnds.value;
-    const finish = finishesOn(i);
-    if (props.snapshot.routeGeometry && dayDistancesM.value[i]) return { finish, dist: distanceAt(ends[i]!.alongM), ghost: false };
-    let near: (typeof ends)[number] | undefined;
-    if (props.snapshot.routeGeometry) for (let k = 1; k < ends.length && !near; k++) near = ends[i + k] ?? ends[i - k];
-    return { finish, dist: near ? distanceAt(near.alongM) : "", ghost: true };
+    if (!away && (!endsWithRow(i) || (walksNowhere(i) && !days.value[i]?.label && !days.value[i]?.night))) return null;
+    return { finish: !away && finishesOn(i), dist: endReading(i), ghost: away || !props.snapshot.routeGeometry || !dayDistancesM.value[i] };
   }),
 );
+/** day `i`'s end on the route as it reads, or the nearest day's, "" with none */
+function endReading(i: number): string {
+  const ends = dayEnds.value;
+  let near: (typeof ends)[number] | undefined;
+  if (props.snapshot.routeGeometry) for (let k = 0; k < ends.length && !near; k++) near = ends[i + k] ?? ends[i - k];
+  return near ? distanceAt(near.alongM) : "";
+}
 
 // ---- a day's places off the route (TripDay.entries) ----
 // The whole list goes back on every change, as DayPatch takes it.
@@ -675,8 +680,8 @@ function setHikeEnd(i: number, id: string, end: "from" | "to", place: HikeEnd, h
   if (next && (!next.from || (!!was?.label.trim() && sameText(next.from.label, was.label)))) setHikeEnd(i + 1, next.id, "from", at, true);
 }
 /**
- * A new place joins the day where its time puts it (placeByTime), or with none where its
- * words do (shared/dayTimes newRowIndex): breakfast above the hike, the hotel after it, a bus
+ * A new place joins the day where its time puts it, or with none where its
+ * words do (shared/tripDay placeNewRow): breakfast above the hike, the hotel after it, a bus
  * with no word for when after the rest. It's placed among the rows as they read, the walk among them; a
  * walk nobody has put anywhere stays unstored, and stands where the rows then put it
  * (defaultWalkIndex), which reads the same words. A walk kept out of sight on a day that
@@ -684,9 +689,7 @@ function setHikeEnd(i: number, id: string, end: "from" | "to", place: HikeEnd, h
  */
 function addEntry(i: number, entry: DayEntry, picked?: PickedPlace) {
   if (picked && pinOnRoute(i, picked)) return;
-  const rows = editRows(i);
-  const at = newRowIndex(rows, entry, estimates.value[i]?.hours);
-  const next = placeByTime([...rows.slice(0, at), entry, ...rows.slice(at)], entry.id);
+  const next = placeNewRow(editRows(i), entry, estimates.value[i]?.hours);
   setEntries(i, days.value[i]?.entries?.some(isWalk) ? next : next.filter((e) => !isWalk(e)));
 }
 /**
@@ -1607,7 +1610,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 :id="`${nightFieldId}-${i}`"
                 class="field wprow__name"
                 :value="d?.label ?? ''"
-                :placeholder="dayEndRows[i]!.finish ? 'Where you end up' : 'Where you sleep'"
+                :placeholder="dayEndRows[i]!.finish ? 'Where you end up' : d?.night === 'transit' ? 'Overnight flight or train' : 'Where you sleep'"
                 :maxlength="MAX_LABEL_LEN"
                 :aria-label="`Name for the ${dayEndRows[i]!.finish ? 'finish' : 'night'} at the end of day ${i + 1}`"
                 @change="commitNightName(d, i, $event)"
@@ -1619,7 +1622,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               <span class="wprow__dist"><span :class="{ plan__ghost: dayEndRows[i]!.ghost }" :aria-hidden="dayEndRows[i]!.ghost || undefined">{{ dayEndRows[i]!.dist }}</span></span>
               <!-- the delete column, left empty, so every other column still lines up -->
               <span class="wprow__del" aria-hidden="true" />
-              <p v-if="campHeights[i]" class="wprow__sub">
+              <p v-if="campHeights[i] && !nightAway(i)" class="wprow__sub">
                 <span class="plan__fig tripday__fig">{{ campHeights[i] }}</span>
               </p>
             </li>
