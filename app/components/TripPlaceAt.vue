@@ -9,7 +9,8 @@ import type { HikeEnd } from "~~/shared/types";
 // way out to Google Maps where it knows where it is, its arrow after it (Ryan, 2026-12-06:
 // "put the arrow for links on the trailing side"). One typed by name alone is just its name.
 // `name`: it's what the row is called, a hike's end's, so it reads as a name does.
-defineProps<{ place: HikeEnd; name?: boolean }>();
+// `href`: a way out of its own, a pin's (shared/places pinHref).
+defineProps<{ place: HikeEnd; name?: boolean; href?: string }>();
 </script>
 
 <template>
@@ -17,7 +18,7 @@ defineProps<{ place: HikeEnd; name?: boolean }>();
     v-if="place.lat != null && place.lon != null"
     class="link tripat"
     :class="{ 'tripat--name': name }"
-    :href="mapsHref({ label: place.label, lat: place.lat, lon: place.lon })"
+    :href="href ?? mapsHref({ label: place.label, lat: place.lat, lon: place.lon })"
     target="_blank"
     rel="noopener noreferrer"
     :aria-label="`${place.label}, in Google Maps`"

@@ -1,8 +1,8 @@
 /**
  * The colours a map pin comes in: one FAMILY a kind of place, as a phone's own map colours
  * its points of interest (Ryan, 2026-12-07: "I think we're too basic in our scheme"). Somewhere
- * to sleep is purple whether it's a hotel or a hut; getting about is blue, by bus, train, lift
- * or plane; being outside is green. The kinds say which family they're in (waypointKinds,
+ * to sleep is purple whether it's a hotel or a hut; getting about is blue, by road, rail,
+ * lift, sea or air; being outside is green. The kinds say which family they're in (waypointKinds,
  * placeKinds); the colours are the tokens', measured off that map at 3x, each a top and a foot
  * for the disc's gradient, by day and by night, and the colour its name is written in beside it.
  *

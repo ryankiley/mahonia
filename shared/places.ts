@@ -1,5 +1,5 @@
 import type { LatLon } from "./polyline";
-import { DAY_WALK, type DayEntry, type HikeEnd, type NightKind, type PlaceKind, type WaypointKind } from "./types";
+import { DAY_WALK, type DayEntry, type HikeEnd, type NightKind, type PlaceKind, type Waypoint, type WaypointKind } from "./types";
 
 // the coordinate checks live apart, in ./coord, so the ops that every editor loads can
 // use them without bringing the place search and its kind words into the first load
@@ -77,6 +77,17 @@ export function mapsHref(p: LatLon & { label: string }): string {
   return `https://www.google.com/maps/search/${name}/@${p.lat.toFixed(5)},${p.lon.toFixed(5)},17z`;
 }
 
+/**
+ * A pin's link out: a landmark by its name, as any place's is, and anything else as the spot
+ * it stands at. A spring's name is the owner's ("Spring", "last water"), so searching for it
+ * would open some other spring.
+ */
+export function pinHref(p: LatLon & Pick<Waypoint, "kind" | "label">): string {
+  const label = p.label?.trim();
+  if (label && p.kind === "landmark") return mapsHref({ label, lat: p.lat, lon: p.lon });
+  return `https://www.google.com/maps/search/?api=1&query=${p.lat.toFixed(5)},${p.lon.toFixed(5)}`;
+}
+
 // THE KIND A PLACE'S OWN WORDS SAY, for one typed by name or stored before kinds were:
 // "Bus from Argentière" is a way of getting about and "Hôtel de l'Arve" a place to stay,
 // as a gear row's name picks its icon (app/utils/gearIcons.ts). The word said FIRST wins,
@@ -91,7 +102,10 @@ const KIND_WORDS: readonly [PlaceKind, string][] = [
   // a flight is the trip's way in and out: "Flight in" lands, any other flight leaves
   ["arrival", "arrivals?|landing|flight in"],
   ["departure", "departures?|take-?off|flights?|planes?"],
-  ["transport", "bus|shuttle|taxi|pick-?up|transfer|ferry|tram|metro|station"],
+  // never a bare "car" or "drive", which a cable car, a dining car and Skyline Drive all say
+  ["ferry", "ferry|ferries|water taxi|boat (?:to|from|back)"],
+  ["car", "taxi|rental car|hire car|car (?:rental|hire)|(?:drive|driving) (?:to|from|back|home)"],
+  ["transport", "bus|shuttle|pick-?up|transfer|tram|metro|station"],
   // a camp, but not the "Base Camp Lodge" that is a hotel's name
   ["camp", "campsite|camp ?ground|camping|(?<!base )camp|bivouac|bivvy|bivy"],
   ["hut", "hut|refuge|rifugio|cabane|bothy|h[üu]tte|berghaus"],
@@ -253,6 +267,8 @@ const STOP_RANK: Record<MapPlace["kind"], number> = {
   arrival: 2,
   train: 3,
   lift: 3,
+  car: 3,
+  ferry: 3,
   transport: 3,
   place: 4,
   shop: 5,

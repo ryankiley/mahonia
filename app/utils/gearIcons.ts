@@ -82,7 +82,7 @@ export function gearIconLabel(
 /** Every icon in the set, in the set's own order (shelter, carrying, clothing, water
  *  and kitchen, tools, electronics, body, camp), for picking one by hand. */
 export const GEAR_ICON_CHOICES = GEAR_GLYPHS.map((glyph) => ({
-  glyph,
+  key: glyph,
   icon: GEAR_ICONS[glyph],
   label: GEAR_GLYPH_LABELS[glyph],
 }));

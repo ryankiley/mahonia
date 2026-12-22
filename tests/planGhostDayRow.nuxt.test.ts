@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { getQuery } from "h3";
-import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { enableAutoUnmount, flushPromises, mount, type DOMWrapper, type VueWrapper } from "@vue/test-utils";
 import TrailPlanPanel from "~/components/TrailPlanPanel.vue";
 import type { DayEntry, ListSnapshot, TripDay } from "~~/shared/types";
 import { cumulativeM, decodePolyline, encodePolyline } from "~~/shared/polyline";
@@ -39,6 +39,7 @@ const controller = {
   // what a pin's row asks of the list (WaypointRow): none of this file's tests remove one
   snapshot: ref<ListSnapshot | undefined>(undefined),
   addWaypoint: vi.fn(),
+  updateWaypoint: vi.fn(),
   addDay: vi.fn(() => {
     const id = `new${++made}`;
     void setDays([...days(), { id, sortOrder: days().length }]);
@@ -91,6 +92,9 @@ const hiked = (id: string, sortOrder: number): TripDay => ({ id, sortOrder, entr
 const mountHikes = () => mountWith([{ id: "d1", sortOrder: 0, distanceM: 8000 }, hiked("d2", 1), hiked("d3", 2)]);
 const adder = (i: number) => row(i).findAll("button").find((b) => b.text() === "Add a hike");
 const row = (i: number) => wrapper.findAll(".plan__day")[i]!;
+/** press an icon in the picker open in `within`, by its name */
+const pickIcon = (within: VueWrapper | DOMWrapper<Element>, name: string) =>
+  (within as DOMWrapper<Element>).get(`[role="dialog"] button[aria-label="${name}"]`).trigger("click");
 const distance = (i: number) => row(i).get<HTMLInputElement>('input[aria-label^="Distance on day"]');
 const climb = (i: number) => row(i).get<HTMLInputElement>('input[aria-label^="Climb on day"]');
 
@@ -325,7 +329,7 @@ describe("a night's kind", () => {
     mountPlan();
     expect(trigger(0).attributes("aria-label")).toBe("Camp at the end of day 1, change kind");
     await trigger(0).trigger("click");
-    await wrapper.findAll('[role="menuitem"]').find((b) => b.text() === "Hut")!.trigger("click");
+    await pickIcon(wrapper, "Hut");
     expect(controller.updateDay).toHaveBeenCalledWith("d1", { night: "hut" });
     await flushPromises();
     expect(trigger(0).attributes("aria-label")).toBe("Hut at the end of day 1, change kind");
@@ -334,7 +338,7 @@ describe("a night's kind", () => {
   it("takes a hotel on a later day", async () => {
     mountHikes();
     await trigger(1).trigger("click");
-    await wrapper.findAll('[role="menuitem"]').find((b) => b.text() === "Hotel")!.trigger("click");
+    await pickIcon(wrapper, "Hotel");
     expect(controller.updateDay).toHaveBeenCalledWith("d2", { night: "hotel" });
   });
 
@@ -344,13 +348,13 @@ describe("a night's kind", () => {
     mountWith([flight("d1", 0), { id: "d2", sortOrder: 1 }, flight("d3", 2)]);
     const night = (i: number) => row(i).get('button[aria-label*="at the end of day"]');
     await night(0).trigger("click");
-    await wrapper.findAll('[role="menuitem"]').find((b) => b.text() === "In transit")!.trigger("click");
+    await pickIcon(wrapper, "In transit");
     expect(controller.updateDay).toHaveBeenCalledWith("d1", { night: "transit" });
     await flushPromises();
     expect(night(0).attributes("aria-label")).toBe("In transit at the end of day 1, change kind");
     // a hotel picked after the flight isn't the one left that morning, whose row would fold it
     await night(0).trigger("click");
-    await wrapper.findAll('[role="menuitem"]').find((b) => b.text() === "Hotel")!.trigger("click");
+    await pickIcon(wrapper, "Hotel");
     await flushPromises();
     expect(night(0).attributes("aria-label")).toBe("Hotel at the end of day 1, change kind");
     // the last day's flight is home
@@ -746,7 +750,7 @@ describe("a day's places off the route", () => {
     await setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [arnouva] }]);
     const pick = async (kind: string) => {
       await row(0).get('button[aria-label="Transport: Arnouva, change kind"]').trigger("click");
-      await row(0).findAll('[role="menuitem"]').find((b) => b.text() === kind)!.trigger("click");
+      await pickIcon(row(0), kind);
     };
     await pick("Transport");
     expect(controller.updateDay).toHaveBeenLastCalledWith("d1", { entries: [arnouva] });
@@ -992,8 +996,19 @@ describe("a hike's trailhead and trail end", () => {
       ],
     });
     // the water between them keeps its row; the route's two ends have none
-    const pins = row(0).findAll<HTMLInputElement>(".plan__onhike .wprow__name").map((n) => n.element.placeholder);
+    const pins = row(0).findAll<HTMLInputElement>(".plan__onhike .wprow__name input").map((n) => n.element.placeholder);
     expect(pins).toEqual(["Water"]);
+    // with a way out to where it is, and a guess at when you reach it, which a time typed replaces
+    const water = row(0).get(".plan__onhike");
+    expect(water.get("a").attributes("href")).toContain("google.com/maps");
+    const time = water.get<HTMLInputElement>(".wprow__time");
+    expect(time.element.placeholder).toMatch(/^~\d+:\d\d [AP]M$/);
+    void time.setValue("10:15 to 10:30 am");
+    expect(controller.updateWaypoint).toHaveBeenLastCalledWith("w1", { time: "10:15", until: "10:30" });
+    void time.setValue("soon");
+    expect(controller.updateWaypoint).toHaveBeenCalledTimes(1);
+    void time.setValue("");
+    expect(controller.updateWaypoint).toHaveBeenLastCalledWith("w1", { time: "" });
     const dist = (sel: string) => row(0).get(`${sel} > .wprow__dist`).text();
     // the start of the route is no distance along it: only the unseen figure holding the column
     expect(row(0).get(".plan__entry--walk > .wprow__dist").attributes("aria-hidden")).toBe("true");
@@ -1023,7 +1038,7 @@ describe("a hike's trailhead and trail end", () => {
         ],
       },
     );
-    const pins = (i: number) => row(i).findAll<HTMLInputElement>(".plan__onhike .wprow__name").map((n) => n.element.value);
+    const pins = (i: number) => row(i).findAll<HTMLInputElement>(".plan__onhike .wprow__name input").map((n) => n.element.value);
     expect(pins(0)).toEqual([]);
     expect(pins(1)).toEqual(["Lac Blanc trailhead"]);
     // day 2's Trailhead lends it no distance: the pin's row says where it is

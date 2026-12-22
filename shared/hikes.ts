@@ -17,12 +17,20 @@
 import { decodePolyline, jumpsOnTrailM, type LatLon } from "./polyline";
 import { parseProfile } from "./profileCodec";
 import { isWalk, tripDayRanges, walkIdOf, type TripDayRange } from "./tripDay";
-import type { DayEntry, ListData, ListMeta, Route, TripDay } from "./types";
+import type { HikePins } from "./dayTimes";
+import { isRouteEnd } from "./ops";
+import { lastOwnedDayIndex } from "./tripPlan";
+import type { DayEntry, ListData, ListMeta, Route, TripDay, Waypoint } from "./types";
 
 type Day = Pick<TripDay, "id" | "distanceM" | "ascentM" | "descentM" | "entries" | "rest" | "pieces"> | null | undefined;
 
 /** whether a list is a trip of several trails, each hike on its own (ListData.routes) */
 export const isPerHike = (list: Pick<ListData, "routes"> | null | undefined) => !!list?.routes?.length;
+
+/** the pins on a list's own route, in the order you pass them; none on a trip of several, whose
+ *  hikes each keep theirs on their own trail (Waypoint.routeId) */
+export const ownPins = (list: Pick<ListData, "routes" | "waypoints">): Waypoint[] =>
+  isPerHike(list) ? [] : (list.waypoints ?? []).filter((w) => !w.routeId).sort((a, b) => a.alongM - b.alongM);
 
 /** a day's stored walks, in the order they happen */
 export const walksOf = (d: Pick<TripDay, "entries"> | null | undefined): DayEntry[] => d?.entries?.filter(isWalk) ?? [];
@@ -172,3 +180,38 @@ export function dayRangesOf(stretches: readonly HikeStretch[], days: number): Tr
   }
   return out;
 }
+
+/**
+ * The pins on each day's stretch of the list's own route, and those past the last day's end.
+ * `onTrail` puts a pin's distance, the stored line's, in the days' metres (lineToTrail).
+ */
+export function pinsByDay(
+  waypoints: readonly Waypoint[],
+  ranges: readonly TripDayRange[],
+  dayDistancesM: readonly number[],
+  onTrail: (alongM: number) => number,
+): { byDay: Waypoint[][]; rest: Waypoint[] } {
+  const byDay: Waypoint[][] = ranges.map(() => []);
+  const rest: Waypoint[] = [];
+  const restFromM = ranges.at(-1)?.toM ?? 0;
+  for (const w of waypoints) {
+    const alongM = onTrail(w.alongM);
+    // Half-open ranges put a boundary pin at the beginning of its following day.
+    let i = ranges.findIndex((r) => r.toM > r.fromM && alongM >= r.fromM && alongM < r.toM);
+    // The final endpoint has no following day, so it belongs to the final owned one.
+    if (i < 0 && restFromM > 0 && Math.abs(alongM - restFromM) < 1) i = lastOwnedDayIndex(dayDistancesM);
+    if (i >= 0) byDay[i]!.push(w);
+    // past the last day's end; a pin on ground a bus skipped between two placed days
+    // belongs to no day and to no tail either, and stays on the map
+    else if (alongM >= restFromM) rest.push(w);
+  }
+  return { byDay, rest };
+}
+
+/** a day's hike and the pins on it, as its times are guessed (shared/dayTimes guessDayTimes). The
+ *  route's own ends keep no time: the hike's Trailhead and Trail end rows are where one is typed */
+export const hikePinsOf = (range: TripDayRange | undefined, pins: readonly Waypoint[], onTrail: (alongM: number) => number): HikePins => ({
+  fromM: range?.fromM ?? 0,
+  toM: range?.toM ?? 0,
+  pins: pins.map((w) => ({ id: w.id, atM: onTrail(w.alongM), ...(isRouteEnd(w) ? {} : { time: w.time, until: w.until }) })),
+});

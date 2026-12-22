@@ -275,7 +275,7 @@ export interface HikeEnd {
 
 /**
  * The kinds of place a day lists, a few that cover most of a walking trip: where you
- * stay, where you eat, how you get about (a bus, a train, a taxi, a cable car, the flight
+ * stay, where you eat, how you get about (a bus, a train, a cable car, a car or taxi, a ferry, the flight
  * out and the flight home: Ryan, 2026-12-06, "I like the arrival and departure airplane
  * icons"), where your bag goes on ahead (Ryan, 2026-12-06: "luggage transfer can be a row
  * item too"), where you shop. "place" is any other, and the one a person picks to say a guess was wrong. The
@@ -284,7 +284,7 @@ export interface HikeEnd {
  * campsite's row reads as the camp it is and not a hotel (Ryan, 2026-12-06: "how do we
  * handle campsite as an option?"). SLEEP_KINDS says which.
  */
-export const PLACE_KINDS = ["place", "stay", "hut", "camp", "food", "transport", "train", "lift", "departure", "arrival", "luggage", "shop"] as const;
+export const PLACE_KINDS = ["place", "stay", "hut", "camp", "food", "transport", "train", "lift", "car", "ferry", "departure", "arrival", "luggage", "shop"] as const;
 export type PlaceKind = (typeof PLACE_KINDS)[number];
 /** the kinds of place a night is spent at, and the night each makes: a camp is the
  *  night's default, never stored (TripDay.night) */
@@ -339,6 +339,10 @@ export interface Waypoint {
   routeId?: string;
   /** the owner's own name — "spring, 40m off trail on the left" */
   label?: string;
+  /** when you reach it, and until when you're there, as a day's row stores its time
+   *  (DayEntry); its place in the day is still its distance's, never its time's */
+  time?: string;
+  until?: string;
   note?: string;
 }
 

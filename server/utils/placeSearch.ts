@@ -85,7 +85,7 @@ const STAY = new Set(["hotel", "hostel", "guest_house", "chalet", "motel", "apar
 const HUT = new Set(["alpine_hut", "wilderness_hut"]);
 const CAMP = new Set(["camp_site", "caravan_site"]);
 const FOOD = new Set(["restaurant", "cafe", "bar", "pub", "fast_food", "biergarten", "food_court", "ice_cream"]);
-const TRANSPORT = new Set(["bus_station", "bus_stop", "taxi", "ferry_terminal", "station", "halt", "tram_stop", "stop_position", "platform"]);
+const TRANSPORT = new Set(["bus_station", "bus_stop", "station", "halt", "tram_stop", "stop_position", "platform"]);
 export function placeKindOfTag(key: string, value: string): PlaceKind | undefined {
   if (key === "tourism" && STAY.has(value)) return "stay";
   if (key === "tourism" && HUT.has(value)) return "hut";
@@ -93,6 +93,8 @@ export function placeKindOfTag(key: string, value: string): PlaceKind | undefine
   if (key === "amenity" && FOOD.has(value)) return "food";
   if (key === "aerialway") return "lift";
   if (key === "railway" && (value === "station" || value === "halt")) return "train";
+  if (key === "amenity" && value === "ferry_terminal") return "ferry";
+  if (key === "amenity" && (value === "taxi" || value === "car_rental")) return "car";
   if (key === "public_transport") return "transport";
   if ((key === "amenity" || key === "highway" || key === "railway") && TRANSPORT.has(value)) return "transport";
   if (key === "shop") return "shop";

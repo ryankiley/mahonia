@@ -34,6 +34,7 @@ export { IconCalendarAdd4 } from "./IconCalendarAdd4";
 export { IconCamera1 } from "./IconCamera1";
 export { IconCandy } from "./IconCandy";
 export { IconCap } from "./IconCap";
+export { IconCarFrontView } from "./IconCarFrontView";
 export { IconChair } from "./IconChair";
 export { IconCheckmark1Medium } from "./IconCheckmark1Medium";
 export { IconChevronDownMedium } from "./IconChevronDownMedium";

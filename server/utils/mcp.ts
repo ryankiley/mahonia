@@ -49,8 +49,9 @@ import { dropHidden, sameText, tidyText } from "../../shared/tidyText";
 import { CLEARS_WITH_LINK, MAX_TRAIL_LABEL_LEN, MAX_TRAIL_URL_LEN, normalizeTrailUrl } from "../../shared/trailLink";
 import { dayLabel, dayTimeline, isWalk, nightKindOf, shownDayCount } from "../../shared/tripDay";
 import { guessDayTimes } from "../../shared/dayTimes";
+import { cumulativeM, lineToTrail } from "../../shared/polyline";
 import { walkingHoursByDay } from "../../shared/tripLoad";
-import { dayRangesOf, hikeStretches, mainLine, trailLines } from "../../shared/hikes";
+import { dayRangesOf, hikePinsOf, hikeStretches, mainLine, ownPins, pinsByDay, trailLines } from "../../shared/hikes";
 import { daySum, hikeReadings, type HikeReading } from "../../shared/hikeReadings";
 import { parseAttributeCell } from "../../shared/catalogSpecs";
 import { variantYear } from "../../shared/modelYear";
@@ -848,13 +849,18 @@ function describeDays(snap: ListSnapshot, { days, routes, main, stretches } = tr
   const distances = days.map((_, i) => figure(i, "distanceM"));
   // over every day the page shows, blank ones too: the food is eaten down across them all
   const hours = walkingHoursByDay(snap, Array.from({ length: shownDayCount(snap, days.length) }, (_, i) => byDay[i] ?? []));
+  // the pins on the route, since one with a time moves when the hike ends
+  const ranges = dayRangesOf(stretches, days.length);
+  const scale = lineToTrail(main ? cumulativeM(main.points).at(-1)! : 0, ownTrailM(snap));
+  const onTrail = (alongM: number) => alongM * scale;
+  const pins = pinsByDay(ownPins(snap), ranges, distances.map((d) => d ?? 0), onTrail).byDay;
   // the day's rows, the hike among them where the day has it (shared/tripDay), in the
   // shape edit_list takes back (mcpDayRows). A stored hike that says anything shows without
   // a distance too, on a rest day as well, or sending the rows back drops it; the times are
   // guessed as the page guesses them, which shows a rest day no hike
   const rowsOf = (d: (typeof days)[number], i: number) => {
     const rows = dayTimeline(d.entries, d.id, !!distances[i] || !!d.entries?.some((e) => isWalk(e) && saysSomething(e)));
-    const guesses = guessDayTimes(d.rest ? rows.filter((e) => !isWalk(e)) : rows, hours[i]);
+    const guesses = guessDayTimes(d.rest ? rows.filter((e) => !isWalk(e)) : rows, hours[i], hikePinsOf(ranges[i], pins[i] ?? [], onTrail));
     return rows.map((e) => describeDayRow(e, guesses));
   };
   return days.map((d, i) => ({

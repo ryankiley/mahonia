@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-22",
+  "added": [
+    "Water and landmarks on a trip can have a time and a note, and each opens its spot in Google Maps.",
+    "Water and landmarks on a day's hike show about when you'll reach them, and a time you set moves the rest of the day.",
+    "Trip rows can now be a car or a ferry, with an icon for each."
+  ],
+  "changed": [
+    "The icon menu on a trip's rows is now a compact grid instead of a tall list.",
+    "Every row in a trip's day now changes its icon from the left and keeps its distance or handle at the right edge.",
+    "Water and landmark icons are now gray in a trip's rows, and keep their colors on the map."
+  ],
+  "fixed": [
+    "A hike with a time or a note but no distance now shows on a shared trip."
+  ]
+}

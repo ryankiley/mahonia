@@ -140,7 +140,7 @@ export function createEdits({
       else removeWaypoint(w.id);
     }
     for (const p of pins) {
-      if (seeded.has(p.id)) updateWaypoint(p.id, { kind: p.kind, alongM: p.alongM, label: p.label, note: p.note });
+      if (seeded.has(p.id)) updateWaypoint(p.id, { kind: p.kind, alongM: p.alongM, label: p.label, time: p.time ?? "", until: p.until, note: p.note });
       else dispatch({ t: "addWaypoint", waypoint: { ...p } });
     }
     for (const d of days) updateDay(d.id, { distanceM: d.distanceM });

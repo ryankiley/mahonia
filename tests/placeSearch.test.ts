@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import handler from "../server/api/places.get";
 import { photonUrl, readPhoton, searchPlaces } from "../server/utils/placeSearch";
-import { biasPoint, guessPlaceKind, locatedPlaces, mapsHref, mapStops, namesNoPlace, placeKindOf, routePinKind, type MapPlace } from "../shared/places";
+import { biasPoint, guessPlaceKind, locatedPlaces, mapsHref, mapStops, namesNoPlace, pinHref, placeKindOf, routePinKind, type MapPlace } from "../shared/places";
 import { jsonResponse, makeEvent, stubFetch } from "./helpers/http";
 
 // A trip day's "Add a place" search: Photon's GeoJSON read into the menu's rows, and the
@@ -90,6 +90,8 @@ describe("reading Photon's answer", () => {
         feature({ name: "Télécabine du Prarion", osm_key: "aerialway", osm_value: "gondola" }),
         feature({ name: "La Boërne", osm_key: "amenity", osm_value: "restaurant" }),
         feature({ name: "Super U", osm_key: "shop", osm_value: "supermarket" }),
+        feature({ name: "Beppu Port", osm_key: "amenity", osm_value: "ferry_terminal" }),
+        feature({ name: "Toyota Rent a Car", osm_key: "amenity", osm_value: "car_rental" }),
         feature({ name: "Col de Balme", osm_key: "natural", osm_value: "saddle" }),
       ],
     });
@@ -97,6 +99,8 @@ describe("reading Photon's answer", () => {
       ["Gondola", "lift"],
       ["Restaurant", "food"],
       ["Supermarket", "shop"],
+      ["Ferry terminal", "ferry"],
+      ["Car rental", "car"],
       ["Saddle", undefined],
     ]);
   });
@@ -228,6 +232,9 @@ describe("a located place's links", () => {
     );
     // a name is a path segment, so its own slash can't end it early
     expect(mapsHref({ label: "Bus 1/2", lat: 1, lon: 2 })).toBe("https://www.google.com/maps/search/Bus+1%2F2/@1.00000,2.00000,17z");
+    // a landmark by its name; water, whose name is only the owner's word for it, at its spot
+    expect(pinHref({ kind: "landmark", label: "Mount Kuju", lat: 1, lon: 2 })).toBe("https://www.google.com/maps/search/Mount+Kuju/@1.00000,2.00000,17z");
+    expect(pinHref({ kind: "water", label: "Spring", lat: 1, lon: 2 })).toBe("https://www.google.com/maps/search/?api=1&query=1.00000,2.00000");
   });
 
   it("leans a search toward a point no finer than a kilometre", () => {
@@ -323,6 +330,13 @@ describe("a place's kind", () => {
     expect(guessPlaceKind("Bus back from Bivio Rifugio Bonatti")).toBe("transport");
     expect(guessPlaceKind("Télécabine de Bellevue")).toBe("lift");
     expect(guessPlaceKind("Planpraz cable car station")).toBe("lift");
+    expect(guessPlaceKind("Ferry to Beppu")).toBe("ferry");
+    expect(guessPlaceKind("Boat back to Queenstown")).toBe("ferry");
+    expect(guessPlaceKind("Boat Shed Cafe")).toBe("food");
+    expect(guessPlaceKind("Taxi to the trailhead")).toBe("car");
+    expect(guessPlaceKind("Pick up the rental car")).toBe("car");
+    expect(guessPlaceKind("Drive home")).toBe("car");
+    expect(guessPlaceKind("Skyline Drive viewpoint")).toBeUndefined();
     // the word said first: a name leads with what it is
     expect(guessPlaceKind("Train or shuttle from Geneva")).toBe("train");
     expect(guessPlaceKind("Bus or train back from Les Houches")).toBe("transport");
