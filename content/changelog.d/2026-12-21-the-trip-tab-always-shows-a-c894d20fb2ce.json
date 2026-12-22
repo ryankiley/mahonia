@@ -8,6 +8,6 @@
   "changed": [
     "The map goes back into the page when you finish editing a route.",
     "Scrolling with the cursor on a trip’s map zooms it. Scrolling down the page still carries on past it.",
-    "The eraser takes out only the part of the route you rub over."
+    "The eraser takes out only the part of the route you drag over."
   ]
 }

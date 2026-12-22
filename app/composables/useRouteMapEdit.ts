@@ -143,7 +143,7 @@ const isPen = (t: Tool) => t === "draw" || t === "day";
  */
 export function editHint(s: { tool: Tool; line: boolean; gaps: boolean; drawable: boolean }): string {
   if (!s.line && !isPen(s.tool)) return "Use Draw a line to draw the route first.";
-  if (s.tool === "erase") return s.gaps ? "The two sides stay apart. To join them, tap the gap with Drag the line, or draw across it." : "";
+  if (s.tool === "erase") return s.gaps ? "There’s a gap in your route. Draw across it to join the two parts." : "";
   if (s.tool === "drag") return s.gaps ? "Tap the gap to join it along the trails, or drag it onto one." : "";
   return s.gaps && s.drawable && s.tool === "draw" ? "Draw across the gap to join the two sides." : "";
 }
@@ -602,10 +602,8 @@ export function useRouteMapEdit(d: EditDeps) {
   /** the gesture just lifted, until what its end waits on (a last route, a match) has come */
   let lifting: Promise<void> | null = null;
 
-  /** How far from the line the eraser works. Wider than a press that takes hold of the line, which
-   *  has to be sure of the spot: a rub only has to say which line (Ryan, 2026-12-21: "eraser tool
-   *  needs me to be too close to the line to start using it"). */
-  const eraseReachPx = () => d.reachPx() * 2.5;
+  /** How near the line the eraser rubs it out: a little wider than a press that takes hold of it */
+  const eraseReachPx = () => d.reachPx() * 1.5;
 
   /** where a press is: on an anchor (one showing), on the line, or neither */
   function hitAt(x: number, y: number, ll: LatLon): Hit | null {
@@ -637,7 +635,7 @@ export function useRouteMapEdit(d: EditDeps) {
     const over = () => !!e && !!hitAt(e.point.x, e.point.y, { lat: e.lngLat.lat, lon: e.lngLat.lng });
     // the pen too far out to draw: a press zooms in (zoomInAt), and the pointer says so
     if (isPen(tool.value)) canvas.style.cursor = drawable() ? "crosshair" : "zoom-in";
-    else if (tool.value === "erase") canvas.style.cursor = over() ? "crosshair" : "";
+    else if (tool.value === "erase") canvas.style.cursor = "crosshair";
     else canvas.style.cursor = over() ? "grab" : "";
     return true;
   }
@@ -664,10 +662,11 @@ export function useRouteMapEdit(d: EditDeps) {
       return;
     }
     if (isPen(tool.value)) act = drawing(press, m, ll);
+    else if (tool.value === "erase") act = rubbing(press, m, ed, ll);
     else {
-      // a drag or a rub starts on the line; a press beside it is the map's pan
+      // a drag starts on the line, and a press beside it is the map's pan
       const hit = hitAt(e.point.x, e.point.y, ll);
-      act = !hit ? null : tool.value === "erase" ? rubbing(press, m, ed, hit) : dragging(press, ed, hit);
+      act = hit && dragging(press, ed, hit);
     }
     if (!act) return;
     gesture = Object.assign(press, act);
@@ -812,44 +811,64 @@ export function useRouteMapEdit(d: EditDeps) {
     };
   }
 
-  /** THE ERASER: a rub reaches out along the line, as it stood when it began, from where it was
-   *  pressed, and lifting takes that stretch out. A tap rubs out only the line under it. */
-  function rubbing(press: Press, m: GlMap, ed: RouteEditor, hit: Hit): Act {
+  /** THE ERASER: pressed anywhere, as the pen is, so it never takes the map with it (Ryan,
+   *  2026-12-21: "I don't like that it grabs the map"). It begins where it comes to the line, and
+   *  reaches out along it, as it stood when it began; lifting takes that stretch out. A tap on the
+   *  line, or a stroke across it, rubs out only what is under it. */
+  function rubbing(press: Press, m: GlMap, ed: RouteEditor, ll: LatLon): Act {
     const line = ed.line();
     const cum = cumulativeM(line);
-    const k = "anchor" in hit ? hit.anchor : -1;
-    const s = "along" in hit ? hit.along : ed.anchorsAlong()[hit.anchor]!;
-    let [from, to] = [s, s];
-    // a rub stays on the piece it began on: a finger that crosses to another is over other ground
-    const piece = pieceOf(ed, k, s);
-    /** where the finger last was by the line, on the map's canvas */
     const [x0, y0] = d.mapPoint(press.x0, press.y0);
-    let at = { x: x0, y: y0 };
+    /** where the finger was, on the map's canvas: at its last move, and when last by the line */
+    let last = { x: x0, y: y0 };
+    let at = last;
+    /** what is rubbed out so far, and the piece it's of, once the line is reached. A rub stays on
+     *  the piece it began on: a finger that crosses to another is over other ground */
+    let rub: { from: number; to: number; piece: { from: number; to: number } } | null = null;
+    const over = (p: LatLon, x: number, y: number) => {
+      if (!rub) {
+        const hit = hitAt(x, y, p);
+        if (!hit) return;
+        const s = "along" in hit ? hit.along : ed.anchorsAlong()[hit.anchor]!;
+        rub = { from: s, to: s, piece: pieceOf(ed, "anchor" in hit ? hit.anchor : -1, s) };
+        at = { x, y };
+        return;
+      }
+      // ONLY WHAT IT PASSES OVER (Ryan, 2026-12-21: "erase is prone to erasing too much"). The
+      // line is looked for no further along than the finger can have followed it, twice as far as
+      // it moved for the line's bends: the nearest of the whole line, on a loop, a switchback or a
+      // way back over the way out, was as often the line's other pass, and all between went too.
+      const far = (Math.hypot(x - at.x, y - at.y) * 2 + d.reachPx()) * (metresAPixel() ?? 0);
+      const low = Math.max(rub.piece.from, rub.from - far);
+      const near = sliceAlong(line, low, Math.min(rub.piece.to, rub.to + far), cum);
+      const on = nearOn(m, near, cumulativeM(near), p, x, y);
+      // the finger off the line reaches nothing more, until it comes back onto it
+      if (!on || on.px > eraseReachPx()) return;
+      at = { x, y };
+      rub.from = Math.min(rub.from, low + on.s);
+      rub.to = Math.max(rub.to, low + on.s);
+    };
+    over(ll, x0, y0);
     return {
-      move(p, x, y) {
-        // ONLY WHAT IT PASSES OVER (Ryan, 2026-12-21: "erase is prone to erasing too much"). The
-        // line is looked for no further along than the finger can have followed it, twice as far as
-        // it moved for the line's bends: the nearest of the whole line, on a loop, a switchback or a
-        // way back over the way out, was as often the line's other pass, and all between went too.
-        const far = (Math.hypot(x - at.x, y - at.y) * 2 + d.reachPx()) * (metresAPixel() ?? 0);
-        const low = Math.max(piece.from, from - far);
-        const near = sliceAlong(line, low, Math.min(piece.to, to + far), cum);
-        const on = nearOn(m, near, cumulativeM(near), p, x, y);
-        // the finger off the line reaches nothing more, until it comes back onto it
-        if (!on || on.px > eraseReachPx()) return;
-        const reached = low + on.s;
-        at = m.project([p.lon, p.lat]);
-        if (reached >= from && reached <= to) return;
-        from = Math.min(from, reached);
-        to = Math.max(to, reached);
-        rubbed = sliceAlong(line, from, to, cum);
+      move(_p, x, y) {
+        // a quick stroke's moves are far apart, and would step over a line it crosses
+        const steps = Math.max(1, Math.ceil(Math.hypot(x - last.x, y - last.y) / d.reachPx()));
+        for (let i = 1; i <= steps; i++) {
+          const [px, py] = [last.x + ((x - last.x) * i) / steps, last.y + ((y - last.y) * i) / steps];
+          const q = m.unproject([px, py]);
+          over({ lat: q.lat, lon: q.lng }, px, py);
+        }
+        last = { x, y };
+        if (!rub) return;
+        rubbed = sliceAlong(line, rub.from, rub.to, cum);
         renderDraft();
       },
       lift() {
         rubbed = [];
-        // a tap is a dab of the eraser, as wide as a press reaches
-        const dab = press.moved ? 0 : d.reachPx() * (metresAPixel() ?? 0);
-        const [a, b] = [Math.max(piece.from, from - dab), Math.min(piece.to, to + dab)];
+        if (!rub) return;
+        // a tap or a stroke across is a dab of the eraser, as wide as a press reaches
+        const dab = Math.max(0, d.reachPx() * (metresAPixel() ?? 0) - (rub.to - rub.from) / 2);
+        const [a, b] = [Math.max(rub.piece.from, rub.from - dab), Math.min(rub.piece.to, rub.to + dab)];
         if (b - a < 1) return "Drag along the line to erase part of it.";
         // a rub over what is already a gap takes nothing more, and commit makes no step of it
         ed.begin();

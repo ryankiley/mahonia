@@ -409,17 +409,27 @@ describe("the eraser", () => {
     expect(to! - from!).toBeLessThan(60);
   });
 
-  it("takes hold from beside the line, and rubs out no more for it", async () => {
+  it("starts anywhere, and rubs the line out from where it comes to it", async () => {
     const edit = (live = editing(east(3000)));
     edit.setTool("erase");
-    // over twice as far off as a press that drags the line, all the way along
-    await gesture(edit, across(600, 900, 372));
+    const before = dots();
+    // nowhere near it, the map stays put and nothing is rubbed out
+    await gesture(edit, across(600, 900, 200));
+    expect(dots()).toEqual(before);
+    expect(edit.canUndo.value).toBe(false);
+    await gesture(edit, through([600, 200], [600, 400], [900, 400]));
     const [from, to] = dots().slice(1, 3);
     expect([from! - 600, to! - 900].every((off) => Math.abs(off) < 5)).toBe(true);
-    // further off than that is the map's to pan
-    const before = dots();
-    await gesture(edit, across(1200, 1400, 360));
-    expect(dots()).toEqual(before);
+  });
+
+  it("dabs out what a quick stroke crosses, however far apart its moves", async () => {
+    const edit = (live = editing(east(3000)));
+    edit.setTool("erase");
+    await gesture(edit, [[850, 200], [850, 600]]);
+    const [from, to] = dots().slice(2, 4);
+    expect(from!).toBeLessThan(850);
+    expect(to!).toBeGreaterThan(850);
+    expect(to! - from!).toBeLessThan(60);
   });
 
   it("takes only what is rubbed on a line that comes back beside itself", async () => {
@@ -557,7 +567,7 @@ describe("the edit bar, as a gesture ends", () => {
     edit.setTool("erase");
     // along the line from 1.1 km to 1.9 km
     await gesture(edit, across(650, 1050, 400));
-    expect(edit.note.value).toBe("The two sides stay apart. To join them, tap the gap with Drag the line, or draw across it.");
+    expect(edit.note.value).toBe("There’s a gap in your route. Draw across it to join the two parts.");
     edit.setTool("drag");
     expect(edit.note.value).toBe("Tap the gap to join it along the trails, or drag it onto one.");
   });
@@ -569,7 +579,7 @@ describe("the edit bar, as a gesture ends", () => {
     edit.undo();
     expect(edit.note.value).toBe("");
     edit.redo();
-    expect(edit.note.value).toBe("The two sides stay apart. To join them, tap the gap with Drag the line, or draw across it.");
+    expect(edit.note.value).toBe("There’s a gap in your route. Draw across it to join the two parts.");
   });
 
   it("saves the line a drag's last route leaves, the edit left before that route has come", async () => {

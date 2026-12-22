@@ -2235,7 +2235,7 @@ onBeforeUnmount(() => {
                       <SvgIcon :icon="StraightLineGlyph" aria-hidden="true" />
                     </button>
                   </Tooltip>
-                  <Tooltip text="Rub along the line to erase it." preferred-placement="right">
+                  <Tooltip text="Drag along the line to erase it." preferred-placement="right">
                     <button type="button" :aria-pressed="edit.tool.value === 'erase'" aria-label="Erase part of the line" @click="edit.setTool('erase')">
                       <SvgIcon :icon="IconEraser" aria-hidden="true" />
                     </button>
@@ -3040,12 +3040,17 @@ onBeforeUnmount(() => {
   min-width: 100%;
   margin: 0;
   padding: 0 var(--space-2);
+  color: var(--foreground-secondary);
   font-size: var(--text-chrome);
   line-height: var(--leading-snug);
   text-wrap: pretty;
 
   &:empty {
     display: none;
+  }
+  // under the days, as much room below it as the first day has above it in its row
+  .daylines + & {
+    padding-bottom: var(--space-2);
   }
 }
 // an edit's bar comes up from the map's foot, and drops away when it's over
