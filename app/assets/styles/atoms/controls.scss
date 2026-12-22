@@ -207,7 +207,6 @@
 // The distance rides after the name as a detail OF it, one step quieter, and never gives
 // way: a long trail name ellipsizes (.t-clip) before the number is squeezed — the name
 // can afford to lose characters, and four characters of distance are useless truncated.
-.head__dist,
 .view__dist {
   flex: none;
   color: var(--foreground-tertiary);
@@ -220,6 +219,9 @@
 .btn--quiet {
   min-height: 0;
   padding: 0;
+  /* no fill and no box, so no pill: its focus ring squares off round the words, as a
+     link's does (Ryan, 2026-12-21) */
+  border-radius: 0;
   font-weight: var(--font-weight-regular);
   letter-spacing: normal;
   white-space: nowrap;

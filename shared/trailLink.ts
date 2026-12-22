@@ -20,6 +20,8 @@
 // own label. Every heuristic below therefore prefers to decline rather than to invent
 // a title — a wrong name is worse than no name.
 
+import { shownDays } from "./calendar";
+import { DAY_WALK, type ListData, type ListMeta, type TripDay } from "./types";
 import { tidyText } from "./tidyText";
 
 /** A stored trail URL resolved into the three pieces a view renders. */
@@ -122,7 +124,9 @@ export function normalizeTrailUrl(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const value = raw.slice(0, MAX_TRAIL_URL_LEN);
   const url = safeUrl(value) ?? (BARE_WEB_ADDRESS.test(value.trim()) ? safeUrl(`https://${value.trim()}`) : null);
-  return url?.href ?? null;
+  // the encoded form is what is kept and read again, and can be several times the typed one:
+  // past the cap it would be cut on a later write, to a link that goes nowhere
+  return url && url.href.length <= MAX_TRAIL_URL_LEN ? url.href : null;
 }
 
 /**
@@ -230,3 +234,48 @@ export function parseTrailLink(
   const label = (rawLabel ?? "").trim();
   return { href: url.href, host, name: label || deriveName(url) || host };
 }
+
+/** The trail sites people link most, as each writes its own name; any other goes by its host. */
+const SITE_NAMES: Record<string, string> = {
+  "alltrails.com": "AllTrails",
+  "caltopo.com": "CalTopo",
+  "gaiagps.com": "Gaia GPS",
+  "komoot.com": "Komoot",
+  "strava.com": "Strava",
+  "wikiloc.com": "Wikiloc",
+};
+
+/**
+ * A hike's own trail link as its row reads it: the owner's name for it, or the SITE. Not
+ * the name off its address, which the list's link takes: the day's title and the trailhead
+ * right above already name the hike, so the page's longer version said it again (Ryan,
+ * 2026-12-21: "like the name is there twice").
+ */
+export function parseHikeLink(rawUrl: string | null | undefined, rawLabel?: string | null): TrailLink | null {
+  const link = parseTrailLink(rawUrl, rawLabel);
+  return link && { ...link, name: (rawLabel ?? "").trim() || SITE_NAMES[link.host] || link.host };
+}
+
+// ---- a trip's hikes, each with a page of its own ----
+// Here and not beside the day's other readers (tripDay.ts): the list's head asks, on the
+// editor's first load, and that module brings the whole of the trip's arithmetic with it.
+
+/** Whether a day's hike has a trail page of its own (DayEntry.trailUrl): a day that names
+ *  the trail it walks is a day that walks, before it has a distance; a rest day isn't. */
+export const linksTrail = (d: Pick<TripDay, "entries" | "rest"> | null | undefined): boolean =>
+  !d?.rest && !!d?.entries?.some((e) => e.kind === DAY_WALK && e.trailUrl);
+
+/** What two links to one page share. An AllTrails share adds who sent it to the address
+ *  ("?u=i&sh=…"), which is no part of the page; elsewhere a query can be what names it. */
+function trailPage(href: string): string {
+  const url = safeUrl(href);
+  if (!url) return href;
+  const host = displayHost(url);
+  return (host + url.pathname).replace(/\/$/, "") + (host === "alltrails.com" ? "" : url.search + url.hash);
+}
+
+/** How many trails the hikes of the days a trip shows link to, two days on one page counted once. From two
+ *  up, the list's head says how many rather than naming one link as if it were the trip
+ *  (Ryan, 2026-12-21: "the truth of a multi-day trip changes with multiple links"). */
+export const trailCount = (list: Partial<Pick<ListMeta, "startDate" | "endDate"> & Pick<ListData, "days">>): number =>
+  new Set(shownDays(list).filter(linksTrail).flatMap((d) => d.entries!.flatMap((e) => (e.kind === DAY_WALK && e.trailUrl ? trailPage(e.trailUrl) : [])))).size;

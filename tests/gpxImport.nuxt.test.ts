@@ -185,6 +185,18 @@ describe("a typed distance the file's own takes the place of", () => {
     expect(current.value!.routeGeometry).toBeTruthy();
   });
 
+  it("says nothing of a total several trails had set aside, nor offers it back", async () => {
+    const day = (id: string, sortOrder: number) => ({
+      id,
+      sortOrder,
+      distanceM: 8_000,
+      entries: [{ id: `${id}-w`, label: "Hike", kind: "walk" as const, trailUrl: `https://www.alltrails.com/trail/japan/${id}` }],
+    });
+    const { importer } = importerOn({ trailDistanceM: TYPED_M, days: [day("taisen", 0), day("aso", 1)] });
+    await importer.onGpx(fileOf(track));
+    expect(importer.replaced.value).toBeNull();
+  });
+
   it("says nothing when there was no typed distance to lose", async () => {
     // none at all
     const blank = importerOn({});

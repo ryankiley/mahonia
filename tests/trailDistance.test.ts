@@ -6,9 +6,12 @@ import {
   heightValue,
   normalizeDistanceUnit,
   normalizeTrailDistanceM,
+  ownTrailM,
   parseDistanceM,
   resolveDistanceUnit,
+  tripLengthM,
 } from "../shared/trailDistance";
+import type { TripDay } from "../shared/types";
 
 describe("parseDistanceM", () => {
   it("reads a bare number in the fallback unit", () => {
@@ -208,5 +211,56 @@ describe("normalizeTrailDistanceM", () => {
     expect(normalizeTrailDistanceM(Number.NaN)).toBeUndefined();
     expect(normalizeTrailDistanceM(Number.POSITIVE_INFINITY)).toBeUndefined();
     expect(normalizeTrailDistanceM(1e12)).toBeUndefined();
+  });
+});
+
+describe("how far a trip goes", () => {
+  const hike = (id: string, distanceM?: number, over: Partial<TripDay> = {}): TripDay => ({
+    id,
+    sortOrder: 0,
+    distanceM,
+    entries: [{ id: `${id}-w`, label: "Hike", kind: "walk", trailUrl: `https://www.alltrails.com/trail/japan/${id}` }],
+    ...over,
+  });
+
+  it("is its days together on a trip of several trails, whatever was typed for the lot", () => {
+    const days = [hike("taisen", 16_000), hike("aso", 8_000)];
+    expect(tripLengthM({ trailDistanceM: 50_000, days })).toBe(24_000);
+    expect(ownTrailM({ trailDistanceM: 50_000, days })).toBeUndefined();
+  });
+
+  it("is what was typed until a day says how far it goes", () => {
+    expect(tripLengthM({ trailDistanceM: 50_000, days: [hike("taisen"), hike("aso")] })).toBe(50_000);
+  });
+
+  it("keeps a route's own length, which its map and chart are drawn to", () => {
+    const days = [hike("taisen", 16_000), hike("aso", 8_000)];
+    expect(tripLengthM({ trailDistanceM: 50_000, routeGeometry: "abc", days })).toBe(50_000);
+  });
+
+  it("keeps the trail's length on a trip of one, with only some of its days filled in", () => {
+    expect(tripLengthM({ trailDistanceM: 64_000, days: [hike("timberline", 16_000), { id: "d2", sortOrder: 1 }] })).toBe(64_000);
+  });
+
+  it("counts each hike of a day that walks twice", () => {
+    const twice = hike("a", undefined, {
+      entries: [
+        { id: "w1", label: "Hike", kind: "walk", distanceM: 3_000 },
+        { id: "w2", label: "Hike", kind: "walk", distanceM: 2_000 },
+      ],
+    });
+    expect(tripLengthM({ days: [twice] })).toBe(5_000);
+  });
+
+  it("leaves out a day stored past the trip's end date, its distance and its trail", () => {
+    const days = [hike("a", 10_000), { ...hike("b", 8_000), sortOrder: 1 }, { ...hike("c", 20_000), sortOrder: 2 }];
+    const dates = { startDate: "2026-07-01", endDate: "2026-07-02" };
+    expect(tripLengthM({ ...dates, days })).toBe(18_000);
+    expect(ownTrailM({ startDate: "2026-07-01", endDate: "2026-07-01", trailDistanceM: 50_000, days })).toBe(50_000);
+  });
+
+  it("keeps the stored length where hikes walk routes of their own", () => {
+    const routes = [{ id: "r", geometry: "abc", distanceM: 15_000, sortOrder: 0 }];
+    expect(ownTrailM({ trailDistanceM: 40_000, routes, days: [hike("a"), hike("b", 5_000)] })).toBe(40_000);
   });
 });

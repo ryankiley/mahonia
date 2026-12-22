@@ -146,8 +146,8 @@ export function routePinKind(category: string | undefined): Extract<WaypointKind
   return SIGHTS.has(category) ? "landmark" : WATER.has(category) ? "water" : undefined;
 }
 
-/** The common names of the walk's two rows, its two ends: what each IS on the day, as
- *  "Breakfast" is, with the place it's at after it (DayEntry.place) */
+/** What the walk's two ends are: what their rows ask for until each has a place, which is
+ *  then the row's name, and what the map calls them (MapPlace.what) */
 export const TRAILHEAD = "Trailhead";
 export const TRAIL_END = "Trail end";
 /** The id the walk's trail end goes by where it stands as a row of its own: its pin on the

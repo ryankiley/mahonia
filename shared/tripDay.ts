@@ -5,7 +5,7 @@
 // "Day 2" to whoever you sent the link to is the kind of drift nobody notices until it
 // is everywhere.
 
-import { DAY_MS, utcMidnight } from "./calendar";
+import { DAY_MS, tripDays, utcMidnight } from "./calendar";
 import { clockMinutes } from "./clockTime";
 import { naturalTime } from "./dayTimes";
 import { placeKindOf } from "./places";
@@ -13,7 +13,6 @@ import { cumulativeM, jumpsAlongM, type LatLon, lineToTrail, snapAlong } from ".
 import { saysPieces } from "./routeDays";
 import { dayRanges, type DayRange } from "./tripPlan";
 import { DAY_WALK, SLEEP_KINDS, type DayEntry, type ListMeta, type TripDay } from "./types";
-import { tripDays } from "./foodPlan";
 import { MAX_DAYS } from "./ops";
 import { sameText } from "./tidyText";
 

@@ -18,8 +18,8 @@ let wrapper: VueWrapper;
 
 const name = () => wrapper.get("button.head__link");
 const datesButton = () => wrapper.get("button.head__datesbtn");
-const panel = () => wrapper.find(".head__panel");
-const card = () => wrapper.find(".head__card");
+const panel = () => wrapper.find(".linkpanel");
+const card = () => wrapper.find(".linkcard");
 const dates = () => wrapper.find(".head__datespanel");
 const pinned = () => card().exists() && card().classes("is-pinned");
 
@@ -263,5 +263,45 @@ describe("the calendar once a range is picked", () => {
     picker.vm.$emit("update", { start: "2026-08-04", end: "2026-08-06" });
     await vi.advanceTimersByTimeAsync(350);
     expect(document.activeElement).toBe(datesButton().element);
+  });
+});
+
+describe("a trip whose hikes link to several trails", () => {
+  it("says how many as a plain fact, with nothing here to open", async () => {
+    await wrapper.setProps({
+      snapshot: {
+        ...snapshotFor({ shareCode: "SNAPCODE0001", slug: "test-list-aaa111", title: "Timberline" }),
+        trailUrl: "https://example.com/timberline",
+        days: ["taisen", "takadake"].map((t, i) => ({
+          id: t,
+          sortOrder: i,
+          entries: [{ id: `${t}-hike`, label: "Hike", kind: "walk" as const, trailUrl: `https://www.alltrails.com/trail/japan/${t}` }],
+        })),
+      },
+    });
+    await vi.waitFor(() => expect(wrapper.find(".head__count").exists()).toBe(true));
+    expect(wrapper.get(".head__count").text()).toBe("2 trails");
+    expect(wrapper.get(".head__count").element.closest("button")).toBeNull();
+    expect(wrapper.get(".head__trail").findAll("button")).toHaveLength(1); // the dates
+    expect(card().exists()).toBe(false);
+    expect(panel().exists()).toBe(false);
+  });
+
+  it("takes an open panel away for good when a second trail is linked", async () => {
+    const list = (n: number) => ({
+      ...snapshotFor({ shareCode: "SNAPCODE0001", slug: "test-list-aaa111", title: "Timberline" }),
+      days: ["taisen", "takadake"].slice(0, n).map((t, i) => ({
+        id: t,
+        sortOrder: i,
+        entries: [{ id: `${t}-hike`, label: "Hike", kind: "walk" as const, trailUrl: `https://www.alltrails.com/trail/japan/${t}` }],
+      })),
+    });
+    await wrapper.setProps({ snapshot: list(1) });
+    await wrapper.get("button.head__add").trigger("click");
+    expect(panel().exists()).toBe(true);
+    await wrapper.setProps({ snapshot: list(2) });
+    await wrapper.setProps({ snapshot: list(1) });
+    await flushPromises();
+    expect(panel().exists()).toBe(false);
   });
 });

@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-21",
+  "added": [
+    "Give each hike on a trip its own trail link; with two or more, the top of the list says how many."
+  ],
+  "changed": [
+    "On a trip’s days, a hike’s start and end are named by their places instead of “Trailhead” and “Trail end”.",
+    "The trip’s distance is on the Trip tab only, no longer beside the trail’s name on the Gear tab."
+  ],
+  "fixed": [
+    "On a shared trip with no route, the night’s row no longer shows a stray distance under its name."
+  ]
+}

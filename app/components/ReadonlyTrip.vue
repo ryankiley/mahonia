@@ -5,6 +5,7 @@ import { carryFromLabel } from "~/utils/dayFactLines";
 import { SvgIcon } from "~/utils/icon";
 import { nightKindMeta } from "~/utils/nightKinds";
 import { waypointKindMeta } from "~/utils/waypointKinds";
+import { linksTrail, parseHikeLink } from "~~/shared/trailLink";
 import { dayTimeline, isWalk, nightKindOf, shownDayCount } from "~~/shared/tripDay";
 import { formatClockSpan } from "~~/shared/clockTime";
 import { formatHours, guessDayTimes } from "~~/shared/dayTimes";
@@ -126,8 +127,8 @@ const dayHours = computed(() => {
 /** each day's rows in the order they happen, the walk among them, as the editor lists
  *  them (shared/tripDay dayTimeline) */
 const timelines = computed(() => days.value.map((d, i) => dayTimeline(d.entries, d.id, walks(i))));
-/** a day with a walk to list: one that goes some way or climbs, its figures under its row */
-const walks = (i: number) => !walksNowhere(i) && (!!dayDistancesM.value[i] || climbFor(i) != null);
+/** a day with a walk to list: one that goes some way, climbs or names its trail, its figures under its row */
+const walks = (i: number) => !walksNowhere(i) && (!!dayDistancesM.value[i] || climbFor(i) != null || linksTrail(days.value[i]));
 /** each day's ends in the rows that say them, as the editor lays them out (useTrailPlanRoute foldDays) */
 const { folds, trailheadAt, trailEndOf } = foldDays(timelines);
 /** a day whose night has a row, the list's last: one that ends anywhere its rows say
@@ -190,8 +191,10 @@ function subParts(e: DayEntry, i: number): SubPart[] {
 
 /** whether the hike's trail end has a row: a place, a note, or when it's reached */
 const listsTrailEnd = (e: DayEntry, i: number) => !!(e.to || e.endNote || arrivalPart(e, i) || trailEndOf(i, e.id));
-/** whether the hike has either end to list, so its row reads Trailhead */
-const listsEnds = (e: DayEntry, i: number) => !!e.from || listsTrailEnd(e, i);
+/** where a row is, said under its name: not the hike's, whose name is where it starts */
+const rowPlace = (e: DayEntry) => (isWalk(e) ? undefined : placeOf(e));
+/** what a trail end's glyph says, spoken: the night or the finish it is, or the trail end */
+const trailEndSaid = (e: DayEntry, i: number) => trailEndMeta(e, i)?.label ?? (e.to ? TRAIL_END : null);
 /** the trail end's sub-line after where it is, part by part, as a row's (subParts): when
  *  it's reached, its height where the night's row folded into the hotel's or into it, its
  *  note */
@@ -202,6 +205,9 @@ function endParts(e: DayEntry, i: number): SubPart[] {
     e.endNote ? { t: e.endNote, c: "trip__placenote" } : null,
   ].filter(isPart);
 }
+
+/** the hike's own trail page (DayEntry.trailUrl), on a trip of several */
+const trailOf = (e: DayEntry) => (isWalk(e) ? parseHikeLink(e.trailUrl, e.trailLabel) : null);
 
 /** a height's figure and its unit apart, the unit in the lesser ink, as the editor's */
 const heightFig = (m: number) => heightValue(m, distanceUnit.value, heightStepFor(distanceUnit.value));
@@ -350,9 +356,12 @@ const tripId = useId();
             <li class="trip__row" :class="{ tripday__onhike: isWalk(e) && listsTrailEnd(e, i) }">
               <span class="trip__what">
                 <SvgIcon :icon="isWalk(e) ? HIKE_END_ICON.trailhead : PLACE_KIND_META[placeKindOf(e)].icon" class="trip__node" aria-hidden="true" />
-                <!-- its common name, as the editor's row reads it: the hike's Trailhead
-                     where it has ends, its trail end a row of its own after its pins -->
-                <span>{{ isWalk(e) && listsEnds(e, i) ? TRAILHEAD : e.label }}</span>
+                <!-- its common name, as the editor's row reads it: the hike's is where it
+                     starts, or Trailhead while that isn't said and it has another end to
+                     list, its trail end a row of its own after its pins. The glyph says
+                     which end it is, so it's spoken. -->
+                <span v-if="isWalk(e) && e.from"><span class="visually-hidden">{{ TRAILHEAD }}: </span><TripPlaceAt :place="e.from" name /></span>
+                <span v-else>{{ isWalk(e) && listsTrailEnd(e, i) ? TRAILHEAD : e.label }}</span>
               </span>
               <!-- where the route's own trailhead stands for it, how far along (folds) -->
               <span v-if="isWalk(e) && trailheadAt(i, e.id) != null" class="trip__at">{{ distanceAt(trailheadAt(i, e.id)!) }}</span>
@@ -361,8 +370,8 @@ const tripId = useId();
                    Maps where it knows where it is, with the arrow every link out of the
                    page wears (Forecast's); then its time; then the note in the aside
                    voice. -->
-              <span v-if="placeOf(e) || subParts(e, i).length" class="trip__sub tripday__parts">
-                <span v-if="placeOf(e)" class="tripday__part"><TripPlaceAt :place="placeOf(e)!" /></span>
+              <span v-if="rowPlace(e) || subParts(e, i).length" class="trip__sub tripday__parts">
+                <span v-if="rowPlace(e)" class="tripday__part"><TripPlaceAt :place="rowPlace(e)!" /></span>
                 <span v-for="(part, k) in subParts(e, i)" :key="k" class="tripday__part" :class="part.c"><span v-if="part.sr" class="visually-hidden">{{ part.sr }}</span><span v-if="part.approx" aria-hidden="true">~</span><NoteText :text="part.t" /></span>
               </span>
               <!-- THE HIKE'S FIGURES AND GROUND, under its row and not at the top of the
@@ -373,25 +382,29 @@ const tripId = useId();
                    stretch, the longest carry, and where the trail ends on a day whose
                    hotel has its own row. Each behind its glyph (Ryan, 2026-12-06: "I also
                    miss the icons we had"). -->
-              <div v-if="isWalk(e) && (hikeFigs(i) || hikeFacts(i))" class="tripday__hikefigs trip__hikefigs">
-                <p v-if="hikeFigs(i)" class="tripday__hikeline tripday__hikeline--figs">
-                  <span v-if="dayDistancesM[i] && !distanceOnChart(i)" class="tripday__hikepart">
-                    <SvgIcon :icon="IconFootsteps" class="tripday__gl" aria-hidden="true" />
-                    <span><span class="visually-hidden">Distance </span><span class="tripday__fig">{{ distanceFig(dayDistancesM[i]!) }}</span> {{ distanceUnit }}</span>
-                  </span>
-                  <!-- the editor's walking time, its glyph the clock its band reads -->
-                  <span v-if="dayHours[i]" class="tripday__hikepart">
-                    <SvgIcon :icon="clockIcon(dayHours[i]!)" class="tripday__gl" aria-hidden="true" />
-                    <span><span class="visually-hidden">Walking time </span><span class="tripday__fig">{{ formatHours(dayHours[i]!) }}</span></span>
-                  </span>
-                  <!-- `!= null`: a day that genuinely climbs nothing still has a climb to report -->
-                  <span v-if="climbFor(i) != null" class="tripday__hikepart">
-                    <SvgIcon :icon="StairsGlyph" class="tripday__gl" aria-hidden="true" />
-                    <span><span class="visually-hidden">Climb </span><span class="tripday__fig">{{ heightFig(climbFor(i)!) }}</span> {{ heightUnit }}</span>
-                  </span>
-                  <span v-if="descentFor(i) != null" class="tripday__hikepart">
-                    <SvgIcon :icon="StairsGlyph" class="tripday__gl tripday__gl--down" aria-hidden="true" />
-                    <span><span class="visually-hidden">Descent </span><span class="tripday__fig">{{ heightFig(descentFor(i)!) }}</span> {{ heightUnit }}</span>
+              <div v-if="isWalk(e) && (hikeFigs(i) || hikeFacts(i) || trailOf(e))" class="tripday__hikefigs trip__hikefigs">
+                <p v-if="hikeFigs(i) || trailOf(e)" class="tripday__hikeline tripday__hikeline--figs">
+                  <HikeTrailLink v-if="trailOf(e)" :link="trailOf(e)!" />
+                  <!-- together, so they drop under the link as one where they don't fit beside it -->
+                  <span v-if="hikeFigs(i)" class="tripday__hikefigsrow">
+                    <span v-if="dayDistancesM[i] && !distanceOnChart(i)" class="tripday__hikepart">
+                      <SvgIcon :icon="IconFootsteps" class="tripday__gl" aria-hidden="true" />
+                      <span><span class="visually-hidden">Distance </span><span class="tripday__fig">{{ distanceFig(dayDistancesM[i]!) }}</span> {{ distanceUnit }}</span>
+                    </span>
+                    <!-- the editor's walking time, its glyph the clock its band reads -->
+                    <span v-if="dayHours[i]" class="tripday__hikepart">
+                      <SvgIcon :icon="clockIcon(dayHours[i]!)" class="tripday__gl" aria-hidden="true" />
+                      <span><span class="visually-hidden">Walking time </span><span class="tripday__fig">{{ formatHours(dayHours[i]!) }}</span></span>
+                    </span>
+                    <!-- `!= null`: a day that genuinely climbs nothing still has a climb to report -->
+                    <span v-if="climbFor(i) != null" class="tripday__hikepart">
+                      <SvgIcon :icon="StairsGlyph" class="tripday__gl" aria-hidden="true" />
+                      <span><span class="visually-hidden">Climb </span><span class="tripday__fig">{{ heightFig(climbFor(i)!) }}</span> {{ heightUnit }}</span>
+                    </span>
+                    <span v-if="descentFor(i) != null" class="tripday__hikepart">
+                      <SvgIcon :icon="StairsGlyph" class="tripday__gl tripday__gl--down" aria-hidden="true" />
+                      <span><span class="visually-hidden">Descent </span><span class="tripday__fig">{{ heightFig(descentFor(i)!) }}</span> {{ heightUnit }}</span>
+                    </span>
                   </span>
                 </p>
                 <p v-if="hikeFacts(i)" class="tripday__hikeline">
@@ -441,11 +454,10 @@ const tripId = useId();
                   <!-- the night it ends in, or the finish, in its glyph, spoken since the
                        glyph isn't (trailEndMeta) -->
                   <SvgIcon :icon="trailEndMeta(e, i)?.icon ?? HIKE_END_ICON.trailend" class="trip__node" aria-hidden="true" />
-                  <span><span v-if="trailEndMeta(e, i)" class="visually-hidden">{{ trailEndMeta(e, i)!.label }}: </span>{{ TRAIL_END }}</span>
+                  <span><span v-if="trailEndSaid(e, i)" class="visually-hidden">{{ trailEndSaid(e, i) }}: </span><TripPlaceAt v-if="e.to" :place="e.to" name /><template v-else>{{ TRAIL_END }}</template></span>
                 </span>
                 <span v-if="trailEndOf(i, e.id)?.trailEndM != null" class="trip__at">{{ distanceAt(trailEndOf(i, e.id)!.trailEndM!) }}</span>
-                <span class="trip__sub tripday__parts">
-                  <span v-if="e.to" class="tripday__part"><TripPlaceAt :place="e.to" /></span>
+                <span v-if="endParts(e, i).length" class="trip__sub tripday__parts">
                   <span v-for="(part, k) in endParts(e, i)" :key="k" class="tripday__part" :class="part.c"><span v-if="part.sr" class="visually-hidden">{{ part.sr }}</span><span v-if="part.approx" aria-hidden="true">~</span><NoteText :text="part.t" /></span>
                 </span>
               </li>
@@ -461,7 +473,9 @@ const tripId = useId();
               <span v-if="d.label"><span class="visually-hidden">{{ nightOf(i).label }}: </span>{{ d.label }}</span>
               <span v-else class="trip__unnamed">{{ nightOf(i).label }}</span>
             </span>
-            <span v-if="dayEnds[i]" class="trip__at">{{ distanceAt(dayEnds[i]!.alongM) }}</span>
+            <!-- only on a route, as the editor's: without one it's the days' miles added up,
+                 which says nothing about where the lodge is -->
+            <span v-if="list.routeGeometry && dayEnds[i]" class="trip__at">{{ distanceAt(dayEnds[i]!.alongM) }}</span>
             <span v-if="campHeights[i]" class="trip__sub">
               <span class="tripday__fig">{{ campHeights[i] }}</span>
             </span>
@@ -678,6 +692,7 @@ const tripId = useId();
   .trip__at {
     grid-column: 1 / -1;
     justify-self: start;
+    margin-left: var(--name-x);
   }
 }
 </style>

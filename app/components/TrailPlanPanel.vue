@@ -14,6 +14,7 @@ import { shiftIsoDate } from "~~/shared/calendar";
 import { dayLabel, dayTimeline, END_OFF_ROUTE_M, isWalk, moveDayRow, nightKindOf, placeByTime, shownDayCount, tripDayRanges } from "~~/shared/tripDay";
 import { formatClockSpan, parseClockSpan } from "~~/shared/clockTime";
 import { formatHours, guessDayTimes, newRowIndex } from "~~/shared/dayTimes";
+import { trailCount } from "~~/shared/trailLink";
 import { guessPlaceKind, locatedPlaces, placeKindOf, placeOf, routePinKind, TRAIL_END, trailEndIdOf, TRAILHEAD, type PickedPlace } from "~~/shared/places";
 import { HIKE_END_ICON, placeWhat } from "~/utils/placeKinds";
 import { sameText } from "~~/shared/tidyText";
@@ -293,6 +294,10 @@ watch(
     if (g) drawingRoute.value = false;
   },
 );
+/** a map file goes in here on a trip whose hikes link to several trails (ListHead's count has no
+ *  panel to hold it); not where each walks a route of its own, and the list's isn't drawn */
+const takesFile = computed(() => !perHike.value && trailCount(props.snapshot) > 1);
+const routeFile = useRouteFile();
 /** the name that empty map looks for (RouteMap's trailName) */
 const trailName = computed(() => trailSearchName(props.snapshot));
 
@@ -403,9 +408,14 @@ function openWalking(i: number) {
   opened.value = new Set(opened.value).add(i);
   nextTick(() => document.querySelector<HTMLInputElement>(`input[aria-label^="Distance on day ${i + 1},"]`)?.focus());
 }
-// focus left an opened day's figures: it reads as whatever it now is
-function closeWalking(i: number, e: FocusEvent) {
-  if (!opened.value.has(i) || (e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) return;
+// focus left an opened day's figures: it reads as whatever it now is. Asked a tick later: a
+// link refused by the Enter that blurred it takes focus back, and one refused by a press
+// elsewhere holds its panel open to say why, and the row they are in has to be there.
+async function closeWalking(i: number, e: FocusEvent) {
+  const figures = e.currentTarget as HTMLElement;
+  if (!opened.value.has(i) || figures.contains(e.relatedTarget as Node | null)) return;
+  await nextTick();
+  if (figures.contains(document.activeElement) || figures.querySelector('.linkpanel [role="alert"]')) return;
   opened.value = without(opened.value, i);
 }
 /** a typed zero, with or without its unit: "0", "0.0", "0 mi" */
@@ -740,6 +750,10 @@ function noteEntry(i: number, id: string, e: Event, key: "note" | "endNote" = "n
   const note = typed(e) || undefined;
   editEntry(i, id, (x) => ({ ...x, [key]: note }));
 }
+/** The hike's trail link (HikeTrail), {} to take it off. */
+function linkEntry(i: number, id: string, link: Pick<DayEntry, "trailUrl" | "trailLabel">) {
+  editEntry(i, id, (x) => ({ ...x, trailUrl: link.trailUrl, trailLabel: link.trailLabel }));
+}
 /** The place whose row is being edited, which offers its note: set by focus landing in
  *  one of its fields, held while focus moves within the row, and let go when it leaves,
  *  as a gear row holds its sub-line (ItemRow's nameEditing). An empty note folds back. */
@@ -751,16 +765,6 @@ function onPlaceFocusOut(id: string, e: FocusEvent) {
   if ((e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) return;
   if (notingPlace.value === id) notingPlace.value = null;
 }
-// Trailhead and Trail end are fixed names with no field to click into, so a click on
-// one opens its row's note (Ryan, 2026-12-06: "trail head and trail ends need note
-// fields"), where a place's name opens its row by being typed in.
-async function noteFixedRow(id: string, e: MouseEvent) {
-  const row = (e.currentTarget as HTMLElement).closest("li");
-  notingPlace.value = id;
-  await nextTick();
-  row?.querySelector<HTMLTextAreaElement>(".plan__placenote textarea")?.focus();
-}
-
 // The day's title and note commit on change like the figures do. "" is the clear: a
 // string survives the JSON trip whole, so it needs no sentinel (see DayPatch).
 function commitDayTitle(d: TripDay | null, i: number, e: Event) {
@@ -879,14 +883,17 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
          brotli with its worker, utils/mapKit.ts), are only REQUESTED when a list has a route.
          A packing list with no GPX never downloads a byte of it, which is the right default
          for a feature secondary to the actual job here. -->
-    <!-- No route yet: the other way to one, beside the file the trail row above takes, is to
-         draw it. The map comes up for it, open and drawing (RouteMap's drawFirst). -->
-    <p v-if="!snapshot.routeGeometry && !drawingRoute" class="plan__draw">
-      <button type="button" class="btn btn--quiet" @click="drawingRoute = true">
+    <!-- No route yet: the other way to one, beside a file, is to draw it. The map comes up
+         for it, open and drawing (RouteMap's drawFirst). The file goes in at the trail's own
+         panel in the header, or here on a trip of several, whose header has none; there it
+         stays with a route in, to replace it. -->
+    <div v-if="(!snapshot.routeGeometry && !drawingRoute) || takesFile" class="plan__draw">
+      <button v-if="!snapshot.routeGeometry && !drawingRoute" type="button" class="btn btn--quiet" @click="drawingRoute = true">
         <SvgIcon :icon="IconDraw" aria-hidden="true" />
         Draw the route on the map
       </button>
-    </p>
+      <RouteFileField v-if="takesFile" :state="routeFile" :has-route="!!snapshot.trailProfile" :unit="distanceUnit" />
+    </div>
     <LazyRouteMap
       v-if="snapshot.routeGeometry || drawingRoute"
       :geometry="snapshot.routeGeometry ?? ''"
@@ -1188,10 +1195,17 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               <!-- EVERY ROW READS ITS COMMON NAME, THEN WHERE IT IS (Ryan, 2026-12-06:
                    "very clear formatting consistency with common name of row, then a maps
                    named location too"): "Breakfast", then the hotel it's at, first on the
-                   line under it. The hike's is Trailhead, its other end's row Trail end
-                   (Ryan, 2026-12-06: "trail head and trail end as two rows"), fixed, since
-                   that is what they are; a place's is typed. -->
-              <span v-if="isWalk(e)" class="field wprow__name plan__fixedname" @click="noteFixedRow(e.id, $event)">{{ TRAILHEAD }}</span>
+                   line under it. The hike's two rows (Ryan, 2026-12-06: "trail head
+                   and trail end as two rows") are named by where they are, the boot and the
+                   flag saying which end is which (Ryan, 2026-12-21: "should we just use name
+                   of those places? imo the icon is clear"): Trailhead and Trail end are what
+                   each asks for while it's empty. -->
+              <span v-if="isWalk(e)" class="wprow__name plan__at">
+                <!-- the hike's start: with its trail end it puts the day on the route
+                     (shared/tripDay tripDayRanges), so the map's colour, the profile, the
+                     distance and the climb follow -->
+                <RowPlaceField :day="i + 1" :near="placeBias[i] ?? null" :place="e.from" :prompt="TRAILHEAD" :label="`Where the hike on day ${i + 1} starts`" @add="(p) => setHikeEnd(i, e.id, 'from', p)" />
+              </span>
               <input
                 v-else
                 class="field wprow__name"
@@ -1250,17 +1264,15 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                      "cable car and luggage transfer and breakfast all need locations"): the
                      map's name for it, from the place search, picked or typed, the arrow
                      after it the way out to Google Maps where it knows where it is (Ryan,
-                     2026-12-06: "put the arrow for links on the trailing side"). The hike's is
-                     its trailhead: with its trail end it puts the day on the route
-                     (shared/tripDay tripDayRanges), so the map's colour, the profile, the
-                     distance and the climb follow. -->
-                <span class="tripday__part plan__at">
+                     2026-12-06: "put the arrow for links on the trailing side"). The hike's
+                     is its name, above. -->
+                <span v-if="!isWalk(e)" class="tripday__part plan__at">
                   <RowPlaceField
                     :day="i + 1"
                     :near="placeBias[i] ?? null"
                     :place="placeOf(e)"
-                    :label="isWalk(e) ? `Where the hike on day ${i + 1} starts` : `Where ${e.label} is, on day ${i + 1}`"
-                    @add="(p) => (isWalk(e) ? setHikeEnd(i, e.id, 'from', p) : placeEntry(i, e.id, p))"
+                    :label="`Where ${e.label} is, on day ${i + 1}`"
+                    @add="(p) => placeEntry(i, e.id, p)"
                   />
                 </span>
                 <span v-if="e.time || notingPlace === e.id || guessText(i, e.id)" class="tripday__part">
@@ -1295,55 +1307,61 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                    time is its own explanation's trigger, a button a keyboard can reach. -->
               <div v-if="isWalk(e)" class="wprow__sub plan__hikefigs tripday__hikefigs" @focusout="closeWalking(i, $event)">
                 <p class="plan__hikeline tripday__hikeline tripday__hikeline--figs">
-                  <!-- not where the day's chart is drawn under it, whose scale ends at the
-                       same figure (Ryan, 2026-12-06: "remove this one since it's on the
-                       graph"); typed, it stays, as the field it's set in -->
-                  <span v-if="!distanceOnChart(i)" class="tripday__hikepart plan__hikepart">
-                    <SvgIcon :icon="IconFootsteps" class="tripday__gl" aria-hidden="true" />
-                    <!-- placed by its ends, the day walks its stretch's length, not a figure
-                         to type -->
-                    <span v-if="ranges[i]?.placed"><span class="visually-hidden">Distance </span><span class="plan__fig tripday__fig">{{ distanceValue(dayDistancesM[i]) }}</span></span>
-                    <input
-                      v-else
-                      class="plan__time"
-                      inputmode="decimal"
-                      :value="distanceValue(d?.distanceM)"
-                      :size="Math.max(1, (distanceValue(d?.distanceM) || pieceDistance(i)).length)"
-                      :aria-label="`Distance on day ${i + 1}, in ${distanceUnit}`"
-                      :placeholder="pieceDistance(i) || '—'"
-                      @change="commitDayDistance(d, i, $event)"
-                    />
-                    <span>{{ distanceUnit }}</span>
-                  </span>
-                  <!-- no `~` on this one: the RANGE is the hedge -->
-                  <span class="tripday__hikepart plan__hikepart">
-                    <Tooltip v-if="estimates[i]" text="Time on your feet, without breaks. The slope and your pack’s weight set the pace." preferred-placement="top">
-                      <button type="button" class="plan__est" :aria-label="`Walking time ${formatHours(estimates[i]!.hours)}`">
-                        <SvgIcon :icon="clockIcon(estimates[i]!.hours)" class="tripday__gl" aria-hidden="true" />
-                        <span class="plan__fig tripday__fig">{{ formatHours(estimates[i]!.hours) }}</span>
-                      </button>
-                    </Tooltip>
-                    <template v-else>
-                      <SvgIcon :icon="clockIcon(undefined)" class="tripday__gl" aria-hidden="true" />
-                      <span><span class="plan__fig tripday__fig">—</span> hr</span>
-                    </template>
-                  </span>
-                  <span class="tripday__hikepart plan__hikepart">
-                    <SvgIcon :icon="StairsGlyph" class="tripday__gl" aria-hidden="true" />
-                    <input
-                      class="plan__time"
-                      inputmode="decimal"
-                      :value="ascentReadout(climbFor(i))"
-                      :size="Math.max(1, ascentReadout(climbFor(i)).length)"
-                      :aria-label="`Climb on day ${i + 1}, in ${ascentUnit}`"
-                      placeholder="—"
-                      @change="commitDayClimb(d, i, $event)"
-                    />
-                    <span>{{ ascentUnit }}</span>
-                  </span>
-                  <span v-if="descentFor(i) != null" class="tripday__hikepart plan__hikepart plan__descent">
-                    <SvgIcon :icon="StairsGlyph" class="tripday__gl tripday__gl--down" aria-hidden="true" />
-                    <span><span class="visually-hidden">Descent </span><span class="plan__fig tripday__fig">{{ ascentReadout(descentFor(i)) }}</span> {{ ascentUnit }}</span>
+                  <!-- the walk's page, first (Ryan, 2026-12-21), its own on a trip
+                       of several -->
+                  <HikeTrail :day="i + 1" :hike="e" :active="notingPlace === e.id" @change="(l) => linkEntry(i, e.id, l)" />
+                  <!-- together, so they drop under the link as one where they don't fit beside it -->
+                  <span class="tripday__hikefigsrow">
+                    <!-- not where the day's chart is drawn under it, whose scale ends at the
+                         same figure (Ryan, 2026-12-06: "remove this one since it's on the
+                         graph"); typed, it stays, as the field it's set in -->
+                    <span v-if="!distanceOnChart(i)" class="tripday__hikepart plan__hikepart">
+                      <SvgIcon :icon="IconFootsteps" class="tripday__gl" aria-hidden="true" />
+                      <!-- placed by its ends, the day walks its stretch's length, not a figure
+                           to type -->
+                      <span v-if="ranges[i]?.placed"><span class="visually-hidden">Distance </span><span class="plan__fig tripday__fig">{{ distanceValue(dayDistancesM[i]) }}</span></span>
+                      <input
+                        v-else
+                        class="plan__time"
+                        inputmode="decimal"
+                        :value="distanceValue(d?.distanceM)"
+                        :size="Math.max(1, (distanceValue(d?.distanceM) || pieceDistance(i)).length)"
+                        :aria-label="`Distance on day ${i + 1}, in ${distanceUnit}`"
+                        :placeholder="pieceDistance(i) || '—'"
+                        @change="commitDayDistance(d, i, $event)"
+                      />
+                      <span>{{ distanceUnit }}</span>
+                    </span>
+                    <!-- no `~` on this one: the RANGE is the hedge -->
+                    <span class="tripday__hikepart plan__hikepart">
+                      <Tooltip v-if="estimates[i]" text="Time on your feet, without breaks. The slope and your pack’s weight set the pace." preferred-placement="top">
+                        <button type="button" class="plan__est" :aria-label="`Walking time ${formatHours(estimates[i]!.hours)}`">
+                          <SvgIcon :icon="clockIcon(estimates[i]!.hours)" class="tripday__gl" aria-hidden="true" />
+                          <span class="plan__fig tripday__fig">{{ formatHours(estimates[i]!.hours) }}</span>
+                        </button>
+                      </Tooltip>
+                      <template v-else>
+                        <SvgIcon :icon="clockIcon(undefined)" class="tripday__gl" aria-hidden="true" />
+                        <span><span class="plan__fig tripday__fig">—</span> hr</span>
+                      </template>
+                    </span>
+                    <span class="tripday__hikepart plan__hikepart">
+                      <SvgIcon :icon="StairsGlyph" class="tripday__gl" aria-hidden="true" />
+                      <input
+                        class="plan__time"
+                        inputmode="decimal"
+                        :value="ascentReadout(climbFor(i))"
+                        :size="Math.max(1, ascentReadout(climbFor(i)).length)"
+                        :aria-label="`Climb on day ${i + 1}, in ${ascentUnit}`"
+                        placeholder="—"
+                        @change="commitDayClimb(d, i, $event)"
+                      />
+                      <span>{{ ascentUnit }}</span>
+                    </span>
+                    <span v-if="descentFor(i) != null" class="tripday__hikepart plan__hikepart plan__descent">
+                      <SvgIcon :icon="StairsGlyph" class="tripday__gl tripday__gl--down" aria-hidden="true" />
+                      <span><span class="visually-hidden">Descent </span><span class="plan__fig tripday__fig">{{ ascentReadout(descentFor(i)) }}</span> {{ ascentUnit }}</span>
+                    </span>
                   </span>
                 </p>
                 <p v-if="dayDistancesM[i] && (dayFactLines[i]?.length || dayCarries[i])" class="plan__facts tripday__hikeline">
@@ -1402,14 +1420,13 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 <span v-else class="wprow__fixedkind wprow__rail plan__campkind" role="img" aria-label="The trail end">
                   <SvgIcon :icon="HIKE_END_ICON.trailend" aria-hidden="true" />
                 </span>
-                <span class="field wprow__name plan__fixedname" @click="noteFixedRow(trailEndIdOf(e.id), $event)">{{ TRAIL_END }}</span>
+                <span class="wprow__name plan__at">
+                  <RowPlaceField :day="i + 1" :near="placeBias[i] ?? null" :place="e.to" :prompt="TRAIL_END" :label="`Where the hike on day ${i + 1} ends`" @add="(p) => setHikeEnd(i, e.id, 'to', p)" />
+                </span>
                 <span v-if="trailEndOf(i, e.id)?.trailEndM != null" class="wprow__dist">{{ distanceAt(trailEndOf(i, e.id)!.trailEndM!) }}</span>
                 <span v-else class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i] }}</span></span>
                 <span class="wprow__del" aria-hidden="true" />
                 <div class="wprow__sub plan__placesub tripday__parts">
-                  <span class="tripday__part plan__at">
-                    <RowPlaceField :day="i + 1" :near="placeBias[i] ?? null" :place="e.to" :label="`Where the hike on day ${i + 1} ends`" @add="(p) => setHikeEnd(i, e.id, 'to', p)" />
-                  </span>
                   <!-- when it's reached, from the trailhead's time and the walking time, a
                        guess's quieter shade while the trailhead's is one too -->
                   <span v-if="arrivalText(i, e)" class="tripday__part" :class="{ plan__guess: !e.time }"><span class="visually-hidden">Reached about </span>{{ arrivalText(i, e) }}</span>
@@ -1555,7 +1572,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   color: var(--foreground-secondary);
 }
 /* a text button in a row's sub-line or inside the sentence, as the trail panel's answers
-   to a file's notice are (ListHead .head__gpxno) */
+   to a file's notice are (RouteFileField .routefile__no) */
 .plan__apart,
 .plan__replacedok {
   text-decoration: underline;
@@ -1811,6 +1828,10 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
     row-gap: 0;
   }
 }
+/* what the trail link's card and panel hang from, and as wide as they get (HikeTrail) */
+.plan__hikeline {
+  position: relative;
+}
 /* a row's sub-line (atoms/tripday.scss .tripday__parts) with nothing in it, a place typed by
    name and no note, takes no line at all */
 .plan__placesub:empty {
@@ -1819,17 +1840,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__placenote {
   flex: 1 1 auto;
 }
-/* the hike's two rows' common names, which aren't typed: the name field's box and line, so
-   they sit as a typed name does */
-.plan__fixedname {
-  display: flex;
-  align-items: center;
-  /* a click on it opens the row's note (noteFixedRow) */
-  cursor: text;
-}
-/* WHERE A ROW IS, the place search (DayPlaceInput) drawn as the sub-line's text, as a
-   row's time is (plan__time): upright, quiet, as wide as what it holds, its arrow out to
-   Google Maps after it */
+/* WHERE A ROW IS, the place search (DayPlaceInput) as wide as what it holds, its arrow out
+   to Google Maps after it: drawn as the sub-line's text, as a row's time is (plan__time),
+   upright and quiet, or as the name of a hike's end, a name field's box and line */
 .plan__at {
   display: inline-flex;
   align-items: center;
@@ -1846,7 +1859,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   color: var(--foreground-secondary);
 }
 @supports (field-sizing: content) {
-  .plan__placesub .plan__at :deep(.field) {
+  .plan__at :deep(.field) {
     field-sizing: content;
     width: auto;
     min-width: 2ch;
@@ -2179,6 +2192,10 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 /* where the map stands once there's a route, so the way to draw one sits in the same place */
 .plan__draw {
   margin: var(--space-4) 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
 }
 .plan__restname {
   /* a step back from a day's heading: this names the ground left over, not a plan */

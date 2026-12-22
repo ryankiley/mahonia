@@ -22,9 +22,9 @@
 // the comparison band named as a rule of thumb and nothing more.
 
 import { UNASSIGNED, type PersonSelection } from "./people";
-import type { ListMeta, Person, Totals } from "./types";
-import { DAY_MS, utcMidnight } from "./calendar";
-import { formatDistance, resolveDistanceUnit } from "./trailDistance";
+import type { ListData, ListMeta, Person, Totals } from "./types";
+import { tripDays } from "./calendar";
+import { formatDistance, resolveDistanceUnit, tripLengthM } from "./trailDistance";
 
 /** How a day's calorie figure reads against the planning band. */
 export type FoodReading = "light" | "typical" | "generous";
@@ -36,26 +36,6 @@ export type FoodReading = "light" | "typical" | "generous";
 // second-guess someone who knows what they eat.
 export const KCAL_PER_DAY_LIGHT = 2500;
 export const KCAL_PER_DAY_GENEROUS = 4500;
-
-/**
- * Calendar days a trip covers, INCLUSIVE of both ends — 4th to 6th is three days,
- * which is how many days you eat on. Null unless both dates are present and the end
- * doesn't precede the start.
- *
- * Anchored at UTC midnight purely to subtract them (shared/calendar.ts says why: the
- * stored values are calendar dates with no timezone, and a local-midnight Date would
- * put the two ends in different offsets across a DST boundary and lose or gain a day).
- */
-export function tripDays(
-  startDate: string | undefined,
-  endDate: string | undefined,
-): number | null {
-  if (!startDate || !endDate) return null;
-  const start = utcMidnight(startDate);
-  const end = utcMidnight(endDate);
-  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return null;
-  return Math.round((end - start) / DAY_MS) + 1;
-}
 
 /**
  * How many people the food in view is for, or null when the view isn't anyone's meals.
@@ -107,7 +87,7 @@ export interface FoodPlan {
  */
 export function foodPlan(
   totals: Pick<Totals, "kcalTotal" | "hasKcal">,
-  meta: Pick<ListMeta, "startDate" | "endDate" | "trailDistanceM" | "trailDistanceUnit">,
+  meta: Pick<ListMeta, "startDate" | "endDate" | "trailDistanceM" | "trailDistanceUnit"> & Partial<Pick<ListMeta, "routeGeometry" | "trailProfile"> & Pick<ListData, "days" | "routes">>,
   people = 1,
 ): FoodPlan | null {
   if (!totals.hasKcal || totals.kcalTotal <= 0) return null;
@@ -123,7 +103,7 @@ export function foodPlan(
         ? "generous"
         : "typical";
 
-  const distance = meta.trailDistanceM;
+  const distance = tripLengthM(meta);
   const perDayDistance = distance
     ? formatDistance(Math.round(distance / days), resolveDistanceUnit(meta.trailDistanceUnit))
     : null;

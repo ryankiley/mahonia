@@ -280,9 +280,9 @@ describe("a shared day's night", () => {
     expect(days[2]!.text()).toContain("July 3");
   });
 
-  // the editor's Trip tab leaves the trail's own length out of the head row, under a
-  // headline that is the trip's length; the link said 8.5 mi under 17
-  it("leaves the trail's length out of the header on the Trip view, as the editor does", async () => {
+  // the Trip tab's headline is the trip's length, and the link said 8.5 mi under 17; on the
+  // Gear tab alone it read as two tabs disagreeing (Ryan, 2026-12-21)
+  it("leaves the trail's length to the Trip tab, and says it by the link where there is none", async () => {
     const list = blankList({
       trailDistanceM: 8000,
       trailUrl: "https://example.com/trail",
@@ -293,9 +293,10 @@ describe("a shared day's night", () => {
       ],
     });
     const w = mountView(list);
-    expect(w.find(".view__dist").exists()).toBe(true);
+    expect(w.find(".view__dist").exists()).toBe(false);
     await openTrip(w);
     expect(w.find(".view__dist").exists()).toBe(false);
+    expect(mountView({ ...list, days: [] }).find(".view__dist").exists()).toBe(true);
   });
 
   // (Ryan, 2026-12-20, on day 1 listing Trailhead, Trailhead 0.0 mi, End 8.5 mi and Trail
@@ -318,7 +319,7 @@ describe("a shared day's night", () => {
     });
     const [day] = await openTrip(mountView(list));
     const rows = day!.findAll(".trip__pins .trip__row");
-    expect(rows.map((r) => r.get(".trip__what").text())).toEqual(["Trailhead", "Water: Spring", "Finish: Trail end"]);
+    expect(rows.map((r) => r.get(".trip__what").text())).toEqual(["Trailhead", "Water: Spring", "Finish: Lac Blanc"]);
     expect(rows[0]!.find(".trip__at").exists()).toBe(true);
     expect(rows[2]!.find(".trip__at").exists()).toBe(true);
   });
@@ -463,7 +464,7 @@ describe("a shared day's night", () => {
     expect(bakery!.findAll(".trip__sub .tripday__part").map((p) => p.text())).toEqual(["About ~7:30 PM"]);
   });
 
-  it("reads the hike's ends as two rows, Trailhead and Trail end, each with where it is", async () => {
+  it("reads the hike's ends as two rows, each named by where it is", async () => {
     const list = trip();
     list.days![1] = {
       ...list.days![1]!,
@@ -471,9 +472,9 @@ describe("a shared day's night", () => {
     };
     const days = await openTrip(mountView(list));
     const rows = days[1]!.findAll(".trip__pins .trip__row");
-    expect(rows.map((r) => r.get(".trip__what").text())).toEqual(["Trailhead", "Trail end", "Hut: Rifugio Bonatti"]);
-    expect(rows[0]!.get(".trip__sub a").text()).toBe("Les Houches");
-    expect(rows[1]!.get(".trip__sub .tripday__part").text()).toBe("Les Contamines");
+    expect(rows.map((r) => r.get(".trip__what").text())).toEqual(["Trailhead: Les Houches", "Trail end: Les Contamines", "Hut: Rifugio Bonatti"]);
+    expect(rows[0]!.get(".trip__what a").text()).toBe("Les Houches");
+    expect(rows[1]!.find(".trip__what a").exists()).toBe(false);
   });
 });
 
@@ -516,6 +517,24 @@ describe("a shared day's times", () => {
 // A day picked in the chips under the map narrows the days below to it, as on the editor's
 // Trip tab (planDayFocus) and as the people chips narrow the gear (Ryan, 2026-12-07:
 // "Should the date chips also filter out the days in the list below?").
+// (Ryan, 2026-12-21: a stray "10.5 mi" under the lodge, on a trip with no route)
+describe("how far along a night is", () => {
+  it.each([[true], [false]])("is said only where there is a route to be along (%s)", async (routed) => {
+    const w = mountView(
+      blankList({
+        routeGeometry: routed ? encodePolyline([{ lat: 45.9, lon: 6.8 }, { lat: 45.95, lon: 6.9 }]) : undefined,
+        days: [
+          { id: "d1", sortOrder: 0, label: "Hokkein lodge", distanceM: 2000 },
+          { id: "d2", sortOrder: 1, distanceM: 2000 },
+        ],
+      }),
+    );
+    const [first] = await openTrip(w);
+    expect(first!.get(".trip__night .trip__what").text()).toContain("Hokkein lodge");
+    expect(first!.find(".trip__night .trip__at").exists()).toBe(routed);
+  });
+});
+
 describe("a day picked under the share page's map", () => {
   it("narrows the days to it, and All days brings them all back", async () => {
     const list = blankList({
@@ -569,5 +588,24 @@ describe("a day picked under the share page's map", () => {
     await w.findAll('[role="radio"]').find((b) => b.text().includes("Gear"))!.trigger("click");
     await openTrip(w);
     expect(visible()).toBe(2);
+  });
+});
+
+// (Ryan, 2026-12-21: "the truth of a multi-day trip changes with multiple links")
+describe("a trip whose hikes have their own trail links", () => {
+  const hike = (id: string, trailUrl: string): DayEntry => ({ id, label: "Hike", kind: "walk", trailUrl });
+
+  it("says how many at the top in place of one link, as a plain fact", async () => {
+    const list = withTrip({ trailUrl: "https://www.alltrails.com/trail/japan/oita/kuju-mountain-range" });
+    list.days![0]!.entries = [hike("a", "https://www.alltrails.com/trail/japan/oita/mount-taisen")];
+    const one = mountView(structuredClone(list));
+    expect(one.get(".view__where").text()).toContain("Kuju Mountain Range");
+    list.days![1] = { id: "d2", sortOrder: 1, entries: [{ ...hike("b", "https://www.alltrails.com/trail/japan/kumamoto/mount-takadake"), trailLabel: "Taisen, short way" }] };
+    const w = mountView(list);
+    expect(w.get(".view__where").text()).toContain("2 trails");
+    expect(w.get(".view__where").find("a, button").exists()).toBe(false);
+    const days = await openTrip(w);
+    // the second has no distance, and its hike is listed for its link
+    expect(days.map((d) => d.get("a.hiketrail").text())).toEqual(["AllTrails", "Taisen, short way"]);
   });
 });

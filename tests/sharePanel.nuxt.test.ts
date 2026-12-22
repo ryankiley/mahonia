@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { flushPromises, mount } from "@vue/test-utils";
 import SharePanel from "~/components/SharePanel.vue";
-import { ROW_FLASH } from "~/components/ItemRow.vue";
+import { ROW_FLASH } from "~/utils/rowFlash";
 import type { ChangeAuthor, ClaimedList, SnapshotMeta } from "~~/shared/types";
 import { snapshotFor } from "./helpers/list";
 

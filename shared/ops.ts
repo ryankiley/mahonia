@@ -823,11 +823,18 @@ function cleanEntries(raw: unknown): DayEntry[] | undefined {
   return out.length ? out : undefined;
 }
 
-/** What only a walk keeps: the trail it follows on a trip of several, and its own typed
- *  figures (DayEntry.routeId and the metres after it). */
+/** What only a walk keeps: its trail's page and that page's name, the trail it follows on
+ *  a trip of several, and its own typed figures (DayEntry.trailUrl, routeId and the metres
+ *  after it). */
 function walkFields(e: DayEntry): Partial<DayEntry> {
   const routeId = refId(e.routeId);
-  const out: Partial<DayEntry> = routeId ? { routeId } : {};
+  const trailUrl = normalizeTrailUrl(e.trailUrl);
+  const trailLabel = trailUrl ? normalizeTrailLabel(e.trailLabel) : undefined;
+  const out: Partial<DayEntry> = {
+    ...(trailUrl ? { trailUrl } : {}),
+    ...(trailLabel ? { trailLabel } : {}),
+    ...(routeId ? { routeId } : {}),
+  };
   for (const [k, max] of WALK_FIGURES) {
     const v = boundedRound(e[k], 1, max);
     if (v != null) out[k] = v;

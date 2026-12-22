@@ -20,10 +20,6 @@ export const PEOPLE_CTX: InjectionKey<{
   sorted: Readonly<Ref<Person[]>>;
   slotById: Readonly<Ref<Map<string, number>>>;
 }> = Symbol("people");
-// ...and the editor's toast, for the one thing a row has to SAY (a save to My Gear that
-// didn't land). Reached the same way: it was an event relayed up through the nested
-// row, the folder's rows and the folder, four components that had nothing to add to it.
-export const ROW_FLASH: InjectionKey<(message: string) => void> = Symbol("flash");
 
 // static per-component tables — module scope so a large list doesn't rebuild
 // them in every row instance
@@ -35,6 +31,7 @@ const nestCollapse = usePersistedCollapse("gear.nest.");
 </script>
 
 <script setup lang="ts">
+import { ROW_FLASH } from "~/utils/rowFlash";
 import { SvgIcon, type IconNode } from "~/utils/icon";
 import type { Item, ListSnapshot } from "~~/shared/types";
 import type { ItemPatch } from "~~/shared/ops";
@@ -84,7 +81,7 @@ const props = withDefaults(
   }>(),
   { prevId: null, nested: false },
 );
-// the editor's toast (ROW_FLASH, above); silent where nothing provides one
+// the editor's toast (utils/rowFlash); silent where nothing provides one
 const flash = inject(ROW_FLASH, () => {});
 const c = useGearList();
 // two jobs for the vault button: telling "your vault is unreachable" from "you

@@ -374,8 +374,26 @@ describe("a day with no walking", () => {
     expect(controller.addDay).not.toHaveBeenCalled();
     expect(controller.updateDay).not.toHaveBeenCalled();
     // left with nothing typed, it reads as it did
-    await row(1).get(".plan__hikefigs").trigger("focusout", { relatedTarget: null });
+    distance(1).element.blur();
+    await flushPromises();
     expect(noWalk(1).exists()).toBe(true);
+  });
+
+  it("stays open on a link it refuses, which says why", async () => {
+    mountRoute();
+    await noWalk(1).trigger("click");
+    await flushPromises();
+    await row(1).findAll("button").find((b) => b.text() === "Add trail link")!.trigger("click");
+    await flushPromises();
+    const link = row(1).get<HTMLInputElement>("input[type=url]");
+    link.element.focus();
+    // a browser fires the change with the blur
+    link.element.addEventListener("blur", () => link.element.dispatchEvent(new Event("change")), { once: true });
+    await link.setValue("not a link");
+    await link.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(row(1).get('.linkpanel [role="alert"]').text()).toContain("isn’t a link");
+    expect(row(1).get<HTMLInputElement>("input[type=url]").element.value).toBe("not a link");
   });
 
   it("comes off a day marked so when a distance is typed into it", async () => {
@@ -649,14 +667,13 @@ describe("a hike's trailhead and trail end", () => {
     await flushPromises();
   }
 
-  it("is two rows, Trailhead the hike's own and Trail end after it, each asking where", () => {
+  it("is two rows, the hike's own asking for its trailhead and one after it for its trail end", () => {
     mountRoute();
     const walk = row(0).get(".plan__entry--walk");
     const end = row(0).get(".plan__entry--trailend");
-    expect(walk.get(".wprow__name").text()).toBe("Trailhead");
-    expect(end.get(".wprow__name").text()).toBe("Trail end");
-    expect(walk.find('input[aria-label="Where the hike on day 1 starts"]').attributes("placeholder")).toBe("Add location");
-    expect(end.find('input[aria-label="Where the hike on day 1 ends"]').attributes("placeholder")).toBe("Add location");
+    // each named by its place, once it has one (Ryan, 2026-12-21)
+    expect(walk.find('.wprow__name input[aria-label="Where the hike on day 1 starts"]').attributes("placeholder")).toBe("Trailhead");
+    expect(end.find('.wprow__name input[aria-label="Where the hike on day 1 ends"]').attributes("placeholder")).toBe("Trail end");
     expect(field("starts").element.value).toBe("");
     // the trail end comes after the hike, in the day's order
     const rows = row(0).findAll(".plan__entry").map((r) => r.element);
@@ -704,16 +721,16 @@ describe("a hike's trailhead and trail end", () => {
     });
   });
 
-  // (Ryan, 2026-12-06: "trail head and trail ends need note fields"): their names are fixed
-  // text, so a click on one is what opens the row's note
+  // (Ryan, 2026-12-06: "trail head and trail ends need note fields"): editing either's
+  // name opens the row's note
   it("opens the trailhead's and the trail end's notes from their names", async () => {
     mountRoute();
     await setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "w", label: "Hike", kind: "walk" }] }]);
     expect(row(0).find('textarea[aria-label="Note for the trailhead on day 1"]').exists()).toBe(false);
-    await row(0).get(".plan__entry--walk .plan__fixedname").trigger("click");
+    await row(0).get(".plan__entry--walk .wprow__name input").trigger("focusin");
     await flushPromises();
     expect(row(0).find('textarea[aria-label="Note for the trailhead on day 1"]').exists()).toBe(true);
-    await row(0).get(".plan__entry--trailend .plan__fixedname").trigger("click");
+    await row(0).get(".plan__entry--trailend .wprow__name input").trigger("focusin");
     await flushPromises();
     expect(row(0).find('textarea[aria-label="Note for the trail end on day 1"]').exists()).toBe(true);
   });
@@ -764,7 +781,10 @@ describe("a hike's trailhead and trail end", () => {
     await flushPromises();
     // the walk nobody has put anywhere isn't stored for it
     expect(controller.updateDay.mock.lastCall![1].entries!.map((e: { label: string }) => e.label)).toEqual(["Breakfast", "Hôtel du Glacier"]);
-    const names = row(0).findAll(".plan__entry .wprow__name").map((n) => (n.element as HTMLInputElement).value || n.text());
+    const names = row(0).findAll(".plan__entry .wprow__name").map((n) => {
+      const field = (n.element.matches("input") ? n.element : n.element.querySelector("input")) as HTMLInputElement;
+      return field.value || field.placeholder;
+    });
     expect(names).toEqual(["Breakfast", "Trailhead", "Trail end", "Hôtel du Glacier"]);
   });
 
@@ -887,5 +907,26 @@ describe("a hike's trailhead and trail end", () => {
     expect(controller.updateDay).toHaveBeenLastCalledWith("d1", {
       entries: [{ id: "w", label: "Hike", kind: "walk", from: { label: "Timberline trailhead" } }],
     });
+  });
+});
+
+describe("a map file on the Trip tab", () => {
+  const linked = (id: string, slug: string): TripDay => ({
+    id,
+    sortOrder: 0,
+    entries: [{ id: `${id}-w`, label: "Hike", kind: "walk", trailUrl: `https://www.alltrails.com/trail/japan/${slug}` }],
+  });
+  const picker = () => wrapper!.find('.plan__draw input[type="file"]');
+
+  it("goes in beside drawing the route on a trip of several trails, whose header has no panel for it", () => {
+    mountWith([linked("d1", "taisen"), linked("d2", "aso")]);
+    expect(picker().exists()).toBe(true);
+    expect(wrapper!.get(".plan__draw").text()).toContain("Draw the route on the map");
+  });
+
+  it("is left to the header's trail panel on a trip of one", () => {
+    mountWith([linked("d1", "taisen"), linked("d2", "taisen")]);
+    expect(wrapper!.get(".plan__draw").text()).toContain("Draw the route on the map");
+    expect(picker().exists()).toBe(false);
   });
 });

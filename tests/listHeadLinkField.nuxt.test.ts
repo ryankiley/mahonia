@@ -18,15 +18,15 @@ const setMeta = vi.fn();
 mockNuxtImport("useGearList", () => () => ({ setMeta }));
 
 let wrapper: VueWrapper;
-const panel = () => wrapper.find(".head__panel");
+const panel = () => wrapper.find(".linkpanel");
 const field = () => wrapper.get<HTMLInputElement>("input[type=url]");
-const line = () => wrapper.find(".head__gpxerr[role=alert]");
+const line = () => wrapper.find(".linkpanel__note[role=alert]");
 
 async function open(over: Partial<ListSnapshot> = {}) {
   wrapper = mount(ListHead, { props: { snapshot: headSnapshot(over) }, attachTo: document.body });
   if (over.trailUrl) {
     await wrapper.get("button.head__link").trigger("click");
-    await wrapper.findAll(".head__card button").find((b) => b.text() === "Edit")!.trigger("click");
+    await wrapper.findAll(".linkcard button").find((b) => b.text() === "Edit")!.trigger("click");
   } else await wrapper.get("button.head__add").trigger("click");
   await nextTick();
   expect(panel().exists()).toBe(true);

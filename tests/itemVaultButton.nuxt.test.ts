@@ -12,7 +12,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
-import ItemRow, { ROW_FLASH } from "~/components/ItemRow.vue";
+import ItemRow from "~/components/ItemRow.vue";
+import { ROW_FLASH } from "~/utils/rowFlash";
 import { defineComponent, h } from "vue";
 import { atWidth, PHONE, rowProvides, WIDE } from "./helpers/itemRow";
 import { useSettledAttr } from "~/composables/dom";

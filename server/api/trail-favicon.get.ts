@@ -9,8 +9,9 @@ import { setNoIndex } from "../utils/http";
 // third-party icon itself (CSP is `default-src 'self'` / `img-src 'self' data: blob:`).
 // So the client asks us, and we answer with an inlined data: URL that the CSP allows.
 //
-// The saved-list path doesn't come through here — attachTrailFavicon joins the cached
-// row straight into the snapshot. This is the unsaved case only.
+// A saved list's own link doesn't come through here: attachTrailFavicon joins the cached
+// row straight into the snapshot. A draft's does, and so does a link on a trip's hike, in
+// the editor and on the share page (app/composables/useSiteIcon).
 //
 // Never an error: an unknown or hostile host answers { dataUrl: null } and the link just
 // renders its globe. A favicon is decoration and must not produce a failure state.
