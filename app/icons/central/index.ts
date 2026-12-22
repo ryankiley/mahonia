@@ -92,6 +92,7 @@ export { IconKeyboard } from "./IconKeyboard";
 export { IconLaw } from "./IconLaw";
 export { IconLightningBolt } from "./IconLightningBolt";
 export { IconListAdd } from "./IconListAdd";
+export { IconMagnifyingGlass } from "./IconMagnifyingGlass";
 export { IconMap } from "./IconMap";
 export { IconMapPin } from "./IconMapPin";
 export { IconMedicalCrossSquare } from "./IconMedicalCrossSquare";

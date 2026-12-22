@@ -33,6 +33,7 @@ import { useRouteMapEdit } from "~/composables/useRouteMapEdit";
 import { HIKE_END_ICON, PLACE_KIND_META } from "~/utils/placeKinds";
 import { mapStops, type MapPlace } from "~~/shared/places";
 import { FLY_MS, trailHit, TRAILS_ZOOM } from "~/utils/mapOpening";
+import type { PlaceHit } from "~~/shared/places";
 import { findPlaces } from "~/utils/findPlaces";
 import { isLoneRouteEnd, isRouteEnd } from "~~/shared/ops";
 import { nearestAlongM, pointAlong } from "~~/shared/polyline";
@@ -53,7 +54,7 @@ import { namesToShow, pinsToDot, type Box } from "~/utils/mapDeclutter";
 import { daysAlong, inFocus } from "~/utils/mapFocus";
 import { loadMapKit, type MapKit } from "~/utils/mapKit";
 import { bareStyle, GROUND_SOURCE, groundColour, routeUnder, topoStyle, VEIL, veiled, type Held, type MapScheme } from "~/utils/topoStyle";
-import { boxHas, boxOf, boxWith, circleRing, collection, lineFeature, padBox, screenAt, type LngLatBox } from "~/utils/mapGeo";
+import { aroundSpot, boxHas, boxOf, boxWith, circleRing, collection, lineFeature, padBox, screenAt, type LngLatBox } from "~/utils/mapGeo";
 import { resolveColour } from "~/utils/cssColour";
 import { routeOutline } from "~/utils/routeOutline";
 import { springCss } from "~/utils/spring";
@@ -88,7 +89,8 @@ import { useMapPinLift } from "~/composables/useMapPinLift";
 // press, the pins, the nights, the places, the trace and you, are elements of ours that MapLibre
 // only moves (Marker), so they keep the app's own CSS, glyphs and gestures.
 const props = defineProps<{
-  /** the stored encoded polyline — this component is only mounted when there is one */
+  /** the stored encoded polyline; empty on a trip with no route yet, whose map shows its
+   *  places, or asks where it's going */
   geometry: string;
   /** each day's distance in metres, in order; the same cuts the elevation profile makes */
   dayDistancesM: number[];
@@ -161,9 +163,6 @@ const props = defineProps<{
   /** the days that walk each of the route's segments as an edit begins, and whether the list
    *  says so itself (useRouteMapEdit) */
   segmentDays?: () => { of: readonly PieceDays[]; said: boolean };
-  /** A list with no route yet, its walk to be drawn: the map opens out, drawing, as it loads.
-   *  Left without a line, it says `closed`. */
-  drawFirst?: boolean;
   /** what a map with no route and no located place looks for, to open where the trail is
    *  (findTrail): the trail's name, or the list's */
   trailName?: string | null;
@@ -186,8 +185,6 @@ const emit = defineEmits<{
    * a day is — this only says where the handle came to rest.
    */
   boundary: [at: { index: number; alongM: number }];
-  /** a first route's drawing left with nothing drawn: the map has nothing to show */
-  closed: [];
 }>();
 
 const host = useTemplateRef<HTMLElement>("host");
@@ -330,11 +327,12 @@ const edit = useRouteMapEdit({
     renderLegs();
     closePopup();
   },
-  stopped: (saved) => {
-    if (saved || points.value.length >= 2) return;
-    void setExpanded(false).then(() => emit("closed"));
+  // back in the page, if it was the edit that opened the map out (Ryan, 2026-12-21)
+  stopped: () => {
+    if (openedToEdit) void setExpanded(false);
   },
 });
+let openedToEdit = false;
 const editing = edit.editing;
 /** Edit pressed: the map opens out first, since the editing is done full size. On a list with
  *  no route, `fresh`: drawing it. */
@@ -343,7 +341,8 @@ async function startEdit(fresh = false) {
   // pressed while the map is still going back into the page, it lets that land and opens again:
   // begun mid-close, the edit was left in the page's small map
   if (!headedOpen.value) await moving;
-  if (!expanded.value) await setExpanded(true);
+  openedToEdit = !expanded.value;
+  if (openedToEdit) await setExpanded(true);
   // A leaning map is laid flat for the edit (useMapTilt), which would cut the opening's glide short
   // wherever it had got to: the reader's view is gone on to as the map lies down.
   const theirs = map?.getPitch() ? heading : null;
@@ -407,14 +406,16 @@ function goTo(cam: Camera, animate: boolean) {
 
 /**
  * What the map frames, first that it has: the route or the picked day, the places that know where
- * they are, the trail found by its name (findTrail); null for none, which is the whole world.
+ * they are, the place looked for on it (seekPlace), the trail found by its name (findTrail); null
+ * for none, which is the whole world.
  */
 function framing(): Framing | null {
   const route = routeFraming();
   if (route) return route;
   const placed = boxOf(props.places ?? []);
   if (placed) return { box: placed, maxZoom: NEAR_ZOOM };
-  return trailAt ? { box: boxOf([trailAt])!, maxZoom: TRAILS_ZOOM } : null;
+  const at = sought ?? trailAt.value;
+  return at && { box: boxOf(aroundSpot(at))!, maxZoom: TRAILS_ZOOM };
 }
 
 /** the route's own part of that, or the picked day's */
@@ -426,13 +427,30 @@ type Framing = { box: LngLatBox; maxZoom: number };
 
 /** THE TRAIL, FOUND BY ITS NAME (trailName) in our own place search, for a map with no route and no
  *  located place: framed if the answer can only be the trail (trailHit), on a map still ours and still. */
-let trailAt: { lat: number; lon: number } | null = null;
+const trailAt = shallowRef<Spot | null>(null);
+/** the trail's been looked for, so an empty map can ask where it's going */
+const looked = ref(false);
 async function findTrail() {
   const q = props.trailName?.trim();
-  if (!q || points.value.length >= 2 || props.places?.length) return;
-  const hits = await findPlaces(q).catch(() => null);
-  trailAt = hits && trailHit(q, hits);
-  if (trailAt && map && !disposed && !touched && !map.isMoving()) frame();
+  if (q && points.value.length < 2 && !props.places?.length) {
+    const hits = await findPlaces(q).catch(() => null);
+    trailAt.value = hits && trailHit(q, hits);
+    if (trailAt.value && map && !disposed && !touched && !map.isMoving()) frame();
+  }
+  looked.value = true;
+}
+/** A MAP WITH NOTHING ON IT ASKS WHERE IT'S GOING (Ryan, 2026-12-21: "Map with search"), and goes
+ *  there: until the trip has a place or a line of its own to open on. */
+type Spot = Pick<PlaceHit, "lat" | "lon" | "box">;
+const asks = computed(
+  () => !props.readonly && looked.value && !trailAt.value && points.value.length < 2 && !props.places?.length && !(editing.value && edit.segmentCount.value),
+);
+let sought: Spot | null = null;
+function seekPlace(hit: PlaceHit) {
+  sought = hit;
+  // asked for, so the view is ours again
+  touched = false;
+  frame(true);
 }
 
 /**
@@ -1457,10 +1475,11 @@ const parkedH = ref(0);
  * was the page's while the map sat in the page (MapLibre's cooperative gestures), so a swipe
  * down to the days could cross the map's strip; now a swipe that starts on the map moves it.
  *
- * A wheel is the page's while the map is inline, so a page scrolled with a wheel, or two
- * fingers on a trackpad, doesn't stop to zoom the map it passes: it zooms only with ⌘ or Ctrl
- * held, which is also how a trackpad reports a pinch (onWheel). Expanded, the map IS the page,
- * and the wheel zooms it. A mouse drags the map either way: a drag is the only way a mouse
+ * A wheel zooms the map (Ryan, 2026-12-21: "can you allow scroll zoom on map"). Inline, that's
+ * once the cursor has been moved on it: a page scrolled with a wheel, or two fingers on a
+ * trackpad, doesn't stop to zoom the map that passes under a cursor nobody moved (onWheel).
+ * With ⌘ or Ctrl held, which is also how a trackpad reports a pinch, it always does. Expanded,
+ * the map IS the page, and the wheel zooms it. A mouse drags the map either way: a drag is the only way a mouse
  * pans, and it takes no scroll from anyone.
  *
  * Every place that hands the map its gestures goes through here, so a pin's lift (which
@@ -1472,11 +1491,36 @@ function syncGestures() {
   map.dragPan.enable();
   map.scrollZoom.enable();
 }
-/** A wheel over the inline map, the map's only with ⌘ or Ctrl held. Set as it passes the frame
- *  on its way down (a capture), before MapLibre's own handler on the canvas reads it. */
+/** where the cursor was first seen on the map since the page last scrolled, and whether it has
+ *  been moved on it since: a page scrolling under a still cursor sends its moves too, all from the
+ *  one place */
+let cursorAt: { x: number; y: number } | null = null;
+let aimed = false;
+function onCursor(e: PointerEvent) {
+  if (e.pointerType === "touch" || aimed) return;
+  cursorAt ??= { x: e.clientX, y: e.clientY };
+  aimed = Math.hypot(e.clientX - cursorAt.x, e.clientY - cursorAt.y) > AIM_PX;
+}
+function unaim() {
+  cursorAt = null;
+  aimed = false;
+}
+useWindowEvent("scroll", unaim, { passive: true });
+/** a cursor nudged by less than this hasn't been moved */
+const AIM_PX = 4;
+/** wheel events closer than this are one turn of it, a trackpad's glide included */
+const WHEEL_TURN_MS = 200;
+let wheelAt = -Infinity;
+let wheelIsMaps = false;
+/** Whose a wheel over the inline map is, decided as the turn starts and kept until it ends. One
+ *  that would zoom out a map already all the way out is the page's, or there'd be no scrolling
+ *  past it. Set as it passes the frame on its way down (a capture), before MapLibre's own handler
+ *  on the canvas reads it. */
 function onWheel(e: WheelEvent) {
   if (!map || expanded.value) return;
-  if (e.ctrlKey || e.metaKey) map.scrollZoom.enable();
+  if (e.timeStamp - wheelAt > WHEEL_TURN_MS) wheelIsMaps = aimed && (e.deltaY < 0 || zoomRoom.value.out);
+  wheelAt = e.timeStamp;
+  if (wheelIsMaps || e.ctrlKey || e.metaKey) map.scrollZoom.enable();
   else map.scrollZoom.disable();
 }
 /**
@@ -1910,7 +1954,6 @@ async function draw() {
     paintNow();
   });
   ro.observe(mapHost);
-  if (props.drawFirst && canEdit.value && points.value.length < 2) void startEdit(true);
 }
 
 /** The ground again in a new scheme or unit: the style swapped whole, the route put back on
@@ -2083,6 +2126,8 @@ onBeforeUnmount(() => {
       :style="clip ?? undefined"
       @transitionend="onFloatMoved"
       @wheel.capture="onWheel"
+      @pointermove.passive="onCursor"
+      @pointerleave="unaim"
     >
       <div ref="host" class="routemap__canvas" />
       <!-- no map to draw the route on: the route alone (the script's outline) -->
@@ -2106,53 +2151,66 @@ onBeforeUnmount(() => {
           <!-- Edit the route, which opens the map out to do it in. Where its tools then stand, so
                they arrive under the press. A bar of its own: the zoom is how the map is looked
                at, and this changes the route (Ryan, 2026-12-08: "can we make edit detached"). -->
-          <div v-if="canEdit && !editing && points.length >= 2" class="routemap__bar routemap__edit">
-            <button type="button" aria-label="Edit the route" title="Edit the route" @click="startEdit()">
-              <SvgIcon :icon="IconPencil2" aria-hidden="true" />
-            </button>
-          </div>
-          <template v-if="editing">
-            <div class="routemap__bar routemap__tools" role="toolbar" aria-label="Route editing">
-              <Tooltip text="Drag the line onto a trail. Tap a point to take it out." preferred-placement="right">
-                <button type="button" :aria-pressed="edit.tool.value === 'drag'" aria-label="Drag the line" @click="edit.setTool('drag')">
-                  <SvgIcon :icon="IconCursor1" aria-hidden="true" />
-                </button>
-              </Tooltip>
-              <Tooltip :text="edit.segmentCount.value ? 'Draw from the route back onto it, or on from an end.' : 'Draw the hike along the trails.'" preferred-placement="right">
-                <button type="button" :aria-pressed="edit.tool.value === 'draw'" aria-label="Draw a line" @click="edit.setTool('draw')">
+          <div v-if="canEdit || editing" class="routemap__editing">
+            <Transition name="unfold">
+              <div v-if="canEdit && !editing" key="edit" class="routemap__bar routemap__edit">
+                <!-- with a pointed tip while there's nothing to edit, always out since a phone has no
+                     hover: the glyph alone doesn't say a route can be drawn (Ryan, 2026-12-21) -->
+                <button v-if="points.length < 2" type="button" class="routemap__draw" @click="startEdit(true)">
                   <SvgIcon :icon="IconDraw" aria-hidden="true" />
+                  <span class="popover pointed" data-pointer="left">Draw route</span>
                 </button>
-              </Tooltip>
-              <Tooltip text="Drag along the line to erase it, or tap between two points." preferred-placement="right">
-                <button type="button" :aria-pressed="edit.tool.value === 'erase'" aria-label="Erase part of the line" @click="edit.setTool('erase')">
-                  <SvgIcon :icon="IconEraser" aria-hidden="true" />
+                <button v-else type="button" aria-label="Edit the route" title="Edit the route" @click="startEdit()">
+                  <SvgIcon :icon="IconPencil2" aria-hidden="true" />
                 </button>
-              </Tooltip>
-              <Tooltip text="Draw straight, off the trails (or hold ⌥)" preferred-placement="right">
-                <button
-                  type="button"
-                  :aria-pressed="edit.free.value"
-                  aria-label="Draw straight, off the trails"
-                  @click="edit.free.value = !edit.free.value"
-                >
-                  <SvgIcon :icon="IconRuler" aria-hidden="true" />
-                </button>
-              </Tooltip>
-            </div>
-            <div class="routemap__bar">
-              <Tooltip text="Undo (⌘Z)" preferred-placement="right">
-                <button type="button" aria-label="Undo" :disabled="!edit.canUndo.value" @click="edit.undo()">
-                  <SvgIcon :icon="IconStepBack" aria-hidden="true" />
-                </button>
-              </Tooltip>
-              <Tooltip text="Redo (⇧⌘Z)" preferred-placement="right">
-                <button type="button" aria-label="Redo" :disabled="!edit.canRedo.value" @click="edit.redo()">
-                  <SvgIcon :icon="IconStepForwards" aria-hidden="true" />
-                </button>
-              </Tooltip>
-            </div>
-          </template>
+              </div>
+              <div v-else-if="editing" key="tools" class="routemap__toolbars">
+                <div class="routemap__bar routemap__tools" role="toolbar" aria-label="Route editing">
+                  <Tooltip text="Drag the line onto a trail. Tap a point to take it out." preferred-placement="right">
+                    <button type="button" :aria-pressed="edit.tool.value === 'drag'" aria-label="Drag the line" @click="edit.setTool('drag')">
+                      <SvgIcon :icon="IconCursor1" aria-hidden="true" />
+                    </button>
+                  </Tooltip>
+                  <Tooltip :text="edit.segmentCount.value ? 'Draw from the route back onto it, or on from an end.' : 'Draw the hike along the trails.'" preferred-placement="right">
+                    <button type="button" :aria-pressed="edit.tool.value === 'draw'" aria-label="Draw a line" @click="edit.setTool('draw')">
+                      <SvgIcon :icon="IconDraw" aria-hidden="true" />
+                    </button>
+                  </Tooltip>
+                  <Tooltip text="Rub along the line to erase it." preferred-placement="right">
+                    <button type="button" :aria-pressed="edit.tool.value === 'erase'" aria-label="Erase part of the line" @click="edit.setTool('erase')">
+                      <SvgIcon :icon="IconEraser" aria-hidden="true" />
+                    </button>
+                  </Tooltip>
+                  <Tooltip text="Draw straight, off the trails (or hold ⌥)" preferred-placement="right">
+                    <button
+                      type="button"
+                      :aria-pressed="edit.free.value"
+                      aria-label="Draw straight, off the trails"
+                      @click="edit.free.value = !edit.free.value"
+                    >
+                      <SvgIcon :icon="IconRuler" aria-hidden="true" />
+                    </button>
+                  </Tooltip>
+                </div>
+                <div class="routemap__bar">
+                  <Tooltip text="Undo (⌘Z)" preferred-placement="right">
+                    <button type="button" aria-label="Undo" :disabled="!edit.canUndo.value" @click="edit.undo()">
+                      <SvgIcon :icon="IconStepBack" aria-hidden="true" />
+                    </button>
+                  </Tooltip>
+                  <Tooltip text="Redo (⇧⌘Z)" preferred-placement="right">
+                    <button type="button" aria-label="Redo" :disabled="!edit.canRedo.value" @click="edit.redo()">
+                      <SvgIcon :icon="IconStepForwards" aria-hidden="true" />
+                    </button>
+                  </Tooltip>
+                </div>
+              </div>
+            </Transition>
+          </div>
         </div>
+        <Transition name="lift">
+          <DayPlaceInput v-if="asks" class="routemap__search" seek value="" :near="null" placeholder="Search map" label="Search map" @found="seekPlace" />
+        </Transition>
         <MapCredit v-model:open="creditOpen" />
       </template>
       <!-- TOP RIGHT: the expand button, and under it the location button. One bar, as the
@@ -2226,44 +2284,67 @@ onBeforeUnmount(() => {
       <p v-if="here?.message && !editing" class="routemap__here" role="status">{{ here.message }}</p>
       <!-- EDITING THE ROUTE (useRouteMapEdit): at the foot, its segments and the way out. Its
            tools are in the left column, under the zoom. -->
-      <div v-if="editing" class="routemap__editbar">
-        <!-- Nothing here says a route is being found: the line says so itself, straight and
-             dashed to the finger until its way along the trails comes, and words or a dimmed
-             Done flashed in and out on every move of a drag (Ryan, 2026-12-08: "the finding a
-             trail state can flash in too much"). Done pressed meanwhile waits for it. -->
-        <RouteSegments
-          v-if="edit.segmentCount.value > 1"
-          :segments="edit.segments.value"
-          :days="dayDistancesM.length"
-          :unit="distanceUnit ?? 'km'"
-          :disabled="edit.saving.value"
-          @assign="edit.setDays"
-          @light="edit.light"
-        />
-        <!-- only what the edit has to say: how a tool works is its tooltip's -->
-        <p class="routemap__editnote" role="status">{{ edit.note.value }}</p>
-        <div class="routemap__editactions">
-          <Tooltip v-if="edit.segmentCount.value" text="Draw a separate line">
-            <button
-              type="button"
-              class="btn routemap__newsegment"
-              :aria-pressed="edit.tool.value === 'segment'"
-              :disabled="edit.saving.value"
-              @click="edit.setTool(edit.tool.value === 'segment' ? 'draw' : 'segment')"
-            >
-              New segment
-            </button>
-          </Tooltip>
-          <button type="button" class="btn btn--ghost" :disabled="edit.saving.value" @click="edit.cancel()">Cancel</button>
-          <button type="button" class="btn btn--primary" :disabled="edit.saving.value" @click="edit.done()">Done</button>
+      <Transition name="rise">
+        <div v-if="editing" class="routemap__editbar">
+          <!-- Nothing here says a route is being found: the line says so itself, straight and
+               dashed to the finger until its way along the trails comes, and words or a dimmed
+               Done flashed in and out on every move of a drag (Ryan, 2026-12-08: "the finding a
+               trail state can flash in too much"). Done pressed meanwhile waits for it. -->
+          <RouteSegments
+            v-if="edit.segmentCount.value > 1"
+            :segments="edit.segments.value"
+            :days="dayDistancesM.length"
+            :unit="distanceUnit ?? 'km'"
+            :disabled="edit.saving.value"
+            @assign="edit.setDays"
+            @light="edit.light"
+          />
+          <!-- only what the edit has to say: how a tool works is its tooltip's -->
+          <p class="routemap__editnote" role="status">{{ edit.note.value }}</p>
+          <div class="routemap__editactions">
+            <!-- a word that joins or leaves the bar opens and closes its own width, so the bar
+                 stretches to it and Done slides over -->
+            <Transition name="stretch">
+              <div v-if="edit.segmentCount.value" class="routemap__editword routemap__editword--start">
+                <Tooltip text="Draw a separate line">
+                  <button
+                    type="button"
+                    class="btn routemap__newsegment"
+                    :aria-pressed="edit.tool.value === 'segment'"
+                    :disabled="edit.saving.value"
+                    @click="edit.setTool(edit.tool.value === 'segment' ? 'draw' : 'segment')"
+                  >
+                    New segment
+                  </button>
+                </Tooltip>
+              </div>
+            </Transition>
+            <Transition name="stretch">
+              <div v-if="edit.canDoubleBack.value" class="routemap__editword routemap__editword--start">
+                <Tooltip text="Return the way you came">
+                  <button type="button" class="btn routemap__newsegment" :disabled="edit.saving.value || edit.busy.value" @click="edit.doubleBack()">
+                    Double back
+                  </button>
+                </Tooltip>
+              </div>
+            </Transition>
+            <!-- only with an edit to throw away: before that Done closes as it would, saving nothing
+                 (Ryan, 2026-12-21: "do we need cancel button?") -->
+            <Transition name="stretch">
+              <div v-if="edit.edited.value" class="routemap__editword">
+                <button type="button" class="btn btn--ghost" :disabled="edit.saving.value" @click="edit.cancel()">Cancel</button>
+              </div>
+            </Transition>
+            <button type="button" class="btn btn--primary" :disabled="edit.saving.value" @click="edit.done()">Done</button>
+          </div>
         </div>
-      </div>
+      </Transition>
     </div>
     <!-- The FAILURE, and only that: it is the reason the picture above looks wrong, and it
          has to arrive unasked. The gestures sat here behind a (?) and went (Ryan,
          2026-12-06: "remove this"); tapping the route and holding a pin are found by
          doing them. -->
-    <figcaption v-if="shown === 'bare'" class="routemap__note">Map tiles couldn’t load. The route is still drawn.</figcaption>
+    <figcaption v-if="shown === 'bare'" class="routemap__note">Map tiles couldn’t load.{{ points.length >= 2 ? " The route is still drawn." : "" }}</figcaption>
     <figcaption v-else-if="shown === 'unloaded'" class="routemap__note">The map couldn’t load. It needs a connection the first time it opens.</figcaption>
     <figcaption v-else-if="shown === 'none'" class="routemap__note">This browser couldn’t draw the map.</figcaption>
   </figure>
@@ -2282,12 +2363,14 @@ onBeforeUnmount(() => {
 // figure carried `scheme-light` to hold every mark over it light too.
 
 .routemap__canvas {
-  height: calc(320 * var(--px));
+  // Near half the window, so a tall one isn't given a strip its controls cover (Ryan,
+  // 2026-12-21: "perhaps it needs some viewport sizing"). The small viewport's height, which
+  // holds still as a phone's bars come and go.
+  height: clamp(calc(320 * var(--px)), 45svh, calc(560 * var(--px)));
   width: 100%;
   // Concentric with the bars in its corners (--routemap-corner, below), so the map's
   // edge runs round them at one distance.
   border-radius: var(--routemap-corner);
-  border: 1px solid var(--border-strong);
   overflow: hidden;
   // THE GROUND'S OWN COLOUR, before there is a map (the figure's --routemap-ground, from the
   // style's palette): the map opens as its route on plain ground in this colour and the land
@@ -2386,7 +2469,6 @@ onBeforeUnmount(() => {
    notch, never a button. */
 .routemap.is-expanded .routemap__canvas {
   height: auto;
-  border: 0;
   border-radius: 0;
   // the ground a map shows before its first tiles, and the colour Safari's bars took (above)
   background: none;
@@ -2418,23 +2500,22 @@ onBeforeUnmount(() => {
   --routemap-credit-h: calc(20 * var(--px));
   // THE MAP'S CORNER, CONCENTRIC WITH THE BARS' (Ryan, 2026-12-07: "can the map shape be
   // concentric around the buttons?"). A bar's corner plus its distance from the map's
-  // outer edge, the inset and the canvas's 1px rule, so the two curves share a centre and
-  // the gap between them is the same all the way round. Expanded, the rule goes and this
+  // edge, so the two curves share a centre and the gap between them is the same all the way
+  // round. No rule round it: its own colour marks its edge on the page. Expanded, this
   // stays: the clip that opens the map (insetOf) is drawn with this corner on the expanded
   // frame, and has to start on the parked map's.
-  --routemap-corner: calc(var(--routemap-radius) + var(--routemap-inset) + 1px);
+  --routemap-corner: calc(var(--routemap-radius) + var(--routemap-inset));
 }
 // WHERE WHAT FLOATS OVER THE MAP STANDS, in from each side of the frame: an inset from the map's
-// inner edge, past its own 1px rule (.routemap__canvas). Expanded, the rule goes and the map runs
-// to the window's edge, so a bar keeps its inset from the map's corner plus whatever the screen
+// edge. Expanded, the map runs to the window's edge, so a bar keeps its inset from the map's corner plus whatever the screen
 // keeps for itself there (a notch, the status bar of an installed app). While the map opens and
 // closes it keeps its inset from the clip's edge instead (--clip-*, setExpanded), so it travels
 // with the window.
 .routemap__frame > * {
-  --routemap-top: calc(1px + var(--routemap-inset));
-  --routemap-right: calc(1px + var(--routemap-inset));
-  --routemap-bottom: calc(1px + var(--routemap-inset));
-  --routemap-left: calc(1px + var(--routemap-inset));
+  --routemap-top: var(--routemap-inset);
+  --routemap-right: var(--routemap-inset);
+  --routemap-bottom: var(--routemap-inset);
+  --routemap-left: var(--routemap-inset);
 }
 .routemap.is-expanded .routemap__frame > * {
   --routemap-top: max(var(--clip-t) + var(--routemap-inset), var(--routemap-inset) + env(safe-area-inset-top));
@@ -2517,9 +2598,110 @@ onBeforeUnmount(() => {
   // the hover's ground fades in and out, as a .btn's does (atoms/controls.scss)
   transition: background var(--spring-fade-dur) var(--spring-fade);
 }
-// THE GLYPH'S GREY is its ink faded as one piece (tokens.scss has the why): a glyph, the compass's
-// letter. A button wearing a colour of its own, the tool in use or the location while it shows,
-// wears it whole.
+// The pencil and an edit's tools take turns in one place. The press turns one into the other:
+// the tools unfold down out of the button, and fold back up into it.
+.routemap__editing {
+  display: grid;
+  justify-items: start;
+  align-items: start;
+  pointer-events: none;
+
+  > * {
+    grid-area: 1 / 1;
+    pointer-events: auto;
+  }
+}
+.routemap__toolbars {
+  display: flex;
+  flex-direction: column;
+  gap: calc(10 * var(--px));
+}
+.unfold-enter-active,
+.unfold-leave-active {
+  // past the bars' own edges by as much as their shadow reaches
+  --unfold-reach: calc(-1 * var(--space-5));
+
+  clip-path: inset(var(--unfold-reach));
+  transition:
+    clip-path var(--spring-step-dur) var(--spring-step),
+    opacity var(--spring-fade-dur) var(--spring-fade);
+}
+.unfold-leave-active {
+  pointer-events: none;
+}
+.unfold-enter-from,
+.unfold-leave-to {
+  opacity: 0;
+
+  &.routemap__toolbars {
+    clip-path: inset(var(--unfold-reach) var(--unfold-reach) calc(100% - var(--routemap-button)));
+  }
+}
+// The tip beside the pen, part of its button so a press on either draws
+.routemap__draw {
+  position: relative;
+
+  > .pointed {
+    // a tooltip's corners and a smaller point: one line high, a popover's round ends leave the
+    // point no straight edge to run into
+    --pointer-width: calc(15 * var(--px));
+    --pointer-rise: calc(7 * var(--px));
+
+    position: absolute;
+    border-radius: var(--radius-2);
+    left: calc(100% + var(--pointer-rise) + var(--space-1));
+    padding: var(--space-2) var(--space-3);
+    color: var(--foreground-primary);
+    font-size: var(--text-chrome);
+    white-space: nowrap;
+  }
+}
+// "Search map", over an empty map's top edge between its two columns of bars
+.routemap__frame > .routemap__search {
+  --search-side: calc(var(--routemap-button) + var(--space-2));
+
+  position: absolute;
+  z-index: 1;
+  top: var(--routemap-top);
+  left: calc(var(--routemap-left) + var(--search-side));
+  right: calc(var(--routemap-right) + var(--search-side));
+  max-width: calc(360 * var(--px));
+  margin-inline: auto;
+
+  > .field {
+    height: var(--routemap-button);
+    min-height: 0;
+    // its glass, as far in as the bars' glyphs, and the words after it
+    padding: 0 var(--space-3) 0 calc(var(--space-3) + var(--icon) + var(--space-2));
+    // a pill, where the bars of buttons are rounded squares: this one is typed in
+    border-radius: calc(var(--routemap-button) / 2);
+    background: var(--map-control-ground);
+    -webkit-backdrop-filter: blur(15px);
+    backdrop-filter: blur(15px);
+    box-shadow: var(--map-control-shadow);
+  }
+}
+// it leaves up off the map's edge as a line is drawn, and comes back down if that's undone
+.lift-enter-active,
+.lift-leave-active,
+.rise-enter-active,
+.rise-leave-active {
+  transition:
+    opacity var(--spring-fade-dur) var(--spring-fade),
+    translate var(--spring-step-dur) var(--spring-step);
+}
+.lift-leave-active,
+.rise-leave-active {
+  pointer-events: none;
+}
+.lift-enter-from,
+.lift-leave-to {
+  opacity: 0;
+  translate: 0 calc(-1 * var(--space-2));
+}
+// THE GLYPH'S GREY is its ink faded as one piece (tokens.scss has the why): a glyph and the
+// compass's letter. A button wearing a colour of its own, the tool in use or the location while it
+// shows, wears it whole.
 :is(.routemap__bar button, .routemap__credit-toggle) > svg,
 .routemap__tilt-word,
 .routemap__facing {
@@ -2765,27 +2947,39 @@ onBeforeUnmount(() => {
   right: var(--routemap-right);
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
   width: fit-content;
   max-width: min(calc(100% - 2 * var(--routemap-inset)), calc(560 * var(--px)));
   margin: 0 auto;
-  padding: var(--space-2);
+  // one more of the map's controls, at their size, while it holds only its buttons (Ryan,
+  // 2026-12-21: "done and cancel seem like a different density than the map controls")
+  --editbar-pad: var(--space-1);
+  padding: var(--editbar-pad);
   // Done's round end, and the padding round it
-  border-radius: calc(var(--control-h) / 2 + var(--space-2));
+  border-radius: calc(var(--routemap-button) / 2 + var(--editbar-pad));
   color: var(--map-foreground-primary);
 }
-// a phone's is the map's width, inset as the tools over it are
-@media (max-width: 480px) {
-  .routemap__editbar {
+// With something to say or segments to list it's a panel: a popover's padding, its words a step
+// further in (LinkPanel; Ryan, 2026-12-21), and a phone's is the map's width, inset as the tools
+// over it are.
+.routemap__editbar:has(> .routemap__editnote:not(:empty), > .segments) {
+  --editbar-pad: var(--space-3);
+
+  @media (max-width: 480px) {
     width: auto;
   }
+}
+// wide enough for what it says to run on, where two buttons alone left it a narrow stack (Ryan,
+// 2026-12-21: "too narrow")
+.routemap__editbar:has(> .routemap__editnote:not(:empty)) {
+  min-width: min(calc(100% - 2 * var(--routemap-inset)), calc(376 * var(--px)));
 }
 // what it says takes the bar's width, never widens it
 .routemap__editnote {
   width: 0;
   min-width: 100%;
   margin: 0;
-  padding: var(--space-1) var(--space-2);
+  padding: 0 var(--space-2);
   font-size: var(--text-chrome);
   line-height: var(--leading-snug);
   text-wrap: pretty;
@@ -2794,19 +2988,57 @@ onBeforeUnmount(() => {
     display: none;
   }
 }
+// an edit's bar comes up from the map's foot, and drops away when it's over
+.rise-enter-from,
+.rise-leave-to {
+  opacity: 0;
+  translate: 0 var(--space-2);
+}
+.routemap__editword {
+  display: grid;
+  // minmax, so the column closes past the button's own padding
+  grid-template-columns: minmax(0, 1fr);
+}
+// what adds to the route stands at the bar's start, the ways out at its end
+.routemap__editword--start:not(:has(+ .routemap__editword--start)) {
+  margin-right: auto;
+}
+.stretch-enter-active,
+.stretch-leave-active {
+  overflow: hidden;
+  transition:
+    grid-template-columns var(--spring-step-dur) var(--spring-step),
+    margin-left var(--spring-step-dur) var(--spring-step),
+    opacity var(--spring-fade-dur) var(--spring-fade);
+}
+.stretch-enter-from,
+.stretch-leave-to {
+  grid-template-columns: minmax(0, 0fr);
+  // and the gap before it, which would otherwise open at once
+  margin-left: calc(-1 * var(--editbar-gap));
+  opacity: 0;
+}
 .routemap__editactions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--space-1);
+  --editbar-gap: var(--space-1);
+  gap: var(--editbar-gap);
 
-  > .tooltip-trigger {
-    margin-right: auto;
-  }
   .btn {
+    min-height: var(--routemap-button);
     padding-inline: var(--space-4);
     font-size: var(--text-chrome);
     white-space: nowrap;
+  }
+  // a phone's four buttons in one row, and in two on the narrowest
+  @media (max-width: 480px) {
+    --editbar-gap: 0px;
+    flex-wrap: wrap;
+
+    .btn {
+      padding-inline: var(--space-3);
+    }
   }
   // its word in line with the segments over it
   .routemap__newsegment {

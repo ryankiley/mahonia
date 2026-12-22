@@ -57,6 +57,33 @@ describe("reading Photon's answer", () => {
     ]);
   });
 
+  it("answers where a trip goes with no streets, and the park before a small place of its name", () => {
+    const place = (name: string, osm_value: string, osm_key = "place") => feature({ name, osm_key, osm_value, state: name + osm_value });
+    const names = (q: string, ...features: unknown[]) => readPhoton({ features }, q).map((p) => p.name);
+    const zion = place("Zion National Park", "nature_reserve", "leisure");
+    expect(names("zion", place("Zion", "town"), place("Zion", "hamlet"), zion)).toEqual(["Zion National Park", "Zion", "Zion"]);
+    expect(names("aso", place("Aso", "city"), place("Aso Kuju National Park", "nature_reserve", "leisure"))).toEqual(["Aso", "Aso Kuju National Park"]);
+    // a trail is mapped as the ways it walks; a road that borrows its name isn't one
+    const road = place("Timberline Trail", "residential", "highway");
+    const trail = place("Timberline Trail", "path", "highway");
+    expect(names("timberline", road, trail)).toHaveLength(1);
+    // a day's place may be a street, and keeps the service's order
+    expect(readPhoton({ features: [road, zion] }).map((p) => p.name)).toEqual(["Timberline Trail", "Zion National Park"]);
+  });
+
+  it("asks for more where the answers are to be picked over", () => {
+    expect(photonUrl("zion", null, true)).toContain("limit=20");
+    expect(photonUrl("zion")).toContain("limit=8");
+  });
+
+  it("keeps the ground a place covers, and none that reads as nothing", () => {
+    const box = (extent: unknown) => readPhoton({ features: [feature({ name: "Japan", extent })] })[0]!.box;
+    // Photon's runs west, north, east, south
+    expect(box([122.7, 45.7, 154.2, 20.2])).toEqual([122.7, 20.2, 154.2, 45.7]);
+    expect(box([122.7, 45.7])).toBeUndefined();
+    expect(box(undefined)).toBeUndefined();
+  });
+
   it("reads a lift, a restaurant and a shop as the kinds a day's places come in", () => {
     const got = readPhoton({
       features: [

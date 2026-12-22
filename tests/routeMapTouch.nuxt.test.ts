@@ -2,9 +2,9 @@
 // expanded (Ryan, 2026-12-08: "On mobile I can't pan the map without two fingers"). It was the
 // page's while the map sat in the page, so a swipe down the page could cross its strip.
 //
-// A wheel is the page's while the map is inline, so a page scrolled past it doesn't stop to
-// zoom it: it zooms the map only with ⌘ or Ctrl held, which is also how a trackpad reports a
-// pinch. Expanded, the map IS the page, and the wheel zooms it. A mouse drags the map either
+// A wheel zooms the map once the cursor has been moved on it. A page scrolled past the inline map
+// doesn't stop to zoom it: under a still cursor it takes ⌘ or Ctrl, which is also how a trackpad
+// reports a pinch. Expanded, the map IS the page, and the wheel zooms it. A mouse drags the map either
 // way: a drag is how a mouse pans, and it takes no scroll from anyone.
 //
 // What's read here is the handlers' state on the (fake) map, which is what MapLibre decides
@@ -52,8 +52,9 @@ async function open(props: Parameters<typeof mountRouteMap>[0] = {}) {
     oneFingerPans: () => !map.cooperativeGestures.isEnabled(),
     /** whether a wheel over the map, with these keys held, is the map's: set as it passes the
      *  frame on its way down, before MapLibre's own handler on the canvas reads it */
-    wheelZooms: (keys: { metaKey?: boolean; ctrlKey?: boolean } = {}) => {
-      const wheel = new WheelEvent("wheel", { bubbles: true });
+    wheelZooms: (keys: { metaKey?: boolean; ctrlKey?: boolean } = {}, at?: number) => {
+      const wheel = new WheelEvent("wheel", { bubbles: true, deltaY: -10 });
+      if (at != null) Object.defineProperty(wheel, "timeStamp", { value: at });
       // happy-dom's WheelEvent drops the keys it's given, so they're put on the event itself
       for (const [key, held] of Object.entries(keys)) Object.defineProperty(wheel, key, { value: held });
       root.querySelector(".maplibregl-canvas-container")!.dispatchEvent(wheel);
@@ -80,7 +81,7 @@ describe("a gesture on the route map", () => {
     expect(m.oneFingerPans()).toBe(true);
   });
 
-  it("leaves a wheel to the page while the map is inline, unless ⌘ or Ctrl is held", async () => {
+  it("leaves a wheel to the page while the cursor hasn't been moved on the inline map, unless ⌘ or Ctrl is held", async () => {
     const m = await open();
     expect(m.wheelZooms()).toBe(false);
     expect(m.wheelZooms({ metaKey: true })).toBe(true);
@@ -93,6 +94,25 @@ describe("a gesture on the route map", () => {
     escape();
     await vi.waitFor(() => expect(m.expanded()).toBe(false), { timeout: 2_000 });
     expect(m.wheelZooms()).toBe(false);
+  });
+
+  it("zooms the inline map with a wheel once the cursor is moved on it, until the page scrolls", async () => {
+    const m = await open();
+    const frame = m.wrapper.get(".routemap__frame");
+    const cursor = (clientX: number) => frame.trigger("pointermove", { clientX, clientY: 50, pointerType: "mouse" });
+    // each turn of the wheel its own: whose it is holds to the turn's end
+    let now = 0;
+    const turn = () => m.wheelZooms({}, (now += 1000));
+    // the page scrolled the map under it
+    await cursor(100);
+    await cursor(100);
+    expect(turn()).toBe(false);
+    await cursor(140);
+    // still the turn that began as the page's
+    expect(m.wheelZooms({}, now + 50)).toBe(false);
+    expect(turn()).toBe(true);
+    window.dispatchEvent(new Event("scroll"));
+    expect(turn()).toBe(false);
   });
 
   it("drags the map everywhere with a mouse, as it always has", async () => {

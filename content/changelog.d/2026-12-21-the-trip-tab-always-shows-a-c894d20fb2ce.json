@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-21",
+  "added": [
+    "The Trip tab always shows a map. With nothing planned yet, search for where you’re going and draw the route on it.",
+    "Double back turns a line you’ve drawn into an out and back, returning the way it came.",
+    "Close a loop by drawing back near the start, or by dragging one end of the route onto the other."
+  ],
+  "changed": [
+    "The map goes back into the page when you finish editing a route.",
+    "Scrolling with the cursor on a trip’s map zooms it. Scrolling down the page still carries on past it.",
+    "The eraser takes out only the part of the route you rub over."
+  ]
+}
