@@ -28,7 +28,7 @@ const props = defineProps<{ snapshot: ListSnapshot }>();
 
 // A trip whose hikes link to two trails or more says how many here, as a plain fact: one link
 // would pass for the whole trip (shared/trailLink trailCount), and there is nothing left
-// here to set. How far it goes is its days together (shared/hikeReadings tripLengthM), and
+// here to set. How far it goes is its days together (shared/tripLength tripLengthM), and
 // a map file goes in on the Trip tab, beside drawing one (Ryan, 2026-12-21: "that top area
 // seems like it's been outgrown a bit"). A link or a distance set here before then is kept,
 // and is back when the hikes' links are one or none.

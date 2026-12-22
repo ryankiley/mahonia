@@ -172,6 +172,7 @@ const {
   rowFace,
   shown,
   sortedFolders,
+  tripLengthM,
   ungrouped,
   view,
 } = useGearEditorView({ flash, askConfirm });
@@ -1472,6 +1473,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
           :list="view.list ?? snapshot"
           :totals="view.totals ?? totals"
           :person-filter="pf.selected.value"
+          :length-m="tripLengthM"
         />
         <!-- The ⋯ menu's "Add to My Gear…": this list's gear that My Gear doesn't hold,
              ticked, to take out what isn't yours. Lazy AND gated: its chunk waits for the

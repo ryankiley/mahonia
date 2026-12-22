@@ -447,3 +447,19 @@ export function ownTrailM(list: Trip): number | undefined {
   const aside = !measured && trailCount(list) > 1 && shownDays(list).some((d) => typedDayM(d) > 0);
   return aside ? undefined : list.trailDistanceM;
 }
+
+/** How far the days and the trail say the trip goes, as typed. shared/tripLength tripLengthM is
+ *  the whole answer, which measures the days placed on a route too. */
+export const typedLengthM = (list: Trip): number => routeLengthM(ownTrailM(list), shownDays(list).map(typedDayM));
+
+export type DistanceHeadline = { value: string; unit: DisplayDistanceUnit };
+
+/** A trip's length as the page's headline: the figure planning mode puts at the top of the
+ *  page, and the share page over its trip. */
+export function distanceHeadline(lengthM: number, picked: ListMeta["trailDistanceUnit"] | undefined): DistanceHeadline {
+  const unit = resolveDistanceUnit(picked);
+  // Bare number to one decimal, never a unit switch: formatDistance drops below a
+  // kilometre to metres, which is right in prose and wrong beside the headline's
+  // own unit control still saying "km".
+  return { value: String(Number((lengthM / M_PER_UNIT[unit]).toFixed(1))), unit };
+}

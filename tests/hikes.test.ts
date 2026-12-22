@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { dayFactsForRanges } from "../shared/dayFacts";
-import { daySum, hikeReadings, tripHeadline } from "../shared/hikeReadings";
+import { daySum, hikeReadings } from "../shared/hikeReadings";
+import { distanceHeadline } from "../shared/trailDistance";
+import { tripLengthM } from "../shared/tripLength";
 import { dayRangesOf, hikeStretches, trailLines, typedOf, type TrailLine } from "../shared/hikes";
 import { cumulativeM, encodePolyline, type LatLon } from "../shared/polyline";
 import { dayClimbsForRanges, profileStretch } from "../shared/profile";
@@ -257,6 +259,7 @@ describe("a day of several hikes' estimate", () => {
 });
 
 describe("the trip's headline distance", () => {
+  const tripHeadline = (l: Parameters<typeof tripLengthM>[0] & { trailDistanceUnit?: "km" }) => distanceHeadline(tripLengthM(l), l.trailDistanceUnit);
   const trail = line(0);
   const km = cumulativeM(trail).at(-1)!;
   const list = (days: TripDay[], over = {}) => ({ routeGeometry: encodePolyline(trail), trailDistanceM: Math.round(km), trailDistanceUnit: "km" as const, days, ...over });

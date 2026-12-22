@@ -11,7 +11,7 @@ import { isWaterName, waterVolumeLabel } from "../water";
 import { dropHidden } from "../tidyText";
 import { parseIsoDate } from "../calendar";
 import { formatDistance, resolveDistanceUnit } from "../trailDistance";
-import { tripLengthM } from "../hikeReadings";
+import { tripLengthM } from "../tripLength";
 import { CANONICAL_ORIGIN } from "../site";
 
 // The name, then what the read view's sub-line says under it: the gear type after an em

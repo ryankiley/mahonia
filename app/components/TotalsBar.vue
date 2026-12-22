@@ -20,6 +20,8 @@ const props = defineProps<{
    * the whole group.
    */
   personFilter: PersonSelection;
+  /** how far the trip goes, for the food's miles a day (shared/tripLength) */
+  lengthM: number;
 }>();
 
 // the classification breakdown chips — which show (and when a lone "Base" is
@@ -53,7 +55,7 @@ const kcalDisplay = computed(() => formatKcal(props.totals.kcalTotal));
 // shared/foodPlan.ts for why the arithmetic stops here rather than modelling burn.
 const plan = computed(() => {
   const eaters = foodHeadcount(props.list.people, props.personFilter);
-  return eaters == null ? null : foodPlan(props.totals, props.list, eaters);
+  return eaters == null ? null : foodPlan(props.totals, { ...props.list, lengthM: props.lengthM }, eaters);
 });
 const planTip = computed(() => {
   const p = plan.value;

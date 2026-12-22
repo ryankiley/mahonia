@@ -5,8 +5,8 @@ import { SvgIcon } from "~/utils/icon";
 import { parseTrailLink, trailCount } from "~~/shared/trailLink";
 import { counted } from "~~/shared/tidyText";
 import { parseProfile } from "~~/shared/profile";
-import { tripHeadline } from "~~/shared/hikeReadings";
-import { formatDistance, resolveDistanceUnit, type DisplayDistanceUnit } from "~~/shared/trailDistance";
+import { tripLengthM } from "~~/shared/tripLength";
+import { distanceHeadline, formatDistance, resolveDistanceUnit, type DisplayDistanceUnit } from "~~/shared/trailDistance";
 import { packCaption, type PersonSelection } from "~~/shared/people";
 import type { Item, ListSnapshot, Person, Totals, Unit } from "~~/shared/types";
 import { variantShownIds } from "~~/shared/variantShown";
@@ -160,14 +160,15 @@ watch(hasTrip, (has) => {
 // The page's one big number, as the editor draws it: what the pack weighs on the Gear tab,
 // how far the trip goes on the Trip tab (Ryan, 2026-12-07: "swap it and use our nice
 // number updating motion we already use"). One Headline for both, so a tab switch counts
-// from one figure to the other rather than mounting a second, and tripHeadline is the
+// from one figure to the other rather than mounting a second, and tripLengthM is the
 // editor's own reading of the length, so the two pages quote the same figure ("the big
 // number matches between editor and read only views"): a trip with no distance yet reads
 // 0 here as it does there, and a weight narrowed to one person says whose it is.
+const lengthM = computed(() => (props.list ? tripLengthM(props.list) : 0));
 const figure = computed(() => {
   const list = props.list;
   if (list && view.value === "trip") {
-    const trip = tripHeadline(list);
+    const trip = distanceHeadline(lengthM.value, list.trailDistanceUnit);
     return {
       value: trip.value,
       unit: trip.unit as string,
@@ -308,7 +309,7 @@ const figure = computed(() => {
         :caption="figure.caption"
         @pick="figure.pick"
       />
-      <TotalsBar v-show="view === 'gear'" :list="list" :totals="totals" :person-filter="personFilter ?? null" />
+      <TotalsBar v-show="view === 'gear'" :list="list" :totals="totals" :person-filter="personFilter ?? null" :length-m="lengthM" />
     </div>
     <!-- The trip: the route's profile, its map and every day on it, as the editor's Trip
          tab reads them (ReadonlyTrip). Loaded when a reader first opens it, then kept. -->
