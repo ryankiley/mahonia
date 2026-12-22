@@ -47,3 +47,4 @@ export { VideoGlyph } from "./VideoGlyph";
 export { CableCarGlyph } from "./CableCarGlyph";
 export { SuitcaseGlyph } from "./SuitcaseGlyph";
 export { StraightLineGlyph } from "./StraightLineGlyph";
+export { RouteGlyph } from "./RouteGlyph";

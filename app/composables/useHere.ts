@@ -141,7 +141,7 @@ export function useHere({ snapshot, days, routePoints, ranges, profile, profileM
     const hint = focusDay.value ?? dayOfTrip(snapshot.value.startDate, isoDate(new Date()), days.value.length);
     const f = whereOnRoute(routePoints.value, p, { cum: cum.value, scale: scale.value, ranges: ranges.value, hint });
     if (!f) return null;
-    const line = hereLine(f, { unit: unit.value, ranges: ranges.value, endName, climb });
+    const line = hereLine(f, { unit: unit.value, ranges: ranges.value, endName, climb, picked: focusDay.value });
     return { ...f, lat: p.lat, lon: p.lon, accuracyM: p.accuracyM, line };
   });
 

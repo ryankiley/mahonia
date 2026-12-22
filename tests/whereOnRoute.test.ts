@@ -124,6 +124,12 @@ describe("hereLine", () => {
     expect(hereLine(on(1000, 0), ctx)).toBe("Day 1 · 1 km done · 2 km and 350 m up to Refuge Bonatti");
   });
 
+  it("leaves the day out while its chip is the one picked, and only then", () => {
+    expect(hereLine(on(1000, 0), { ...ctx, picked: 0 })).toBe("1 km done · 2 km and 350 m up to Refuge Bonatti");
+    expect(hereLine(on(1000, 0), { ...ctx, picked: 1 })).toMatch(/^Day 1 · /);
+    expect(hereLine(on(1000, 0), { ...ctx, picked: null })).toMatch(/^Day 1 · /);
+  });
+
   it("says to go where the day names no end, and leaves out a climb not worth saying", () => {
     expect(hereLine(on(4000, 1), { ...ctx, climb: () => 4 })).toBe("Day 2 · 1 km done · 2.3 km to go");
   });

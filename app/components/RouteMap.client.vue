@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type {
+  ExpressionSpecification,
   GeoJSONSource,
   LayerSpecification,
   LngLatLike,
@@ -19,14 +20,13 @@ import {
   IconEraser,
   IconExpandSimple,
   IconFileArrowLeftIn,
-  IconMap,
   IconMinusMedium,
   IconPencil2,
   IconPlusMedium,
   IconStepBack,
   IconStepForwards,
 } from "~/icons/central";
-import { StraightLineGlyph } from "~/icons/mahonia";
+import { RouteGlyph, StraightLineGlyph } from "~/icons/mahonia";
 import type { LatLon } from "~~/shared/routeCodec";
 import type { EditDays } from "~~/shared/routeDaysEdit";
 import { inDayOrder } from "~~/shared/routeSegments";
@@ -38,7 +38,7 @@ import { FLY_MS, trailHit, TRAILS_ZOOM } from "~/utils/mapOpening";
 import type { PlaceHit } from "~~/shared/places";
 import { findPlaces } from "~/utils/findPlaces";
 import { isLoneRouteEnd, isRouteEnd } from "~~/shared/ops";
-import { nearestAlongM, pointAlong } from "~~/shared/polyline";
+import { cumulativeM, nearestAlongM, pointAlong } from "~~/shared/polyline";
 import { between } from "~~/shared/wayBack";
 import { SvgIcon, type IconNode } from "~/utils/icon";
 import { formatDistance, heightUnitFor, type DisplayDistanceUnit } from "~~/shared/trailDistance";
@@ -527,19 +527,14 @@ function goTo(cam: Camera, animate: boolean) {
  * for none, which is the whole world.
  */
 function framing(): Framing | null {
-  const route = routeFraming();
-  if (route) return route;
+  const route = dayView() ?? trackView();
+  if (route) return { box: route, maxZoom: props.focusDay == null ? MAX_ZOOM : NEAR_ZOOM };
   const placed = boxOf(props.places ?? []);
   if (placed) return { box: placed, maxZoom: NEAR_ZOOM };
   const at = sought ?? trailAt.value;
   return at && { box: boxOf(aroundSpot(at))!, maxZoom: TRAILS_ZOOM };
 }
 
-/** the route's own part of that, or the picked day's */
-function routeFraming(): Framing | null {
-  const box = dayView() ?? trackView();
-  return box && { box, maxZoom: props.focusDay == null ? MAX_ZOOM : NEAR_ZOOM };
-}
 type Framing = { box: LngLatBox; maxZoom: number };
 
 /** THE TRAIL, FOUND BY ITS NAME (trailName) in our own place search, for a map with no route and no
@@ -738,42 +733,69 @@ function withNear(box: LngLatBox, places: readonly MapPlace[], ratio: number): L
   return places.filter((p) => boxHas(near, p)).reduce(boxWith, box);
 }
 
+/** the picked day's places, none with no pick */
+const focusPlaces = computed(() => (props.focusDay == null ? [] : (props.places ?? []).filter((p) => p.day === props.focusDay! + 1)));
+/** whether a day is picked and has something to show, so it's what the map frames */
+const framesDay = computed(() => !!focusLeg.value?.points.length || focusPlaces.value.length > 0);
+
 /** The picked day's ground: its leg and the places of that day near it (half the leg's
  *  extent, so the airport still stays out), or its places alone; null for no pick, or a
  *  day with nothing to show, which keeps the whole track. */
 function dayView(): LngLatBox | null {
-  const focus = props.focusDay;
-  if (focus == null) return null;
-  const own = (props.places ?? []).filter((p) => p.day === focus + 1);
   const view = boxOf(focusLeg.value?.points ?? []);
-  return view ? withNear(view, own, 0.5) : boxOf(own);
+  return view ? withNear(view, focusPlaces.value, 0.5) : boxOf(focusPlaces.value);
 }
 
 /**
- * LOST: the reader has moved the map so far off what it frames, the route or the picked day,
- * that they'd have to hunt for it: none of its line in sight, or zoomed out until it is a
- * squiggle (Ryan, 2026-12-08: "if we zoom out too far maybe the icon to locate needs to be a
- * map icon to fix the map into view again?"). Then the location button gives its place to one
- * that frames it again (reframe), and comes back once it has.
+ * LOST: the reader has moved the map so far off what it frames, the route, the picked day or the
+ * trip's places, that they'd have to hunt for it: more of it off the map than on, or zoomed out
+ * until it is half the size it was. Then a button under the bar's others frames it again
+ * (reframe), and goes once it has (Ryan, 2026-12-22: "I want a way on the map if I zoom too far
+ * away to center the content again"). Zoomed IN, a stretch of the route is what they came for,
+ * so there it waits until none of it is in sight.
  */
 const lost = ref(false);
-/** zoomed out this many levels from its frame, the route is a quarter of the size it was */
-const LOST_ZOOMS = 2;
+/** zoomed out this many levels from its frame, what's framed is half the size it was */
+const LOST_ZOOMS = 1;
 function checkLost() {
-  const f = touched ? routeFraming() : null;
-  if (!map || !f) return void (lost.value = false);
-  const fit = fitClear(f.box, f.maxZoom);
+  const f = touched ? framing() : null;
+  const fit = f && fitClear(f.box, f.maxZoom);
+  if (!map || !f || !fit) return void (lost.value = false);
   const bounds = map.getBounds();
-  const inSight = (focusLeg.value?.points ?? points.value).some((p) => bounds.contains([p.lon, p.lat]));
-  lost.value = !inSight || (!!fit && map.getZoom() < fit.zoom - LOST_ZOOMS);
+  const zoom = map.getZoom();
+  const on = framedPoints(f);
+  const share = on.filter((p) => bounds.contains([p.lon, p.lat])).length / on.length;
+  lost.value = zoom < fit.zoom - LOST_ZOOMS || (zoom > fit.zoom ? share === 0 : share < 0.5);
 }
+/** how finely a line is read for how much of it is in view: evenly along it, since a long straight
+ *  stretch has no point of its own to be seen by. Worked out once a line: every pan asks */
+const SIGHT_STEPS = { min: 1000, max: 5000, everyM: 50 };
+const sightline = computed<readonly LatLon[]>(() => {
+  const line = framesDay.value ? (focusLeg.value?.points ?? []) : points.value;
+  if (line.length < 2) return [];
+  const along = line === points.value ? cum.value : cumulativeM(line);
+  const total = along.at(-1)!;
+  // closer than a phone's width of ground at the nearest zoom, or a long route could slip between two
+  const steps = Math.min(SIGHT_STEPS.max, Math.max(SIGHT_STEPS.min, Math.ceil(total / SIGHT_STEPS.everyM)));
+  return Array.from({ length: steps + 1 }, (_, k) => pointAlong(line, (total * k) / steps, along)!);
+});
+/** what the map frames, as points: the picked day's line or the route's, else its places, else
+ *  the middle of the spot it opened on */
+function framedPoints(f: Framing): readonly LatLon[] {
+  if (sightline.value.length) return sightline.value;
+  const spots = framesDay.value ? focusPlaces.value : (props.places ?? []);
+  if (spots.length) return spots;
+  const [[w, south], [e, n]] = f.box;
+  return [{ lat: (south + n) / 2, lon: (w + e) / 2 }];
+}
+const lostTitle = computed(() => (framesDay.value ? "Show the day" : points.value.length > 1 ? "Show the whole route" : "Show the whole trip"));
 function reframe(e: MouseEvent) {
   const keyed = document.activeElement === e.currentTarget;
   touched = false;
   lost.value = false;
   frame(true);
-  // the location button takes its place under the pointer, and under the keyboard's focus
-  if (keyed) void nextTick(() => frameEl.value?.querySelector<HTMLElement>(".routemap__locate")?.focus());
+  // the button goes, so the keyboard's focus goes to the bar over it
+  if (keyed) void nextTick(() => frameEl.value?.querySelector<HTMLElement>(".routemap__expand")?.focus());
 }
 
 /** Tell the map its box changed, as OUR move: holding the centre is a move nobody made. */
@@ -804,7 +826,7 @@ const UNROUNDED = { subpixelPositioning: true };
 const TRACE_PX = 12;
 /** You. Bigger than the trace, which is a reading of the chart, and drawn as every map
  *  draws a phone's position, so it needs no key. */
-const ME_PX = 16;
+const ME_PX = 22;
 /**
  * A pin on the map, anchored at ITS POINT: the marker's middle at rest, the balloon's dot when
  * raised. The point is the claim: it lands on the metre of route the pin stores, and a raised
@@ -919,7 +941,19 @@ function renderTrace() {
 
 /** The circle of the phone's doubt, drawn as ground: it grows and shrinks with the zoom. */
 const HALO = "here-halo";
+const HALO_EDGE = "here-halo-edge";
 const source = (id: string) => map?.getSource<GeoJSONSource>(id);
+
+/** The circle is there only once it stands clear of the dot: at the dot's own size its edge
+ *  reads as an outline drawn round it. There or not, never faded between (Ryan, 2026-12-22). */
+function showHaloFrom(f: { lat: number; accuracyM: number }) {
+  if (!map?.getLayer(HALO)) return; // the style is still on its way, and renderHere runs again with it
+  // the zoom at which the circle's radius is one and a half dots, on 512px tiles
+  const from = Math.log2((ME_PX * 1.5 * 78_271.517 * Math.cos((f.lat * Math.PI) / 180)) / Math.max(f.accuracyM, 1));
+  const opacity: ExpressionSpecification = ["step", ["zoom"], 0, from, 1];
+  map.setPaintProperty(HALO, "fill-opacity", opacity);
+  map.setPaintProperty(HALO_EDGE, "line-opacity", opacity);
+}
 
 /**
  * You on the map, where the phone says, with its circle of doubt: on the route or off it,
@@ -941,6 +975,7 @@ function renderHere() {
   }
   if (me) me.setLngLat([f.lon, f.lat]);
   else me = addDot("routemap__me", ME_PX, f);
+  showHaloFrom(f);
   source(HALO)?.setData(
     collection([{ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [circleRing(f, f.accuracyM)] } }]),
   );
@@ -1346,10 +1381,10 @@ function addOurLayers() {
   const ground = strokesOf(GROUND);
   map.addLayer(stroke("route-ground-casing", ROUTE, ground.edge, 7), namesFrom);
   map.addLayer(stroke("route-ground", ROUTE, ground.line, 4), namesFrom);
-  map.addLayer({ id: "here-halo", type: "fill", source: HALO, paint: { "fill-color": paint("var(--map-here-halo)") } }, namesFrom);
+  map.addLayer({ id: HALO, type: "fill", source: HALO, paint: { "fill-color": paint("var(--map-here-halo)") } }, namesFrom);
   map.addLayer(
     {
-      id: "here-halo-edge",
+      id: HALO_EDGE,
       type: "line",
       source: HALO,
       paint: { "line-color": paint("var(--map-here-halo-edge)"), "line-width": 1 },
@@ -2378,20 +2413,9 @@ onBeforeUnmount(() => {
             <SvgIcon :icon="IconExpandSimple" aria-hidden="true" />
           </button>
           <!-- Under the expand button, the corner's other control. Pressed, it asks the browser
-               where the phone is, and pressed again it forgets (app/composables/useHere). With
-               the route lost off the map (checkLost), it frames the route again instead. -->
+               where the phone is, and pressed again it forgets (app/composables/useHere). -->
           <button
-            v-if="lost"
-            type="button"
-            class="routemap__reframe"
-            :aria-label="focusDay == null ? 'Show the whole route' : 'Show the day'"
-            :title="focusDay == null ? 'Show the whole route' : 'Show the day'"
-            @click="reframe"
-          >
-            <SvgIcon :icon="IconMap" aria-hidden="true" />
-          </button>
-          <button
-            v-else-if="here"
+            v-if="here"
             type="button"
             class="routemap__locate"
             :aria-pressed="locating"
@@ -2424,6 +2448,15 @@ onBeforeUnmount(() => {
             </span>
           </button>
         </div>
+        <!-- The way back to the route (checkLost), over the compass, whose place is empty while
+             the map faces north -->
+        <Transition name="regain">
+          <div v-if="lost" class="routemap__bar">
+            <button type="button" class="routemap__reframe" :aria-label="lostTitle" :title="lostTitle" @click="reframe">
+              <SvgIcon :icon="RouteGlyph" aria-hidden="true" />
+            </button>
+          </div>
+        </Transition>
         <MapCompass v-if="drawn" :bearing="bearing" @turn="(to) => map?.setBearing(to)" @north="turnNorth" />
       </div>
       <!-- What the position means for the plan, over the map rather than under it, so it
@@ -2950,17 +2983,17 @@ onBeforeUnmount(() => {
 .routemap__expand.is-in path {
   transform: rotate(180deg);
 }
-// The location button and the one that frames the route take turns in one place, and the
-// glyph arriving grows in, so the swap reads as the button changing rather than a jump.
-:is(.routemap__locate, .routemap__reframe) svg {
+// The button that frames the route again grows in where it stands, and shrinks away
+.regain-enter-active,
+.regain-leave-active {
   transition:
     scale var(--spring-pop-dur) var(--spring-pop),
     opacity var(--spring-fade-dur) var(--spring-fade);
-
-  @starting-style {
-    scale: 0.6;
-    opacity: 0;
-  }
+}
+.regain-enter-from,
+.regain-leave-to {
+  scale: 0.6;
+  opacity: 0;
 }
 // on, the location button wears the dot's blue, as a map's does while it's showing you
 .routemap__locate[aria-pressed="true"] {
@@ -3115,17 +3148,37 @@ onBeforeUnmount(() => {
   cursor: default;
 }
 
-// You: the blue dot in a ring of the map's ground, as every map draws a phone. The circle of
+// You: the blue dot in a pale ring, light on the dark map too, as every map draws a phone. The circle of
 // its doubt round it is a layer of the map's own (here-halo), faint enough to read the
 // contours through.
 .routemap__me {
   z-index: 3;
   border-radius: var(--radius-round);
-  background: var(--map-here);
-  box-shadow:
-    0 0 0 3px var(--map-background),
-    var(--map-trace-shadow);
+  background: var(--map-here-ring);
+  box-shadow: var(--map-here-shadow);
   pointer-events: none;
+
+  // the blue breathes in and out inside its ring, the one mark here that is live: its size,
+  // its beat and the ring's shadow are the ones on Apple's own map, measured there (Ryan,
+  // 2026-12-22: "can you look at apple maps' exactly"). Its own box, since the marker's
+  // transform is what places it
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    border-radius: inherit;
+    background: var(--map-here);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &::before {
+      animation: me-breathe var(--breathe-dur) ease-in-out infinite alternate;
+    }
+  }
+}
+@keyframes me-breathe {
+  to {
+    transform: scale(0.81);
+  }
 }
 
 /* …and it does want the smaller step — the design call #289 left open when it removed
