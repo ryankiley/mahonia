@@ -121,8 +121,12 @@ const descentDiffers = computed(() => descentIsDistinct(props.ascentM, props.des
 // First occurrence: a plateau at the summit has one summit as far as a label is concerned.
 const hiIdx = computed(() => props.profile.indexOf(hi.value));
 const loIdx = computed(() => props.profile.indexOf(lo.value));
-// A flat route would divide by zero and, worse, draw a line through the middle of a box
-// implying a range it doesn't have. Give it a floor and it sits low and calm instead.
+/** Less between the lowest point and the highest than a GPS is out by standing still. The box is
+ *  filled whatever the range, so that much drew a beach as a mountain, and none at all as a bare
+ *  rule across an empty box (Ryan, 2026-12-21: "these no elevation change profiles look funny").
+ *  There is no shape to show, so none is drawn. */
+const FLAT_M = 10;
+const flat = computed(() => hi.value - lo.value < FLAT_M);
 const span = computed(() => Math.max(1, hi.value - lo.value));
 
 const x = (i: number) => (i / (props.profile.length - 1)) * VB_W;
@@ -551,7 +555,7 @@ const id = useId();
 
 <template>
   <figure
-    v-if="dayRuns.length"
+    v-if="dayRuns.length && (!flat || (facts && (ascentM || descentDiffers)))"
     class="tprofile-wrap"
     @pointermove="onMove"
     @pointerleave="onLeave"
@@ -559,142 +563,144 @@ const id = useId();
     @pointerup="onRelease"
     @pointercancel="onRelease"
   >
-    <svg
-      ref="svgRef"
-      class="tprofile"
-      :viewBox="`0 0 ${VB_W} ${VB_H}`"
-      preserveAspectRatio="none"
-      role="img"
-      :aria-labelledby="`${id}-t ${id}-d`"
-    >
-      <title :id="`${id}-t`">Elevation profile</title>
-      <desc :id="`${id}-d`">{{ description }}</desc>
-      <!-- Difficulty first, underneath: the fills are the ground, the ridges are the
-           itinerary drawn on top of it. -->
-      <path
-        v-for="g in gradeFills"
-        :key="`g${g.key}`"
-        :d="g.fill"
-        class="tprofile__fill"
-        :class="[`is-${g.band}`, { 'is-muted': muted(g.day) }]"
-      />
-      <!-- vector-effect is MANDATORY here: with preserveAspectRatio="none" the stroke
-           scales anisotropically, giving a fat horizontal ridge and a hairline vertical
-           one. This is the single easiest thing to get wrong in this file. -->
-      <path
-        v-for="(s, i) in dayRuns"
-        :key="`r${i}`"
-        :d="s.ridge"
-        :stroke="s.color"
-        class="tprofile__ridge"
-        :class="{ 'is-muted': muted(s.index) }"
-        fill="none"
-        vector-effect="non-scaling-stroke"
-      />
-      <!-- Nothing is drawn AT the day boundary. There used to be a paper-coloured rule
-           here, and a rule the colour of the page is a gap only for as long as nobody
-           paints over it and the page never changes colour. Both marks now stop where the
-           day stops (see dayRuns and gradeFills), so the boundary is a hole in the drawing
-           rather than a stroke standing in for one. -->
-      <!-- YOU, under the cursor's marks so a scrub still reads over it: a rule and a dot in
-           the map dot's blue, the dot counter-scaled to a circle as the cursor's is. -->
-      <line
-        v-if="you"
-        :x1="you.x"
-        :x2="you.x"
-        y1="0"
-        :y2="VB_H"
-        class="tprofile__you-line"
-        vector-effect="non-scaling-stroke"
-      />
-      <ellipse
-        v-if="you"
-        :cx="you.x"
-        :cy="y(you.ele)"
-        :rx="DOT_R * (VB_W / VB_H) / aspect"
-        :ry="DOT_R"
-        class="tprofile__you"
-      />
-      <!-- THE DOT FIRST, THE LINE OVER IT. The dot wears a paper-coloured casing so it
-           reads against the ridge it sits on, and painted last that casing rubbed out the
-           length of dotted line it covered — the cursor appeared to stop dead a few pixels
-           short of the route and pick up again below. Drawn underneath, the casing still
-           separates the dot from the line it marks and the cursor stays one unbroken run.
-           -->
-      <!-- Where the cursor meets the route. Radii are in viewBox units on a box stretched
-           by preserveAspectRatio="none", so a <circle> would render as an ellipse. The
-           screen radii are rx·(W/VB_W) and ry·(H/VB_H); setting them equal gives
-           rx = ry·(VB_W/VB_H)/(W/H) — hence the counter-scale below. Getting it inverted
-           renders a dot four times wider than tall, which is how this was first written. -->
-      <ellipse
+    <template v-if="!flat">
+      <svg
+        ref="svgRef"
+        class="tprofile"
+        :viewBox="`0 0 ${VB_W} ${VB_H}`"
+        preserveAspectRatio="none"
+        role="img"
+        :aria-labelledby="`${id}-t ${id}-d`"
+      >
+        <title :id="`${id}-t`">Elevation profile</title>
+        <desc :id="`${id}-d`">{{ description }}</desc>
+        <!-- Difficulty first, underneath: the fills are the ground, the ridges are the
+             itinerary drawn on top of it. -->
+        <path
+          v-for="g in gradeFills"
+          :key="`g${g.key}`"
+          :d="g.fill"
+          class="tprofile__fill"
+          :class="[`is-${g.band}`, { 'is-muted': muted(g.day) }]"
+        />
+        <!-- vector-effect is MANDATORY here: with preserveAspectRatio="none" the stroke
+             scales anisotropically, giving a fat horizontal ridge and a hairline vertical
+             one. This is the single easiest thing to get wrong in this file. -->
+        <path
+          v-for="(s, i) in dayRuns"
+          :key="`r${i}`"
+          :d="s.ridge"
+          :stroke="s.color"
+          class="tprofile__ridge"
+          :class="{ 'is-muted': muted(s.index) }"
+          fill="none"
+          vector-effect="non-scaling-stroke"
+        />
+        <!-- Nothing is drawn AT the day boundary. There used to be a paper-coloured rule
+             here, and a rule the colour of the page is a gap only for as long as nobody
+             paints over it and the page never changes colour. Both marks now stop where the
+             day stops (see dayRuns and gradeFills), so the boundary is a hole in the drawing
+             rather than a stroke standing in for one. -->
+        <!-- YOU, under the cursor's marks so a scrub still reads over it: a rule and a dot in
+             the map dot's blue, the dot counter-scaled to a circle as the cursor's is. -->
+        <line
+          v-if="you"
+          :x1="you.x"
+          :x2="you.x"
+          y1="0"
+          :y2="VB_H"
+          class="tprofile__you-line"
+          vector-effect="non-scaling-stroke"
+        />
+        <ellipse
+          v-if="you"
+          :cx="you.x"
+          :cy="y(you.ele)"
+          :rx="DOT_R * (VB_W / VB_H) / aspect"
+          :ry="DOT_R"
+          class="tprofile__you"
+        />
+        <!-- THE DOT FIRST, THE LINE OVER IT. The dot wears a paper-coloured casing so it
+             reads against the ridge it sits on, and painted last that casing rubbed out the
+             length of dotted line it covered — the cursor appeared to stop dead a few pixels
+             short of the route and pick up again below. Drawn underneath, the casing still
+             separates the dot from the line it marks and the cursor stays one unbroken run.
+             -->
+        <!-- Where the cursor meets the route. Radii are in viewBox units on a box stretched
+             by preserveAspectRatio="none", so a <circle> would render as an ellipse. The
+             screen radii are rx·(W/VB_W) and ry·(H/VB_H); setting them equal gives
+             rx = ry·(VB_W/VB_H)/(W/H) — hence the counter-scale below. Getting it inverted
+             renders a dot four times wider than tall, which is how this was first written. -->
+        <ellipse
+          v-if="hover"
+          :cx="hover.x"
+          :cy="y(hover.ele)"
+          :rx="DOT_R * (VB_W / VB_H) / aspect"
+          :ry="DOT_R"
+          class="tprofile__dot"
+        />
+        <!-- The cursor's own position on the route. A <line>, which is inside this file's
+             stated ceiling of title/desc/path/line; non-scaling-stroke for the same reason
+             the ridge needs it, or with preserveAspectRatio="none" a vertical rule renders
+             as a hairline while a horizontal one renders fat. -->
+        <line
+          v-if="hover"
+          :x1="hover.x"
+          :x2="hover.x"
+          y1="0"
+          :y2="VB_H"
+          class="tprofile__cursor"
+          vector-effect="non-scaling-stroke"
+        />
+      </svg>
+      <!-- The scale, in HTML rather than <text> inside the SVG: preserveAspectRatio="none"
+           stretches glyphs horizontally, so any label drawn in there would distort with the
+           container. A handful of marks only — three on a phone, seven at full width (see
+           the CSS). A profile is a silhouette for recognition, and a full axis would invite
+           reading distances off the shape, which the vertical exaggeration makes untrue. -->
+      <!-- The readout FOLLOWS the pointer rather than rewriting the scale below. Swapping
+           those figures meant the numbers you were reading changed under you while the ones
+           you wanted appeared somewhere else entirely; a label at the cursor is read where
+           you're already looking, and the scale stays a fixed frame of reference. -->
+      <div
         v-if="hover"
-        :cx="hover.x"
-        :cy="y(hover.ele)"
-        :rx="DOT_R * (VB_W / VB_H) / aspect"
-        :ry="DOT_R"
-        class="tprofile__dot"
-      />
-      <!-- The cursor's own position on the route. A <line>, which is inside this file's
-           stated ceiling of title/desc/path/line; non-scaling-stroke for the same reason
-           the ridge needs it, or with preserveAspectRatio="none" a vertical rule renders
-           as a hairline while a horizontal one renders fat. -->
-      <line
-        v-if="hover"
-        :x1="hover.x"
-        :x2="hover.x"
-        y1="0"
-        :y2="VB_H"
-        class="tprofile__cursor"
-        vector-effect="non-scaling-stroke"
-      />
-    </svg>
-    <!-- The scale, in HTML rather than <text> inside the SVG: preserveAspectRatio="none"
-         stretches glyphs horizontally, so any label drawn in there would distort with the
-         container. A handful of marks only — three on a phone, seven at full width (see
-         the CSS). A profile is a silhouette for recognition, and a full axis would invite
-         reading distances off the shape, which the vertical exaggeration makes untrue. -->
-    <!-- The readout FOLLOWS the pointer rather than rewriting the scale below. Swapping
-         those figures meant the numbers you were reading changed under you while the ones
-         you wanted appeared somewhere else entirely; a label at the cursor is read where
-         you're already looking, and the scale stays a fixed frame of reference. -->
-    <div
-      v-if="hover"
-      class="tprofile__read"
-      :class="{ 'is-start': hover.x / VB_W < EDGE_F, 'is-end': hover.x / VB_W > 1 - EDGE_F }"
-      :style="{ '--at': `${(hover.x / VB_W) * 100}%` }"
-      aria-hidden="true"
-    >
-      <span>{{ readDistance(hover.distanceM) }}</span>
-      <span>
-        <!-- Rounded while scrubbing, EXACT at a named extreme. The rounding exists to stop
-             the last digit flickering as the cursor moves; at the summit the precise
-             figure is the entire reason the label is there, and "7,290 ft highest" on a
-             7,316 ft summit is the label contradicting itself. -->
-        {{ hover.extreme ? asHeight(hover.ele) : readHeight(hover.ele) }} {{ heightUnit }}
-        <!-- The high and low points are named WHERE THEY ARE rather than as a standing
-             figure beside the chart. "3,284–7,316 ft" told you the range and not one thing
-             about the route; scrubbing onto the summit and being told it's the summit
-             attaches the number to the ground it describes. The range is still spoken in
-             full by <desc>, so nothing is lost to a reader who can't scrub. -->
-        <span v-if="hover.extreme" class="tprofile__extreme">{{ hover.extreme }}</span>
-      </span>
-      <!-- ONE colour, and only when the grade is worth noticing. Up and down were two
-           different hues, which quietly claimed that direction is the thing to read; it
-           isn't. Steep is steep — a 15% descent is hard on the knees the way a 15% climb
-           is hard on the lungs — so both take the same mark, and everything gentler is
-           just a number. -->
-      <!-- Banded on the ROUNDED grade, the one actually on screen. Banding the raw value
-           printed "10%" in the moderate colour whenever the true grade was 9.6 — the
-           number and its own colour disagreeing, which is worse than either being off. -->
-      <span :class="`is-${gradeBandFor(Math.round(hover.grade))}`">{{ readGrade(hover.grade) }}</span>
-    </div>
+        class="tprofile__read"
+        :class="{ 'is-start': hover.x / VB_W < EDGE_F, 'is-end': hover.x / VB_W > 1 - EDGE_F }"
+        :style="{ '--at': `${(hover.x / VB_W) * 100}%` }"
+        aria-hidden="true"
+      >
+        <span>{{ readDistance(hover.distanceM) }}</span>
+        <span>
+          <!-- Rounded while scrubbing, EXACT at a named extreme. The rounding exists to stop
+               the last digit flickering as the cursor moves; at the summit the precise
+               figure is the entire reason the label is there, and "7,290 ft highest" on a
+               7,316 ft summit is the label contradicting itself. -->
+          {{ hover.extreme ? asHeight(hover.ele) : readHeight(hover.ele) }} {{ heightUnit }}
+          <!-- The high and low points are named WHERE THEY ARE rather than as a standing
+               figure beside the chart. "3,284–7,316 ft" told you the range and not one thing
+               about the route; scrubbing onto the summit and being told it's the summit
+               attaches the number to the ground it describes. The range is still spoken in
+               full by <desc>, so nothing is lost to a reader who can't scrub. -->
+          <span v-if="hover.extreme" class="tprofile__extreme">{{ hover.extreme }}</span>
+        </span>
+        <!-- ONE colour, and only when the grade is worth noticing. Up and down were two
+             different hues, which quietly claimed that direction is the thing to read; it
+             isn't. Steep is steep — a 15% descent is hard on the knees the way a 15% climb
+             is hard on the lungs — so both take the same mark, and everything gentler is
+             just a number. -->
+        <!-- Banded on the ROUNDED grade, the one actually on screen. Banding the raw value
+             printed "10%" in the moderate colour whenever the true grade was 9.6 — the
+             number and its own colour disagreeing, which is worse than either being off. -->
+        <span :class="`is-${gradeBandFor(Math.round(hover.grade))}`">{{ readGrade(hover.grade) }}</span>
+      </div>
 
-    <!-- All twenty-five ticks are always rendered and CSS chooses how many to show, so
-         there is no resize listener and no layout read — the count is a question about
-         available width, which is the one question CSS is better at than we are. -->
-    <figcaption class="tprofile__scale" aria-hidden="true">
-      <span v-for="(m, i) in scaleTicks" :key="i">{{ i === 0 ? `0 ${distanceUnit}` : formatDistance(m, distanceUnit) }}</span>
-    </figcaption>
+      <!-- All twenty-five ticks are always rendered and CSS chooses how many to show, so
+           there is no resize listener and no layout read — the count is a question about
+           available width, which is the one question CSS is better at than we are. -->
+      <figcaption class="tprofile__scale" aria-hidden="true">
+        <span v-for="(m, i) in scaleTicks" :key="i">{{ i === 0 ? `0 ${distanceUnit}` : formatDistance(m, distanceUnit) }}</span>
+      </figcaption>
+    </template>
 
     <!-- What the shape can't be read off it. The vertical exaggeration is whatever the
          container is, so no height is measurable from the picture — these carry it in

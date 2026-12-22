@@ -175,7 +175,11 @@ usePageSeo({
           <li>
             With no file, press “Draw route” on the Trip tab’s map.
             Draw a rough line and it settles onto the trails. For an out and back, draw to the
-            turnaround and press “Double back”. For a loop, finish near where you started.
+            turnaround and press “Double back” there. For a loop, finish near where you started.
+          </li>
+          <li>
+            On a trip of several days, the first line you draw is every day’s, so a long trail is
+            drawn once. For hikes in separate places, press “Draw” beside a day and draw that day’s.
           </li>
           <li>
             To change a route, press the pencil on the map. Drag the line onto another trail, draw

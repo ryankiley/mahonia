@@ -7,7 +7,7 @@
 // in to do the editing.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { enableAutoUnmount } from "@vue/test-utils";
-import { encodePolyline } from "~~/shared/polyline";
+import { decodePolyline, encodePolyline } from "~~/shared/polyline";
 import type { Reshaped } from "~~/shared/routeEdit";
 import { mapIn, resetFake } from "./helpers/fakeMapKit";
 import { mountRouteMap, WALK } from "./helpers/routeMap";
@@ -42,12 +42,12 @@ describe("the map's view when the route changes", () => {
   it("stays where it was as an edit saves, and shrinking the map leaves it", async () => {
     const { wrapper, root, m, view, saved } = await zoomedIn();
     await wrapper.find('[aria-label="Edit the route"]').trigger("click");
-    await vi.waitFor(() => expect(root.querySelector(".routemap__editbar")).not.toBeNull(), { timeout: 2_000, interval: 10 });
+    await vi.waitFor(() => expect(root.querySelector(".routemap__tools")).not.toBeNull(), { timeout: 2_000, interval: 10 });
     m.jumpTo({ center: [WALK[2]!.lon, WALK[2]!.lat], zoom: 15 });
     const before = view();
-    // nothing to press to keep a change, or to throw one away: undo does that
-    const ways = () => wrapper.findAll(".routemap__editactions .btn").map((b) => b.text());
-    expect(ways()).toEqual(["New segment", "Double back"]);
+    // a trip of one day has no days to list, and nothing to press to keep a change or throw one
+    // away: undo does that
+    expect(root.querySelector(".routemap__editbar")).toBeNull();
 
     // the eraser, rubbed from the third point of the walk off its end: the walk ends sooner
     await wrapper.find('[aria-label="Erase part of the line"]').trigger("click");
@@ -67,10 +67,10 @@ describe("the map's view when the route changes", () => {
     window.dispatchEvent(new MouseEvent("pointerup", { clientX: px(3).x, clientY: px(3).y }));
 
     await vi.waitFor(() => expect(saved).toHaveLength(1), { interval: 10 });
-    expect(root.querySelector(".routemap__editbar")).not.toBeNull();
+    expect(root.querySelector(".routemap__tools")).not.toBeNull();
     expect(view()).toBe(before);
     await wrapper.find(".routemap__expand").trigger("click");
-    await vi.waitFor(() => expect(root.querySelector(".routemap__editbar")).toBeNull(), { interval: 10 });
+    await vi.waitFor(() => expect(root.querySelector(".routemap__tools")).toBeNull(), { interval: 10 });
     expect(saved).toHaveLength(1);
     expect((wrapper.props() as { geometry: string }).geometry).toBe(saved[0]!.geometry);
     expect(view()).toBe(before);
@@ -98,7 +98,7 @@ describe("the map's view as the pen opens", () => {
   afterEach(() => vi.restoreAllMocks());
   const open = async (moved: boolean) => {
     boxed();
-    const { wrapper, root } = await mountRouteMap({ saveRoute: async () => {} });
+    const { wrapper, root } = await mountRouteMap({ saveRoute: async () => {}, segmentDays: () => ({ of: [[0, 1]], said: false, count: 2 }) });
     const m = mapIn(root)!;
     if (moved) m.jumpTo({ center: [WALK[0]!.lon, WALK[0]!.lat], zoom: 15 });
     await wrapper.find('[aria-label="Edit the route"]').trigger("click");
@@ -116,5 +116,24 @@ describe("the map's view as the pen opens", () => {
 
   it("stays where the reader had put it", async () => {
     expect((await open(true)).getZoom()).toBe(15);
+  });
+});
+
+// The offer stands on the map where the line ends, while the pen is out: in the bar it read as
+// the whole list's (Ryan, 2026-12-21).
+describe("Double back, on the map", () => {
+  it("comes with the pen at the last line's end, and goes once the walk is back at its start", async () => {
+    const { wrapper, root, saved } = await zoomedIn();
+    const tag = () => root.querySelector<HTMLButtonElement>(".routemap__back");
+    await wrapper.find('[aria-label="Edit the route"]').trigger("click");
+    await vi.waitFor(() => expect(root.querySelector(".routemap__tools")).not.toBeNull(), { timeout: 2_000, interval: 10 });
+    expect(tag()).toBeNull();
+    await wrapper.find('[aria-label="Draw a line"]').trigger("click");
+    await vi.waitFor(() => expect(tag()).not.toBeNull(), { interval: 10 });
+    tag()!.click();
+    await vi.waitFor(() => expect(saved).toHaveLength(1), { interval: 10 });
+    const line = decodePolyline(saved[0]!.geometry);
+    expect(line.at(-1)).toEqual(line[0]);
+    await vi.waitFor(() => expect(tag()).toBeNull(), { timeout: 2_000, interval: 10 });
   });
 });

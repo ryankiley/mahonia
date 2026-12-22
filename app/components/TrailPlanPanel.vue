@@ -35,7 +35,7 @@ import { gripStep, refocusGrip } from "~/composables/dom";
 import { useTrailPlanRoute } from "~/composables/useTrailPlanRoute";
 import { useRouteSave } from "~/composables/useRouteSave";
 import { mainLine } from "~~/shared/hikes";
-import { pieceDays, saysPieces } from "~~/shared/routeDays";
+import { editDays } from "~~/shared/routeDays";
 import { routeSegments } from "~~/shared/routeSegments";
 import { trailSearchName } from "~/utils/mapOpening";
 import { useTripLoadModel } from "~/composables/useTripLoadModel";
@@ -280,10 +280,7 @@ const { saveRoute, replaced: drawnReplaced } = useRouteSave({
   controller: c,
 });
 /** the days that walk each of the route's segments, for the map's edit (shared/routeDays) */
-const segmentDays = () => ({
-  of: pieceDays(days.value, routeSegments(mainLine(props.snapshot)), ranges.value),
-  said: saysPieces(days.value),
-});
+const segmentDays = () => editDays(days.value, routeSegments(mainLine(props.snapshot)), ranges.value);
 /** a map file goes in here on a trip whose hikes link to several trails (ListHead's count has no
  *  panel to hold it); not where each walks a route of its own, and the list's isn't drawn */
 const takesFile = computed(() => !perHike.value && trailCount(props.snapshot) > 1);

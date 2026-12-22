@@ -84,8 +84,8 @@ export function pinCard(w: { kind: string; label?: string }, along: string, edit
     return root;
   }
 
-  // An editor's card is the reader's with its title made a field: the name (unnamed, its kind
-  // as the placeholder), then what it is and how far along, said as the reader's says it. It had
+  // An editor's card is the reader's with its title made a field: the name (unnamed, asked
+  // for by its kind: "End" alone read as a name already given), then what it is and how far along, said as the reader's says it. It had
   // a field label's line over the field, small and bold, with the coordinate on it (Ryan,
   // 2026-12-08: "remove the lat long", and the card "might be inconsistent with other popovers
   // on map").
@@ -96,7 +96,7 @@ export function pinCard(w: { kind: string; label?: string }, along: string, edit
   input.type = "text";
   input.maxLength = MAX_LABEL_LEN;
   input.value = w.label ?? "";
-  input.placeholder = meta.label;
+  input.placeholder = meta.prompt;
   input.setAttribute("aria-label", `Name for the ${meta.label.toLowerCase()}`);
   const text = document.createElement("div");
   text.className = "routemap__wptext";
