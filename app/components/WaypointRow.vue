@@ -186,6 +186,12 @@ function timeEntry(e: Event) {
 .wprow__del {
   grid-area: del;
 }
+/* a row with nothing at its right edge, a hike with no reading and no grip, has its bin there,
+   under the day's own, not a column in from an edge that looks empty */
+.wprow:not(:has(> .wprow__grip)) > .wprow__dist:has(> .plan__ghost) ~ .wprow__del {
+  grid-area: end;
+  justify-self: end;
+}
 /* THE BIN RESTS UNSEEN under a pointer that can hover, and comes back for the row under
    the pointer or holding focus, as a gear row's Remove does (ItemRow, and its reason: a
    bin on every row was the loudest thing in the list). Opacity, so it keeps its column

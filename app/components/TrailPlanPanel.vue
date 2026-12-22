@@ -33,6 +33,7 @@ import { gripStep, refocusGrip } from "~/composables/dom";
 import { useTrailPlanRoute } from "~/composables/useTrailPlanRoute";
 import { useRouteSave } from "~/composables/useRouteSave";
 import { mainLine, walksOf } from "~~/shared/hikes";
+import { intoPiece } from "~~/shared/polyline";
 import { editDays } from "~~/shared/routeDaysEdit";
 import { routeSegments } from "~~/shared/routeSegments";
 import { trailSearchName } from "~/utils/mapOpening";
@@ -307,6 +308,17 @@ const drawnDays = computed(() => new Set(segmentDays().of.flat()));
 /** whether a hike's own link has no route to go with it: once a day, on its first with a link */
 const hikeLinkOnly = (i: number, e: DayEntry) =>
   !perHike.value && !linkOnly.value && !drawnDays.value.has(i) && walksOf(days.value[i]).find((w) => parseHikeLink(w.trailUrl))?.id === e.id;
+/** the one hike whose card about that is out by itself: the trip's first without a route, until
+ *  it's closed, which closes it for the trip in this browser. Every hike's button still opens it. */
+const routeTipKey = computed(() => `gear.routeTip.v1.${props.snapshot.shareCode}`);
+const routeTipClosed = ref(recall(routeTipKey.value) === "1");
+const routeTipDay = computed(() =>
+  routeTipClosed.value ? -1 : days.value.findIndex((d, i) => walksOf(d).some((e) => hikeLinkOnly(i, e))),
+);
+function closeRouteTip() {
+  routeTipClosed.value = true;
+  remember(routeTipKey.value, "1");
+}
 /** the name that empty map looks for (RouteMap's trailName) */
 const trailName = computed(() => trailSearchName(props.snapshot));
 
@@ -461,7 +473,8 @@ function pickNight(d: TripDay | null, i: number, night: NightKind) {
 }
 
 /** A place on the route's reading, as a row shows it: how far along. */
-const distanceAt = (m: number) => formatDistancePadded(m, distanceUnit.value);
+/** how far into its own hike a place is, where the route is several (shared/polyline intoPiece) */
+const distanceAt = (m: number, at?: "start" | "end") => formatDistancePadded(intoPiece(jumpsM.value, m, at), distanceUnit.value);
 /**
  * Each day's last row, where it ends: the night, or on the last day the finish, with its
  * place on the route. Null where the day ends nowhere a row says (endsWithRow): the day you
@@ -490,7 +503,7 @@ function endReading(i: number): string {
   const ends = dayEnds.value;
   let near: (typeof ends)[number] | undefined;
   if (props.snapshot.routeGeometry) for (let k = 0; k < ends.length && !near; k++) near = ends[i + k] ?? ends[i - k];
-  return near ? distanceAt(near.alongM) : "";
+  return near ? distanceAt(near.alongM, "end") : "";
 }
 
 // ---- a day's places off the route (TripDay.entries) ----
@@ -781,7 +794,7 @@ const placeBias = computed(() => {
 const endReadings = computed(() =>
   days.value.map((_, i) => {
     const r = ranges.value[i];
-    return dayEndRows.value[i]?.dist || (props.snapshot.routeGeometry && r ? distanceAt(r.toM) : "");
+    return dayEndRows.value[i]?.dist || (props.snapshot.routeGeometry && r ? distanceAt(r.toM, "end") : "");
   }),
 );
 /** Row `id` of day `i` as `edit` leaves it, among the rows it's edited in. */
@@ -1263,7 +1276,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                    (folds). Anything else has no reading of its own on the route: the
                    day's end's distance, unseen, holds that column (the ghost readings'
                    reason, on dayEndRows). -->
-              <span v-if="isWalk(e) && trailheadAt(i, e.id) != null" class="wprow__dist">{{ distanceAt(trailheadAt(i, e.id)!) }}</span>
+              <span v-if="isWalk(e) && trailheadAt(i, e.id) != null" class="wprow__dist">{{ distanceAt(trailheadAt(i, e.id)!, "start") }}</span>
               <span v-else class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i] }}</span></span>
               <!-- not on a trip whose hikes carry routes of their own, which would go with it -->
               <button
@@ -1354,9 +1367,12 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                   <RouteStart
                     v-if="e.trailUrl"
                     :offer="hikeLinkOnly(i, e)"
+                    :tip="routeTipDay === i"
+                    :day="i + 1"
                     :unit="distanceUnit"
                     :into="(line) => addForDay(line, i, segmentDays().of)"
                     @draw="routeMap?.draw(i)"
+                    @dismiss="closeRouteTip"
                   />
                   <!-- together, so they drop under the link as one where they don't fit beside it -->
                   <span class="tripday__hikefigsrow">
@@ -1439,7 +1455,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                   :key="w.id"
                   class="plan__onhike tripday__onhike"
                   :waypoint="w"
-                  :at-m="onTrail(w.alongM)"
+                  :at-m="intoPiece(jumpsM, onTrail(w.alongM))"
                   :pin-at="pinAt"
                   :guess="guessText(i, w.id)"
                   :distance-unit="distanceUnit"
@@ -1464,7 +1480,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 <span class="wprow__name plan__at">
                   <RowPlaceField :day="i + 1" :near="placeBias[i] ?? null" :place="e.to" :prompt="TRAIL_END" :label="`Where the hike on day ${i + 1} ends`" @add="(p) => setHikeEnd(i, e.id, 'to', p)" />
                 </span>
-                <span v-if="trailEndOf(i, e.id)?.trailEndM != null" class="wprow__dist">{{ distanceAt(trailEndOf(i, e.id)!.trailEndM!) }}</span>
+                <span v-if="trailEndOf(i, e.id)?.trailEndM != null" class="wprow__dist">{{ distanceAt(trailEndOf(i, e.id)!.trailEndM!, "end") }}</span>
                 <span v-else class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i] }}</span></span>
                 <div class="wprow__sub plan__placesub tripday__parts">
                   <!-- when it's reached, typed, or a guess from the trailhead's time and the
@@ -1601,7 +1617,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             v-for="w in grouped.rest"
             :key="w.id"
             :waypoint="w"
-            :at-m="onTrail(w.alongM)"
+            :at-m="intoPiece(jumpsM, onTrail(w.alongM))"
             :pin-at="pinAt"
             :distance-unit="distanceUnit"
           />
@@ -1688,7 +1704,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    context, as each day after it is, so it steps above them for as long as the menu is
    there, and stays under the top bar. (Not a day whose row is being dragged: the next
    rule's.) */
-.plan__day:has(.popover:not(.linktip)):not(:has(.is-dragging)) {
+.plan__day:has(.popover):not(:has(.is-dragging)) {
   content-visibility: visible;
   contain: layout style;
   position: relative;
@@ -1861,22 +1877,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 /* what the trail link's card and panel hang from, and as wide as they get (HikeTrail) */
 .plan__hikeline {
   position: relative;
-}
-/* a link with no route has a tip to it (RouteStart): under the link, the figures beside the link
-   where there's room for both and below the tip where there isn't. The card and the panel hang
-   from the link's line still, not from under the tip */
-.plan__hikeline > .routestart {
-  order: 1;
-  flex-basis: 100%;
-}
-.plan__hikeline:has(> .routestart) {
-  --link-drop: 1lh;
-
-  @media (max-width: $bp-stack) {
-    > .tripday__hikefigsrow {
-      order: 2;
-    }
-  }
 }
 /* a row's sub-line (atoms/tripparts.scss) with nothing in it, a place typed by
    name and no note, takes no line at all */

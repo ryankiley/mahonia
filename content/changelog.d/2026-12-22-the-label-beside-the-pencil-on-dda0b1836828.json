@@ -1,6 +1,9 @@
 {
   "date": "2026-12-22",
   "changed": [
-    "The label beside the pencil on an empty trip map goes away once you've opened it."
+    "The label beside the pencil on an empty trip map goes away once you've opened it.",
+    "The note under a hike's trail link no longer moves the list, can be closed, and shows once a trip.",
+    "Each separate hike on a trip's elevation chart now counts its miles from 0.",
+    "A hike's delete icon now lines up with its day's at the edge of the row."
   ]
 }

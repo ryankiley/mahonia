@@ -517,6 +517,17 @@ const grades = computed(() => gradeSeries(props.profile, props.totalDistanceM, b
 const scaleTicks = computed(() =>
   Array.from({ length: 25 }, (_, i) => Math.round(groundAt((VB_W * i) / 24).m)),
 );
+/** Where the route breaks, each hike under a scale of its own, from 0 to its own length: a sum
+ *  running on across a drive is a distance nobody walks (Ryan, 2026-12-22: "not sure I agree
+ *  with showing it as cumulative mileage vs new mileage per hike"). A route walked straight
+ *  through keeps the one scale above, over all its days. */
+const hikeScales = computed(() =>
+  cutAt(0, cuts.value, props.totalDistanceM).map(([from, to]) => ({
+    lengthM: to - from,
+    left: `${(toX(from, true) / VB_W) * 100}%`,
+    width: `${((toX(to) - toX(from, true)) / VB_W) * 100}%`,
+  })),
+);
 
 const hover = computed(() => {
   const raw = hoverX.value;
@@ -541,6 +552,8 @@ const hover = computed(() => {
     extreme,
     x: at,
     distanceM: metreOn(piece, cuts.value, m),
+    // what's read out: how far into this hike, as its scale counts
+    walkedM: m - (cuts.value[piece - 1] ?? 0),
     ele,
     grade,
   };
@@ -684,7 +697,7 @@ const id = useId();
       :style="{ '--at': `${(hover.x / VB_W) * 100}%` }"
       aria-hidden="true"
     >
-      <span>{{ readDistance(hover.distanceM) }}</span>
+      <span>{{ readDistance(hover.walkedM) }}</span>
       <span>
         <!-- Rounded while scrubbing, EXACT at a named extreme. The rounding exists to stop
              the last digit flickering as the cursor moves; at the summit the precise
@@ -712,7 +725,14 @@ const id = useId();
     <!-- All twenty-five ticks are always rendered and CSS chooses how many to show, so
          there is no resize listener and no layout read — the count is a question about
          available width, which is the one question CSS is better at than we are. -->
-    <figcaption class="tprofile__scale" aria-hidden="true">
+    <figcaption v-if="cuts.length" class="tprofile__hikes" aria-hidden="true">
+      <span v-for="(h, i) in hikeScales" :key="i" class="tprofile__hike" :style="{ left: h.left, width: h.width }">
+        <span>0 {{ distanceUnit }}</span>
+        <span>{{ formatDistance(h.lengthM / 2, distanceUnit) }}</span>
+        <span>{{ formatDistance(h.lengthM, distanceUnit) }}</span>
+      </span>
+    </figcaption>
+    <figcaption v-else class="tprofile__scale" aria-hidden="true">
       <span v-for="(m, i) in scaleTicks" :key="i">{{ i === 0 ? `0 ${distanceUnit}` : formatDistance(m, distanceUnit) }}</span>
     </figcaption>
   </figure>
@@ -752,6 +772,42 @@ const id = useId();
   margin-top: var(--space-1);
   color: var(--foreground-tertiary);
   font-variant-numeric: tabular-nums;
+}
+/* one scale a hike, each under its own ground. How many marks fit is a question of that
+   ground's width, not the page's: the middle one goes first, then the 0, and under a hike too
+   short for its own length nothing is written, and the cursor tells it. */
+.tprofile__hikes {
+  position: relative;
+  height: 1lh;
+  margin-top: var(--space-1);
+  color: var(--foreground-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tprofile__hike {
+  position: absolute;
+  top: 0;
+  display: flex;
+  justify-content: space-between;
+  container-type: inline-size;
+}
+@container (max-width: 16rem) {
+  .tprofile__hike span:nth-child(2) {
+    display: none;
+  }
+}
+@container (max-width: 7rem) {
+  .tprofile__hike span:first-child {
+    display: none;
+  }
+  .tprofile__hike span:last-child {
+    margin-left: auto;
+  }
+}
+@container (max-width: 2.75rem) {
+  .tprofile__hike span {
+    display: none;
+  }
 }
 /* Three on a phone, five from the stacking breakpoint, seven on a full-width column.
    Each rule RESETS before selecting, because the subsets aren't cumulative — every fourth

@@ -136,7 +136,7 @@ async function copyLink() {
    surface the desktop does rather than a second layout to keep in step. */
 .linkcard {
   position: absolute;
-  top: var(--link-drop, 100%);
+  top: 100%;
   inset-inline-start: 0;
   /* menu layer, not --z-float: this is a popover of actions, and it should sit under
      the toast/dialog surfaces rather than competing with them */

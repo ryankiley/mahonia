@@ -5,7 +5,7 @@ import { dayColorSequence } from "~~/shared/categories";
 import { dayEnds as endsForDays, lastOwnedDayIndex, nextOwnedDay } from "~~/shared/tripPlan";
 import { dayDate, dayStay, fliesOff, isWalk, nightIsTrailEnd, nightKindOf, sameRanges, walkIdOf, type TripDayRange } from "~~/shared/tripDay";
 import { locatedPlaces, trailEndIdOf, type MapPlace } from "~~/shared/places";
-import { cumulativeM, decodePolyline, jumpsOnTrailM, lineToTrail, pointAlong, snapAlong, type LatLon } from "~~/shared/polyline";
+import { cumulativeM, decodePolyline, intoPiece, jumpsOnTrailM, lineToTrail, pointAlong, snapAlong, type LatLon } from "~~/shared/polyline";
 import { carryHours, dryCarries, longestCarryForDay } from "~~/shared/dryCarry";
 import { dayRangesOf, hikePinsOf, hikeStretches, isPerHike, ownPins, pinsByDay, trailLines, walksOf, type TrailLine } from "~~/shared/hikes";
 import { daySum, hikeReadings, sameReading, type DayProfileStretch, type HikeReading } from "~~/shared/hikeReadings";
@@ -285,7 +285,7 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
   /** whether a day's distance is read off the chart under its hike row, whose scale ends at
    *  it (Ryan, 2026-12-06: "remove this one since it's on the graph"): placed by its ends or
    *  walking a line drawn for it, so it's a readout and not a field to type */
-  const distanceOnChart = (i: number) => !!((ranges.value[i]?.placed || ranges.value[i]?.piece) && dayProfiles.value[i]);
+  const distanceOnChart = (i: number) => !!((ranges.value[i]?.placed || ranges.value[i]?.piece) && dayProfiles.value[i] && !dayProfiles.value[i]!.jumpsM.length);
   /**
    * The day the walk finishes, for its facts line and its night row: with a profile, the
    * facts line's finish (finishDayIndex, none while route lies past the last day); without
@@ -424,7 +424,7 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
         const carry = longestCarryForDay(carries.value, range);
         return [
           ...(f && dayDistancesM.value[i] && !dayProfiles.value[i] ? factLinesFor(f, distanceUnit.value) : []),
-          ...(carry ? [carryLine(carry, carryHours(carry, ranges.value, hours.value), distanceUnit.value)] : []),
+          ...(carry ? [carryLine(carry, carryHours(carry, ranges.value, hours.value), distanceUnit.value, intoPiece(jumpsM.value, carry.fromM))] : []),
         ];
       }),
     );

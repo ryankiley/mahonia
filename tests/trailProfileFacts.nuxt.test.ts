@@ -83,6 +83,21 @@ describe("a route in two areas", () => {
     expect((await read(640))[0]).toBe(5000);
   });
 
+  it("counts each hike from 0, on its scale and under the cursor, and tells the map where on the route", async () => {
+    const w = mount(TrailProfile, { props: { profile: areas, dayDistancesM: [3000, 2000], distanceUnit: "km", totalDistanceM: 5000, jumpsM: [3000] } });
+    const scales = w.findAll(".tprofile__hike").map((h) => h.findAll("span").map((s) => s.text()));
+    expect(scales).toEqual([["0 km", "1.5 km", "3 km"], ["0 km", "1 km", "2 km"]]);
+    const svg = w.get("svg").element;
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 640, height: 64, right: 640, bottom: 64, x: 0, y: 0, toJSON: () => ({}) });
+    await w.get("figure").trigger("pointermove", { clientX: 640, pointerType: "mouse" });
+    expect(w.emitted("trace")!.at(-1)).toEqual([5000]);
+    expect(w.get(".tprofile__read").text()).toMatch(/^2\.0 km/);
+    // walked straight through, the days share one scale
+    await w.setProps({ jumpsM: [] });
+    expect(w.find(".tprofile__hike").exists()).toBe(false);
+    expect(w.findAll(".tprofile__scale span").at(-1)!.text()).toBe("5 km");
+  });
+
   // (Ryan, 2026-12-22: "make it obviously two hikes side by side")
   it("stands hikes apart, and keeps a trip of many mostly ground", () => {
     const xs = (d: string) => [...d.matchAll(/[ML]([\d.]+),/g)].map((m) => Number(m[1]));

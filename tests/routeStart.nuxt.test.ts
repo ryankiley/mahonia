@@ -51,17 +51,39 @@ describe("a trail link with no route", () => {
     vi.unstubAllGlobals();
   });
 
-  it("says so for a hike's own, on the days no line is walked", () => {
+  const ways = (w: ReturnType<typeof shown>["w"]) => w.findAll(".plan__day").map((d) => d.find(".routestart__btn").exists());
+
+  it("says so on the first hike without a line, with a button on each", () => {
     const days = [hiked("d1", 0, LINK), hiked("d2", 1), hiked("d3", 2, OTHER)];
-    expect(shown({ days }).days).toEqual([true, false, true]);
+    const before = shown({ days });
+    expect(before.days).toEqual([true, false, false]);
+    expect(ways(before.w)).toEqual([true, false, true]);
     // the first day's line is in: only the third is still without one
     days[0] = { ...days[0]!, pieces: [0] };
-    expect(shown({ days, routeGeometry: LINE, trailDistanceM: 5000 }).days).toEqual([false, false, true]);
+    const after = shown({ days, routeGeometry: LINE, trailDistanceM: 5000 });
+    expect(after.days).toEqual([false, false, true]);
+    expect(ways(after.w)).toEqual([false, false, true]);
+  });
+
+  it("closes for that trip and stays closed, and a hike's button still opens it", async () => {
+    const days = [hiked("d1", 0, LINK), hiked("d2", 1, OTHER)];
+    const says = (w: ReturnType<typeof shown>["w"]) => w.findAll(".plan__day").map((d) => d.find(".linktip").exists());
+    const { w } = shown({ days, shareCode: "TRIPONE" });
+    await w.get(".linktip__close").trigger("click");
+    expect(says(w)).toEqual([false, false]);
+    const again = shown({ days, shareCode: "TRIPONE" }).w;
+    expect(says(again)).toEqual([false, false]);
+    expect(says(shown({ days, shareCode: "TRIPTWO" }).w)).toEqual([true, false]);
+    await again.findAll(".routestart__btn")[1]!.trigger("click");
+    expect(says(again)).toEqual([false, true]);
+    await again.get(".linktip__close").trigger("click");
+    expect(says(again)).toEqual([false, false]);
+    localStorage.clear();
   });
 });
 
 it("keeps a file's notice once the route is in, with no way left to replace the route", async () => {
-  const w = mount(RouteStart, { props: { offer: true, unit: "km", into: async () => {} } });
+  const w = mount(RouteStart, { props: { offer: true, tip: true, day: 1, unit: "km", into: async () => {} } });
   const input = w.get<HTMLInputElement>("input[type=file]");
   Object.defineProperty(input.element, "files", { value: [new File(["no route in here"], "t.gpx")] });
   await input.trigger("change");

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { intoPiece } from "~~/shared/polyline";
 import { IconExclamationTriangle, IconFootsteps, IconSun, IconSunriseArrowUp, IconSunsetArrowDown } from "~/icons/central";
 import { StairsGlyph } from "~/icons/mahonia";
 import { SvgIcon } from "~/utils/icon";
@@ -227,7 +228,8 @@ const heightFig = (m: number) => heightValue(m, distanceUnit.value, heightStepFo
 const heightUnit = computed(() => heightUnitFor(distanceUnit.value));
 /** a distance's figure as the editor's hike line reads it (its distanceValue) */
 const distanceFig = (m: number) => distanceFieldValue(m, distanceUnit.value, { pad: true });
-const distanceAt = (m: number) => formatDistancePadded(m, distanceUnit.value);
+/** how far into its own hike a place is, where the route is several (shared/polyline intoPiece) */
+const distanceAt = (m: number, at?: "start" | "end") => formatDistancePadded(intoPiece(jumpsM.value, m, at), distanceUnit.value);
 const tripId = useId();
 </script>
 
@@ -381,7 +383,7 @@ const tripId = useId();
                 <span v-else>{{ isWalk(e) && listsTrailEnd(e, i) ? TRAILHEAD : e.label }}</span>
               </span>
               <!-- where the route's own trailhead stands for it, how far along (folds) -->
-              <span v-if="isWalk(e) && trailheadAt(i, e.id) != null" class="trip__at">{{ distanceAt(trailheadAt(i, e.id)!) }}</span>
+              <span v-if="isWalk(e) && trailheadAt(i, e.id) != null" class="trip__at">{{ distanceAt(trailheadAt(i, e.id)!, "start") }}</span>
               <!-- the sub-line a shared gear row has (ReadonlyItemRow's .item__rosub): where
                    it is, first, upright in the gear type's voice and a way out to Google
                    Maps where it knows where it is, with the arrow every link out of the
@@ -457,7 +459,7 @@ const tripId = useId();
                   <SvgIcon :icon="trailEndMeta(e, i)?.icon ?? HIKE_END_ICON.trailend" class="trip__node" aria-hidden="true" />
                   <span><span v-if="trailEndSaid(e, i)" class="visually-hidden">{{ trailEndSaid(e, i) }}: </span><TripPlaceAt v-if="e.to" :place="e.to" name /><template v-else>{{ TRAIL_END }}</template></span>
                 </span>
-                <span v-if="trailEndOf(i, e.id)?.trailEndM != null" class="trip__at">{{ distanceAt(trailEndOf(i, e.id)!.trailEndM!) }}</span>
+                <span v-if="trailEndOf(i, e.id)?.trailEndM != null" class="trip__at">{{ distanceAt(trailEndOf(i, e.id)!.trailEndM!, "end") }}</span>
                 <span v-if="endParts(e, i).length" class="trip__sub tripday__parts">
                   <SubLineParts :parts="endParts(e, i)" />
                 </span>
@@ -476,7 +478,7 @@ const tripId = useId();
             </span>
             <!-- only on a route, as the editor's: without one it's the days' miles added up,
                  which says nothing about where the lodge is -->
-            <span v-if="list.routeGeometry && dayEnds[i] && !nightAway(i)" class="trip__at">{{ distanceAt(dayEnds[i]!.alongM) }}</span>
+            <span v-if="list.routeGeometry && dayEnds[i] && !nightAway(i)" class="trip__at">{{ distanceAt(dayEnds[i]!.alongM, "end") }}</span>
             <span v-if="campHeights[i] && !nightAway(i)" class="trip__sub">
               <span class="tripday__fig">{{ campHeights[i] }}</span>
             </span>
