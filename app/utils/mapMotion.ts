@@ -24,10 +24,14 @@ export function reshapeMs(): number {
   return reducedMotion() ? 0 : springCss("move").duration;
 }
 
-/** the move spring as an easing over `ms` for MapLibre's camera, run in JS (utils/spring) */
-function springEase(ms: number): (t: number) => number {
+/** The move spring as an easing over `ms` for MapLibre's camera, run in JS (utils/spring). Scaled
+ *  to arrive: a spring is never quite home, and over a whole zoom level the thousandth it had
+ *  left at `ms` was a pixel, jumped in the last frame of a map that had all but stopped. */
+export function springEase(ms: number): (t: number) => number {
   const sp = spring("move");
-  return (t) => (t >= 1 ? 1 : 1 + springAt((t * ms) / 1000, sp, -1, 0));
+  const at = (t: number) => 1 + springAt((t * ms) / 1000, sp, -1, 0);
+  const end = at(1);
+  return (t) => (t >= 1 ? 1 : at(t) / end);
 }
 /** the camera moved over `ms` on the move spring, or cut there with no beat to take (moveMs);
  *  `whose` marks the move's events as the map's own */

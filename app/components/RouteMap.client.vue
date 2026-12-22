@@ -1603,15 +1603,19 @@ function onEditKey(e: KeyboardEvent) {
 const twoFrames = () =>
   new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
 
+/** a length on the page as the browser paints it: on a whole pixel of the screen. A box can lie
+ *  between two (a centred column, a height in svh) and its map is still drawn on one. Handed over
+ *  at the box's own fraction, the picture hopped by the difference as the map opened and landed. */
+const painted = (px: number) => Math.round(px * devicePixelRatio) / devicePixelRatio;
 /** how far in from each of the window's edges a box on the page stands. clientWidth, not innerWidth:
  *  the expanded frame is fixed to the LAYOUT viewport, and innerWidth also counts a classic
  *  scrollbar's column (Windows, Linux) — the clip then started 15px short of the parked map's
  *  right edge. */
 const windowInsets = (r: DOMRect): Pad => ({
-  top: r.top,
-  right: document.documentElement.clientWidth - r.right,
-  bottom: window.innerHeight - r.bottom,
-  left: r.left,
+  top: painted(r.top),
+  right: document.documentElement.clientWidth - painted(r.right),
+  bottom: window.innerHeight - painted(r.bottom),
+  left: painted(r.left),
 });
 /** Where a given box sits, written as the clip that would reveal exactly it; none, the whole
  *  window, square. */
@@ -1619,10 +1623,10 @@ function insetOf(r?: DOMRect): Record<string, string> {
   if (!r) return { "--clip-t": "0px", "--clip-r": "0px", "--clip-b": "0px", "--clip-l": "0px", "--clip-round": "0px" };
   const at = windowInsets(r);
   return {
-    "--clip-t": `${Math.round(at.top)}px`,
-    "--clip-r": `${Math.round(at.right)}px`,
-    "--clip-b": `${Math.round(at.bottom)}px`,
-    "--clip-l": `${Math.round(at.left)}px`,
+    "--clip-t": `${at.top}px`,
+    "--clip-r": `${at.right}px`,
+    "--clip-b": `${at.bottom}px`,
+    "--clip-l": `${at.left}px`,
     "--clip-round": "var(--routemap-corner)",
   };
 }
@@ -1641,6 +1645,12 @@ function mapPoint(x: number, y: number): [number, number] {
   const r = host.getBoundingClientRect();
   return [x - r.left - host.clientLeft, y - r.top - host.clientTop];
 }
+/** The middle of the page's map standing in the box `r`, as a window point: where MapLibre draws
+ *  its centre, on a canvas of whole CSS pixels. */
+const pageMiddle = (r: DOMRect) => ({
+  x: painted(r.left) + Math.round(r.width) / 2,
+  y: painted(r.top) + Math.round(r.height) / 2,
+});
 /** The camera that puts `c` at the window point x, y rather than in the map's middle. MapLibre
  *  works it out (an ease of no length, by its offset): on a leaning map the middle can't be
  *  mirrored across the glass, where the far side runs off to the horizon. */
@@ -1703,18 +1713,9 @@ async function reshape(on: boolean, frameBox: HTMLElement) {
   const ms = reshapeMs();
 
   if (on) {
-    parkedH.value = Math.round(from.height);
+    parkedH.value = from.height;
     // where the picture stands in the page: its middle on the ground, and on the page
-    const host = map?.getContainer();
-    const hr = host?.getBoundingClientRect();
-    const was =
-      map && host && hr
-        ? {
-            cam: { center: map.getCenter(), zoom: map.getZoom() },
-            x: hr.left + host.clientLeft + host.clientWidth / 2,
-            y: hr.top + host.clientTop + host.clientHeight / 2,
-          }
-        : null;
+    const was = map ? { cam: { center: map.getCenter(), zoom: map.getZoom() }, ...pageMiddle(from) } : null;
     // The page lock is CSS: `html:has(.routemap.is-expanded)` (foundations/reset.scss)
     // holds the viewport still for exactly as long as the class is on.
     window.addEventListener("keydown", onKeydown);
@@ -1747,20 +1748,23 @@ async function reshape(on: boolean, frameBox: HTMLElement) {
   const back = ms > 0 ? parkedEl.value?.getBoundingClientRect() : undefined;
   let settle: Camera | null = null;
   if (back) {
-    const bx = back.left + back.width / 2;
-    const by = back.top + back.height / 2;
+    const { x: bx, y: by } = pageMiddle(back);
     // The picture goes into the page's map as it will stand there: the route framed in it while
     // the view is ours, or what the reader has in the window's middle carried to its middle. A
     // page's map partly off the window has no frame to fit, and only closes.
     const outer = windowInsets(back);
     const inWindow = Object.values(outer).every((px) => px >= 0);
+    let to: Camera | undefined;
     if (map && inWindow) {
       const now = { center: map.getCenter(), zoom: map.getZoom() };
-      const to = touched ? cameraAt(now, bx, by) : fitCamera(outer);
+      to = touched ? cameraAt(now, bx, by) : fitCamera(outer);
       if (to) glide(to, ms);
     }
     clip.value = insetOf(back);
     await new Promise<void>((r) => setTimeout(r, ms));
+    // this timer can beat the glide's last frame, so the glide is landed here, unless the reader
+    // has taken the map from it
+    if (to && heading === to) map?.jumpTo(to, OURS);
     // where the window closed onto, on the ground: the parked map's middle
     if (map && inWindow) settle = { center: map.unproject(mapPoint(bx, by)), zoom: map.getZoom() };
   }
