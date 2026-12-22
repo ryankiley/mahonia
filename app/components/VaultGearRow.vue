@@ -118,7 +118,7 @@ const meta = computed(() => {
     >
       <template #trigger="{ open, toggle, attrs }">
         <!-- the site's tooltip, as on the list row's icon buttons, not a native title:
-             it shows at once and in the app's type -->
+             it waits for a rest like every other and is in the app's type -->
         <Tooltip :text="typeLabel ? `${typeLabel} · Change icon` : 'Pick an icon'" :disabled="open">
         <button
           type="button"

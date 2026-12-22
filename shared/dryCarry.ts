@@ -115,7 +115,7 @@ export function longestCarryForDay(carries: readonly DryCarry[], range: DayRange
 export function carryHours(
   carry: Pick<DryCarry, "fromM" | "toM">,
   ranges: readonly DayRange[],
-  dayHours: readonly (number | undefined)[],
+  dayHours: readonly (number | null | undefined)[],
 ): number | undefined {
   const length = carry.toM - carry.fromM;
   if (!(length > 0)) return undefined;

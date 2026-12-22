@@ -1,6 +1,8 @@
+import { IconDrop } from "../icons/central";
 import { MountainGlyph, StairsGlyph } from "../icons/mahonia";
 import type { IconNode } from "./icon";
 import type { DayFacts } from "~~/shared/dayFacts";
+import { formatHours } from "~~/shared/dayTimes";
 import type { DryCarry } from "~~/shared/dryCarry";
 import { formatDistance, heightWithUnit, type DisplayDistanceUnit } from "~~/shared/trailDistance";
 
@@ -53,8 +55,22 @@ export function factLinesFor(f: DayFacts, unit: DisplayDistanceUnit): FactLine[]
 }
 
 /** where a dry carry starts, in words: the trailhead, or the pin by name or by distance */
-export function carryFromLabel(carry: DryCarry, unit: DisplayDistanceUnit): string {
+function carryFromLabel(carry: DryCarry, unit: DisplayDistanceUnit): string {
   const at = formatDistance(carry.fromM, unit);
   if (carry.from.kind === "trailhead") return "the trailhead";
   return carry.from.label ? `${carry.from.label} at ${at}` : `water at ${at}`;
+}
+
+/** the longest stretch between water a day walks any part of, and how long it takes where that's known */
+export function carryLine(carry: DryCarry, hours: number | undefined, unit: DisplayDistanceUnit): FactLine {
+  return {
+    key: "carry",
+    icon: IconDrop,
+    parts: [
+      { t: "Longest carry " },
+      fig(formatDistance(carry.toM - carry.fromM, unit)),
+      ...(hours == null ? [] : [{ t: ", " }, fig(formatHours(hours))]),
+      { t: `, from ${carryFromLabel(carry, unit)}` },
+    ],
+  };
 }

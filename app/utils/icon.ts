@@ -37,6 +37,8 @@ import { type FunctionalComponent, h, mergeProps } from "vue";
 /** One drawn element: an SVG tag plus its attributes, under the names SVG spells them. */
 export type IconChild = readonly [string, { readonly [key: string]: string | number }];
 export type IconNode = readonly IconChild[];
+/** one icon to pick (IconPicker): what's stored, what it's called, what it draws */
+export type IconChoice<K extends string = string> = { key: K; label: string; icon: IconNode };
 
 /** The icon scale: each step's flat line, in screen px (its size is its --icon-* token in
  *  tokens.scss). md is the default: the glyph beside 16px text, on every pointer, and the

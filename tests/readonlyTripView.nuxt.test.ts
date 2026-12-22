@@ -392,7 +392,7 @@ describe("a shared day's night", () => {
       routeGeometry: encodePolyline(line),
       waypoints: [
         { id: "route-start", kind: "trailhead", alongM: 0 },
-        { id: "w1", kind: "water", alongM: Math.round(lineM / 2), label: "Spring" },
+        { id: "w1", kind: "water", alongM: Math.round(lineM / 2), label: "Spring", time: "10:15", note: "Dry in winter" },
         { id: "route-end", kind: "end", alongM: lineM },
       ],
       days: [{ id: "d1", sortOrder: 0, distanceM: 8000, label: "Lac Blanc", entries: [{ id: "w", label: "Hike", kind: "walk", to: { label: "Lac Blanc" } }] }],
@@ -402,6 +402,9 @@ describe("a shared day's night", () => {
     expect(rows.map((r) => r.get(".trip__what").text())).toEqual(["Trailhead", "Water: Spring", "Finish: Lac Blanc"]);
     // the start of the route is no distance along it
     expect(rows[0]!.find(".trip__at").exists()).toBe(false);
+    // the water's own time and note, and the way out to where it is
+    expect(rows[1]!.findAll(".tripday__part").map((p) => p.text())).toEqual(["10:15 AM", "Dry in winter"]);
+    expect(rows[1]!.get("a").attributes("href")).toContain("google.com/maps");
     // the finish is as far along as the trip is long, which the page opens with
     expect(rows[2]!.find(".trip__at").exists()).toBe(false);
   });

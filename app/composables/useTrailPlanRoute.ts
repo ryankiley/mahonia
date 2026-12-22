@@ -1,3 +1,4 @@
+import { guessDayTimes } from "~~/shared/dayTimes";
 import type { DayPatch } from "~~/shared/ops";
 import { linksTrail } from "~~/shared/trailLink";
 import { dayColorSequence } from "~~/shared/categories";
@@ -5,12 +6,12 @@ import { dayEnds as endsForDays, lastOwnedDayIndex, nextOwnedDay } from "~~/shar
 import { dayDate, dayStay, fliesOff, isWalk, nightIsTrailEnd, nightKindOf, sameRanges, walkIdOf, type TripDayRange } from "~~/shared/tripDay";
 import { locatedPlaces, trailEndIdOf, type MapPlace } from "~~/shared/places";
 import { cumulativeM, decodePolyline, jumpsOnTrailM, lineToTrail, pointAlong, snapAlong, type LatLon } from "~~/shared/polyline";
-import { dryCarries, longestCarryForDay } from "~~/shared/dryCarry";
-import { dayRangesOf, hikeStretches, isPerHike, trailLines, walksOf, type TrailLine } from "~~/shared/hikes";
+import { carryHours, dryCarries, longestCarryForDay } from "~~/shared/dryCarry";
+import { dayRangesOf, hikePinsOf, hikeStretches, isPerHike, ownPins, pinsByDay, trailLines, walksOf, type TrailLine } from "~~/shared/hikes";
 import { daySum, hikeReadings, sameReading, type DayProfileStretch, type HikeReading } from "~~/shared/hikeReadings";
 import { parseProfile } from "~~/shared/profile";
 import { heightWithUnit, ownTrailM, resolveDistanceUnit, routeLengthM } from "~~/shared/trailDistance";
-import { factLinesFor, type FactLine } from "~/utils/dayFactLines";
+import { carryLine, factLinesFor, type FactLine } from "~/utils/dayFactLines";
 import type { DayFacts } from "~~/shared/dayFacts";
 import type { DayEntry, ListSnapshot, TripDay, Waypoint } from "~~/shared/types";
 import type { ComputedRef, Ref } from "vue";
@@ -115,6 +116,8 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
   const lineCum = computed(() => cumulativeM(routePoints.value));
   const scale = computed(() => lineToTrail(lineCum.value.at(-1) ?? 0, trailM.value));
   const onTrail = (alongM: number) => alongM * scale.value;
+  /** where a pin stands on the earth: its distance is the line's own (Waypoint.alongM) */
+  const pinAt = (alongM: number) => pointAlong(routePoints.value, alongM, lineCum.value);
   /** where a route in pieces breaks, in the days' metres; empty on a route of one line */
   const jumpsM = computed<number[]>((was) => steady(was, jumpsOnTrailM(routePoints.value, trailM.value, lineCum.value)));
   /** where a point meets day `i`'s own stretch of the route, in the line's metres as a pin
@@ -187,38 +190,10 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
   const restFromM = computed(() => ranges.value.at(-1)?.toM ?? 0);
   const hasRest = computed(() => (trailM.value ?? 0) > restFromM.value + 1);
 
-  // The pins on the list's own route, in order: a hike's are on its own trail
-  // (Waypoint.routeId). A waypoint's chainage is its order. There is no independent sort
-  // order to maintain or allow to drift from the line it describes.
-  const waypoints = computed(() =>
-    perHike.value ? [] : (snapshot.value.waypoints ?? []).filter((w) => !w.routeId).sort((a, b) => a.alongM - b.alongM),
-  );
+  const waypoints = computed(() => ownPins(snapshot.value));
 
   /** Waypoints grouped by the day stretch that contains them (or unclaimed ground). */
-  const grouped = computed(() => {
-    const byDay: Waypoint[][] = ranges.value.map(() => []);
-    const rest: Waypoint[] = [];
-    const dayFor = (lineM: number) => {
-      const alongM = onTrail(lineM);
-      // Half-open ranges put a boundary pin at the beginning of its following day.
-      const i = ranges.value.findIndex(
-        (range) => range.toM > range.fromM && alongM >= range.fromM && alongM < range.toM,
-      );
-      if (i >= 0) return i;
-      // The final endpoint has no following day, so it belongs to the final owned one.
-      if (restFromM.value > 0 && Math.abs(alongM - restFromM.value) < 1)
-        return lastOwnedDayIndex(dayDistancesM.value);
-      return -1;
-    };
-    for (const waypoint of waypoints.value) {
-      const i = dayFor(waypoint.alongM);
-      if (i >= 0) byDay[i]!.push(waypoint);
-      // past the last day's end; a pin on ground a bus skipped between two placed days
-      // belongs to no day and to no tail either, and stays on the map
-      else if (onTrail(waypoint.alongM) >= restFromM.value) rest.push(waypoint);
-    }
-    return { byDay, rest };
-  });
+  const grouped = computed(() => pinsByDay(waypoints.value, ranges.value, dayDistancesM.value, onTrail));
 
   const traceM = ref<number | null>(null);
   /** the cursor read where it's drawn, by the map's own watcher: a page that passed the
@@ -288,12 +263,6 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
   const distanceUnit = computed(() => resolveDistanceUnit(snapshot.value.trailDistanceUnit));
   /** those ends as they read, for the night's row or the hike's */
   const campHeights = computed(() => campM.value.map((m) => (m == null ? null : heightWithUnit(m, distanceUnit.value))));
-  /** each walking day's ground, in lines (app/utils/dayFactLines), where no chart of the day
-   *  shows it: the chart has the high point and every grade (Ryan, 2026-12-22, removing
-   *  redundancy: "removing the text in the row") */
-  const dayFactLines = computed(() =>
-    facts.value.map((f, i): FactLine[] => (f && dayDistancesM.value[i] && !dayProfiles.value[i] ? factLinesFor(f, distanceUnit.value) : [])),
-  );
   /** each day's date, "Monday, July 6", or null on a list with no dates */
   const dayDates = computed(() => days.value.map((_, i) => dayDate(i, snapshot.value.startDate)));
   /** each day's night, by index, for the map's pins */
@@ -393,6 +362,15 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
         };
       }),
     );
+    /** a day's hike and the pins its rows list, as its times are guessed */
+    const hikePins = (i: number) => hikePinsOf(ranges.value[i], folds.value[i]?.pins ?? [], onTrail);
+    /**
+     * A guess at each untimed row's time, day by day, by its id: the rows', their trail ends'
+     * and their pins' (shared/dayTimes guessDayTimes; Ryan, 2026-12-06: "make a proactive guess
+     * on time for all rows, if empty"). Never stored. `hours` is how long each day walks.
+     */
+    const guessTimes = (hours: Readonly<Ref<readonly (number | null | undefined)[]>>) =>
+      computed(() => rows.value.map((r, i) => guessDayTimes(r, hours.value[i], hikePins(i))));
     const trailEndOf = (i: number, walkId: string) => {
       const f = folds.value[i];
       return f && f.lastWalkId === walkId && (f.night || f.finish || f.trailEndM != null) ? f : null;
@@ -415,6 +393,8 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
       }),
     );
     return {
+      guessTimes,
+      hikePins,
       folds,
       mapPlaces,
       /** where a hike's Trailhead is along the route, where the route's trailhead says it */
@@ -426,12 +406,28 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
   }
   // The longest stretch between water each day walks any part of (shared/dryCarry), from
   // the pins already on the route; the route's ends count as water, since you leave the
-  // trailhead with it. The editor adds the hours, which are its pace model's.
+  // trailhead with it.
   const waterPins = computed(() => waypoints.value.filter((waypoint) => waypoint.kind === "water"));
   const carries = computed(() =>
     dryCarries(waterPins.value.map((w) => ({ ...w, alongM: onTrail(w.alongM) })), routeM.value, jumpsM.value),
   );
-  const dayCarries = computed(() => ranges.value.map((range) => longestCarryForDay(carries.value, range)));
+  /**
+   * What each walking day's hike says of itself, in lines (app/utils/dayFactLines): its ground,
+   * where no chart of the day shows it (the chart has the high point and every grade: Ryan,
+   * 2026-12-22, removing redundancy: "removing the text in the row"), and its longest carry.
+   * `hours` is how long each day walks, the page's own.
+   */
+  const factLines = (hours: Readonly<Ref<readonly (number | null | undefined)[]>>) =>
+    computed(() =>
+      ranges.value.map((range, i): FactLine[] => {
+        const f = facts.value[i];
+        const carry = longestCarryForDay(carries.value, range);
+        return [
+          ...(f && dayDistancesM.value[i] && !dayProfiles.value[i] ? factLinesFor(f, distanceUnit.value) : []),
+          ...(carry ? [carryLine(carry, carryHours(carry, ranges.value, hours.value), distanceUnit.value)] : []),
+        ];
+      }),
+    );
 
   return {
     climbFor,
@@ -444,12 +440,11 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
     foldDays,
     hikeOf,
     perHike,
-    dayCarries,
     descentFor,
     facts,
     campM,
     campHeights,
-    dayFactLines,
+    factLines,
     dayDates,
     nightKinds,
     walksNowhere,
@@ -466,6 +461,7 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
     hasRest,
     onBoundary,
     onTrail,
+    pinAt,
     ranges,
     restFromM,
     routePoints,

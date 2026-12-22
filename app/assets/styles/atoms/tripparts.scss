@@ -1,0 +1,37 @@
+/* A ROW'S SUB-LINE IN PARTS: where it is, its time, its note, each after the last where it
+   fits and under it where it doesn't, a dot between two on a shared line and none before
+   one that starts a line (Ryan, 2026-12-06: "when on its own line can we omit the dot?").
+   The dot rides a strip on a part's left that a negative margin gives back: between two
+   parts on a shared line, hanging off this clipped box's left edge at the start of one.
+   A gear row's (ItemRow's .item__subfields) is built the same way. */
+.tripday__parts {
+  --sub-sep: calc(2 * var(--space-1) + 0.35em);
+  display: flex;
+  flex-wrap: wrap;
+  /* top, not baseline: the link's first item is its arrow, so its baseline is the glyph's
+     foot, and lining that up with a line of text stood the sub-line a pixel taller than
+     the note's. Both are one 24px line, so their text meets anyway. */
+  align-items: flex-start;
+  overflow: hidden;
+}
+.tripday__part:has(+ .tripday__part) {
+  margin-right: var(--sub-sep);
+}
+.tripday__part + .tripday__part {
+  position: relative;
+  flex: 0 1 auto;
+  max-width: calc(100% + var(--sub-sep));
+  margin-left: calc(-1 * var(--sub-sep));
+  padding-left: var(--sub-sep);
+}
+.tripday__part + .tripday__part::before {
+  content: "·";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--sub-sep);
+  text-align: center;
+  /* upright before a note, which is italic */
+  font-style: normal;
+  color: var(--foreground-tertiary);
+}

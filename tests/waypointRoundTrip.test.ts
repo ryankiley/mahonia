@@ -29,7 +29,7 @@ const GEOMETRY = encodePolyline([
 
 const WAYPOINTS: Waypoint[] = [
   { id: "w1", kind: "trailhead", alongM: 0, label: "Timberline Lodge" },
-  { id: "w2", kind: "water", alongM: 6_200, label: "spring", note: "40 m off trail, left" },
+  { id: "w2", kind: "water", alongM: 6_200, label: "spring", time: "10:15", until: "10:30", note: "40 m off trail, left" },
   { id: "w3", kind: "camp", alongM: 16_100, label: "Cairn Basin" },
 ];
 
@@ -55,6 +55,11 @@ describe("a waypoint survives every boundary in the chain", () => {
 
     const moved = applyOps(s, [{ t: "updateWaypoint", id: "w2", patch: { alongM: 7_000 } }]);
     expect(moved.waypoints!.find((w) => w.id === "w2")!.alongM).toBe(7_000);
+
+    const later = applyOps(moved, [{ t: "updateWaypoint", id: "w2", patch: { time: "11:00" } }]).waypoints!.find((w) => w.id === "w2")!;
+    expect([later.time, later.until]).toEqual(["11:00", undefined]);
+    const never = applyOps(moved, [{ t: "updateWaypoint", id: "w2", patch: { time: "" } }]).waypoints!.find((w) => w.id === "w2")!;
+    expect([never.time, never.until]).toEqual([undefined, undefined]);
 
     const gone = applyOps(moved, [{ t: "removeWaypoint", id: "w2" }]);
     expect(gone.waypoints!.map((w) => w.id)).toEqual(["w1", "w3"]);

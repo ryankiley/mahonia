@@ -800,7 +800,6 @@ function cleanEntries(raw: unknown): DayEntry[] | undefined {
     if (walk && out.filter((x) => x.kind === DAY_WALK).length >= MAX_HIKES_A_DAY) continue;
     const note = cleanNote(rawNote);
     const place = cleanLabel(rawPlace);
-    const at = isClock(time) ? time : undefined;
     const from = walk ? cleanHikeEnd(rawFrom) : undefined;
     const to = walk ? cleanHikeEnd(rawTo) : undefined;
     const endNote = walk ? cleanNote(rawEndNote) : undefined;
@@ -811,9 +810,7 @@ function cleanEntries(raw: unknown): DayEntry[] | undefined {
       ...(!walk ? storedLatLon(lat, lon) : {}),
       ...(note ? { note } : {}),
       ...(walk || (PLACE_KINDS as readonly unknown[]).includes(kind) ? { kind } : {}),
-      ...(at ? { time: at } : {}),
-      // a span's end only after its start
-      ...(at && isClock(until) && until > at ? { until } : {}),
+      ...cleanTimes({ time, until }),
       ...(from ? { from } : {}),
       ...(to ? { to } : {}),
       ...(endNote ? { endNote } : {}),
@@ -904,6 +901,13 @@ function storedLatLon(lat: unknown, lon: unknown): { lat: number; lon: number } 
   return isLatLon(lat, lon) ? { lat: storedCoord(lat as number), lon: storedCoord(lon as number) } : {};
 }
 
+/** A row's time as stored: on the 24-hour clock, its end only after its start. */
+function cleanTimes(raw: { time?: unknown; until?: unknown }): Pick<DayEntry, "time" | "until"> {
+  const { time, until } = raw;
+  if (!isClock(time)) return {};
+  return isClock(until) && until > time ? { time, until } : { time };
+}
+
 /** A day's night as stored: any kind but a camp, which is absent, as anything else is. */
 function storedNight(raw: unknown): TripDay["night"] {
   return raw !== "camp" && (NIGHT_KINDS as readonly unknown[]).includes(raw) ? (raw as TripDay["night"]) : undefined;
@@ -934,6 +938,7 @@ export function normalizeWaypoint(raw: Waypoint): Waypoint | null {
     alongM,
     ...(refId(raw.routeId) ? { routeId: refId(raw.routeId) } : {}),
     label: cleanLabel(raw.label),
+    ...cleanTimes(raw),
     note: cleanNote(raw.note),
   };
 }
@@ -947,6 +952,8 @@ function cleanWaypointPatch(patch: Partial<Waypoint>): Partial<Waypoint> {
     if (m != null) out.alongM = m; // a patch can move a pin, never un-place it
   }
   if ("label" in patch) out.label = cleanLabel(patch.label);
+  // the two go together: a time typed over a span takes the span's end with it
+  if ("time" in patch) Object.assign(out, { time: undefined, until: undefined }, cleanTimes(patch));
   if ("note" in patch) out.note = cleanNote(patch.note);
   return out;
 }

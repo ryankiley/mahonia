@@ -7,7 +7,7 @@
 
 import { DAY_MS, tripDays, utcMidnight } from "./calendar";
 import { clockMinutes } from "./clockTime";
-import { naturalTime, newRowIndex } from "./dayTimes";
+import { naturalTime, newRowIndex, type HikePins } from "./dayTimes";
 import { isFlight, placeKindOf } from "./places";
 import { cumulativeM, jumpsAlongM, type LatLon, lineToTrail, snapAlong } from "./polyline";
 import { saysPieces } from "./routeDays";
@@ -136,8 +136,8 @@ export function placeByTime(entries: readonly DayEntry[], id: string): DayEntry[
 
 /** A new row put where the day has it: where its time says (placeByTime), or with none where
  *  its words do (newRowIndex). The Trip tab and the connector both add one by this. */
-export function placeNewRow(rows: readonly DayEntry[], row: DayEntry, walkHours?: number | null): DayEntry[] {
-  const at = newRowIndex(rows, row, walkHours);
+export function placeNewRow(rows: readonly DayEntry[], row: DayEntry, walkHours?: number | null, hike?: HikePins): DayEntry[] {
+  const at = newRowIndex(rows, row, walkHours, hike);
   return placeByTime([...rows.slice(0, at), row, ...rows.slice(at)], row.id);
 }
 

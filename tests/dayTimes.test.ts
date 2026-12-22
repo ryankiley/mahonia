@@ -84,6 +84,53 @@ describe("a guessed time for each row of a day without one", () => {
   });
 });
 
+// (Ryan, 2026-12-22: "what about time estimations on those too")
+describe("when a hike reaches the pins along it", () => {
+  const pin = (id: string, atM: number, over = {}) => ({ id, atM, ...over });
+  // four hours from eight, over 8 km: the trail end is shown at 12:15
+  const at = (pins: ReturnType<typeof pin>[], rows = [walk({ time: "08:00" })], hours: number | undefined = 4) =>
+    times(guessDayTimes(rows, hours, { fromM: 2000, toM: 10_000, pins }));
+
+  it("is as far through the hike's hours as its distance", () => {
+    expect(at([pin("a", 2000), pin("b", 6000), pin("c", 10_000)])).toEqual({ a: "08:00", b: "10:10", c: "12:15", "d.walk.to": "12:15" });
+    expect(at([pin("b", 6000)], [walk({ time: "06:00", until: "10:00" })])).toEqual({ b: "08:00", "d.walk.to": "10:00" });
+  });
+
+  it("counts on from a pin's typed time, and from when it's left, to the trail end", () => {
+    const top = pin("top", 6000, { time: "10:00", until: "13:00" });
+    // half the walk still ahead at one o'clock
+    expect(at([pin("a", 4000), top, pin("b", 8000)])).toEqual({ a: "09:00", b: "14:05", "d.walk.to": "15:10" });
+  });
+
+  it("sets off early enough to reach a pin timed before the usual start would", () => {
+    // four hours over 8 km, so halfway is about two and a quarter in
+    const got = at([pin("sunrise", 6000, { time: "05:30" }), pin("water", 8000)], [walk()]);
+    expect(got).toEqual({ "d.walk": "03:20", water: "06:35", "d.walk.to": "07:40" });
+  });
+
+  it("leaves out a pin timed before the hike sets off", () => {
+    expect(at([pin("odd", 6000, { time: "07:00" }), pin("water", 8000)])).toEqual(at([pin("water", 8000)]));
+  });
+
+  it("times the pins passed before midnight on a hike that ends after it", () => {
+    const got = at([pin("a", 3600), pin("b", 6000), pin("late", 9900)], [walk({ time: "20:00" })], 6);
+    expect(got.a! > "20:00" && got.b! > got.a!).toBe(true);
+    expect(got.late).toBeUndefined();
+    expect(Object.values(got)).not.toContain("24:00");
+  });
+
+  it("guesses none on a day of two hikes", () => {
+    const got = at([pin("a", 6000)], [walk({ time: "08:00" }), { ...walk({ time: "14:00" }), id: "second" }]);
+    expect(got.a).toBeUndefined();
+  });
+
+  it("guesses none where a typed end leaves no room, with no walking time, or with no hike", () => {
+    expect(at([pin("top", 6000, { time: "15:00" }), pin("b", 8000)], [walk({ time: "08:00", until: "12:00" })])).toEqual({ "d.walk.to": "12:00" });
+    expect(times(guessDayTimes([walk({ time: "08:00" })], undefined, { fromM: 0, toM: 9000, pins: [pin("a", 4000)] }))).toEqual({});
+    expect(at([pin("a", 4000)], [row("h", "Hotel", { time: "15:00" })])).toEqual({});
+  });
+});
+
 // (Ryan, 2026-12-06: "stress test this UX to make sure it's easy to get a nice looking list")
 describe("where a new row goes on its day", () => {
   const day = [row("b", "Breakfast"), walk(), row("h", "Hotel"), row("d", "Dinner")];
@@ -99,6 +146,12 @@ describe("where a new row goes on its day", () => {
 
   it("goes by the times typed, an alpine start's breakfast after the hike", () => {
     expect(at("Breakfast", [walk({ time: "05:30" }), row("h", "Hotel")])).toBe(1);
+  });
+
+  it("goes by the times the page shows, a long stop on the hike and all", () => {
+    const rows = [walk({ time: "08:00" }), row("bus", "Bus")];
+    const hike = { fromM: 0, toM: 8000, pins: [{ id: "top", atM: 4000, time: "12:00", until: "18:30" }] };
+    expect(newRowIndex(rows, { label: "Dinner" }, 4, hike)).toBe(1);
   });
 
   it("goes last when its words put it at no time", () => {

@@ -24,5 +24,5 @@ export const NIGHT_KIND_META: Record<NightKind, { label: string; icon: IconNode 
 
 export const nightKindMeta = (kind: NightKind | undefined) => NIGHT_KIND_META[kind ?? "camp"];
 
-/** the menu on a night's row: every kind, camp first */
+/** the icons on a night's row: every kind, camp first */
 export const NIGHT_KIND_OPTIONS = NIGHT_KINDS.map((k) => ({ key: k, ...NIGHT_KIND_META[k] }));

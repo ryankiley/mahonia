@@ -1,19 +1,10 @@
 <script setup lang="ts">
 import type { IconNode } from "~/utils/icon";
 import type { GearGlyph } from "~~/shared/gearGlyph";
+import { GEAR_ICON_CHOICES } from "~/utils/gearIcons";
 
-// Pick a piece's icon from a popover over the thing you pressed — the row's icon on
-// /gear, the Icon box in the edit dialog. It used to be a grid unfolded inside the
-// dialog, so changing a row's icon meant opening the whole dialog for one tap.
-//
-// The TRIGGER is the caller's (a slot), because the two look nothing alike and a
-// caller's scoped styles can't reach a button this component renders (OptionMenu has
-// the long version of why). The slot gets what the button needs: `open`, `toggle`,
-// and the aria attributes, so they can't drift from the card they describe.
-//
-// The card is GearIconCard, mounted the first time it opens: until then a row holds a
-// trigger and a flag. Forty-odd glyphs are a grid to look over, not a list to read,
-// so it is a card of cells rather than a MenuList, "Match the gear type" first.
+// A piece of gear's icon, the row's on /gear and the edit dialog's: the app's icon picker
+// over the gear glyphs, "Match the gear type" first.
 /** the icon picked by hand; null when the gear type decides */
 const model = defineModel<GearGlyph | null>({ required: true });
 defineProps<{
@@ -22,46 +13,19 @@ defineProps<{
   /** the card's accessible name, e.g. "Icon for Zpacks Duplex" */
   label: string;
 }>();
-
-const open = ref(false);
-// the card mounts closed and THEN opens, so its watchers (placement, dismissal) see
-// the open happen rather than starting already open
-const mounted = ref(false);
-const rootRef = useTemplateRef<HTMLElement>("rootRef");
-const id = useId();
-
-function toggle() {
-  if (mounted.value) return void (open.value = !open.value);
-  mounted.value = true;
-  nextTick(() => (open.value = true));
-}
-// back to the button that opened it, so a keyboard user isn't dropped on the page
-// (Escape does the same, in useMenuDismiss, and leaves a surrounding dialog open)
-function pick(glyph: GearGlyph | null) {
-  open.value = false;
-  rootRef.value?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
-  model.value = glyph; // a pick of the current icon emits nothing (defineModel compares)
-}
-
-const triggerAttrs = computed(() => ({
-  "aria-haspopup": "dialog" as const,
-  "aria-expanded": open.value,
-  "aria-controls": id,
-}));
 </script>
 
 <template>
-  <div ref="rootRef" class="menu">
-    <slot name="trigger" :open="open" :toggle="toggle" :attrs="triggerAttrs" />
-    <GearIconCard
-      v-if="mounted"
-      v-model:open="open"
-      :model-value="model"
-      :auto="auto"
-      :label="label"
-      :id="id"
-      :root="rootRef"
-      @pick="pick"
-    />
-  </div>
+  <!-- eight a line (six on a phone), so forty-odd icons are six short rows -->
+  <IconPicker
+    :model-value="model"
+    :options="GEAR_ICON_CHOICES"
+    :columns="8"
+    :phone-columns="6"
+    :auto="{ label: auto ? 'Match the gear type' : 'No icon', icon: auto }"
+    :label="label"
+    @pick="(key) => (model = key)"
+  >
+    <template #trigger="t"><slot name="trigger" v-bind="t" /></template>
+  </IconPicker>
 </template>

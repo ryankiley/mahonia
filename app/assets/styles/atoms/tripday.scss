@@ -148,6 +148,29 @@
    to it */
 .tripday__list {
   margin-top: var(--space-5);
+  /* WHERE A ROW'S GLYPH AND ITS NAME STAND, on both pages, and the "Add a place" under them.
+     The glyph's track is the editor's button there: --icon-btn under a mouse, --touch-target
+     under a thumb, since a track narrower than its button lets it paint over the neighbour. */
+  --wprow-btn: var(--icon-btn);
+  /* THE GLYPHS SIT ON THE PAGE'S MARGIN (Ryan, 2026-12-06: "push the timeline icons to the
+     left page margin"), flush with the day's heading over them, their buttons' boxes
+     hanging out past it by the inset, as a flush button's do (.btn--flush-end): the track
+     is the box less that inset */
+  --rail-w: calc((var(--wprow-btn) + var(--icon)) / 2);
+  /* the glyph and the name are one phrase */
+  --wprow-gap: var(--space-3);
+  /* where a row's name (and the hairline over it) starts */
+  --name-x: calc(var(--rail-w) + var(--wprow-gap));
+}
+@media (pointer: coarse) {
+  .tripday__list {
+    --wprow-btn: var(--touch-target);
+  }
+}
+@media (max-width: b.$bp-stack) {
+  .tripday__list {
+    --wprow-gap: var(--space-2);
+  }
 }
 
 /* THE HIKE'S TWO LINES under its row, its figures and then its ground: glyph-and-figure
@@ -225,6 +248,10 @@
   border-left: 2px dotted var(--border-strong);
   pointer-events: none;
 }
+/* the ground no day claims is a list of pins, not a day's order of things: no line */
+.tripday__rail.tripday__rail--bare > li::before {
+  content: none;
+}
 /* THE HIKE, from its trailhead's row through the pins it passes to its trail end's: one
    walk, so a solid line where the rest of the day's is dotted (Ryan, 2026-12-22: "swap to a
    straight line", of a wave that broke into scraps between pins a short row apart). Round at
@@ -254,42 +281,4 @@
    as below: the two rows' paddings below, the same again above (.tripday__hikefigs) */
 .tripday__rail > li.tripday__trailend::after {
   content: none;
-}
-
-/* A ROW'S SUB-LINE IN PARTS: where it is, its time, its note, each after the last where it
-   fits and under it where it doesn't, a dot between two on a shared line and none before
-   one that starts a line (Ryan, 2026-12-06: "when on its own line can we omit the dot?").
-   The dot rides a strip on a part's left that a negative margin gives back: between two
-   parts on a shared line, hanging off this clipped box's left edge at the start of one.
-   A gear row's (ItemRow's .item__subfields) is built the same way. */
-.tripday__parts {
-  --sub-sep: calc(2 * var(--space-1) + 0.35em);
-  display: flex;
-  flex-wrap: wrap;
-  /* top, not baseline: the link's first item is its arrow, so its baseline is the glyph's
-     foot, and lining that up with a line of text stood the sub-line a pixel taller than
-     the note's. Both are one 24px line, so their text meets anyway. */
-  align-items: flex-start;
-  overflow: hidden;
-}
-.tripday__part:has(+ .tripday__part) {
-  margin-right: var(--sub-sep);
-}
-.tripday__part + .tripday__part {
-  position: relative;
-  flex: 0 1 auto;
-  max-width: calc(100% + var(--sub-sep));
-  margin-left: calc(-1 * var(--sub-sep));
-  padding-left: var(--sub-sep);
-}
-.tripday__part + .tripday__part::before {
-  content: "·";
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: var(--sub-sep);
-  text-align: center;
-  /* upright before a note, which is italic */
-  font-style: normal;
-  color: var(--foreground-tertiary);
 }

@@ -1,4 +1,4 @@
-import { clockMinutes, minutesClock } from "./clockTime";
+import { clockMinutes, formatClockSpan, formatClockTime, minutesClock } from "./clockTime";
 import { isFlight, mealOf, placeKindOf, trailEndIdOf, type Meal } from "./places";
 import { DAY_WALK, SLEEP_KINDS, type DayEntry } from "./types";
 
@@ -88,6 +88,28 @@ interface Slot {
   unknown?: boolean;
 }
 
+// ---- A ROW'S TIME AS IT READS ----
+// The editor's fields and the share page's lines both take their words here, so a row says the
+// same time on both (Ryan, 2026-12-22: "make sure no drift").
+
+/** A row's typed time, a pin's too: "4:30 PM", "8:00 to 8:20 AM", or "" with none. A hike's is
+ *  its start alone, and its end is its trail end's (Ryan, 2026-12-22: "time start in the trail
+ *  head and time end in the trail end, no spans"). */
+export const typedTime = (e: { kind?: string; time?: string; until?: string }): string =>
+  e.time ? formatClockSpan(e.time, e.kind === DAY_WALK ? undefined : e.until) : "";
+/** when a hike was typed to end, "" where that's only worked out */
+export const typedEnd = (walk: { time?: string; until?: string }): string => (walk.time && walk.until ? formatClockTime(walk.until) : "");
+/** a row's guessed time, without the "~" it wears, or "" where it has none */
+export function guessedTime(guesses: ReadonlyMap<string, TimeGuess> | undefined, id: string): string {
+  const g = guesses?.get(id);
+  return g ? formatClockTime(g.time) : "";
+}
+
+/** a pin on a day's hike, as its time is read: how far along, on the same measure as the hike */
+type PinRow = { id: string; atM: number; time?: string; until?: string };
+/** the ground a day's hike covers, and the pins on it in the order it passes them (shared/hikes ownPins) */
+export type HikePins = { fromM: number; toM: number; pins: readonly PinRow[] };
+
 /**
  * A guessed time for each row of a day without one, by id, in the order `rows` lists them
  * (dayTimeline's). The walk's row is its trailhead; its trail end (trailEndIdOf) is always
@@ -95,15 +117,24 @@ interface Slot {
  * the trailhead's time, typed or guessed, when `walkHours` is known. One time and not the
  * band's two (Ryan, 2026-12-22: "no spans?"); the hours beside it say how loose it is, and
  * what comes after the hike is counted on from the band's end.
+ *
+ * With `hike`, the ground it covers and the pins on it, each pin without a time gets one too
+ * (Ryan, 2026-12-22: "what about time estimations on those too"): as far through the walk's
+ * hours as it is through its distance. A pin with a time of its own is counted on from, by the
+ * pins past it and by the trail end, so a long lunch at the top moves the rest of the day, and
+ * back from, by a trailhead nobody timed: a sunrise at the top is an early start. A pin timed
+ * before the hike sets off is left out of the count. On a day of two hikes no pin gets a guess,
+ * since nothing says which hike passes it.
  */
-export function guessDayTimes(rows: readonly Row[], walkHours?: number | null): Map<string, TimeGuess> {
+export function guessDayTimes(rows: readonly Row[], walkHours?: number | null, hike?: HikePins): Map<string, TimeGuess> {
   const slots: Slot[] = [];
   let walk: Slot | undefined;
   let trailEnd: Slot | undefined;
+  if (rows.filter((e) => e.kind === DAY_WALK).length > 1) hike = undefined;
   for (const e of rows) {
     const slot: Slot = e.time
       ? { id: e.id, at: clockMinutes(e.time), end: e.until ? clockMinutes(e.until) : undefined, typed: true }
-      : { id: e.id, pref: naturalTime(e), unknown: isFlight(e) };
+      : { id: e.id, pref: e.kind === DAY_WALK ? setsOff(e, walkHours, hike) : naturalTime(e), unknown: isFlight(e) };
     slots.push(slot);
     if (e.kind === DAY_WALK) {
       walk = slot;
@@ -120,7 +151,8 @@ export function guessDayTimes(rows: readonly Row[], walkHours?: number | null): 
       if (walk?.typed && walk.end != null && walk.end > walk.at!) s.at = walk.end;
       else if (walkHours && walk?.at != null) {
         const [lo, hi] = hourBand(walkHours);
-        [s.at, s.end] = [walk.at + lo * 60, walk.at + hi * 60];
+        const [from, left] = lastTimedPin(hike, walk.at);
+        [s.at, s.end] = [from + lo * 60 * left, from + hi * 60 * left];
       } else s.unknown = true;
     } else if (!s.typed && s.pref != null) {
       const next = slots.slice(k + 1).find((n) => n.typed)?.at ?? Infinity;
@@ -157,10 +189,56 @@ export function guessDayTimes(rows: readonly Row[], walkHours?: number | null): 
 
   const out = new Map<string, TimeGuess>();
   for (const s of slots) {
-    if (s.typed || s.at == null || s.at < 0 || (s.end ?? s.at) >= DAY) continue;
-    out.set(s.id, { time: minutesClock(s.end != null ? (s.at + s.end) / 2 : s.at) });
+    if (s.typed || s.at == null || s.at < 0) continue;
+    const at = midOf(s.at, s.end);
+    if (Math.max(at, s.end ?? 0) < DAY) out.set(s.id, { time: minutesClock(at) });
   }
+  // a hike that ends after midnight still passes its pins before it
+  if (hike && walk?.at != null && trailEnd?.at != null) guessPins(out, hike, walk.at, midOf(trailEnd.at, trailEnd.end));
   return out;
+}
+
+/** the middle of a guess that's a band, to five minutes; a single time as it is */
+const midOf = (at: number, end?: number) => (end == null ? at : Math.round((at + end) / 10) * 5);
+
+/** when a hike nobody timed sets off: its usual eight, or earlier where that's what it takes to
+ *  reach its first timed pin when it says */
+function setsOff(walk: Row, walkHours?: number | null, hike?: HikePins): number | undefined {
+  const usual = naturalTime(walk);
+  const p = hike?.pins.find((x) => x.time);
+  if (usual == null || !walkHours || !p || !(hike!.toM > hike!.fromM)) return usual;
+  const [lo, hi] = hourBand(walkHours);
+  const share = Math.min(1, Math.max(0, (p.atM - hike!.fromM) / (hike!.toM - hike!.fromM)));
+  const by = Math.floor((clockMinutes(p.time!) - (lo + hi) * 30 * share) / 5) * 5;
+  return by >= 0 && by < usual ? by : usual;
+}
+
+/** the hike's pins with a time that count: one timed before it sets off says nothing of it */
+const timedPins = (hike: HikePins, start: number) => hike.pins.filter((p) => p.time && clockMinutes(p.time) >= start);
+
+/** when the last of a hike's pins with a time is left, and how much of the walk is still ahead
+ *  there; the start and all of it where none has one, or none after the start */
+function lastTimedPin(hike: HikePins | undefined, start: number): [number, number] {
+  const p = hike && timedPins(hike, start).at(-1);
+  if (!p || !(hike.toM > hike.fromM)) return [start, 1];
+  return [clockMinutes(p.until ?? p.time!), Math.min(1, Math.max(0, (hike.toM - p.atM) / (hike.toM - hike.fromM)))];
+}
+
+/** the pins nobody timed, each between the times either side of it: a pin's typed one, else the
+ *  hike's start or end. None where two of them leave no room. */
+function guessPins(out: Map<string, TimeGuess>, hike: HikePins, start: number, end: number) {
+  const timed = timedPins(hike, start);
+  hike.pins.forEach((pin) => {
+    if (pin.time) return;
+    const before = timed.findLast((p) => p.atM <= pin.atM);
+    const after = timed.find((p) => p.atM > pin.atM);
+    const [a, aM] = before ? [clockMinutes(before.until ?? before.time!), before.atM] : [start, hike.fromM];
+    const [b, bM] = after ? [clockMinutes(after.time!), after.atM] : [end, hike.toM];
+    if (b < a) return;
+    const at = bM > aM ? a + ((b - a) * (pin.atM - aM)) / (bM - aM) : a;
+    const read = Math.min(b, Math.max(a, Math.round(at / 5) * 5));
+    if (read < DAY) out.set(pin.id, { time: minutesClock(read) });
+  });
 }
 
 /**
@@ -170,10 +248,10 @@ export function guessDayTimes(rows: readonly Row[], walkHours?: number | null): 
  * UX to make sure it's easy to get a nice looking list"). At the end when its words put it
  * at no time, as a list's new row goes; a time typed moves it (tripDay placeByTime).
  */
-export function newRowIndex(rows: readonly Row[], row: Pick<DayEntry, "label" | "kind">, walkHours?: number | null): number {
+export function newRowIndex(rows: readonly Row[], row: Pick<DayEntry, "label" | "kind">, walkHours?: number | null, hike?: HikePins): number {
   const t = naturalTime(row);
   if (t == null) return rows.length;
-  const guesses = guessDayTimes(rows, walkHours);
+  const guesses = guessDayTimes(rows, walkHours, hike);
   const k = rows.findIndex((e) => {
     const at = e.time ?? guesses.get(e.id)?.time;
     return at != null && clockMinutes(at) > t;

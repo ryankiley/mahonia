@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { IconArrowUpRight } from "~/icons/central";
-import { SvgIcon } from "~/utils/icon";
 import { mapsHref, type PickedPlace } from "~~/shared/places";
 import type { LatLon } from "~~/shared/polyline";
 import type { HikeEnd } from "~~/shared/types";
@@ -29,28 +27,9 @@ defineEmits<{ add: [place: PickedPlace] }>();
 
 <template>
   <DayPlaceInput :day="day" :near="near" :value="place?.label ?? ''" :placeholder="prompt ?? 'Location'" :label="label" @add="$emit('add', $event)" />
-  <a
+  <MapsLink
     v-if="place?.lat != null && place.lon != null"
-    class="rowplace__link"
     :href="mapsHref({ label: place.label, lat: place.lat, lon: place.lon })"
-    target="_blank"
-    rel="noopener noreferrer"
-    :aria-label="`Open ${place.label} in Google Maps`"
-  ><SvgIcon :icon="IconArrowUpRight" size="sm" aria-hidden="true" /></a>
+    :name="place.label"
+  />
 </template>
-
-<style scoped>
-/* the way out, in the place's quiet voice */
-.rowplace__link {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-half);
-  max-width: 100%;
-  color: var(--foreground-secondary);
-}
-@media (hover: hover) and (pointer: fine) {
-  .rowplace__link:hover {
-    color: var(--foreground-primary);
-  }
-}
-</style>
