@@ -33,21 +33,19 @@ describe("the days' rows", () => {
 });
 
 describe("a path selected", () => {
-  const path = { line: 0, lengthM: 9000, days: [0, 1], said: true, pieces: 2, most: 3, walks: [{ day: 0, m: 5000 }, { day: 1, m: 4000 }] };
+  const path = { line: 0, lengthM: 9000, days: [0, 1], pieces: 2, most: 3, walks: [{ day: 0, m: 5000 }, { day: 1, m: 4000 }] };
   const panel = async (over = {}, days = 3) => (shown = await mountSuspended(RoutePathPanel, { props: { path: { ...path, ...over }, days, unit: "km" } }));
 
   it("says what each of its days walks, and is split a day more or fewer", async () => {
     const w = await panel();
-    expect(w.findAll(".pathpanel__day").map((d) => d.attributes("aria-label"))).toEqual(["Day 1, 5 km", "Day 2, 4 km", "Day 3"]);
+    expect(w.findAll(".pathpanel__day").map((d) => d.text())).toEqual(["Day 1, 5 km", "Day 2, 4 km"]);
     await w.get('[aria-label="One day more"]').trigger("click");
     await w.get('[aria-label="One day fewer"]').trigger("click");
     expect(w.emitted("split")).toEqual([[3], [1]]);
-    await w.get('[aria-label="Day 3"]').trigger("click");
-    expect(w.emitted("assign")).toEqual([[[0, 1, 2]]]);
   });
 
   it("stops at one day, and at the most its length has room for", async () => {
-    const w = await panel({ days: [0], pieces: 1, most: 1 }, 1);
+    const w = await panel({ days: [0], pieces: 1, most: 1, walks: [{ day: 0, m: 9000 }] }, 1);
     expect(w.findAll(".pathpanel__split button").map((b) => (b.element as HTMLButtonElement).disabled)).toEqual([true, true]);
     expect(w.find(".pathpanel__days").exists()).toBe(false);
     expect(w.get(".pathpanel__name").text()).toBe("Route");

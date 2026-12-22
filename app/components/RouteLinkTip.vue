@@ -4,12 +4,9 @@ import type { LatLon } from "~~/shared/routeCodec";
 
 // A TRAIL LINK WITH NO ROUTE says what it gave, and the two ways to a route (Ryan, 2026-12-21):
 // a first-time walkthrough pasted one and waited for a map to fill in. The first-visit tips'
-// card (TipCard), always out and in the page rather than over it: pointing at the pen on the
-// trip's map, and at a hike's own link.
+// card (TipCard), always out and in the page rather than over it, pointing at a hike's own link.
 const props = defineProps<{
   state: RouteFileState;
-  /** the edge its point is on */
-  pointer: "top" | "left";
   /** where a file's line goes, where it isn't the whole route */
   into?: (line: LatLon[]) => Promise<void>;
 }>();
@@ -17,7 +14,7 @@ defineEmits<{ draw: [] }>();
 </script>
 
 <template>
-  <div class="linktip popover pointed" :data-pointer="pointer">
+  <div class="linktip popover pointed" data-pointer="top">
     <p v-if="state.busy" class="linktip__text" role="status">{{ state.snapping ? "Snapping to trails…" : "Reading…" }}</p>
     <p v-else class="linktip__text">
       This link only gives us the name. <br />

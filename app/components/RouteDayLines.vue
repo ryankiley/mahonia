@@ -48,14 +48,19 @@ function press({ lines }: DayRow) {
       @focusin="emit('light', row.lines)"
       @focusout="emit('light', [])"
     >
-      <div v-if="!row.lines.length" class="daylines__line">
+      <button
+        v-if="!row.lines.length"
+        type="button"
+        class="daylines__line daylines__press"
+        :aria-pressed="picked === row.days[0]"
+        :aria-label="`Draw day ${row.days[0]! + 1}`"
+        @click="emit('draw', row.days[0]!)"
+      >
         <span class="daylines__name">{{ daysName(row.days) }}</span>
-        <button type="button" class="btn daylines__draw" :aria-pressed="picked === row.days[0]" :aria-label="`Draw day ${row.days[0]! + 1}`" @click="emit('draw', row.days[0]!)">
-          Draw
-        </button>
-      </div>
+        <span class="daylines__draw">Draw</span>
+      </button>
       <template v-else>
-        <button type="button" class="daylines__line daylines__drawn" :aria-expanded="row.lines.length > 1 ? open === row.lines[0] : undefined" @click="press(row)">
+        <button type="button" class="daylines__line daylines__press daylines__drawn" :aria-expanded="row.lines.length > 1 ? open === row.lines[0] : undefined" @click="press(row)">
           <span class="daylines__name">{{ row.days.length ? daysName(row.days) : "No day yet" }}</span>
           <span class="t-num">{{ miles(row.lines) }}</span>
           <SvgIcon :icon="IconChevronDownMedium" size="sm" class="daylines__chevron" :class="{ 'is-in': row.lines.length === 1 }" aria-hidden="true" />
@@ -103,7 +108,8 @@ function press({ lines }: DayRow) {
   font-weight: var(--font-weight-semibold);
   white-space: nowrap;
 }
-.daylines__drawn {
+// every row is one button, whatever it does, so they light the same way (Ryan, 2026-12-22)
+.daylines__press {
   border: 0;
   border-radius: var(--radius-2);
   background: transparent;
@@ -111,6 +117,9 @@ function press({ lines }: DayRow) {
   font: inherit;
   text-align: start;
 
+  &[aria-pressed="true"] {
+    background: var(--map-control-selected);
+  }
   @media (hover: hover) {
     &:hover {
       background: var(--map-control-selected);
@@ -129,16 +138,8 @@ function press({ lines }: DayRow) {
   }
 }
 .daylines__draw {
-  min-height: 0;
-  // its word ends where the rows' chevrons do
-  margin-right: calc(-1 * var(--space-2));
-  padding: var(--space-1) var(--space-2);
   color: var(--map-route-edit);
-  font-size: inherit;
-
-  &[aria-pressed="true"] {
-    background: var(--map-control-selected);
-  }
+  font-weight: var(--font-weight-semibold);
 }
 .daylines__part {
   color: var(--foreground-secondary);

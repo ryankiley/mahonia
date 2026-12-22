@@ -12,6 +12,7 @@ import type {
   StyleSpecification,
 } from "maplibre-gl";
 import {
+  IconArrowsRightLeft,
   IconCompassPointer,
   IconCursor1,
   IconDraw,
@@ -376,23 +377,34 @@ watch(edit.backAt, (at) => {
   const where = at && `${at.lat},${at.lon},${at.fromAbove}`;
   if (!at || !map || !kit) return void (backShown.value = false);
   if (backShown.value && backTag.value?.at === where) return;
-  backMark?.remove();
-  // under the dot where the line comes down to it, or where the map's top edge is too near
-  const under = at.fromAbove || map.project([at.lon, at.lat]).y < 72;
-  const el = document.createElement("div");
-  // the map would start a stroke from a press on it
-  for (const t of ["mousedown", "touchstart", "click"]) el.addEventListener(t, (e) => e.stopPropagation());
-  backMark = new kit.gl.Marker({ element: el, anchor: under ? "top" : "bottom", offset: [0, under ? 22 : -22], ...UNROUNDED })
-    .setLngLat([at.lon, at.lat])
-    .addTo(map);
-  backTag.value = { el, point: under ? "top" : "bottom", at: where! };
+  markBack(at, where!);
   backShown.value = true;
   map.off("move", seatBack);
   map.on("move", seatBack);
   void nextTick(seatBack);
 });
+/** whether the tag goes under the dot: where the line comes down to it, or where the map's top
+ *  edge is too near */
+const underDot = (at: LatLon & { fromAbove: boolean }) => at.fromAbove || map!.project([at.lon, at.lat]).y < 72;
+function markBack(at: LatLon & { fromAbove: boolean }, key: string) {
+  backMark?.remove();
+  const under = underDot(at);
+  const el = document.createElement("div");
+  // the map would start a stroke from a press on it
+  for (const t of ["mousedown", "touchstart", "click"]) el.addEventListener(t, (e) => e.stopPropagation());
+  backMark = new kit!.gl.Marker({ element: el, anchor: under ? "top" : "bottom", offset: [0, under ? 22 : -22], ...UNROUNDED })
+    .setLngLat([at.lon, at.lat])
+    .addTo(map!);
+  backTag.value = { el, point: under ? "top" : "bottom", at: key };
+}
 /** The tag kept inside the map's sides, its point staying on the dot as far as its corners let it. */
 function seatBack() {
+  // the side it was on can run out as the map moves, or opens out under an edit
+  const at = edit.backAt.value;
+  if (at && map && backShown.value && backTag.value?.point !== (underDot(at) ? "top" : "bottom")) {
+    markBack(at, backTag.value!.at);
+    return void nextTick(seatBack);
+  }
   const el = backTag.value?.el;
   const wide = (el?.firstElementChild as HTMLElement | null)?.offsetWidth;
   if (!el || !wide || !map || !backMark) return;
@@ -464,6 +476,12 @@ function pickFile(e: Event) {
   const file = pickedFile(e);
   if (file) emit("file", file);
 }
+/** what the pen of a map with no route says beside it. The file goes in from its tools, or dropped
+ *  on the map, so it's words and no links of its own (Ryan, 2026-12-22). */
+const drawTag = computed(() => {
+  if (props.file?.busy) return props.file.snapping ? "Snapping to trails…" : "Reading…";
+  return props.file ? "Draw route or add a GPX file" : "Draw route";
+});
 const fileLabel = computed(() => (points.value.length >= 2 ? "Replace the route with a map file" : "Import a map file"));
 /** the line at the map's foot: a file being read, else where the phone is */
 const footLine = computed(() => {
@@ -2292,9 +2310,9 @@ onBeforeUnmount(() => {
               <div v-if="canEdit && !editing" key="edit" class="routemap__bar routemap__edit">
                 <!-- with a pointed tip while there's nothing to edit, always out since a phone has no
                      hover: the glyph alone doesn't say a route can be drawn (Ryan, 2026-12-21) -->
-                <button v-if="points.length < 2" type="button" class="routemap__draw" :aria-label="$slots.drawtip && 'Draw route'" :title="$slots.drawtip && 'Draw route'" @click="startEdit(true)">
-                  <SvgIcon :icon="IconDraw" aria-hidden="true" />
-                  <span v-if="!$slots.drawtip" class="popover pointed" data-pointer="left">Draw route</span>
+                <button v-if="points.length < 2" type="button" class="routemap__draw" @click="startEdit(true)">
+                  <SvgIcon :icon="IconPencil2" aria-hidden="true" />
+                  <span class="popover pointed" data-pointer="left">{{ drawTag }}</span>
                 </button>
                 <button v-else type="button" aria-label="Edit the route" title="Edit the route" @click="startEdit()">
                   <SvgIcon :icon="IconPencil2" aria-hidden="true" />
@@ -2350,11 +2368,6 @@ onBeforeUnmount(() => {
                   <input ref="fileInput" type="file" hidden :accept="ROUTE_FILE_ACCEPT" @change="pickFile" />
                 </div>
               </div>
-            </Transition>
-            <!-- a longer tip in the label's place, with presses of its own so not in the button: a
-                 trail link with no route (RouteLinkTip) -->
-            <Transition name="menu">
-              <div v-if="$slots.drawtip && canEdit && !editing && points.length < 2" class="routemap__drawtip"><slot name="drawtip" /></div>
             </Transition>
           </div>
         </div>
@@ -2439,7 +2452,8 @@ onBeforeUnmount(() => {
       <Teleport v-if="backTag" :key="backTag.at" :to="backTag.el">
         <Transition name="sprout" appear @after-leave="backGone">
           <button v-if="backShown" type="button" class="popover pointed routemap__back" :data-pointer="backTag.point" :disabled="edit.busy.value" @click="edit.doubleBack()">
-            Double back
+            <SvgIcon :icon="IconArrowsRightLeft" aria-hidden="true" />
+            Double back?
           </button>
         </Transition>
       </Teleport>
@@ -2458,7 +2472,6 @@ onBeforeUnmount(() => {
               :days="edit.dayCount.value"
               :unit="distanceUnit ?? 'km'"
               @split="edit.split"
-              @assign="(days) => edit.setDays(edit.path.value!.line, days)"
               @remove="edit.removePath"
               @back="edit.select(null)"
             />
@@ -2803,24 +2816,17 @@ onBeforeUnmount(() => {
     white-space: nowrap;
   }
 }
-// …and in its place, a card of a sentence or two, centred on the pen and inside the map
 .routemap__editing {
   position: relative;
-}
-.routemap__drawtip {
-  position: absolute;
-  top: calc(var(--routemap-button) / 2);
-  left: calc(var(--routemap-button) + var(--pointer-rise) + var(--space-1));
-  // a phone's map is the screen less the page's margins, and the card stops short of the
-  // buttons down its right side
-  width: min(calc(320 * var(--px)), calc(100vw - 2 * var(--space-4) - 2 * var(--routemap-button) - var(--pointer-rise) - var(--routemap-left) - var(--routemap-right) - 2 * var(--space-1)));
-  translate: 0 -50%;
 }
 // Double back, pointing at the end of the line it would return along
 .routemap__back {
   --pointer-width: calc(15 * var(--px));
   --pointer-rise: calc(7 * var(--px));
 
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   position: relative;
   // moved in from the map's side by --shift (seatBack), its point left on the dot
   --pointer-at: calc(50% - var(--shift, 0px));
@@ -2829,9 +2835,11 @@ onBeforeUnmount(() => {
   padding: var(--space-2) var(--space-3);
   border: 0;
   border-radius: var(--radius-2);
-  background: var(--map-control-ground);
-  color: var(--map-foreground-primary);
+  // on the popover's own solid ground, as the pen's tip is: through the map controls' glass the
+  // point's join showed as a line
+  color: var(--foreground-primary);
   font-size: var(--text-chrome);
+  font-weight: var(--font-weight-semibold);
   white-space: nowrap;
 }
 .routemap__back[data-pointer="top"] {
@@ -3187,6 +3195,10 @@ onBeforeUnmount(() => {
   width: fit-content;
   max-width: min(calc(100% - 2 * var(--routemap-inset)), calc(560 * var(--px)));
   margin: 0 auto;
+  // what's in it stands on its foot, which holds still as its top moves: a bar changing size
+  // uncovers its contents from the bottom up, rather than cutting through the last row of them
+  // (Ryan, 2026-12-22: "a motion blip at the bottom")
+  justify-content: flex-end;
   // one more of the map's controls, at their size, while it holds only its buttons (Ryan,
   // 2026-12-21: "done and cancel seem like a different density than the map controls")
   --editbar-pad: var(--space-1);
@@ -3245,7 +3257,7 @@ onBeforeUnmount(() => {
 }
 .routemap__editbar > .swap-leave-active {
   position: absolute;
-  inset: var(--editbar-pad) var(--editbar-pad) auto;
+  inset: auto var(--editbar-pad) var(--editbar-pad);
   margin: 0;
   padding: 0;
   pointer-events: none;
@@ -3267,6 +3279,8 @@ onBeforeUnmount(() => {
 // (Ryan, 2026-12-21: "clips too soon"). A trip's days all stand in it (Ryan, 2026-12-21: "does this need to scroll?"),
 // until they'd take two fifths of the window from the map; then half a row shows there are more.
 .routemap__editbar > .daylines {
+  // its own height through the bar's change of size, not squeezed into it
+  flex: none;
   max-height: calc(round(down, 40dvh, var(--control-h)) + var(--control-h) / 2 + var(--editbar-pad));
   margin: calc(-1 * var(--editbar-pad));
   padding: var(--editbar-pad);

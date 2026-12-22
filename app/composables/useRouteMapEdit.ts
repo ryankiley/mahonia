@@ -48,7 +48,7 @@ import { motionIsInstant } from "~/plugins/inputModality.client";
  * (drawDay): its next line is a line of its own wherever it starts, on the route's own end or
  * across the middle of it, and is that day's. A line drawn clear of the rest with no day picked
  * is the first day's still without one. The first line, with no day picked, is every day's: one
- * long trail, cut by its camps. Changed in the list (setDays), saved with the line.
+ * long trail, cut by its camps. Changed as a path is drawn or split, saved with the line.
  *
  * A PATH SELECTED (Ryan, 2026-12-22: "select any path and then break it into equal pieces and say
  * how many I want"): a tap on a line with the drag tool, or its row in the bar, and the bar is that
@@ -280,16 +280,15 @@ export function useRouteMapEdit(d: EditDeps) {
     const k = selected.value;
     const s = k == null ? undefined : segments.value[k];
     if (!ed || !s) return null;
-    // a line nobody has split up is every day's, and in one piece
+    // a line nobody has split up is every day's, in one piece where they've no miles yet
     const said = daysSaid(ed);
     const days = said ? s.days : stretches.value.map((w) => w.day);
-    const pieces = Math.max(1, days.length);
+    const pieces = said ? days.length : Math.max(1, days.length);
     const room = Math.min(MAX_DAYS - dayCount.value + pieces, Math.floor(s.lengthM / MIN_DAY_M));
     return {
       line: k!,
       lengthM: s.lengthM,
       days,
-      said,
       pieces,
       most: Math.max(pieces, room),
       walks: stretches.value.map((w) => ({ day: w.day, m: w.toM - w.fromM })),
@@ -622,12 +621,6 @@ export function useRouteMapEdit(d: EditDeps) {
     settle();
     render();
     void keep();
-  }
-  /** Segment k walked on these days: a step of the edit, to undo as a drag is. */
-  function setDays(k: number, days: PieceDays) {
-    const ed = editor.value;
-    if (gesture || !ed) return;
-    change(ed, () => ed.setDays(k, days));
   }
   /** One step of the edit, made at a press: to undo as a drag is, and saved. */
   function change(ed: RouteEditor, make: () => void, say?: () => string) {
@@ -1446,7 +1439,6 @@ export function useRouteMapEdit(d: EditDeps) {
     drawDay,
     backAt,
     doubleBack,
-    setDays,
     light,
     addLayers,
     render,

@@ -312,7 +312,8 @@ async function mapFile(file: File) {
   if (routeMap.value && !(await routeMap.value.leave())) return;
   await routeFile.open(file);
 }
-/** the trip's own link, under the title, and nothing but its name from it (RouteStart) */
+/** the trip's own link, under the title, and nothing but its name from it: the map's pen says how a
+ *  route goes in, so no hike's row does as well (hikeLinkOnly) */
 const linkOnly = computed(
   () => !perHike.value && trailCount(props.snapshot) < 2 && !!parseTrailLink(props.snapshot.trailUrl) && !hasRoute.value,
 );
@@ -1061,9 +1062,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       @rename="(m) => c.updateWaypoint(m.id, { label: m.label })"
       @remove="(id) => c.removeWaypoint(id)"
     >
-      <template v-if="linkOnly" #drawtip>
-        <RouteLinkTip :state="routeFile" pointer="left" @draw="routeMap?.draw()" />
-      </template>
       <!-- what became of a file, on the map it went into (Ryan, 2026-12-22, of it over the map:
            "this seems oddly out of place too") -->
       <template v-if="routeFile.said && !takesFile" #filenote>

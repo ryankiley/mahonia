@@ -704,19 +704,17 @@ describe("a day picked, then drawn", () => {
   it("hands over every line's days once one is given its own, and undoes it", async () => {
     const save = vi.fn();
     const two = joinPieces([east(1000), east(1000).map((p) => ({ ...p, lat: p.lat - 0.01 }))]);
-    const edit = (live = editing(two, save, false, { of: [[1], [2]], said: false }));
-    expect(edit.segments.value.map((s) => s.days)).toEqual([[1], [2]]);
-    edit.setDays(0, [1, 2]);
-    edit.setDays(1, [3]);
+    const edit = (live = editing(two, save, false, { of: [[0], [1]], said: false, count: 2, days: [{ distanceM: 1000 }, { distanceM: 1000 }] }));
+    expect(edit.segments.value.map((s) => s.days)).toEqual([[0], [1]]);
+    edit.select(1);
+    edit.split(2);
     expect(edit.edited.value).toBe(true);
     edit.undo();
-    edit.undo();
-    expect(edit.segments.value.map((s) => s.days)).toEqual([[1], [2]]);
+    expect(edit.segments.value.map((s) => s.days)).toEqual([[0], [1]]);
     expect(edit.edited.value).toBe(false);
     edit.redo();
-    edit.redo();
     await edit.leave();
-    expect(lastDays(save)).toEqual([[1, 2], [3]]);
+    expect(lastDays(save)).toEqual([[0], [1, 2]]);
   });
 });
 
@@ -827,16 +825,6 @@ describe("a path selected", () => {
     };
     // the line, its first end, the dot between its days, and off it
     expect([cursor(400, 400), cursor(100, 400), cursor(850, 400), cursor(400, 100)]).toEqual(["pointer", "grab", "grab", ""]);
-  });
-
-  it("shows a day given a path of its own all of it, as it's saved, and not a distance typed on another", () => {
-    const two = joinPieces([east(2000), east(1000).map((p) => ({ ...p, lat: p.lat - 0.01 }))]);
-    const ranges = [{ fromM: 0, toM: 500 }, { fromM: 500, toM: 2000 }];
-    const edit = (live = editing(two, vi.fn(), false, { of: [[0, 1], []], said: true, count: 2, days: [{ pieces: [0], distanceM: 500 }, { pieces: [0] }], ranges }));
-    edit.setDays(0, [1]);
-    edit.setDays(1, [0]);
-    edit.select(1);
-    expect(walks(edit)).toEqual(["1: 1"]);
   });
 
   it("is deleted whole, its days kept", async () => {
