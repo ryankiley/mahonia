@@ -64,7 +64,9 @@ export type CatalogPickRow = Pick<CatalogSearchResult, "id" | "name" | "brand" |
  *  decides and the rule only applies it. */
 export interface CatalogPickOwn {
   weightMg?: number;
-  /** stored as given, and marked overridden only where it differs from the product's */
+  /** name, brand and variant are stored as given, and marked overridden (one flag for the
+   *  three) only where one differs from the product's: unmarked, a linked row reads all
+   *  three off the catalog, and a kept size would show as the product's */
   name?: string;
   brand?: string;
   variant?: string;
@@ -101,13 +103,14 @@ export interface CatalogPickPlace {
  * to consumable, so the row follows its folder.
  */
 export function pickFromCatalog(catalog: CatalogPickRow, own: CatalogPickOwn, place: CatalogPickPlace): ItemPatch {
+  const differs = (mine: string | undefined, theirs: string | null) => mine !== undefined && !sameText(mine, theirs ?? "");
   const patch: ItemPatch = {
     catalogItemId: catalog.id,
     catalogWeightMgAtLink: catalog.weightMg,
     unitWeightMg: own.weightMg ?? catalog.weightMg,
     weightOverridden: own.weightMg !== undefined && own.weightMg !== catalog.weightMg,
     name: own.name ?? catalog.name,
-    nameOverridden: own.name !== undefined && !sameText(own.name, catalog.name),
+    nameOverridden: differs(own.name, catalog.name) || differs(own.brand, catalog.brand) || differs(own.variant, catalog.variant),
     brand: own.brand ?? catalog.brand ?? "",
     variant: own.variant ?? catalog.variant ?? "",
   };

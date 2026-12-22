@@ -61,7 +61,19 @@ describe("pickFromCatalog", () => {
       what: "a kept brand and variant stand, an empty one clearing",
       catalog: tent,
       own: { brand: "", variant: "Solid" },
-      want: { brand: "", variant: "Solid" },
+      want: { name: "Duplex", brand: "", variant: "Solid", nameOverridden: true },
+    },
+    {
+      what: "a kept variant alone is the owner's, so the row doesn't read the product's size",
+      catalog: tent,
+      own: { variant: "Solid" },
+      want: { name: "Duplex", brand: "Zpacks", variant: "Solid", nameOverridden: true },
+    },
+    {
+      what: "a kept brand and variant that only differ in case follow the product",
+      catalog: tent,
+      own: { brand: "zpacks", variant: "dcf" },
+      want: { nameOverridden: false },
     },
     {
       what: "a kept gear type stands without touching its flag",

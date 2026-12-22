@@ -350,6 +350,29 @@ describe("groups and relinking, end to end", () => {
     expect((await call("edit_list", { edit_link: link, update: [{ id: quilt.id, catalog_id: 404 }] })).text).toContain("isn’t in the catalog");
   });
 
+  it("keeps a size or brand of the owner's on a linked row, sent with the link or after it", async () => {
+    const find1 = async () => (await read()).folders.flatMap((f) => f.items).find((i) => i.name === "Quilt" || i.name === "Revelation")!;
+    const added = await call("edit_list", { edit_link: link, add: [{ name: "Quilt", catalog_id: 1 }] });
+    expect(added.isError, added.text).toBe(false);
+    const { id } = await find1();
+    const update = async (change: Record<string, unknown>) => {
+      const { isError, text } = await call("edit_list", { edit_link: link, update: [{ id, ...change }] });
+      expect(isError, text).toBe(false);
+      return find1();
+    };
+    // with the link
+    expect(await update({ catalog_id: 1, variant: "20F Wide" })).toMatchObject({ name: "Revelation", brand: "Enlightened Equipment", variant: "20F Wide", weight_g: 590, catalog_id: 1 });
+    // a plain relink takes the catalog's again
+    expect(await update({ catalog_id: 1 })).toMatchObject({ variant: "20F Long", catalog_id: 1 });
+    // and after it, the rest of the name staying put
+    expect(await update({ variant: "20F Wide" })).toMatchObject({ name: "Revelation", brand: "Enlightened Equipment", variant: "20F Wide", weight_g: 590, catalog_id: 1 });
+    await update({ catalog_id: 1 });
+    expect(await update({ brand: "EE" })).toMatchObject({ name: "Revelation", brand: "EE", variant: "20F Long", catalog_id: 1 });
+    // cleared, it stays cleared
+    expect((await update({ variant: null })).variant).toBeUndefined();
+    await call("edit_list", { edit_link: link, remove: [id] });
+  });
+
   it("removes a group with its rows", async () => {
     const monday = find(await read(), "Monday");
     const { data, isError, text } = await call("edit_list", { edit_link: link, remove: [monday.id] });

@@ -1883,13 +1883,21 @@ function rowPatch(r: Record<string, unknown>, it: Item, people: ListState["peopl
   if (r.name !== undefined) {
     if (typeof r.name !== "string" || !r.name.trim()) refuse(`A row keeps a name; give ${label} a new one or leave name out.`);
     patch.name = r.name.trim();
-    if (it.catalogItemId != null && !sameText(patch.name, it.name)) patch.nameOverridden = true;
   }
   for (const [key, field] of [["brand", "brand"], ["variant", "variant"], ["gear_type", "commonName"], ["note", "description"]] as const) {
     const v = r[key];
     if (v === undefined) continue;
     if (v !== null && typeof v !== "string") refuse(`${key} on ${label} must be text, or null to clear it.`);
     patch[field] = v?.trim() ?? "";
+  }
+  // a linked row reads its name, brand and variant off the catalog unless they are marked
+  // the owner's, all three under the one flag: so changing any of them marks them, and the
+  // ones not sent are written as the row reads now, not as it was stored when linked
+  if (it.catalogItemId != null && (["name", "brand", "variant"] as const).some((key) => patch[key] !== undefined && !sameText(patch[key] ?? "", it[key] ?? ""))) {
+    patch.nameOverridden = true;
+    patch.name ??= it.name;
+    patch.brand ??= it.brand ?? "";
+    patch.variant ??= it.variant ?? "";
   }
   // a gear type the owner typed (or cleared) is theirs, as the editor marks it
   if (r.gear_type !== undefined) patch.commonNameOverridden = true;
@@ -1946,9 +1954,9 @@ function rowPatch(r: Record<string, unknown>, it: Item, people: ListState["peopl
       // row before (keptGearType, as the editor's pick reads it)
       const own: CatalogPickOwn = {
         weightMg: patch.unitWeightMg || undefined,
-        name: patch.name,
-        brand: patch.brand,
-        variant: patch.variant,
+        name: r.name !== undefined ? patch.name : undefined,
+        brand: r.brand !== undefined ? patch.brand : undefined,
+        variant: r.variant !== undefined ? patch.variant : undefined,
         commonName: r.gear_type !== undefined ? patch.commonName : keptGearType(it),
         kcal: patch.kcal,
         classification: patch.classification,
