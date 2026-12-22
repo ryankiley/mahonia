@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../server/db/schema";
 import mcp from "../server/routes/mcp.post";
 import { accountUse, editHashFrom } from "../server/utils/mcp";
@@ -8,7 +8,9 @@ import { LISTS_DDL, SNAPSHOTS_DDL, TRAIL_FAVICONS_DDL } from "../server/utils/db
 import { createTestDb, type TestDb } from "./helpers/db";
 import { dbState } from "./helpers/dbMock";
 import { applyOpsByEditHash, getByShareCode } from "../server/utils/listRepo";
+import { guessDayTimes } from "../shared/dayTimes";
 import { isRouteEnd } from "../shared/ops";
+import { walkingHoursByDay } from "../shared/tripLoad";
 import { imageResponse, makeEvent, stubFetch } from "./helpers/http";
 import { SLOPE_TILE, webpOf } from "./helpers/webp";
 
@@ -58,6 +60,11 @@ beforeAll(async () => {
   ]);
   dbState.db = db;
 });
+
+/** a day's row as get_list answers with it */
+type DayRow = Record<string, unknown> & { id: string; name: string };
+const dayRowsOf = async (code: string, n: number) =>
+  ((await call("get_list", { share_code: code })).data.days as { rows?: DayRow[] }[])[n - 1]!.rows ?? [];
 
 describe("an assistant's session, start to finish", () => {
   it("makes a list with folders and rows, and gets both links back", async () => {
@@ -630,6 +637,9 @@ describe("a day's rows", () => {
   let code = "";
   const days = async () => ((await call("get_list", { share_code: code })).data.days ?? []) as Record<string, unknown>[];
   const version = async () => (await db.select().from(schema.lists).where(eq(schema.lists.shareCode, code)))[0]!.version;
+  const rowsOf = (n: number) => dayRowsOf(code, n);
+  /** rows as they were sent: without the ids and guesses only a read has */
+  const sent = (rows: unknown) => (rows as DayRow[]).map(({ id: _id, estimated_time: _t, estimated_end: _e, ...row }) => row);
   const DAY = [
     { name: "Breakfast", kind: "food", place: "Hôtel Saint Antoine", lat: 45.89012, lon: 6.79345, time: "07:00", note: "Included." },
     { name: "Luggage transfer", kind: "luggage", time: "07:30", note: "Bags in the lobby." },
@@ -657,7 +667,7 @@ describe("a day's rows", () => {
     const r = await call("edit_list", { edit_link: link, days: [{ day: 1, label: "Les Contamines", distance_km: 14.4, rows: DAY }] });
     expect(r.isError, r.text).toBe(false);
     const [day] = await days();
-    expect(day!.rows).toEqual(DAY);
+    expect(sent(day!.rows)).toEqual(DAY);
     // the check-in is a hotel, so the night is one
     expect(day).toMatchObject({ night: "hotel", distance_m: 14_400 });
   });
@@ -675,7 +685,7 @@ describe("a day's rows", () => {
     const r = await call("edit_list", { edit_link: link, days: [{ day: 2, rows: [hike] }] });
     expect(r.isError, r.text).toBe(false);
     const rows = (await days())[1]!.rows;
-    expect(rows).toEqual([hike]);
+    expect(sent(rows)).toEqual([hike]);
     const before = await version();
     expect((await call("edit_list", { edit_link: link, days: [{ day: 2, rows }] })).isError).toBe(false);
     expect(await version()).toBe(before);
@@ -685,13 +695,15 @@ describe("a day's rows", () => {
     const hike = { name: "Hike", kind: "hike", trail_url: "https://www.alltrails.com/trail/japan/oita/mount-taisen" };
     expect((await call("edit_list", { edit_link: link, days: [{ day: 2, rows: [hike], rest: true }] })).isError).toBe(false);
     expect((await days())[1]).toMatchObject({ rest: true, rows: [hike] });
+    // the page shows a rest day no hike, so there is no time of one to guess
+    expect((await rowsOf(2))[0]).not.toHaveProperty("estimated_time");
     await call("edit_list", { edit_link: link, days: [{ day: 2, rows: [], rest: null }] });
   });
 
-  it("puts a timed row where its time puts it, and clears a day's rows with []", async () => {
+  it("reads a time on either clock, and clears a day's rows with []", async () => {
     const r = await call("edit_list", { edit_link: link, days: [{ day: 2, rows: [{ name: "Dinner", time: "7:00 PM" }, { name: "Taxi", time: "06:45", until: "07:15" }, { name: "Bakery" }] }] });
     expect(r.isError, r.text).toBe(false);
-    expect((await days())[1]!.rows).toEqual([{ name: "Taxi", time: "06:45", until: "07:15" }, { name: "Dinner", time: "19:00" }, { name: "Bakery" }]);
+    expect(sent(await rowsOf(2))).toEqual([{ name: "Dinner", time: "19:00" }, { name: "Taxi", time: "06:45", until: "07:15" }, { name: "Bakery" }]);
     expect((await call("edit_list", { edit_link: link, days: [{ day: 2, rows: [] }] })).isError).toBe(false);
     expect((await days())[1]).not.toHaveProperty("rows");
   });
@@ -721,6 +733,163 @@ describe("a day's rows", () => {
       expect(r.text).toContain(says);
     }
     expect(await version()).toBe(before);
+  });
+});
+
+// ONE ROW AT A TIME (edit_rows), and the times the page guesses: an assistant changing a
+// flight's time had to send the whole day again, and couldn't see the "~1:00 PM" the page
+// put on a row nobody had timed.
+describe("a day's rows, one at a time", () => {
+  let link = "";
+  let code = "";
+  const rows = (n = 1) => dayRowsOf(code, n);
+  const row = async (name: string, n = 1) => (await rows(n)).find((r) => r.name === name)!;
+  const names = async () => (await rows()).map((r) => r.name);
+  const edit = (edit_rows: unknown, day = 1) => call("edit_list", { edit_link: link, days: [{ day, edit_rows }] });
+
+  beforeEach(async () => {
+    const made = await call("create_list", { title: "Kuju", start_date: "2027-04-25", end_date: "2027-04-27" });
+    link = made.data.edit_link as string;
+    code = made.data.share_code as string;
+    const r = await call("edit_list", {
+      edit_link: link,
+      days: [{ day: 1, distance_km: 10, rows: [
+        { name: "Bus", kind: "transport", place: "Beppu", lat: 33.28, lon: 131.5, time: "07:00", until: "07:40", note: "Pay on board." },
+        { name: "Hike", kind: "hike", time: "09:00", trail_url: "https://www.alltrails.com/trail/japan/oita/mount-taisen", trail_label: "Taisen" },
+        { name: "Car return" },
+        { name: "Dinner", time: "19:00" },
+      ] }],
+    });
+    expect(r.isError, r.text).toBe(false);
+  });
+
+  it("answers with the page's guess at a time nobody set, and none where one is", async () => {
+    const [bus, hike, car, dinner] = await rows();
+    expect(bus).not.toHaveProperty("estimated_time");
+    expect(dinner).not.toHaveProperty("estimated_time");
+    expect(hike).not.toHaveProperty("estimated_time");
+    const snap = (await getByShareCode(code))!;
+    const [hours] = walkingHoursByDay(snap, [[{ distanceM: 10_000 }], [], []]);
+    const guesses = guessDayTimes(snap.days![0]!.entries!, hours);
+    expect(hike!.estimated_end).toBe(guesses.get(`${hike!.id}.to`)!.time);
+    expect(car!.estimated_time).toBe(guesses.get(car!.id)!.time);
+    // typed, a hike's end is its until, and nobody's guess
+    await edit([{ id: hike!.id, until: "13:00" }]);
+    expect(await row("Hike")).toMatchObject({ until: "13:00" });
+    expect(await row("Hike")).not.toHaveProperty("estimated_end");
+  });
+
+  it("changes one field of one row and leaves the rest of the day as it was", async () => {
+    const before = await rows();
+    const r = await edit([{ id: before[0]!.id, note: "Cash only." }]);
+    expect(r.isError, r.text).toBe(false);
+    expect(await rows()).toEqual([{ ...before[0], note: "Cash only." }, ...before.slice(1)]);
+    // the answer is the day as it now stands
+    expect((r.data.days as { rows: DayRow[] }[])[0]!.rows).toEqual(await rows());
+  });
+
+  it("moves a row to where its new time puts it, and clears with null", async () => {
+    const bus = await row("Bus");
+    await edit([{ id: bus.id, time: "20:00", until: null }]);
+    expect(await names()).toEqual(["Hike", "Car return", "Dinner", "Bus"]);
+    expect(await row("Bus")).not.toHaveProperty("until");
+    // a time cleared takes its span's end along
+    await edit([{ id: bus.id, time: "20:00", until: "20:30" }]);
+    expect((await edit([{ id: bus.id, time: null }])).isError).toBe(false);
+    expect(await row("Bus")).not.toHaveProperty("time");
+    expect(await row("Bus")).not.toHaveProperty("until");
+  });
+
+  it("drops what a changed field makes untrue: a new place's old pin, a new link's old name", async () => {
+    await edit([{ id: (await row("Bus")).id, place: "Yufuin" }, { id: (await row("Hike")).id, trail_url: "https://caltopo.com/m/ABC" }]);
+    expect(await row("Bus")).toMatchObject({ place: "Yufuin", note: "Pay on board." });
+    expect(await row("Bus")).not.toHaveProperty("lat");
+    expect(await row("Hike")).not.toHaveProperty("trail_label");
+  });
+
+  it("adds a row where the day has it, and takes one off", async () => {
+    const car = await row("Car return");
+    expect((await edit([{ name: "Breakfast" }, { name: "Taxi", time: "18:00" }, { id: car.id, remove: true }])).isError).toBe(false);
+    expect(await names()).toEqual(["Bus", "Breakfast", "Hike", "Taxi", "Dinner"]);
+    // onto a day that held nothing
+    expect((await edit([{ name: "Flight home", time: "11:00" }], 3)).isError).toBe(false);
+    expect(await rows(3)).toMatchObject([{ name: "Flight home", time: "11:00" }]);
+  });
+
+  it("stores the hike a day has before anybody touches it, once it's changed", async () => {
+    await call("edit_list", { edit_link: link, days: [{ day: 2, distance_km: 5, rows: [{ name: "Hotel" }] }] });
+    const hike = await row("Hike", 2);
+    expect((await edit([{ id: hike.id, time: "10:00" }], 2)).isError).toBe(false);
+    expect(await rows(2)).toMatchObject([{ id: hike.id, time: "10:00" }, { name: "Hotel" }]);
+  });
+
+  it("keeps each row's id when the whole day is sent back shorter or in another order", async () => {
+    const [bus, hike, car, dinner] = await rows();
+    await call("edit_list", { edit_link: link, days: [{ day: 1, rows: [hike, { name: "Onsen" }, car, dinner] }] });
+    const after = await rows();
+    expect(after.map((r) => r.name)).toEqual(["Hike", "Onsen", "Car return", "Dinner"]);
+    expect([after[0]!.id, after[2]!.id, after[3]!.id]).toEqual([hike!.id, car!.id, dinner!.id]);
+    expect(after[1]!.id).not.toBe(bus!.id);
+  });
+
+  it("keeps a hike's own figures, which no row says, through either way of writing it", async () => {
+    const hike = await row("Hike");
+    const hash = editHashFrom(link)!;
+    const day = (await getByShareCode(code))!.days![0]!;
+    await applyOpsByEditHash(hash, [{ t: "updateDay", id: day.id, patch: { entries: day.entries!.map((e) => (e.id === hike.id ? { ...e, ascentM: 640 } : e)) } }]);
+    const climb = async () => (await getByShareCode(code))!.days![0]!.entries!.find((e) => e.id === hike.id)!.ascentM;
+    await edit([{ id: hike.id, note: "Steep." }]);
+    expect(await climb()).toBe(640);
+    await call("edit_list", { edit_link: link, days: [{ day: 1, rows: await rows() }] });
+    expect(await climb()).toBe(640);
+  });
+
+  // a flight home over the date line lands, on the clock, before it left; and a row can be
+  // dragged on the page to where its time wouldn't put it (moveDayRow)
+  it("keeps the order rows are sent in, whatever their times say", async () => {
+    const day = [{ name: "Flight home", kind: "departure", time: "17:00" }, { name: "Land in Seattle", kind: "arrival", time: "10:00" }, { name: "Flight to Portland", kind: "departure", time: "12:30" }];
+    await call("edit_list", { edit_link: link, days: [{ day: 3, rows: day }] });
+    const order = async () => (await rows(3)).map((r) => r.name);
+    expect(await order()).toEqual(day.map((r) => r.name));
+    const read = await rows(3);
+    await call("edit_list", { edit_link: link, days: [{ day: 3, rows: read }] });
+    expect(await rows(3)).toEqual(read);
+    // nor does a change that leaves the time as it was move the row
+    await edit([{ id: read[1]!.id, time: "10:00", note: "Terminal S." }], 3);
+    expect(await order()).toEqual(day.map((r) => r.name));
+  });
+
+  it("refuses what it can't do, by what's wrong, and changes nothing", async () => {
+    const before = await rows();
+    const [bus, hike] = before;
+    for (const [changes, says] of [
+      [[{ id: "nope", time: "08:00" }], "Its rows are Bus ("],
+      [[{ remove: true }], "by its id"],
+      [[{ id: bus!.id }], "nothing to change"],
+      [[{ id: bus!.id, note: "a" }, { id: bus!.id, note: "b" }], "named twice"],
+      [[{ id: bus!.id, kind: "hike" }], "can’t become the hike"],
+      [[{ id: hike!.id, place: "Beppu" }], "not the hike"],
+      [[{ id: bus!.id, name: null }], "needs a name"],
+      [[{ id: bus!.id, time: "09:00" }], "after its time"],
+      [[{ id: bus!.id, stop: "Beppu" }], '"stop"'],
+      [[{ kind: "hike" }], "already has a hike"],
+      ["Bus", "array"],
+    ] as const) {
+      const r = await edit(changes);
+      expect(r.isError, JSON.stringify(changes)).toBe(true);
+      expect(r.text).toContain(says);
+    }
+    const both = await call("edit_list", { edit_link: link, days: [{ day: 1, rows: [], edit_rows: [] }] });
+    expect(both.text).toContain("not both");
+    expect(await rows()).toEqual(before);
+  });
+
+  it("refuses a second hike beside the stored one, whichever comes first", async () => {
+    const list = (await call("create_list", { title: "Two hikes" })).data as { edit_link: string; share_link: string };
+    const send = (rows: unknown) => call("edit_list", { edit_link: list.edit_link, days: [{ day: 1, rows }] });
+    await send([{ name: "Hike", kind: "hike", note: "Early" }]);
+    const [hike] = await dayRowsOf(list.share_link.split("/").at(-1)!, 1);
+    for (const rows of [[hike, { name: "More", kind: "hike" }], [{ name: "More", kind: "hike" }, hike]]) expect((await send(rows)).text).toContain("two hikes");
   });
 });
 

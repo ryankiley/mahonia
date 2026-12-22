@@ -140,6 +140,7 @@ describe("normalizeDay", () => {
   it("keeps a hut or a hotel night, and stores a camp as nothing, since absent is a camp", () => {
     expect(normalizeDay(day({ night: "hut" })).night).toBe("hut");
     expect(normalizeDay(day({ night: "hotel" })).night).toBe("hotel");
+    expect(normalizeDay(day({ night: "transit" })).night).toBe("transit");
     expect(normalizeDay(day({ night: "camp" as never })).night).toBeUndefined();
     expect(normalizeDay(day({ night: "bivvy" as never })).night).toBeUndefined();
   });

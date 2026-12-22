@@ -1,5 +1,5 @@
 import { clockMinutes, minutesClock } from "./clockTime";
-import { mealOf, placeKindOf, trailEndIdOf, type Meal } from "./places";
+import { isFlight, mealOf, placeKindOf, trailEndIdOf, type Meal } from "./places";
 import { DAY_WALK, SLEEP_KINDS, type DayEntry } from "./types";
 
 // WHEN EACH ROW OF A TRIP DAY HAPPENS, for the rows nobody gave a time (Ryan, 2026-12-06:
@@ -16,6 +16,10 @@ import { DAY_WALK, SLEEP_KINDS, type DayEntry } from "./types";
 // apart where it allows; a row after the last anchor is half an hour after the one before,
 // one before the first half an hour before the one after. Past a hike whose walking time
 // isn't known, nothing is guessed until the next anchor says when.
+//
+// A FLIGHT IS NEVER GUESSED (Ryan, 2026-12-22): its time is on the ticket, so "~6:15 PM" was
+// wrong rather than loose. Until it's typed the flight is a gap, and nothing is counted on
+// from it or back from it.
 
 /** A walking time's half-hour band, as the day's figures print it: 3.7 hours is 3.5 to 4. */
 export function hourBand(h: number): [number, number] {
@@ -79,8 +83,8 @@ interface Slot {
   end?: number;
   typed?: boolean;
   pref?: number;
-  /** the trail end of a hike whose walking time isn't known: nothing after it is counted
-   *  on from the hike */
+  /** a flight nobody has timed, or the trail end of a hike whose walking time isn't known:
+   *  nothing is counted on from it */
   unknown?: boolean;
 }
 
@@ -99,7 +103,7 @@ export function guessDayTimes(rows: readonly Row[], walkHours?: number | null): 
   for (const e of rows) {
     const slot: Slot = e.time
       ? { id: e.id, at: clockMinutes(e.time), end: e.until ? clockMinutes(e.until) : undefined, typed: true }
-      : { id: e.id, pref: naturalTime(e) };
+      : { id: e.id, pref: naturalTime(e), unknown: isFlight(e) };
     slots.push(slot);
     if (e.kind === DAY_WALK) {
       walk = slot;
@@ -143,9 +147,10 @@ export function guessDayTimes(rows: readonly Row[], walkHours?: number | null): 
     const a = before?.unknown ? undefined : (before?.end ?? before?.at);
     const b = after?.at;
     const step = a != null && b != null ? Math.min(STEP, (b - a) / (n + 1)) : STEP;
-    // nothing to count from: after a hike of unknown length, or a day too full to share
+    // nothing to count from: beside a flight with no time or after a hike of unknown length,
+    // or a day too full to share
     const from = (m: number) =>
-      a != null ? a + step * (m + 1) : b != null ? b - step * (n - m) : walk ? undefined : DAY_START + step * m;
+      a != null ? a + step * (m + 1) : b != null ? b - step * (n - m) : before || after ? undefined : DAY_START + step * m;
     if (step >= 5) for (let m = 0; m < n; m++) slots[k + m]!.at = from(m) == null ? undefined : Math.round(from(m)! / 5) * 5;
     k = j;
   }

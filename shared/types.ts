@@ -183,9 +183,10 @@ export interface TripDay {
    */
   pieces?: number[];
   /**
-   * What kind of night the day ends in, when it isn't a camp: a hut or refuge, or a
-   * hotel, B&B or guesthouse. Absent is a camp, which is what every list written before
-   * this meant, so only the other two are stored (as `rest` stores only `true`).
+   * What kind of night the day ends in, when it isn't a camp: a hut or refuge, a
+   * hotel, B&B or guesthouse, or one spent in transit, on an overnight flight or train.
+   * Absent is a camp, which is what every list written before this meant, so only the
+   * others are stored (as `rest` stores only `true`).
    */
   night?: Exclude<NightKind, "camp">;
   /**
@@ -300,9 +301,9 @@ export type DayEntryKind = PlaceKind | typeof DAY_WALK;
 
 /**
  * The kinds of night a day can end in. Camp is the default and is never stored; the
- * glyph for each (tent, hut, bed) lives in app/utils/nightKinds.ts, beside the words.
+ * glyph for each (tent, hut, bed, plane) lives in app/utils/nightKinds.ts, beside the words.
  */
-export const NIGHT_KINDS = ["camp", "hut", "hotel"] as const;
+export const NIGHT_KINDS = ["camp", "hut", "hotel", "transit"] as const;
 export type NightKind = (typeof NIGHT_KINDS)[number];
 
 /** The kinds of thing worth marking on a route. */
