@@ -603,7 +603,7 @@ const timeText = (e: Pick<DayEntry, "time" | "until">) => (e.time ? formatClockS
  * empty time field and never stored. Its trail end is when the hike reaches it, worked out
  * from the trailhead's time, typed or guessed, and the walking time (Ryan, 2026-12-06:
  * "estimate trail end time per day by adding a trailhead time"): the walking time's band on
- * from the start, "12:30 to 1:00 PM", without breaks as the walking time is.
+ * from the start, "12:30 to 1:00 PM", breaks included as the walking time has them.
  */
 const dayGuesses = computed(() =>
   timelines.value.map((rows, i) => {
@@ -850,10 +850,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
            hedge — "Estimated 17–17.5 hr" says it twice.
 
            WALKING TIME, not "time". On a four-day hike "time" reads as how long the trip
-           takes, which is four days, not seventeen hours. This figure is time on your
-           feet: it counts no camp, no breaks, no waiting out weather — the tooltip on the
-           day rows has always said so, and the label should not need the tooltip to stop
-           being wrong. -->
+           takes, which is four days, not seventeen hours. This figure is the
+           walk and its breaks: it counts no camp and no waiting out weather. -->
       <FigureChip v-if="tripHours > 0" label="Walking time" :value="formatHours(tripHours)" />
       <!-- formatKcal, as every other calorie figure: it pins the locale the share views
            are rendered in, where a bare toLocaleString() took the browser's -->
@@ -1324,7 +1322,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                     </span>
                     <!-- no `~` on this one: the RANGE is the hedge -->
                     <span class="tripday__hikepart plan__hikepart">
-                      <Tooltip v-if="estimates[i]" text="Time on your feet, without breaks. The slope and your pack’s weight set the pace." preferred-placement="top">
+                      <Tooltip v-if="estimates[i]" text="Includes about 10 minutes of breaks an hour. The slope and your pack’s weight set the pace." preferred-placement="top">
                         <button type="button" class="plan__est" :aria-label="`Walking time ${formatHours(estimates[i]!.hours)}`">
                           <SvgIcon :icon="clockIcon(estimates[i]!.hours)" class="tripday__gl" aria-hidden="true" />
                           <span class="plan__fig tripday__fig">{{ formatHours(estimates[i]!.hours) }}</span>

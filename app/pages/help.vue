@@ -223,7 +223,7 @@ usePageSeo({
           <li>
             Walking time uses Tobler’s hiking function, slowed about 1% per kilogram carried. The
             pack gets lighter each day as the food is eaten (water isn’t counted, since you refill
-            it). Breaks aren’t included.
+            it). Each hour of walking adds 10 minutes for breaks.
           </li>
           <li>
             Sunrise and sunset are for the middle of the day’s route, on the local clock, without

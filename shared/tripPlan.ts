@@ -250,9 +250,22 @@ export function dayLegs(distanceM: number, ascentM: number, descentM = ascentM):
   return legs;
 }
 
+/** Minutes of stopping for each hour walked: lunch, water, photos, a sit-down. */
+export const BREAK_MIN_PER_HOUR = 10;
+
+/**
+ * Hours on the move as the hours a walk takes, its breaks included, which is what a day is
+ * planned by: when it reaches camp, and whether the light lasts. The calories are costed on
+ * the moving hours, a break being rest.
+ */
+const withBreaks = (movingHours: number) => movingHours * (1 + BREAK_MIN_PER_HOUR / 60);
+
 /** What a single day asks of you. */
 export interface DayEstimate {
+  /** how long the walk takes, breaks included */
   hours: number;
+  /** of those, the hours spent walking */
+  movingHours: number;
   walkingKcal: number;
   restingKcal: number;
   /** walking + resting, the whole day */
@@ -260,7 +273,7 @@ export interface DayEstimate {
 }
 
 /**
- * One day's walking time alone, the hours estimateDay gives, which ask nothing of the
+ * One day's walking time alone, breaks included, the hours estimateDay gives, which ask nothing of the
  * walker's body: the pace is the gradient's and the pack's. So a share link can say how
  * long a day walks without the body weight its calories would give away (Ryan,
  * 2026-12-07: "time is omitted from the read only view of trip... add it back").
@@ -269,7 +282,7 @@ export function walkingHours(opts: { distanceM: number; ascentM: number; descent
   const legs = dayLegs(opts.distanceM, opts.ascentM, opts.descentM);
   if (!legs.length) return null;
   const loadKg = Math.max(0, opts.loadKg ?? 0);
-  return legs.reduce((h, leg) => h + leg.distanceM / toblerSpeedMs(leg.slope, loadKg) / 3600, 0);
+  return withBreaks(legs.reduce((h, leg) => h + leg.distanceM / toblerSpeedMs(leg.slope, loadKg) / 3600, 0));
 }
 
 /** walkingHours for a day of several hikes (shared/hikes), added up; null when no hike
@@ -306,12 +319,12 @@ export function estimateDay(opts: {
   if (!legs.length || !(opts.bodyKg > 0)) return null;
 
   const loadKg = Math.max(0, opts.loadKg ?? 0);
-  let hours = 0;
+  let movingHours = 0;
   let walking = 0;
   for (const leg of legs) {
     const speedMs = toblerSpeedMs(leg.slope, loadKg);
     const legHours = leg.distanceM / speedMs / 3600;
-    hours += legHours;
+    movingHours += legHours;
     walking += walkingKcal({
       speedMs,
       gradePct: leg.slope * 100,
@@ -321,9 +334,10 @@ export function estimateDay(opts: {
     });
   }
 
-  const resting = restingKcal(opts.bodyKg, 24 - hours);
+  const resting = restingKcal(opts.bodyKg, 24 - movingHours);
   return {
-    hours,
+    hours: withBreaks(movingHours),
+    movingHours,
     walkingKcal: walking,
     restingKcal: resting,
     totalKcal: walking + resting,
@@ -341,6 +355,7 @@ export function estimateHikes(
   opts: { bodyKg: number; loadKg?: number },
 ): DayEstimate | null {
   let hours = 0;
+  let movingHours = 0;
   let walking = 0;
   let any = false;
   for (const h of hikes) {
@@ -348,11 +363,12 @@ export function estimateHikes(
     if (!e) continue;
     any = true;
     hours += e.hours;
+    movingHours += e.movingHours;
     walking += e.walkingKcal;
   }
   if (!any) return null;
-  const resting = restingKcal(opts.bodyKg, 24 - hours);
-  return { hours, walkingKcal: walking, restingKcal: resting, totalKcal: walking + resting };
+  const resting = restingKcal(opts.bodyKg, 24 - movingHours);
+  return { hours, movingHours, walkingKcal: walking, restingKcal: resting, totalKcal: walking + resting };
 }
 
 /**

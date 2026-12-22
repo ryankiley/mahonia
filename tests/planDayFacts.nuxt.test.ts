@@ -108,16 +108,16 @@ describe("a day's estimates", () => {
     // the day's burn at its top, the hike's time under the hike's row
     expect(day.findAll("button.plan__est").map((b) => b.attributes("aria-label"))).toEqual([
       "About 3,100 kcal burned",
-      "Walking time 5–5.5 hr",
+      "Walking time 6–6.5 hr",
     ]);
-    expect(day.get(".plan__hikefigs button.plan__est").attributes("aria-label")).toBe("Walking time 5–5.5 hr");
+    expect(day.get(".plan__hikefigs button.plan__est").attributes("aria-label")).toBe("Walking time 6–6.5 hr");
     // the burn wears its unit as the distance and the climb do
     expect(day.findAll("button.plan__est")[0]!.text()).toBe("~3,100 kcal");
     // and the tooltip is hung on that button, not on a mark after it
     const tips = w.findAllComponents(Tooltip).filter((t) => t.find(".plan__est").exists());
     expect(tips.map((t) => String(t.props("text")).split(".")[0])).toEqual([
       "What walking and resting burn at 70 kg, a guess until you set your weight in the ⋯ menu",
-      "Time on your feet, without breaks",
+      "Includes about 10 minutes of breaks an hour",
     ]);
     expect(day.find('[aria-label^="How the"]').exists()).toBe(false);
   });

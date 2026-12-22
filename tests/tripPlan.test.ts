@@ -197,6 +197,15 @@ describe("estimateDay", () => {
     expect(climb.walkingKcal).toBeGreaterThan(flat.walkingKcal);
   });
 
+  it("adds ten minutes of breaks to each hour walked, and burns no more for them", () => {
+    // 5 km/h on the flat, so two hours on the move
+    const day = estimateDay({ distanceM: 2 * toblerSpeedMs(0) * 3600, ascentM: 0, bodyKg: 70 })!;
+    expect(day.movingHours).toBeCloseTo(2, 9);
+    expect(day.hours).toBeCloseTo(2 + 20 / 60, 9);
+    // a break is rest, billed with the rest of the day
+    expect(day.restingKcal).toBeCloseTo(restingKcal(70, 22), 9);
+  });
+
   it("declines a day nobody described, rather than calling it zero", () => {
     expect(estimateDay({ distanceM: 0, ascentM: 0, bodyKg: 70 })).toBeNull();
     expect(estimateDay({ distanceM: 14_000, ascentM: 0, bodyKg: 0 })).toBeNull();
