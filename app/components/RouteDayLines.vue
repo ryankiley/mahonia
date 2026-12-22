@@ -6,15 +6,16 @@ import { IconChevronDownMedium } from "~/icons/central";
 import { SvgIcon } from "~/utils/icon";
 // THE TRIP'S DAYS AND THEIR LINES, in the map's edit bar (useRouteMapEdit): each day's miles, and
 // Draw beside one with no line yet (Ryan, 2026-12-21: "Pick a day, then draw"). Days that share a
-// line are one row, "Days 1–4". It took the place of a grid of segments by days, which had
+// line are one row, "Days 1–4", and so are the lines of one day, with their miles added up. It took the place of a grid of segments by days, which had
 // people working out what a segment was before they could draw one.
 //
 // Who walks a line is changed by pressing its row, which opens the days as numbered chips in
-// their own colours, lit where they walk it: the map draws a day's stretch in that colour. Dumb
+// their own colours, lit where they walk it: the map draws a day's stretch in that colour. A row
+// of several lines opens on each, so half of a line erased in the middle can go to another day. Dumb
 // on purpose: the edit holds the lines, and each press is a step of it to undo.
 const props = defineProps<{
   rows: readonly DayRow[];
-  /** each line's length, by the rows' `line` */
+  /** each line's length, by the rows' `lines` */
   lengthsM: readonly number[];
   /** how many days the trip shows */
   days: number;
@@ -25,55 +26,79 @@ const props = defineProps<{
 const emit = defineEmits<{
   draw: [day: number];
   assign: [line: number, days: number[]];
-  /** the line pointed at, for the map to mark out; -1 for none */
-  light: [line: number];
+  /** the lines pointed at, for the map to mark out */
+  light: [lines: readonly number[]];
 }>();
 const colors = computed(() => dayColorSequence(props.days));
-/** the line whose days are open to change */
+const list = useTemplateRef<HTMLElement>("list");
+/** a line of the row that's open to change */
 const open = ref<number | null>(null);
-function toggle(row: DayRow, day: number) {
-  if (row.line == null) return;
-  emit("assign", row.line, row.days.includes(day) ? row.days.filter((d) => d !== day) : [...row.days, day].sort((a, b) => a - b));
+const isOpen = (row: DayRow) => open.value != null && row.lines.includes(open.value);
+const miles = (lines: readonly number[]) => formatDistance(lines.reduce((m, k) => m + props.lengthsM[k]!, 0), props.unit);
+async function toggle(row: DayRow, line: number, day: number) {
+  // the line can leave its row for another by this, and the one it's in stays open
+  open.value = line;
+  emit("assign", line, row.days.includes(day) ? row.days.filter((d) => d !== day) : [...row.days, day].sort((a, b) => a - b));
+  await nextTick();
+  // and its chip, made again there, keeps the keyboard's place
+  const chip = list.value?.querySelector<HTMLElement>(`[data-chip="${line}-${day}"]`);
+  if (chip && !list.value!.contains(document.activeElement)) chip.focus();
 }
 </script>
 <template>
-  <ol class="daylines" aria-label="Days and their routes">
+  <ol ref="list" class="daylines" aria-label="Days and their routes">
     <li
       v-for="row in rows"
-      :key="row.line == null ? `day${row.days[0]}` : `line${row.line}`"
+      :key="row.lines.length ? `line${row.lines[0]}` : `day${row.days[0]}`"
       class="daylines__row"
-      @pointerenter="emit('light', row.line ?? -1)"
-      @pointerleave="emit('light', -1)"
-      @focusin="emit('light', row.line ?? -1)"
-      @focusout="emit('light', -1)"
+      @pointerenter="emit('light', row.lines)"
+      @pointerleave="emit('light', [])"
+      @focusin="emit('light', row.lines)"
+      @focusout="emit('light', [])"
     >
-      <div v-if="row.line == null" class="daylines__line">
+      <div v-if="!row.lines.length" class="daylines__line">
         <span class="daylines__name">{{ daysName(row.days) }}</span>
         <button type="button" class="btn daylines__draw" :aria-pressed="picked === row.days[0]" :aria-label="`Draw day ${row.days[0]! + 1}`" @click="emit('draw', row.days[0]!)">
           Draw
         </button>
       </div>
       <template v-else>
-        <button type="button" class="daylines__line daylines__drawn" :aria-expanded="open === row.line" @click="open = open === row.line ? null : row.line">
+        <button type="button" class="daylines__line daylines__drawn" :aria-expanded="isOpen(row)" @click="open = isOpen(row) ? null : row.lines[0]!">
           <span class="daylines__name">{{ row.days.length ? daysName(row.days) : "No day yet" }}</span>
-          <span class="t-num">{{ formatDistance(lengthsM[row.line]!, unit) }}</span>
+          <span class="t-num">{{ miles(row.lines) }}</span>
           <SvgIcon :icon="IconChevronDownMedium" size="sm" class="daylines__chevron" aria-hidden="true" />
         </button>
-        <div v-if="open === row.line" class="daylines__discs" role="group" aria-label="Days on this route">
-          <button
-            v-for="(color, i) in colors"
-            :key="i"
-            type="button"
-            class="daylines__day t-num"
-            :class="{ 'is-on': row.days.includes(i) }"
-            :style="{ '--day': color }"
-            :aria-pressed="row.days.includes(i)"
-            :aria-label="`Day ${i + 1}`"
-            @click="toggle(row, i)"
+        <template v-if="isOpen(row)">
+          <div
+            v-for="(line, n) in row.lines"
+            :key="line"
+            role="group"
+            :aria-label="row.lines.length > 1 ? `Days on part ${n + 1}` : 'Days on this route'"
+            @pointerenter="emit('light', [line])"
+            @pointerleave="emit('light', row.lines)"
+            @focusin.stop="emit('light', [line])"
           >
-            {{ i + 1 }}
-          </button>
-        </div>
+            <p v-if="row.lines.length > 1" class="daylines__part">
+              Part {{ n + 1 }} <span class="t-num">{{ miles([line]) }}</span>
+            </p>
+            <div class="daylines__discs">
+              <button
+                v-for="(color, i) in colors"
+                :key="i"
+                type="button"
+                class="daylines__day t-num"
+                :class="{ 'is-on': row.days.includes(i) }"
+                :style="{ '--day': color }"
+                :data-chip="`${line}-${i}`"
+                :aria-pressed="row.days.includes(i)"
+                :aria-label="`Day ${i + 1}`"
+                @click="toggle(row, line, i)"
+              >
+                {{ i + 1 }}
+              </button>
+            </div>
+          </div>
+        </template>
       </template>
     </li>
   </ol>
@@ -132,6 +157,14 @@ function toggle(row: DayRow, day: number) {
   &[aria-pressed="true"] {
     background: var(--map-control-selected);
   }
+}
+.daylines__part {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  // its miles end where the row's do, short of the chevron
+  padding: var(--space-1) calc(var(--icon-sm) + var(--space-4)) 0 var(--space-2);
+  color: var(--foreground-secondary);
 }
 .daylines__discs {
   display: flex;

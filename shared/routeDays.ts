@@ -118,16 +118,26 @@ export function editDays(
 
 export const walkingDays = (count: number, rest: readonly number[] = []): number[] => Array.from({ length: count }, (_, i) => i).filter((i) => !rest.includes(i));
 
-/** A row of the edit's list: a line and the days that walk it, or a day with no line yet. */
-export type DayRow = { line: number; days: PieceDays } | { line: null; days: readonly [number] };
+/** A row of the edit's list: the days, and the lines that are theirs, none where they've one to draw. */
+export interface DayRow {
+  days: PieceDays;
+  lines: readonly number[];
+}
 
-/** The trip's days in order, each beside its line. A line no day walks yet comes last. */
+/**
+ * The trip's days in order, each beside its line. Lines walked by the same days are one row: a
+ * day whose line has a gap in it is still one day (Ryan, 2026-12-21: "Combine them"). A line no
+ * day walks yet comes last, on its own.
+ */
 export function dayRows(of: readonly PieceDays[], count: number, rest: readonly number[] = []): DayRow[] {
   const drawn = new Set(of.flat());
-  const rows: DayRow[] = [
-    ...of.map((days, line) => ({ line, days })),
-    ...walkingDays(count, rest).filter((i) => !drawn.has(i)).map((i) => ({ line: null, days: [i] as const })),
-  ];
+  const rows: { days: PieceDays; lines: number[] }[] = [];
+  of.forEach((days, line) => {
+    const same = days.length ? rows.find((r) => `${r.days}` === `${days}`) : undefined;
+    if (same) same.lines.push(line);
+    else rows.push({ days, lines: [line] });
+  });
+  for (const i of walkingDays(count, rest)) if (!drawn.has(i)) rows.push({ days: [i], lines: [] });
   const first = (r: DayRow) => r.days[0] ?? Infinity;
   return rows.sort((a, b) => (first(a) === first(b) ? 0 : first(a) - first(b)));
 }

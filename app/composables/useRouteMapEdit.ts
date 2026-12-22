@@ -237,8 +237,8 @@ export function useRouteMapEdit(d: EditDeps) {
     const { count = 0, rest } = (void editing.value, began);
     return count > 1 ? dayRows(segments.value.map((s) => s.days), count, rest) : [];
   });
-  /** the segment pointed at in the bar's list, marked out on the map; -1 for none */
-  let lit = -1;
+  /** the segments pointed at in the bar's list, marked out on the map */
+  let lit: readonly number[] = [];
 
   /** close enough in for the pen to draw (DRAW_ZOOM) */
   const drawable = () => (d.map()?.getZoom() ?? DRAW_ZOOM) >= DRAW_ZOOM;
@@ -415,10 +415,10 @@ export function useRouteMapEdit(d: EditDeps) {
   function renderDraft() {
     if (!d.styled()) return;
     const ed = editor.value;
-    const at = lit >= 0 ? ed?.segments()[lit] : undefined;
-    const band = at ? ed!.legs.slice(at.from, at.to).flatMap((l) => l.points) : [];
+    const at = ed?.segments() ?? [];
+    const bands = lit.flatMap((k) => at[k] ?? []).map((s) => ed!.legs.slice(s.from, s.to).flatMap((l) => l.points));
     const drafts = [
-      { kind: "lit", points: band },
+      ...bands.map((points) => ({ kind: "lit", points })),
       { kind: "sketch", points: closing && sketch.length ? [...sketch, closing] : sketch },
       { kind: "erasing", points: rubbed },
     ].filter((x) => x.points.length > 1);
@@ -439,7 +439,7 @@ export function useRouteMapEdit(d: EditDeps) {
     savedStep = 0;
     // a copy, so each edit's line is its own: useRouteSave tells one edit from the next by it
     editor.value = new RouteEditor(fresh ? [] : [...d.line()], fresh ? [] : days.of);
-    lit = -1;
+    lit = [];
     tool.value = fresh ? "draw" : "drag";
     note.value = hint();
     editing.value = true;
@@ -529,10 +529,10 @@ export function useRouteMapEdit(d: EditDeps) {
     render();
     void keep();
   }
-  /** Segment k marked out on the map, or none (-1). */
-  function light(k: number) {
-    if (lit === k) return;
-    lit = k;
+  /** These segments marked out on the map, or none. */
+  function light(ks: readonly number[]) {
+    if (`${lit}` === `${ks}`) return;
+    lit = ks;
     renderDraft();
   }
   /** The pen for day i's line, or, pressed again, the pen as it was. */

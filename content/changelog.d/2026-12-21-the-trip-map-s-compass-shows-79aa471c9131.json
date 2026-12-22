@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "changed": [
+    "The trip map’s compass shows only once the map is turned.",
+    "A day whose route has a gap in it is one row in the map’s list, with its total miles."
+  ]
+}

@@ -593,7 +593,7 @@ function cornersTaken(): Corner[] {
  *  its foot. A fit clears them, a name keeps out from under them, a card opens clear of them. */
 const BARS = ".routemap__bar, .routemap__compass";
 const FOOT = ".routemap__attribution, .routemap__here, .routemap__editbar";
-/** the boxes of what matches `sel` and shows (the compass folds away facing north on a phone), in
+/** the boxes of what matches `sel` and shows (the compass folds away facing north), in
  *  the map's own pixels from its top left */
 function floating(sel: string): Box[] {
   const at = map?.getContainer().getBoundingClientRect();
