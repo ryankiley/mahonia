@@ -161,12 +161,17 @@
 .tripday__hikeline {
   margin: 0;
 }
+/* the same step between the two lines as between two rows of figures that wrap: a line of
+   glyphs right under another read as one crowded block */
+.tripday__hikeline + .tripday__hikeline {
+  margin-top: var(--space-2);
+}
 .tripday__hikeline,
 .tripday__hikefigsrow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  column-gap: var(--space-4);
+  gap: var(--space-2) var(--space-4);
 }
 /* every line the same height: a fact's glyph rides its first line, centred on it, so a
    fact that wraps keeps its glyph at the top and the line box stays the text's */
