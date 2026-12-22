@@ -442,3 +442,15 @@ describe("a file with no heights", () => {
     expect(heightsOnMapTerrain).not.toHaveBeenCalled();
   });
 });
+
+describe("a file for one day of a trip", () => {
+  it("hands its line over and leaves the route's own fields alone", async () => {
+    const setMeta = vi.fn();
+    const into = vi.fn(async () => {});
+    const importer = useGpxImport({ snapshot: ref<ListSnapshot | null>(snapshot("Trip")), setMeta, addWaypoint: vi.fn(), reshapeRoute: vi.fn() });
+    await importer.onGpx(fileOf(track), into);
+    expect(into.mock.calls).toEqual([[[expect.objectContaining({ lat: 45.5, lon: -121.7 }), expect.objectContaining({ lat: 45.51, lon: -121.69 })]]]);
+    expect(setMeta).not.toHaveBeenCalled();
+    expect(importer.gpxBusy.value).toBe(false);
+  });
+});

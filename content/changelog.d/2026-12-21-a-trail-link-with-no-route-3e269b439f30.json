@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-21",
+  "added": [
+    "A trail link with no route yet says so, with buttons to add a GPX file or draw the route.",
+    "A GPX file can be added to one day’s hike without replacing the rest of the route."
+  ],
+  "fixed": [
+    "The first route drawn for a day now replaces the distance typed for that day."
+  ]
+}

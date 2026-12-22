@@ -126,7 +126,7 @@ function onFocusOut(e: FocusEvent) {
    above it while you change where it points. */
 .linkpanel {
   position: absolute;
-  top: calc(100% + var(--space-1));
+  top: calc(var(--link-drop, 100%) + var(--space-1));
   inset-inline-start: 0;
   /* the menu family's pop-in scales from the trigger corner (controls.scss sets this
      on .menu__list); this panel hangs off the row's start edge */
