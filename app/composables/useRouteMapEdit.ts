@@ -1,6 +1,6 @@
 import type { GeoJSONSource, Map as GlMap, MapMouseEvent, MapTouchEvent } from "maplibre-gl";
 import { computed, ref, shallowRef } from "vue";
-import { RouteEditor, reshape, type Reshaped } from "~~/shared/routeEdit";
+import { RouteEditor, reshape, type SaveRoute } from "~~/shared/routeEdit";
 import { lineToTrail, nearestAlongM, pointAlong, sliceAlong } from "~~/shared/polyline";
 import type { PieceDays } from "~~/shared/routeDays";
 import { cumulativeM, MAX_ROUTE_PIECES, type LatLon } from "~~/shared/routeCodec";
@@ -18,9 +18,9 @@ import { motionIsInstant } from "~/plugins/inputModality.client";
  * RESHAPING THE ROUTE ON THE MAP (Ryan, 2026-12-08: "grab the line anywhere and drag it onto a
  * trail or road", and a pencil line "that snaps to trails, preferring trails over roads").
  *
- * In the expanded map, as a session of its own that saves once: Done keeps every change made
- * since Edit was pressed, as one change to the list, and Cancel throws them all away. Inside it
- * each drag is a step to undo (shared/routeEdit's RouteEditor).
+ * In the expanded map. Every change is in the list as soon as it's made (save), and each is a step
+ * to undo (shared/routeEdit's RouteEditor), all the way back to the route the edit began on. So
+ * there's no Done and no Cancel: shrinking the map, or Escape, is the way out.
  *
  * THREE TOOLS. Drag: a press on the line takes hold of it there and moves it, and the stretch
  * between the anchors either side is routed through the finger along the map's own trails
@@ -35,7 +35,7 @@ import { motionIsInstant } from "~/plugins/inputModality.client";
  * it (along the trails), a drag of it, or a line drawn across it.
  *
  * A ROUTE IN PIECES (shared/routeCodec's PIECES): two areas with no walk between them. A gap
- * still open at Done is one, its two sides saved apart, and so is a line drawn clear of the
+ * left open is one, its two sides saved apart, and so is a line drawn clear of the
  * route. Each piece has ends of its own to drag, draw on from and rub back, nothing is drawn or
  * routed between two of them, and a line drawn from one's end to the next one's start makes
  * them one again. NEW SEGMENT is the pen with no such reading: its next line is a segment of
@@ -43,8 +43,8 @@ import { motionIsInstant } from "~/plugins/inputModality.client";
  * has the days that walk it (setDays), saved with the line.
  *
  * The line being edited is drawn here, over the map's own route, which steps aside while it is
- * (RouteMap's renderLegs), and so do the pins: their places are worked out again on Done
- * (shared/routeEdit's reshape), not dragged about with every change.
+ * (RouteMap's renderLegs), and so do the pins: their places are worked out as it saves
+ * (shared/routeEdit's reshape), and shown again once the edit is left.
  */
 const EDIT_LINE = "route-edit";
 /** the stroke being drawn and the stretch being rubbed out: all that changes as a finger moves,
@@ -111,12 +111,13 @@ interface EditDeps {
    *  itself or they fall out of its days (shared/routeDays) */
   days: () => { of: readonly PieceDays[]; said: boolean };
   /** Where a reshaped line goes; resolves once it's in the list. `days`: each of its segments'
-   *  days, where the list says them or this edit did. */
-  save: (oldLine: LatLon[], r: Reshaped, days?: readonly PieceDays[]) => Promise<void>;
+   *  days, where the list says them or this edit did. Called after every change of an edit, with
+   *  the same `oldLine` array each time. */
+  save: SaveRoute;
   /** the map's own route and marks drawn again, as they step aside and come back */
   redraw: () => void;
-  /** the edit over: `saved` by Done, or left */
-  stopped?: (saved: boolean) => void;
+  /** the edit over */
+  stopped?: () => void;
 }
 
 /** `segment`: the pen, for one line that joins nothing */
@@ -126,7 +127,7 @@ const isPen = (t: Tool) => t === "draw" || t === "segment";
 /**
  * WHAT THE BAR SAYS, as the edit stands, and nothing while a tool just works: how to use one is
  * its tooltip's (Ryan, 2026-12-21). It speaks where a press won't do what the tool is for, or
- * Done will do something to ask about: a gap still open. Before anything is drawn, only the pen does anything, so the other two say to draw
+ * the line has a gap still open. Before anything is drawn, only the pen does anything, so the other two say to draw
  * the route first rather than how to drag or rub out a line that isn't there (a first-time
  * walkthrough, 2026-12-20, read "Drag the line onto a trail" over an empty map). The pen says
  * nothing before its first line, near or far: a press from further out than it draws
@@ -137,7 +138,7 @@ const isPen = (t: Tool) => t === "draw" || t === "segment";
  */
 export function editHint(s: { tool: Tool; line: boolean; gaps: boolean; drawable: boolean }): string {
   if (!s.line && !isPen(s.tool)) return "Use Draw a line to draw the route first.";
-  if (s.tool === "erase") return s.gaps ? "Done keeps the two sides apart. To join them, tap the gap with Drag the line, or draw across it." : "";
+  if (s.tool === "erase") return s.gaps ? "The two sides stay apart. To join them, tap the gap with Drag the line, or draw across it." : "";
   if (s.tool === "drag") return s.gaps ? "Tap the gap to join it along the trails, or drag it onto one." : "";
   return s.gaps && s.drawable && s.tool === "draw" ? "Draw across the gap to join the two sides." : "";
 }
@@ -184,12 +185,15 @@ export function useRouteMapEdit(d: EditDeps) {
   /** straight lines asked for, where a trail might go (⌥ does the same for one gesture) */
   const free = ref(false);
   const busy = ref(0);
-  const saving = ref(false);
   /** what the bar under the map says: how to use it, or what just went wrong */
   const note = ref("");
   const editor = shallowRef<RouteEditor | null>(null);
   /** bumped on every change to the line, for what the bar shows */
   const version = ref(0);
+  /** the editor's step the list has (RouteEditor.step) */
+  let savedStep = 0;
+  /** what the list said as the edit began: each save writes over it */
+  let began: { trailM?: number; said: boolean } = { said: false };
   const canUndo = computed(() => (version.value, editor.value?.canUndo ?? false));
   const canRedo = computed(() => (version.value, editor.value?.canRedo ?? false));
   const edited = computed(() => (version.value, editor.value?.edited ?? false));
@@ -202,7 +206,7 @@ export function useRouteMapEdit(d: EditDeps) {
     void version.value;
     const ed = editor.value;
     if (!ed) return [];
-    const scale = lineToTrail(cumulativeM(ed.oldLine).at(-1) ?? 0, d.trailM());
+    const scale = lineToTrail(cumulativeM(ed.oldLine).at(-1) ?? 0, began.trailM);
     const days = ed.days();
     return ed.segments().map((s, k) => ({
       lengthM: ed.legs.slice(s.from, s.to).reduce((m, l) => m + (cumulativeM(l.points).at(-1) ?? 0) * (l.kind === "kept" ? scale : 1), 0),
@@ -404,7 +408,11 @@ export function useRouteMapEdit(d: EditDeps) {
   /** Into the edit: on the route there is, or, `fresh`, on a list with none yet, drawing it. */
   function start(fresh = false) {
     if (editing.value || (!fresh && d.line().length < 2)) return;
-    editor.value = new RouteEditor(fresh ? [] : d.line(), fresh ? [] : d.days().of);
+    const days = d.days();
+    began = { trailM: d.trailM(), said: days.said };
+    savedStep = 0;
+    // a copy, so each edit's line is its own: useRouteSave tells one edit from the next by it
+    editor.value = new RouteEditor(fresh ? [] : [...d.line()], fresh ? [] : days.of);
     lit = -1;
     tool.value = fresh ? "draw" : "drag";
     note.value = hint();
@@ -416,8 +424,7 @@ export function useRouteMapEdit(d: EditDeps) {
     d.redraw();
   }
 
-  /** Out of the edit; `saved`, because Done put the new line in the list. */
-  function stop(saved = false) {
+  function stop() {
     endGesture();
     placed.clear();
     removeLayers();
@@ -426,33 +433,43 @@ export function useRouteMapEdit(d: EditDeps) {
     note.value = "";
     render();
     d.redraw();
-    d.stopped?.(saved);
+    d.stopped?.();
   }
 
-  async function done() {
-    // a gesture just lifted may still be waiting on its last route: Done takes the line as
-    // that leaves it, rather than the press being lost
-    await lifting;
+  /**
+   * The line as it stands, into the list: after every change, so there's nothing to press to keep
+   * one (Ryan, 2026-12-21: "actions are always committed once they're made"). Always worked out
+   * from the line the edit began on, so a run of saves carries the pins and days once, not once a
+   * stroke; undone all the way back, the list has what it had.
+   */
+  async function save() {
     const ed = editor.value;
-    if (!ed || saving.value || busy.value) return;
-    if (!ed.edited) return stop();
-    if (!ed.legs.length) return void (note.value = "There’s no route left to save. Draw one, or Cancel to keep the old.");
+    if (!ed || ed.step === savedStep) return;
+    const at = ed.step;
     // a gap nobody joined parts the route there
     const legs = ed.apart();
     if (legs.filter((l) => l.kind === "jump").length >= MAX_ROUTE_PIECES)
-      return void (note.value = `A route can have up to ${MAX_ROUTE_PIECES} separate segments. Join some up before it’s saved.`);
-    saving.value = true;
-    note.value = "Saving the route…";
+      return void (note.value = `A route can have up to ${MAX_ROUTE_PIECES} separate segments. Join some up to save it.`);
     try {
-      const oldLine = [...ed.oldLine];
-      const days = ed.daysEdited || d.days().said ? ed.days() : undefined;
-      await d.save(oldLine, reshape(oldLine, legs, d.trailM()), days);
-      stop(true);
+      const days = ed.daysEdited || began.said ? ed.days() : undefined;
+      await d.save(ed.oldLine, !ed.edited ? "before" : legs.length ? reshape(ed.oldLine, legs, began.trailM) : "none", days);
+      savedStep = at;
     } catch {
-      note.value = "Couldn’t save the new route. Try Done again.";
-    } finally {
-      saving.value = false;
+      note.value = "Couldn’t save the route. It’s tried again with your next change, or as you leave.";
     }
+  }
+  const saves = latestOnly(save);
+  const keep = () => saves.ask(undefined);
+
+  /** Out of the edit, once what was drawn is in the list: a gesture still under way is dropped,
+   *  and one just lifted has its last route waited for. Stays where the line can't be saved. */
+  async function leave() {
+    if (gesture && !lifting) endGesture();
+    await lifting;
+    const ed = editor.value;
+    if (!ed) return;
+    await keep();
+    if (editor.value === ed && ed.step === savedStep) stop();
   }
 
   // a step back or forward, and the bar says what the line as it now stands asks for: a gap
@@ -463,25 +480,28 @@ export function useRouteMapEdit(d: EditDeps) {
     ed[way]();
     note.value = hint();
     render();
+    void keep();
   }
   /** Segment k walked on these days: a step of the edit, to undo as a drag is. */
   function setDays(k: number, days: PieceDays) {
     const ed = editor.value;
-    if (gesture || saving.value || !ed) return;
+    if (gesture || !ed) return;
     ed.begin();
     ed.setDays(k, days);
     ed.commit();
     render();
+    void keep();
   }
   /** The last segment walked back the way it came, as one step to undo. */
   function doubleBack() {
     const ed = editor.value;
-    if (gesture || saving.value || busy.value || !ed) return;
+    if (gesture || busy.value || !ed) return;
     ed.begin();
     ed.doubleBack();
     ed.commit();
     note.value = hint();
     render();
+    void keep();
   }
   /** Segment k marked out on the map, or none (-1). */
   function light(k: number) {
@@ -502,7 +522,7 @@ export function useRouteMapEdit(d: EditDeps) {
    * stroke had to say stays until then.
    */
   function onZoomEnd() {
-    if (!editing.value || gesture || saving.value || !isPen(tool.value) || drawable() === hintedDrawable) return;
+    if (!editing.value || gesture || !isPen(tool.value) || drawable() === hintedDrawable) return;
     note.value = hint();
     hover(null);
   }
@@ -523,7 +543,7 @@ export function useRouteMapEdit(d: EditDeps) {
     move(p: LatLon, x: number, y: number): void;
     /** the finger lifted there: what the gesture has to say for itself, over the tool's hint */
     lift(x: number, y: number): Promise<string | void> | string | void;
-    /** left mid-way (Cancel, Escape, the map going): nothing it did stays */
+    /** left mid-way (shrink, Escape, the map going): nothing it did stays */
     drop(): void;
   }
   /** Where a press landed: on a dot, or on the line that far along it. */
@@ -570,7 +590,7 @@ export function useRouteMapEdit(d: EditDeps) {
   function onDown(e: MapMouseEvent | MapTouchEvent) {
     const m = d.map();
     const ed = editor.value;
-    if (!editing.value || !m || !ed || saving.value || gesture || busy.value) return;
+    if (!editing.value || !m || !ed || gesture || busy.value) return;
     const oe = e.originalEvent as MouseEvent & TouchEvent;
     if (oe.touches ? oe.touches.length !== 1 : oe.button !== 0) return;
     const at = oe.touches ? oe.touches[0]! : oe;
@@ -654,9 +674,10 @@ export function useRouteMapEdit(d: EditDeps) {
     note.value = said ?? (unreached ? "Couldn’t reach the map’s trails, so that stretch is drawn straight." : hint());
     hover(null);
     render();
+    void keep();
   }
 
-  /** a gesture left mid-way (Cancel, Escape, the map going): nothing it did stays */
+  /** a gesture left mid-way (shrink, Escape, the map going): nothing it did stays */
   function endGesture() {
     letGo();
     gesture?.drop();
@@ -1051,7 +1072,6 @@ export function useRouteMapEdit(d: EditDeps) {
     tool,
     free,
     busy: computed(() => busy.value > 0),
-    saving,
     note,
     canUndo,
     canRedo,
@@ -1065,8 +1085,7 @@ export function useRouteMapEdit(d: EditDeps) {
     addLayers,
     render,
     start,
-    cancel: () => stop(),
-    done,
+    leave,
     undo: () => step("undo"),
     redo: () => step("redo"),
     setTool,

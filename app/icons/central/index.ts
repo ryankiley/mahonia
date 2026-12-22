@@ -107,7 +107,6 @@ export { IconPlusMedium } from "./IconPlusMedium";
 export { IconQuestionmarkCircle } from "./IconQuestionmarkCircle";
 export { IconRacingFlag } from "./IconRacingFlag";
 export { IconRainy } from "./IconRainy";
-export { IconRuler } from "./IconRuler";
 export { IconSafeSimple } from "./IconSafeSimple";
 export { IconSelectLasso } from "./IconSelectLasso";
 export { IconShapesPlusXSquareCircle } from "./IconShapesPlusXSquareCircle";

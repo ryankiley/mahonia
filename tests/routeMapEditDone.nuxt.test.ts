@@ -1,5 +1,5 @@
-// Done, in the map's edit, leaves the map where the edit was made (Ryan, 2026-12-08: "clicking
-// done shouldn't zoom me out to the whole route map").
+// An edit leaves the map where it was made (Ryan, 2026-12-08: "clicking done shouldn't zoom me
+// out to the whole route map"), as each change saves and as shrinking the map leaves it.
 //
 // The map puts a new route in frame whole, and rightly for a file just imported: its pan and
 // zoom were onto ground the new route may not touch. The line an edit saves comes back from the
@@ -27,6 +27,7 @@ async function zoomedIn() {
   const { wrapper, root } = await mountRouteMap({
     // the list takes the line and hands it back as the route's
     saveRoute: async (_old, r) => {
+      if (typeof r === "string") return;
       saved.push(r);
       await wrapper.setProps({ geometry: r.geometry });
     },
@@ -38,15 +39,15 @@ async function zoomedIn() {
 }
 
 describe("the map's view when the route changes", () => {
-  it("stays where it was when Done saves an edit", async () => {
+  it("stays where it was as an edit saves, and shrinking the map leaves it", async () => {
     const { wrapper, root, m, view, saved } = await zoomedIn();
     await wrapper.find('[aria-label="Edit the route"]').trigger("click");
     await vi.waitFor(() => expect(root.querySelector(".routemap__editbar")).not.toBeNull(), { timeout: 2_000, interval: 10 });
     m.jumpTo({ center: [WALK[2]!.lon, WALK[2]!.lat], zoom: 15 });
     const before = view();
-    // Cancel is there only with an edit to throw away
+    // nothing to press to keep a change, or to throw one away: undo does that
     const ways = () => wrapper.findAll(".routemap__editactions .btn").map((b) => b.text());
-    expect(ways()).toEqual(["New segment", "Double back", "Done"]);
+    expect(ways()).toEqual(["New segment", "Double back"]);
 
     // the eraser, rubbed from the third point of the walk off its end: the walk ends sooner
     await wrapper.find('[aria-label="Erase part of the line"]').trigger("click");
@@ -65,9 +66,10 @@ describe("the map's view when the route changes", () => {
     for (const t of [0.25, 0.5, 0.75, 1]) window.dispatchEvent(new MouseEvent("pointermove", { clientX: px(2, t).x, clientY: px(2, t).y }));
     window.dispatchEvent(new MouseEvent("pointerup", { clientX: px(3).x, clientY: px(3).y }));
 
-    await vi.waitFor(() => expect(ways()).toEqual(["New segment", "Double back", "Cancel", "Done"]), { interval: 10 });
-    const done = wrapper.findAll(".routemap__editbar button").find((b) => b.text() === "Done")!;
-    await done.trigger("click");
+    await vi.waitFor(() => expect(saved).toHaveLength(1), { interval: 10 });
+    expect(root.querySelector(".routemap__editbar")).not.toBeNull();
+    expect(view()).toBe(before);
+    await wrapper.find(".routemap__expand").trigger("click");
     await vi.waitFor(() => expect(root.querySelector(".routemap__editbar")).toBeNull(), { interval: 10 });
     expect(saved).toHaveLength(1);
     expect((wrapper.props() as { geometry: string }).geometry).toBe(saved[0]!.geometry);

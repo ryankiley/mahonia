@@ -133,8 +133,8 @@ const through = (...corners: [number, number][]): [number, number][] =>
   });
 
 let live: ReturnType<typeof editing> | null = null;
-afterEach(() => {
-  live?.cancel();
+afterEach(async () => {
+  await live?.leave();
   live = null;
   zoom = 15;
   zooming = false;
@@ -241,8 +241,8 @@ describe("a line drawn on from the walk's end", () => {
     drawnAsIs();
     edit.setTool("draw");
     await gesture(edit, through(...corners));
-    await edit.done();
-    const [, reshaped] = save.mock.calls[0] as [LatLon[], { geometry: string }];
+    await edit.leave();
+    const [, reshaped] = save.mock.calls.at(-1) as [LatLon[], { geometry: string }];
     return Math.round(cumulativeM(decodePolyline(reshaped.geometry)).at(-1)! / 100) / 10;
   }
 
@@ -267,7 +267,7 @@ describe("a line drawn on from the walk's end", () => {
 describe("a route in separate parts", () => {
   /** what Done saved: each part's length, in kilometres */
   const parts = (save: ReturnType<typeof vi.fn>) =>
-    routePieces(decodePolyline((save.mock.calls[0] as [unknown, { geometry: string }])[1].geometry)).map((p) => Math.round(cumulativeM(p).at(-1)! / 100) / 10);
+    routePieces(decodePolyline((save.mock.calls.at(-1) as [unknown, { geometry: string }])[1].geometry)).map((p) => Math.round(cumulativeM(p).at(-1)! / 100) / 10);
   /** 2 km east from the corner, and 1 km more, 600 m north of its end: 100 to 1100 pixels
    *  across at 400 down, and 1300 to 1800 at 100 */
   const TWO = joinPieces([east(2000), Array.from({ length: 21 }, (_, i) => at(2400 + i * 50, 600))]);
@@ -278,7 +278,7 @@ describe("a route in separate parts", () => {
     drawnAsIs();
     edit.setTool("draw");
     await gesture(edit, across(300, 900, 100));
-    await edit.done();
+    await edit.leave();
     expect(parts(save)).toEqual([3, 1.2]);
   });
 
@@ -287,7 +287,7 @@ describe("a route in separate parts", () => {
     const edit = (live = editing(east(3000), save));
     edit.setTool("erase");
     await gesture(edit, across(650, 1050, 400));
-    await edit.done();
+    await edit.leave();
     expect(parts(save)).toEqual([1.1, 1.1]);
     expect(edit.editing.value).toBe(false);
   });
@@ -306,7 +306,7 @@ describe("a route in separate parts", () => {
     edit.setTool("draw");
     // from the first part's end, 600 m south
     await gesture(edit, through([1100, 400], [1100, 700]));
-    await edit.done();
+    await edit.leave();
     expect(parts(save)).toEqual([2.6, 1]);
   });
 
@@ -317,7 +317,7 @@ describe("a route in separate parts", () => {
       drawnAsIs();
       edit.setTool("draw");
       await gesture(edit, way);
-      await edit.done();
+      await edit.leave();
       expect(parts(save)).toEqual([3.7]);
     }
   });
@@ -328,7 +328,7 @@ describe("a route in separate parts", () => {
     edit.setTool("erase");
     // along the first part's last 400 m, then over to the second part and along it
     await gesture(edit, [...through([900, 400], [1100, 400]), ...through([1300, 100], [1500, 100])]);
-    await edit.done();
+    await edit.leave();
     expect(parts(save)).toEqual([1.6, 1]);
   });
 
@@ -348,7 +348,7 @@ describe("a route in separate parts", () => {
     routesBetween();
     await gesture(edit, [[1100, 400], [1100, 420], [1100, 500]]);
     for (const [, pts] of vi.mocked(routeOnMapTrails).mock.calls) expect(pts).toHaveLength(2);
-    await edit.done();
+    await edit.leave();
     expect(parts(save)).toHaveLength(2);
   });
 
@@ -415,8 +415,8 @@ describe("the eraser", () => {
     edit.setTool("erase");
     // along the way out, the finger straying to the way back's side
     await gesture(edit, across(400, 600, 397));
-    await edit.done();
-    const left = (save.mock.calls[0] as [unknown, { trailM: number }])[1].trailM;
+    await edit.leave();
+    const left = (save.mock.calls.at(-1) as [unknown, { trailM: number }])[1].trailM;
     expect(4010 - left).toBeGreaterThan(300);
     expect(4010 - left).toBeLessThan(600);
   });
@@ -428,7 +428,7 @@ describe("a loop", () => {
   /** out east and round to 200 m north of the start, 100 pixels up from it */
   const NEARLY = [...east(2000), at(2000, 1000), at(0, 1000), at(0, 200)];
   const saved = (save: ReturnType<typeof vi.fn>) => {
-    const line = decodePolyline((save.mock.calls[0] as [unknown, { geometry: string }])[1].geometry);
+    const line = decodePolyline((save.mock.calls.at(-1) as [unknown, { geometry: string }])[1].geometry);
     return { km: Math.round(cumulativeM(line).at(-1)! / 100) / 10, openM: Math.round(cumulativeM([line[0]!, line.at(-1)!]).at(-1)!) };
   };
 
@@ -438,7 +438,7 @@ describe("a loop", () => {
       const edit = (live = editing(NEARLY, save));
       routesBetween();
       await gesture(edit, [from, [130, 350], to]);
-      await edit.done();
+      await edit.leave();
       expect(saved(save)).toEqual({ km: 6, openM: 0 });
     }
   });
@@ -448,7 +448,7 @@ describe("a loop", () => {
     const edit = (live = editing(NEARLY, save));
     routesBetween();
     await gesture(edit, [[100, 300], [130, 350], [110, 395], [200, 330]]);
-    await edit.done();
+    await edit.leave();
     expect(saved(save).openM).toBeGreaterThan(200);
   });
 
@@ -457,7 +457,7 @@ describe("a loop", () => {
     const edit = (live = editing([], save, true));
     drawnAsIs();
     await gesture(edit, through([100, 400], [600, 400], [600, 100], [100, 100], [100, 380]));
-    await edit.done();
+    await edit.leave();
     expect(saved(save).openM).toBe(0);
   });
 
@@ -467,7 +467,7 @@ describe("a loop", () => {
     drawnAsIs();
     edit.setTool("draw");
     await gesture(edit, through([600, 400], [600, 100], [100, 100], [100, 380]));
-    await edit.done();
+    await edit.leave();
     expect(saved(save).openM).toBe(0);
   });
 
@@ -476,8 +476,64 @@ describe("a loop", () => {
     const edit = (live = editing([], save, true));
     drawnAsIs();
     await gesture(edit, through([100, 400], [600, 400], [600, 100], [120, 100], [120, 500]));
-    await edit.done();
+    await edit.leave();
     expect(saved(save).openM).toBeGreaterThan(150);
+  });
+});
+
+// Nothing to press to keep a change (Ryan, 2026-12-21: "actions are always committed once they're
+// made"): each is saved as it's made, and undoing it takes it back out of the list.
+describe("saving, as the route is drawn", () => {
+  it("saves after each change, always from the line the edit began on", async () => {
+    const save = vi.fn();
+    const edit = (live = editing(east(3000), save));
+    edit.setTool("erase");
+    await gesture(edit, across(1300, 1650, 400));
+    expect(save).toHaveBeenCalledTimes(1);
+    await gesture(edit, across(1000, 1300, 400));
+    expect(save).toHaveBeenCalledTimes(2);
+    const [[line1, r1], [line2, r2]] = save.mock.calls as [LatLon[], { trailM: number }][];
+    expect(line2).toBe(line1);
+    expect(r2!.trailM).toBeLessThan(r1!.trailM);
+  });
+
+  it("puts back what was there once everything is undone, and saves it again on redo", async () => {
+    const save = vi.fn();
+    const edit = (live = editing(east(3000), save));
+    edit.setTool("erase");
+    await gesture(edit, across(1300, 1650, 400));
+    edit.undo();
+    await vi.waitFor(() => expect(save.mock.calls.at(-1)![1]).toBe("before"));
+    edit.redo();
+    await vi.waitFor(() => expect(save.mock.calls.at(-1)![1]).toHaveProperty("geometry"));
+  });
+
+  it("takes the route away once all of it is rubbed out", async () => {
+    const save = vi.fn();
+    const edit = (live = editing(east(1000), save));
+    edit.setTool("erase");
+    await gesture(edit, across(100, 640, 400));
+    expect(save.mock.calls.at(-1)![1]).toBe("none");
+  });
+
+  it("saves nothing where nothing was changed", async () => {
+    const save = vi.fn();
+    const edit = (live = editing(east(3000), save));
+    await edit.leave();
+    expect(save).not.toHaveBeenCalled();
+    expect(edit.editing.value).toBe(false);
+  });
+
+  it("stays, saying so, where the route can't be saved, and tries again on the way out", async () => {
+    const save = vi.fn().mockRejectedValueOnce(new Error("no")).mockRejectedValueOnce(new Error("no"));
+    const edit = (live = editing(east(3000), save));
+    edit.setTool("erase");
+    await gesture(edit, across(1300, 1650, 400));
+    expect(edit.note.value).toContain("Couldn’t save the route.");
+    await edit.leave();
+    expect(edit.editing.value).toBe(true);
+    await edit.leave();
+    expect(edit.editing.value).toBe(false);
   });
 });
 
@@ -487,7 +543,7 @@ describe("the edit bar, as a gesture ends", () => {
     edit.setTool("erase");
     // along the line from 1.1 km to 1.9 km
     await gesture(edit, across(650, 1050, 400));
-    expect(edit.note.value).toBe("Done keeps the two sides apart. To join them, tap the gap with Drag the line, or draw across it.");
+    expect(edit.note.value).toBe("The two sides stay apart. To join them, tap the gap with Drag the line, or draw across it.");
     edit.setTool("drag");
     expect(edit.note.value).toBe("Tap the gap to join it along the trails, or drag it onto one.");
   });
@@ -499,10 +555,10 @@ describe("the edit bar, as a gesture ends", () => {
     edit.undo();
     expect(edit.note.value).toBe("");
     edit.redo();
-    expect(edit.note.value).toBe("Done keeps the two sides apart. To join them, tap the gap with Drag the line, or draw across it.");
+    expect(edit.note.value).toBe("The two sides stay apart. To join them, tap the gap with Drag the line, or draw across it.");
   });
 
-  it("saves on Done the line a drag's last route leaves, pressed before that route has come", async () => {
+  it("saves the line a drag's last route leaves, the edit left before that route has come", async () => {
     const save = vi.fn();
     const edit = (live = editing(east(3000), save));
     let answer = () => {};
@@ -518,10 +574,10 @@ describe("the edit bar, as a gesture ends", () => {
       [700, 350],
       [700, 300],
     ]);
-    const done = edit.done();
+    const left = edit.leave();
     expect(save).not.toHaveBeenCalled();
     answer();
-    await done;
+    await left;
     expect(save).toHaveBeenCalledTimes(1);
     expect(edit.editing.value).toBe(false);
   });
@@ -554,10 +610,10 @@ describe("a new segment, and the days that walk one", () => {
     expect(edit.note.value).toBe("");
     // one line to a press of it: the pen is Draw a line's again
     expect(edit.tool.value).toBe("draw");
-    await edit.done();
-    expect(routePieces(decodePolyline(save.mock.calls[0]![1].geometry))).toHaveLength(2);
+    await edit.leave();
+    expect(routePieces(decodePolyline(save.mock.calls.at(-1)![1].geometry))).toHaveLength(2);
     // nobody said a day, so the list goes on working them out
-    expect(save.mock.calls[0]![2]).toBeUndefined();
+    expect(save.mock.calls.at(-1)![2]).toBeUndefined();
   });
 
   it("hands over every segment's days once one is given its own, and undoes it", async () => {
@@ -574,8 +630,8 @@ describe("a new segment, and the days that walk one", () => {
     expect(edit.edited.value).toBe(false);
     edit.redo();
     edit.redo();
-    await edit.done();
-    expect(save.mock.calls[0]![2]).toEqual([[1, 2], [3]]);
+    await edit.leave();
+    expect(save.mock.calls.at(-1)![2]).toEqual([[1, 2], [3]]);
   });
 
   it("keeps what the list says through an edit that says nothing of days", async () => {
@@ -584,8 +640,8 @@ describe("a new segment, and the days that walk one", () => {
     const edit = (live = editing(east(1000), save, false, { of: [[1, 2]], said: true }));
     edit.setTool("segment");
     await gesture(edit, across(700, 900, 200));
-    await edit.done();
-    expect(save.mock.calls[0]![2]).toEqual([[1, 2], []]);
+    await edit.leave();
+    expect(save.mock.calls.at(-1)![2]).toEqual([[1, 2], []]);
   });
 });
 
