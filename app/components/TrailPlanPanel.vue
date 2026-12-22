@@ -393,32 +393,34 @@ function commitNightName(d: TripDay | null, i: number, e: Event) {
   if (!label && nightApart.value.has(key)) nightApart.value = without(nightApart.value, key);
 }
 /**
- * Days opened to type a distance into while they read "No walking", by index: see
- * showsNoWalking. Only the screen's, never stored, and closed again once focus leaves the
- * day's rows with nothing typed: its trailhead and trail end are rows beside the figures.
+ * A hike added to a day that has none ("Add a hike"): stored, so it's there until it's taken
+ * off, and its distance ready to type. It starts where the hike the day before ended, until
+ * it's told otherwise (setHikeEnd). A hike the day had kept out of sight is that one again,
+ * under an id that says it was added (walksNowhere).
  */
-const opened = ref(new Set<number>());
-/** a day that walks nowhere (useTrailPlanRoute walksNowhere) and isn't open to be typed into */
-const showsNoWalking = (i: number) => !opened.value.has(i) && walksNowhere(i);
-// "No walking", pressed: the figures it stands in for, to type a distance into.
-function openWalking(i: number) {
-  opened.value = new Set(opened.value).add(i);
+function addHike(i: number) {
+  const d = days.value[i] ?? null;
+  const from = walksOf(days.value[i - 1]).at(-1)?.to;
+  const entries = dayTimeline(d?.entries, dayKey(d, i), true).map((e) => (isWalk(e) ? { ...e, id: newId(), ...(from && !e.from ? { from } : {}) } : e));
+  patchDay(d, i, { entries, ...(d?.rest ? { rest: false } : {}) });
   nextTick(() => document.querySelector<HTMLInputElement>(`input[aria-label^="Distance on day ${i + 1},"]`)?.focus());
 }
-// focus left an opened day's rows: it reads as whatever it now is. Asked a tick later: a
-// link refused by the Enter that blurred it takes focus back, and one refused by a press
-// elsewhere holds its panel open to say why, and the row they are in has to be there.
-async function closeWalking(i: number, e: FocusEvent) {
-  const rows = e.currentTarget as HTMLElement;
-  if (!opened.value.has(i) || rows.contains(e.relatedTarget as Node | null)) return;
-  await nextTick();
-  if (rows.contains(document.activeElement) || rows.querySelector('.linkpanel [role="alert"]')) return;
-  opened.value = without(opened.value, i);
+/** The hike off a day, with its figures and its say in the route, whose line stays on the map.
+ *  Where the day would still be read as walking some of it, it's marked as not. */
+function removeHike(i: number, id: string) {
+  const d = days.value[i] ?? null;
+  const entries = (d?.entries ?? []).filter((e) => e.id !== id);
+  if (entries.some(isWalk)) return setEntries(i, entries);
+  const bare = { ...d, entries, distanceM: undefined, pieces: undefined, rest: undefined };
+  const left = tripDayRanges(days.value.map((x, k) => (k === i ? bare : x)), routePoints.value, props.snapshot.trailDistanceM)[i];
+  // a night named by its trail end goes with it
+  const named = d?.label && sameText(d.label, d.entries?.find((e) => e.id === id)?.to?.label ?? "") ? { label: "" } : {};
+  patchDay(d, i, { entries, distanceM: "", ascentM: "", descentM: "", pieces: [], rest: !!left && left.toM > left.fromM, ...named });
 }
 /** a typed zero, with or without its unit: "0", "0.0", "0 mi" */
 const isZero = (raw: string) => /^0+(?:[.,]0*)?(?:\s*[a-z]+)?$/i.test(raw);
 /**
- * A day's distance, which is also how a day says whether it walks. 0 is "No walking": a
+ * A day's distance, which is also how a day says whether it walks. 0 takes its hike away: a
  * zero distance can't be stored (ops clears it, a zero reads as a claim), so the day's
  * `rest` says it. A distance on a day marked so takes the mark off. Clearing it leaves
  * the mark as it was.
@@ -426,7 +428,6 @@ const isZero = (raw: string) => /^0+(?:[.,]0*)?(?:\s*[a-z]+)?$/i.test(raw);
 function commitDayDistance(d: TripDay | null, i: number, e: Event) {
   if (isZero(typed(e))) {
     patchDay(d, i, { distanceM: "", rest: true });
-    opened.value = without(opened.value, i);
     return;
   }
   const distanceM = typedMetres(e, distanceUnit.value);
@@ -457,7 +458,8 @@ const distanceAt = (m: number) => formatDistancePadded(m, distanceUnit.value);
  */
 const dayEndRows = computed(() =>
   days.value.map((_, i) => {
-    if (!endsWithRow(i)) return null;
+    // a day with no hike asks no night of its own: a place added to it says where you sleep
+    if (!endsWithRow(i) || (walksNowhere(i) && !days.value[i]?.label && !days.value[i]?.night)) return null;
     const ends = dayEnds.value;
     const finish = finishesOn(i);
     if (props.snapshot.routeGeometry && dayDistancesM.value[i]) return { finish, dist: distanceAt(ends[i]!.alongM), ghost: false };
@@ -475,12 +477,11 @@ function setEntries(i: number, entries: DayEntry[]) {
   patchDay(days.value[i] ?? null, i, { entries });
 }
 /** Each day's rows in the order they happen, the walk among them (shared/tripDay's
- *  dayTimeline): the list the day shows. The walk is there on any day that isn't a
- *  No-walking one, a day still to be typed in too, since its row is where the distance
- *  is typed. The walk nobody has touched takes its id from the day's row key, not the
+ *  dayTimeline): the list the day shows. The walk is there on any day that has a
+ *  hike (walksNowhere). The walk nobody has touched takes its id from the day's row key, not the
  *  day's id, so a blank day made real by its first distance keeps the row, and the field,
  *  that distance was typed into (dayKey says why). */
-const timelines = computed(() => days.value.map((d, i) => dayTimeline(d?.entries, dayKey(d, i), !showsNoWalking(i))));
+const timelines = computed(() => days.value.map((d, i) => dayTimeline(d?.entries, dayKey(d, i), !walksNowhere(i))));
 /** each day's ends in the rows that say them (useTrailPlanRoute foldDays), a night set apart
  *  from its trail end on this screen among them */
 const { folds, mapPlaces, trailheadAt, trailEndOf } = foldDays(timelines, (i) => nightApart.value.has(dayKey(days.value[i] ?? null, i)));
@@ -702,7 +703,7 @@ function removeEntry(i: number, id: string) {
 // A grip on each place, dragged or stepped with the arrow keys, as a gear row's is (Ryan,
 // 2026-12-07: "in trip view I think I should be able to reorder items easily. same way as
 // gear packing view"). The hike, its trail end and the night are the day's own, so they
-// have no grip, as they have no bin; a place goes above or below the hike instead. A place
+// have no grip; a place goes above or below the hike instead. A place
 // can be dragged to another day, as gear goes to another folder; the keys keep to its day,
 // as a gear row's do to its folder. A time stays on the row it's on: it says when, and the
 // drag only where (shared/tripDay moveDayRow).
@@ -936,7 +937,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :days="days"
       :colors="dayColors"
       :distances-m="dayDistancesM"
-      :walks-nowhere="showsNoWalking"
+      :walks-nowhere="walksNowhere"
       :unit="distanceUnit"
       :format="(m) => `${distanceValue(m)} ${distanceUnit}`"
       :selected="focusDay"
@@ -1022,24 +1023,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              what the whole day burns, walking and resting. How far, how long, the climb and
              the ground are the hike's, and sit under its row in the list (Ryan, 2026-12-06:
              "relevant data there instead of the day top"). -->
-        <div v-if="showsNoWalking(i) || daySunTimes[i] || estimates[i] || dayWeather[i]" class="plan__data tripday__data">
-          <!-- A DAY THAT WALKS NOWHERE SAYS SO, in words where its figures would be, the
-               footsteps in the distance cell's place. Text, not a control that looks like
-               one: it was a pill that filled when on, a toggle reading as a statement, and
-               which it was couldn't be told (Ryan, 2026-12-06: "this ux confuses me").
-               Pressed, it opens the figures, to type the day's distance into; a 0 there
-               is how a walking day becomes one that doesn't (commitDayDistance). -->
-          <button
-            v-if="showsNoWalking(i)"
-            type="button"
-            class="plan__nowalk"
-            :aria-label="`No walking on day ${i + 1}. Add a distance`"
-            @click="openWalking(i)"
-          >
-            <SvgIcon :icon="IconFootsteps" class="tripday__gl" aria-hidden="true" />
-            <span>No walking</span>
-          </button>
-          <template v-else>
+        <div v-if="!walksNowhere(i) && (daySunTimes[i] || estimates[i] || dayWeather[i])" class="plan__data tripday__data">
           <!-- The light there is to walk in: sunrise and sunset at the middle of the day's
                stretch, on its date and on the clocks kept there, in the reader's own 12- or
                24-hour clock. Arithmetic rather than an estimate, so it carries
@@ -1144,7 +1128,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             <SvgIcon :icon="IconExclamationTriangle" class="tripday__gl" aria-hidden="true" />
             <span class="t-num">{{ dayWeather[i]!.alert }}</span>
           </span>
-          </template>
         </div>
 
         <!-- THE DAY'S LIST, and ONE list, because the hairlines between its rows are what
@@ -1156,7 +1139,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              them. What isn't on the route (the dinner booking, the bus, the bakery in town)
              is typed under "Add a place", the gear list's own add row: the link becomes the
              field you type into, and what's typed joins this list. -->
-        <div class="plan__wps plan__wps--day tripday__list" @focusout="closeWalking(i, $event)">
+        <div class="plan__wps plan__wps--day tripday__list">
           <ol class="plan__wplist plan__wplist--day tripday__rail folder__items" data-day-rows>
             <!-- THE DAY IN THE ORDER IT HAPPENS (Ryan, 2026-12-06: "hike is after
                  breakfast or hotel", and Macs Adventure's dotted line down the day): its
@@ -1213,19 +1196,19 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                    reason, on dayEndRows). -->
               <span v-if="isWalk(e) && trailheadAt(i, e.id) != null" class="wprow__dist">{{ distanceAt(trailheadAt(i, e.id)!) }}</span>
               <span v-else class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i] }}</span></span>
-              <!-- the walk is the day's, so it can't go: an empty cell holds the column -->
-              <span v-if="isWalk(e)" class="wprow__del" aria-hidden="true" />
+              <!-- not on a trip whose hikes carry routes of their own, which would go with it -->
+              <span v-if="isWalk(e) && perHike" class="wprow__del" aria-hidden="true" />
               <button
                 v-else
                 type="button"
                 class="btn btn--icon btn--ghost foreground-quiet wprow__del"
-                :aria-label="`Remove ${e.label} from day ${i + 1}`"
-                @click="removeEntry(i, e.id)"
+                :aria-label="isWalk(e) ? `Remove the hike from day ${i + 1}` : `Remove ${e.label} from day ${i + 1}`"
+                @click="isWalk(e) ? removeHike(i, e.id) : removeEntry(i, e.id)"
               >
                 <SvgIcon :icon="IconTrashCan" />
               </button>
               <!-- dragged, or stepped with the arrow keys (a drag needs a pointer), as a gear
-                   row's grip is; the hike has none, as it has no bin -->
+                   row's grip is; the hike has none: places go above or below it -->
               <button
                 v-if="!isWalk(e)"
                 type="button"
@@ -1487,7 +1470,10 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                were about to type in jumped up over the row before it (Ryan, 2026-12-06). -->
           <div class="plan__wpadd">
             <DayPlaceInput v-if="addingTo === i" :day="i + 1" :near="placeBias[i] ?? null" @add="(p) => addEntry(i, p)" @close="addingTo = null" />
-            <button v-else type="button" class="folder__addbtn" @click="addingTo = i">Add a place</button>
+            <template v-else>
+              <button v-if="walksNowhere(i) && !perHike" type="button" class="folder__addbtn" :aria-label="`Add a hike to day ${i + 1}`" @click="addHike(i)">Add a hike</button>
+              <button type="button" class="folder__addbtn" @click="addingTo = i">Add a place</button>
+            </template>
           </div>
         </div>
         </div>
@@ -1714,24 +1700,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
     display: none;
   }
 }
-/* "No walking": the day's figures said in words, in a figure's ink, its footsteps where
-   the distance cell's stand. A press opens that cell, so it takes the text caret rather
-   than a hand, and lifts to full ink under the pointer like the other quiet controls. */
-.plan__nowalk {
-  display: inline-flex;
-  align-items: center;
-  justify-self: start;
-  gap: var(--space-1);
-  min-height: var(--field-h);
-  font-size: var(--text-base);
-  color: var(--foreground-secondary);
-  cursor: text;
-}
-@media (hover: hover) and (pointer: fine) {
-  .plan__nowalk:hover {
-    color: var(--foreground-primary);
-  }
-}
 /* An estimate that explains itself on hover or focus (the walking time, the light, the
    burn): the glyph and the figure are one control, laid out as the cell lays them out,
    in the cell's own foreground. `help`, as the (?) it replaces had. */
@@ -1806,6 +1774,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    --space-2 above and below each row and the hairline between siblings, and the add row is
    the next row in it, as .folder__add is under a folder's items. */
 .plan__wpadd {
+  display: flex;
+  column-gap: var(--space-4);
   padding-block: var(--space-2);
   border-top: 1px solid var(--border-primary);
 }

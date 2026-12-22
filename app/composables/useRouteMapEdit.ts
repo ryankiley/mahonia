@@ -234,8 +234,8 @@ export function useRouteMapEdit(d: EditDeps) {
   });
   /** the bar's list: each day beside its line, on a trip with days to pick between */
   const dayList = computed(() => {
-    const { count = 0, rest } = (void editing.value, began);
-    return count > 1 ? dayRows(segments.value.map((s) => s.days), count, rest) : [];
+    const { count = 0 } = (void editing.value, began);
+    return count > 1 ? dayRows(segments.value.map((s) => s.days), count) : [];
   });
   /** the segments pointed at in the bar's list, marked out on the map */
   let lit: readonly number[] = [];

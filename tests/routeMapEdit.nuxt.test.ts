@@ -657,13 +657,13 @@ describe("a day picked, then drawn", () => {
     drawnAsSketched();
     const save = vi.fn();
     const edit = (live = editing([], save, true, { of: [], said: false, count: 4, rest: [2] }));
-    expect(list(edit)).toEqual(["Day 1: draw", "Day 2: draw", "Day 4: draw"]);
+    expect(list(edit)).toEqual(["Day 1: draw", "Day 2: draw", "Day 3: draw", "Day 4: draw"]);
     await gesture(edit, across(100, 600, 400));
-    expect(list(edit)).toEqual(["Days 1–2, 4: 1"]);
+    expect(list(edit)).toEqual(["Days 1–2, 4: 1", "Day 3: draw"]);
     expect(lastDays(save)).toBeUndefined();
     // drawn clear of it, the next is the second day's, and the first line the first's
     await gesture(edit, across(100, 600, 100));
-    expect(list(edit)).toEqual(["Day 1: 1", "Day 2: 1", "Day 4: draw"]);
+    expect(list(edit)).toEqual(["Day 1: 1", "Day 2: 1", "Day 3: draw", "Day 4: draw"]);
     expect(lastDays(save)).toEqual([[0], [1]]);
   });
 

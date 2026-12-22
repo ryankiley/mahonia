@@ -288,19 +288,12 @@ const tripId = useId();
         <p v-if="d.title || dayDates[i]" class="tripday__date">{{ [d.title ? `Day ${i + 1}` : "", dayDates[i] ?? ""].filter(Boolean).join(" · ") }}</p>
         <p v-if="d.note" class="tripday__noteline trip__note"><NoteText :text="d.note" /></p>
 
-        <!-- THE DAY'S OWN FIGURES, the editor's cells (plan__data): a day off says so, in
-             the words its owner ticked, as does a day past the route's end with nothing in
-             it; any other has the light there is to walk in, the sun coming up and going
+        <!-- THE DAY'S OWN FIGURES, the editor's cells (plan__data), on a day with a hike: the light there is to walk in, the sun coming up and going
              down each before its time, and its weather where the day ends: what its date is
              usually like, its forecast, or once it's over what it had. How far, the climb and the ground are the hike's, under its row in
              the list below. The editor's burn is the owner's own (their body weight), so it
              isn't here. -->
-        <div v-if="walksNowhere(i) || daySunTimes[i] || dayWeather[i]" class="tripday__data">
-          <span v-if="walksNowhere(i)" class="tripday__cell">
-            <SvgIcon :icon="IconFootsteps" class="tripday__gl" aria-hidden="true" />
-            <span>No walking</span>
-          </span>
-          <template v-else>
+        <div v-if="!walksNowhere(i) && (daySunTimes[i] || dayWeather[i])" class="tripday__data">
             <span v-if="daySunTimes[i]" class="tripday__cell">
               <template v-if="daySunTimes[i]!.rise">
                 <SvgIcon :icon="IconSunriseArrowUp" class="tripday__gl" aria-hidden="true" />
@@ -342,7 +335,6 @@ const tripId = useId();
               <SvgIcon :icon="IconExclamationTriangle" class="tripday__gl" aria-hidden="true" />
               <span class="t-num">{{ dayWeather[i]!.alert }}</span>
             </span>
-          </template>
         </div>
 
         <!-- THE DAY IN THE ORDER IT HAPPENS, as the editor lists it: the places on the

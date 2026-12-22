@@ -45,7 +45,8 @@ const controller = {
     return id;
   }),
   updateDay: vi.fn((id: string, patch: Partial<TripDay>) =>
-    void setDays(days().map((d) => (d.id === id ? ({ ...d, ...patch } as TripDay) : d))),
+    // a figure sent as "" is cleared, as the reducer clears it
+    void setDays(days().map((d) => (d.id === id ? ({ ...d, ...Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, (v as unknown) === "" ? undefined : v])) } as TripDay) : d))),
   ),
 };
 /** the panel on a list of these days, three by the calendar unless `over` says otherwise */
@@ -84,51 +85,59 @@ afterEach(() => {
 
 /** three days by the calendar, the first of them stored */
 const mountPlan = () => mountWith([{ id: "d1", sortOrder: 0, distanceM: 8000 }]);
+/** a day with a hike added to it and nothing said of it */
+const hiked = (id: string, sortOrder: number): TripDay => ({ id, sortOrder, entries: [{ id: `${id}-hike`, label: "Hike", kind: "walk" }] });
+/** …and all three days with one */
+const mountHikes = () => mountWith([{ id: "d1", sortOrder: 0, distanceM: 8000 }, hiked("d2", 1), hiked("d3", 2)]);
+const adder = (i: number) => row(i).findAll("button").find((b) => b.text() === "Add a hike");
 const row = (i: number) => wrapper.findAll(".plan__day")[i]!;
 const distance = (i: number) => row(i).get<HTMLInputElement>('input[aria-label^="Distance on day"]');
 const climb = (i: number) => row(i).get<HTMLInputElement>('input[aria-label^="Climb on day"]');
 
-describe("a blank day's first figure", () => {
+const title = (i: number) => row(i).get<HTMLInputElement>('[aria-label^="Title for day"]');
+const note = (i: number) => row(i).get<HTMLElement>('[aria-label^="Note for day"]');
+
+describe("a blank day's first field", () => {
   it("keeps the row, and the field it was typed into, when the day becomes real", async () => {
     mountPlan();
     const li = row(1).element;
-    const field = distance(1).element;
-    const next = climb(1).element;
+    const field = title(1).element;
+    const next = note(1).element;
     // Tab out of the field: focus is on the next one by the time the change has applied
     next.focus();
-    field.value = "9";
-    await distance(1).trigger("change");
+    field.value = "Over the col";
+    await title(1).trigger("change");
     await flushPromises();
 
     expect(controller.addDay).toHaveBeenCalledTimes(1);
-    expect(controller.updateDay).toHaveBeenCalledWith("new1", { distanceM: expect.any(Number) });
+    expect(controller.updateDay).toHaveBeenCalledWith("new1", { title: "Over the col" });
     // the day is real now: its chevron has arrived
     expect(row(1).find(".folder__collapse").exists()).toBe(true);
     expect(row(1).element).toBe(li);
     expect(document.body.contains(field)).toBe(true);
-    expect(distance(1).element).toBe(field);
+    expect(title(1).element).toBe(field);
     expect(document.activeElement).toBe(next);
   });
 
-  it("keeps every row a first figure on a later day makes real", async () => {
+  it("keeps every row one on a later day makes real", async () => {
     mountPlan();
     const rows = [row(1).element, row(2).element];
-    const field = distance(2).element;
-    field.value = "5";
-    await distance(2).trigger("change");
+    const field = title(2).element;
+    field.value = "Home";
+    await title(2).trigger("change");
     await flushPromises();
 
-    // day 2 is filled in on the way, so the figure lands on day 3
+    // day 2 is filled in on the way, so the title lands on day 3
     expect(controller.addDay).toHaveBeenCalledTimes(2);
-    expect(controller.updateDay).toHaveBeenCalledWith("new2", { distanceM: expect.any(Number) });
+    expect(controller.updateDay).toHaveBeenCalledWith("new2", { title: "Home" });
     expect([row(1).element, row(2).element]).toEqual(rows);
-    expect(distance(2).element).toBe(field);
+    expect(title(2).element).toBe(field);
   });
 
   it("gives a ghost that follows an adopted one a row of its own", async () => {
     mountPlan();
-    distance(1).element.value = "9";
-    await distance(1).trigger("change");
+    title(1).element.value = "Over the col";
+    await title(1).trigger("change");
     await flushPromises();
     const adopted = row(1).element;
     // Day 1 goes: the adopted day is first now, and the day after it is a ghost at the
@@ -177,7 +186,7 @@ describe("clearing a day's figure", () => {
 });
 
 // Where a day ends is often known long before a route is: the huts are booked before
-// anyone has a GPX. Without a route the night's row stands on every day, a blank one too,
+// anyone has a GPX. Without a route the night's row stands on every day with a hike,
 // and the name made there is the day's own label, the one the route's camp row shows.
 describe("a day's end without a route", () => {
   const END = 'input[aria-label^="Name for the night"], input[aria-label^="Name for the finish"]';
@@ -188,25 +197,24 @@ describe("a day's end without a route", () => {
   // CAMP JOINS TRAIL END (Ryan, 2026-12-20): "Trail end" and "Where you sleep" asked a
   // newcomer for one name twice, so a night with no name of its own is the trail end's
   it("carries each day's night on its trail end's row, the last one the finish", () => {
-    mountPlan();
+    mountHikes();
     expect([0, 1, 2].map((i) => name(i).exists())).toEqual([false, false, false]);
     expect(trailEnd(0).get('button[aria-label$="change kind"]').attributes("aria-label")).toBe("Camp at the end of day 1, change kind");
     expect(trailEnd(1).find('button[aria-label$="change kind"]').exists()).toBe(true);
     expect(trailEnd(2).find('[aria-label="The finish"]').exists()).toBe(true);
   });
 
-  it("names the night with the trail end, a blank day made real on it with the blank days before it", async () => {
-    mountPlan();
+  it("names the night with the trail end, and starts the next day's hike there", async () => {
+    mountHikes();
     await endField(1).setValue("Champex");
     await endField(1).trigger("blur");
     await flushPromises();
-    expect(controller.updateDay).toHaveBeenCalledWith("new1", {
+    expect(controller.updateDay).toHaveBeenCalledWith("d2", {
       entries: [expect.objectContaining({ kind: "walk", to: { label: "Champex" } })],
       label: "Champex",
     });
-    // the next day starts there, made real for it too, after the day before it
-    expect(controller.addDay).toHaveBeenCalledTimes(2);
-    expect(controller.updateDay).toHaveBeenCalledWith("new2", {
+    // the next day starts there
+    expect(controller.updateDay).toHaveBeenCalledWith("d3", {
       entries: [expect.objectContaining({ kind: "walk", from: { label: "Champex" } })],
     });
     // still the one row
@@ -215,11 +223,10 @@ describe("a day's end without a route", () => {
     expect(row(2).get<HTMLInputElement>('input[aria-label="Where the hike on day 3 starts"]').element.value).toBe("Champex");
   });
 
-  it("makes no day for a name that is only spaces", async () => {
-    mountPlan();
+  it("stores nothing for a name that is only spaces", async () => {
+    mountHikes();
     await endField(2).setValue("   ");
     await endField(2).trigger("blur");
-    expect(controller.addDay).not.toHaveBeenCalled();
     expect(controller.updateDay).not.toHaveBeenCalled();
   });
 
@@ -261,6 +268,7 @@ describe("a day's end without a route", () => {
       [
         { id: "d1", sortOrder: 0, distanceM: 8000 },
         { id: "d2", sortOrder: 1, distanceM: 8000 },
+        hiked("d3", 2),
       ],
       { trailDistanceM: 16_000, trailProfile: Array.from({ length: 240 }, (_, i) => 1000 + i * 3).join(",") },
     );
@@ -296,15 +304,15 @@ describe("a day's end without a route", () => {
     expect(name(2).element.value).toBe("Hôtel de l’Arve");
   });
 
-  it("names a routed day's night on the route's own row, and a day with no ground on a row of its own", () => {
+  it("names a routed day's night on the route's own row, and asks none of a day with no hike", () => {
     mountWith([{ id: "d1", sortOrder: 0, distanceM: 8000, label: "Hut" }], {
       trailDistanceM: 20_000,
       routeGeometry: encodePolyline([{ lat: 45.33, lon: -121.71 }, { lat: 45.4, lon: -121.6 }]),
     });
     // one name on the day with ground, the route's camp row
     expect(row(0).findAll<HTMLInputElement>(END).map((f) => f.element.value)).toEqual(["Hut"]);
-    // and an arrival or a rest day, which walks none of the route, still sleeps somewhere
-    expect(name(1).attributes("placeholder")).toBe("Where you sleep");
+    // where an empty day sleeps is a place added to it
+    expect(name(1).exists()).toBe(false);
   });
 });
 
@@ -323,66 +331,103 @@ describe("a night's kind", () => {
     expect(trigger(0).attributes("aria-label")).toBe("Hut at the end of day 1, change kind");
   });
 
-  it("makes a blank day real when it's given a kind, and not when it's left a camp", async () => {
-    mountPlan();
-    await trigger(1).trigger("click");
-    await wrapper.findAll('[role="menuitem"]').find((b) => b.text() === "Camp")!.trigger("click");
-    expect(controller.addDay).not.toHaveBeenCalled();
+  it("takes a hotel on a later day", async () => {
+    mountHikes();
     await trigger(1).trigger("click");
     await wrapper.findAll('[role="menuitem"]').find((b) => b.text() === "Hotel")!.trigger("click");
-    expect(controller.addDay).toHaveBeenCalledTimes(1);
-    expect(controller.updateDay).toHaveBeenCalledWith("new1", { night: "hotel" });
+    expect(controller.updateDay).toHaveBeenCalledWith("d2", { night: "hotel" });
   });
 });
 
-// An arrival day or a rest day walks nothing, and says so in words where its figures
-// would be. Words, not a toggle: it was a pill that filled when on (Ryan, 2026-12-06: "this
-// ux confuses me"). The distance is the control: a 0 there is no walking, a distance is.
-describe("a day with no walking", () => {
-  const noWalk = (i: number) => row(i).find("button.plan__nowalk");
-  const hasDistance = (i: number) => row(i).find('input[aria-label^="Distance on day"]').exists();
+// A day starts empty, with a hike and a place to add to it (Ryan, 2026-12-21: "Start days
+// empty"). It used to come with a hike's rows and dashes, or the words "No walking".
+describe("a day's hike", () => {
+  const hasHike = (i: number) => row(i).find(".plan__entry--walk").exists();
+  const line = (m: number, lat = 45) => [{ lat, lon: 6 }, { lat: lat + m / 111_195, lon: 6 }];
   const ROUTE = encodePolyline([{ lat: 45.33, lon: -121.71 }, { lat: 45.4, lon: -121.6 }]);
-  /** three days by the calendar over an 8 km route the first day walks all of */
-  function mountRoute(more: TripDay[] = []) {
+  const mountRoute = (more: TripDay[] = []) =>
     mountWith([{ id: "d1", sortOrder: 0, distanceM: 8000 }, ...more], { trailDistanceM: 8000, routeGeometry: ROUTE });
-  }
+  const buttons = (i: number) => row(i).findAll(".plan__wpadd button").map((b) => b.text());
 
-  it("is what a blank day on a list without a route becomes when its distance is 0", async () => {
-    mountPlan();
-    // a blank day there is one still to be typed in: dashes, and nothing said
-    expect(noWalk(1).exists()).toBe(false);
-    distance(1).element.value = "0";
-    await distance(1).trigger("change");
-    expect(controller.addDay).toHaveBeenCalledTimes(1);
-    expect(controller.updateDay).toHaveBeenCalledWith("new1", { distanceM: "", rest: true });
-    await flushPromises();
-    expect(noWalk(1).text()).toBe("No walking");
-    expect(hasDistance(1)).toBe(false);
+  it("isn't there on a blank day, with a route or without, which offers one and a place", () => {
+    for (const mountIt of [mountPlan, mountRoute]) {
+      mountIt();
+      expect([0, 1, 2].map(hasHike)).toEqual([true, false, false]);
+      expect([0, 1].map(buttons)).toEqual([["Add a place"], ["Add a hike", "Add a place"]]);
+      expect(wrapper.text()).not.toContain("No walking");
+      expect(row(1).text()).not.toContain("Where you sleep");
+    }
   });
 
-  // a day past the route's end with nothing in it was four dashes and a "No walking"
-  // beside them (Ryan, 2026-12-06: "if there's no info, we should just say no walking")
-  it("is what a day the route doesn't reach reads as, and opens to type a distance into", async () => {
-    mountRoute();
-    expect(noWalk(0).exists()).toBe(false);
-    expect(hasDistance(1)).toBe(false);
-    await noWalk(1).trigger("click");
+  it("is stored when it's added, with its distance ready to type, starting where the day before ended", async () => {
+    mountWith([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "v", label: "Hike", kind: "walk", to: { label: "Kasuga" } }] }]);
+    await adder(1)!.trigger("click");
     await flushPromises();
-    // open, with the distance ready to type into, and nothing stored for having opened it
-    expect(noWalk(1).exists()).toBe(false);
+    expect(controller.updateDay).toHaveBeenCalledWith("new1", { entries: [expect.objectContaining({ kind: "walk", from: { label: "Kasuga" } })] });
     expect(document.activeElement).toBe(distance(1).element);
-    expect(controller.addDay).not.toHaveBeenCalled();
-    expect(controller.updateDay).not.toHaveBeenCalled();
-    // left with nothing typed, it reads as it did
+    // left with nothing typed, it stays: it was added
     distance(1).element.blur();
     await flushPromises();
-    expect(noWalk(1).exists()).toBe(true);
+    expect(hasHike(1)).toBe(true);
+    expect(adder(1)).toBeUndefined();
   });
 
-  it("stays open on a link it refuses, which says why", async () => {
-    mountRoute();
-    await noWalk(1).trigger("click");
+  it("goes in among the day's places, before the hotel", async () => {
+    mountWith([{ id: "d1", sortOrder: 0, entries: [{ id: "b", label: "Breakfast" }, { id: "h", label: "Hotel", kind: "stay" }] }]);
+    await adder(0)!.trigger("click");
+    expect(days()[0]!.entries!.map((e) => e.label)).toEqual(["Breakfast", "Hike", "Hotel"]);
+  });
+
+  it("comes with a line drawn for the day, or a trailhead, and not with one the day before handed on", () => {
+    mountWith([{ id: "d1", sortOrder: 0 }, { id: "d2", sortOrder: 1, pieces: [0] }], { trailDistanceM: 3000, routeGeometry: encodePolyline(line(3000)) });
+    expect([0, 1, 2].map(hasHike)).toEqual([false, true, false]);
+    const from = { label: "Kasuga" };
+    const starts = (id: string): TripDay => ({ id: "d2", sortOrder: 1, entries: [{ id, label: "Hike", kind: "walk", from }] });
+    mountRoute([starts("d2.walk")]);
+    expect(hasHike(1)).toBe(true);
+    const ends: TripDay = { id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "v", label: "Hike", kind: "walk", to: from }] };
+    mountWith([ends, starts("d2.walk")], { trailDistanceM: 8000, routeGeometry: ROUTE });
+    expect(hasHike(1)).toBe(false);
+    // added by hand, it's there whatever it says
+    mountWith([ends, starts("added")], { trailDistanceM: 8000, routeGeometry: ROUTE });
+    expect(hasHike(1)).toBe(true);
+  });
+
+  it("goes when its distance is 0, and comes back on a day marked so when one is added", async () => {
+    mountPlan();
+    distance(0).element.value = "0";
+    await distance(0).trigger("change");
+    expect(controller.updateDay).toHaveBeenLastCalledWith("d1", { distanceM: "", rest: true });
     await flushPromises();
+    expect(hasHike(0)).toBe(false);
+    await adder(0)!.trigger("click");
+    await flushPromises();
+    expect(controller.updateDay).toHaveBeenLastCalledWith("d1", expect.objectContaining({ rest: false }));
+    expect(hasHike(0)).toBe(true);
+  });
+
+  it("is taken off by its bin, with its figures and the night its trail end named, and the day's places stay", async () => {
+    mountWith([{ id: "d1", sortOrder: 0, distanceM: 8000, ascentM: 300, label: "Kasuga", entries: [{ id: "b", label: "Breakfast" }, { id: "w", label: "Hike", kind: "walk", to: { label: "Kasuga" } }] }]);
+    await row(0).get('button[aria-label="Remove the hike from day 1"]').trigger("click");
+    await flushPromises();
+    expect(controller.updateDay).toHaveBeenLastCalledWith("d1", { entries: [{ id: "b", label: "Breakfast" }], distanceM: "", ascentM: "", descentM: "", pieces: [], rest: false, label: "" });
+    expect(hasHike(0)).toBe(false);
+    expect(buttons(0)).toEqual(["Add a hike", "Add a place"]);
+  });
+
+  it("stays off a day the route would still run through", async () => {
+    const jump = [...line(3000), ...line(2000, 46).map((p, k) => (k ? p : { ...p, jump: true as const }))];
+    mountWith([{ id: "d1", sortOrder: 0 }, { id: "d2", sortOrder: 1 }], { trailDistanceM: 5000, routeGeometry: encodePolyline(jump) });
+    expect(hasHike(1)).toBe(true);
+    await row(1).get('button[aria-label="Remove the hike from day 2"]').trigger("click");
+    await flushPromises();
+    expect(controller.updateDay).toHaveBeenLastCalledWith("d2", expect.objectContaining({ rest: true }));
+    expect(hasHike(1)).toBe(false);
+  });
+
+  it("keeps a link it refuses up, which says why", async () => {
+    mountRoute([hiked("d2", 1)]);
+    await row(1).get('input[aria-label="Where the hike on day 2 starts"]').trigger("focusin");
     await row(1).findAll("button").find((b) => b.text() === "Add trail link")!.trigger("click");
     await flushPromises();
     const link = row(1).get<HTMLInputElement>("input[type=url]");
@@ -393,37 +438,6 @@ describe("a day with no walking", () => {
     await link.trigger("keydown", { key: "Enter" });
     await flushPromises();
     expect(row(1).get('.linkpanel [role="alert"]').text()).toContain("isn’t a link");
-    expect(row(1).get<HTMLInputElement>("input[type=url]").element.value).toBe("not a link");
-  });
-
-  it("stays open while focus is on the hike's other rows, and once it has a trailhead", async () => {
-    mountRoute([{ id: "d2", sortOrder: 1 }]);
-    await noWalk(1).trigger("click");
-    await flushPromises();
-    const head = row(1).get('input[aria-label="Where the hike on day 2 starts"]');
-    await row(1).get(".plan__hikefigs").trigger("focusout", { relatedTarget: head.element });
-    expect(noWalk(1).exists()).toBe(false);
-    // a day with its trailhead said walks, whatever has the focus
-    mountRoute([{ id: "d2", sortOrder: 1, entries: [{ id: "w", label: "Hike", kind: "walk", from: { label: "Kasuga" } }] }]);
-    expect(noWalk(1).exists()).toBe(false);
-    // unless that's only where the day before left off
-    mountWith([
-      { id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "v", label: "Hike", kind: "walk", to: { label: "Kasuga" } }] },
-      { id: "d2", sortOrder: 1, entries: [{ id: "w", label: "Hike", kind: "walk", from: { label: "Kasuga" } }] },
-    ], { trailDistanceM: 8000, routeGeometry: ROUTE });
-    expect(noWalk(1).exists()).toBe(true);
-  });
-
-  it("comes off a day marked so when a distance is typed into it", async () => {
-    mountRoute([{ id: "d2", sortOrder: 1, rest: true }]);
-    await noWalk(1).trigger("click");
-    await flushPromises();
-    distance(1).element.value = "5";
-    await distance(1).trigger("change");
-    expect(controller.updateDay).toHaveBeenLastCalledWith("d2", { distanceM: expect.any(Number), rest: false });
-    await row(1).get(".plan__hikefigs").trigger("focusout", { relatedTarget: null });
-    expect(noWalk(1).exists()).toBe(false);
-    expect(hasDistance(1)).toBe(true);
   });
 });
 
