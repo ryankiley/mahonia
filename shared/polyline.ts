@@ -309,6 +309,9 @@ function roundOnPiece(points: readonly LatLon[], cum: Cum, i: number, alongM: nu
   return metreOn(piece, jumpsAlongM(points, cum), alongM);
 }
 
+/** Where each piece of a route runs, in the TRAIL's metres (jumpsOnTrailM): one, for a line whole. */
+export const piecesOnTrail = (points: readonly LatLon[], trailM: number) => cutAt(0, jumpsOnTrailM(points, trailM), trailM);
+
 /** How much nearer a later pass of the route has to be to win over an earlier one. */
 const SAME_PASS_M = 150;
 

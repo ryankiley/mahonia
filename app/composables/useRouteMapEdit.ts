@@ -1,8 +1,11 @@
-import type { GeoJSONSource, Map as GlMap, MapMouseEvent, MapTouchEvent } from "maplibre-gl";
+import type { ExpressionSpecification, GeoJSONSource, Map as GlMap, MapMouseEvent, MapTouchEvent } from "maplibre-gl";
 import { computed, ref, shallowRef } from "vue";
-import { RouteEditor, reshape, type SaveRoute } from "~~/shared/routeEdit";
-import { lineToTrail, nearestAlongM, pointAlong, sliceAlong } from "~~/shared/polyline";
-import { dayRows, walkingDays, type EditDays, type PieceDays } from "~~/shared/routeDays";
+import { carriedM, LineGauge, RouteEditor, reshape, typedAfter, type SaveRoute } from "~~/shared/routeEdit";
+import { decodePolyline, lineToTrail, nearestAlongM, piecesOnTrail, pointAlong, sliceAlong } from "~~/shared/polyline";
+import { MAX_DAYS } from "~~/shared/ops";
+import { dayRows, daysAsBegan, daysName, piecesOfDays, tripEdited, walkingDays, type EditDay, type EditDays, type PieceDays } from "~~/shared/routeDays";
+import { dayHolds } from "~~/shared/tripDates";
+import { tripDayRanges } from "~~/shared/tripDay";
 import { cumulativeM, MAX_ROUTE_PIECES, type LatLon } from "~~/shared/routeCodec";
 import { between } from "~~/shared/wayBack";
 import { metresPerPixel } from "~~/shared/trails/grid";
@@ -47,6 +50,13 @@ import { motionIsInstant } from "~/plugins/inputModality.client";
  * is the first day's still without one. The first line, with no day picked, is every day's: one
  * long trail, cut by its camps. Changed in the list (setDays), saved with the line.
  *
+ * A PATH SELECTED (Ryan, 2026-12-22: "select any path and then break it into equal pieces and say
+ * how many I want"): a tap on a line with the drag tool, or its row in the bar, and the bar is that
+ * line's (RoutePathPanel): split into days, given to others, or deleted. Its days are drawn in
+ * their colours with a dot where one ends, which slides along the line under a drag, the other
+ * dots staying where they are. Where each day ends is worked out as the list will
+ * (shared/tripDay tripDayRanges), so what's shown is what's saved.
+ *
  * The line being edited is drawn here, over the map's own route, which steps aside while it is
  * (RouteMap's renderLegs), and so do the pins: their places are worked out as it saves
  * (shared/routeEdit's reshape), and shown again once the edit is left.
@@ -70,6 +80,8 @@ const ANCHOR_ROOM_PX = 18;
 const DRAG_SLOP_PX = 4;
 /** A stroke shorter than this is a slip, not a line. */
 const MIN_STROKE_M = 40;
+/** The least of a line a split leaves a day, in metres: under it a day is a leftover (tripDayRanges). */
+const MIN_DAY_M = 250;
 /** The closest out a line can be drawn from: a valley's trails, a few kilometres across. */
 const DRAW_ZOOM = 10;
 /**
@@ -80,7 +92,8 @@ const DRAW_ZOOM = 10;
  */
 const ZOOM_IN_STEP = 6;
 
-const linesOf = (lines: { kind: string; points: LatLon[] }[]) => collection(lines.map((l) => lineFeature(l.points, { kind: l.kind })));
+const linesOf = (lines: { points: LatLon[]; kind: string; color?: string; edge?: string; dim?: boolean }[]) =>
+  collection(lines.map(({ points, ...properties }) => lineFeature(points, properties)));
 
 /** how far a place is from a point of the map's canvas, in pixels */
 function pxFrom(m: GlMap, p: LatLon, x: number, y: number): number {
@@ -94,6 +107,16 @@ function nearOn(m: GlMap, line: readonly LatLon[], cum: number[], ll: LatLon, x:
   const s = nearestAlongM(line, ll, cum);
   const on = pointAlong(line, s, cum);
   return on ? { s, px: pxFrom(m, on, x, y) } : null;
+}
+
+/** a day's stretch of the selected segment, in the trail's metres; `placed`: its hike's own ends say so */
+interface Stretched {
+  day: number;
+  fromM: number;
+  toM: number;
+  placed: boolean;
+  /** what the day walks besides, on another line */
+  elsewhere: number;
 }
 
 interface EditDeps {
@@ -112,6 +135,8 @@ interface EditDeps {
   mapPoint: (x: number, y: number) => [number, number];
   /** the edit's colours, resolved: its line and the edge under it, and an anchor's rim */
   ink: () => { line: string; edge: string; rim: string };
+  /** the same for one of the trip's days, by its index */
+  dayInk: (day: number) => { line: string; edge: string; rim: string };
   /** the days each segment is walked on, in the line's order, and whether the list says so
    *  itself or they fall out of its days (shared/routeDays) */
   days: () => EditDays;
@@ -199,12 +224,19 @@ export function useRouteMapEdit(d: EditDeps) {
   let savedStep = 0;
   /** what the list said as the edit began: each save writes over it */
   let began: { trailM?: number } & EditDays = { of: [], said: false };
+  /** the trail's metres to one of the old line's */
+  let scale = 1;
+  /** The line as it stands, measured once for every reader of it: whatever changes the line draws
+   *  it again after (render), or settles the path selected, and either forgets it. */
+  let gauged: LineGauge | null = null;
+  const gauge = (ed: RouteEditor) => (gauged ??= new LineGauge(ed, scale));
+  /** whether the days say which lines they walk, on the list or in this edit */
+  const daysSaid = (ed: RouteEditor) => began.said || ed.daysEdited;
   /** the day whose line is next to be drawn, while the pen is a day's */
   const picked = ref<number | null>(null);
   const canUndo = computed(() => (version.value, editor.value?.canUndo ?? false));
   const canRedo = computed(() => (version.value, editor.value?.canRedo ?? false));
   const edited = computed(() => (version.value, editor.value?.edited ?? false));
-  /** how many segments: all the bar reads while there's one, so a drag of it draws no bar again */
   /** a press of a tool is down on the map */
   const pressing = ref(false);
   /** Where the last line ends, while the pen is out and its way back could be added: the place
@@ -218,6 +250,9 @@ export function useRouteMapEdit(d: EditDeps) {
     const end = pts.at(-1)!;
     return { lat: end.lat, lon: end.lon, fromAbove: pts.at(-2)!.lat > end.lat };
   });
+  /** how many days the trip has, those a split added with them */
+  const dayCount = computed(() => (version.value, editor.value?.trip.length ?? 0));
+  /** how many segments: all the bar reads while there's one, so a drag of it draws no bar again */
   const segmentCount = computed(() => (version.value, editor.value?.segments().length ?? 0));
   /** the route's segments as the line stands: how long each is, in the trail's metres, and the
    *  days that walk it */
@@ -225,17 +260,40 @@ export function useRouteMapEdit(d: EditDeps) {
     void version.value;
     const ed = editor.value;
     if (!ed) return [];
-    const scale = lineToTrail(cumulativeM(ed.oldLine).at(-1) ?? 0, began.trailM);
     const days = ed.days();
-    return ed.segments().map((s, k) => ({
-      lengthM: ed.legs.slice(s.from, s.to).reduce((m, l) => m + (cumulativeM(l.points).at(-1) ?? 0) * (l.kind === "kept" ? scale : 1), 0),
-      days: days[k]!,
-    }));
+    return ed.segments().map((s, k) => ({ lengthM: gauge(ed).walkM(s.from, s.to), days: days[k]! }));
   });
   /** the bar's list: each day beside its line, on a trip with days to pick between */
   const dayList = computed(() => {
-    const { count = 0 } = (void editing.value, began);
+    const count = dayCount.value;
     return count > 1 ? dayRows(segments.value.map((s) => s.days), count) : [];
+  });
+  /** the segment selected, and each of its days' stretch of it as the list will have it, in the
+   *  trail's metres (settle) */
+  const selected = ref<number | null>(null);
+  const stretches = shallowRef<Stretched[]>([]);
+  /** how many segments there were as it was selected: joined, parted or drawn, its place among them is another's */
+  let among = 0;
+  /** what the bar says of the selected segment */
+  const path = computed(() => {
+    const ed = editor.value;
+    const k = selected.value;
+    const s = k == null ? undefined : segments.value[k];
+    if (!ed || !s) return null;
+    // a line nobody has split up is every day's, and in one piece
+    const said = daysSaid(ed);
+    const days = said ? s.days : stretches.value.map((w) => w.day);
+    const pieces = Math.max(1, days.length);
+    const room = Math.min(MAX_DAYS - dayCount.value + pieces, Math.floor(s.lengthM / MIN_DAY_M));
+    return {
+      line: k!,
+      lengthM: s.lengthM,
+      days,
+      said,
+      pieces,
+      most: Math.max(pieces, room),
+      walks: stretches.value.map((w) => ({ day: w.day, m: w.toM - w.fromM })),
+    };
   });
   /** the segments pointed at in the bar's list, marked out on the map */
   let lit: readonly number[] = [];
@@ -263,6 +321,9 @@ export function useRouteMapEdit(d: EditDeps) {
   const layerIds = new Set<string>();
   /** the arrows' colours, read as the layers are made: every move of a drag draws them again */
   let arrowInk: ArrowInk | null = null;
+  /** the days' colours, each read once for the same reason */
+  const dayInks = new Map<number, ReturnType<EditDeps["dayInk"]>>();
+  const inkOfDay = (day: number) => dayInks.get(day) ?? dayInks.set(day, d.dayInk(day)).get(day)!;
 
   /** The edit's sources and layers, on top, while there is an edit: as it starts, and on each
    *  style the map loads during one. A map nobody is editing carries none of them. */
@@ -271,14 +332,15 @@ export function useRouteMapEdit(d: EditDeps) {
     for (const id of SOURCES) m.addSource(id, { type: "geojson", data: collection() });
     drafted = false;
     const ink = d.ink();
+    dayInks.clear();
     arrowInk = ink;
     /** a line layer over the legs (or the draft) of these kinds; dashed, its caps are butt unless said */
     const line = (
       id: string,
       kinds: string[],
-      color: string,
+      color: string | ExpressionSpecification,
       width: number,
-      look: { source?: string; dash?: number[]; cap?: "round"; opacity?: number } = {},
+      look: { source?: string; dash?: number[]; cap?: "round"; opacity?: number | ExpressionSpecification } = {},
     ) => {
       layerIds.add(id);
       m.addLayer({
@@ -295,11 +357,16 @@ export function useRouteMapEdit(d: EditDeps) {
         },
       });
     };
+    // the rest of the route, while a path of it is selected
+    const opacity: ExpressionSpecification = ["case", ["get", "dim"], 0.35, 1];
     // the segment pointed at in the bar, a band round its line
     line(`${EDIT_LINE}-lit`, ["lit"], ink.line, 16, { source: EDIT_DRAFT, opacity: 0.35 });
-    line(`${EDIT_LINE}-casing`, ["kept", "trail", "free"], ink.edge, 7);
-    line(EDIT_LINE, ["kept", "trail"], ink.line, 4);
-    line(`${EDIT_LINE}-free`, ["free"], ink.line, 4, { dash: [1.5, 1.2] });
+    line(`${EDIT_LINE}-casing`, ["kept", "trail", "free"], ink.edge, 7, { opacity });
+    line(EDIT_LINE, ["kept", "trail"], ink.line, 4, { opacity });
+    line(`${EDIT_LINE}-free`, ["free"], ink.line, 4, { dash: [1.5, 1.2], opacity });
+    // the selected path's days, each in its colour
+    line(`${EDIT_LINE}-days-edge`, ["day"], ["get", "edge"], 7, { source: EDIT_DRAFT });
+    line(`${EDIT_LINE}-days`, ["day"], ["get", "color"], 4, { source: EDIT_DRAFT });
     // a gap: dots between its two ends, the way the line will go once it's joined up
     line(`${EDIT_LINE}-gap`, ["gap"], ink.line, 3, { dash: [0, 2.5], cap: "round", opacity: 0.6 });
     line(`${EDIT_LINE}-sketch`, ["sketch"], ink.line, 3, { source: EDIT_DRAFT, dash: [1, 1.5] });
@@ -323,7 +390,7 @@ export function useRouteMapEdit(d: EditDeps) {
         source: EDIT_ANCHORS,
         ...(key ? {} : { minzoom: ANCHOR_ZOOM }),
         filter: ["==", ["get", "key"], key],
-        paint: { "circle-radius": key ? 6 : 4.5, "circle-color": ink.rim, "circle-stroke-color": ink.line, "circle-stroke-width": 2.5 },
+        paint: { "circle-radius": key ? 6 : 4.5, "circle-color": ink.rim, "circle-stroke-color": ["coalesce", ["get", "color"], ink.line], "circle-stroke-width": 2.5 },
       });
     };
     layerIds.add(`${EDIT_ANCHORS}-loop`);
@@ -336,6 +403,15 @@ export function useRouteMapEdit(d: EditDeps) {
     });
     dot(`${EDIT_ANCHORS}-all`, false);
     dot(EDIT_ANCHORS, true);
+    // where one of the selected path's days ends: a bigger dot, in that day's colour
+    layerIds.add(`${EDIT_ANCHORS}-split`);
+    m.addLayer({
+      id: `${EDIT_ANCHORS}-split`,
+      type: "circle",
+      source: EDIT_ANCHORS,
+      filter: ["==", ["get", "key"], "split"],
+      paint: { "circle-radius": 8, "circle-color": ["get", "color"], "circle-stroke-color": ink.rim, "circle-stroke-width": 3 },
+    });
     render();
   }
 
@@ -379,21 +455,44 @@ export function useRouteMapEdit(d: EditDeps) {
   /** the stretch a rub has reached so far, along the line as it stood when the rub began */
   let rubbed: LatLon[] = [];
   function render() {
+    gauged = null;
+    const ed = editor.value;
+    const on = selected.value == null ? undefined : ed?.segments()[selected.value];
+    const legs = (ed?.legs ?? []).map(({ kind, points }, i) => ({ kind, points, dim: !!on && (i < on.from || i >= on.to) }));
+    if (d.styled()) source(EDIT_LINE)?.setData(linesOf(legs.filter((l) => l.kind !== "jump")));
+    renderDays();
+  }
+  /** All that's on the line and not the line itself: what a dot sliding along it changes. */
+  function renderDays() {
     version.value++;
     if (!d.styled()) return;
     const ed = editor.value;
-    source(EDIT_LINE)?.setData(linesOf((ed?.legs ?? []).filter((l) => l.kind !== "jump")));
+    const at = (p: LatLon, properties: Record<string, unknown>) => ({ type: "Feature" as const, properties, geometry: { type: "Point" as const, coordinates: [p.lon, p.lat] } });
     source(EDIT_ANCHORS)?.setData(
-      collection(
-        [...(ed ? shown(ed) : []), ...(closing ? [{ p: closing, when: "loop" }] : [])].map((a) => ({
-          type: "Feature",
-          properties: { key: a.when === "loop" ? "loop" : a.when === "always" },
-          geometry: { type: "Point", coordinates: [a.p.lon, a.p.lat] },
-        })),
-      ),
+      collection([
+        ...(ed ? shown(ed).map((a) => at(a.p, { key: a.when === "always", color: dotColor(ed, a.k) })) : []),
+        ...(closing ? [at(closing, { key: "loop" })] : []),
+        ...splits().map((s) => at(s.p, { key: "split", color: s.color })),
+      ]),
     );
     renderArrows(ed);
     renderDraft();
+  }
+  /** The selected path's days, where there's more than one, as places along the edit's own line,
+   *  each in its colours. */
+  function dayParts(ed: RouteEditor) {
+    if (stretches.value.length < 2) return [];
+    const g = gauge(ed);
+    return stretches.value.map((s) => ({ fromM: g.lineAt(s.fromM, true), toM: g.lineAt(s.toM), ink: inkOfDay(s.day) }));
+  }
+  /** Anchor k's colour, where it's on the selected path: the day's whose stretch it's on. */
+  function dotColor(ed: RouteEditor, k: number): string | null {
+    const on = selected.value == null ? undefined : ed.segments()[selected.value];
+    if (!on || k < on.from || k > on.to) return null;
+    const { legs, cum } = gauge(ed);
+    const at = legs[k]?.at ?? cum.at(-1)!;
+    const parts = dayParts(ed);
+    return (parts.find((s) => at <= s.toM + 0.01) ?? parts.at(-1))?.ink.line ?? null;
   }
   /** Which way the line goes, each side of a gap: a gap is no walk yet, so it has no way. */
   function renderArrows(ed: RouteEditor | null) {
@@ -403,7 +502,9 @@ export function useRouteMapEdit(d: EditDeps) {
     if (!ed) return void source(EDIT_ARROWS)?.setData(collection());
     const at = ed.anchorsAlong();
     const gaps = ed.legs.flatMap((l, k) => (l.kind === "gap" ? [{ fromM: at[k]!, toM: at[k + 1]! }] : []));
-    source(EDIT_ARROWS)?.setData(arrowsAlong(m, ed.line(), between(gaps).map((s) => ({ ...s, ink }))));
+    const days = dayParts(ed);
+    const rest = between([...gaps, ...days].sort((a, b) => a.fromM - b.fromM)).map((s) => ({ ...s, ink }));
+    source(EDIT_ARROWS)?.setData(arrowsAlong(m, gauge(ed).line, [...days, ...rest]));
   }
   /**
    * Whether the draft's source holds anything, so an empty draft isn't handed to the map again.
@@ -416,9 +517,13 @@ export function useRouteMapEdit(d: EditDeps) {
     if (!d.styled()) return;
     const ed = editor.value;
     const at = ed?.segments() ?? [];
-    const bands = lit.flatMap((k) => at[k] ?? []).map((s) => ed!.legs.slice(s.from, s.to).flatMap((l) => l.points));
+    const { line, cum } = ed ? gauge(ed) : { line: [], cum: [] };
+    const days = (ed ? dayParts(ed) : []).map((s) => ({ kind: "day", points: sliceAlong(line, s.fromM, s.toM, cum), color: s.ink.line, edge: s.ink.edge }));
+    const marked = lit.length || selected.value == null || days.length ? lit : [selected.value];
+    const bands = marked.flatMap((k) => at[k] ?? []).map((s) => ed!.legs.slice(s.from, s.to).flatMap((l) => l.points));
     const drafts = [
       ...bands.map((points) => ({ kind: "lit", points })),
+      ...days,
       { kind: "sketch", points: closing && sketch.length ? [...sketch, closing] : sketch },
       { kind: "erasing", points: rubbed },
     ].filter((x) => x.points.length > 1);
@@ -433,12 +538,19 @@ export function useRouteMapEdit(d: EditDeps) {
   function start(fresh = false) {
     if (editing.value || (!fresh && d.line().length < 2)) return;
     const days = d.days();
-    // a first line, with no day picked, is every day's
-    began = { trailM: d.trailM(), ...days, ...(fresh ? { cut: [] } : {}) };
+    began = {
+      trailM: d.trailM(),
+      ...days,
+      // as they are now: the list's own change under the edit as it saves
+      days: days.days?.map((day) => day && { ...day }),
+      // a first line, with no day picked, is every day's
+      ...(fresh ? { cut: [] } : {}),
+    };
     picked.value = null;
     savedStep = 0;
     // a copy, so each edit's line is its own: useRouteSave tells one edit from the next by it
-    editor.value = new RouteEditor(fresh ? [] : [...d.line()], fresh ? [] : days.of);
+    editor.value = new RouteEditor(fresh ? [] : [...d.line()], fresh ? [] : days.of, days.count);
+    scale = lineToTrail(cumulativeM(editor.value.oldLine).at(-1) ?? 0, began.trailM);
     lit = [];
     tool.value = fresh ? "draw" : "drag";
     note.value = hint();
@@ -456,6 +568,8 @@ export function useRouteMapEdit(d: EditDeps) {
     removeLayers();
     editing.value = false;
     editor.value = null;
+    selected.value = null;
+    stretches.value = [];
     note.value = "";
     render();
     d.redraw();
@@ -477,8 +591,8 @@ export function useRouteMapEdit(d: EditDeps) {
     if (legs.filter((l) => l.kind === "jump").length >= MAX_ROUTE_PIECES)
       return void (note.value = `A route can have up to ${MAX_ROUTE_PIECES} separate lines. Join some up to save it.`);
     try {
-      const days = ed.daysEdited || began.said ? ed.days() : undefined;
-      await d.save(ed.oldLine, !ed.edited ? "before" : legs.length ? reshape(ed.oldLine, legs, began.trailM) : "none", days);
+      const days = daysSaid(ed) ? ed.days() : undefined;
+      await d.save(ed.oldLine, !ed.edited ? "before" : legs.length ? reshape(ed.oldLine, legs, began.trailM) : "none", days, tripEdited(ed.trip) ? ed.trip : undefined);
       savedStep = at;
     } catch {
       note.value = "Couldn’t save the route. It’s tried again with your next change, or as you leave.";
@@ -505,6 +619,7 @@ export function useRouteMapEdit(d: EditDeps) {
     if (gesture || !ed || !(way === "undo" ? ed.canUndo : ed.canRedo)) return;
     ed[way]();
     note.value = hint();
+    settle();
     render();
     void keep();
   }
@@ -512,22 +627,119 @@ export function useRouteMapEdit(d: EditDeps) {
   function setDays(k: number, days: PieceDays) {
     const ed = editor.value;
     if (gesture || !ed) return;
+    change(ed, () => ed.setDays(k, days));
+  }
+  /** One step of the edit, made at a press: to undo as a drag is, and saved. */
+  function change(ed: RouteEditor, make: () => void, say?: () => string) {
     ed.begin();
-    ed.setDays(k, days);
+    make();
     ed.commit();
+    settle();
+    if (say) note.value = say();
     render();
     void keep();
+  }
+
+  // ---- a path selected ----
+
+  /** Where the selected segment's days stand on it now, as the list will work them out: its own
+   *  figures for the days, but for those this edit gave them. A selection of a segment that's gone
+   *  goes with it. */
+  function settle() {
+    gauged = null;
+    const ed = editor.value;
+    const k = selected.value;
+    if (!ed || k == null || ed.segments().length !== among) {
+      selected.value = null;
+      stretches.value = [];
+      return;
+    }
+    const r = reshape(ed.oldLine, ed.apart(), began.trailM);
+    const points = decodePolyline(r.geometry);
+    const said = daysSaid(ed);
+    const of = ed.days();
+    const pieces = said ? piecesOfDays(of, ed.trip.length) : [];
+    const days = began.days ?? [];
+    const typed = typedAfter(r, days, began.ranges ?? [], said ? daysAsBegan(of, ed.trip) : undefined);
+    const ranges = tripDayRanges(
+      ed.trip.map((e, i) => {
+        const had = e.was == null ? null : days[e.was];
+        const on = e.was == null ? undefined : typed[e.was];
+        const m = e.m !== undefined ? e.m : on ? carriedM(r, on) : on === null ? null : had?.distanceM;
+        return { entries: had?.entries, rest: pieces[i]?.length ? undefined : had?.rest, pieces: pieces[i], distanceM: m ?? undefined };
+      }),
+      points,
+      r.trailM,
+    );
+    const [from, to] = piecesOnTrail(points, r.trailM)[k] ?? [0, 0];
+    stretches.value = ranges
+      .map((x, day) => {
+        const [fromM, toM] = [Math.max(from, x.fromM), Math.min(to, x.toM)];
+        return { day, fromM, toM, placed: !!x.placed, elsewhere: x.toM - x.fromM - (toM - fromM) };
+      })
+      .filter((x) => x.toM - x.fromM > 1)
+      .sort((a, b) => a.fromM - b.fromM);
+  }
+  /** the dots between the selected segment's days: where one ends and the next starts */
+  function splits(): { i: number; color: string; p: LatLon }[] {
+    const ed = editor.value;
+    if (!ed) return [];
+    const { line, cum } = gauge(ed);
+    return dayParts(ed).slice(0, -1).flatMap((s, i) => {
+      const p = pointAlong(line, s.toM, cum);
+      return p ? [{ i, color: s.ink.line, p }] : [];
+    });
+  }
+  function choose(k: number | null) {
+    selected.value = k;
+    among = editor.value?.segments().length ?? 0;
+  }
+  /** Segment k selected, or, null, none. */
+  function select(k: number | null) {
+    if (gesture && k != null && !lifting) return;
+    if (k != null && tool.value !== "drag") setTool("drag");
+    choose(k);
+    lit = [];
+    settle();
+    render();
+  }
+  /** A tap on the map while editing: off every line, it lets go of the one selected. */
+  function onTap(e: MapMouseEvent) {
+    if (!editing.value || selected.value == null || tool.value !== "drag") return;
+    if (!hitAt(e.point.x, e.point.y, { lat: e.lngLat.lat, lon: e.lngLat.lng })) select(null);
+  }
+  /** The selected segment split into `n` equal days (RouteEditor.splitDays), as one step to undo. */
+  function split(n: number) {
+    const ed = editor.value;
+    const p = path.value;
+    if (gesture || !ed || !p || n < 1 || n > p.most) return;
+    const walked = new Set(began.of.flat());
+    // a day right after it that's empty, or that walked a line before, is taken before one is added
+    const free = (day: EditDay) => {
+      if (day.was == null) return true;
+      const had = began.days?.[day.was];
+      return !began.rest?.includes(day.was) && (walked.has(day.was) || !had || !dayHolds(had));
+    };
+    const on = p.days.length ? p.days : (ed.days()[p.line] ?? []).slice(0, 1);
+    change(ed, () => ed.splitDays(p.line, n, free, on), () => {
+      // a day whose hike has its own start and end is cut there, whatever share it's given
+      const own = stretches.value.filter((s) => s.placed).map((s) => s.day);
+      return own.length ? `${daysName(own)} ${own.length > 1 ? "keep their" : "keeps its"} own start and end.` : hint();
+    });
+  }
+  /** The selected segment taken out, as one step to undo. */
+  function removePath() {
+    const ed = editor.value;
+    const k = selected.value;
+    if (gesture || busy.value || !ed || k == null) return;
+    // the path it was is gone from the line, so nothing is selected (settle)
+    change(ed, () => ed.removeSegment(k), hint);
   }
   /** The last segment walked back the way it came, as one step to undo. */
   function doubleBack() {
     const ed = editor.value;
     if (gesture || busy.value || !ed) return;
-    ed.begin();
-    ed.doubleBack();
-    ed.commit();
-    note.value = hint();
-    render();
-    void keep();
+    change(ed, () => ed.doubleBack(), hint);
   }
   /** These segments marked out on the map, or none. */
   function light(ks: readonly number[]) {
@@ -545,7 +757,9 @@ export function useRouteMapEdit(d: EditDeps) {
    *  without a line. A line that stood for every day is then the days' that are cut along it, or
    *  the first day's, and the rest are days still to draw. */
   function dayOfNew(ed: RouteEditor) {
-    const { count = 0, rest, cut, said } = began;
+    const { cut, said } = began;
+    const count = ed.trip.length;
+    const rest = ed.trip.flatMap((e, i) => (e.was != null && began.rest?.includes(e.was) ? [i] : []));
     if (count < 2) return;
     const k = ed.segments().length - 1;
     if (!k && picked.value == null) return ed.presumeDays(0, walkingDays(count, rest));
@@ -560,6 +774,7 @@ export function useRouteMapEdit(d: EditDeps) {
   function setTool(t: Tool) {
     tool.value = t;
     picked.value = null;
+    if (t !== "drag" && selected.value != null) select(null);
     note.value = hint();
     hover(null);
   }
@@ -618,25 +833,31 @@ export function useRouteMapEdit(d: EditDeps) {
       if (dist < bestD) [best, bestD] = [a.k, dist];
     }
     if (bestD <= reach) return { anchor: best };
-    const line = ed.line();
-    const on = nearOn(m, line, cumulativeM(line), ll, x, y);
+    const { line, cum } = gauge(ed);
+    const on = nearOn(m, line, cum, ll, x, y);
     if (!on || on.px > (tool.value === "erase" ? eraseReachPx() : reach)) return null;
     // past a line's end it's the end's dot, which says which part's end: two parts can meet there
     return bestD <= on.px + 0.5 ? { anchor: best } : { along: on.s };
   }
 
-  /** The pointer over the map, while editing: a hand where a press takes hold. True when the
+  /** The pointer over the map, while editing: a hand on a dot, which a press takes hold of, and a
+   *  finger on the line, which a press selects (Ryan, 2026-12-22) until it's dragged. True when the
    *  edit has answered for the cursor, so the map's own hover stays out of it. */
   function hover(e: MapMouseEvent | null): boolean {
     const m = d.map();
     if (!editing.value || !m) return false;
     if (gesture) return true;
     const canvas = m.getCanvas();
-    const over = () => !!e && !!hitAt(e.point.x, e.point.y, { lat: e.lngLat.lat, lon: e.lngLat.lng });
+    const over = () => {
+      if (!e) return "";
+      const { x, y } = e.point;
+      const hit = hitAt(x, y, { lat: e.lngLat.lat, lon: e.lngLat.lng });
+      return splitAt(x, y) != null || (hit && "anchor" in hit) ? "grab" : hit ? "pointer" : "";
+    };
     // the pen too far out to draw: a press zooms in (zoomInAt), and the pointer says so
     if (isPen(tool.value)) canvas.style.cursor = drawable() ? "crosshair" : "zoom-in";
     else if (tool.value === "erase") canvas.style.cursor = "crosshair";
-    else canvas.style.cursor = over() ? "grab" : "";
+    else canvas.style.cursor = over();
     return true;
   }
 
@@ -665,14 +886,15 @@ export function useRouteMapEdit(d: EditDeps) {
     else if (tool.value === "erase") act = rubbing(press, m, ed, ll);
     else {
       // a drag starts on the line, and a press beside it is the map's pan
-      const hit = hitAt(e.point.x, e.point.y, ll);
-      act = hit && dragging(press, ed, hit);
+      const cut = splitAt(e.point.x, e.point.y);
+      const hit = cut == null ? hitAt(e.point.x, e.point.y, ll) : null;
+      act = cut != null ? sliding(ed, cut) : hit && dragging(press, ed, hit);
     }
     if (!act) return;
     gesture = Object.assign(press, act);
     pressing.value = true;
     e.preventDefault();
-    m.getCanvas().style.cursor = tool.value === "drag" ? "grabbing" : "crosshair";
+    if (tool.value !== "drag") m.getCanvas().style.cursor = "crosshair";
     holdPan(m, oe, (ev) => {
       const end = onUp(ev).finally(() => {
         if (lifting === end) lifting = null;
@@ -709,6 +931,7 @@ export function useRouteMapEdit(d: EditDeps) {
     const g = gesture;
     if (!g) return;
     if (!g.moved && Math.hypot(ev.clientX - g.x0, ev.clientY - g.y0) < DRAG_SLOP_PX) return;
+    if (!g.moved && tool.value === "drag") d.map()!.getCanvas().style.cursor = "grabbing";
     g.moved = true;
     g.free = free.value || ev.altKey;
     const [x, y] = d.mapPoint(ev.clientX, ev.clientY);
@@ -730,6 +953,7 @@ export function useRouteMapEdit(d: EditDeps) {
     pressing.value = false;
     note.value = said ?? (unreached ? "Couldn’t reach the map’s trails, so that stretch is drawn straight." : hint());
     hover(null);
+    settle();
     render();
     void keep();
   }
@@ -927,11 +1151,19 @@ export function useRouteMapEdit(d: EditDeps) {
     };
     const tap = async () => {
       if (along === null) {
+        // an end is no dot to take out: it's a tap on its line
+        if (!ed.around(anchor)) return pick(ed.legs[anchor] && ed.legs[anchor]!.kind !== "jump" && ed.legs[anchor]!.kind !== "gap" ? anchor : anchor - 1);
         ed.begin();
         return removeAnchor(anchor, press.free);
       }
       const gap = ed.gapAt(along);
       if (gap >= 0) await joinGap(gap, press.free);
+      else pick(Math.max(0, ed.anchorsAlong().findLastIndex((at, i) => i < ed.legs.length && at <= along && !!ed.legs[i]!.points.length)));
+    };
+    /** the segment a leg is of, selected, or let go of where it was */
+    const pick = (leg: number) => {
+      const k = ed.segments().findIndex((s) => leg >= s.from && leg < s.to);
+      choose(k < 0 || k === selected.value ? null : k);
     };
     return {
       move(to, x, y) {
@@ -989,6 +1221,47 @@ export function useRouteMapEdit(d: EditDeps) {
     };
   }
 
+  /** the dot between two of the selected path's days a press is on, by its place among them */
+  function splitAt(x: number, y: number): number | null {
+    const m = d.map();
+    if (!m || tool.value !== "drag") return null;
+    const near = splits().map((s) => ({ i: s.i, px: pxFrom(m, s.p, x, y) })).sort((a, b) => a.px - b.px)[0];
+    return near && near.px <= d.reachPx() && !stretches.value[near.i]!.placed && !stretches.value[near.i + 1]!.placed ? near.i : null;
+  }
+
+  /** A DOT BETWEEN TWO DAYS SLID ALONG THE LINE: the two trade ground, neither under MIN_DAY_M, and
+   *  the other days stay where they are. Looked for on their own two stretches, so on a way back
+   *  over the way out it stays on the way it was. */
+  function sliding(ed: RouteEditor, i: number): Act {
+    const was = stretches.value;
+    const [a, b] = [was[i]!, was[i + 1]!];
+    const g = gauge(ed);
+    const least = Math.min(MIN_DAY_M, (b.toM - a.fromM) / 2);
+    const from = g.lineAt(a.fromM, true);
+    const near = sliceAlong(g.line, from, g.lineAt(b.toM), g.cum);
+    const nearCum = cumulativeM(near);
+    return {
+      move(p) {
+        const to = Math.max(a.fromM + least, Math.min(b.toM - least, g.trailAt(from + nearestAlongM(near, p, nearCum))));
+        stretches.value = was.with(i, { ...a, toM: to }).with(i + 1, { ...b, fromM: to });
+        renderDays();
+      },
+      lift() {
+        const now = stretches.value;
+        if (now === was) return;
+        const k = selected.value!;
+        const end = g.endM(ed.segments()[k]!.to);
+        ed.begin();
+        ed.setDays(k, now.map((s) => s.day).sort((x, y) => x - y));
+        // each as far as it now goes, and the last to the end of the line, wherever that comes to be
+        ed.setMetres(new Map(now.map((s, j) => [s.day, j === now.length - 1 && s.toM > end - 1 && !s.elsewhere ? null : Math.round(s.toM - s.fromM + s.elsewhere)])));
+        ed.commit();
+      },
+      drop() {
+        stretches.value = was;
+      },
+    };
+  }
   let unreached = false;
   /** What the map's trails answer, or `drawn`, the line as it was drawn, with them out of reach.
    *  The edit is busy while they are asked. */
@@ -1162,6 +1435,13 @@ export function useRouteMapEdit(d: EditDeps) {
     segmentCount,
     dayList,
     segments,
+    dayCount,
+    selected,
+    path,
+    select,
+    onTap,
+    split,
+    removePath,
     picked,
     drawDay,
     backAt,

@@ -1,20 +1,17 @@
 import { computed, ref, type ComputedRef, type Ref } from "vue";
-import { cutAt, decodePolyline, jumpsOnTrailM, routePieces, sliceAlong } from "~~/shared/polyline";
+import { decodePolyline, routePieces, sliceAlong } from "~~/shared/polyline";
 import { parseProfile, profileToString } from "~~/shared/profile";
 import type { LatLon } from "~~/shared/routeCodec";
-import { carryPinsByPlace, carryPlan, reshape, RouteEditor, spliceHeights, type Reshaped, type SaveRoute } from "~~/shared/routeEdit";
-import type { PieceDays } from "~~/shared/routeDays";
+import { carryPinsByPlace, carryPlan, reshape, RouteEditor, spliceHeights, typedAfter, type Reshaped, type SaveRoute } from "~~/shared/routeEdit";
+import { daysAsBegan, editTrip, tripOps, type EditDay, type PieceDays } from "~~/shared/routeDays";
+import type { Op } from "~~/shared/ops";
 import { isRouteEnd } from "~~/shared/ops";
 import { inDayOrder } from "~~/shared/routeSegments";
 import { differsFromTyped, ownTrailM } from "~~/shared/trailDistance";
-import type { TripDayRange } from "~~/shared/tripDay";
+import { shownDayCount, type TripDayRange } from "~~/shared/tripDay";
 import type { ListSnapshot, TripDay, Waypoint } from "~~/shared/types";
 import { routeHeights } from "~/utils/routeHeights";
 import { heightsOnMapTerrain } from "~/utils/trails";
-
-/** how far past its stretch a typed distance runs before it's one typed past the route's end,
- *  and not a figure rounded for the stretch */
-const PAST_END = 1.1;
 
 interface RoutePatch {
   routeGeometry: string;
@@ -35,6 +32,8 @@ interface Before {
   waypoints: Waypoint[];
   /** the pins as the last save of this edit left them; null before the first */
   left: Set<string> | null;
+  /** the days this edit's saves have put on the trip (a split's) */
+  added: Set<string>;
 }
 
 interface RouteSaveInput {
@@ -50,6 +49,8 @@ interface RouteSaveInput {
     updateDay: (id: string, patch: { distanceM: number | "" }) => void;
     /** each segment's days, in the order of the line the list now holds */
     sayPieces: (of: readonly PieceDays[]) => void;
+    /** the trip's days added, taken off and put in order (tripOps) */
+    changeDates: (change: { ops: Op[]; back: () => Op[] }) => void;
   };
 }
 
@@ -72,6 +73,10 @@ interface RouteSaveInput {
  * goes. Carried like the rest, it was the end of the old line's: 5.3 mi on Aso came out as the
  * 0.1 mi of Kuju the day had been left. Nor is a distance typed past the route's end cut to
  * what the route had left for it.
+ *
+ * A LINE SPLIT INTO DAYS (RouteEditor.splitDays) says how far each of them walks, or that they
+ * share it evenly, and that is what's kept of them; the days it added go in first (tripOps), and
+ * come off again once it's undone.
  *
  * AN EDIT SAVES AFTER EVERY CHANGE, and each time from the list as it was when the edit began
  * (Before), not from the last save: pins and days are carried once however many strokes there
@@ -100,7 +105,7 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }
   function beforeEdit(oldLine: readonly LatLon[]): Before {
     if (before?.oldLine === oldLine) return before;
     const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v));
-    return (before = { oldLine, snapshot: copy(snapshot.value), ranges: copy(ranges.value), stored: copy(stored.value), waypoints: copy(waypoints.value), left: null });
+    return (before = { oldLine, snapshot: copy(snapshot.value), ranges: copy(ranges.value), stored: copy(stored.value), waypoints: copy(waypoints.value), left: null, added: new Set() });
   }
 
   async function heightsFor({ oldLine, snapshot: s }: Before, r: Reshaped) {
@@ -139,17 +144,6 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }
     }
   }
 
-  /** whether the edit gave a day a segment to itself that its old stretch wasn't on */
-  function movedDays(b: Before, r: Reshaped, of: readonly PieceDays[] | undefined): (i: number) => boolean {
-    const spans = of ? cutAt(0, jumpsOnTrailM(decodePolyline(r.geometry), r.trailM), r.trailM) : [];
-    if (spans.length !== of?.length) return () => false;
-    return (i) => {
-      const was = b.ranges[i];
-      const [from, to] = was && was.toM > was.fromM ? [r.carryTrail(was.fromM), r.carryTrail(was.toM)] : [0, 0];
-      return spans.some(([a, z], k) => of[k]!.length === 1 && of[k]![0] === i && Math.min(z, to) - Math.max(a, from) <= 1);
-    };
-  }
-
   /** The list's route fields as they were, or, `none`, with no route: the trip's length stays, as
    *  it does when a trail's link is removed (CLEARS_WITH_LINK). */
   const fieldsOf = ({ snapshot: s }: Before, none = false): RoutePatch => ({
@@ -162,13 +156,26 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }
 
   /** The line and its pins into the list, and each day's distance: `days` where the edit moved
    *  one, and what it was for the rest, which an earlier save of this edit may have changed. */
-  function write(b: Before, patch: RoutePatch, pins: readonly Waypoint[], days: readonly { id: string; distanceM: number | "" }[], of?: readonly PieceDays[]) {
-    const moved = new Set(days.map((d) => d.id));
-    const back = b.left ? b.stored.filter((d) => !moved.has(d.id)).map((d) => ({ id: d.id, distanceM: d.distanceM ?? ("" as const) })) : [];
+  function write(b: Before, patch: RoutePatch, pins: readonly Waypoint[], carried: readonly { id: string; distanceM: number | "" }[], of?: readonly PieceDays[], trip?: readonly EditDay[]) {
+    const days = new Map(carried.map((d) => [d.id, d.distanceM]));
+    if (trip || b.added.size) {
+      const { startDate, endDate } = b.snapshot;
+      const count = shownDayCount(b.snapshot, b.stored.length);
+      const as = trip ?? editTrip(count);
+      const { ops, ids } = tripOps(as, { stored: b.stored, count, startDate, endDate }, b.added, snapshot.value);
+      if (ops.length) controller.changeDates({ ops, back: () => [] });
+      // what the edit gave a day is what it walks, whatever was carried for it
+      as.forEach((d, i) => {
+        if (d.id) b.added.add(d.id);
+        if (ids[i] && d.m !== undefined) days.set(ids[i], d.m ?? "");
+      });
+    }
+    if (b.left) for (const d of b.stored) if (!days.has(d.id)) days.set(d.id, d.distanceM ?? "");
+    const distances = [...days].map(([id, distanceM]) => ({ id, distanceM }));
     if (b.oldLine.length < 2) {
       controller.setMeta(patch);
       const has = new Map(stored.value.map((d) => [d.id, d.distanceM ?? ""]));
-      for (const { id, distanceM } of [...days, ...back]) if (has.has(id) && has.get(id) !== distanceM) controller.updateDay(id, { distanceM });
+      for (const { id, distanceM } of distances) if (has.has(id) && has.get(id) !== distanceM) controller.updateDay(id, { distanceM });
     } else {
       const known = new Set(b.waypoints.map((w) => w.id));
       const now = waypoints.value;
@@ -176,7 +183,7 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }
       // a pin put on meanwhile stays at its place, on the line it was put on
       const added = b.left ? now.filter((w) => !known.has(w.id) && !isRouteEnd(w)) : [];
       const onto = added.length && patch.routeGeometry ? carryPinsByPlace(decodePolyline(snapshot.value.routeGeometry ?? ""), decodePolyline(patch.routeGeometry), added) : [];
-      controller.reshapeRoute(patch, [...kept, ...onto], [...days, ...back]);
+      controller.reshapeRoute(patch, [...kept, ...onto], distances);
     }
     // days said and then unsaid are the list's to work out again
     if (of) controller.sayPieces(of);
@@ -184,14 +191,14 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }
     b.left = new Set(pins.map((p) => p.id));
   }
 
-  const saveRoute: SaveRoute = async (oldLine, r, of) => {
+  const saveRoute: SaveRoute = async (oldLine, r, of, trip) => {
     const b = beforeEdit(oldLine);
     const first = oldLine.length < 2;
     if (r === "before" || r === "none") {
       // nothing saved yet, so nothing to put back
       if (r === "before" && !b.left) return;
       said.value = null;
-      return write(b, fieldsOf(b, r === "none"), r === "none" ? [] : b.waypoints, [], r === "none" ? undefined : of);
+      return write(b, fieldsOf(b, r === "none"), r === "none" ? [] : b.waypoints, [], r === "none" ? undefined : of, trip);
     }
     const heights = await heightsFor(b, r);
     const patch = {
@@ -201,27 +208,19 @@ export function useRouteSave({ snapshot, ranges, stored, waypoints, controller }
         ? { trailProfile: profileToString(heights.profile) ?? "", trailAscentM: heights.ascentM, trailDescentM: heights.descentM }
         : {}),
     };
+    const typed = typedAfter(r, b.stored, first ? [] : b.ranges, of && trip ? daysAsBegan(of, trip) : of);
+    const freed = b.stored.flatMap(({ id }, i) => (typed[i] === null ? [{ id, distanceM: "" as const }] : []));
     if (first) {
       // a distance with no route behind it is one somebody typed
       const typedM = b.snapshot.trailProfile ? undefined : ownTrailM(b.snapshot);
       const { route, days } = inDayOrder(patch, of ?? [], []);
-      const alone = new Set((of ?? []).flatMap((d) => (d.length === 1 ? d : [])));
-      const freed = b.stored.flatMap((day, i) => (day.distanceM != null && alone.has(i) ? [{ id: day.id, distanceM: "" as const }] : []));
-      write(b, route, [], freed, of && days);
+      write(b, route, [], freed, of && days, trip);
       said.value = typedM && differsFromTyped(typedM, r.trailM) ? { wasM: typedM, nowM: r.trailM } : null;
       return;
     }
-    const moved = movedDays(b, r, of);
-    const typed = b.ranges.flatMap((range, i) => {
-      const day = b.stored[i];
-      return day?.id && day.distanceM != null && !range.placed && range.toM > range.fromM && day.distanceM <= (range.toM - range.fromM) * PAST_END && !moved(i)
-        ? [{ id: day.id, fromM: range.fromM, toM: range.toM }]
-        : [];
-    });
-    const plan = carryPlan(r, b.waypoints, typed);
+    const plan = carryPlan(r, b.waypoints, b.stored.flatMap(({ id }, i) => (typed[i] ? [{ id, ...typed[i] }] : [])));
     const sorted = inDayOrder(patch, of ?? [], plan.pins);
-    const freed = b.stored.flatMap((day, i) => (day.distanceM != null && moved(i) ? [{ id: day.id, distanceM: "" as const }] : []));
-    write(b, sorted.route, sorted.pins, [...plan.days, ...freed], of && sorted.days);
+    write(b, sorted.route, sorted.pins, [...plan.days, ...freed], of && sorted.days, trip);
   };
 
   /** A line read from a file as day `i`'s own, beside the lines the other days walk (`of`) and

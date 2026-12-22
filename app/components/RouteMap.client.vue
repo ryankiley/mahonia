@@ -59,6 +59,7 @@ import { aroundSpot, boxHas, boxOf, boxWith, circleRing, collection, lineFeature
 import { resolveColour } from "~/utils/cssColour";
 import { routeOutline } from "~/utils/routeOutline";
 import { springCss } from "~/utils/spring";
+import { dayColorSequence } from "~~/shared/categories";
 import { placeCard, pinCard } from "~/utils/mapCards";
 import { moveMs, reshapeMs, springTo } from "~/utils/mapMotion";
 import { DOT_PX, dropEl, MARK, NAME_REACH_PX, nameBox, nameTag, PIN_BOX_PX, PIN_SHAPE, PIN_TIP_PX, pinEl, POPUP_OFFSET } from "~/utils/mapPins";
@@ -326,12 +327,13 @@ const edit = useRouteMapEdit({
   reachPx: () => TAP_REACH_PX(),
   mapPoint,
   ink: () => inkOf("var(--map-route-edit)"),
+  dayInk: (day) => inkOf(dayColorSequence(day + 1)[day]!),
   days: () => props.segmentDays?.() ?? { of: [], said: false },
-  save: (oldLine, r, days) => {
+  save: (oldLine, r, days, trip) => {
     // as the list will hold it: its segments in the order they're walked (useRouteSave)
     ownLine =
       r === "none" ? "" : r === "before" ? began : inDayOrder({ routeGeometry: r.geometry }, days ?? [], []).route.routeGeometry;
-    return props.saveRoute!(oldLine, r, days);
+    return props.saveRoute!(oldLine, r, days, trip);
   },
   redraw: () => {
     renderLegs();
@@ -341,6 +343,29 @@ const edit = useRouteMapEdit({
   stopped: () => void setExpanded(false),
 });
 const editing = edit.editing;
+/**
+ * THE EDIT'S BAR CHANGES SHAPE between its list of days and the path selected in it, and as either
+ * grows or shrinks (Ryan, 2026-12-22: "a nice motion shapeshifting between the two states"): one
+ * bar, its width and height run from what they were on the step spring, while what was in it fades
+ * out under what comes in (the "swap" transition). A change that lands mid-run starts from the
+ * size it had got to.
+ */
+const editBar = useTemplateRef<HTMLElement>("editBar");
+let barRun: Animation | null = null;
+const barSays = () => `${edit.path.value?.line} ${edit.path.value?.days.length} ${edit.dayCount.value} ${edit.dayList.value.length} ${edit.note.value}`;
+watch(barSays, async () => {
+  const bar = editBar.value;
+  if (!bar?.animate || motionIsInstant()) return;
+  const was = bar.getBoundingClientRect();
+  await nextTick();
+  barRun?.cancel();
+  if (editBar.value !== bar) return;
+  const now = bar.getBoundingClientRect();
+  if (Math.abs(now.width - was.width) < 1 && Math.abs(now.height - was.height) < 1) return;
+  const size = (r: DOMRect) => ({ width: `${r.width}px`, height: `${r.height}px`, overflow: "clip" });
+  const { duration, easing } = springCss("step");
+  barRun = bar.animate([size(was), size(now)], { duration, easing });
+});
 /** What the Double back tag is drawn in: a marker's element, at the end of the last line drawn.
  *  The marker outlasts the offer by the tag's way out. */
 const backTag = shallowRef<{ el: HTMLElement; point: "top" | "bottom"; at: string } | null>(null);
@@ -1488,7 +1513,8 @@ function onHover(e: MapMouseEvent) {
  * Remove and all.
  */
 function onMapClick(e: MapLayerMouseEvent | MapMouseEvent) {
-  if (props.readonly || lift.suppressed() || !map || editing.value) return;
+  if (editing.value) return edit.onTap(e);
+  if (props.readonly || lift.suppressed() || !map) return;
   // `lon`, not MapLibre's `lng` — the app's own LatLon shape
   const at = nearestAlongM(points.value, { lat: e.lngLat.lat, lon: e.lngLat.lng }, cum.value);
   const on = pointAlong(points.value, at, cum.value);
@@ -1639,8 +1665,9 @@ function onKeydown(e: KeyboardEvent) {
  *  map does: every change is already saved. */
 function onEditKey(e: KeyboardEvent) {
   const mod = e.metaKey || e.ctrlKey;
-  if (e.key === "Escape") void edit.leave();
-  else if (mod && e.key.toLowerCase() === "z") {
+  // out of the path selected first, and then of the edit
+  if (e.key === "Escape") return edit.selected.value != null ? edit.select(null) : void edit.leave();
+  if (mod && e.key.toLowerCase() === "z") {
     e.preventDefault();
     if (e.shiftKey) edit.redo();
     else edit.undo();
@@ -2275,7 +2302,7 @@ onBeforeUnmount(() => {
               </div>
               <div v-else-if="editing" key="tools" class="routemap__toolbars">
                 <div class="routemap__bar routemap__tools" role="toolbar" aria-label="Route editing">
-                  <Tooltip text="Drag the line onto a trail. Tap a point to take it out." preferred-placement="right">
+                  <Tooltip text="Drag the line onto a trail. Tap it to select it, or a point to take it out." preferred-placement="right">
                     <button type="button" :aria-pressed="edit.tool.value === 'drag'" aria-label="Drag the line" @click="edit.setTool('drag')">
                       <SvgIcon :icon="IconCursor1" aria-hidden="true" />
                     </button>
@@ -2419,22 +2446,33 @@ onBeforeUnmount(() => {
       <!-- EDITING THE ROUTE (useRouteMapEdit): at the foot, its days and their lines. Its
            tools are in the left column, under the zoom. -->
       <Transition name="rise">
-        <div v-if="editing && (edit.note.value || edit.dayList.value.length)" class="routemap__editbar">
+        <div v-if="editing && (edit.note.value || edit.dayList.value.length || edit.path.value)" ref="editBar" class="routemap__editbar">
           <!-- Nothing here says a route is being found: the line says so itself, straight and
                dashed to the finger until its way along the trails comes, and words flashed in and
                out on every move of a drag (Ryan, 2026-12-08: "the finding a trail state can flash
                in too much"). -->
-          <RouteDayLines
-            v-if="edit.dayList.value.length"
-            :rows="edit.dayList.value"
-            :lengths-m="edit.segments.value.map((s) => s.lengthM)"
-            :days="dayDistancesM.length"
-            :picked="edit.picked.value"
-            :unit="distanceUnit ?? 'km'"
-            @draw="edit.drawDay"
-            @assign="edit.setDays"
-            @light="edit.light"
-          />
+          <Transition name="swap">
+            <RoutePathPanel
+              v-if="edit.path.value"
+              :path="edit.path.value"
+              :days="edit.dayCount.value"
+              :unit="distanceUnit ?? 'km'"
+              @split="edit.split"
+              @assign="(days) => edit.setDays(edit.path.value!.line, days)"
+              @remove="edit.removePath"
+              @back="edit.select(null)"
+            />
+            <RouteDayLines
+              v-else-if="edit.dayList.value.length"
+              :rows="edit.dayList.value"
+              :lengths-m="edit.segments.value.map((s) => s.lengthM)"
+              :picked="edit.picked.value"
+              :unit="distanceUnit ?? 'km'"
+              @draw="edit.drawDay"
+              @select="edit.select"
+              @light="edit.light"
+            />
+          </Transition>
           <!-- only what the edit has to say: how a tool works is its tooltip's -->
           <p class="routemap__editnote" role="status">{{ edit.note.value }}</p>
         </div>
@@ -3160,7 +3198,7 @@ onBeforeUnmount(() => {
 // With something to say or days to list it's a panel: a popover's padding, its words a step
 // further in (LinkPanel; Ryan, 2026-12-21), and a phone's is the map's width, inset as the tools
 // over it are.
-.routemap__editbar:has(> .routemap__editnote:not(:empty), > .daylines) {
+.routemap__editbar:has(> .routemap__editnote:not(:empty), > .daylines, > .pathpanel) {
   --editbar-pad: var(--space-3);
 
   @media (max-width: 480px) {
@@ -3187,9 +3225,30 @@ onBeforeUnmount(() => {
     display: none;
   }
   // under the days, as much room below it as the first day has above it in its row
-  .daylines + & {
+  .daylines + &,
+  .pathpanel + & {
     padding-bottom: var(--space-2);
   }
+}
+// the bar's two contents, one fading in over where the other was as the bar changes shape round
+// them; the one going holds its size and no room
+.swap-enter-active,
+.swap-leave-active {
+  transition:
+    opacity var(--spring-fade-dur) var(--spring-fade),
+    filter var(--spring-fade-dur) var(--spring-fade);
+}
+.swap-enter-from,
+.swap-leave-to {
+  opacity: 0;
+  filter: blur(4px);
+}
+.routemap__editbar > .swap-leave-active {
+  position: absolute;
+  inset: var(--editbar-pad) var(--editbar-pad) auto;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
 }
 // what became of a file (RouteFileField): as wide as it and its answers need
 .routemap__filenote {

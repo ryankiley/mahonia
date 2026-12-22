@@ -34,6 +34,7 @@ let zoom = 15;
 let zooming = false;
 const easeTo = vi.fn((o: { zoom?: number }) => void (zoom = o.zoom ?? zoom));
 const dragPan = { enable: vi.fn(), disable: vi.fn() };
+const canvas = { style: {} } as unknown as HTMLCanvasElement;
 const map = {
   project: ([lon, lat]: [number, number]) => toPx(lon, lat),
   unproject: ([x, y]: [number, number]) => fromPx(x, y),
@@ -41,7 +42,7 @@ const map = {
   isZooming: () => zooming,
   easeTo,
   getCenter: () => ({ lat: at(0, 0).lat, lng: at(0, 0).lon }),
-  getCanvas: () => ({ style: {} }),
+  getCanvas: () => canvas,
   dragPan,
   addSource: (id: string, s: { data: never }) => drawn.set(id, s.data),
   getSource: (id: string) => (drawn.has(id) ? { setData: (data: never) => drawn.set(id, data) } : undefined),
@@ -69,6 +70,7 @@ function editing(line: LatLon[], save = vi.fn(), fresh = false, days?: EditDays)
     reachPx: () => 12,
     mapPoint: (x, y) => [x, y],
     ink: () => ({ line: "#000", edge: "#fff", rim: "#fff" }),
+    dayInk: (day) => ({ line: `day ${day + 1}`, edge: "#fff", rim: "#fff" }),
     save,
     days: () => days ?? { of: [], said: false },
     redraw: () => {},
@@ -715,6 +717,138 @@ describe("a day picked, then drawn", () => {
     edit.redo();
     await edit.leave();
     expect(lastDays(save)).toEqual([[1, 2], [3]]);
+  });
+});
+
+describe("a path selected", () => {
+  const walks = (edit: ReturnType<typeof editing>) => edit.path.value?.walks.map((w) => `${w.day + 1}: ${Math.round(w.m / 10) / 100}`);
+  const last = (save: ReturnType<typeof vi.fn>) => save.mock.calls.at(-1)!;
+  const splits = () =>
+    ((drawn.get("route-edit-anchors")?.features ?? []) as unknown as GeoJSON.Feature<GeoJSON.Point>[])
+      .filter((f) => f.properties!.key === "split")
+      .map((f) => Math.round(toPx(...(f.geometry.coordinates as [number, number])).x));
+
+  it("is the one tapped, and let go of by another tap or one off the line", async () => {
+    const two = joinPieces([east(1000), east(1000).map((p) => ({ ...p, lat: p.lat - 0.01 }))]);
+    const save = vi.fn();
+    const edit = (live = editing(two, save, false, { of: [[0], [1]], said: true, count: 2 }));
+    await gesture(edit, [[300, 400]]);
+    expect(edit.selected.value).toBe(0);
+    await gesture(edit, [[300, 400]]);
+    expect(edit.selected.value).toBeNull();
+    edit.select(1);
+    edit.onTap(pressed(300, 100) as unknown as MapMouseEvent);
+    expect(edit.selected.value).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("splits into equal days, one press at a time, and undoes it", async () => {
+    const save = vi.fn();
+    const edit = (live = editing(east(3000), save, false, { of: [[0]], said: false, count: 1 }));
+    edit.select(0);
+    expect(edit.path.value).toMatchObject({ pieces: 1 });
+    edit.split(3);
+    expect(walks(edit)).toEqual(["1: 1", "2: 1", "3: 1"]);
+    expect(splits()).toEqual([600, 1100]);
+    await edit.leave();
+    expect(last(save)[2]).toEqual([[0, 1, 2]]);
+    expect(last(save)[3]).toEqual([{ was: 0, m: null }, { id: expect.any(String), m: null }, { id: expect.any(String), m: null }]);
+    const again = (live = editing(east(3000), save, false, { of: [[0]], said: false, count: 1 }));
+    again.select(0);
+    again.split(2);
+    again.undo();
+    expect([again.dayCount.value, again.path.value?.pieces, again.edited.value]).toEqual([1, 1, false]);
+    again.redo();
+    expect([again.dayCount.value, again.path.value?.pieces]).toEqual([2, 2]);
+  });
+
+  it("takes the empty day after it, and adds one where the next has something in it", () => {
+    const holds = { id: "c", sortOrder: 2, title: "Fly home" };
+    const edit = (live = editing(east(4000), vi.fn(), false, { of: [[0]], said: true, count: 3, days: [{ pieces: [0] }, null, holds] }));
+    edit.select(0);
+    edit.split(2);
+    expect([edit.dayCount.value, edit.path.value!.days]).toEqual([3, [0, 1]]);
+    edit.split(3);
+    // the day with something in it is the fourth now
+    expect([edit.dayCount.value, edit.path.value!.days]).toEqual([4, [0, 1, 2]]);
+    // and fewer takes the added day off again
+    edit.split(1);
+    expect([edit.dayCount.value, edit.path.value!.days]).toEqual([3, [0]]);
+  });
+
+  it("moves the other paths' days down with it", async () => {
+    const save = vi.fn();
+    const two = joinPieces([east(1000), east(1000).map((p) => ({ ...p, lat: p.lat - 0.01 }))]);
+    const edit = (live = editing(two, save, false, { of: [[0], [1]], said: true, count: 2, days: [{ pieces: [0] }, { pieces: [1] }] }));
+    edit.select(0);
+    edit.split(2);
+    expect(edit.segments.value.map((s) => s.days)).toEqual([[0, 1], [2]]);
+    expect(walks(edit)).toEqual(["1: 0.5", "2: 0.5"]);
+  });
+
+  it("slides a split along the line, the others where they are", async () => {
+    const save = vi.fn();
+    const edit = (live = editing(east(3000), save, false, { of: [[0, 1, 2]], said: true, count: 3, days: [0, 1, 2].map(() => ({ pieces: [0] })) }));
+    edit.select(0);
+    expect(walks(edit)).toEqual(["1: 1", "2: 1", "3: 1"]);
+    await gesture(edit, across(600, 800, 400));
+    expect(walks(edit)).toEqual(["1: 1.4", "2: 0.6", "3: 1"]);
+    expect(last(save)[3].map((d: { m: number | null }) => d.m && Math.round(d.m / 10) * 10)).toEqual([1400, 600, null]);
+    // no further than leaves the next day some of it
+    await gesture(edit, across(800, 1500, 400));
+    expect(walks(edit)).toEqual(["1: 1.75", "2: 0.25", "3: 1"]);
+    edit.undo();
+    edit.undo();
+    expect(walks(edit)).toEqual(["1: 1", "2: 1", "3: 1"]);
+  });
+
+  it("goes back to the days' own distances, though saving has since changed them on the list", () => {
+    const a: { pieces: number[]; distanceM?: number } = { pieces: [0], distanceM: 1400 };
+    const ranges = [{ fromM: 0, toM: 1400 }, { fromM: 1400, toM: 2000 }];
+    const edit = (live = editing(east(2000), vi.fn(), false, { of: [[0, 1]], said: true, count: 2, days: [a, { pieces: [0] }], ranges }));
+    edit.select(0);
+    expect(walks(edit)).toEqual(["1: 1.4", "2: 0.6"]);
+    edit.split(2);
+    expect(walks(edit)).toEqual(["1: 1", "2: 1"]);
+    delete a.distanceM;
+    edit.undo();
+    expect(walks(edit)).toEqual(["1: 1.4", "2: 0.6"]);
+  });
+
+  it("colours its dots by the day they're on, and has a pointer on a line and a hand on a dot", () => {
+    const edit = (live = editing(east(3000), vi.fn(), false, { of: [[0, 1]], said: true, count: 2, days: [{ pieces: [0] }, { pieces: [0] }] }));
+    const colours = () => (drawn.get("route-edit-anchors")!.features as unknown as GeoJSON.Feature[]).filter((f) => typeof f.properties!.key === "boolean").map((f) => f.properties!.color);
+    expect(new Set(colours())).toEqual(new Set([null]));
+    edit.select(0);
+    expect([colours()[0], colours().at(-1)]).toEqual(["day 1", "day 2"]);
+    const cursor = (x: number, y: number) => {
+      edit.hover(pressed(x, y) as unknown as MapMouseEvent);
+      return map.getCanvas().style.cursor;
+    };
+    // the line, its first end, the dot between its days, and off it
+    expect([cursor(400, 400), cursor(100, 400), cursor(850, 400), cursor(400, 100)]).toEqual(["pointer", "grab", "grab", ""]);
+  });
+
+  it("shows a day given a path of its own all of it, as it's saved, and not a distance typed on another", () => {
+    const two = joinPieces([east(2000), east(1000).map((p) => ({ ...p, lat: p.lat - 0.01 }))]);
+    const ranges = [{ fromM: 0, toM: 500 }, { fromM: 500, toM: 2000 }];
+    const edit = (live = editing(two, vi.fn(), false, { of: [[0, 1], []], said: true, count: 2, days: [{ pieces: [0], distanceM: 500 }, { pieces: [0] }], ranges }));
+    edit.setDays(0, [1]);
+    edit.setDays(1, [0]);
+    edit.select(1);
+    expect(walks(edit)).toEqual(["1: 1"]);
+  });
+
+  it("is deleted whole, its days kept", async () => {
+    const save = vi.fn();
+    const two = joinPieces([east(1000), east(1000).map((p) => ({ ...p, lat: p.lat - 0.01 }))]);
+    const edit = (live = editing(two, save, false, { of: [[0], [1]], said: true, count: 2 }));
+    edit.select(0);
+    edit.removePath();
+    expect(edit.selected.value).toBeNull();
+    expect([edit.dayCount.value, edit.segments.value.map((s) => s.days)]).toEqual([2, [[1]]]);
+    edit.undo();
+    expect(edit.segments.value.map((s) => s.days)).toEqual([[0], [1]]);
   });
 });
 

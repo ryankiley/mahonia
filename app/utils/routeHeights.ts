@@ -1,5 +1,5 @@
 import { profileOfPieces } from "~~/shared/profile";
-import { cutAt, jumpsOnTrailM, type LatLon, routePieces } from "~~/shared/polyline";
+import { type LatLon, piecesOnTrail, routePieces } from "~~/shared/polyline";
 import { heightsOnMapTerrain } from "~/utils/trails";
 
 /**
@@ -13,6 +13,6 @@ export async function routeHeights(origin: string, line: readonly LatLon[], trai
   const series = await Promise.all(routePieces(line).map((piece) => heightsOnMapTerrain(origin, piece)));
   return profileOfPieces(
     series,
-    cutAt(0, jumpsOnTrailM(line, trailM), trailM).map(([from, to]) => to - from),
+    piecesOnTrail(line, trailM).map(([from, to]) => to - from),
   );
 }

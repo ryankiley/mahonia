@@ -27,7 +27,7 @@ function saving(over: Partial<ListSnapshot>, pins: Waypoint[] = [], days: TripDa
   const snapshot = ref(snapshotFor(over));
   // the list's own meta change, as the editor's applies it
   const setMeta = vi.fn((patch: object) => void (snapshot.value = { ...snapshot.value, ...patch }));
-  const controller = { setMeta, reshapeRoute: vi.fn(), updateDay: vi.fn(), sayPieces: vi.fn() };
+  const controller = { setMeta, reshapeRoute: vi.fn(), updateDay: vi.fn(), sayPieces: vi.fn(), changeDates: vi.fn() };
   const { saveRoute: save, addForDay, replaced } = useRouteSave({
     snapshot,
     ranges: ref(stretches),
