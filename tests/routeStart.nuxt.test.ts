@@ -40,6 +40,13 @@ describe("a trail link with no route", () => {
     await vi.waitFor(() => expect(w.find(".routemap__draw").exists()).toBe(true), { timeout: 5_000, interval: 25 });
     expect(w.get(".routemap__draw").text()).toBe("Draw route or add a map file");
     expect(days).toEqual([false]);
+    // pressed once, the tip has said it: from then on the name is only the button's own
+    await w.get(".routemap__draw").trigger("click");
+    const again = shown({ trailUrl: LINK, days: [hiked("d1", 0, LINK)] }).w;
+    await vi.waitFor(() => expect(again.find(".routemap__draw").exists()).toBe(true), { timeout: 5_000, interval: 25 });
+    expect(again.get(".routemap__draw").text()).toBe("");
+    expect(again.get(".routemap__draw").attributes("aria-label")).toBe("Draw route or add a map file");
+    localStorage.clear();
     fake.kitFails = true;
     vi.unstubAllGlobals();
   });
