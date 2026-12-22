@@ -35,6 +35,7 @@ type MapProps = {
   segmentDays?: () => EditDays;
   distanceUnit?: "mi" | "km";
   trailName?: string | null;
+  file?: { busy: boolean; snapping: boolean };
 };
 
 /**

@@ -290,14 +290,31 @@ const { saveRoute, addForDay, replaced: drawnReplaced } = useRouteSave({
 });
 /** the days that walk each of the route's segments, for the map's edit (shared/routeDays) */
 const segmentDays = () => editDays(days.value, routeSegments(mainLine(props.snapshot)), ranges.value);
-/** a map file goes in here on a trip whose hikes link to several trails (ListHead's count has no
- *  panel to hold it); not where each walks a route of its own, and the list's isn't drawn */
-const takesFile = computed(() => !perHike.value && trailCount(props.snapshot) > 1);
+const hasRoute = computed(() => !!(props.snapshot.routeGeometry || props.snapshot.trailProfile));
+/** A map file goes in here on a trip whose hikes link to several trails (ListHead's count has no
+ *  panel to hold it), until there's a route: from then on it's the map's edit that replaces it.
+ *  Not where each hike walks a route of its own, and the list's isn't drawn. */
+const takesFile = computed(() => !perHike.value && trailCount(props.snapshot) > 1 && !hasRoute.value);
 const routeFile = useRouteFile();
-const routeMap = useTemplateRef<{ draw: (day?: number) => Promise<void> }>("routeMap");
+const routeMap = useTemplateRef<{ draw: (day?: number) => Promise<void>; leave: () => Promise<boolean> }>("routeMap");
+const { confirm: askConfirm } = useDialogs();
+/** A file given to the map. It takes the place of the whole trip's line, so with one there it asks
+ *  first, and an edit of that line is left. */
+async function mapFile(file: File) {
+  if (hasRoute.value) {
+    const ok = await askConfirm({
+      title: "Replace the route?",
+      message: `The route in “${file.name}” takes the place of the one on the map, for the whole trip.`,
+      confirmLabel: "Replace route",
+    });
+    if (!ok) return;
+  }
+  if (routeMap.value && !(await routeMap.value.leave())) return;
+  await routeFile.open(file);
+}
 /** the trip's own link, under the title, and nothing but its name from it (RouteStart) */
 const linkOnly = computed(
-  () => !perHike.value && trailCount(props.snapshot) < 2 && !!parseTrailLink(props.snapshot.trailUrl) && !props.snapshot.routeGeometry && !props.snapshot.trailProfile,
+  () => !perHike.value && trailCount(props.snapshot) < 2 && !!parseTrailLink(props.snapshot.trailUrl) && !hasRoute.value,
 );
 /** the days a line of the route is walked on */
 const drawnDays = computed(() => new Set(segmentDays().of.flat()));
@@ -1014,11 +1031,10 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
          the cost control: a list nobody plans on never downloads MapLibre (~380 KB brotli with
          its worker, utils/mapKit.ts). -->
     <!-- a file goes in at the trail's own panel in the header, or here on a trip of several,
-         whose header has none; it stays with a route in, to replace it -->
+         whose header has none; with a route in, it's replaced from the map (mapFile) -->
     <div v-if="takesFile" class="plan__file">
-      <RouteFileField :state="routeFile" :has-route="!!snapshot.trailProfile" :unit="distanceUnit" />
+      <RouteFileField :state="routeFile" :has-route="false" :unit="distanceUnit" />
     </div>
-    <RouteFileField v-else-if="routeFile.said" class="plan__file" :state="routeFile" notices :has-route="false" :unit="distanceUnit" />
     <LazyRouteMap
       ref="routeMap"
       :geometry="snapshot.routeGeometry ?? ''"
@@ -1036,6 +1052,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :here="here"
       :save-route="perHike ? undefined : saveRoute"
       :segment-days="segmentDays"
+      :file="perHike ? undefined : routeFile"
+      @file="mapFile"
       @locate="toggleHere"
       @place="(alongM) => c.addWaypoint(alongM)"
       @move="(m) => c.updateWaypoint(m.id, { alongM: m.alongM })"
@@ -1045,6 +1063,11 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
     >
       <template v-if="linkOnly" #drawtip>
         <RouteLinkTip :state="routeFile" pointer="left" @draw="routeMap?.draw()" />
+      </template>
+      <!-- what became of a file, on the map it went into (Ryan, 2026-12-22, of it over the map:
+           "this seems oddly out of place too") -->
+      <template v-if="routeFile.said && !takesFile" #filenote>
+        <RouteFileField :state="routeFile" notices card :has-route="false" :unit="distanceUnit" />
       </template>
     </LazyRouteMap>
     <!-- A first route drawn on a list that had a typed distance: its length is the list's

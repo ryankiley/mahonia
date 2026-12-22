@@ -5,9 +5,10 @@ type GpxImpl = ReturnType<typeof import("~/composables/useGpxImport")["useGpxImp
 
 /**
  * A route read out of a file, as RouteFileField draws it: the header's trail panel
- * (ListHead) and, on a trip of several trails, the Trip tab beside drawing one
- * (TrailPlanPanel). Held by the component the field is in and not by the field, which can
- * be put away while a file is still being read or an offer still stands.
+ * (ListHead) and, on a trip of several trails with no route yet, the Trip tab
+ * (TrailPlanPanel), whose map also takes one dropped on it or picked in its tools. Held by the
+ * component the field is in and not by the field, which can be put away while a file is still
+ * being read or an offer still stands.
  *
  * The whole reader (file sniffing, the dialects, the pin offer) is useGpxImport, and it
  * loads on the CLICK that needs it, not with the page: with the polyline and profile
@@ -53,7 +54,12 @@ export function useRouteFile() {
       },
     });
   return reactive({
-    error: computed(() => impl.value?.gpxError.value ?? ""),
+    error: computed<string>({
+      get: () => impl.value?.gpxError.value ?? "",
+      set: (v) => {
+        if (impl.value) impl.value.gpxError.value = v;
+      },
+    }),
     busy: computed(() => loading.value || (impl.value?.gpxBusy.value ?? false)),
     snapping: computed(() => impl.value?.gpxStage.value === "snapping"),
     /** the pins the file also carried, offered */
@@ -67,6 +73,8 @@ export function useRouteFile() {
     // the <input>'s files are still there after the await: nothing has cleared them, and
     // the reader clears the input itself, once it has the file
     choose: async (e: Event, into?: (line: LatLon[]) => Promise<void>) => (await load()).onGpx(e, into),
+    /** a file already in hand: dropped on the map, or picked in its tools */
+    open: async (file: File) => (await load()).openFile(file),
     confirmPins: () => impl.value?.confirmPins(),
     keepTyped: () => impl.value?.keepTyped(),
     keepFileLine: () => impl.value?.keepFileLine(),

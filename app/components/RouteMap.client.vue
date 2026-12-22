@@ -17,6 +17,7 @@ import {
   IconDraw,
   IconEraser,
   IconExpandSimple,
+  IconFileArrowLeftIn,
   IconMap,
   IconMinusMedium,
   IconPencil2,
@@ -166,11 +167,17 @@ const props = defineProps<{
   /** what a map with no route and no located place looks for, to open where the trail is
    *  (findTrail): the trail's name, or the list's */
   trailName?: string | null;
+  /** a route's file can go in here, dropped on the map or picked in its tools (`file`), and how
+   *  the reading of one is getting on. Absent, the map takes none. */
+  file?: { busy: boolean; snapping: boolean; said?: boolean };
 }>();
+const slots = useSlots();
 
 const emit = defineEmits<{
   /** the location button pressed: on, or off again */
   locate: [];
+  /** a file given for the route */
+  file: [file: File];
   /** a tap on the route: drop a pin here, at this many metres along it */
   place: [alongM: number];
   /** a pin dropped somewhere new, as one op at the end of the gesture */
@@ -408,7 +415,37 @@ async function drawFor(i?: number) {
   if (i != null && edit.dayList.value.length) edit.drawDay(i);
   else edit.setTool("draw");
 }
-defineExpose({ draw: drawFor });
+/** Out of an edit, saved, for a line that isn't its own to come in. False where it couldn't be
+ *  saved, and it stays. */
+async function leaveEdit(): Promise<boolean> {
+  if (!editing.value) return true;
+  await edit.leave();
+  if (editing.value) return false;
+  await moving;
+  return true;
+}
+defineExpose({ draw: drawFor, leave: leaveEdit });
+
+// A MAP FILE DROPPED ON THE MAP is the route's (Ryan, 2026-12-22: "just dragging a map file onto
+// the map itself"). While one is over the page the map says where it goes, and anywhere else it's
+// let go does nothing, where the browser would have opened the file in place of the trip.
+// A file field takes its own.
+const dropping = useFileDrop((file) => emit("file", file), {
+  takes: (e) => !!props.file && !!host.value && host.value.checkVisibility?.() !== false && !(e.target as Element | null)?.closest?.("input, dialog, [role='dialog']"),
+  over: (e) => !!frameEl.value?.contains(e.target as Node | null),
+});
+const fileInput = useTemplateRef<HTMLInputElement>("fileInput");
+function pickFile(e: Event) {
+  const file = pickedFile(e);
+  if (file) emit("file", file);
+}
+const fileLabel = computed(() => (points.value.length >= 2 ? "Replace the route with a map file" : "Import a map file"));
+/** the line at the map's foot: a file being read, else where the phone is */
+const footLine = computed(() => {
+  if (editing.value) return "";
+  if (props.file?.busy) return props.file.snapping ? "Snapping to trails…" : "Reading…";
+  return props.here?.message ?? "";
+});
 
 /**
  * Whether the person looking at this has moved the map themselves.
@@ -521,7 +558,7 @@ function fitPadding(m: number) {
 }
 /** how far up from the map's foot the location line reaches, or an edit's bar, or 0 with neither */
 function readoutHeight(): number {
-  const line = floating(editing.value ? ".routemap__editbar" : ".routemap__here")[0];
+  const line = floating(editing.value || slots.filenote ? ".routemap__editbar" : ".routemap__here")[0];
   return map && line ? map.getContainer().clientHeight - line.y : 0;
 }
 
@@ -1593,6 +1630,8 @@ const clipStart = ref(false);
 // On the WINDOW, not the figure: Escape has to work wherever the focus happens to be, the
 // map's own canvas included, because it is the way out.
 function onKeydown(e: KeyboardEvent) {
+  // a dialog over the map has its own keys (a file's "Replace the route?")
+  if ((e.target as Element | null)?.closest?.("[role='dialog']")) return;
   if (editing.value) return onEditKey(e);
   if (e.key === "Escape") setExpanded(false);
 }
@@ -2140,6 +2179,15 @@ watch(
   },
 );
 
+// what's said about a file stands along the foot, and the route it brought is framed clear of it
+watch(
+  () => props.file?.said,
+  () => {
+    if (!touched && !editing.value) frame();
+  },
+  { flush: "post" },
+);
+
 onBeforeUnmount(() => {
   disposed = true;
   window.removeEventListener("keydown", onKeydown);
@@ -2265,6 +2313,15 @@ onBeforeUnmount(() => {
                     </button>
                   </Tooltip>
                 </div>
+                <!-- the whole route from a file, apart from the tools that shape it by hand -->
+                <div v-if="file" class="routemap__bar">
+                  <Tooltip :text="`${fileLabel}, or drop one on the map.`" preferred-placement="right">
+                    <button type="button" :aria-label="fileLabel" @click="fileInput?.click()">
+                      <SvgIcon :icon="IconFileArrowLeftIn" aria-hidden="true" />
+                    </button>
+                  </Tooltip>
+                  <input ref="fileInput" type="file" hidden :accept="ROUTE_FILE_ACCEPT" @change="pickFile" />
+                </div>
               </div>
             </Transition>
             <!-- a longer tip in the label's place, with presses of its own so not in the button: a
@@ -2348,7 +2405,10 @@ onBeforeUnmount(() => {
       <!-- What the position means for the plan, over the map rather than under it, so it
            stays in sight with the map filling the window, which is how it's read on a
            phone on the trail. At the foot, in the middle, clear of the credit's corner. -->
-      <p v-if="here?.message && !editing" class="routemap__here" role="status">{{ here.message }}</p>
+      <p v-if="footLine && !$slots.filenote" class="routemap__here" role="status">{{ footLine }}</p>
+      <Transition name="dropin">
+        <div v-if="dropping" class="routemap__drop" :class="{ 'is-over': dropping === 'target' }" aria-hidden="true"><span>Drop a map file here</span></div>
+      </Transition>
       <Teleport v-if="backTag" :key="backTag.at" :to="backTag.el">
         <Transition name="sprout" appear @after-leave="backGone">
           <button v-if="backShown" type="button" class="popover pointed routemap__back" :data-pointer="backTag.point" :disabled="edit.busy.value" @click="edit.doubleBack()">
@@ -2377,6 +2437,10 @@ onBeforeUnmount(() => {
           />
           <!-- only what the edit has to say: how a tool works is its tooltip's -->
           <p class="routemap__editnote" role="status">{{ edit.note.value }}</p>
+        </div>
+        <!-- in the same place and dress, what became of a file -->
+        <div v-else-if="!editing && $slots.filenote" class="routemap__editbar routemap__filenote">
+          <slot name="filenote" />
         </div>
       </Transition>
     </div>
@@ -2655,6 +2719,11 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: calc(10 * var(--px));
+
+  // a phone on its side hasn't the height for all of them in a column
+  @media (max-height: 480px) {
+    flex-direction: row;
+  }
 }
 .unfold-enter-active,
 .unfold-leave-active {
@@ -2923,6 +2992,45 @@ onBeforeUnmount(() => {
   translate: 0 -50%;
 }
 
+// WHERE A DRAGGED FILE GOES: a rule just inside the map's edge and what to do in its middle, over
+// everything on it, and the ground tinted once the file is over it.
+.routemap__drop {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--map-route-edit);
+  border-radius: var(--routemap-corner);
+  pointer-events: none;
+  transition: background-color var(--spring-fade-dur) var(--spring-fade);
+
+  // the window's own edges, with the map filling it
+  .is-expanded & {
+    border-radius: 0;
+  }
+  &.is-over {
+    background: color-mix(in srgb, var(--map-route-edit) 16%, transparent);
+  }
+  > span {
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-2);
+    background: var(--map-control-ground);
+    box-shadow: var(--map-control-shadow);
+    color: var(--map-foreground-primary);
+    font-size: var(--text-chrome);
+  }
+}
+
+.dropin-enter-active,
+.dropin-leave-active {
+  transition: opacity var(--spring-fade-dur) var(--spring-fade);
+}
+.dropin-enter-from,
+.dropin-leave-to {
+  opacity: 0;
+}
+
 // THE LINE: where the position puts you in the plan. At the foot of the map, in the middle
 // (Ryan, 2026-12-08: "I think we should put these on the bottom center"): across the top it
 // sat between the two bars and pressed against both, a third control where the reader looks
@@ -3082,6 +3190,13 @@ onBeforeUnmount(() => {
   .daylines + & {
     padding-bottom: var(--space-2);
   }
+}
+// what became of a file (RouteFileField): as wide as it and its answers need
+.routemap__filenote {
+  --editbar-pad: var(--space-2);
+  padding-left: var(--space-4);
+  font-size: var(--text-chrome);
+  line-height: var(--leading-snug);
 }
 // an edit's bar comes up from the map's foot, and drops away when it's over
 .rise-enter-from,
