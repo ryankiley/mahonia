@@ -2331,7 +2331,7 @@ onBeforeUnmount(() => {
                      it: a file goes in from the tools it opens, or dropped on the map -->
                 <button v-if="points.length < 2" type="button" class="routemap__draw" @click="startEdit(true)">
                   <SvgIcon :icon="IconPencil2" aria-hidden="true" />
-                  <span class="popover pointed" data-pointer="left">{{ file ? "Draw route or add a GPX file" : "Draw route" }}</span>
+                  <span class="popover pointed" data-pointer="left">{{ file ? "Draw route or add a map file" : "Draw route" }}</span>
                 </button>
                 <button v-else type="button" aria-label="Edit the route" title="Edit the route" @click="startEdit()">
                   <SvgIcon :icon="IconPencil2" aria-hidden="true" />

@@ -38,7 +38,7 @@ describe("a trail link with no route", () => {
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     const { w, days } = shown({ trailUrl: LINK, days: [hiked("d1", 0, LINK)] });
     await vi.waitFor(() => expect(w.find(".routemap__draw").exists()).toBe(true), { timeout: 5_000, interval: 25 });
-    expect(w.get(".routemap__draw").text()).toBe("Draw route or add a GPX file");
+    expect(w.get(".routemap__draw").text()).toBe("Draw route or add a map file");
     expect(days).toEqual([false]);
     fake.kitFails = true;
     vi.unstubAllGlobals();
