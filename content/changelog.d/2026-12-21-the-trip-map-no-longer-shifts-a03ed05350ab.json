@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-21",
+  "fixed": [
+    "The trip map no longer shifts by a pixel as it opens to full screen or closes back into the page."
+  ]
+}
