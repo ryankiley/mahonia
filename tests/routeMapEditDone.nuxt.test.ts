@@ -44,6 +44,9 @@ describe("the map's view when the route changes", () => {
     await vi.waitFor(() => expect(root.querySelector(".routemap__editbar")).not.toBeNull(), { timeout: 2_000, interval: 10 });
     m.jumpTo({ center: [WALK[2]!.lon, WALK[2]!.lat], zoom: 15 });
     const before = view();
+    // Cancel is there only with an edit to throw away
+    const ways = () => wrapper.findAll(".routemap__editactions .btn").map((b) => b.text());
+    expect(ways()).toEqual(["New segment", "Double back", "Done"]);
 
     // the eraser, rubbed from the third point of the walk off its end: the walk ends sooner
     await wrapper.find('[aria-label="Erase part of the line"]').trigger("click");
@@ -62,6 +65,7 @@ describe("the map's view when the route changes", () => {
     for (const t of [0.25, 0.5, 0.75, 1]) window.dispatchEvent(new MouseEvent("pointermove", { clientX: px(2, t).x, clientY: px(2, t).y }));
     window.dispatchEvent(new MouseEvent("pointerup", { clientX: px(3).x, clientY: px(3).y }));
 
+    await vi.waitFor(() => expect(ways()).toEqual(["New segment", "Double back", "Cancel", "Done"]), { interval: 10 });
     const done = wrapper.findAll(".routemap__editbar button").find((b) => b.text() === "Done")!;
     await done.trigger("click");
     await vi.waitFor(() => expect(root.querySelector(".routemap__editbar")).toBeNull(), { interval: 10 });

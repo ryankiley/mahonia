@@ -28,6 +28,9 @@ export interface PlaceHit {
   /** what it is, in a word or two ("Hotel", "Bus stop"), where the map says; the first
    *  part of `detail` */
   category?: string;
+  /** the ground it covers, west, south, east and north, where it's more than a point: a town,
+   *  an island, a country */
+  box?: [number, number, number, number];
 }
 
 /** A place picked from the search, or typed by name, as the day's place field hands it on:

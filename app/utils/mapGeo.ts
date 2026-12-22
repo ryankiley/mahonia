@@ -44,6 +44,24 @@ export function boxOf(points: readonly At[]): LngLatBox | null {
   ];
 }
 
+/**
+ * Two corners to frame a place by, even about its own point, or the point where it's no more
+ * than one. The ground a place is said to cover can run far off to one side (Kyushu's takes in
+ * the islands down to Taiwan), and framed as it stands put the place itself at the map's edge.
+ * So each way it reaches as far as its nearer side, or a quarter of its further one, which is
+ * what keeps a town whose point is on its shore from being framed as a street.
+ */
+export function aroundSpot(at: At & { box?: readonly [number, number, number, number] }): At[] {
+  if (!at.box) return [at];
+  const [w, s, e, n] = at.box;
+  const reach = (a: number, b: number) => Math.max(Math.min(a, b), Math.max(a, b) / 4);
+  const [x, y] = [reach(at.lon - w, e - at.lon), reach(at.lat - s, n - at.lat)];
+  return [
+    { lon: at.lon - x, lat: at.lat - y },
+    { lon: at.lon + x, lat: at.lat + y },
+  ];
+}
+
 /** The box grown by `ratio` of its own size on every side, as "near it" is judged. */
 export function padBox([[w, s], [e, n]]: LngLatBox, ratio: number): LngLatBox {
   const dx = (e - w) * ratio;

@@ -18,17 +18,20 @@ const USER_AGENT = "Mahonia place-search/1.0 (+https://mahonia.app)";
 const TIMEOUT_MS = 4_000;
 /** answers asked for: a menu's worth, with room for the ones dropped as duplicates */
 const ASK = 8;
+/** and for the map's own search, whose roads are dropped and whose park may be far down */
+const ASK_WIDE = 20;
 /** answers shown */
 export const PLACE_LIMIT = 6;
 // Six features of GeoJSON run to a few KB; a server answering with more than this is
 // answering something else.
 const MAX_BYTES = 256 * 1024;
 
-/** Photon's search URL for `q`, leaning toward `near` when there is one. */
-export function photonUrl(q: string, near?: LatLon | null): string {
+/** Photon's search URL for `q`, leaning toward `near` when there is one. `wide`: where a trip
+ *  goes, not a place on one of its days (seekable). */
+export function photonUrl(q: string, near?: LatLon | null, wide = false): string {
   const u = new URL(PHOTON);
   u.searchParams.set("q", q);
-  u.searchParams.set("limit", String(ASK));
+  u.searchParams.set("limit", String(wide ? ASK_WIDE : ASK));
   // In English, as the site is: unasked, Photon answers in each place's own language, and
   // "Makinoto Pass" was a menu of kanji. A place with no English name keeps its own.
   u.searchParams.set("lang", "en");
@@ -96,17 +99,44 @@ export function placeKindOfTag(key: string, value: string): PlaceKind | undefine
   return undefined;
 }
 
+/** Photon's `extent`, which runs west, north, east, south, as a hit's `box`. */
+function boxOfExtent(extent: unknown): Pick<PlaceHit, "box"> {
+  if (!Array.isArray(extent) || extent.length !== 4 || !extent.every((n) => Number.isFinite(n))) return {};
+  const [w, n, e, s] = (extent as number[]).map(storedCoord) as [number, number, number, number];
+  return w < e && s < n ? { box: [w, s, e, n] } : {};
+}
+
+// WHERE A TRIP GOES, which the map's "Where are you going?" asks. Not a street: "kyushu" answered
+// its expressway twice, and "timberline trail" six cul-de-sacs. A way walked on stays, since
+// that's how a trail is mapped.
+const WALKED = new Set(["path", "footway", "track", "bridleway", "steps"]);
+type Tags = { osm_key?: unknown; osm_value?: unknown; name?: unknown };
+const isRoad = (p: Tags) => p.osm_key === "highway" && !WALKED.has(text(p.osm_value));
+// And the park before a small place of the same name: "zion" answered a town in Illinois and
+// five hamlets. A city, a region or a country keeps its place ahead of a park named for it.
+const LARGE = new Set(["city", "island", "archipelago", "region", "county", "state", "province", "country", "continent"]);
+function parkFirst<F extends { properties?: Tags } | null>(features: F[], q: string): F[] {
+  const first = features[0]?.properties;
+  if (!first || (first.osm_key === "place" && LARGE.has(text(first.osm_value)))) return features;
+  const park = features.find((f) => {
+    const name = text(f?.properties?.name).toLowerCase();
+    return name.startsWith(q.trim().toLowerCase()) && name.includes("national park");
+  });
+  return park ? [park, ...features.filter((f) => f !== park)] : features;
+}
+
 /**
  * Photon's GeoJSON → the menu's rows. A feature with no name or no usable point is
  * dropped, and so is one that reads exactly like an earlier one (the same hotel mapped
- * as a node and as its building).
+ * as a node and as its building). `goingTo`: the words asked, of the map's own search.
  */
-export function readPhoton(body: unknown): PlaceHit[] {
-  const features = (body as { features?: unknown } | null)?.features;
+export function readPhoton(body: unknown, goingTo?: string): PlaceHit[] {
+  let features = (body as { features?: unknown } | null)?.features;
   if (!Array.isArray(features)) return [];
+  if (goingTo != null) features = parkFirst(features.filter((f) => !isRoad(f?.properties ?? {})), goingTo);
   const out: PlaceHit[] = [];
   const seen = new Set<string>();
-  for (const f of features) {
+  for (const f of features as unknown[]) {
     if (out.length >= PLACE_LIMIT) break;
     const p = (f as { properties?: Record<string, unknown> } | null)?.properties ?? {};
     const at = (f as { geometry?: { coordinates?: unknown } } | null)?.geometry?.coordinates;
@@ -134,6 +164,7 @@ export function readPhoton(body: unknown): PlaceHit[] {
       lon: storedCoord(lon),
       ...(placeKind ? { kind: placeKind } : {}),
       ...(kind ? { category: kind } : {}),
+      ...boxOfExtent(p.extent),
     });
   }
   return out;
@@ -141,10 +172,10 @@ export function readPhoton(body: unknown): PlaceHit[] {
 
 /** Ask Photon. Throws when it can't be reached or answers with something unreadable,
  *  so the route can say so rather than cache an empty menu. */
-export async function searchPlaces(q: string, near?: LatLon | null): Promise<PlaceHit[]> {
-  const res = await fetch(photonUrl(q, near), {
+export async function searchPlaces(q: string, near?: LatLon | null, wide = false): Promise<PlaceHit[]> {
+  const res = await fetch(photonUrl(q, near, wide), {
     headers: { "user-agent": USER_AGENT, accept: "application/json" },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  return readPhoton((await readServiceJson(res, "photon", MAX_BYTES)).json);
+  return readPhoton((await readServiceJson(res, "photon", MAX_BYTES)).json, wide ? q : undefined);
 }

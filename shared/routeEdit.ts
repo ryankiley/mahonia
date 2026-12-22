@@ -63,6 +63,9 @@ export type Leg = { points: LatLon[]; days?: PieceDays; said?: boolean } & (
   | { kind: "jump"; at?: number; added?: true }
 );
 
+/** A segment whose ends are this near each other is already back where it began. */
+const BACK_AT_START_M = 25;
+
 const lengthOf = (pts: readonly LatLon[]) => cumulativeM(pts).at(-1) ?? 0;
 /** whether the route stops at this side of an anchor: its own end, or a piece's */
 const stops = (l: Leg | undefined) => !l || l.kind === "jump";
@@ -406,6 +409,35 @@ export class RouteEditor {
     const a = this.anchors()[k];
     const last = routed.length - 1;
     this.legs.splice(k, 0, ...routed.map((r, i) => (at === "end" ? legOf(r, i === 0 ? a : undefined) : legOf(r, undefined, i === last ? a : undefined))));
+  }
+
+  /** A piece made a loop: these stretches from its end back round to its start, joined to both. */
+  closeLoop({ from, to }: { from: number; to: number }, routed: readonly Stretch[]) {
+    const a = this.anchors();
+    const last = routed.length - 1;
+    this.legs.splice(to, 0, ...routed.map((r, i) => legOf(r, i === 0 ? a[to] : undefined, i === last ? a[from] : undefined)));
+  }
+  /** The piece whose last leg came to its start, as near as the trails had it, joined to it. */
+  meet({ from, to }: { from: number; to: number }) {
+    const start = this.anchors()[from]!;
+    const leg = this.legs[to - 1]!;
+    if (!same(leg.points.at(-1)!, start)) this.legs[to - 1] = { ...leg, points: [...leg.points, start] };
+  }
+  /** Whether the last segment has a way back to add: it ends somewhere other than where it began. */
+  get canDoubleBack(): boolean {
+    const s = this.segments().at(-1);
+    return !!s && approxM(this.legs[s.from]!.points[0]!, this.legs[s.to - 1]!.points.at(-1)!) > BACK_AT_START_M;
+  }
+  /** An out and back made of the last segment: the way it came, from its end to its start. */
+  doubleBack() {
+    const s = this.segments().at(-1);
+    if (!s || !this.canDoubleBack) return;
+    const back = this.legs.slice(s.from, s.to).reverse();
+    this.extend(
+      back.map((l) => ({ points: [...l.points].reverse(), onTrail: l.kind !== "free" })),
+      "end",
+      s.to,
+    );
   }
 
   /** A line drawn clear of the route: a piece of its own, after the others, joined to none. */
