@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "added": [
+    "Shared trips now show the weight carried, walking time and food packed, above the route’s chart."
+  ],
+  "fixed": [
+    "The last trail end shows its height, not the whole trip’s distance again."
+  ]
+}

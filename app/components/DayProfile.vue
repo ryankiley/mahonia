@@ -22,7 +22,6 @@ defineEmits<{ trace: [alongM: number | null] }>();
     :from-m="stretch.fromM"
     :jumps-m="stretch.jumpsM"
     :color="color"
-    :facts="false"
     @trace="$emit('trace', $event)"
   />
 </template>

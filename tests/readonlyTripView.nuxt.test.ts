@@ -189,6 +189,47 @@ describe("a shared day's figures", () => {
   });
 });
 
+// "why doesn't shared have this info?" (Ryan, 2026-12-22, of the editor's row)
+describe("the shared trip's figures", () => {
+  it("are the editor's, all but the burn, which would give away a body weight", async () => {
+    const list = withTrip({
+      items: [item({ id: "nuts", name: "Nuts", unitWeightMg: 500_000, kcal: 3000, classification: "consumable" })],
+      trailAscentM: 1200,
+      trailDescentM: 900,
+    });
+    const w = mountView(list);
+    await openTrip(w);
+    const labels = w.findAll(".tripfigs .chip .t-label").map((l) => l.text());
+    expect(labels).toEqual(["Route climb", "Route descent", "Carried", "Walking time", "Food packed"]);
+    // no names to pick here, so nothing tells the reader to pick one
+    expect(w.get(".trip").text()).not.toContain("Pick a name");
+  });
+
+  const figure = (w: VueWrapper, label: string) =>
+    w.findAll(".tripfigs .chip").find((c) => c.get(".t-label").text() === label)?.get(".t-num").text();
+
+  it("share the whole list between its people, whoever is picked on Gear", async () => {
+    const w = mountView(withTrip({
+      people: [{ id: "sam", name: "Sam", sortOrder: 0 }, { id: "alex", name: "Alex", sortOrder: 1 }],
+      items: [
+        item({ id: "tent", name: "Tent", unitWeightMg: 1_000_000, personId: "sam" }),
+        item({ id: "stove", name: "Stove", unitWeightMg: 500_000, personId: "alex" }),
+      ],
+    }));
+    w.findComponent({ name: "PeopleBar" }).vm.$emit("pick", "sam");
+    await openTrip(w);
+    expect(figure(w, "Carried")).toBe("750 g a person");
+  });
+
+  it("add up the climbs of the days the dates show, not one kept past them", async () => {
+    const list = withTrip();
+    list.days!.push({ id: "d3", sortOrder: 2, ascentM: 5000 });
+    const w = mountView(list);
+    await openTrip(w);
+    expect(figure(w, "Total climb")).toBe("4,270 ft");
+  });
+});
+
 // The share link is how the people coming along read the plan, and where each night is
 // spent was the one thing about a day it didn't say.
 describe("a shared day's night", () => {
@@ -229,9 +270,9 @@ describe("a shared day's night", () => {
     expect(days[2]!.findAll(".trip__pins .trip__what").map((p) => p.text())).toContain("Hotel");
   });
 
-  // the editor's rule (useTrailPlanRoute nightFolded): the height is the folded night's, and a
-  // day whose finish an end pin marks had no night row to fold
-  it("says the trail end's height for a night folded into its hotel, not where an end pin marks the finish", async () => {
+  // every trail end says its height (Ryan, 2026-12-22: "Always show it"), whichever row the
+  // night went into, and the finish an end pin marks as well
+  it("says the trail end's height for a night folded into its hotel, and where an end pin marks the finish", async () => {
     const line = [{ lat: 45.9, lon: 6.8 }, { lat: 45.95, lon: 6.9 }];
     const heights = (withPin: boolean) =>
       blankList({
@@ -248,7 +289,23 @@ describe("a shared day's night", () => {
       return day!.text().includes("Height ") || day!.text().includes("Ends at");
     };
     expect(await said(false)).toBe(true);
-    expect(await said(true)).toBe(false);
+    expect(await said(true)).toBe(true);
+  });
+
+  // the height is where the last hike stops, so the first one's trail end has none to say
+  it("says it once on a day of two hikes and a hotel, at the last one's trail end", async () => {
+    const line = [{ lat: 45.9, lon: 6.8 }, { lat: 45.95, lon: 6.9 }];
+    const hike = (id: string, to: string) => ({ id, label: "Hike", kind: "walk" as const, distanceM: 4000, to: { label: to } });
+    const [day] = await openTrip(mountView(blankList({
+      startDate: "2026-07-01",
+      endDate: "2026-07-01",
+      trailDistanceM: 8000,
+      routeGeometry: encodePolyline(line),
+      trailProfile: "1000,1200,1400",
+      days: [{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [hike("w1", "Lac Blanc"), hike("w2", "Le Tour"), { id: "h", label: "Hotel", kind: "stay" }] }],
+    })));
+    const ends = day!.findAll(".trip__pins .trip__row").filter((r) => /Lac Blanc|Le Tour/.test(r.text()));
+    expect(ends.map((r) => r.text().includes("Height "))).toEqual([false, true]);
   });
 
   it("reads a day the route doesn't reach, with nothing in it, the same way", async () => {
@@ -322,7 +379,8 @@ describe("a shared day's night", () => {
     expect(rows.map((r) => r.get(".trip__what").text())).toEqual(["Trailhead", "Water: Spring", "Finish: Lac Blanc"]);
     // the start of the route is no distance along it
     expect(rows[0]!.find(".trip__at").exists()).toBe(false);
-    expect(rows[2]!.find(".trip__at").exists()).toBe(true);
+    // the finish is as far along as the trip is long, which the page opens with
+    expect(rows[2]!.find(".trip__at").exists()).toBe(false);
   });
 
   // Ryan, 2026-12-20, yes to keeping it only on a day close enough to have a forecast:

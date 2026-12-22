@@ -1,12 +1,8 @@
 import type { PersonSelection } from "~~/shared/people";
 import type { ListSnapshot, TripDay } from "~~/shared/types";
 import { walkerLoad, type WalkerLoad } from "~~/shared/tripLoad";
-import { burnDownMg, descentIsDistinct } from "~~/shared/tripPlan";
-import {
-  heightUnitFor,
-  heightValue,
-  resolveDistanceUnit,
-} from "~~/shared/trailDistance";
+import { burnDownMg } from "~~/shared/tripPlan";
+import { heightUnitFor, resolveDistanceUnit } from "~~/shared/trailDistance";
 import type { ComputedRef, Ref } from "vue";
 
 interface TripLoadModelInput {
@@ -26,10 +22,6 @@ interface TripLoadModelInput {
 export function useTripLoadModel({ snapshot, selection, days }: TripLoadModelInput) {
   const distanceUnit = computed(() => resolveDistanceUnit(snapshot.value.trailDistanceUnit));
   const ascentUnit = computed(() => heightUnitFor(distanceUnit.value));
-  const routeDescentDiffers = computed(() =>
-    descentIsDistinct(snapshot.value.trailAscentM, snapshot.value.trailDescentM),
-  );
-  const totalAscentM = computed(() => days.value.reduce((sum, day) => sum + (day?.ascentM ?? 0), 0));
 
   // One walker's pack, not every pack on a group list; water stays carried but uneaten.
   //
@@ -54,9 +46,6 @@ export function useTripLoadModel({ snapshot, selection, days }: TripLoadModelInp
   const bodyG = body.value;
   const bodyIsDefault = body.isDefault;
 
-  const routeHeight = (metres: number | undefined) =>
-    metres == null ? "" : heightValue(metres, distanceUnit.value);
-
   return {
     ascentUnit,
     bodyG,
@@ -65,8 +54,5 @@ export function useTripLoadModel({ snapshot, selection, days }: TripLoadModelInp
     distanceUnit,
     load,
     packMg,
-    routeDescentDiffers,
-    routeHeight,
-    totalAscentM,
   };
 }

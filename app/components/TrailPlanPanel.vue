@@ -19,7 +19,7 @@ import { guessPlaceKind, locatedPlaces, placeKindOf, placeOf, routePinKind, TRAI
 import { HIKE_END_ICON, PLACE_KIND_META, placeWhat } from "~/utils/placeKinds";
 import { sameText } from "~~/shared/tidyText";
 import { daylightTip, lightIsShort } from "~~/shared/daylight";
-import { bySortOrder, formatKcal, formatWeight } from "~~/shared/weights";
+import { bySortOrder, formatKcal } from "~~/shared/weights";
 import {
   distanceAsTyped,
   distanceFieldValue,
@@ -188,20 +188,10 @@ const {
   distanceUnit,
   load,
   packMg,
-  routeDescentDiffers,
-  routeHeight,
-  totalAscentM,
 } = useTripLoadModel({
   snapshot: toRef(props, "snapshot"),
   selection: toRef(props, "personFilter"),
   days,
-});
-// On a group list's Everyone view the pack is an average, and the chip says whose.
-const carriedTip = computed(() => {
-  const l = load.value;
-  if (l.people < 2) return "";
-  const all = formatWeight(l.carriedMg * l.people, props.snapshot.displayUnit);
-  return `${all} across the ${l.people} people on this list, shared evenly. Pick a name to plan with one person’s pack.`;
 });
 
 // ---- per-day estimates ----
@@ -227,10 +217,6 @@ const tripKcal = computed(() =>
   estimates.value.reduce((s, e) => s + (e?.totalKcal ?? restingKcal(bodyG.value / 1000, 24)), 0),
 );
 const tripHours = computed(() => estimates.value.reduce((s, e) => s + (e?.hours ?? 0), 0));
-/** A head chip's unit. On a group list's Everyone view the pack is the average and the
- *  food a share of it, so each says it's one person's (the walkthrough asked whether the
- *  burn was the group's); a picked person's figures are their own, and plain. */
-const perPerson = (unit: string) => (load.value.people > 1 ? `${unit} a person` : unit);
 
 // Route allocation has a separate lifecycle from this visual panel: it drives the
 // profile, map, waypoint rows and boundary drags, while this component lays all of
@@ -621,7 +607,7 @@ function setEntries(i: number, entries: DayEntry[]) {
 const timelines = computed(() => days.value.map((d, i) => dayTimeline(d?.entries, dayKey(d, i), !walksNowhere(i))));
 /** each day's ends in the rows that say them (useTrailPlanRoute foldDays), a night set apart
  *  from its trail end on this screen among them */
-const { folds, mapPlaces, trailheadAt, trailEndOf } = foldDays(timelines, (i) => nightApart.value.has(dayKey(days.value[i] ?? null, i)));
+const { folds, mapPlaces, trailheadAt, trailEndOf, trailEndHeight } = foldDays(timelines, (i) => nightApart.value.has(dayKey(days.value[i] ?? null, i)));
 /**
  * The rows an edit to row `id` of day `i` starts from: what's stored, a walk hidden on a
  * day that walks nowhere included, so the edit keeps it. The walk nobody has touched isn't
@@ -952,56 +938,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
          row of small figures changing under it — not like two different pages. So this is
          the first thing under the headline in both, and what differs (rows here, a chart
          and a map there) starts below it. -->
-    <!-- Only the figures nothing else on the page states. The day COUNT and the
-         miles-per-day average both left with the same reasoning: the date range names the
-         days and every row carries its own distance, so a chip restating either was
-         summarising a summary. -->
-    <div class="plan__chips">
-      <!-- The ROUTE's climb, beside the estimates derived from it. Not the sum of the
-           days' typed ascents, which is a different and usually smaller number — this is
-           what the whole walk climbs. -->
-      <FigureChip v-if="snapshot.trailAscentM" label="Route climb" :value="routeHeight(snapshot.trailAscentM)" :unit="ascentUnit" />
-      <!-- only when it is a DIFFERENT fact — on a loop it equals the climb by definition -->
-      <FigureChip v-if="routeDescentDiffers" label="Route descent" :value="routeHeight(snapshot.trailDescentM)" :unit="ascentUnit" />
-      <!-- What the days' typed climbs add up to, ONLY ON A LIST WITH NO ROUTE, where it
-           is the one climb on the page: "Total climb". Beside a route's own climb it
-           went. It summed only the climbs somebody typed, and on a routed list a day's
-           climb is read off the file unless typed over, so it stayed away until one day
-           was overridden and then showed that day alone ("Climb in days 4,500 ft" under
-           rows adding up to more): neither the route's climb nor the plan's. The
-           route's figure answers for a routed list. -->
-      <FigureChip v-if="totalAscentM > 0 && !snapshot.trailAscentM" label="Total climb" :value="ascentReadout(totalAscentM)" :unit="ascentUnit" />
-      <!-- the pack, kept in view because the totals bar stands down in this mode. The
-           unit as its own element, the way the totals bar does it: baked into the
-           formatted string it can't take the lesser foreground, so "lb" sat at full weight
-           beside every other unit on the panel stepping back -->
-      <Tooltip v-if="load.carriedMg > 0" :text="carriedTip" :disabled="!carriedTip" preferred-placement="bottom">
-        <FigureChip
-          label="Carried"
-          :value="formatWeight(load.carriedMg, snapshot.displayUnit, { withUnit: false })"
-          :unit="perPerson(snapshot.displayUnit)"
-        />
-      </Tooltip>
-      <!-- The trip's own estimates, up here with the facts they're derived from rather
-           than in a sentence at the foot. They step back in colour: the chips to their
-           left are measured, these are worked out.
-
-           The BURN says "Estimated", because it is a single figure and needs a word to
-           hedge it. The time doesn't: it reads as a range, and a range is already the
-           hedge — "Estimated 17–17.5 hr" says it twice.
-
-           WALKING TIME, not "time". On a four-day hike "time" reads as how long the trip
-           takes, which is four days, not seventeen hours. This figure is the
-           walk and its breaks: it counts no camp and no waiting out weather. -->
-      <FigureChip v-if="tripHours > 0" label="Walking time" :value="formatHours(tripHours)" />
-      <!-- formatKcal, as every other calorie figure: it pins the locale the share views
-           are rendered in, where a bare toLocaleString() took the browser's -->
-      <FigureChip v-if="tripHours > 0" label="Estimated burn" :value="formatKcal(roundKcal(tripKcal))" :unit="perPerson('kcal')" />
-      <!-- THE FOOD, beside what it's eaten against: what the walker carries, as logged,
-           in the same unit. Side by side and no more, never coloured: the burn is an
-           estimate, and the two set together say enough (shared/tripLoad's kcal). -->
-      <FigureChip v-if="tripHours > 0 && load.kcal != null" label="Food packed" :value="formatKcal(load.kcal)" :unit="perPerson('kcal')" />
-    </div>
+    <TripFigures :list="snapshot" :days="days" :load="load" :hours="tripHours" :burn-kcal="roundKcal(tripKcal)" pickable />
     <!-- Whose walk: the person chips, under the figures they choose, where the gear
          view has them under its own. The editor fills it; a list naming nobody leaves
          it empty. -->
@@ -1018,7 +955,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :jumps-m="jumpsM"
       :ascent-m="snapshot.trailAscentM"
       :descent-m="snapshot.trailDescentM"
-      :facts="false"
       :focus-day="focusDay"
       :here-m="here.fix?.kind === 'on' ? here.fix.alongM : null"
       @trace="traceM = $event"
@@ -1533,7 +1469,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 />
               </template>
               <!-- the hike's other end, its own row: where the trail ends, and its height
-                   there where the night's row folded into the hotel's and doesn't say it.
+                   there where no night's row says it.
                    Where the day's walking stops, the night it ends in or the route's end
                    (trailEndOf): its kind in the glyph's place, pickable, or the flag,
                    and its distance. -->
@@ -1567,7 +1503,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                       @change="endTimeEntry(i, e.id, $event)"
                     />
                   </span>
-                  <span v-if="(nightFolded(i) || trailEndOf(i, e.id)?.night) && campHeights[i]" class="tripday__part"><span class="visually-hidden">Height </span><span class="plan__fig tripday__fig">{{ campHeights[i] }}</span></span>
+                  <span v-if="trailEndHeight(i, e.id)" class="tripday__part"><span class="visually-hidden">Height </span><span class="plan__fig tripday__fig">{{ trailEndHeight(i, e.id) }}</span></span>
                   <!-- the night somewhere other than the trail end: its own row back, to name
                        it. Offered while the row is being edited, as its note is, and pressed
                        without taking focus (ItemRow's action buttons say why): on macOS
@@ -1722,26 +1658,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   /* no padding at the TOP: the headline above already carries the gap, and two of them
      stacked is what put the chart a whole 48px clear of the number it belongs to */
   padding-block: 0 var(--space-4);
-}
-.plan__chips {
-  display: flex;
-  flex-wrap: wrap;
-  /* per axis, as the Gear view's row of figures has it (TotalsBar): across a line the
-     chips stand --space-5 apart, down the page two lines of one little table stand
-     closer, or the wrapped line drifts off as a block of its own */
-  gap: var(--space-3) var(--space-5);
-}
-/* ON A PHONE THE FIGURES STAND IN TWO COLUMNS, the two a day's figures stand in below
-   (.plan__data). Wrapped as a row, each line broke where its own chips happened to end,
-   so "Walking time" sat under "Route climb" but "Estimated burn" started a third of the
-   way under "Route descent": two lines of a table with no column in common. The same
-   two edges down the whole tab now. */
-@media (max-width: $bp-stack) {
-  .plan__chips {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: var(--space-3);
-  }
 }
 .plan__replaced {
   color: var(--foreground-secondary);
@@ -1928,31 +1844,12 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   white-space: nowrap;
   color: var(--foreground-tertiary);
 }
-/* :deep, because the chips' spans are FigureChip's — rendered by a child, they carry
-   its scope and not this panel's, so a plain scoped selector matches nothing */
-.plan__chips :deep(.t-muted) {
-  color: var(--foreground-tertiary);
-}
 /* Literally the "Add folder" treatment — same type, same foregrounds, same distance from the
    run of things above it. .editor__addfolder reaches --space-7 from a --space-4 parent
    gap and this has the identical arithmetic to do, so it does it the identical way. */
 .plan__addwrap {
   align-self: flex-start;
   margin-top: calc(var(--space-7) - var(--space-4));
-}
-/* EVERY chip reads at the same weight, measured or estimated.
- *
- * The estimates used to step back a tone from the figures beside them, on the reasoning
- * that one kind is measured and the other worked out. That distinction is now carried by
- * the words — "Estimated time", "Estimated burn" — which says it better than a shade
- * does, and leaves the row reading as one set of figures rather than two classes of
- * citizen.
- *
- * Tabular numerals go too: they exist to make a COLUMN of figures line up, and these sit
- * in a row where nothing is above or below anything. Proportional digits set better. */
-.plan__chips .chip :deep(.t-num) {
-  color: var(--foreground-tertiary);
-  font-variant-numeric: normal;
 }
 /* A day's list, sitting under its figures the way a folder's items sit under its name, and
    taking the folder's add row verbatim (.folder__addbtn is the shared atom), because "Add a
