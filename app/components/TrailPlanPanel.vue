@@ -9,7 +9,7 @@ import type { PersonSelection } from "~~/shared/people";
 import { estimateHikes, restingKcal } from "~~/shared/tripPlan";
 import { MAX_DAYS, MAX_LABEL_LEN, type DayPatch } from "~~/shared/ops";
 import { shiftIsoDate } from "~~/shared/calendar";
-import { dayLabel, dayTimeline, END_OFF_ROUTE_M, isWalk, moveDayRow, nightKindOf, placeByTime, placeNewRow, shownDayCount, tripDayRanges } from "~~/shared/tripDay";
+import { dayLabel, dayTimeline, END_OFF_ROUTE_M, isWalk, moveDayRow, nightIsFlight, nightKindOf, placeByTime, placeNewRow, shownDayCount, tripDayRanges } from "~~/shared/tripDay";
 import { parseClockEnd, parseClockSpan } from "~~/shared/clockTime";
 import { formatHours, guessedTime, typedEnd, typedTime } from "~~/shared/dayTimes";
 import { parseHikeLink, parseTrailLink, trailCount } from "~~/shared/trailLink";
@@ -465,7 +465,8 @@ const distanceAt = (m: number) => formatDistancePadded(m, distanceUnit.value);
 /**
  * Each day's last row, where it ends: the night, or on the last day the finish, with its
  * place on the route. Null where the day ends nowhere a row says (endsWithRow): the day you
- * leave on, or a routed day whose finish an end pin already marks in its own row.
+ * leave on, a routed day whose finish an end pin already marks in its own row, or one whose
+ * night is its flight (nightIsFlight).
  *
  * A day with no ground on a routed list has no place on the route to read off, so its
  * distance cell would be empty. That is a content-sized column
@@ -475,7 +476,8 @@ const distanceAt = (m: number) => formatDistancePadded(m, distanceUnit.value);
  * is there.
  */
 const dayEndRows = computed(() =>
-  days.value.map((_, i) => {
+  days.value.map((d, i) => {
+    if (nightIsFlight(d)) return null;
     // a night away from the day's places is at no distance along the route, and no finish
     const away = nightAway(i);
     // a day with no hike asks no night of its own: a place added to it says where you sleep

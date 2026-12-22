@@ -342,23 +342,18 @@ describe("a night's kind", () => {
     expect(controller.updateDay).toHaveBeenCalledWith("d2", { night: "hotel" });
   });
 
-  // a hotel checked out of that morning said the night, and left nothing to pick it on
-  it("is asked for on a day that flies off, and takes In transit", async () => {
-    const flight = (id: string, sortOrder: number): TripDay => ({ id, sortOrder, entries: [{ id: `${id}o`, label: "Check out", kind: "stay" }, { id: `${id}f`, label: "Flight" }] });
-    mountWith([flight("d1", 0), { id: "d2", sortOrder: 1 }, flight("d3", 2)]);
-    const night = (i: number) => row(i).get('button[aria-label*="at the end of day"]');
-    await night(0).trigger("click");
+  it("isn't asked for on a day that flies off, whose flight is the night, until one is picked on the ground", async () => {
+    const flight = (id: string, sortOrder: number, more: Partial<TripDay> = {}): TripDay => ({ id, sortOrder, entries: [{ id: `${id}o`, label: "Check out", kind: "stay" }, { id: `${id}f`, label: "Flight" }], ...more });
+    mountWith([flight("d1", 0), flight("d2", 1, { night: "hotel" }), { id: "d3", sortOrder: 2 }]);
+    const night = (i: number) => row(i).find('button[aria-label*="at the end of day"]');
+    expect(night(0).exists()).toBe(false);
+    // the hotel picked isn't the one left that morning, whose row would fold it
+    expect(night(1).attributes("aria-label")).toBe("Hotel at the end of day 2, change kind");
+    await night(1).trigger("click");
     await pickIcon(wrapper, "In transit");
-    expect(controller.updateDay).toHaveBeenCalledWith("d1", { night: "transit" });
+    expect(controller.updateDay).toHaveBeenCalledWith("d2", { night: "transit" });
     await flushPromises();
-    expect(night(0).attributes("aria-label")).toBe("In transit at the end of day 1, change kind");
-    // a hotel picked after the flight isn't the one left that morning, whose row would fold it
-    await night(0).trigger("click");
-    await pickIcon(wrapper, "Hotel");
-    await flushPromises();
-    expect(night(0).attributes("aria-label")).toBe("Hotel at the end of day 1, change kind");
-    // the last day's flight is home
-    expect(row(2).find('button[aria-label*="at the end of day"]').exists()).toBe(false);
+    expect(night(1).exists()).toBe(false);
   });
 });
 

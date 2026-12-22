@@ -254,11 +254,17 @@ describe("a shared day's night", () => {
     expect(days[1]!.get(".trip__night svg path").attributes("d")).toBe(hut);
   });
 
-  it("says a night in transit, named or not, over the hotel left that morning", async () => {
-    const list = trip();
-    list.days![0] = { id: "d0", sortOrder: 0, night: "transit", entries: [{ id: "o", label: "Check out", kind: "stay" }, { id: "f", label: "Flight" }] };
-    const days = await openTrip(mountView(list));
-    expect(days[0]!.get(".trip__night .trip__what").text()).toBe("In transit");
+  it("leaves a night in transit to its flight's row, unless it is named or no flight says it", async () => {
+    const night = async (day: object) => {
+      const list = trip();
+      list.days![0] = { id: "d0", sortOrder: 0, night: "transit", ...day };
+      const row = (await openTrip(mountView(list)))[0]!.find(".trip__night .trip__what");
+      return row.exists() && row.text();
+    };
+    const entries = [{ id: "o", label: "Check out", kind: "stay" as const }, { id: "f", label: "Flight" }];
+    expect(await night({ entries })).toBe(false);
+    expect(await night({ entries, label: "Over the Pacific" })).toBe("In transit: Over the Pacific");
+    expect(await night({ entries: [{ id: "b", label: "Night train", kind: "train" }] })).toBe("In transit");
   });
 
   it("gives a day with no hike no figures, and doesn't remark on it", async () => {

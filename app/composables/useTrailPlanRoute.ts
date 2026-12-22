@@ -312,9 +312,9 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
    * finish an end pin marks, which had no such row to fold.
    */
   const nightFolded = (i: number) => endsWithRow(i) && !nightAway(i) && !!dayStay(days.value[i]);
-  /** whether day `i`'s night is away from everywhere its rows name, so it has a row of its own
-   *  whatever they say: in transit, or after a flight out (shared/tripDay fliesOff). The
-   *  last day's flight goes home, and asks for none */
+  /** whether day `i`'s night is away from everywhere its rows name: in transit, or after a
+   *  flight out (shared/tripDay fliesOff), whose row says it unless the night says otherwise
+   *  (nightIsFlight). The last day's flight goes home */
   const nightAway = (i: number) => days.value[i]?.night === "transit" || (i < days.value.length - 1 && fliesOff(days.value[i]));
   /** whether day `i` ends the walk: its end the finish, or with no end of its own, the route's */
   const finishesOn = (i: number) => !endsWithRow(i) || (routed(i) ? dayEnds.value[i]!.kind === "finish" : i === finishIndex.value);
