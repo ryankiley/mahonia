@@ -113,8 +113,7 @@ export function sunDay(at: LatLon, iso: string): SunDay | null {
 /**
  * The margin a walking estimate has to leave before the light runs out, in hours.
  *
- * Two, because the walking figure is moving time only (no breaks, no camp chores) and
- * is itself good to about ±20%: a day that walks up to its last hour of light is one
+ * Two, because the walking figure counts no camp chores and is itself good to about ±20%: a day that walks up to its last hour of light is one
  * that finishes in the dark for many of the people who will walk it. Pitching a tent
  * by headlamp is the thing this exists to flag a week beforehand.
  */

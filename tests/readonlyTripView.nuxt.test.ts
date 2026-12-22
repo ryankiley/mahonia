@@ -173,7 +173,7 @@ describe("a shared day's figures", () => {
     const days = await openTrip(mountView(withTrip()));
     expect(hike(days[0]!).findAll(".tripday__hikeline--figs .tripday__hikepart").map((f) => f.text())).toEqual([
       "Distance 7.46 mi",
-      "Walking time 3–3.5 hr",
+      "Walking time 4–4.5 hr",
       "Climb 2,950 ft",
     ]);
     const top = days[0]!.findAll(":scope > :not(.trip__pins)").map((e) => e.text()).join(" ");
@@ -184,7 +184,7 @@ describe("a shared day's figures", () => {
   // beside it in the editor would give away the owner's body weight, so they stay there
   it("says how long the day walks, and never what it burns", async () => {
     const days = await openTrip(mountView(withTrip()));
-    expect(days[0]!.text()).toContain("3–3.5 hr");
+    expect(days[0]!.text()).toContain("4–4.5 hr");
     expect(days[0]!.text()).not.toMatch(/kcal/);
   });
 });
@@ -497,7 +497,7 @@ describe("a shared day's times", () => {
     expect(times(days[0]!)).toEqual([
       ["Breakfast", "About ~7:00 AM"],
       ["Trailhead", "About ~8:00 AM"],
-      ["Trail end", "Reached about ~11:00 to 11:30 AM"],
+      ["Trail end", "Reached about ~12:00 to 12:30 PM"],
       ["Hotel", "About ~3:00 PM"],
     ]);
     expect(days[0]!.findAll(".trip__when.trip__guess")).toHaveLength(4);
@@ -508,7 +508,7 @@ describe("a shared day's times", () => {
     expect(times(days[0]!)).toEqual([
       ["Trailhead", "7:30 AM"],
       // the night with no name of its own is the trail end's, on its row (nightIsTrailEnd)
-      ["Camp: Trail end", "Reached about 10:30 to 11:00 AM"],
+      ["Camp: Trail end", "Reached about 11:30 AM to 12:00 PM"],
     ]);
     expect(days[0]!.findAll(".trip__when.trip__guess")).toHaveLength(0);
   });
