@@ -9,7 +9,7 @@ import { linksTrail, parseHikeLink } from "~~/shared/trailLink";
 import { dayTimeline, isWalk, shownDayCount } from "~~/shared/tripDay";
 import { formatClockSpan, formatClockTime } from "~~/shared/clockTime";
 import { formatHours, guessDayTimes } from "~~/shared/dayTimes";
-import { walkingHoursByDay } from "~~/shared/tripLoad";
+import { walkerLoad, walkingHoursByDay } from "~~/shared/tripLoad";
 import { clockIcon } from "~/utils/clockIcon";
 import { placeKindOf, placeOf, TRAIL_END, trailEndIdOf, TRAILHEAD } from "~~/shared/places";
 import { HIKE_END_ICON, PLACE_KIND_META } from "~/utils/placeKinds";
@@ -22,7 +22,7 @@ import {
   heightValue,
   resolveDistanceUnit,
 } from "~~/shared/trailDistance";
-import type { DayEntry, ListSnapshot, TripDay } from "~~/shared/types";
+import type { DayEntry, Item, ListSnapshot, TripDay } from "~~/shared/types";
 import { bySortOrder } from "~~/shared/weights";
 
 // The share page's Trip view: everything the route says about the trip, as the editor's
@@ -37,7 +37,12 @@ import { bySortOrder } from "~~/shared/weights";
 // itself, which is built on the editor's list and would bring it along.
 // `onScreen`: whether the reader is looking at it, which the share page keeps it mounted
 // behind the gear without (ReadonlyListView)
-const props = defineProps<{ list: ListSnapshot; onScreen: boolean }>();
+const props = defineProps<{
+  list: ListSnapshot;
+  /** every item on the list: `list` holds only the picked person's (useReadonlyList) */
+  allItems: Item[];
+  onScreen: boolean;
+}>();
 
 const stored = computed(() => [...(props.list.days ?? [])].sort(bySortOrder));
 /** As many days as the dates say, as the editor shows them (shared/tripDay shownDayCount):
@@ -112,13 +117,17 @@ const FINISH = { label: "Finish", icon: HIKE_END_ICON.trailend };
 /** the glyph and name of day `i`'s night row: the finish's flag, unless the night is away from
  *  the trail, or the night's kind */
 const nightOf = (i: number) => (finishesOn(i) && !nightAway(i) ? FINISH : nightKindMeta(nightKinds.value[i]));
+/** the list with everyone's gear, whoever is picked on Gear: nothing here says whose pack it
+ *  would be, so the figures are the editor's on its Everyone view */
+const everyone = computed(() => ({ ...props.list, items: props.allItems }));
+const load = computed(() => walkerLoad(everyone.value, null));
 /**
  * How long each day walks, the editor's figure: its pace is the gradient's and the pack's,
- * the pack the list's carried weight eaten down day by day (the editor's packMg, on its
- * Everyone view). Not its calories, which are the owner's body weight's, and that stays
- * theirs (bodyWeightPrivacy).
+ * the pack the list's carried weight eaten down day by day (the editor's packMg). Not its
+ * calories, which are the owner's body weight's, and that stays theirs (bodyWeightPrivacy).
  */
-const dayHours = computed(() => walkingHoursByDay(props.list, dayHikes.value));
+const dayHours = computed(() => walkingHoursByDay(everyone.value, dayHikes.value));
+const tripHours = computed(() => dayHours.value.reduce<number>((sum, h) => sum + (h ?? 0), 0));
 
 /** each day's rows in the order they happen, the walk among them, as the editor lists
  *  them (shared/tripDay dayTimeline) */
@@ -126,7 +135,7 @@ const timelines = computed(() => days.value.map((d, i) => dayTimeline(d.entries,
 /** a day with a walk to list: one that goes some way, climbs or names its trail, its figures under its row */
 const walks = (i: number) => !walksNowhere(i) && (!!dayDistancesM.value[i] || climbFor(i) != null || linksTrail(days.value[i]));
 /** each day's ends in the rows that say them, as the editor lays them out (useTrailPlanRoute foldDays) */
-const { folds, mapPlaces, trailheadAt, trailEndOf } = foldDays(timelines);
+const { folds, mapPlaces, trailheadAt, trailEndOf, trailEndHeight } = foldDays(timelines);
 /** a day whose night has a row, the list's last: one that ends anywhere its rows say
  *  (endsWithRow), names its night or has a place on the route, and whose hotel or trail end
  *  doesn't already say where you sleep */
@@ -152,10 +161,8 @@ const hikeFacts = (i: number) => !!(dayFactLines.value[i]?.length || dayCarries.
  *  into its hotel's row, where the trail end has no row of its own to carry it */
 const endsAtFact = (i: number) => {
   const walk = timelines.value[i]?.find(isWalk);
-  return endsHere(i) && !(walk && listsTrailEnd(walk, i));
+  return nightFolded(i) && !!campHeights.value[i] && !(walk && listsTrailEnd(walk, i));
 };
-/** the trail's end's height, said where the night's row folded into the hotel's */
-const endsHere = (i: number) => !!(nightFolded(i) && campHeights.value[i]);
 /** a part of a row's sub-line: its words, its class, what a screen reader hears before
  *  them, and whether it's an estimate, which wears a "~" for the eye */
 type SubPart = { t: string; c: string; sr?: string; approx?: boolean };
@@ -195,12 +202,12 @@ const rowPlace = (e: DayEntry) => (isWalk(e) ? undefined : placeOf(e));
 /** what a trail end's glyph says, spoken: the night or the finish it is, or the trail end */
 const trailEndSaid = (e: DayEntry, i: number) => trailEndMeta(e, i)?.label ?? (e.to ? TRAIL_END : null);
 /** the trail end's sub-line after where it is, part by part, as a row's (subParts): when
- *  it's reached, its height where the night's row folded into the hotel's or into it, its
- *  note */
+ *  it's reached, its height where no night's row says it, its note */
 function endParts(e: DayEntry, i: number): SubPart[] {
+  const height = trailEndHeight(i, e.id);
   return [
     arrivalPart(e, i),
-    endsHere(i) || (trailEndOf(i, e.id)?.night && campHeights.value[i]) ? { t: campHeights.value[i]!, c: "tripday__fig", sr: "Height " } : null,
+    height ? { t: height, c: "tripday__fig", sr: "Height " } : null,
     e.endNote ? { t: e.endNote, c: "trip__placenote" } : null,
   ].filter(isPart);
 }
@@ -222,6 +229,7 @@ const tripId = useId();
     <!-- the page's outline keeps it (a screen reader's heading list); the eye doesn't
          need it, with the tab just picked saying Trip (Ryan, 2026-12-07: "delete this title") -->
     <h2 :id="tripId" class="visually-hidden">The trip</h2>
+    <TripFigures :list="list" :days="days" :load="load" :hours="tripHours" />
     <TrailProfile
       v-if="profile.length && days.length"
       :profile="profile"
@@ -496,12 +504,13 @@ const tripId = useId();
 @use "~/assets/styles/atoms/tripday";
 
 .trip {
-  margin-top: var(--space-6);
+  /* the figures the editor's gap (.editor__views) under the headline, inside the page's wider one */
+  margin-top: calc(var(--space-5) - var(--space-6));
   display: flex;
   flex-direction: column;
 }
-/* the map stands the editor's block gap (.plan) clear of the profile's figures above it */
-.trip > :deep(.routemap) {
+/* the chart and the map each stand the editor's block gap (.plan) clear of what's above them */
+.trip > :is(.tprofile-wrap, :deep(.routemap)) {
   margin-top: var(--space-4);
 }
 

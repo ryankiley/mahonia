@@ -28,7 +28,9 @@ export interface DayFold {
   lastWalkId?: string;
   /** where the first hike's Trailhead is along the route, where the route's own trailhead stands for it */
   trailheadM: number | null;
-  /** where the last hike's Trail end is: the night's place on the route where it carries the night, else the route's own end's where that stands for it */
+  /** where the last hike's Trail end is: the night's place on the route where it carries the
+   *  night, else the route's own end's where that stands for it; null on the finish at the
+   *  route's end, as far along as the whole trip is */
   trailEndM: number | null;
   /** whether the last hike's Trail end carries the day's night, which then has no row of its own */
   night: boolean;
@@ -375,7 +377,8 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
         const start = near(ownEnds.value.start, ranges.value[i]?.fromM);
         const end = near(ownEnds.value.end, ranges.value[i]?.toM);
         const night = !!last && endsWithRow(i) && !nightAway(i) && !dayStay(d) && !apart(i) && nightIsTrailEnd(d, last);
-        const endM = end ? onTrail(end.alongM) : null;
+        const endM = (night && routed(i) ? dayEnds.value[i]?.alongM : undefined) ?? (end ? onTrail(end.alongM) : null);
+        const finish = (night || !!end) && finishesOn(i);
         return {
           pins: start || end ? pins.filter((w) => w !== start && w !== end) : pins,
           firstWalkId: walks[0]?.id,
@@ -383,16 +386,22 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
           // the start of the route is no distance along it, and "0.0 mi" says nothing
           // (Ryan, 2026-12-22: "where that stray mileage came from")
           trailheadM: start && onTrail(start.alongM) > ROUTE_END_FOLD_M ? onTrail(start.alongM) : null,
-          trailEndM: (night && routed(i) ? dayEnds.value[i]?.alongM : undefined) ?? endM,
+          // the route's own end is the trip's whole distance, which the page opens with
+          trailEndM: finish && endM != null && profileM.value - endM <= ROUTE_END_FOLD_M ? null : endM,
           night,
-          finish: (night || !!end) && finishesOn(i),
+          finish,
         };
       }),
     );
     const trailEndOf = (i: number, walkId: string) => {
       const f = folds.value[i];
-      return f && f.lastWalkId === walkId && (f.night || f.trailEndM != null) ? f : null;
+      return f && f.lastWalkId === walkId && (f.night || f.finish || f.trailEndM != null) ? f : null;
     };
+    /** the height a hike's Trail end says: the day's last hike's, where that is the day's end, or
+     *  the trail's on a day whose night is in its hotel's row or away from the trail, whose own
+     *  row says none. Read off the last hike's stretch. */
+    const trailEndHeight = (i: number, walkId: string) =>
+      trailEndOf(i, walkId) || ((nightFolded(i) || nightAway(i)) && folds.value[i]?.lastWalkId === walkId) ? campHeights.value[i] : null;
     /** each day's places that know where they are, for the map's pins, a trail end's saying
      *  what its row does: the finish, else the night, else the trail end alone */
     const mapPlaces = computed(() =>
@@ -412,6 +421,7 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
       trailheadAt: (i: number, walkId: string) => (folds.value[i]?.firstWalkId === walkId ? folds.value[i]!.trailheadM : null),
       /** a hike's Trail end where it says more than that: the day's night, or the route's end */
       trailEndOf,
+      trailEndHeight,
     };
   }
   // The longest stretch between water each day walks any part of (shared/dryCarry), from

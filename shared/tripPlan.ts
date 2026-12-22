@@ -454,7 +454,6 @@ export function shownHeightM(
 /**
  * Whether the descent is its own fact rather than the climb restated: on a loop the two
  * are equal by definition, and two figures carrying one fact is one figure too many.
- * Asked by the plan's chips and the profile's; one answer.
  */
 export function descentIsDistinct(
   ascentM: number | null | undefined,

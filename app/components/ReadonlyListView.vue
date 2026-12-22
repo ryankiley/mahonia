@@ -21,6 +21,8 @@ import { READ_ROWS } from "./ReadonlyItemRow.vue";
 const props = defineProps<{
   list: ListSnapshot | null;
   totals: Totals | null;
+  /** every item, whoever is picked; `list` has only the ones shown */
+  allItems: Item[];
   shownFolders: ListSnapshot["folders"];
   ungrouped: ListSnapshot["items"];
   // the list's people + the viewer's filter (useReadonlyList) — absent on a
@@ -100,16 +102,9 @@ const dateLabel = computed(() =>
 // was being SERVED on both read paths and rendered on neither, so everyone but the owner
 // saw four days of food and no days.
 //
-// FACTS ONLY. The days carry their distance and their climb, and deliberately not the
-// moving time or the calorie figure the editor shows beside them.
-//
-// The reason has changed shape but not direction. It used to be that those figures were
-// computed against the OWNER's body weight, which a shared list never carried. Body
-// weight now lives on the reader's own device, so this view could compute them against
-// whoever is looking — and still shouldn't, unprompted. A stranger opening a link came to
-// see somebody's pack, not to be told what the walk would cost THEM against a number they
-// may never have set. The route's shape is a fact about the route; an estimate is a fact
-// about a person, and this page is about neither of the two people involved.
+// NOT THE CALORIES the editor shows beside them, which are worked out from a body weight: the
+// owner's stays theirs, and a stranger who came to see somebody's pack didn't ask what the walk
+// would cost them.
 // Which half of the list is on screen: the gear, or the trip. The component's own, so
 // it starts on the gear for every list (also what the server renders, which is all a
 // link-preview bot or a reader without JavaScript ever sees). Deliberately not
@@ -313,7 +308,7 @@ const figure = computed(() => {
     </div>
     <!-- The trip: the route's profile, its map and every day on it, as the editor's Trip
          tab reads them (ReadonlyTrip). Loaded when a reader first opens it, then kept. -->
-    <LazyReadonlyTrip v-if="list && hasTrip && tripOpened" v-show="view === 'trip'" :list="list" :on-screen="view === 'trip'" />
+    <LazyReadonlyTrip v-if="list && hasTrip && tripOpened" v-show="view === 'trip'" :list="list" :all-items="allItems" :on-screen="view === 'trip'" />
 
     <!-- whose half of the load — the editor's chips, readonly (no manage button).
          SSR'd like the rest of the page (the names are already in the rows below);

@@ -45,7 +45,7 @@ const burnTips = (w: ReturnType<typeof mountPlan>) =>
 describe("the plan's read-only heights", () => {
   it("groups the climb chip, at the step the day fields round to", () => {
     const w = mountPlan();
-    const chip = w.findAll(".plan__chips .chip").find((c) => c.find(".t-label").text() === "Total climb")!;
+    const chip = w.findAll(".tripfigs .chip").find((c) => c.find(".t-label").text() === "Total climb")!;
     expect(chip.find(".t-num").text()).toBe("3,200 ft");
   });
 
@@ -53,7 +53,7 @@ describe("the plan's read-only heights", () => {
   // off the file: beside the route's own climb it was a partial figure, so it stands down.
   it("leaves the climb to the route's own figure once there is one", () => {
     const w = mount(TrailPlanPanel, { props: { snapshot: { ...plan(), trailAscentM: 1_200 }, personFilter: null } });
-    const labels = w.findAll(".plan__chips .chip .t-label").map((l) => l.text());
+    const labels = w.findAll(".tripfigs .chip .t-label").map((l) => l.text());
     expect(labels).toContain("Route climb");
     expect(labels.filter((l) => /climb/i.test(l))).toEqual(["Route climb"]);
   });
@@ -108,7 +108,7 @@ describe("the trip's calories", () => {
     });
   const chipOn = (snapshot: ListSnapshot, personFilter: PersonSelection, label: string) =>
     mount(TrailPlanPanel, { props: { snapshot, personFilter } })
-      .findAll(".plan__chips .chip")
+      .findAll(".tripfigs .chip")
       .find((c) => c.find(".t-label").text() === label)
       ?.get(".t-num")
       .text();

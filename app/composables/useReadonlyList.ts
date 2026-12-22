@@ -100,6 +100,7 @@ export function useReadonlyList(snapshot: Ref<ListSnapshot | null>) {
   // page: they write to `unit`, `distanceUnit` and `personFilter` here.
   const viewProps = computed(() => ({
     list: roList.value,
+    allItems: snapshot.value?.items ?? [],
     totals: totals.value,
     shownFolders: shownFolders.value,
     ungrouped: ungrouped.value,
