@@ -5,7 +5,7 @@
 // A suite that mounts it mocks the kit, since there is no WebGL here (fakeMapKit.ts):
 //   vi.mock("~/utils/mapKit", () => import("./helpers/fakeMapKit"));
 
-import type { EditDays } from "~~/shared/routeDays";
+import type { EditDays } from "~~/shared/routeDaysEdit";
 import { expect, vi } from "vitest";
 import { mount, type VueWrapper } from "@vue/test-utils";
 import RouteMap from "~/components/RouteMap.client.vue";

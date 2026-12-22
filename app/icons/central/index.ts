@@ -19,6 +19,7 @@ export { IconAirpods } from "./IconAirpods";
 export { IconArrowBoxLeft } from "./IconArrowBoxLeft";
 export { IconArrowUpRight } from "./IconArrowUpRight";
 export { IconArrowsRepeatCircle } from "./IconArrowsRepeatCircle";
+export { IconArrowsRightLeft } from "./IconArrowsRightLeft";
 export { IconBackpack } from "./IconBackpack";
 export { IconBed } from "./IconBed";
 export { IconBlockSortAscending } from "./IconBlockSortAscending";

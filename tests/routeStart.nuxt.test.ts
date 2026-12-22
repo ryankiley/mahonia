@@ -33,20 +33,13 @@ const shown = (over: Partial<ListSnapshot>) => {
 };
 
 describe("a trail link with no route", () => {
-  it("says so on the map for the trip's own, with both ways to one, until there is a route", async () => {
+  it("leaves the trip's own to the map's pen, which says how a route goes in", async () => {
     fake.kitFails = false;
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
-    const { w } = shown({ trailUrl: LINK });
-    await vi.waitFor(() => expect(w.find(".linktip").exists()).toBe(true), { timeout: 5_000, interval: 25 });
-    const tip = w.get(".linktip");
-    expect(tip.text().replace(/\s+/g, " ")).toBe("This link only gives us the name. Add a GPX file or draw it on the map.");
-    expect(tip.find("input[type=file]").exists()).toBe(true);
-    // the one tip by the pen, not two
-    expect(w.text()).not.toContain("Draw route");
-    await w.setProps({ snapshot: blankList({ trailUrl: LINK, routeGeometry: LINE, trailDistanceM: 5000 }) });
-    expect(w.find(".linktip").exists()).toBe(false);
-    await w.setProps({ snapshot: blankList({}) });
-    await vi.waitFor(() => expect(w.text()).toContain("Draw route"));
+    const { w, days } = shown({ trailUrl: LINK, days: [hiked("d1", 0, LINK)] });
+    await vi.waitFor(() => expect(w.find(".routemap__draw").exists()).toBe(true), { timeout: 5_000, interval: 25 });
+    expect(w.get(".routemap__draw").text()).toBe("Draw route or add a GPX file");
+    expect(days).toEqual([false]);
     fake.kitFails = true;
     vi.unstubAllGlobals();
   });

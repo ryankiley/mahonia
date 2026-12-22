@@ -17,7 +17,7 @@ const state = useRouteFile();
 
 <template>
   <div v-if="offer || state.busy || state.said" class="routestart">
-    <RouteLinkTip v-if="offer || state.busy" class="routestart__tip" :state="state" pointer="top" :into="into" @draw="$emit('draw')" />
+    <RouteLinkTip v-if="offer || state.busy" class="routestart__tip" :state="state" :into="into" @draw="$emit('draw')" />
     <RouteFileField v-if="state.said" :state="state" notices :has-route="false" :unit="unit" />
   </div>
 </template>

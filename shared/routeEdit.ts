@@ -5,11 +5,14 @@
  * distance after the change; these work out where each thing now is.
  */
 import type { LatLon } from "./routeCodec";
-import { approxM, cumulativeM, encodePolyline, normalizeRouteGeometry } from "./routeCodec";
-import { jumpsAlongM, jumpsOnTrailM, keptForGeometry, lineToTrail, metreOn, nearestAlongM, pieceAt, pointAlong, routePieces, segmentAt, sliceAlong, snapAlong } from "./polyline";
+import { approxM, cumulativeM, decodePolyline, encodePolyline, normalizeRouteGeometry } from "./routeCodec";
+import { jumpsAlongM, jumpsOnTrailM, keptForGeometry, lineToTrail, metreOn, nearestAlongM, pieceAt, piecesOnTrail, pointAlong, routePieces, segmentAt, sliceAlong, snapAlong } from "./polyline";
 import { elevationAt, heightAt, PROFILE_SAMPLES, totalClimb } from "./profile";
 import type { PieceDays } from "./routeDays";
-import type { Waypoint } from "./types";
+import { editTrip, tripEdited, type EditDay } from "./routeDaysEdit";
+import { uid } from "./id";
+import type { TripDayRange } from "./tripDay";
+import type { TripDay, Waypoint } from "./types";
 import type { Stretch } from "./trails/match";
 
 /** Within this of an end of the old line, a pin is AT that end, and stays at the new one's. */
@@ -62,6 +65,9 @@ export type Leg = { points: LatLon[]; days?: PieceDays; said?: boolean } & (
   | { kind: "trail" | "free" | "gap" }
   | { kind: "jump"; at?: number; added?: true }
 );
+
+/** what a step of an edit goes back to */
+type Held = { legs: Leg[]; trip: EditDay[] };
 
 /** A segment whose ends are this near each other is already back where it began. */
 const BACK_AT_START_M = 25;
@@ -148,18 +154,22 @@ function legOf(r: Stretch, from?: LatLon, to?: LatLon): Leg {
  */
 export class RouteEditor {
   legs: Leg[];
-  private past: Leg[][] = [];
-  private future: Leg[][] = [];
-  private held: Leg[] | null = null;
+  /** the trip's days, which the legs' are indexes into: a split can add some (splitDays) */
+  trip: EditDay[];
+  private past: Held[] = [];
+  private future: Held[] = [];
+  private held: Held | null = null;
   /** counts every change kept, undone or redone: what's saved is behind it, or level with it */
   step = 0;
 
-  /** `days`: each segment's, in the line's order (shared/routeDays) */
+  /** `days`: each segment's, in the line's order (shared/routeDays); `count`: how many the trip has */
   constructor(
     readonly oldLine: readonly LatLon[],
     days: readonly PieceDays[] = [],
+    count = 0,
   ) {
     this.legs = keptLegs(oldLine);
+    this.trip = editTrip(count);
     this.segments().forEach((s, k) => this.putDays(s, days[k] ?? []));
   }
 
@@ -189,10 +199,63 @@ export class RouteEditor {
     if (s) this.putDays(s, days, true);
   }
   /** Segment k taken for these days', without its being said: what the edit supposes of a line
-   *  until somebody says (shared/routeDays editDays). */
+   *  until somebody says (shared/routeDaysEdit editDays). */
   presumeDays(k: number, days: PieceDays) {
     const s = this.segments()[k];
     if (s) this.putDays(s, days);
+  }
+  /**
+   * SEGMENT k SPLIT INTO `n` DAYS, an even share of it each (Ryan, 2026-12-22: "break it into
+   * equal pieces and say how many I want"). It keeps the days `on` it, first to last, and more are
+   * found right after them: a day there with no line of its own that `free` lets go, or else one
+   * added to the trip, the days after it moving down. Fewer leaves the last of them with no line,
+   * and takes back any this edit added.
+   */
+  splitDays(k: number, n: number, free: (day: EditDay) => boolean, on: PieceDays) {
+    const s = this.segments()[k];
+    if (!s || n < 1) return;
+    const drawn = () => new Set(this.days().flatMap((days, j) => (j === k ? [] : days)));
+    const open = (i: number) => !drawn().has(i) && free(this.trip[i]!);
+    const days = on.slice(0, n);
+    if (!days.length) {
+      const first = this.trip.findIndex((_, i) => open(i));
+      days.push(first < 0 ? this.trip.length : first);
+      if (first < 0) this.addDayAt(this.trip.length);
+    }
+    while (days.length < n) {
+      const i = days.at(-1)! + 1;
+      if (i >= this.trip.length || !open(i)) this.addDayAt(i);
+      days.push(i);
+    }
+    this.setMetres(new Map(days.map((i) => [i, null])));
+    this.putDays(s, days, true);
+    this.dropAdded();
+  }
+  /** A segment taken out whole, its jump or gap with it. The days that walked it stay. */
+  removeSegment(k: number) {
+    const s = this.segments()[k];
+    if (!s) return;
+    this.legs.splice(s.from, s.to - s.from);
+    this.tidy();
+    this.dropAdded();
+  }
+  /** a day added to the trip, the legs' days from there on one later */
+  private addDayAt(i: number) {
+    this.trip = [...this.trip.slice(0, i), { id: uid() }, ...this.trip.slice(i)];
+    this.legs = this.legs.map((l) => (l.days ? { ...l, days: l.days.map((d) => (d >= i ? d + 1 : d)) } : l));
+  }
+  /** the days this edit added and no line walks now, off the trip again */
+  private dropAdded() {
+    const walked = new Set(this.days().flat());
+    const to = new Map<number, number>();
+    const trip = this.trip.filter((d, i) => (d.id && !walked.has(i) ? false : (to.set(i, to.size), true)));
+    if (trip.length === this.trip.length) return;
+    this.trip = trip;
+    this.legs = this.legs.map((l) => (l.days ? { ...l, days: l.days.flatMap((d) => to.get(d) ?? []) } : l));
+  }
+  /** The metres each of these days walks, in the trail's, or null for its share of what's left. */
+  setMetres(of: ReadonlyMap<number, number | null>) {
+    this.trip = this.trip.map((d, i) => (of.has(i) ? { ...d, m: of.get(i)! } : d));
   }
   private putDays({ from, to }: { from: number; to: number }, days: PieceDays, said?: boolean) {
     for (let i = from; i < to; i++) this.legs[i] = { ...this.legs[i]!, days, said };
@@ -263,7 +326,7 @@ export class RouteEditor {
 
   /** whether anything has been changed: a line only split is the line it was */
   get edited(): boolean {
-    if (this.daysEdited) return true;
+    if (this.daysEdited || tripEdited(this.trip)) return true;
     // the old line whole and in order, its own jumps in it and no others
     let to = 0;
     for (const l of this.legs) {
@@ -286,35 +349,42 @@ export class RouteEditor {
   }
 
   begin() {
-    this.held = this.legs.map((l) => ({ ...l, points: [...l.points] }));
+    this.held = { ...this.now, legs: this.legs.map((l) => ({ ...l, points: [...l.points] })) };
   }
   /** the gesture kept, as one step back; one that changed nothing is no step */
   commit() {
     const was = this.held;
     this.held = null;
-    if (!was || sameLegs(was, this.legs)) return;
+    if (!was || (sameLegs(was.legs, this.legs) && JSON.stringify(was.trip) === JSON.stringify(this.trip))) return;
     this.past.push(was);
     this.future = [];
     this.step++;
   }
   /** the gesture undone, as if it never began */
   cancel() {
-    if (this.held) this.legs = this.held;
+    if (this.held) this.put(this.held);
     this.held = null;
   }
   undo() {
     const was = this.past.pop();
     if (!was) return;
-    this.future.push(this.legs);
-    this.legs = was;
+    this.future.push(this.now);
+    this.put(was);
     this.step++;
   }
   redo() {
     const next = this.future.pop();
     if (!next) return;
-    this.past.push(this.legs);
-    this.legs = next;
+    this.past.push(this.now);
+    this.put(next);
     this.step++;
+  }
+  private get now(): Held {
+    return { legs: this.legs, trip: this.trip };
+  }
+  private put({ legs, trip }: Held) {
+    this.legs = legs;
+    this.trip = trip;
   }
 
   /**
@@ -498,8 +568,53 @@ export interface Reshaped {
  * Where an edit's line goes, after every change of it. `oldLine` is the line the edit began on,
  * the same array for the whole edit, and each save is worked out from the list as it was then.
  * "before": everything undone, so the list has what it had. "none": the route rubbed out whole.
+ * `trip`: the trip's days, which `days` are indexes into, where the edit changed them (splitDays).
  */
-export type SaveRoute = (oldLine: readonly LatLon[], r: Reshaped | "before" | "none", days?: readonly PieceDays[]) => Promise<void>;
+export type SaveRoute = (oldLine: readonly LatLon[], r: Reshaped | "before" | "none", days?: readonly PieceDays[], trip?: readonly EditDay[]) => Promise<void>;
+
+/**
+ * THE EDITED LINE, MEASURED: each leg's place and length on the line as drawn, and what it walks in
+ * the trail's metres (`scale` of them to one of the old line's). A stretch of the old line is as
+ * long as the trail says, a new one as drawn, and a gap is some of the line and no walk.
+ */
+export class LineGauge {
+  readonly line: LatLon[];
+  readonly cum: number[];
+  readonly legs: readonly { at: number; len: number; trailAt: number; walk: number }[];
+
+  constructor(ed: RouteEditor, scale: number) {
+    this.line = ed.line();
+    this.cum = cumulativeM(this.line);
+    let [at, trailAt] = [0, 0];
+    this.legs = ed.legs.map((l) => {
+      const len = lengthOf(l.points);
+      const leg = { at, len, trailAt, walk: l.kind === "gap" ? 0 : len * (l.kind === "kept" ? scale : 1) };
+      at += len;
+      trailAt += leg.walk;
+      return leg;
+    });
+  }
+  /** how far along the trail these legs end */
+  endM(to: number): number {
+    const l = this.legs[to - 1];
+    return l ? l.trailAt + l.walk : 0;
+  }
+  /** what these legs walk */
+  walkM(from: number, to: number): number {
+    return this.endM(to) - this.endM(from);
+  }
+  /** a place in the trail's metres, along the line; `start`: where a stretch starts, past any gap */
+  lineAt(m: number, start = false): number {
+    const legs = this.legs.filter((l) => l.walk > 0);
+    const l = legs.find((x) => (start ? m < x.trailAt + x.walk - 0.5 : m <= x.trailAt + x.walk + 0.01)) ?? legs.at(-1);
+    return l ? l.at + Math.max(0, Math.min(1, (m - l.trailAt) / l.walk)) * l.len : 0;
+  }
+  /** a place along the line, in the trail's metres */
+  trailAt(m: number): number {
+    const l = this.legs.findLast((x) => x.walk > 0 && x.at <= m);
+    return l ? l.trailAt + Math.min(1, (m - l.at) / l.len) * l.walk : 0;
+  }
+}
 
 /** A stretch of the new line, in the trail's new metres, and where its heights come from. */
 type Piece = { newFrom: number; newTo: number } & ({ kind: "old"; oldFrom: number; oldTo: number } | { kind: "new"; run: number });
@@ -687,6 +802,36 @@ export function spliceHeights(
   return { profile, ascentM: Math.max(0, Math.round(ascentM)), descentM: Math.max(0, Math.round(descentM)) };
 }
 
+/** how far past its stretch a typed distance runs before it's one typed past the route's end,
+ *  and not a figure rounded for the stretch */
+const PAST_END = 1.1;
+
+/**
+ * What a reshaped line does to each distance typed into a day, `of` being each segment's days: null
+ * clears it, on a day given a segment to itself that its old stretch wasn't on, since it walks that
+ * one; a stretch is one to carry onto the new line; undefined leaves it as typed.
+ */
+export function typedAfter(
+  r: Reshaped,
+  days: readonly (Partial<TripDay> | null | undefined)[],
+  ranges: readonly TripDayRange[],
+  of: readonly PieceDays[] | undefined,
+): ({ fromM: number; toM: number } | null | undefined)[] {
+  const spans = of ? piecesOnTrail(decodePolyline(r.geometry), r.trailM) : [];
+  return days.map((day, i) => {
+    const typedM = day?.distanceM;
+    if (typedM == null) return undefined;
+    const range = ranges[i];
+    const was = range && range.toM > range.fromM ? range : null;
+    const [from, to] = was ? [r.carryTrail(was.fromM), r.carryTrail(was.toM)] : [0, 0];
+    const alone = (k: number) => of![k]!.length === 1 && of![k]![0] === i;
+    if (spans.length === of?.length && spans.some(([a, z], k) => alone(k) && Math.min(z, to) - Math.max(a, from) <= 1)) return null;
+    return was && !was.placed && typedM <= (was.toM - was.fromM) * PAST_END ? { fromM: was.fromM, toM: was.toM } : undefined;
+  });
+}
+/** what a stretch of the old trail comes to on the new line */
+export const carriedM = (r: Reshaped, { fromM, toM }: { fromM: number; toM: number }) => Math.max(1, Math.round(r.carryTrail(toM) - r.carryTrail(fromM)));
+
 /**
  * What an edit carries to the new line: every pin to its own place on it (Reshaped.carry),
  * and each day cut by its typed distance re-measured between its two ends' new places, so a
@@ -707,6 +852,6 @@ export function carryPlan(
   const at = r.carry(sorted.map((p) => p.alongM));
   return {
     pins: sorted.map((p, i) => ({ ...p, alongM: at[i]! })),
-    days: days.map((d) => ({ id: d.id, distanceM: Math.max(1, Math.round(r.carryTrail(d.toM) - r.carryTrail(d.fromM))) })),
+    days: days.map((d) => ({ id: d.id, distanceM: carriedM(r, d) })),
   };
 }

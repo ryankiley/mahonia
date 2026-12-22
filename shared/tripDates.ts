@@ -13,12 +13,11 @@ import { mainLine, walksOf } from "./hikes";
 import { uid } from "./id";
 import { DAY_KEYS } from "./localList";
 import { MAX_DAYS, type Op } from "./ops";
-import { saysPieces } from "./routeDays";
+import { inOrder, renumbered, saysPieces } from "./routeDays";
 import { routeSegments } from "./routeSegments";
 import { counted } from "./tidyText";
 import { walkIdOf } from "./tripDay";
 import type { ListState, TripDay } from "./types";
-import { bySortOrder } from "./weights";
 
 export interface TripDates {
   startDate: string;
@@ -37,23 +36,17 @@ export interface DatesChange {
   loses: number[];
 }
 
-const inOrder = (list: Pick<ListState, "days">) => [...(list.days ?? [])].sort(bySortOrder);
-
 /** Whether a day has anything in it. Marked as not walking isn't something, nor is the hike a
  *  day was once given unasked (walkIdOf) with nothing said on it. */
-export function dayHolds(d: TripDay): boolean {
+export function dayHolds(d: Partial<TripDay>): boolean {
   if (d.pieces?.length) return true;
   return DAY_KEYS.some((k) => {
     if (k === "rest") return false;
     if (k !== "entries") return d[k] != null;
-    const blank = new Set(walksOf(d).filter((w) => w.id === walkIdOf(d.id) && !w.from && !w.to && !w.time && !w.note && !w.endNote && !w.trailUrl && !w.routeId));
+    const blank = new Set(walksOf(d).filter((w) => w.id === walkIdOf(d.id ?? "") && !w.from && !w.to && !w.time && !w.note && !w.endNote && !w.trailUrl && !w.routeId));
     return !!d.entries?.some((e) => !blank.has(e));
   });
 }
-
-/** The days in `order`, each patched to its place where it isn't there already. */
-const renumbered = (order: readonly TripDay[]): Op[] =>
-  order.flatMap((d, i): Op[] => (d.sortOrder === i ? [] : [{ t: "updateDay", id: d.id, patch: { sortOrder: i } }]));
 
 export function datesChange(
   list: Parameters<typeof mainLine>[0] & Pick<ListState, "days">,
