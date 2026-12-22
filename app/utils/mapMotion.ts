@@ -1,22 +1,27 @@
 // How the trip map's own moves run: how long, on what curve, and what counts as facing north.
 
 import type { Map as GlMap } from "maplibre-gl";
-import { motionIsInstant } from "~/plugins/inputModality.client";
+import { motionIsInstant, reducedMotion } from "~/plugins/inputModality.client";
 import { spring, springAt, springCss } from "~/utils/spring";
 
-/** How long the clip slides, and so how long the close waits before re-parking the map: the
- *  clip's beat, read off the token the map's CSS runs on (--spring-move-dur), so a retune
- *  can't leave this waiting the wrong length and re-parking the map mid-slide. Falls back
- *  to the token's value if the read fails (SSR, a test).
- *
- *  ZERO when there is no slide to wait for, which a fixed wait couldn't tell: under
- *  reduced motion the global kill-switch (main.scss) makes the transition instant, and
- *  closing from the KEYBOARD (Escape — <html data-input="keyboard"> is set on keydown and
- *  cleared by pointer input) answers at once rather than leaving the map parked over the
- *  page for 630ms after you asked it to go. A transitionend would have missed the first
- *  case, where the transition never runs and so never ends. */
+/** How long the camera's own moves take (north, the tilt): the move spring's beat, or no time
+ *  at all from the keyboard or under reduced motion. */
 export function moveMs(): number {
   return motionIsInstant() ? 0 : springCss("move").duration;
+}
+
+/** How long the clip slides as the map opens and closes, and so how long the close waits before
+ *  re-parking the map: read off the token the map's CSS runs on (--routemap-move-dur), so a
+ *  retune can't leave this waiting the wrong length and re-parking the map mid-slide.
+ *
+ *  FROM THE KEYBOARD TOO (Ryan, 2026-12-21: Escape "should nicely ease it back into position").
+ *  The map is the whole window, and cut away in one frame it leaves you to find your place on
+ *  the page again; the slide is what shows where it went.
+ *
+ *  ZERO under reduced motion, where the global kill-switch (main.scss) makes the transition
+ *  instant: a transitionend would never come. */
+export function reshapeMs(): number {
+  return reducedMotion() ? 0 : springCss("move").duration;
 }
 
 /** the move spring as an easing over `ms` for MapLibre's camera, run in JS (utils/spring) */

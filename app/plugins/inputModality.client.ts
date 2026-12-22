@@ -46,8 +46,14 @@ export function keyboardModality(): boolean {
  * atoms/modality.scss and the reduced-motion kill-switch in main.scss.)
  */
 export function motionIsInstant(): boolean {
+  return keyboardModality() || reducedMotion();
+}
+
+/** The person asked the system for reduced motion (or there is no window to move in). Asked on
+ *  its own by the few moves that run from the keyboard too. */
+export function reducedMotion(): boolean {
   if (typeof window === "undefined") return true;
-  return keyboardModality() || !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  return !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
 
 export default defineNuxtPlugin(() => {

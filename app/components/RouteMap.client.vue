@@ -58,7 +58,7 @@ import { resolveColour } from "~/utils/cssColour";
 import { routeOutline } from "~/utils/routeOutline";
 import { springCss } from "~/utils/spring";
 import { placeCard, pinCard } from "~/utils/mapCards";
-import { moveMs, springTo } from "~/utils/mapMotion";
+import { moveMs, reshapeMs, springTo } from "~/utils/mapMotion";
 import { DOT_PX, dropEl, MARK, NAME_REACH_PX, nameBox, nameTag, PIN_BOX_PX, PIN_SHAPE, PIN_TIP_PX, pinEl, POPUP_OFFSET } from "~/utils/mapPins";
 import { watchTrackpad } from "~/utils/mapTrackpad";
 import { MAX_PITCH, useMapTilt } from "~/composables/useMapTilt";
@@ -1612,7 +1612,7 @@ async function move(on: boolean, frameBox: HTMLElement) {
 }
 async function reshape(on: boolean, frameBox: HTMLElement) {
   const from = frameBox.getBoundingClientRect();
-  const ms = moveMs();
+  const ms = reshapeMs();
 
   if (on) {
     parkedH.value = Math.round(from.height);
@@ -1655,7 +1655,7 @@ async function reshape(on: boolean, frameBox: HTMLElement) {
   // CLOSING: the target is where the placeholder is standing NOW, not where the map was
   // when it opened. The page can be scrolled while the map is over it, and animating back
   // to a remembered rectangle would fly off to somewhere the map isn't. With no beat to
-  // wait out (moveMs is 0) there's no slide to aim either: the map just goes back.
+  // wait out (reduced motion) there's no slide to aim either: the map just goes back.
   const back = ms > 0 ? parkedEl.value?.getBoundingClientRect() : undefined;
   let settle: Camera | null = null;
   if (back) {
@@ -2332,13 +2332,24 @@ onBeforeUnmount(() => {
 // onto it moves; the bars ride the same insets (below). Only while it is open or closing: back in
 // the page the insets go to nothing at once. (reduced-motion is handled by the global duration
 // kill-switch, main.scss)
+//
+// AN EXCEPTION TO THE KEYBOARD RULE (atoms/modality.scss), as the weight bar is: Escape eases the
+// map home rather than cutting it away (reshapeMs). So its beat is the spring's true length,
+// which that rule leaves alone, and the zeroed one only under reduced motion.
+.routemap {
+  --routemap-move-dur: var(--spring-move-dur);
+
+  @media (prefers-reduced-motion: no-preference) {
+    --routemap-move-dur: var(--spring-move-len);
+  }
+}
 .routemap.is-expanded .routemap__frame {
   transition:
-    --clip-t var(--spring-move-dur) var(--spring-move),
-    --clip-r var(--spring-move-dur) var(--spring-move),
-    --clip-b var(--spring-move-dur) var(--spring-move),
-    --clip-l var(--spring-move-dur) var(--spring-move),
-    --clip-round var(--spring-move-dur) var(--spring-move);
+    --clip-t var(--routemap-move-dur) var(--spring-move),
+    --clip-r var(--routemap-move-dur) var(--spring-move),
+    --clip-b var(--routemap-move-dur) var(--spring-move),
+    --clip-l var(--routemap-move-dur) var(--spring-move),
+    --clip-round var(--routemap-move-dur) var(--spring-move);
 }
 .routemap .routemap__frame.is-clip-start {
   transition: none;
@@ -2558,7 +2569,7 @@ onBeforeUnmount(() => {
 // press (headedOpen), so a close turns them as the map starts back, not when it lands.
 .routemap__expand path {
   transform-box: view-box;
-  transition: transform var(--spring-move-dur) var(--spring-move);
+  transition: transform var(--routemap-move-dur) var(--spring-move);
 
   // ExpandSimple's two corners, in its own 24-unit box: the lower left's middle, then the upper
   // right's

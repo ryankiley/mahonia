@@ -10,9 +10,8 @@
 // What's read here is the handlers' state on the (fake) map, which is what MapLibre decides
 // who a gesture belongs to by.
 //
-// Also pinned: the close's wait. It re-parks the map after the clip's slide, which under
-// reduced motion or from the keyboard (Escape) is no slide at all — and the map used to sit
-// over the page for the full beat anyway.
+// Also pinned: the close's wait. It re-parks the map after the clip's slide, from the keyboard
+// (Escape) as from a pointer; under reduced motion there is no slide, and so no wait.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { enableAutoUnmount } from "@vue/test-utils";
 import { mountRouteMap } from "./helpers/routeMap";
@@ -92,7 +91,7 @@ describe("a gesture on the route map", () => {
     expect(m.wheelZooms()).toBe(true);
     document.documentElement.dataset.input = "keyboard";
     escape();
-    await vi.waitFor(() => expect(m.expanded()).toBe(false));
+    await vi.waitFor(() => expect(m.expanded()).toBe(false), { timeout: 2_000 });
     expect(m.wheelZooms()).toBe(false);
   });
 
@@ -105,15 +104,14 @@ describe("a gesture on the route map", () => {
 });
 
 describe("closing the expanded map", () => {
-  // the 630ms beat is for watching the clip slide home; with no slide there is nothing
-  // to wait for
-  it("is immediate from the keyboard", async () => {
+  it("waits out the slide for Escape too", async () => {
     const m = await open();
     await m.expand();
     document.documentElement.dataset.input = "keyboard";
     escape();
     await Promise.resolve();
-    expect(m.expanded()).toBe(false);
+    expect(m.expanded()).toBe(true); // still sliding home
+    await vi.waitFor(() => expect(m.expanded()).toBe(false), { timeout: 2_000 });
   });
 
   it("is immediate under reduced motion", async () => {
