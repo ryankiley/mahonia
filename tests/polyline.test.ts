@@ -6,6 +6,7 @@ import {
   cumulativeM,
   decodePolyline,
   encodePolyline,
+  intoPiece,
   keptForGeometry,
   nearestAlongM,
   normalizeRouteGeometry,
@@ -291,5 +292,21 @@ describe("snapAlong: where a picked place meets the route", () => {
   it("has nothing to say without a line", () => {
     expect(snapAlong([{ lat: 0, lon: 0 }], { lat: 0, lon: 0 })).toBeNull();
     expect(snapAlong(there, { lat: 0, lon: 0 }, undefined, total * 2)).toBeNull();
+  });
+});
+
+describe("intoPiece", () => {
+  it("counts from the start of the piece a distance is on, and from the route's on one piece", () => {
+    const jumps = [13476.3, 20384];
+    expect([500, 15000, 25215].map((m) => Math.round(intoPiece(jumps, m)))).toEqual([500, 1524, 4831]);
+    expect(intoPiece([], 25215)).toBe(25215);
+  });
+
+  it("reads a day's end at a break as that hike's length, and the next day's start as 0", () => {
+    // a range is in whole metres, so either can sit a fraction past the break
+    for (const m of [13476, 13477]) {
+      expect(Math.round(intoPiece([13476.3], m, "end"))).toBe(m);
+      expect(intoPiece([13476.3], m, "start")).toBeLessThan(1);
+    }
   });
 });

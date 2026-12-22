@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import type { RouteFileState } from "~/composables/useRouteFile";
 import type { LatLon } from "~~/shared/routeCodec";
+import { IconCrossMedium } from "~/icons/central";
+import { SvgIcon } from "~/utils/icon";
 
 // A TRAIL LINK WITH NO ROUTE says what it gave, and the two ways to a route (Ryan, 2026-12-21):
 // a first-time walkthrough pasted one and waited for a map to fill in. The first-visit tips'
-// card (TipCard), always out and in the page rather than over it, pointing at a hike's own link.
+// card (TipCard), over the page and moving nothing in it, pointing at a hike's own link.
 const props = defineProps<{
   state: RouteFileState;
   /** where a file's line goes, where it isn't the whole route */
   into?: (line: LatLon[]) => Promise<void>;
 }>();
-defineEmits<{ draw: [] }>();
+defineEmits<{ draw: []; close: [] }>();
 </script>
 
 <template>
@@ -22,14 +24,20 @@ defineEmits<{ draw: [] }>();
       or
       <button type="button" class="linktip__way" @click="$emit('draw')">draw it on the map</button>.
     </p>
+    <button v-if="!state.busy" type="button" class="btn btn--icon btn--ghost linktip__close" aria-label="Close" @click="$emit('close')">
+      <SvgIcon :icon="IconCrossMedium" />
+    </button>
   </div>
 </template>
 
 <style scoped>
 .linktip {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
   box-sizing: border-box;
-  width: fit-content;
-  max-width: calc(320 * var(--px));
+  width: max-content;
+  max-width: min(100%, calc(320 * var(--px)));
   padding: var(--space-3) var(--space-4);
   font-size: var(--text-chrome);
   line-height: var(--leading-normal);
@@ -46,6 +54,16 @@ defineEmits<{ draw: [] }>();
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: var(--underline-offset);
+}
+/* its glyph on the first line, its box no taller than the words */
+.linktip__close {
+  flex: none;
+  margin: calc((1lh - var(--icon-btn)) / 2) calc(-1 * var(--space-2)) calc((1lh - var(--icon-btn)) / 2) auto;
+}
+@media print {
+  .linktip {
+    display: none;
+  }
 }
 /* the hidden input's ring, round the words that are its button */
 .linktip__way:has(:focus-visible) {

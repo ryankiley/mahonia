@@ -38,7 +38,7 @@ import { FLY_MS, trailHit, TRAILS_ZOOM } from "~/utils/mapOpening";
 import type { PlaceHit } from "~~/shared/places";
 import { findPlaces } from "~/utils/findPlaces";
 import { isLoneRouteEnd, isRouteEnd } from "~~/shared/ops";
-import { cumulativeM, nearestAlongM, pointAlong } from "~~/shared/polyline";
+import { cumulativeM, intoPiece, nearestAlongM, pointAlong } from "~~/shared/polyline";
 import { between } from "~~/shared/wayBack";
 import { SvgIcon, type IconNode } from "~/utils/icon";
 import { formatDistance, heightUnitFor, type DisplayDistanceUnit } from "~~/shared/trailDistance";
@@ -249,7 +249,7 @@ let ro: ResizeObserver | null = null;
 // its observer and listeners nobody unmounts.
 let disposed = false;
 
-const { boundaries, cum, dayLegs, onLine, onTrail, points, ranges, routeLengthM } = useRouteMapGeometry({
+const { boundaries, cum, dayLegs, jumpsM, onLine, onTrail, points, ranges, routeLengthM } = useRouteMapGeometry({
   geometry: toRef(props, "geometry"),
   dayDistancesM: toRef(props, "dayDistancesM"),
   ranges: toRef(props, "ranges"),
@@ -409,9 +409,19 @@ function backGone() {
   backMark?.remove();
   backMark = backTag.value = null;
 }
+/** Whether the empty map's pen has been pressed in this browser. Its tip has then said what it
+ *  has to, and stays away (Ryan, 2026-12-22: "perhaps this should dismiss if i open it once"). */
+const PEN_KNOWN_KEY = "gear.mapPen.v1";
+const penKnown = ref(recall(PEN_KNOWN_KEY) === "1");
+const drawName = computed(() => (props.file ? "Draw route or add a map file" : "Draw route"));
+
 /** Edit pressed: the map opens out first, since the editing is done full size. On a list with
  *  no route, `fresh`: drawing it. */
 async function startEdit(fresh = false) {
+  if (fresh) {
+    penKnown.value = true;
+    remember(PEN_KNOWN_KEY, "1");
+  }
   creditOpen.value = false;
   // pressed while the map is still going back into the page, it lets that land and opens again:
   // begun mid-close, the edit was left in the page's small map
@@ -1304,7 +1314,7 @@ function queueDeclutter() {
 
 /** a pin's card (utils/mapCards), with what this map lets a reader or an editor do to it */
 function pinPopup(w: { id: string; kind: string; alongM: number; label?: string }): HTMLElement {
-  const along = props.distanceUnit ? formatDistance(onTrail(w.alongM), props.distanceUnit) : "";
+  const along = props.distanceUnit ? formatDistance(intoPiece(jumpsM.value, onTrail(w.alongM)), props.distanceUnit) : "";
   if (props.readonly) return pinCard(w, along);
   return pinCard(w, along, {
     rename: (label) => emit("rename", { id: w.id, label }),
@@ -2326,12 +2336,21 @@ onBeforeUnmount(() => {
           <div v-if="canEdit || editing" class="routemap__editing">
             <Transition name="unfold">
               <div v-if="canEdit && !editing" key="edit" class="routemap__bar routemap__edit">
-                <!-- with a pointed tip while there's nothing to edit, always out since a phone has no
-                     hover: the glyph alone doesn't say a route can be drawn (Ryan, 2026-12-21). No links in
-                     it: a file goes in from the tools it opens, or dropped on the map -->
-                <button v-if="points.length < 2" type="button" class="routemap__draw" @click="startEdit(true)">
+                <!-- with a pointed tip while there's nothing to edit, out without a hover since a phone
+                     has none: the glyph alone doesn't say a route can be drawn (Ryan, 2026-12-21). Until
+                     it has been pressed once in this browser; then the name is the button's own, as the
+                     other controls' are. No links in it: a file goes in from the tools it opens, or
+                     dropped on the map -->
+                <button
+                  v-if="points.length < 2"
+                  type="button"
+                  class="routemap__draw"
+                  :aria-label="drawName"
+                  :title="penKnown ? drawName : undefined"
+                  @click="startEdit(true)"
+                >
                   <SvgIcon :icon="IconPencil2" aria-hidden="true" />
-                  <span class="popover pointed" data-pointer="left">{{ file ? "Draw route or add a map file" : "Draw route" }}</span>
+                  <span v-if="!penKnown" class="popover pointed" data-pointer="left">{{ drawName }}</span>
                 </button>
                 <button v-else type="button" aria-label="Edit the route" title="Edit the route" @click="startEdit()">
                   <SvgIcon :icon="IconPencil2" aria-hidden="true" />

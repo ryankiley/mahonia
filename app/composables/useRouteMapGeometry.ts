@@ -54,13 +54,16 @@ export function useRouteMapGeometry({ geometry, dayDistancesM, ranges: placedRan
     return legs;
   });
 
+  /** where a route in pieces breaks, in the days' metres */
+  const jumpsM = computed(() => jumpsOnTrailM(points.value, trailM?.value, cum.value));
+
   // A boundary cannot erase a day. It trades ground with the next owned day, or
   // with the unclaimed tail after the final planned day. Worked out in the days' metres,
   // and handed to the map on the line's.
   const boundaries = computed(() => {
     const distances = dayDistancesM.value;
     const total = onTrail(routeLengthM.value);
-    const jumps = jumpsOnTrailM(points.value, trailM?.value, cum.value);
+    const jumps = jumpsM.value;
     const out: { index: number; alongM: number; minM: number; maxM: number }[] = [];
     ranges.value.forEach(({ fromM, toM, placed, assigned }, index) => {
       if (!(distances[index]! > 0)) return;
@@ -83,5 +86,5 @@ export function useRouteMapGeometry({ geometry, dayDistancesM, ranges: placedRan
     return out;
   });
 
-  return { boundaries, cum, dayLegs, onLine, onTrail, points, ranges, routeLengthM };
+  return { boundaries, cum, dayLegs, jumpsM, onLine, onTrail, points, ranges, routeLengthM };
 }
