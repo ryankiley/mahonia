@@ -332,13 +332,14 @@ describe("a route in separate parts", () => {
     expect(parts(save)).toEqual([1.6, 1]);
   });
 
-  it("takes out a part's end with a tap on its dot, never the next part's start", async () => {
-    const save = vi.fn();
-    const edit = (live = editing(TWO, save));
+  it("dabs a little off a part's end with a tap on its dot, and nothing off the next part's start", async () => {
+    const edit = (live = editing(TWO));
     edit.setTool("erase");
     await gesture(edit, [[1100, 400]]);
-    await edit.done();
-    expect(parts(save)).toEqual([1, 1]);
+    const [, , end, start, last] = dots();
+    expect(1100 - end!).toBeGreaterThan(5);
+    expect(1100 - end!).toBeLessThan(40);
+    expect([start, last]).toEqual([1300, 1800]);
   });
 
   it("drags a part's end without a route to the next part asked for", async () => {
@@ -392,6 +393,91 @@ describe("the arrows on the line being edited", () => {
     expect(before!.to).toBeLessThan(700);
     expect(after!.from).toBeGreaterThan(1000);
     expect(after!.to).toBe(1600);
+  });
+});
+
+// Ryan, 2026-12-21: "erase is prone to erasing too much". A tap took the whole stretch between two
+// dots, and a rub took everything between two passes of the line where it came near itself.
+describe("the eraser", () => {
+  it("dabs out only the line under a tap", async () => {
+    const edit = (live = editing(east(3000)));
+    edit.setTool("erase");
+    await gesture(edit, [[850, 400]]);
+    const [from, to] = dots().slice(2, 4);
+    expect(to! - from!).toBeGreaterThan(15);
+    expect(to! - from!).toBeLessThan(60);
+  });
+
+  it("takes only what is rubbed on a line that comes back beside itself", async () => {
+    const save = vi.fn();
+    // 2 km out, and back 10 m north of the way out
+    const edit = (live = editing([...east(2000), ...Array.from({ length: 41 }, (_, i) => at(2000 - i * 50, 10))], save));
+    edit.setTool("erase");
+    // along the way out, the finger straying to the way back's side
+    await gesture(edit, across(400, 600, 397));
+    await edit.done();
+    const left = (save.mock.calls[0] as [unknown, { trailM: number }])[1].trailM;
+    expect(4010 - left).toBeGreaterThan(300);
+    expect(4010 - left).toBeLessThan(600);
+  });
+});
+
+// Ryan, 2026-12-21: "make it easier to drag a starting dot and ending dot onto each other to make it
+// a loop", and "some kind of attraction at the end of the draw"
+describe("a loop", () => {
+  /** out east and round to 200 m north of the start, 100 pixels up from it */
+  const NEARLY = [...east(2000), at(2000, 1000), at(0, 1000), at(0, 200)];
+  const saved = (save: ReturnType<typeof vi.fn>) => {
+    const line = decodePolyline((save.mock.calls[0] as [unknown, { geometry: string }])[1].geometry);
+    return { km: Math.round(cumulativeM(line).at(-1)! / 100) / 10, openM: Math.round(cumulativeM([line[0]!, line.at(-1)!]).at(-1)!) };
+  };
+
+  it("is closed by dragging either end dot near the other, all of the walk kept", async () => {
+    for (const [from, to] of [[[100, 300], [115, 390]], [[100, 400], [115, 310]]] as [[number, number], [number, number]][]) {
+      const save = vi.fn();
+      const edit = (live = editing(NEARLY, save));
+      routesBetween();
+      await gesture(edit, [from, [130, 350], to]);
+      await edit.done();
+      expect(saved(save)).toEqual({ km: 6, openM: 0 });
+    }
+  });
+
+  it("isn't closed by an end dragged near the other and off it again", async () => {
+    const save = vi.fn();
+    const edit = (live = editing(NEARLY, save));
+    routesBetween();
+    await gesture(edit, [[100, 300], [130, 350], [110, 395], [200, 330]]);
+    await edit.done();
+    expect(saved(save).openM).toBeGreaterThan(200);
+  });
+
+  it("is closed by a line drawn back near where it began", async () => {
+    const save = vi.fn();
+    const edit = (live = editing([], save, true));
+    drawnAsIs();
+    await gesture(edit, through([100, 400], [600, 400], [600, 100], [100, 100], [100, 380]));
+    await edit.done();
+    expect(saved(save).openM).toBe(0);
+  });
+
+  it("is closed by a line drawn on from the end to near the start", async () => {
+    const save = vi.fn();
+    const edit = (live = editing(east(1000), save));
+    drawnAsIs();
+    edit.setTool("draw");
+    await gesture(edit, through([600, 400], [600, 100], [100, 100], [100, 380]));
+    await edit.done();
+    expect(saved(save).openM).toBe(0);
+  });
+
+  it("is left open where the line is drawn on past the start", async () => {
+    const save = vi.fn();
+    const edit = (live = editing([], save, true));
+    drawnAsIs();
+    await gesture(edit, through([100, 400], [600, 400], [600, 100], [120, 100], [120, 500]));
+    await edit.done();
+    expect(saved(save).openM).toBeGreaterThan(150);
   });
 });
 
@@ -555,14 +641,14 @@ describe("the edit bar, before a press", () => {
   it("says to draw the route first, while there's nothing to drag or erase, and nothing once there is", () => {
     expect(says("drag", false)).toBe("Use Draw a line to draw the route first.");
     expect(says("erase", false)).toBe("Use Draw a line to draw the route first.");
-    expect(says("draw", false)).toBe("Draw the hike along the trails, from where it starts.");
+    expect(says("draw", false)).toBe("");
     expect(says("drag", true)).toBe("");
   });
 
-  it("says the pen's press takes the map in, further out than it draws", () => {
-    expect(says("draw", false, false, false)).toBe("Tap where the hike starts to zoom in there.");
-    expect(says("draw", true, false, false)).toBe("Tap the map to zoom in close enough to draw.");
-    expect(says("draw", true, true, false)).toBe("Tap the map to zoom in close enough to draw.");
+  it("says nothing of zooming in, further out than the pen draws", () => {
+    expect(says("draw", false, false, false)).toBe("");
+    expect(says("draw", true, false, false)).toBe("");
+    expect(says("draw", true, true, false)).toBe("");
     expect(says("draw", true, true, true)).toBe("Draw across the gap to join the two sides.");
     // the other tools work at any zoom
     expect(says("drag", true, false, false)).toBe("");
@@ -577,23 +663,23 @@ describe("the edit bar, before a press", () => {
 
   it("on a route not yet drawn, says so for each tool picked", () => {
     const edit = (live = editing([], vi.fn(), true));
-    expect(edit.note.value).toBe("Draw the hike along the trails, from where it starts.");
+    expect(edit.note.value).toBe("");
     edit.setTool("drag");
     expect(edit.note.value).toBe("Use Draw a line to draw the route first.");
     edit.setTool("erase");
     expect(edit.note.value).toBe("Use Draw a line to draw the route first.");
   });
 
-  it("follows the zoom as the map comes to rest, so the pen's hint is right before it's tried", () => {
-    zoom = 8;
-    const edit = (live = editing([], vi.fn(), true));
-    expect(edit.note.value).toBe("Tap where the hike starts to zoom in there.");
-    zoom = 12;
-    edit.onZoomEnd();
-    expect(edit.note.value).toBe("Draw the hike along the trails, from where it starts.");
+  it("follows the zoom as the map comes to rest: the gap is spoken of where the pen can draw across it", async () => {
+    const edit = (live = editing(east(3000)));
+    edit.setTool("erase");
+    await gesture(edit, across(650, 1050, 400));
     zoom = 9;
+    edit.setTool("draw");
+    expect(edit.note.value).toBe("");
+    zoom = 13;
     edit.onZoomEnd();
-    expect(edit.note.value).toBe("Tap where the hike starts to zoom in there.");
+    expect(edit.note.value).toBe("Draw across the gap to join the two sides.");
   });
 
   it("leaves what a stroke had to say until a zoom changes what the pen can do", async () => {
@@ -607,7 +693,7 @@ describe("the edit bar, before a press", () => {
     expect(edit.note.value).toBe(refused);
     zoom = 9;
     edit.onZoomEnd();
-    expect(edit.note.value).toBe("Tap the map to zoom in close enough to draw.");
+    expect(edit.note.value).toBe("");
   });
 });
 

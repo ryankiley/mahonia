@@ -5,7 +5,7 @@ import { searchPlaces } from "../utils/placeSearch";
 import { rateLimit } from "../utils/rateLimit";
 
 // `?q=` (and `lat`, `lon` to lean toward): up to six places for a trip day's "Add a place"
-// menu, from Photon (server/utils/placeSearch.ts). Public and read-only, like the
+// menu, or with `wide=1` for the map's "Where are you going?", from Photon (server/utils/placeSearch.ts). Public and read-only, like the
 // catalog's search: a list doesn't need an account or a server row to get a place.
 //
 // A DAY AT THE EDGE. A place's name and position don't change from one keystroke to the
@@ -28,7 +28,7 @@ export default defineEventHandler(async (event) => {
 
   let places;
   try {
-    places = await searchPlaces(q, near);
+    places = await searchPlaces(q, near, query.wide === "1");
   } catch {
     throw createError({ statusCode: 502, statusMessage: "Place search is unavailable" });
   }

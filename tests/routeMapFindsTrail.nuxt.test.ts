@@ -33,7 +33,7 @@ afterEach(() => {
 });
 
 /** the map mounted with no route unless one is given, and where it stands */
-async function open(props: { geometry?: string; trailName?: string; places?: MapPlace[]; distanceUnit?: "mi" | "km" }) {
+async function open(props: { geometry?: string; trailName?: string; places?: MapPlace[]; distanceUnit?: "mi" | "km"; saveRoute?: () => Promise<void> }) {
   const { wrapper, root } = await mountRouteMap(props, { points: [] });
   const map = mapIn(root)!;
   const at = () => ({ lon: +map.getCenter().lng.toFixed(4), lat: +map.getCenter().lat.toFixed(4), zoom: +map.getZoom().toFixed(2) });
@@ -128,5 +128,66 @@ describe("a map with no route, opening", () => {
     await open({});
     await settle();
     expect(asked).toEqual([]);
+  });
+});
+
+describe("a map with nothing to open on", () => {
+  const JAPAN = { name: "Japan", detail: "Country", lat: 36, lon: 138, box: [122, 20, 154, 46] };
+  const KUJU = { name: "Mt. Kuju", detail: "Peak · Japan", lat: 33.08, lon: 131.24 };
+  const search = (w: { find: (s: string) => { exists: () => boolean } }) => w.find('input[aria-label="Search map"]').exists();
+  const go = async (wrapper: Awaited<ReturnType<typeof open>>["wrapper"], q: string) => {
+    const field = wrapper.get('input[aria-label="Search map"]');
+    await field.setValue(q);
+    await field.trigger("keydown", { key: "Enter" });
+  };
+
+  it("asks where it's going, and goes to the first answer", async () => {
+    answer = async () => ({ places: [KUJU, JAPAN] });
+    const { wrapper, at } = await open({});
+    await go(wrapper, "kuju");
+    await vi.waitFor(() => expect(at()).toEqual({ lon: 131.24, lat: 33.08, zoom: 13 }), { interval: 10 });
+  });
+
+  it("frames the whole of a country", async () => {
+    answer = async () => ({ places: [JAPAN] });
+    const { wrapper, at } = await open({});
+    await go(wrapper, "japan");
+    await vi.waitFor(() => expect(at().lon).toBe(138), { interval: 10 });
+    expect(at().zoom).toBeLessThan(6);
+  });
+
+  it("keeps a place in the middle when its ground runs far off to one side", async () => {
+    // Kyushu as Photon answers it: its islands reach down to Taiwan
+    answer = async () => ({ places: [{ name: "Kyushu Region", detail: "Region · Japan", lat: 32.63, lon: 130.29, box: [122.71, 23.85, 132.28, 34.89] }] });
+    const { wrapper, at } = await open({});
+    await go(wrapper, "kyushu");
+    await vi.waitFor(() => expect(at().lon).toBeCloseTo(130.29, 1), { interval: 10 });
+    expect(at().lat).toBeCloseTo(32.63, 0);
+  });
+
+  it("doesn't ask once it has a place, a route or the trail, nor of a reader", async () => {
+    const hotel: MapPlace = { id: "p1", label: "Hotel", what: "Check in", day: 1, kind: "stay", lat: 45.7922, lon: 6.9644 };
+    const { wrapper } = await open({});
+    expect(search(wrapper)).toBe(true);
+    await wrapper.setProps({ places: [hotel] });
+    expect(search(wrapper)).toBe(false);
+    await wrapper.setProps({ places: [], readonly: true });
+    expect(search(wrapper)).toBe(false);
+    const routed = await mountRouteMap({});
+    await settle();
+    expect(search(routed.wrapper)).toBe(false);
+    answer = async () => ({ places: LOST_COAST });
+    const named = await open({ trailName: "Lost Coast Trail" });
+    await vi.waitFor(() => expect(named.at()).toEqual(THERE), { interval: 10 });
+    expect(search(named.wrapper)).toBe(false);
+  });
+
+  it("opens out to draw a first route, and goes back into the page when that's left", async () => {
+    const { wrapper } = await open({ saveRoute: async () => {} });
+    await wrapper.findAll("button").find((b) => b.text() === "Draw route")!.trigger("click");
+    await vi.waitFor(() => expect(wrapper.find(".routemap__editbar").exists()).toBe(true), { interval: 10 });
+    expect(wrapper.get("figure").classes()).toContain("is-expanded");
+    await wrapper.findAll("button").find((b) => b.text() === "Done")!.trigger("click");
+    await vi.waitFor(() => expect(wrapper.get("figure").classes()).not.toContain("is-expanded"), { interval: 10, timeout: 3000 });
   });
 });

@@ -2,7 +2,9 @@
 import { PLACE_QUERY_MIN, type PickedPlace, type PlaceHit } from "~~/shared/places";
 import type { LatLon } from "~~/shared/polyline";
 import { MAX_LABEL_LEN } from "~~/shared/ops";
+import { IconMagnifyingGlass } from "~/icons/central";
 import { findPlaces } from "~/utils/findPlaces";
+import { SvgIcon } from "~/utils/icon";
 
 // A trip day's "Add a place", become a field: typed into, it suggests places as the gear
 // list's add row suggests gear (Ryan, 2026-12-06: "similar to how typing into a gear list
@@ -21,8 +23,8 @@ import { findPlaces } from "~/utils/findPlaces";
 // day's hike. It shows that place's name, a pick replaces it and stays in the field, the
 // name left as it was is no change, and a field emptied clears it.
 const props = defineProps<{
-  /** the day's number, for the field's spoken name */
-  day: number;
+  /** the day's number, for the field's spoken name; none where it's no day's (`seek`) */
+  day?: number;
   /** where the search leans: the day's end, or the nearest day's that has one */
   near: LatLon | null;
   /** what the empty field says, and its spoken name, where it picks one place rather
@@ -31,17 +33,22 @@ const props = defineProps<{
   label?: string;
   /** the place the field holds, by name, where it holds one (see above) */
   value?: string;
+  /** a search, and nothing kept: the map's "Search map". Enter takes the first
+   *  answer where none is lit, and leaving the field takes nothing */
+  seek?: boolean;
 }>();
 const emit = defineEmits<{
   add: [place: PickedPlace];
   /** left: by Escape, by Enter with nothing to add, or by the focus going elsewhere */
   close: [];
+  /** the place a `seek` found */
+  found: [hit: PlaceHit];
 }>();
 
 const text = ref(props.value ?? "");
 /** the name the field holds as it stands: typing it again asks nothing, adds nothing */
 const settled = ref(props.value ?? "");
-const { results, search, clear } = useDebouncedSearch<PlaceHit>((q, signal) => findPlaces(q, { near: props.near, signal }));
+const { results, search, clear } = useDebouncedSearch<PlaceHit>((q, signal) => findPlaces(q, { near: props.near, wide: props.seek, signal }));
 watch(text, (t) => (t.trim().length >= PLACE_QUERY_MIN && t !== settled.value ? search(t) : clear()));
 
 const id = useId();
@@ -83,6 +90,17 @@ function take(hit?: PlaceHit) {
   text.value = props.value != null ? label : "";
   clear();
 }
+async function seekTo(hit?: PlaceHit) {
+  const q = text.value.trim();
+  if (!q) return;
+  // Enter pressed before the menu came: asked for now
+  const to = hit ?? results.value[0] ?? (await findPlaces(q, { wide: true }).catch(() => []))[0];
+  if (!to) return;
+  settled.value = text.value = to.name;
+  clear();
+  emit("found", to);
+}
+const pick = (hit?: PlaceHit) => (props.seek ? void seekTo(hit) : take(hit));
 function onKey(e: KeyboardEvent) {
   if (e.key === "Enter") {
     // an input method confirming a composition, not a pick
@@ -92,7 +110,7 @@ function onKey(e: KeyboardEvent) {
     // nothing to add: done with the field (the place a field holds, left as it was, is
     // no change to take)
     if (!text.value.trim()) return emit("close");
-    take(lit);
+    pick(lit);
   } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     const n = results.value.length;
     if (!open.value || !n) return;
@@ -100,6 +118,8 @@ function onKey(e: KeyboardEvent) {
     active.value = stepOption(active.value, n, e.key === "ArrowDown");
     nextTick(() => document.getElementById(`${id}-${active.value}`)?.scrollIntoView({ block: "nearest" }));
   } else if (e.key === "Escape") {
+    // the field's own Escape, and not the open map's under it
+    if (props.seek && text.value) e.stopPropagation();
     // emptied first (or put back to the place it holds), so the blur on the way out adds
     // nothing
     text.value = settled.value;
@@ -109,7 +129,7 @@ function onKey(e: KeyboardEvent) {
 }
 function onBlur() {
   focused.value = false;
-  take();
+  if (!props.seek) take();
   emit("close");
 }
 // a field opened to add a place takes the focus; one holding a place sits among the rows
@@ -135,6 +155,7 @@ onMounted(() => props.value == null && field.value?.querySelector("input")?.focu
       @focus="focused = true"
       @blur="onBlur"
     />
+    <SvgIcon v-if="seek" class="placein__glass" :icon="IconMagnifyingGlass" aria-hidden="true" />
     <!-- mousedown.prevent on a row, as the gear list's menu has it: a press here is a
          press inside the control, and letting it take focus would close the menu under
          the pointer before the click landed -->
@@ -145,7 +166,7 @@ onMounted(() => props.value == null && field.value?.querySelector("input")?.focu
         :class="{ 'ac__menu--above': above }"
         :style="room != null ? { '--ac-room': `${room}px` } : undefined"
       >
-        <ul :id="`${id}-list`" class="ac__list" role="listbox" :aria-label="`Places for day ${day}`">
+        <ul :id="`${id}-list`" class="ac__list" role="listbox" :aria-label="day ? `Places for day ${day}` : 'Places'">
           <li
             v-for="(hit, i) in results"
             :id="`${id}-${i}`"
@@ -154,7 +175,7 @@ onMounted(() => props.value == null && field.value?.querySelector("input")?.focu
             :class="{ 'is-active': i === active }"
             role="option"
             :aria-selected="i === active"
-            @mousedown.prevent="take(hit)"
+            @mousedown.prevent="pick(hit)"
             @mousemove="pointerMoved($event) && (active = i)"
           >
             <span class="t-clip">{{ hit.name }}</span>
@@ -187,6 +208,17 @@ onMounted(() => props.value == null && field.value?.querySelector("input")?.focu
     padding-block: var(--space-half);
     line-height: var(--leading-snug);
   }
+}
+/* over the field, whose padding leaves it room (RouteMap's .routemap__search); a press on it
+   is the field's */
+.placein__glass {
+  position: absolute;
+  top: 50%;
+  left: var(--space-3);
+  transform: translateY(-50%);
+  color: var(--map-foreground-primary);
+  opacity: var(--map-control-glyph-opacity);
+  pointer-events: none;
 }
 .placein__menu {
   width: min(32rem, 100%);

@@ -173,8 +173,9 @@ usePageSeo({
             file had it. Where the map has no trail nearby, that stretch stays as the file had it.
           </li>
           <li>
-            With no file, “Draw the route on the map” on the Trip tab opens the map to draw on.
-            Draw a rough line and it settles onto the trails.
+            With no file, press “Draw route” on the Trip tab’s map.
+            Draw a rough line and it settles onto the trails. For an out and back, draw to the
+            turnaround and press “Double back”. For a loop, finish near where you started.
           </li>
           <li>
             To change a route, press the pencil on the map. Drag the line onto another trail, draw

@@ -47,6 +47,37 @@ describe("an edit's legs", () => {
     expect(ed.legs.at(-1)!.kind).toBe("kept");
   });
 
+  it("doubles back the way it came, once, as one step to undo", () => {
+    const ed = new RouteEditor(east(3000), [[0]]);
+    ed.begin();
+    ed.doubleBack();
+    ed.commit();
+    const line = ed.line();
+    expect(lengthM(line)).toBeCloseTo(6000, -1);
+    expect(approxM(line[0]!, line.at(-1)!)).toBeLessThan(1);
+    // out to the far end and back, one segment still, on the day it was
+    expect(Math.max(...line.map((p) => approxM(line[0]!, p)))).toBeCloseTo(3000, -1);
+    expect(ed.days()).toEqual([[0]]);
+    // the way out is the old line, untouched, and the walk is twice as long
+    const { trailM, runs } = reshape(ed.oldLine, ed.legs, 3000);
+    expect(trailM).toBeCloseTo(6000, -1);
+    expect(runs).toHaveLength(1);
+    // back at its start, it has no way back left to add
+    expect(ed.canDoubleBack).toBe(false);
+    ed.undo();
+    expect(lengthM(ed.line())).toBeCloseTo(3000, -1);
+    expect(ed.canDoubleBack).toBe(true);
+  });
+
+  it("doubles back only the last of several segments", () => {
+    const ed = new RouteEditor(east(3000));
+    ed.addPiece([{ points: [P(0, 5000), P(1000, 5000)], onTrail: false }]);
+    ed.doubleBack();
+    expect(ed.segments()).toHaveLength(2);
+    expect(approxM(P(0, 5000), ed.line().at(-1)!)).toBeLessThan(1);
+    expect(ed.legs.at(-1)!.kind).toBe("free");
+  });
+
   it("undoes and redoes a whole drag as one step, and a cancelled one leaves no trace", () => {
     const ed = new RouteEditor(east(3000));
     const before = ed.line();

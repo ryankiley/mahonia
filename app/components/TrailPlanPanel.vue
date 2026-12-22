@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconDotGrid2x3, IconDraw, IconExclamationTriangle, IconDrop, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
+import { IconDotGrid2x3, IconExclamationTriangle, IconDrop, IconFire2, IconFootsteps, IconRacingFlag, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
 import { carryFromLabel } from "~/utils/dayFactLines";
 import { clockIcon } from "~/utils/clockIcon";
 import { StairsGlyph } from "~/icons/mahonia";
@@ -285,15 +285,6 @@ const segmentDays = () => ({
   of: pieceDays(days.value, routeSegments(mainLine(props.snapshot)), ranges.value),
   said: saysPieces(days.value),
 });
-/** A route being drawn on a list that has none: the map is up for it, empty, until the line is
- *  in or the drawing is left. */
-const drawingRoute = ref(false);
-watch(
-  () => props.snapshot.routeGeometry,
-  (g) => {
-    if (g) drawingRoute.value = false;
-  },
-);
 /** a map file goes in here on a trip whose hikes link to several trails (ListHead's count has no
  *  panel to hold it); not where each walks a route of its own, and the list's isn't drawn */
 const takesFile = computed(() => !perHike.value && trailCount(props.snapshot) > 1);
@@ -881,25 +872,18 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
     <!-- Where that shape actually is. Directly under the profile, in the same day
          colours, so the two marks read as one answer rather than two charts.
 
-         `Lazy` + `v-if` is the whole cost control: the map, and MapLibre behind it (~380 KB
-         brotli with its worker, utils/mapKit.ts), are only REQUESTED when a list has a route.
-         A packing list with no GPX never downloads a byte of it, which is the right default
-         for a feature secondary to the actual job here. -->
-    <!-- No route yet: the other way to one, beside a file, is to draw it. The map comes up
-         for it, open and drawing (RouteMap's drawFirst). The file goes in at the trail's own
-         panel in the header, or here on a trip of several, whose header has none; there it
-         stays with a route in, to replace it. -->
-    <div v-if="(!snapshot.routeGeometry && !drawingRoute) || takesFile" class="plan__draw">
-      <button v-if="!snapshot.routeGeometry && !drawingRoute" type="button" class="btn btn--quiet" @click="drawingRoute = true">
-        <SvgIcon :icon="IconDraw" aria-hidden="true" />
-        Draw the route on the map
-      </button>
-      <RouteFileField v-if="takesFile" :state="routeFile" :has-route="!!snapshot.trailProfile" :unit="distanceUnit" />
+         With no route yet it is here too, on the trip's places or asking where it's going, and
+         the line is drawn on it (Ryan, 2026-12-21: "what if we have a map initially without the
+         'Draw the route on the map' bit"). `Lazy`, and this tab only mounted once it's opened, is
+         the cost control: a list nobody plans on never downloads MapLibre (~380 KB brotli with
+         its worker, utils/mapKit.ts). -->
+    <!-- a file goes in at the trail's own panel in the header, or here on a trip of several,
+         whose header has none; it stays with a route in, to replace it -->
+    <div v-if="takesFile" class="plan__file">
+      <RouteFileField :state="routeFile" :has-route="!!snapshot.trailProfile" :unit="distanceUnit" />
     </div>
     <LazyRouteMap
-      v-if="snapshot.routeGeometry || drawingRoute"
       :geometry="snapshot.routeGeometry ?? ''"
-      :draw-first="drawingRoute && !snapshot.routeGeometry"
       :trail-name="trailName"
       :day-distances-m="dayDistancesM"
       :ranges="ranges"
@@ -914,7 +898,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :here="here"
       :save-route="perHike ? undefined : saveRoute"
       :segment-days="segmentDays"
-      @closed="drawingRoute = false"
       @locate="toggleHere"
       @place="(alongM) => c.addWaypoint(alongM)"
       @move="(m) => c.updateWaypoint(m.id, { alongM: m.alongM })"
@@ -947,11 +930,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :selected="focusDay"
       @pick="focusDay = $event"
     />
-    <!-- Empty state names what's missing rather than showing an empty table. -->
-    <p v-if="!days.length" class="plan__note">
-      Add days to see each day’s distance, climb, walking time, and daylight.
-    </p>
-
     <!-- A day arrives and leaves the way a gear row does: its box unfolds on the step
          spring (one grid track, hence the single inner wrapper) and folds away when
          removed, so "Add a day" and the day's delete move the days under them rather
@@ -961,7 +939,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
          list below?"). Shown and hidden rather than dropped, so a folded day, a half-typed
          place and the fold's own spring all stay theirs: the others fold away on the
          spring a removed day leaves on, and unfold on it coming back. -->
-    <TransitionGroup v-else name="dayin" tag="ol" class="plan__days tripday__days">
+    <TransitionGroup v-if="days.length" name="dayin" tag="ol" class="plan__days tripday__days">
       <li v-for="(d, i) in days" v-show="focusDay == null || focusDay === i" :key="dayKey(d, i)" class="plan__day tripday__day" :data-plan-day="i" :class="{ 'is-drop-into': dropsLast(i) && !!collapsed[d?.id ?? ''] }">
         <div class="plan__dayinner">
         <!-- The heading takes the FOLDER treatment — a day groups a stretch of the walk
@@ -1565,10 +1543,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: var(--space-3);
   }
-}
-.plan__note {
-  color: var(--foreground-tertiary);
-  max-width: 46ch;
 }
 .plan__replaced {
   color: var(--foreground-secondary);
@@ -2191,13 +2165,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   /* over the panel's own gap, the arithmetic .plan__days does */
   margin-top: calc(var(--folder-gap, var(--space-6)) - var(--space-4));
 }
-/* where the map stands once there's a route, so the way to draw one sits in the same place */
-.plan__draw {
+.plan__file {
   margin: var(--space-4) 0 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-4);
 }
 .plan__restname {
   /* a step back from a day's heading: this names the ground left over, not a plan */
