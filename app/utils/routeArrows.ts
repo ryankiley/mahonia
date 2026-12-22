@@ -1,14 +1,15 @@
 // WHICH WAY THE WALK GOES: arrows along the route, on the map and on the line being drawn or edited.
 //
 // As AllTrails draws them (Ryan, 2026-12-21): the route stays one line, and every so often a small
-// pill on it holds an arrow. Where the walk goes back the way it came (shared/wayBack) the pills
-// come in pairs, one each way, so a stretch walked twice says so and a line that turns round
-// at a summit no longer looks like one that stops there.
+// pill on it holds an arrow. Where the walk goes back the way it came (shared/wayBack) the arrow has
+// a head at each end, so a stretch walked twice says so and a line that turns round at a summit no
+// longer looks like one that stops there. It was two pills, one each way, twice the length: too long
+// for a switchback's legs, and more to bump into (Ryan, 2026-12-21).
 //
-// A PAIR IS ONE IMAGE, on the way back only. MapLibre spaces a line's symbols from that line's own
+// ONE PILL FOR BOTH WAYS, on the way back only. MapLibre spaces a line's symbols from that line's own
 // start, so the way out's arrows and the way back's, each spaced by itself over the same ground,
 // land on each other wherever the two happen to fall in step, and one of them is dropped: a whole
-// spur could read as walked one way. Drawn as one, neither can go without the other.
+// spur could read as walked one way.
 //
 // The pill is the pins' rim with the line's own edge round it (utils/routeInk), so it belongs to
 // its day, by day and by night; the arrow is Central's, turned to lie along the line.
@@ -27,7 +28,9 @@ export interface ArrowInk {
 }
 
 /** A pill in screen pixels: a little taller than the route's 7px stroke, so it reads as on it. */
-const PILL = { w: 20, h: 12, edge: 1.5, gap: 3 };
+const PILL = { w: 20, h: 12, edge: 1.5 };
+/** How much longer it is with a head at each end, so there is still a stem between them. */
+const BOTH_PX = 4;
 /** The arrow's 24-unit glyph, drawn at this scale, in this many pixels of stroke. */
 const GLYPH = { scale: 0.44, stroke: 1.5 };
 /** the glyph's own middle, halfway along its stem */
@@ -41,35 +44,41 @@ const EVERY_PX = 90;
  *  them. It is about where the map's own trails come in, and the edit's handles (ANCHOR_ZOOM). */
 const ARROWS_ZOOM = 12;
 
-/** The pill, or the pair of them (one ahead pointing on, one behind pointing back), along +x: the
- *  way a line's symbols face along it. Null where there's no canvas to draw on. */
-function drawPills(ink: ArrowInk, both: boolean): ImageData | null {
+/** The pill, its arrow along +x (the way a line's symbols face along it) or with a head at each end.
+ *  The image is SQUARE, the pill across its middle: MapLibre keeps an image's box level however the
+ *  line under it runs, so a pill's own low box missed the ones above and below it on a line going
+ *  north, and a square holds the pill whichever way it is turned. Null where there's no canvas. */
+function drawPill(ink: ArrowInk, both: boolean): ImageData | null {
   const canvas = document.createElement("canvas");
-  const [w, h] = [both ? PILL.w * 2 + PILL.gap : PILL.w, PILL.h];
-  canvas.width = w * RATIO;
-  canvas.height = h * RATIO;
+  const w = PILL.w + (both ? BOTH_PX : 0);
+  canvas.width = canvas.height = w * RATIO;
   const g = canvas.getContext?.("2d");
   if (!g) return null;
-  const arrow = new Path2D(String(IconArrowUpRight[0]![1].d));
-  const pill = (x: number, turn: number) => {
-    g.setTransform(RATIO, 0, 0, RATIO, x * RATIO, (h / 2) * RATIO);
-    g.beginPath();
-    g.roundRect((PILL.edge - PILL.w) / 2, (PILL.edge - PILL.h) / 2, PILL.w - PILL.edge, PILL.h - PILL.edge, PILL.h / 2);
-    g.fillStyle = ink.rim;
-    g.fill();
-    g.strokeStyle = ink.edge;
-    g.lineWidth = PILL.edge;
-    g.stroke();
+  g.setTransform(RATIO, 0, 0, RATIO, (w / 2) * RATIO, (w / 2) * RATIO);
+  g.beginPath();
+  g.roundRect((PILL.edge - w) / 2, (PILL.edge - PILL.h) / 2, w - PILL.edge, PILL.h - PILL.edge, PILL.h / 2);
+  g.fillStyle = ink.rim;
+  g.fill();
+  g.strokeStyle = ink.edge;
+  g.lineWidth = PILL.edge;
+  g.stroke();
+  const glyph = new Path2D(String(IconArrowUpRight[0]![1].d));
+  g.lineCap = g.lineJoin = "round";
+  g.lineWidth = GLYPH.stroke / GLYPH.scale;
+  const arrow = (turn: number) => {
+    g.save();
+    g.rotate(turn);
+    if (both) g.translate(BOTH_PX / 2, 0);
     // the glyph points up and to the right: an eighth of a turn lays it along the line
-    g.rotate(turn + Math.PI / 4);
+    g.rotate(Math.PI / 4);
     g.scale(GLYPH.scale, GLYPH.scale);
     g.translate(-GLYPH_MIDDLE[0], -GLYPH_MIDDLE[1]);
-    g.lineCap = g.lineJoin = "round";
-    g.lineWidth = GLYPH.stroke / GLYPH.scale;
-    g.stroke(arrow);
+    g.stroke(glyph);
+    g.restore();
   };
-  if (both) pill(PILL.w / 2, Math.PI);
-  pill(w - PILL.w / 2, 0);
+  arrow(0);
+  // the same arrow turned end for end, the two stems lying over each other
+  if (both) arrow(Math.PI);
   return g.getImageData(0, 0, canvas.width, canvas.height);
 }
 
@@ -77,7 +86,7 @@ function drawPills(ink: ArrowInk, both: boolean): ImageData | null {
  *  starts with none. */
 function pillImage(m: GlMap, ink: ArrowInk, both: boolean): string {
   const id = `route-arrow${both ? "s" : ""} ${ink.edge} ${ink.rim}`;
-  const image = m.hasImage(id) ? null : drawPills(ink, both);
+  const image = m.hasImage(id) ? null : drawPill(ink, both);
   if (image) m.addImage(id, image, { pixelRatio: RATIO });
   return id;
 }
@@ -95,8 +104,10 @@ export function arrowsAlong(m: GlMap, points: readonly LatLon[], stretches: read
   return collection(features);
 }
 
-/** Their layer, over a source of the same name. They give way to a pin and to a name already on the
- *  map, and to one another where a route crosses itself, and take no room from anything. */
+/** Their layer, over a source of the same name. They give way to a pin, to a name placed before them,
+ *  and to one another: on switchbacks, where a route crosses itself, and where two days meet. For that
+ *  they have to hold their own room, so no "icon-ignore-placement": MapLibre never looks at a symbol
+ *  that has it when placing the next, and the arrows landed on each other. */
 export function arrowLayer(id: string): LayerSpecification {
   return {
     id,
@@ -111,7 +122,6 @@ export function arrowLayer(id: string): LayerSpecification {
       "icon-pitch-alignment": "map",
       // or an arrow on a line going left would be turned right way up, and point back
       "icon-keep-upright": false,
-      "icon-ignore-placement": true,
     },
   };
 }
