@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Map as GlMap, MapMouseEvent } from "maplibre-gl";
 import { editHint, useRouteMapEdit, type Tool } from "~/composables/useRouteMapEdit";
 import { routeOnMapTrails, snapToMapTrails } from "~/utils/trails";
-import { daysName, type EditDays } from "~~/shared/routeDays";
+import { daysName, type EditDays } from "~~/shared/routeDaysEdit";
 import { cumulativeM, decodePolyline, joinPieces, routePieces } from "~~/shared/polyline";
 import type { LatLon } from "~~/shared/routeCodec";
 import { at, east, en } from "./helpers/trailTiles";

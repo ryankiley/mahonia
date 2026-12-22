@@ -35,7 +35,7 @@ import { gripStep, refocusGrip } from "~/composables/dom";
 import { useTrailPlanRoute } from "~/composables/useTrailPlanRoute";
 import { useRouteSave } from "~/composables/useRouteSave";
 import { mainLine, walksOf } from "~~/shared/hikes";
-import { editDays } from "~~/shared/routeDays";
+import { editDays } from "~~/shared/routeDaysEdit";
 import { routeSegments } from "~~/shared/routeSegments";
 import { trailSearchName } from "~/utils/mapOpening";
 import { foldRow, revealRows } from "~/utils/rowReveal";

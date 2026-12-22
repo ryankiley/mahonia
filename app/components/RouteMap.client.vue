@@ -28,7 +28,7 @@ import {
 } from "~/icons/central";
 import { StraightLineGlyph } from "~/icons/mahonia";
 import type { LatLon } from "~~/shared/routeCodec";
-import type { EditDays } from "~~/shared/routeDays";
+import type { EditDays } from "~~/shared/routeDaysEdit";
 import { inDayOrder } from "~~/shared/routeSegments";
 import type { SaveRoute } from "~~/shared/routeEdit";
 import { useRouteMapEdit } from "~/composables/useRouteMapEdit";

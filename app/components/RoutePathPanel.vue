@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { dayColorSequence } from "~~/shared/categories";
-import { daysName, type PieceDays } from "~~/shared/routeDays";
+import type { PieceDays } from "~~/shared/routeDays";
+import { daysName } from "~~/shared/routeDaysEdit";
 import { counted } from "~~/shared/tidyText";
 import { formatDistance, type DisplayDistanceUnit } from "~~/shared/trailDistance";
 import { IconChevronDownMedium, IconMinusMedium, IconPlusMedium, IconTrashCan } from "~/icons/central";

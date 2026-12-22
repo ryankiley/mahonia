@@ -4,7 +4,7 @@ import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import RouteDayLines from "~/components/RouteDayLines.vue";
 import RoutePathPanel from "~/components/RoutePathPanel.vue";
-import { dayRows } from "~~/shared/routeDays";
+import { dayRows } from "~~/shared/routeDaysEdit";
 
 let shown: Awaited<ReturnType<typeof mountSuspended>> | null = null;
 afterEach(() => shown?.unmount());

@@ -2,7 +2,7 @@
 // into the list in their places, and come off again as the split is undone.
 import { describe, expect, it } from "vitest";
 import { applyOps } from "~~/shared/ops";
-import { editTrip, tripOps, type EditDay } from "~~/shared/routeDays";
+import { editTrip, tripOps, type EditDay } from "~~/shared/routeDaysEdit";
 import type { TripDay } from "~~/shared/types";
 import { snapshotFor } from "./helpers/list";
 

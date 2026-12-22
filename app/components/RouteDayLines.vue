@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { daysName, type DayRow } from "~~/shared/routeDays";
+import { daysName, type DayRow } from "~~/shared/routeDaysEdit";
 import { formatDistance, type DisplayDistanceUnit } from "~~/shared/trailDistance";
 import { IconChevronDownMedium } from "~/icons/central";
 import { SvgIcon } from "~/utils/icon";
