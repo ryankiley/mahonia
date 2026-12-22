@@ -92,8 +92,8 @@ function onDialClick() {
 <style scoped lang="scss">
 // THE COMPASS (turnNorth): a round button the bars' size and glass, its dial a ring of ticks with
 // north's red mark, turned so the mark stays on north, and the letter for the way up upright in
-// its middle. Facing north it folds away on a phone, where two fingers turn the map; where a
-// pointer can drag its dial round it stays, as the one sign the map turns at all.
+// its middle. Facing north it says nothing a map doesn't already, so it folds away and comes as
+// the map turns, off a phone too (Ryan, 2026-12-21: "hiding compass unless rotated").
 .routemap__compass {
   position: relative;
   display: grid;
@@ -110,16 +110,13 @@ function onDialClick() {
     scale var(--spring-pop-dur) var(--spring-pop),
     visibility 0s;
 }
-// Facing north, hidden once it has faded, and shown at once. Not for a mouse, whose compass
-// always stands: hidden only where it hides, so nothing here sets the opacity a press dims
-// (reset.scss's button:active, which a scoped rule would outrank).
-@media not all and (hover: hover) and (pointer: fine) {
-  .routemap__compass.is-north {
-    opacity: 0;
-    scale: 0.6;
-    visibility: hidden;
-    transition-delay: 0s, 0s, var(--spring-fade-dur);
-  }
+// Facing north, hidden once it has faded, and shown at once. Not under a press, which can drag the
+// dial through north and on, nor from under the keyboard, which has just turned the map back with it.
+.routemap__compass.is-north:not(:active, :focus-visible) {
+  opacity: 0;
+  scale: 0.6;
+  visibility: hidden;
+  transition-delay: 0s, 0s, var(--spring-fade-dur);
 }
 .routemap__dial {
   position: absolute;

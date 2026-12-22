@@ -622,7 +622,7 @@ describe("a day picked, then drawn", () => {
   const drawnAsSketched = () => vi.mocked(snapToMapTrails).mockImplementation(async (_o, pts) => ({ stretches: [{ points: [...pts], onTrail: true }] }) as never);
   /** the bar's list as it reads: each row's days, and its length or that it has none to draw */
   const list = (edit: ReturnType<typeof editing>) =>
-    edit.dayList.value.map((r) => `${r.days.length ? daysName(r.days) : "No day"}: ${r.line == null ? "draw" : Math.round(edit.segments.value[r.line]!.lengthM / 100) / 10}`);
+    edit.dayList.value.map((r) => `${r.days.length ? daysName(r.days) : "No day"}: ${r.lines.length ? Math.round(r.lines.reduce((m, k) => m + edit.segments.value[k]!.lengthM, 0) / 100) / 10 : "draw"}`);
   const lastDays = (save: ReturnType<typeof vi.fn>) => save.mock.calls.at(-1)![2];
 
   it("starts anywhere, on the route's own end too, joins nothing, and is that day's", async () => {
@@ -675,6 +675,18 @@ describe("a day picked, then drawn", () => {
     edit.setTool("draw");
     await gesture(edit, across(700, 900, 100));
     expect(list(edit)).toEqual(["Days 1–2: 1", "Day 3: 0.4", "Day 4: draw"]);
+  });
+
+  it("lists a day once with a gap erased in its line, and to draw again once it's all erased", async () => {
+    const edit = (live = editing(east(2000), vi.fn(), false, { of: [[0]], said: true, count: 2 }));
+    edit.setTool("erase");
+    // 300 px of the map is 600 m
+    await gesture(edit, across(700, 1000, 400));
+    expect(edit.segments.value).toHaveLength(2);
+    expect(list(edit)).toEqual(["Day 1: 1.4", "Day 2: draw"]);
+    edit.undo();
+    await gesture(edit, across(0, 2200, 400));
+    expect(list(edit)).toEqual(["Day 1: draw", "Day 2: draw"]);
   });
 
   it("lists nothing on a trip of one day, and says nothing of its days", async () => {

@@ -25,10 +25,20 @@ describe("the days as an edit takes them", () => {
 describe("the list's rows", () => {
   it("has each day in order beside its line, a day with none among them, and a line of no day last", () => {
     expect(dayRows([[3], [], [0, 1]], 5, [4])).toEqual([
-      { line: 2, days: [0, 1] },
-      { line: null, days: [2] },
-      { line: 0, days: [3] },
-      { line: 1, days: [] },
+      { lines: [2], days: [0, 1] },
+      { lines: [], days: [2] },
+      { lines: [0], days: [3] },
+      { lines: [1], days: [] },
+    ]);
+  });
+
+  it("has a day once, however many lines it walks, and each line of no day on its own", () => {
+    expect(dayRows([[0], [1], [1, 2], [1], [], []], 3)).toEqual([
+      { lines: [0], days: [0] },
+      { lines: [1, 3], days: [1] },
+      { lines: [2], days: [1, 2] },
+      { lines: [4], days: [] },
+      { lines: [5], days: [] },
     ]);
   });
 
