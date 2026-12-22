@@ -9,7 +9,7 @@ import { dryCarries, longestCarryForDay } from "~~/shared/dryCarry";
 import { dayRangesOf, hikeStretches, isPerHike, trailLines, type TrailLine } from "~~/shared/hikes";
 import { daySum, hikeReadings, sameReading, type DayProfileStretch, type HikeReading } from "~~/shared/hikeReadings";
 import { parseProfile } from "~~/shared/profile";
-import { heightWithUnit, resolveDistanceUnit, routeLengthM } from "~~/shared/trailDistance";
+import { heightWithUnit, ownTrailM, resolveDistanceUnit, routeLengthM } from "~~/shared/trailDistance";
 import { factLinesFor, type FactLine } from "~/utils/dayFactLines";
 import type { DayFacts } from "~~/shared/dayFacts";
 import type { DayEntry, ListSnapshot, TripDay, Waypoint } from "~~/shared/types";
@@ -87,7 +87,7 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
   const perHike = computed(() => isPerHike(snapshot.value));
   const routePoints = computed(() => (perHike.value ? [] : decodePolyline(snapshot.value.routeGeometry ?? "")));
   /** the list's own trail's length, on a list that follows one */
-  const trailM = computed(() => (perHike.value ? undefined : snapshot.value.trailDistanceM));
+  const trailM = computed(() => (perHike.value ? undefined : ownTrailM(snapshot.value)));
   const routeLines = computed(() => trailLines(snapshot.value.routes));
   // Each hike's stretch (shared/hikes hikeStretches). On a one-trail list, between its
   // walk's two ends where both were picked, and otherwise on from the one before for its

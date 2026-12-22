@@ -76,7 +76,7 @@ describe("the trail panel under a mouse press", () => {
   // The report: "Import map file" did nothing. The press closed the panel before the
   // click could open the picker.
   it("stays open when the map-file label is pressed, and the click reaches the file input", async () => {
-    const label = wrapper.find("label.head__gpxbtn");
+    const label = wrapper.find("label.routefile__btn");
     const picker = vi.fn();
     label.find("input[type=file]").element.addEventListener("click", (e) => {
       picker();

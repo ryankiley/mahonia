@@ -267,7 +267,7 @@ describe("the calendar once a range is picked", () => {
 });
 
 describe("a trip whose hikes link to several trails", () => {
-  it("counts them, and opens on the map file and distance with no card or link field", async () => {
+  it("says how many as a plain fact, with nothing here to open", async () => {
     await wrapper.setProps({
       snapshot: {
         ...snapshotFor({ shareCode: "SNAPCODE0001", slug: "test-list-aaa111", title: "Timberline" }),
@@ -279,13 +279,11 @@ describe("a trip whose hikes link to several trails", () => {
         })),
       },
     });
-    await vi.waitFor(() => expect(wrapper.get("button.head__add").text()).toBe("2 trails"));
+    await vi.waitFor(() => expect(wrapper.find(".head__count").exists()).toBe(true));
+    expect(wrapper.get(".head__count").text()).toBe("2 trails");
+    expect(wrapper.get(".head__count").element.closest("button")).toBeNull();
+    expect(wrapper.get(".head__trail").findAll("button")).toHaveLength(1); // the dates
     expect(card().exists()).toBe(false);
-    await wrapper.get("button.head__add").trigger("click");
-    await flushPromises();
-    expect(panel().find("input[type=url]").exists()).toBe(false);
-    expect(panel().findAll("button").some((b) => b.text() === "Remove link")).toBe(false);
-    expect(panel().find("input[type=file]").exists()).toBe(true);
-    expect(document.activeElement).toBe(panel().get(".head__distinput").element);
+    expect(panel().exists()).toBe(false);
   });
 });

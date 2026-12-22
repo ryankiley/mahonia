@@ -14,6 +14,7 @@ import { shiftIsoDate } from "~~/shared/calendar";
 import { dayLabel, dayTimeline, END_OFF_ROUTE_M, isWalk, moveDayRow, nightKindOf, placeByTime, shownDayCount, tripDayRanges } from "~~/shared/tripDay";
 import { formatClockSpan, parseClockSpan } from "~~/shared/clockTime";
 import { formatHours, guessDayTimes, newRowIndex } from "~~/shared/dayTimes";
+import { trailCount } from "~~/shared/trailLink";
 import { guessPlaceKind, locatedPlaces, placeKindOf, placeOf, routePinKind, TRAIL_END, trailEndIdOf, TRAILHEAD, type PickedPlace } from "~~/shared/places";
 import { HIKE_END_ICON, placeWhat } from "~/utils/placeKinds";
 import { sameText } from "~~/shared/tidyText";
@@ -293,6 +294,10 @@ watch(
     if (g) drawingRoute.value = false;
   },
 );
+/** a map file goes in here on a trip whose hikes link to several trails (ListHead's count has no
+ *  panel to hold it); not where each walks a route of its own, and the list's isn't drawn */
+const takesFile = computed(() => !perHike.value && trailCount(props.snapshot.days) > 1);
+const routeFile = useRouteFile();
 /** the name that empty map looks for (RouteMap's trailName) */
 const trailName = computed(() => trailSearchName(props.snapshot));
 
@@ -878,14 +883,17 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
          brotli with its worker, utils/mapKit.ts), are only REQUESTED when a list has a route.
          A packing list with no GPX never downloads a byte of it, which is the right default
          for a feature secondary to the actual job here. -->
-    <!-- No route yet: the other way to one, beside the file the trail row above takes, is to
-         draw it. The map comes up for it, open and drawing (RouteMap's drawFirst). -->
-    <p v-if="!snapshot.routeGeometry && !drawingRoute" class="plan__draw">
-      <button type="button" class="btn btn--quiet" @click="drawingRoute = true">
+    <!-- No route yet: the other way to one, beside a file, is to draw it. The map comes up
+         for it, open and drawing (RouteMap's drawFirst). The file goes in at the trail's own
+         panel in the header, or here on a trip of several, whose header has none; there it
+         stays with a route in, to replace it. -->
+    <div v-if="(!snapshot.routeGeometry && !drawingRoute) || takesFile" class="plan__draw">
+      <button v-if="!snapshot.routeGeometry && !drawingRoute" type="button" class="btn btn--quiet" @click="drawingRoute = true">
         <SvgIcon :icon="IconDraw" aria-hidden="true" />
         Draw the route on the map
       </button>
-    </p>
+      <RouteFileField v-if="takesFile" :state="routeFile" :has-route="!!snapshot.trailProfile" :unit="distanceUnit" />
+    </div>
     <LazyRouteMap
       v-if="snapshot.routeGeometry || drawingRoute"
       :geometry="snapshot.routeGeometry ?? ''"
@@ -2184,6 +2192,10 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 /* where the map stands once there's a route, so the way to draw one sits in the same place */
 .plan__draw {
   margin: var(--space-4) 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
 }
 .plan__restname {
   /* a step back from a day's heading: this names the ground left over, not a plan */

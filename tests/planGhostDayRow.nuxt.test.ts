@@ -909,3 +909,24 @@ describe("a hike's trailhead and trail end", () => {
     });
   });
 });
+
+describe("a map file on the Trip tab", () => {
+  const linked = (id: string, slug: string): TripDay => ({
+    id,
+    sortOrder: 0,
+    entries: [{ id: `${id}-w`, label: "Hike", kind: "walk", trailUrl: `https://www.alltrails.com/trail/japan/${slug}` }],
+  });
+  const picker = () => wrapper!.find('.plan__draw input[type="file"]');
+
+  it("goes in beside drawing the route on a trip of several trails, whose header has no panel for it", () => {
+    mountWith([linked("d1", "taisen"), linked("d2", "aso")]);
+    expect(picker().exists()).toBe(true);
+    expect(wrapper!.get(".plan__draw").text()).toContain("Draw the route on the map");
+  });
+
+  it("is left to the header's trail panel on a trip of one", () => {
+    mountWith([linked("d1", "taisen"), linked("d2", "taisen")]);
+    expect(wrapper!.get(".plan__draw").text()).toContain("Draw the route on the map");
+    expect(picker().exists()).toBe(false);
+  });
+});

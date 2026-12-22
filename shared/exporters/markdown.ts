@@ -10,7 +10,7 @@ import { exportSections, gearTypeBeside } from "./rows";
 import { isWaterName, waterVolumeLabel } from "../water";
 import { dropHidden } from "../tidyText";
 import { parseIsoDate } from "../calendar";
-import { formatDistance, resolveDistanceUnit } from "../trailDistance";
+import { formatDistance, resolveDistanceUnit, tripLengthM } from "../trailDistance";
 import { CANONICAL_ORIGIN } from "../site";
 
 // The name, then what the read view's sub-line says under it: the gear type after an em
@@ -87,10 +87,11 @@ export function listToMarkdown(list: ListSnapshot): string {
   // What the share page says above the list and a pasted table didn't: the trail, the
   // dates, how far. The distance in the unit the list reads it in, as the share page
   // shows it (ReadonlyListView's distanceUnit): the owner's pick, else miles.
+  const lengthM = tripLengthM(list);
   const facts = [
     list.trailLabel?.trim(),
     tripDates(list.startDate, list.endDate),
-    list.trailDistanceM ? formatDistance(list.trailDistanceM, resolveDistanceUnit(list.trailDistanceUnit)) : "",
+    lengthM ? formatDistance(lengthM, resolveDistanceUnit(list.trailDistanceUnit)) : "",
   ].filter(Boolean);
   if (facts.length) out.push(facts.join(" · "), "");
   // and where the rest lives: the plain-text copy always carried its link, this didn't.

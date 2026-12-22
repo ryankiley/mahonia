@@ -100,8 +100,7 @@ export function useLinkPanel(o: {
   function close() {
     if (!held) o.hide(); // a link was just refused: see held
   }
-  // the link, or on a panel without one its first field
-  const focusUrl = () => (document.getElementById(`${id}-url`) ?? document.querySelector<HTMLElement>(`#${id} input:not([type=file])`))?.focus();
+  const focusUrl = () => document.getElementById(`${id}-url`)?.focus();
   async function focus() {
     await nextTick();
     focusUrl();
