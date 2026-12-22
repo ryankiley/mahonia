@@ -283,7 +283,7 @@ const distanceField = panel.field(
 
 function remove() {
   // what describes the ROUTE goes with the link; the trip's distance stays (see
-  // CLEARS_WITH_LINK), and the row falls back to showing it
+  // CLEARS_WITH_LINK)
   clearLink();
   surface.value = null;
 }

@@ -123,7 +123,9 @@ export function normalizeTrailUrl(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const value = raw.slice(0, MAX_TRAIL_URL_LEN);
   const url = safeUrl(value) ?? (BARE_WEB_ADDRESS.test(value.trim()) ? safeUrl(`https://${value.trim()}`) : null);
-  return url?.href ?? null;
+  // the encoded form is what is kept and read again, and can be several times the typed one:
+  // past the cap it would be cut on a later write, to a link that goes nowhere
+  return url && url.href.length <= MAX_TRAIL_URL_LEN ? url.href : null;
 }
 
 /**

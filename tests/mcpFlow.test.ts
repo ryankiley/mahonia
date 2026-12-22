@@ -681,6 +681,13 @@ describe("a day's rows", () => {
     expect(await version()).toBe(before);
   });
 
+  it("keeps a hike's trail link on a rest day through a read and a resend", async () => {
+    const hike = { name: "Hike", kind: "hike", trail_url: "https://www.alltrails.com/trail/japan/oita/mount-taisen" };
+    expect((await call("edit_list", { edit_link: link, days: [{ day: 2, rows: [hike], rest: true }] })).isError).toBe(false);
+    expect((await days())[1]).toMatchObject({ rest: true, rows: [hike] });
+    await call("edit_list", { edit_link: link, days: [{ day: 2, rows: [], rest: null }] });
+  });
+
   it("puts a timed row where its time puts it, and clears a day's rows with []", async () => {
     const r = await call("edit_list", { edit_link: link, days: [{ day: 2, rows: [{ name: "Dinner", time: "7:00 PM" }, { name: "Taxi", time: "06:45", until: "07:15" }, { name: "Bakery" }] }] });
     expect(r.isError, r.text).toBe(false);

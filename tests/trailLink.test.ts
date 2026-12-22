@@ -32,6 +32,11 @@ describe("normalizeTrailUrl", () => {
     expect(normalizeTrailUrl("   ")).toBeNull();
   });
 
+  it("refuses one whose encoded form is past the cap, which a second write would cut", () => {
+    expect(normalizeTrailUrl(`https://yamap.com/${"山".repeat(100)}`)).toMatch(/^https:/);
+    expect(normalizeTrailUrl(`https://yamap.com/${"山".repeat(400)}`)).toBeNull();
+  });
+
   // What a phone's address bar hands to a copy: the address without its scheme. It was
   // dropped, in the editor without a word.
   it("reads a bare web address as https", () => {

@@ -403,9 +403,14 @@ function openWalking(i: number) {
   opened.value = new Set(opened.value).add(i);
   nextTick(() => document.querySelector<HTMLInputElement>(`input[aria-label^="Distance on day ${i + 1},"]`)?.focus());
 }
-// focus left an opened day's figures: it reads as whatever it now is
-function closeWalking(i: number, e: FocusEvent) {
-  if (!opened.value.has(i) || (e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) return;
+// focus left an opened day's figures: it reads as whatever it now is. Asked a tick later: a
+// link refused by the Enter that blurred it takes focus back, and one refused by a press
+// elsewhere holds its panel open to say why, and the row they are in has to be there.
+async function closeWalking(i: number, e: FocusEvent) {
+  const figures = e.currentTarget as HTMLElement;
+  if (!opened.value.has(i) || figures.contains(e.relatedTarget as Node | null)) return;
+  await nextTick();
+  if (figures.contains(document.activeElement) || figures.querySelector('.linkpanel [role="alert"]')) return;
   opened.value = without(opened.value, i);
 }
 /** a typed zero, with or without its unit: "0", "0.0", "0 mi" */

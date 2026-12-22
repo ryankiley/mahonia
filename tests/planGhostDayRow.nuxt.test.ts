@@ -374,8 +374,26 @@ describe("a day with no walking", () => {
     expect(controller.addDay).not.toHaveBeenCalled();
     expect(controller.updateDay).not.toHaveBeenCalled();
     // left with nothing typed, it reads as it did
-    await row(1).get(".plan__hikefigs").trigger("focusout", { relatedTarget: null });
+    distance(1).element.blur();
+    await flushPromises();
     expect(noWalk(1).exists()).toBe(true);
+  });
+
+  it("stays open on a link it refuses, which says why", async () => {
+    mountRoute();
+    await noWalk(1).trigger("click");
+    await flushPromises();
+    await row(1).findAll("button").find((b) => b.text() === "Add trail link")!.trigger("click");
+    await flushPromises();
+    const link = row(1).get<HTMLInputElement>("input[type=url]");
+    link.element.focus();
+    // a browser fires the change with the blur
+    link.element.addEventListener("blur", () => link.element.dispatchEvent(new Event("change")), { once: true });
+    await link.setValue("not a link");
+    await link.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(row(1).get('.linkpanel [role="alert"]').text()).toContain("isn’t a link");
+    expect(row(1).get<HTMLInputElement>("input[type=url]").element.value).toBe("not a link");
   });
 
   it("comes off a day marked so when a distance is typed into it", async () => {
