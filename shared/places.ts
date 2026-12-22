@@ -1,5 +1,5 @@
 import type { LatLon } from "./polyline";
-import { DAY_WALK, type DayEntry, type HikeEnd, type PlaceKind, type WaypointKind } from "./types";
+import { DAY_WALK, type DayEntry, type HikeEnd, type NightKind, type PlaceKind, type WaypointKind } from "./types";
 
 // the coordinate checks live apart, in ./coord, so the ops that every editor loads can
 // use them without bringing the place search and its kind words into the first load
@@ -182,6 +182,9 @@ export interface MapPlace extends LatLon {
   day: number;
   /** a place's kind, or which end of the day's walk it is */
   kind: PlaceKind | "trailhead" | "trailend";
+  /** what a trail end's row says it is as well, for its glyph: the night spent there, or the
+   *  walk's finish (useTrailPlanRoute's foldDays). Absent on a trail end that is only that. */
+  end?: NightKind | "finish";
 }
 
 /**
@@ -199,6 +202,7 @@ export interface MapStop extends LatLon {
   /** the leading visit's place name, and its kind for the glyph (see STOP_RANK) */
   label: string;
   kind: MapPlace["kind"];
+  end?: MapPlace["end"];
   /** every place here, in day order */
   visits: MapPlace[];
 }
@@ -249,7 +253,7 @@ export function mapStops(places: readonly MapPlace[]): MapStop[] {
   }
   for (const s of stops) {
     const lead = s.visits.reduce((a, b) => (STOP_RANK[b.kind] < STOP_RANK[a.kind] ? b : a));
-    Object.assign(s, { label: lead.label, kind: lead.kind, lat: lead.lat, lon: lead.lon });
+    Object.assign(s, { label: lead.label, kind: lead.kind, end: lead.end, lat: lead.lat, lon: lead.lon });
   }
   return stops;
 }

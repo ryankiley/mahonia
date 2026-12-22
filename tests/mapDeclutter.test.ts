@@ -31,6 +31,14 @@ describe("pinsToDot", () => {
     expect(pinsToDot([{ tier: 0, x: 0, y: 0 }, { tier: 0, x: 5, y: 5 }], PIN)).toEqual([false, false]);
   });
 
+  // the finish as a picked place and as the route's end are one row: one flag
+  it("shrinks the finish's place under the route's own end, and no other hike end", () => {
+    const route = { tier: 1, end: "route" as const, x: 0, y: 0 };
+    expect(pinsToDot([route, { tier: 1, end: "finish", x: 5, y: 0 }], PIN)).toEqual([false, true]);
+    expect(pinsToDot([route, { tier: 1, end: "finish", x: 50, y: 0 }], PIN)).toEqual([false, false]);
+    expect(pinsToDot([route, { tier: 1, x: 5, y: 0 }], PIN)).toEqual([false, false]);
+  });
+
   // the trail end and the hotel in one town: the hotel is the town's pin
   it("shrinks a hike end that lands on a night", () => {
     expect(pinsToDot([{ tier: 1, x: 0, y: 0 }, { tier: 0, x: 12, y: 0 }], PIN)).toEqual([true, false]);

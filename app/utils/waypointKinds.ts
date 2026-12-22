@@ -1,4 +1,4 @@
-import { IconDirection1, IconDrop, IconRacingFlag } from "../icons/central";
+import { IconDirection1, IconDrop, IconFlag1 } from "../icons/central";
 import { HikingBootGlyph, TentGlyph } from "../icons/mahonia";
 import type { IconNode } from "./icon";
 import { PIN_HUES, type PinHue } from "./pinHues";
@@ -30,11 +30,11 @@ export const WAYPOINT_KIND_META: Record<WaypointKind, { label: string; icon: Ico
   landmark: { label: "Landmark", icon: IconDirection1, hue: "landmark", color: PIN_HUES.landmark.base },
   // EACH END WEARS ITS ROW'S GLYPH (Ryan, 2026-12-08: "make sure map icons match the row
   // icons"): the start the boot the hike's row wears from its trailhead (HIKE_END_ICON), the
-  // finish the chequered flag of the finish's row. They had both worn the flag, which no row
-  // beside the start did. A loop's start and finish are one coordinate, and the map draws only
+  // finish the flag every trail end's row wears, the walk's last among them. It was a
+  // chequered flag of its own until Ryan found two flags too fine a difference (2026-12-21). A loop's start and finish are one coordinate, and the map draws only
   // the start there (RouteMap's renderFinish).
   trailhead: { label: "Trailhead", icon: HikingBootGlyph, hue: "ink", color: "var(--foreground-primary)" },
-  end: { label: "End", icon: IconRacingFlag, hue: "ink", color: "var(--foreground-primary)" },
+  end: { label: "End", icon: IconFlag1, hue: "ink", color: "var(--foreground-primary)" },
 };
 
 /** Anything unrecognised reads as a landmark, so a pin always has a glyph and a name. */
