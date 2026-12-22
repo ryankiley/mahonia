@@ -211,7 +211,7 @@
    the same margin, so it joins the glyphs without running through them and needs nothing
    painted behind them to hide it. The last row's glyph ends it. */
 .tripday__rail > li:not(:last-child)::before {
-  --rail-clear: calc(var(--icon) / 2 + var(--space-1));
+  --rail-clear: calc(var(--icon) / 2 + 1.5 * var(--space-1));
   content: "";
   position: absolute;
   left: calc(var(--rail-x) - 1px);
@@ -221,16 +221,18 @@
   pointer-events: none;
 }
 /* THE HIKE, from its trailhead's row through the pins it passes to its trail end's: one
-   walk, so one unbroken line (Ryan, 2026-12-06: "trail head and trail end as two rows",
-   after "one interconnected items"), a light wave (tokens.scss --wave-mask). As specific as
-   the dotted line's rule, which it replaces. */
+   walk, so a solid line where the rest of the day's is dotted (Ryan, 2026-12-22: "swap to a
+   straight line", of a wave that broke into scraps between pins a short row apart). Round at
+   its ends, and lighter than the dots' ink: in full it read darker than they do, and thinned
+   until it didn't, too thin (Ryan, 2026-12-22: "1.5 seems good"). As specific
+   as the dotted line's rule, which it replaces. */
 .tripday__rail > li.tripday__onhike:not(:last-child)::before {
-  left: calc(var(--rail-x) - var(--wave-w) / 2);
-  width: var(--wave-w);
+  left: calc(var(--rail-x) - 0.75px);
+  width: 1.5px;
   border-left: 0;
+  border-radius: var(--radius-pill);
   background: var(--border-strong);
-  padding-block: var(--wave-r);
-  mask: var(--wave-mask);
+  opacity: 0.7;
 }
 /* THE HAIRLINES START AT THE NAME, as a folder's do at its items: the glyphs and the line
    down the left are the day's margin, and a rule crossing the line cut it into pieces. */
