@@ -19,8 +19,8 @@
 // work. `:focus-visible` is what separates the two on a tablet, which reports `hover:
 // none` whether or not a keyboard is attached to it (see showFromFocus).
 //
-// So: hover opens where hover exists, keyboard focus always opens, and touch opens
-// nothing.
+// So: a hover that rests opens where hover exists, keyboard focus opens at once, and
+// touch opens nothing.
 //
 // MODULE scope, not per instance. The query is a property of the DEVICE, so one
 // MediaQueryList answers for the whole page — and the editor mounts a tooltip on nearly
@@ -34,6 +34,15 @@ function isHoverless(): boolean {
   hoverlessMq ??= window.matchMedia("(hover: none)");
   return hoverlessMq.matches;
 }
+
+// A HOVER WAITS (Ryan, 2026-12-22: "do you think we fire the tooltip too soon?"). Raised the
+// instant the pointer arrived, a name came up over every button it only passed, and in a
+// grid of icons it covered the next one. So the pointer has to rest first; but once a name
+// is up, the next button along says its own at once, since someone reading a row of icons
+// has already asked. Module scope: the last name to go down may be another instance's.
+const REST_MS = 500;
+const WARM_MS = 300;
+let lastDown = Number.NEGATIVE_INFINITY;
 </script>
 
 <script setup lang="ts">
@@ -155,6 +164,7 @@ function positionTooltip() {
 const everShown = ref(false);
 
 async function open() {
+  waiting.value = false;
   if (disabled) return;
   everShown.value = true;
   isVisible.value = true;
@@ -162,10 +172,20 @@ async function open() {
   positionTooltip();
 }
 
+/** the pointer is on the trigger and hasn't rested long enough yet */
+const waiting = ref(false);
+watch(waiting, (on) => {
+  if (!on) return;
+  const timer = setTimeout(() => void open(), REST_MS);
+  // when it opens, when it's called off, and when the component goes
+  onWatcherCleanup(() => clearTimeout(timer));
+}, { flush: "sync" });
+
 /** Hover — refuses on a touch device, where there is no reliable way back down. */
 function show() {
-  if (isHoverless()) return;
-  void open();
+  if (isHoverless() || isVisible.value) return;
+  if (performance.now() - lastDown < WARM_MS) void open();
+  else waiting.value = true;
 }
 
 /**
@@ -174,8 +194,7 @@ function show() {
  * — so there's no heuristic here to keep in step with the platforms.
  *
  * Engines without it throw on the selector rather than reporting false, and the safe
- * side of that guess is the quiet one: this is only ever consulted on a touch device,
- * where the whole point is to raise nothing.
+ * side of that guess is the quiet one.
  */
 function isKeyboardFocus(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
@@ -187,18 +206,16 @@ function isKeyboardFocus(target: EventTarget | null): boolean {
 }
 
 /**
- * Focus — always opens where a pointer can hover, and on a touch device only for a
- * keyboard focus. The test is needed because TAPPING a button focuses it: without it,
- * everything the retired tap-to-toggle path used to show would simply come back in
- * through focusin, and removing the click handler would have changed nothing. It also
- * keeps the case the hover guard alone would cost — a tablet with a keyboard reports
- * `hover: none`, and its user still has to be able to read this.
+ * Focus — opens for a keyboard's, at once: tabbing to a control is deliberate. The test
+ * is needed because PRESSING a button focuses it, by finger or by mouse: without it, a
+ * press would raise the name it has just called off (press). It asks nothing about hover,
+ * since a tablet with a keyboard reports `hover: none`, and its user still has to be able
+ * to read this.
  *
  * `focusin`, not `focus`, in the template: only the former bubbles from the trigger.
  */
 function showFromFocus(e: FocusEvent) {
-  if (isHoverless() && !isKeyboardFocus(e.target)) return;
-  void open();
+  if (isKeyboardFocus(e.target)) void open();
 }
 
 // dismiss one already on screen when the trigger opens its own surface — the hover
@@ -210,8 +227,14 @@ watch(
   },
 );
 
+/** Down, or called off before it came up: the pointer or the focus left, the control was
+ *  pressed (what it does says more than its name, and the name would land on the result),
+ *  Escape, or a scroll. */
 function hide() {
+  waiting.value = false;
+  if (!isVisible.value) return;
   isVisible.value = false;
+  lastDown = performance.now();
 }
 
 // A scroll with the pointer parked on the trigger slides the anchor out from under a
@@ -219,13 +242,13 @@ function hide() {
 // movement. Dismiss rather than re-position: the pointer has effectively left the
 // thing being described. Capture, so a scroll inside any nested scroller counts too.
 //
-// Bound only WHILE a tooltip is open. At most one ever is, but every <Tooltip> in the
+// Bound only WHILE a tooltip is open or about to be. At most one ever is, but every <Tooltip> in the
 // tree is an instance — the editor's toolbar alone has five — and a capture-phase
 // scroll listener fires for every scroller on the page, including the vault pane's
 // hundred-row list. Registering per-instance meant paying that whole set on every
 // scroll frame to do nothing.
-watch(isVisible, (visible) => {
-  if (!visible) return;
+watch(() => isVisible.value || waiting.value, (live) => {
+  if (!live) return;
   window.addEventListener("scroll", hide, { passive: true, capture: true });
   // removed when it hides, and when the watcher stops with the component
   onWatcherCleanup(() => window.removeEventListener("scroll", hide, { capture: true }));
@@ -239,6 +262,7 @@ watch(isVisible, (visible) => {
     :aria-describedby="isVisible ? tooltipId : undefined"
     @mouseenter="show"
     @mouseleave="hide"
+    @pointerdown="hide"
     @focusin="showFromFocus"
     @focusout="hide"
     @keydown.escape="hide"
