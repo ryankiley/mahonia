@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-22",
+  "fixed": [
+    "Trip day rows an assistant sends keep their order, so a flight home that lands before it left stays first."
+  ]
+}

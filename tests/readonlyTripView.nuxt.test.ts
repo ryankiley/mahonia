@@ -213,6 +213,13 @@ describe("a shared day's night", () => {
     expect(days[1]!.get(".trip__night svg path").attributes("d")).toBe(hut);
   });
 
+  it("says a night in transit, named or not, over the hotel left that morning", async () => {
+    const list = trip();
+    list.days![0] = { id: "d0", sortOrder: 0, night: "transit", entries: [{ id: "o", label: "Check out", kind: "stay" }, { id: "f", label: "Flight" }] };
+    const days = await openTrip(mountView(list));
+    expect(days[0]!.get(".trip__night .trip__what").text()).toBe("In transit");
+  });
+
   it("gives a day with no hike no figures, and doesn't remark on it", async () => {
     const days = await openTrip(mountView(trip()));
     expect(days[0]!.find(".tripday__data").exists()).toBe(false);

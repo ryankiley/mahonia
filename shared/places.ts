@@ -302,3 +302,10 @@ export function locatedPlaces(days: readonly ({ entries?: DayEntry[] } | null | 
     }),
   );
 }
+
+/** whether a row is a flight, by its kind or its words: "Flight home", "Landing" */
+export function isFlight(e: Pick<DayEntry, "label" | "kind">): boolean {
+  if (e.kind === DAY_WALK) return false;
+  const kind = placeKindOf(e);
+  return kind === "departure" || kind === "arrival";
+}
