@@ -11,6 +11,7 @@
 // left/top the component computes from it.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
+import { nextTick } from "vue";
 import Tooltip from "~/components/Tooltip.vue";
 
 enableAutoUnmount(afterEach);
@@ -55,12 +56,28 @@ function mountTooltip(
   return wrapper;
 }
 
-// Hover and hand back the positioned popup (null if none was shown).
+const popup = () => document.body.querySelector<HTMLElement>(".tooltip");
+
+/** Let this much time pass: the hover's wait runs on fake timers, performance.now included. */
+async function pass(ms: number) {
+  vi.advanceTimersByTime(ms);
+  await flushPromises();
+}
+
+// Rest the pointer on it and hand back the positioned popup (null if none was shown).
 async function hover() {
   await wrapper!.trigger("mouseenter");
-  await flushPromises();
-  return document.body.querySelector<HTMLElement>(".tooltip");
+  await pass(500);
+  return popup();
 }
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+});
+afterEach(() => {
+  vi.advanceTimersByTime(10_000); // the last name down is long gone by the next case
+  vi.useRealTimers();
+});
 
 describe("Tooltip positioning", () => {
   beforeEach(() => {
@@ -183,22 +200,66 @@ describe("Tooltip positioning", () => {
 
     for (const ev of ["mouseenter", "click", "focusin"]) {
       await wrapper!.trigger(ev);
-      await flushPromises();
+      await pass(500);
       expect(document.body.querySelector(".tooltip"), `${ev} raised one`).toBeNull();
     }
   });
 
   // The reason focus reaches past hover at all: the planning view's (?) buttons explain
   // where an estimate came from, and a keyboard is exactly how someone who can't hover
-  // gets to them. `hover: false` here is the ordinary desktop case, where the keyboard
-  // test is skipped outright — a tablet-with-keyboard goes through :focus-visible, which
-  // is the browser's own answer and not something this suite can meaningfully stub.
-  it("still opens on focus where a pointer can hover", async () => {
+  // gets to them. Whether a focus was a keyboard's is :focus-visible, the browser's own
+  // answer, so the button is told which it was.
+  it("opens at once on a keyboard's focus, and not on a press's", async () => {
     mountTooltip({ text: "Remove item" });
+    const button = wrapper!.get("button");
+    const visible = vi.spyOn(button.element, "matches").mockReturnValue(false);
+    await button.trigger("focusin");
+    await pass(500);
+    expect(popup()).toBeNull();
 
-    await wrapper!.trigger("focusin");
+    visible.mockReturnValue(true);
+    await button.trigger("focusin");
     await flushPromises();
-    expect(document.body.querySelector(".tooltip")).not.toBeNull();
+    expect(popup()).not.toBeNull();
+  });
+
+  it("waits for the pointer to rest, and says nothing to one passing over", async () => {
+    mountTooltip({ text: "Remove item" });
+    await wrapper!.trigger("mouseenter");
+    await pass(499);
+    expect(popup()).toBeNull();
+    await wrapper!.trigger("mouseleave");
+    await pass(1000);
+    expect(popup()).toBeNull();
+  });
+
+  it("says the next control's name at once while one has just gone, then waits again", async () => {
+    mountTooltip({ text: "Food" });
+    const first = wrapper!;
+    expect(await hover()).not.toBeNull();
+    const second = mountTooltip({ text: "Shop" });
+
+    await first.trigger("mouseleave");
+    await second.trigger("mouseenter");
+    await flushPromises();
+    expect(popup()!.textContent).toBe("Shop");
+
+    await second.trigger("mouseleave");
+    await pass(300);
+    await first.trigger("mouseenter");
+    await flushPromises();
+    expect(popup()).toBeNull();
+  });
+
+  it("is called off by a press or a scroll before it comes up", async () => {
+    mountTooltip({ text: "Remove item" });
+    for (const callOff of [() => wrapper!.trigger("pointerdown"), async () => window.dispatchEvent(new Event("scroll"))]) {
+      await wrapper!.trigger("mouseenter");
+      await callOff();
+      await pass(1000);
+      expect(popup()).toBeNull();
+      await wrapper!.trigger("mouseleave");
+    }
   });
 
   it("dismisses on scroll — a fixed popup would otherwise detach from its anchor", async () => {
@@ -239,6 +300,8 @@ describe("Tooltip positioning", () => {
 
     // read on the tick it mounts, before a frame can move it on to enter-to
     await wrapper.trigger("mouseenter");
+    vi.advanceTimersByTime(500);
+    await nextTick();
     const tip = document.body.querySelector<HTMLElement>(".tooltip")!;
     expect(tip.classList.contains("tooltip-enter-from")).toBe(true);
     expect(tip.classList.contains("tooltip-enter-active")).toBe(true);
