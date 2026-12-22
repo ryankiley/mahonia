@@ -239,9 +239,18 @@ describe("a day with no distance of its own", () => {
       expect(facts[0]!.campM).toBeGreaterThan(1290);
       expect(facts[1]!.highM).toBeLessThan(705);
     }
-    // two metres short is two metres short, and a route of one line rounds nothing
-    expect(tripDayRanges([{ distanceM: Math.floor(jump) - 2 }], BOTH)[0]!.toM).toBe(Math.floor(jump) - 2);
-    expect(tripDayRanges([{ distanceM: 2999 }], KUJU)[0]!.toM).toBe(2999);
+  });
+
+  it("starts on the next piece where the day before left only a sliver of its own, which is that day's", () => {
+    expect(ranges([{ distanceM: a - 150 }, {}])).toEqual([
+      [0, a],
+      [a, a + b, "piece"],
+    ]);
+    // a day typed on across the sliver walks it itself
+    expect(ranges([{ distanceM: a - 150 }, { distanceM: 1000 }])).toEqual([
+      [0, a - 150],
+      [a - 150, a + 850],
+    ]);
   });
 
   it("still owns no ground on a route of one line", () => {
