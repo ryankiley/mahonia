@@ -65,10 +65,9 @@ export function naturalTime(e: Pick<DayEntry, "label" | "kind">): number | undef
   return kind in SLEEP_KINDS ? 15 * 60 : undefined;
 }
 
-/** A row's guessed time, on the 24-hour clock as a row stores one; a span for the trail end. */
+/** A row's guessed time, on the 24-hour clock as a row stores one. */
 export interface TimeGuess {
   time: string;
-  until?: string;
 }
 
 type Row = Pick<DayEntry, "id" | "label" | "kind" | "time" | "until">;
@@ -88,8 +87,10 @@ interface Slot {
 /**
  * A guessed time for each row of a day without one, by id, in the order `rows` lists them
  * (dayTimeline's). The walk's row is its trailhead; its trail end (trailEndIdOf) is always
- * worked out: the end of a span typed for the hike, else the walking time's band on from the
- * trailhead's time, typed or guessed, when `walkHours` is known.
+ * worked out: the end typed for the hike, else the middle of the walking time's band on from
+ * the trailhead's time, typed or guessed, when `walkHours` is known. One time and not the
+ * band's two (Ryan, 2026-12-22: "no spans?"); the hours beside it say how loose it is, and
+ * what comes after the hike is counted on from the band's end.
  */
 export function guessDayTimes(rows: readonly Row[], walkHours?: number | null): Map<string, TimeGuess> {
   const slots: Slot[] = [];
@@ -152,7 +153,7 @@ export function guessDayTimes(rows: readonly Row[], walkHours?: number | null): 
   const out = new Map<string, TimeGuess>();
   for (const s of slots) {
     if (s.typed || s.at == null || s.at < 0 || (s.end ?? s.at) >= DAY) continue;
-    out.set(s.id, s.end != null ? { time: minutesClock(s.at), until: minutesClock(s.end) } : { time: minutesClock(s.at) });
+    out.set(s.id, { time: minutesClock(s.end != null ? (s.at + s.end) / 2 : s.at) });
   }
   return out;
 }

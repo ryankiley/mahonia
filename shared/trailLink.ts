@@ -222,17 +222,19 @@ function deriveName(url: URL): string | null {
 
 /**
  * A stored trail URL (+ the owner's optional label) → the pieces a view renders, or
- * null when the URL isn't safe to render at all.
+ * null when the URL isn't safe to render at all. `fallback` names a site whose address
+ * holds no name.
  */
 export function parseTrailLink(
   rawUrl: string | null | undefined,
   rawLabel?: string | null,
+  fallback: (host: string) => string = (host) => host,
 ): TrailLink | null {
   const url = safeUrl(rawUrl);
   if (!url) return null;
   const host = displayHost(url);
   const label = (rawLabel ?? "").trim();
-  return { href: url.href, host, name: label || deriveName(url) || host };
+  return { href: url.href, host, name: label || deriveName(url) || fallback(host) };
 }
 
 /** The trail sites people link most, as each writes its own name; any other goes by its host. */
@@ -246,14 +248,12 @@ const SITE_NAMES: Record<string, string> = {
 };
 
 /**
- * A hike's own trail link as its row reads it: the owner's name for it, or the SITE. Not
- * the name off its address, which the list's link takes: the day's title and the trailhead
- * right above already name the hike, so the page's longer version said it again (Ryan,
- * 2026-12-21: "like the name is there twice").
+ * A hike's own trail link as its row reads it: named as the list's is, by its owner or off
+ * its address (Ryan, 2026-12-22: "extract a name for the link like we do in the header",
+ * after a day of the site's name alone), and by its site where the address holds no name.
  */
 export function parseHikeLink(rawUrl: string | null | undefined, rawLabel?: string | null): TrailLink | null {
-  const link = parseTrailLink(rawUrl, rawLabel);
-  return link && { ...link, name: (rawLabel ?? "").trim() || SITE_NAMES[link.host] || link.host };
+  return parseTrailLink(rawUrl, rawLabel, (host) => SITE_NAMES[host] ?? host);
 }
 
 // ---- a trip's hikes, each with a page of its own ----

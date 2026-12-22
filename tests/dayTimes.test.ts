@@ -4,8 +4,7 @@ import { DAY_WALK, type DayEntry } from "../shared/types";
 
 const row = (id: string, label: string, more: Partial<DayEntry> = {}): DayEntry => ({ id, label, ...more });
 const walk = (more: Partial<DayEntry> = {}): DayEntry => ({ id: "d.walk", label: "Hike", kind: DAY_WALK, ...more });
-const times = (m: Map<string, { time: string; until?: string }>) =>
-  Object.fromEntries([...m].map(([id, g]) => [id, g.until ? `${g.time}-${g.until}` : g.time]));
+const times = (m: Map<string, { time: string }>) => Object.fromEntries([...m].map(([id, g]) => [id, g.time]));
 
 describe("a guessed time for each row of a day without one", () => {
   it("hangs a hiking day off its meals, the trailhead at eight and the walking time", () => {
@@ -14,7 +13,7 @@ describe("a guessed time for each row of a day without one", () => {
       b: "07:00",
       l: "07:30",
       "d.walk": "08:00",
-      "d.walk.to": "14:00-14:30",
+      "d.walk.to": "14:15",
       h: "15:00",
       d: "19:00",
     });
@@ -22,7 +21,7 @@ describe("a guessed time for each row of a day without one", () => {
 
   it("works the trail end from a typed trailhead, and guesses nothing for a typed row", () => {
     const g = guessDayTimes([row("b", "Breakfast", { time: "06:30" }), walk({ time: "07:15" })], 3.7);
-    expect(times(g)).toEqual({ "d.walk.to": "10:45-11:15" });
+    expect(times(g)).toEqual({ "d.walk.to": "11:00" });
   });
 
   it("ends the hike when its own typed span does, however long the walking comes to", () => {
@@ -35,7 +34,7 @@ describe("a guessed time for each row of a day without one", () => {
   it("keeps the guesses in the order the rows are listed", () => {
     // breakfast typed late: the trailhead goes half an hour after it, not at eight
     const g = times(guessDayTimes([row("b", "Breakfast", { time: "08:15" }), walk(), row("x", "Lunch")], 4));
-    expect(g).toEqual({ "d.walk": "08:45", "d.walk.to": "12:45-13:15", x: "13:45" });
+    expect(g).toEqual({ "d.walk": "08:45", "d.walk.to": "13:00", x: "13:45" });
   });
 
   it("shares a short gap between the rows in it", () => {
@@ -68,7 +67,7 @@ describe("a guessed time for each row of a day without one", () => {
 
   it("puts the bags out before setting off, and a bed from three", () => {
     const rows = [row("l", "Luggage transfer"), walk(), row("c", "Camping Les Arolles")];
-    expect(times(guessDayTimes(rows, 4))).toEqual({ l: "07:30", "d.walk": "08:00", "d.walk.to": "12:00-12:30", c: "15:00" });
+    expect(times(guessDayTimes(rows, 4))).toEqual({ l: "07:30", "d.walk": "08:00", "d.walk.to": "12:15", c: "15:00" });
   });
 
   it("bands a walking time by the half hour", () => {

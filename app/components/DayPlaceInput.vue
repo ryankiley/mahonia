@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { PLACE_QUERY_MIN, type PickedPlace, type PlaceHit } from "~~/shared/places";
+import { namesNoPlace, PLACE_QUERY_MIN, type PickedPlace, type PlaceHit } from "~~/shared/places";
 import type { LatLon } from "~~/shared/polyline";
 import { MAX_LABEL_LEN } from "~~/shared/ops";
 import { IconMagnifyingGlass } from "~/icons/central";
 import { findPlaces } from "~/utils/findPlaces";
 import { SvgIcon } from "~/utils/icon";
 
-// A trip day's "Add a place", become a field: typed into, it suggests places as the gear
+// A place on a trip day, by name: typed into, it suggests places as the gear
 // list's add row suggests gear (Ryan, 2026-12-06: "similar to how typing into a gear list
 // tries to figure out your gear item with each character"). The places come from our
 // /api/places, which asks OpenStreetMap's Photon (shared/places.ts says why not Google).
@@ -16,49 +16,55 @@ import { SvgIcon } from "~/utils/icon";
 // was typed, as typed, because "Bus to Chamonix" is a place on a day and not a typo for
 // the town. Not even a suggestion whose whole name was typed, as the gear row lights a
 // product typed in full: a product's name is nearly its own, and a place's isn't
-// ("Bouton" near Courmayeur was a village in Iowa). Enter keeps the field open for the
-// next one; leaving it keeps what was typed, by name; Escape drops it.
+// ("Bouton" near Courmayeur was a village in Iowa). Leaving the field keeps what was typed,
+// by name; Escape drops it.
 //
-// With a `value`, the field HOLDS one place rather than adding to the day: one end of the
-// day's hike. It shows that place's name, a pick replaces it and stays in the field, the
-// name left as it was is no change, and a field emptied clears it.
+// The field HOLDS one place: a new row's name, where a row is, one end of the day's hike.
+// It shows that place's name, a pick replaces it and stays in the field, the name left as it
+// was is no change, and a field emptied clears it.
 const props = defineProps<{
   /** the day's number, for the field's spoken name; none where it's no day's (`seek`) */
   day?: number;
   /** where the search leans: the day's end, or the nearest day's that has one */
   near: LatLon | null;
-  /** what the empty field says, and its spoken name, where it picks one place rather
-   *  than adding to the day: one end of the day's hike */
-  placeholder?: string;
-  label?: string;
-  /** the place the field holds, by name, where it holds one (see above) */
-  value?: string;
+  /** what the empty field says, and its spoken name */
+  placeholder: string;
+  label: string;
+  /** the place the field holds, by name ("" for none) */
+  value: string;
+  /** takes the focus as it opens: a new row's name */
+  autofocus?: boolean;
   /** a search, and nothing kept: the map's "Search map". Enter takes the first
    *  answer where none is lit, and leaving the field takes nothing */
   seek?: boolean;
 }>();
 const emit = defineEmits<{
   add: [place: PickedPlace];
-  /** left: by Escape, by Enter with nothing to add, or by the focus going elsewhere */
-  close: [];
+  /** Enter, once what was typed or lit is taken; nothing typed counts too */
+  enter: [];
+  /** Escape, what was typed dropped */
+  escape: [];
   /** the place a `seek` found */
   found: [hit: PlaceHit];
 }>();
 
-const text = ref(props.value ?? "");
+const text = ref(props.value);
 /** the name the field holds as it stands: typing it again asks nothing, adds nothing */
-const settled = ref(props.value ?? "");
+const settled = ref(props.value);
 const { results, search, clear } = useDebouncedSearch<PlaceHit>((q, signal) => findPlaces(q, { near: props.near, wide: props.seek, signal }));
-watch(text, (t) => (t.trim().length >= PLACE_QUERY_MIN && t !== settled.value ? search(t) : clear()));
+/** whether what's typed is worth asking for: not "Lunch", which is what the row is called and no
+ *  place's name (Ryan, 2026-12-21). The map's search asks for whatever it's given. */
+const asksFor = (t: string) => t.trim().length >= PLACE_QUERY_MIN && t !== settled.value && (props.seek || !namesNoPlace(t, !!props.near));
+watch(text, (t) => (asksFor(t) ? search(t) : clear()));
 
 const id = useId();
 const focused = ref(false);
-// the place it holds renamed or moved elsewhere (another tab, an undo) while it isn't
-// being typed into: it shows the new name
+// the place it holds renamed or moved elsewhere (another tab, an undo, a new row named
+// "Hotel" by the hotel picked for it) while it isn't being typed into: it shows the new name
 watch(
   () => props.value,
   (v) => {
-    if (v == null || focused.value) return;
+    if (focused.value && text.value !== settled.value) return;
     settled.value = v;
     text.value = v;
   },
@@ -71,13 +77,11 @@ const { above, room } = useSuggestPlacement(() => field.value, () => open.value)
 
 function take(hit?: PlaceHit) {
   const label = hit?.name ?? text.value.trim();
-  if (props.value != null) {
-    // holding one place: its own name again is no change, and an emptied field clears it
-    if (!hit && label === settled.value.trim()) return;
-    settled.value = label;
-    if (!label) return emit("add", { label: "" });
-  }
-  if (!label) return;
+  // its own name again is no change, and an emptied field clears it
+  if (!hit && label === settled.value.trim()) return;
+  settled.value = text.value = label;
+  clear();
+  if (!label) return emit("add", { label: "" });
   // a pick keeps what its map tags say it is (a hotel, a bus stop), in a word and as one of
   // our kinds; a typed name is read for a kind when it's shown (placeKindOf), so it
   // carries none of its own
@@ -87,8 +91,6 @@ function take(hit?: PlaceHit) {
       ? { label, lat: hit.lat, lon: hit.lon, ...(hit.kind ? { kind: hit.kind } : {}), ...(hit.category ? { category: hit.category } : {}) }
       : { label },
   );
-  text.value = props.value != null ? label : "";
-  clear();
 }
 async function seekTo(hit?: PlaceHit) {
   const q = text.value.trim();
@@ -107,10 +109,8 @@ function onKey(e: KeyboardEvent) {
     if (e.isComposing) return;
     e.preventDefault();
     const lit = open.value ? results.value[active.value] : undefined;
-    // nothing to add: done with the field (the place a field holds, left as it was, is
-    // no change to take)
-    if (!text.value.trim()) return emit("close");
     pick(lit);
+    emit("enter");
   } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     const n = results.value.length;
     if (!open.value || !n) return;
@@ -124,16 +124,14 @@ function onKey(e: KeyboardEvent) {
     // nothing
     text.value = settled.value;
     clear();
-    emit("close");
+    emit("escape");
   }
 }
 function onBlur() {
   focused.value = false;
   if (!props.seek) take();
-  emit("close");
 }
-// a field opened to add a place takes the focus; one holding a place sits among the rows
-onMounted(() => props.value == null && field.value?.querySelector("input")?.focus());
+onMounted(() => props.autofocus && field.value?.querySelector("input")?.focus());
 </script>
 
 <template>
@@ -141,9 +139,9 @@ onMounted(() => props.value == null && field.value?.querySelector("input")?.focu
     <input
       v-model="text"
       class="field"
-      :placeholder="placeholder ?? 'Add a place'"
+      :placeholder="placeholder"
       :maxlength="MAX_LABEL_LEN"
-      :aria-label="label ?? `A place on day ${day}`"
+      :aria-label="label"
       role="combobox"
       aria-autocomplete="list"
       :aria-expanded="open"

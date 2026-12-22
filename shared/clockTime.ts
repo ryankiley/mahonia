@@ -57,6 +57,21 @@ export function parseClockSpan(raw: string): { time: string; until?: string } | 
   return to > from ? { time, until: minutesClock(to) } : { time };
 }
 
+/**
+ * What was typed into the hike's end time, which is after its `start`: "4 pm", or a bare "4"
+ * on a hike from six, which is the afternoon's. "" clears it; null is something that isn't a
+ * time, or isn't after the start.
+ */
+export function parseClockEnd(raw: string, start: string): string | null {
+  const read = parseClockSpan(raw);
+  if (!read) return read;
+  const end = read.until ?? read.time;
+  if (end > start) return end;
+  const later = clockMinutes(end) + 12 * 60;
+  const bare = !/[ap]\.?\s*m?\.?\s*$|noon|midnight/i.test(raw);
+  return bare && later < 24 * 60 && minutesClock(later) > start ? minutesClock(later) : null;
+}
+
 let clock: Intl.DateTimeFormat | undefined;
 let clockLocale: string | undefined;
 function clockFormat(locale?: string): Intl.DateTimeFormat {

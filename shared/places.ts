@@ -125,6 +125,36 @@ export function guessPlaceKind(label: string): PlaceKind | undefined {
   return kind;
 }
 
+// WORDS THAT NAME NO PLACE. "Lunch" and "Drive" say what happens on a day, and the place search
+// answered them with a restaurant or a street called that, anywhere in the world. A word for a
+// kind of place ("Hotel", "Supermarket") does find one near the day, so it's only as empty
+// where the day has nowhere to look near.
+const wordSet = (words: string) => new Set(words.split(" "));
+const DOINGS = wordSet(
+  "breakfast brunch lunch dinner supper snack snacks picnic meal meals food eat eating drink drinks " +
+    "drive driving walk walking hike hiking travel traveling travelling bus train taxi shuttle ferry flight fly flying transfer pickup dropoff " +
+    "luggage baggage bags pack packing unpack rest resting relax nap sleep shower swim laundry shopping groceries resupply explore exploring sightseeing " +
+    "check checkin checkout arrive arrival depart departure leave leaving return home free time day morning afternoon evening night",
+);
+const KINDS_NEARBY = wordSet(
+  "hotel hostel inn lodge hut camp campsite campground restaurant cafe café coffee bar pub bakery supermarket grocery store shop market pharmacy station stop airport parking",
+);
+const JOINING = wordSet("a an the to at in on out up off of for and or with from by back go get early late quick first last our my");
+
+/**
+ * Whether what's typed names no place to search for: only words for what a day does, and
+ * the small ones between them ("Lunch", "Drive to", "Pack up and check out"), or, with
+ * nowhere to look near, for a kind of place ("Hotel"). One word more and it may be a name:
+ * "Lunch Counter", "Bus to Chamonix".
+ */
+export function namesNoPlace(text: string, near: boolean): boolean {
+  const words = text.toLowerCase().normalize("NFC").match(/[\p{L}\p{N}]+/gu) ?? [];
+  return (
+    words.some((w) => DOINGS.has(w) || KINDS_NEARBY.has(w)) &&
+    words.every((w) => DOINGS.has(w) || JOINING.has(w) || (!near && KINDS_NEARBY.has(w)))
+  );
+}
+
 /** What kind a place is: as picked, else as its name says, else just a place. */
 export function placeKindOf(e: Pick<DayEntry, "label" | "kind">): PlaceKind {
   return (e.kind !== DAY_WALK && e.kind) || guessPlaceKind(e.label) || "place";

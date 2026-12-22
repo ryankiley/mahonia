@@ -28,7 +28,7 @@ defineEmits<{ add: [place: PickedPlace] }>();
 </script>
 
 <template>
-  <DayPlaceInput :day="day" :near="near" :value="place?.label ?? ''" :placeholder="prompt ?? 'Add location'" :label="label" @add="$emit('add', $event)" />
+  <DayPlaceInput :day="day" :near="near" :value="place?.label ?? ''" :placeholder="prompt ?? 'Location'" :label="label" @add="$emit('add', $event)" />
   <a
     v-if="place?.lat != null && place.lon != null"
     class="rowplace__link"

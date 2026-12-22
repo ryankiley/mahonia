@@ -320,7 +320,8 @@ describe("a shared day's night", () => {
     const [day] = await openTrip(mountView(list));
     const rows = day!.findAll(".trip__pins .trip__row");
     expect(rows.map((r) => r.get(".trip__what").text())).toEqual(["Trailhead", "Water: Spring", "Finish: Lac Blanc"]);
-    expect(rows[0]!.find(".trip__at").exists()).toBe(true);
+    // the start of the route is no distance along it
+    expect(rows[0]!.find(".trip__at").exists()).toBe(false);
     expect(rows[2]!.find(".trip__at").exists()).toBe(true);
   });
 
@@ -497,7 +498,7 @@ describe("a shared day's times", () => {
     expect(times(days[0]!)).toEqual([
       ["Breakfast", "About ~7:00 AM"],
       ["Trailhead", "About ~8:00 AM"],
-      ["Trail end", "Reached about ~12:00 to 12:30 PM"],
+      ["Trail end", "Reached about ~12:15 PM"],
       ["Hotel", "About ~3:00 PM"],
     ]);
     expect(days[0]!.findAll(".trip__when.trip__guess")).toHaveLength(4);
@@ -508,9 +509,17 @@ describe("a shared day's times", () => {
     expect(times(days[0]!)).toEqual([
       ["Trailhead", "7:30 AM"],
       // the night with no name of its own is the trail end's, on its row (nightIsTrailEnd)
-      ["Camp: Trail end", "Reached about 11:30 AM to 12:00 PM"],
+      ["Camp: Trail end", "Reached about ~11:45 AM"],
     ]);
-    expect(days[0]!.findAll(".trip__when.trip__guess")).toHaveLength(0);
+    expect(days[0]!.findAll(".trip__when.trip__guess")).toHaveLength(1);
+  });
+
+  it("says a hike's typed start at its trailhead and its end at its trail end", async () => {
+    const days = await openTrip(mountView(day([{ id: "w", label: "Hike", kind: "walk", time: "06:00", until: "16:00" }])));
+    expect(times(days[0]!).slice(0, 2)).toEqual([
+      ["Trailhead", "6:00 AM"],
+      ["Camp: Trail end", "Reached at 4:00 PM"],
+    ]);
   });
 });
 
@@ -606,6 +615,6 @@ describe("a trip whose hikes have their own trail links", () => {
     expect(w.get(".view__where").find("a, button").exists()).toBe(false);
     const days = await openTrip(w);
     // the second has no distance, and its hike is listed for its link
-    expect(days.map((d) => d.get("a.hiketrail").text())).toEqual(["AllTrails", "Taisen, short way"]);
+    expect(days.map((d) => d.get("a.hiketrail").text())).toEqual(["Mount Taisen", "Taisen, short way"]);
   });
 });
