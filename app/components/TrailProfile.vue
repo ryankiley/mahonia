@@ -14,7 +14,7 @@ import { dayRanges } from "~~/shared/tripPlan";
 // disagree about what "steep" means. There used to be a STEEP_PCT in this file saying 10
 // as well; two constants holding one idea is how a chart starts contradicting its tooltip.
 import { elevationAt, type GradeBand, gradeBandFor, gradeRuns, gradeSeries, gradeSpread, pieceBreaks } from "~~/shared/profile";
-import { cutAt } from "~~/shared/polyline";
+import { cutAt, metreOn } from "~~/shared/polyline";
 
 // The route's shape, cut into days.
 //
@@ -46,7 +46,8 @@ const props = defineProps<{
   /** the length the profile is sampled over: the route's, never the days' sum past it */
   totalDistanceM: number;
   /** where a route in pieces breaks, in the same metres (shared/polyline jumpsOnTrailM): the
-   *  drawing stops there and starts again, with no slope from one area's height to the next's */
+   *  drawing stops there and starts again across HIKE_GAP_PX, with no slope from one hike's
+   *  height to the next's */
   jumpsM: readonly number[];
   /** the route's climb and drop, at FULL track resolution — see ListMeta.trailAscentM */
   ascentM?: number;
@@ -114,7 +115,45 @@ const FLAT_M = 10;
 const flat = computed(() => hi.value - lo.value < FLAT_M);
 const span = computed(() => Math.max(1, hi.value - lo.value));
 
-const x = (i: number) => (i / (props.profile.length - 1)) * VB_W;
+/**
+ * The drawing's width on screen, because the gaps are in pixels and everything else is in
+ * viewBox units. Until it is measured (and on the server) a typical panel's, so the first
+ * paint is already close.
+ */
+const widthPx = ref(640);
+
+/**
+ * THE SPACE BETWEEN TWO HIKES, in real pixels: where the route breaks, the next line stands
+ * apart as a hike of its own on the one chart (Ryan, 2026-12-22: "don't make two stacked charts
+ * just make it obviously two hikes side by side"). A day's hairline (DAY_GAP_PX) read as one
+ * ridge with a nick in it. The ground gives up the width, evenly, so a mile is as wide on
+ * every hike; past GAPS_MAX_F of the chart the gaps share that, so a trip of many hikes on a
+ * phone is still mostly ground.
+ */
+const HIKE_GAP_PX = 24;
+const GAPS_MAX_F = 0.2;
+/** where the hikes part, in metres; none at the chart's own ends */
+const cuts = computed(() => props.jumpsM.filter((m) => m > 0 && m < props.totalDistanceM));
+/** one gap, in viewBox units */
+const gapW = computed(() => (cuts.value.length ? Math.min(HIKE_GAP_PX / widthPx.value, GAPS_MAX_F / cuts.value.length) * VB_W : 0));
+/** the ground's width, less the gaps */
+const groundW = computed(() => VB_W - gapW.value * cuts.value.length);
+/** A distance → x. Where two hikes part, the end of the one before, or, `after`, the start of
+ *  the next. */
+const toX = (m: number, after = false) =>
+  (m / props.totalDistanceM) * groundW.value + gapW.value * cuts.value.filter((c) => (after ? m >= c : m > c)).length;
+/** x → the ground there, and which hike's: in a gap, the nearer hike's end. */
+function groundAt(xv: number): { m: number; piece: number } {
+  const piece = cuts.value.filter((c) => xv > toX(c) + gapW.value / 2).length;
+  const from = cuts.value[piece - 1] ?? 0;
+  const to = cuts.value[piece] ?? props.totalDistanceM;
+  const m = ((xv - gapW.value * piece) / groundW.value) * props.totalDistanceM;
+  return { m: Math.min(to, Math.max(from, m)), piece };
+}
+
+/** a sample's distance along */
+const sampleM = (i: number) => (i / (props.profile.length - 1)) * props.totalDistanceM;
+const x = (i: number) => toX(sampleM(i));
 /**
  * Elevation → y, with FLOOR ROOM under the lowest point.
  *
@@ -144,10 +183,9 @@ const daySpans = computed(() => {
   // to them laid an 8.5-mile profile under 17 miles of days.
   const total = props.totalDistanceM;
   if (!(total > 0)) return [];
-  const toX = (m: number) => (Math.min(m, total) / total) * VB_W;
   // the same cut the map's legs and the panel's pins use (shared/tripDay tripDayRanges)
   const ranges = props.ranges ?? dayRanges(props.dayDistancesM);
-  const spans: { index: number; xa: number; xb: number }[] = [];
+  const spans: { index: number; fromM: number; toM: number }[] = [];
   let claimed = 0;
   ranges.forEach((r, k) => {
     // a blank day owns no ground, so it has no stretch to draw, and nor does a day wholly
@@ -155,15 +193,14 @@ const daySpans = computed(() => {
     if (!(r.toM > r.fromM) || r.fromM >= total) return;
     // ground between two days that nobody walks (the bus between them) is unclaimed, grey
     // as the tail is
-    if (r.fromM > claimed + 1) spans.push({ index: -1, xa: toX(claimed), xb: toX(r.fromM) });
-    spans.push({ index: k, xa: toX(r.fromM), xb: toX(r.toM) });
+    if (r.fromM > claimed + 1) spans.push({ index: -1, fromM: claimed, toM: r.fromM });
+    spans.push({ index: k, fromM: r.fromM, toM: Math.min(r.toM, total) });
     claimed = Math.max(claimed, r.toM);
   });
-  if (claimed < total) spans.push({ index: -1, xa: toX(claimed), xb: VB_W });
+  if (claimed < total) spans.push({ index: -1, fromM: claimed, toM: total });
   // a stretch across a break in the route is drawn as the pieces it is
-  const cuts = props.jumpsM.map(toX);
   return spans.flatMap((s) =>
-    cutAt(s.xa, cuts.filter((c) => c > s.xa && c < s.xb), s.xb).map(([xa, xb]) => ({ index: s.index, xa, xb })),
+    cutAt(s.fromM, cuts.value.filter((c) => c > s.fromM && c < s.toM), s.toM).map(([a, b]) => ({ index: s.index, xa: toX(a, true), xb: toX(b) })),
   );
 });
 /** the samples that start a piece of a route in pieces */
@@ -202,12 +239,6 @@ const DAY_GAP_PX = 2;
 /** Half the ridge's stroke (.tprofile__ridge): its round caps reach this far past the end
  *  of a run, so a ridge stops this much shorter for its visible gap to match the fill's. */
 const RIDGE_CAP_PX = 1;
-/**
- * The drawing's width on screen, because the day gap is in pixels and everything else is in
- * viewBox units. Until it is measured (and on the server) a typical panel's, so the first
- * paint is already close.
- */
-const widthPx = ref(640);
 /** width/height of the drawing, so a dot (the cursor's, yours) can be counter-scaled back to
  *  a circle */
 const aspect = ref(1);
@@ -247,20 +278,21 @@ const pts = computed(() => props.profile.map((ele, i) => ({ x: x(i), y: y(ele) }
 
 type Pt = { x: number; y: number };
 /** The ground's height `xv` across the drawing, which its ridge, its cursor and the dot that
- *  marks you all read. Where the route breaks, the end of the piece before, or, `after`, the
- *  start of the next (shared/profile elevationAt). */
-const heightOn = (xv: number, after = false) =>
-  elevationAt(props.profile, props.totalDistanceM, (xv / VB_W) * props.totalDistanceM, props.jumpsM, after);
+ *  marks you all read: where two hikes part, the one's `xv` is on. */
+function heightOn(xv: number): number {
+  const { m, piece } = groundAt(xv);
+  return elevationAt(props.profile, props.totalDistanceM, m, props.jumpsM, m === cuts.value[piece - 1]);
+}
 /**
  * The profile between two x positions: the samples strictly inside, and the curve cut
  * exactly at each end, so a day's marks stop where its gap starts rather than at whichever
  * sample happens to fall nearest.
  */
 function stretch(xa: number, xb: number): Pt[] {
-  const n = props.profile.length - 1;
-  const at = (xv: number, after = false): Pt => ({ x: xv, y: y(heightOn(xv, after)) });
-  const out = [at(xa, true)];
-  for (let i = Math.floor((xa / VB_W) * n) + 1; i < (xb / VB_W) * n; i++) out.push(pts.value[i]!);
+  const perM = (props.profile.length - 1) / props.totalDistanceM;
+  const at = (xv: number): Pt => ({ x: xv, y: y(heightOn(xv)) });
+  const out = [at(xa)];
+  for (let i = Math.floor(groundAt(xa).m * perM) + 1; i < groundAt(xb).m * perM; i++) out.push(pts.value[i]!);
   out.push(at(xb));
   return out;
 }
@@ -325,12 +357,11 @@ const dayRuns = computed(() => {
  */
 const gradeFills = computed(() => {
   if (props.profile.length < 2 || !(props.totalDistanceM > 0)) return [];
-  const n = props.profile.length - 1;
   const spans = daySpans.value.map((d, i) => ({ ...inset(i, DAY_GAP_PX / 2), day: d.index }));
   const out: { fill: string; band: GradeBand; key: number; day: number }[] = [];
   for (const r of gradeRuns(props.profile, props.totalDistanceM, breaks.value)) {
-    const ra = (r.from / n) * VB_W;
-    const rb = (r.to / n) * VB_W;
+    const ra = x(r.from);
+    const rb = x(r.to);
     for (const s of spans) {
       const xa = Math.max(ra, s.xa);
       const xb = Math.min(rb, s.xb);
@@ -416,7 +447,7 @@ const readGrade = (pct: number) => {
  * answers "what is it here", which the picture genuinely knows, instead of implying the
  * whole shape can be measured, which it can't.
  */
-const hoverIdx = ref<number | null>(null);
+const hoverX = ref<number | null>(null);
 
 /**
  * Touch needs THREE things a mouse doesn't, and the chart read as broken without them —
@@ -441,7 +472,7 @@ function onDown(e: PointerEvent) {
 }
 // A mouse never presses to read, so a release must not clear what hovering is still showing.
 function onRelease(e: PointerEvent) {
-  if (e.pointerType !== "mouse") hoverIdx.value = null;
+  if (e.pointerType !== "mouse") hoverX.value = null;
 }
 
 function onMove(e: PointerEvent) {
@@ -453,9 +484,9 @@ function onMove(e: PointerEvent) {
   // where the pointer is, between samples too: a day's chart holds a couple of dozen, and
   // read only at them the cursor jumped half a mile at a time (Ryan, 2026-12-06: "not very
   // granular hover states. very spaced apart")
-  hoverIdx.value = f * (props.profile.length - 1);
+  hoverX.value = f * VB_W;
 }
-const onLeave = () => (hoverIdx.value = null);
+const onLeave = () => (hoverX.value = null);
 
 /**
  * The SAME grade series the shading bands, computed once and read by index.
@@ -468,7 +499,7 @@ const onLeave = () => (hoverIdx.value = null);
 const grades = computed(() => gradeSeries(props.profile, props.totalDistanceM, breaks.value));
 
 /**
- * Evenly spaced marks along the route. CSS decides how many are shown; this just supplies
+ * Evenly spaced marks across the drawing, each the distance over it. CSS decides how many are shown; this just supplies
  * the full set.
  *
  * TWENTY-FIVE, and the number is doing work. Every count shown has to contain the start,
@@ -484,11 +515,11 @@ const grades = computed(() => gradeSeries(props.profile, props.totalDistanceM, b
  * to grow into, so the top rung has to be chosen to look right at that one size.
  */
 const scaleTicks = computed(() =>
-  Array.from({ length: 25 }, (_, i) => Math.round((props.totalDistanceM * i) / 24)),
+  Array.from({ length: 25 }, (_, i) => Math.round(groundAt((VB_W * i) / 24).m)),
 );
 
 const hover = computed(() => {
-  const raw = hoverIdx.value;
+  const raw = hoverX.value;
   if (raw == null || !props.profile.length) return null;
   // SNAPS to the summit and the low point when you come within SNAP_PX of them.
   //
@@ -499,17 +530,17 @@ const hover = computed(() => {
   // that and buys the nicer behaviour anyway — the two points worth finding on a profile
   // are slightly magnetic.
   // the magnet is in pixels, so a day's chart, its samples far apart, pulls no harder
-  const n = Math.max(1, props.profile.length - 1);
-  const near = (idx: number) => Math.abs(raw - idx) * (widthPx.value / n) <= SNAP_PX;
+  const near = (idx: number) => Math.abs(raw - x(idx)) * (widthPx.value / VB_W) <= SNAP_PX;
   const extreme = near(hiIdx.value) ? "highest" : near(loIdx.value) ? "lowest" : null;
-  const at = extreme === "highest" ? hiIdx.value : extreme === "lowest" ? loIdx.value : raw;
+  const { m, piece } = groundAt(extreme ? x(extreme === "highest" ? hiIdx.value : loIdx.value) : raw);
+  const at = toX(m, m === cuts.value[piece - 1]);
   // the height on the ridge between the two samples either side, as the line is drawn
-  const ele = heightOn(x(at));
-  const grade = grades.value[Math.min(Math.round(at), grades.value.length - 1)] ?? 0;
+  const ele = heightOn(at);
+  const grade = grades.value[Math.min(Math.round((m / props.totalDistanceM) * (props.profile.length - 1)), grades.value.length - 1)] ?? 0;
   return {
     extreme,
-    x: x(at),
-    distanceM: Math.round((at / n) * props.totalDistanceM),
+    x: at,
+    distanceM: metreOn(piece, cuts.value, m),
     ele,
     grade,
   };
@@ -521,7 +552,7 @@ const you = computed(() => {
   if (props.hereM == null || props.profile.length < 2 || !(props.totalDistanceM > 0)) return null;
   const along = props.hereM - (props.fromM ?? 0);
   if (along < 0 || along > props.totalDistanceM) return null;
-  const xv = (along / props.totalDistanceM) * VB_W;
+  const xv = toX(along);
   return { x: xv, ele: heightOn(xv) };
 });
 

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "changed": [
+    "Separate hikes now stand apart, side by side, on a trip's elevation chart.",
+    "The trip map's pencil says you can add a map file, since it takes more than GPX."
+  ]
+}

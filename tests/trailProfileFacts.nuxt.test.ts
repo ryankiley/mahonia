@@ -66,12 +66,40 @@ describe("a route in two areas", () => {
     expect(spot()).toBe(after);
     expect(after).toBeGreaterThan(before);
 
+    // and in the space between the two, on the nearer one's end
     const svg = w.get("svg").element;
-    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 5000, height: 64, right: 5000, bottom: 64, x: 0, y: 0, toJSON: () => ({}) });
-    for (const [clientX, height] of [[3035, "1,000 m"], [3045, "500 m"]] as const) {
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 640, height: 64, right: 640, bottom: 64, x: 0, y: 0, toJSON: () => ({}) });
+    const read = async (clientX: number) => {
       await w.get("figure").trigger("pointermove", { clientX, pointerType: "mouse" });
-      expect(w.get(".tprofile__read").text()).toContain(height);
-    }
+      return [w.emitted("trace")!.at(-1)![0], w.get(".tprofile__read").text()] as const;
+    };
+    // 616 px of ground: the first hike's 3,040 m end at 374.5, and the second's start at 398.5
+    const [end, endText] = await read(380);
+    const [start, startText] = await read(393);
+    expect([end, start]).toEqual([3040, 3041]);
+    expect(endText).toContain("1,000 m");
+    expect(startText).toContain("500 m");
+    expect((await read(0))[0]).toBe(0);
+    expect((await read(640))[0]).toBe(5000);
+  });
+
+  // (Ryan, 2026-12-22: "make it obviously two hikes side by side")
+  it("stands hikes apart, and keeps a trip of many mostly ground", () => {
+    const xs = (d: string) => [...d.matchAll(/[ML]([\d.]+),/g)].map((m) => Number(m[1]));
+    const gaps = (jumpsM: number[]) => {
+      const w = mount(TrailProfile, { props: { profile, dayDistancesM: [5000], distanceUnit: "km", totalDistanceM: 5000, jumpsM } });
+      const runs = w.findAll(".tprofile__ridge").map((r) => xs(r.attributes("d")!));
+      expect(runs).toHaveLength(jumpsM.length + 1);
+      expect(runs[0]![0]).toBe(0);
+      expect(runs.at(-1)!.at(-1)).toBe(1000);
+      return runs.slice(1).map((r, i) => r[0]! - runs[i]!.at(-1)!);
+    };
+    const [two] = gaps([2500]);
+    expect(two).toBeGreaterThan(30);
+    const six = gaps([800, 1600, 2400, 3200, 4000]);
+    expect(Math.min(...six)).toBeGreaterThan(20);
+    const many = gaps(Array.from({ length: 19 }, (_, i) => (i + 1) * 250));
+    expect(many.reduce((a, b) => a + b, 0)).toBeLessThan(400);
   });
 });
 

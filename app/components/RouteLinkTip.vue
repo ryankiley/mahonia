@@ -18,7 +18,7 @@ defineEmits<{ draw: [] }>();
     <p v-if="state.busy" class="linktip__text" role="status">{{ state.snapping ? "Snapping to trails…" : "Reading…" }}</p>
     <p v-else class="linktip__text">
       This link only gives us the name. <br />
-      <label class="linktip__way"><input class="visually-hidden" type="file" :accept="ROUTE_FILE_ACCEPT" @change="state.choose($event, props.into)" />Add a GPX file</label>
+      <label class="linktip__way"><input class="visually-hidden" type="file" :accept="ROUTE_FILE_ACCEPT" @change="state.choose($event, props.into)" />Add a map file</label>
       or
       <button type="button" class="linktip__way" @click="$emit('draw')">draw it on the map</button>.
     </p>
