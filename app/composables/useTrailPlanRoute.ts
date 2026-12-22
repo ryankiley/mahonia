@@ -2,7 +2,7 @@ import type { DayPatch } from "~~/shared/ops";
 import { linksTrail } from "~~/shared/trailLink";
 import { dayColorSequence } from "~~/shared/categories";
 import { dayEnds as endsForDays, lastOwnedDayIndex, nextOwnedDay } from "~~/shared/tripPlan";
-import { dayDate, dayStay, isWalk, nightIsTrailEnd, nightKindOf, sameRanges, type TripDayRange } from "~~/shared/tripDay";
+import { dayDate, dayStay, isWalk, nightIsTrailEnd, nightKindOf, sameRanges, walkIdOf, type TripDayRange } from "~~/shared/tripDay";
 import { locatedPlaces, trailEndIdOf, type MapPlace } from "~~/shared/places";
 import { cumulativeM, decodePolyline, jumpsOnTrailM, lineToTrail, pointAlong, snapAlong, type LatLon } from "~~/shared/polyline";
 import { dryCarries, longestCarryForDay } from "~~/shared/dryCarry";
@@ -295,13 +295,14 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
   /** each day's night, by index, for the map's pins */
   const nightKinds = computed(() => days.value.map(nightKindOf));
   /**
-   * A day that walks nowhere: an arrival, a departure, a day off. Stored as `rest`, or, on a
-   * list with a route, a day the route doesn't reach with nothing typed into it and no trail linked (Ryan,
-   * 2026-12-06: "if there's no info, we should just say no walking"). A list without a route
-   * keeps its dashes for a blank day: there, it's one still to be typed in.
+   * A day with no hike: an arrival, a day off, or one nobody has filled in yet. A day starts so
+   * and gets its hike by adding one, or by being given any of one: a distance, a climb, a line
+   * drawn for it, a trail link, an end (Ryan, 2026-12-21: "Start days empty"). Marked `rest`, it
+   * has none whatever else it holds. A hike stored only by moving the rows round it was never
+   * added: it still has the id made for it (walkIdOf), and says nothing.
    */
   const walksNowhere = (i: number) =>
-    !!days.value[i]?.rest || (!!snapshot.value.routeGeometry && !linksTrail(days.value[i]) && !dayDistancesM.value[i] && climbFor(i) == null && !saysWhere(i));
+    !!days.value[i]?.rest || (!linksTrail(days.value[i]) && !dayDistancesM.value[i] && climbFor(i) == null && !saysWhere(i) && !walksOf(days.value[i]).some((w) => !w.id.endsWith(walkIdOf("")) || w.time || w.note || w.endNote));
   /** whether a day's hike was given an end of its own: not the trailhead it was handed from
    *  the day before's trail end, which says nothing of a walk */
   const saysWhere = (i: number) => {

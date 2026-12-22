@@ -1,6 +1,6 @@
 // The map's edit lists the trip's days beside their lines (shared/routeDays): what each row is.
 import { describe, expect, it } from "vitest";
-import { dayRows, daysName, editDays } from "~~/shared/routeDays";
+import { dayRows, daysName, editDays, pieceOps } from "~~/shared/routeDays";
 
 const LINE = [{ fromM: 0, toM: 10_000 }];
 const blank = (n: number) => Array.from({ length: n }, () => null);
@@ -22,12 +22,24 @@ describe("the days as an edit takes them", () => {
   });
 });
 
+describe("a day marked as not walking", () => {
+  const list = { days: [{ id: "a", sortOrder: 0, pieces: [0] }, { id: "b", sortOrder: 1, rest: true as const }] };
+  it("walks once a line is drawn for it, and is left marked by one drawn for another", () => {
+    expect(pieceOps([[0], [1]], list)).toEqual([{ t: "updateDay", id: "b", patch: { pieces: [1], rest: false } }]);
+    expect(pieceOps([[0]], list)).toEqual([]);
+  });
+  it("isn't given back the line it had before it was marked", () => {
+    expect(editDays([{ pieces: [0] }, { pieces: [0], rest: true }], LINE, nowhere(2)).of).toEqual([[0]]);
+  });
+});
+
 describe("the list's rows", () => {
   it("has each day in order beside its line, a day with none among them, and a line of no day last", () => {
-    expect(dayRows([[3], [], [0, 1]], 5, [4])).toEqual([
+    expect(dayRows([[3], [], [0, 1]], 5)).toEqual([
       { lines: [2], days: [0, 1] },
       { lines: [], days: [2] },
       { lines: [0], days: [3] },
+      { lines: [], days: [4] },
       { lines: [1], days: [] },
     ]);
   });

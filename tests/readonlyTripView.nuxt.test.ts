@@ -213,10 +213,10 @@ describe("a shared day's night", () => {
     expect(days[1]!.get(".trip__night svg path").attributes("d")).toBe(hut);
   });
 
-  it("reads a day with no walking as one, in place of the figures", async () => {
+  it("gives a day with no hike no figures, and doesn't remark on it", async () => {
     const days = await openTrip(mountView(trip()));
-    expect(days[0]!.findAll(".tripday__data .tripday__cell").map((f) => f.text())).toEqual(["No walking"]);
-    expect(days[1]!.text()).not.toContain("No walking");
+    expect(days[0]!.find(".tripday__data").exists()).toBe(false);
+    expect(days[0]!.text()).not.toContain("No walking");
   });
 
   // the finish's row said the hotel's place again (Ryan, 2026-12-06: "I don't know where
@@ -251,7 +251,7 @@ describe("a shared day's night", () => {
     expect(await said(true)).toBe(false);
   });
 
-  it("reads a day the route doesn't reach, with nothing in it, as no walking too", async () => {
+  it("reads a day the route doesn't reach, with nothing in it, the same way", async () => {
     const list = blankList({
       startDate: "2026-07-01",
       endDate: "2026-07-02",
@@ -263,8 +263,8 @@ describe("a shared day's night", () => {
       ],
     });
     const days = await openTrip(mountView(list));
-    expect(days[0]!.text()).not.toContain("No walking");
-    expect(days[1]!.findAll(".tripday__data .tripday__cell").map((f) => f.text())).toEqual(["No walking"]);
+    expect(days[1]!.find(".tripday__data").exists()).toBe(false);
+    expect(days[1]!.text()).not.toContain("No walking");
   });
 
   // a 3-day trip whose Day 3 nobody had typed into yet showed two days on its link
