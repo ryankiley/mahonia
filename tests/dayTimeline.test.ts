@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayStay, dayTimeline, defaultWalkIndex, fliesOff, moveDayRow, nightKindOf, placeByTime, WALK_LABEL, walkIdOf } from "../shared/tripDay";
+import { dayStay, dayTimeline, defaultWalkIndex, fliesOff, moveDayRow, nightIsFlight, nightKindOf, placeByTime, WALK_LABEL, walkIdOf } from "../shared/tripDay";
 import type { DayEntry } from "../shared/types";
 
 // A trip day reads top to bottom in the order it happens: the taxi, the hike, the hotel
@@ -129,6 +129,10 @@ describe("where a day's night is spent", () => {
     expect(fliesOff({ entries: [...out, row("l", "Landing")] })).toBe(false);
     expect(fliesOff({ entries: [...out, row("h", "Hotel")] })).toBe(false);
     expect(fliesOff({ entries: [row("b", "Bus")] })).toBe(false);
+    expect(nightIsFlight({ entries: out })).toBe(true);
+    expect(nightIsFlight({ entries: out, night: "transit" })).toBe(true);
+    expect(nightIsFlight({ entries: out, night: "hotel" })).toBe(false);
+    expect(nightIsFlight({ entries: out, label: "Tokyo" })).toBe(false);
   });
 
   it("is the night a hut or a campsite makes, and either folds the night's row as a hotel does", () => {

@@ -201,14 +201,20 @@ export function dayStay(d: Pick<TripDay, "night" | "entries"> | null | undefined
 
 /**
  * Whether a day flies off and says nothing after: no landing, nowhere to stay. Its night isn't
- * the hotel it left that morning or its trail end, so it is asked for in a row of its own,
- * where "In transit" can be picked (Ryan, 2026-12-22, of an overnight flight that could only
- * be a camp, a hut or a hotel).
+ * the hotel it left that morning or its trail end.
  */
 export function fliesOff(d: Pick<TripDay, "entries"> | null | undefined): boolean {
   const last = d?.entries?.findLast((e) => sleepsAt(e) || isFlight(e));
   return !!last && placeKindOf(last) === "departure";
 }
+
+/**
+ * Whether a day's night is the flight it leaves on, whose own row says so: "Overnight flight"
+ * under it said the same thing twice (Ryan, 2026-12-22: "feels like redundant info in a way").
+ * A night named, or picked as anywhere on the ground, is somewhere else, and keeps its row.
+ */
+export const nightIsFlight = (d: Pick<TripDay, "night" | "label" | "entries"> | null | undefined): boolean =>
+  fliesOff(d) && !d?.label?.trim() && (!d?.night || d.night === "transit");
 
 /**
  * CAMP JOINS TRAIL END (Ryan, 2026-12-20, from the first-use walkthrough: "Trail end" and

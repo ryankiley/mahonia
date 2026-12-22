@@ -6,7 +6,7 @@ import { nightKindMeta } from "~/utils/nightKinds";
 import { reusableTemplate } from "~/utils/reusableTemplate";
 import { waypointKindMeta } from "~/utils/waypointKinds";
 import { parseHikeLink } from "~~/shared/trailLink";
-import { dayTimeline, isWalk, shownDayCount } from "~~/shared/tripDay";
+import { dayTimeline, isWalk, nightIsFlight, shownDayCount } from "~~/shared/tripDay";
 import { formatHours, guessedTime, typedEnd, typedTime } from "~~/shared/dayTimes";
 import { walkerLoad, walkingHoursByDay } from "~~/shared/tripLoad";
 import { clockIcon } from "~/utils/clockIcon";
@@ -135,10 +135,11 @@ const timelines = computed(() => days.value.map((d, i) => dayTimeline(d.entries,
 const { folds, guessTimes, mapPlaces, trailheadAt, trailEndOf, trailEndHeight } = foldDays(timelines);
 /** a day whose night has a row, the list's last: one that ends anywhere its rows say
  *  (endsWithRow), names its night or has a place on the route, and whose hotel or trail end
- *  doesn't already say where you sleep */
+ *  doesn't already say where you sleep, nor its flight (nightIsFlight) */
 const listsNight = (i: number) =>
-  days.value[i]?.night === "transit" ||
-  (endsWithRow(i) && !!(days.value[i]?.label || dayEnds.value[i]) && !nightFolded(i) && !folds.value[i]!.night);
+  !nightIsFlight(days.value[i]) &&
+  (days.value[i]?.night === "transit" ||
+    (endsWithRow(i) && !!(days.value[i]?.label || dayEnds.value[i]) && !nightFolded(i) && !folds.value[i]!.night));
 /** the glyph a hike's Trail end wears where it ends the day: the night it carries, or the
  *  finish's flag. Null where the row is the trail end alone. */
 const trailEndMeta = (e: DayEntry, i: number) => {
