@@ -47,7 +47,7 @@ const icon = useSiteIcon(() => link.value?.href);
 </script>
 
 <template>
-  <span ref="root" class="hiketrail" :class="{ 'is-empty': !link }">
+  <span ref="root" class="hiketrail">
     <button
       v-if="!link"
       type="button"
@@ -83,11 +83,6 @@ const icon = useSiteIcon(() => link.value?.href);
   display: inline-flex;
   min-width: 0;
   max-width: 100%;
-}
-/* The pin is narrow in its slot, so the row it leads drew a few pixels in from the text and the
-   bars. The row starts back by the slot's empty edge, its label and the figures after it too. */
-.hiketrail.is-empty {
-  margin-left: calc(var(--icon) * -0.17);
 }
 /* The figures drop under the link as one where they don't fit beside it (atoms/tripday.scss
    .tripday__hikefigsrow; Ryan, 2026-12-21: "as its own line on mobile", and of a cutoff at

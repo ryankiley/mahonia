@@ -9,6 +9,8 @@
 import { describe, expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
 import { ICON_STROKES, SvgIcon, type IconNode } from "~/utils/icon";
+import { clockIcon } from "~/utils/clockIcon";
+import { artOf } from "../scripts/iconArt";
 import * as central from "~/icons/central";
 import * as ours from "~/icons/mahonia";
 
@@ -17,9 +19,9 @@ const html = (props: Record<string, unknown>, attrs: Record<string, string> = {}
 const svgOpen = (h: string) => h.slice(0, h.indexOf(">") + 1);
 
 describe("SvgIcon", () => {
-  it("draws md by default: 20px, a 1.5px line on the svg, none on the paths", () => {
+  it("draws md by default: 20px tall, a 1.5px line on the svg, none on the paths", () => {
     const out = html({ icon: central.IconTrashCan });
-    expect(svgOpen(out)).toContain('width="20"');
+    expect(svgOpen(out)).toContain('height="20"');
     expect(svgOpen(out)).toContain('stroke-width="1.5"');
     expect(svgOpen(out)).toMatch(/class="svgicon svgicon--md"/);
     expect(out.slice(out.indexOf(">") + 1)).not.toContain("stroke-width");
@@ -28,7 +30,7 @@ describe("SvgIcon", () => {
   it("classes and strokes each named step from ICON_STROKES, over the same fallback box", () => {
     for (const [step, stroke] of Object.entries(ICON_STROKES)) {
       const open = svgOpen(html({ icon: central.IconTrashCan, size: step }));
-      expect(open).toContain('width="20" height="20"');
+      expect(open).toContain('width="15.67" height="20"');
       expect(open).toContain(`stroke-width="${stroke}"`);
       expect(open).toContain(`svgicon--${step}`);
     }
@@ -54,6 +56,37 @@ describe("SvgIcon", () => {
     const out = svgOpen(html({ icon: central.IconFormSquare, size: "xl" }, { class: "item__boxicon is-on", "aria-hidden": "true" }));
     expect(out).toMatch(/class="svgicon svgicon--xl item__boxicon is-on"/);
     expect(out).toMatch(/aria-hidden="true"/);
+  });
+});
+
+describe("width", () => {
+  it("is the art's own, its line included", () => {
+    // the pin's path runs from 5 to 19
+    const out = svgOpen(html({ icon: central.IconMapPin }));
+    expect(out).toContain('viewBox="4.1 0 15.8 24"');
+    // the same shape, which is what CSS keeps at every size
+    expect(out).toContain('width="13.17" height="20"');
+  });
+
+  it("reads a curve where it's drawn, not at the points that pull it", () => {
+    const bow: IconNode = [["path", { d: "M12 4C20 4 20 20 12 20" }]];
+    const [left, w] = artOf(bow);
+    expect(left).toBeCloseTo(11.1, 5);
+    expect(left + w).toBeCloseTo(18.9, 1);
+  });
+
+  it("reads an arc out to its bulge, whichever way it turns", () => {
+    expect(artOf([["path", { d: "M12 4A4 4 0 0 1 12 12" }]])).toEqual([11.1, 5.8]);
+    expect(artOf([["path", { d: "M12 4A4 4 0 0 0 12 12" }]])).toEqual([7.1, 5.8]);
+  });
+
+  // `npm run icons:trim` writes them
+  it("is kept with every glyph, as the art measures", () => {
+    for (const [name, icon] of [...ALL, ["clockIcon", clockIcon(4.5)] as const]) expect(icon[0]![2], name).toEqual(artOf(icon));
+  });
+
+  it("is the whole slot for a glyph that keeps no art", () => {
+    expect(svgOpen(html({ icon: [["path", { d: "M8 4V20" }]] }))).toContain('viewBox="0 0 24 24"');
   });
 });
 

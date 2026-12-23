@@ -24,7 +24,7 @@ defineEmits<{ draw: []; close: [] }>();
       or
       <button type="button" class="linktip__way" @click="$emit('draw')">draw it on the map</button>.
     </p>
-    <button v-if="!state.busy" type="button" class="btn btn--icon btn--ghost linktip__close" aria-label="Close" @click="$emit('close')">
+    <button v-if="!state.busy" type="button" class="btn btn--icon btn--ghost btn--flush-end linktip__close" aria-label="Close" @click="$emit('close')">
       <SvgIcon :icon="IconCrossMedium" />
     </button>
   </div>
@@ -43,6 +43,7 @@ defineEmits<{ draw: []; close: [] }>();
   line-height: var(--leading-normal);
 }
 .linktip__text {
+  flex: 1;
   margin: 0;
   color: var(--foreground-secondary);
   text-wrap: pretty;
@@ -55,10 +56,18 @@ defineEmits<{ draw: []; close: [] }>();
   text-decoration: underline;
   text-underline-offset: var(--underline-offset);
 }
-/* its glyph on the first line, its box no taller than the words */
+/* its glyph on the first line and the card's padding edge (.btn--flush-end), its box no taller
+   than the words, and starting where they end: the room before its glyph is the gap */
 .linktip__close {
+  --box: var(--icon-btn);
   flex: none;
-  margin: calc((1lh - var(--icon-btn)) / 2) calc(-1 * var(--space-2)) calc((1lh - var(--icon-btn)) / 2) auto;
+  margin-block: calc((1lh - var(--box)) / 2);
+  margin-inline-start: calc(-1 * var(--space-2));
+}
+@media (pointer: coarse) {
+  .linktip__close {
+    --box: var(--touch-target);
+  }
 }
 @media print {
   .linktip {

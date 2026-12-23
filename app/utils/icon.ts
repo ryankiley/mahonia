@@ -9,8 +9,8 @@ import { type FunctionalComponent, h, mergeProps } from "vue";
 // SIZE is a named step (ICON_STROKES' keys), not a number, so a step moves in one place:
 // CSS sizes each step from its token (--icon-xs … --icon-xl, tokens.scss; main.scss
 // applies them), and they grow with the type past 1920px. The width/height attributes are
-// only a fallback for the moment before the stylesheet arrives, so every step carries the
-// same one, the default step's 20px, and the px of each step is stated only in CSS.
+// a fallback for the moment before the stylesheet arrives, so every step carries the same
+// height, the default step's 20px, and the px of each step is stated only in CSS.
 //
 // STROKE is flat: a fixed width in screen pixels for each step, at every viewport. The
 // <svg> carries it and main.scss gives the glyph's parts non-scaling-stroke, so the line
@@ -19,6 +19,15 @@ import { type FunctionalComponent, h, mergeProps } from "vue";
 // a 1.5px line on a 14px glyph fills those gaps in. A glyph's data carries no width of its
 // own except where a part is meant to differ (Central's filled dots keep their hairline),
 // and those keep theirs. A call site's :stroke-width is in screen pixels too.
+//
+// WIDTH is the art's own. The box is cut in, left and right, to what the glyph draws (Ryan,
+// 2026-12-22: "we just trim the icon at an icon font level and let layout be decided by the
+// UI"), so the gap beside an icon is the gap the layout asked for. Centred in a square slot, a
+// map pin stood 7.4px from its label and a clock 5.8px on one CSS gap, and a pin leading a row
+// looked indented from the text above it. Where glyphs stack in a column (a menu, a
+// checklist, the trip's rail) a square is what lines their labels up: the container asks for
+// it with `--icon-slot: 1`, and every glyph in it is drawn centred in one (main.scss). The
+// art's numbers are kept with the glyph, so a page has nothing to measure.
 //
 // WHY a functional component: the editor puts ~9 icons on every gear row, so a 150-item
 // list mounts ~1,450 of these, and a mode switch (Gear↔Packing) tears the rows down and
@@ -32,10 +41,14 @@ import { type FunctionalComponent, h, mergeProps } from "vue";
 // attribute under the name SVG spells it (`"stroke-linecap"`, not the package's
 // `strokeLinecap`): SVG ignores a name it doesn't know, silently, so a glyph written in
 // camelCase would lose its caps and joins without an error. tests/icon.nuxt.test.ts
-// refuses one.
+// refuses one. Then `npm run icons:trim` writes each glyph's art.
 
-/** One drawn element: an SVG tag plus its attributes, under the names SVG spells them. */
-export type IconChild = readonly [string, { readonly [key: string]: string | number }];
+/** Where a glyph's art starts across the 24 grid and how wide it is, its line's thickness
+ *  included. */
+export type IconArt = readonly [left: number, width: number];
+/** One drawn element: an SVG tag plus its attributes, under the names SVG spells them. A
+ *  glyph's first carries the whole glyph's art, worked out ahead of time (npm run icons:trim). */
+export type IconChild = readonly [string, { readonly [key: string]: string | number }, IconArt?];
 export type IconNode = readonly IconChild[];
 /** one icon to pick (IconPicker): what's stored, what it's called, what it draws */
 export type IconChoice<K extends string = string> = { key: K; label: string; icon: IconNode };
@@ -53,7 +66,8 @@ export const ICON_STROKES = {
 } as const;
 export type IconSize = keyof typeof ICON_STROKES;
 
-/** width/height for the instant before the stylesheet sizes the step: md's 20px. */
+/** The height for the instant before the stylesheet sizes the step: md's 20px. The width beside
+ *  it is the art's share of that, which is also the shape CSS keeps at every step. */
 const FALLBACK_PX = 20;
 
 interface SvgIconProps {
@@ -66,14 +80,16 @@ interface SvgIconProps {
 export const SvgIcon: FunctionalComponent<SvgIconProps> = (props, { attrs }) => {
   const step = props.size && props.size in ICON_STROKES ? props.size : "md";
 
+  const art = props.icon[0]?.[2] ?? [0, 24];
+
   return h(
     "svg",
     mergeProps(
       {
         class: `svgicon svgicon--${step}`,
-        width: FALLBACK_PX,
+        width: +((FALLBACK_PX * art[1]) / 24).toFixed(2),
         height: FALLBACK_PX,
-        viewBox: "0 0 24 24",
+        viewBox: `${art[0]} 0 ${art[1]} 24`,
         xmlns: "http://www.w3.org/2000/svg",
         fill: "none",
         color: "currentColor",

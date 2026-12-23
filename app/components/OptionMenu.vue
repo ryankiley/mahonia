@@ -177,13 +177,25 @@ function toggle(key: string) {
      icon-only one, where it lifted the glyph 8px above the trash and grip beside it.
      The type-based triggers ask for baseline through `triggerClass`. */
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--icon-gap);
   padding: 0; /* over .btn's, for the callers that pass it through triggerClass */
   color: inherit;
   text-align: start;
 }
 .optmenu__btn--baseline {
   align-items: baseline;
+}
+/* a word and its arrow are a small thing to press, so the press reaches past the arrow, further
+   under a thumb, and the layout doesn't */
+.optmenu__btn:not(.btn) {
+  --reach: var(--space-1);
+  padding-inline-end: var(--reach);
+  margin-inline-end: calc(-1 * var(--reach));
+}
+@media (pointer: coarse) {
+  .optmenu__btn:not(.btn) {
+    --reach: var(--space-2);
+  }
 }
 /* A bare trigger's keyboard ring. The box hugs its text, so the reset's ring drew a
    hard square whose outer edge (offset + width, 4px out) landed exactly on a neighbour

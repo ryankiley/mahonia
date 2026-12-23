@@ -191,6 +191,8 @@ function timeEntry(e: Event) {
 .wprow:not(:has(> .wprow__grip)) > .wprow__dist:has(> .plan__ghost) ~ .wprow__del {
   grid-area: end;
   justify-self: end;
+  justify-content: flex-end;
+  border-radius: var(--radius-1); /* as .btn--flush-end's (atoms/controls.scss) */
 }
 /* THE BIN RESTS UNSEEN under a pointer that can hover, and comes back for the row under
    the pointer or holding focus, as a gear row's Remove does (ItemRow, and its reason: a

@@ -968,8 +968,11 @@ async function exportGear(kind: string) {
 .gear__endhold {
   visibility: hidden;
 }
+.gear__endhold {
+  min-width: var(--icon-btn);
+}
 .gear__leadhold {
-  padding-inline-end: calc(var(--icon-sm) + var(--space-1));
+  padding-inline-end: calc(var(--chev-w) * var(--icon-sm) + var(--icon-gap));
 }
 /* Signed out there is one thing to do, so the column centres and narrows. Signed in the page is a wide,
    left-aligned list of gear, which is why this is scoped to the signed-out block
@@ -1030,7 +1033,8 @@ async function exportGear(kind: string) {
   min-height: var(--field-h);
   height: 100%;
   padding-inline: var(--space-3);
-  gap: var(--space-2);
+  margin-inline: 0; /* over the bare trigger's reach */
+  gap: var(--btn-icon-gap);
   border-radius: var(--radius-2);
   background: var(--background-field);
   font-weight: var(--font-weight-regular);
@@ -1170,8 +1174,10 @@ async function exportGear(kind: string) {
   .vault__viewword {
     display: none;
   }
+  /* two small marks alone, so the press keeps a width of its own */
   .vault__view :deep(.optmenu__btn) {
-    gap: var(--space-1);
+    justify-content: center;
+    min-width: calc(64 * var(--px));
   }
   /* the row's own phone stack (name on its own line, the rest beneath) is
      VaultGearRow's */

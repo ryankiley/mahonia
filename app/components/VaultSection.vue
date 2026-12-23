@@ -41,14 +41,14 @@ function localCollapse() {
 
 <template>
   <section class="folder vsec" :data-collapsed="label && collapsed ? true : null">
-    <header v-if="label" class="folder__head folder__head--plain">
+    <header v-if="label" class="folder__head">
       <div class="folder__title">
         <!-- the heading borrows the name field's type so a kind's name sits exactly
              where a kit's (and a list folder's) editable one does -->
         <slot name="title"><h2 class="field folder__name vsec__kind">{{ label }}</h2></slot>
         <NestChevron folder :collapsed="collapsed" :label="label" @toggle="toggle" />
       </div>
-      <div v-if="$slots.actions" class="folder__actions"><slot name="actions" /></div>
+      <div v-if="$slots.actions" class="folder__actions iconrow"><slot name="actions" /></div>
     </header>
 
     <div class="folder__body">
@@ -67,19 +67,17 @@ function localCollapse() {
 .vsec + .vsec {
   margin-top: var(--space-6);
 }
-/* (the header is the atom's plain one, .folder__head--plain: the folder atom's desktop
-   header is the list editor's five-column ITEM grid, which these rows, VaultGearRow,
-   don't use) */
-.folder__actions {
-  /* the folder atom shifts a heading tooltip 8px right to meet a right-pushed glyph;
-     these glyphs sit centred over the rows' (VaultKitSection), so their tips do too */
-  --tip-shift: 0px;
-}
 /* a heading, not a field: the field's type, its foreground and its LINE (the reset gives
    an h2 the tight heading leading, which is what stood it 5px shorter than a kit's name) */
 .vsec__kind {
   line-height: var(--leading-normal);
   cursor: default;
+}
+/* the collapse clip opened into the page's gutter, where the pictures' presses reach under a
+   thumb: margin and padding cancel, as FolderSection's do for its grips */
+.folder__bodyinner {
+  margin-inline-start: calc(-1 * var(--space-4));
+  padding-inline-start: var(--space-4);
 }
 /* the rows are VaultGearRow's own; the list (.vsec__list) only stacks them, as a list
    does, and their rhythm and the hairlines between are the list folder's

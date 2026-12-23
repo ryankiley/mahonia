@@ -295,6 +295,7 @@ async function decide(decision: "allow" | "deny") {
   border-bottom: 1px solid var(--border-primary);
 }
 .az__scopeicon {
+  --icon-slot: 1;
   flex: none;
   /* centred on the first line of the text beside it: (1.5em line − the glyph) / 2 */
   margin-top: calc((1lh - var(--icon)) / 2);

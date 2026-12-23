@@ -244,7 +244,7 @@ watch(
           </template>
         </VaultGearRow>
         <!-- put away from My Gear: listed by name, it stops counting and can only come out -->
-        <li v-else class="kitsec__line kitsec__line--gone">
+        <li v-else class="kitsec__line kitsec__line--gone iconrow">
           <span class="kitsec__name t-clip">{{ itemDisplayName(part.brand, part.name, part.variant) }} <span class="kitsec__gone">· removed</span></span>
           <Tooltip v-if="!readonly" :text="canDrop(part) ? 'Take out of kit' : 'A kit holds at least one item'">
             <button
@@ -260,7 +260,7 @@ watch(
         </li>
       </template>
       <!-- a weight of the kit's own (a group saved off a list whose heading had one) -->
-      <li v-if="kit.ownWeightMg" class="kitsec__line">
+      <li v-if="kit.ownWeightMg" class="kitsec__line iconrow">
         <span class="kitsec__name">The kit’s own weight</span>
         <span class="t-num">{{ formatWeight(kit.ownWeightMg, unit) }}</span>
         <Tooltip v-if="!readonly" text="Remove its own weight">
@@ -333,23 +333,13 @@ watch(
 </template>
 
 <style scoped>
-/* the kit's weight beside its remove, quieter than the heading it belongs to */
-.kitsec__total {
-  margin-inline-end: var(--space-2);
-}
-/* The heading's remove centres its glyph, as the row buttons under it do, so the bin
-   stands over the items' remove-circles. The list folder's atom pushes a heading glyph
-   to the box's edge (atoms/folder.scss), which put it 8–13px right of the column. */
-.folder__actions .btn--icon {
-  justify-content: center;
-}
 /* a line that isn't a piece of your gear (one put away, the kit's own weight): the
    rows' rhythm and hairline come from the list (.folder__items), and its name starts
    under the rows' names */
 .kitsec__line {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-1);
   padding-inline-start: var(--gear-type-indent);
   color: var(--foreground-secondary);
 }

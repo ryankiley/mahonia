@@ -15,9 +15,9 @@
 
 // SvgIcon's glyphs (utils/icon.ts). SIZE: each named step reads its token (--icon-xs …
 // --icon-xl, tokens.scss), so a step moves in one place, and the steps grow with the type
-// past 1920px (--px) and stand still below it. SvgIcon also writes the same numbers as
-// width/height attributes, for the moment before this stylesheet arrives; any declaration
-// beats a presentation attribute. In :where(), at zero specificity, so every rule that
+// past 1920px (--px) and stand still below it. SvgIcon also writes width/height attributes,
+// for the moment before this stylesheet arrives; any declaration beats a presentation
+// attribute. In :where(), at zero specificity, so every rule that
 // already sizes a glyph (the touch glyph, the qty stepper's) still wins.
 // STROKE: flat. SvgIcon puts each step's width, in screen px, on the <svg>, and
 // non-scaling-stroke keeps the parts at it however large the glyph is drawn, so a glyph
@@ -25,13 +25,19 @@
 // its icon read heavy on an ultrawide). The map's pins are drawn by hand, not by SvgIcon.
 @each $step in xs, sm, xl {
   :where(.svgicon--#{$step}) {
-    width: var(--icon-#{$step});
     height: var(--icon-#{$step});
   }
 }
 :where(.svgicon--md) {
-  width: var(--icon);
   height: var(--icon);
+}
+// WIDTH follows the height by the glyph's own shape, its art (utils/icon.ts), which `auto`
+// reads from the width/height attributes, or is the same as the height, the art centred,
+// inside a container that sets --icon-slot: 1.
+:where(.svgicon) {
+  width: auto;
+  aspect-ratio: var(--icon-slot, auto);
+  flex-shrink: 0; // a long name beside it gives way instead
 }
 :where(.svgicon) > * {
   vector-effect: non-scaling-stroke;
@@ -203,6 +209,34 @@
   /* the hairline under the bar is its last pixel */
   min-height: calc(var(--topbar-h) - 1px);
   padding-block: var(--space-2);
+}
+/* ITS ICONS ARE EVENLY SPACED, in both bars and under mouse or thumb: a button is its
+   glyph, as wide as its art (utils/icon.ts), with the same padding either side, so every
+   gap between two is 28px, or 32 under a thumb, as in the rows below (--action-lead). Touch
+   buttons sit edge to edge, and the padding brings the narrowest glyph to --touch-target.
+   The last one's is pulled back out, so the ⋯ stands on the page's edge, over the rows' grips. Not the cards that
+   open from the bar, whose buttons are their own. */
+.topbar {
+  --bar-pad: calc((var(--icon-btn) - 16 * var(--px)) / 2);
+  --cluster-gap: calc(var(--touch-target) - var(--icon-btn));
+  @media (pointer: coarse) {
+    --bar-pad: calc(var(--action-lead) / 2);
+    --cluster-gap: 0px;
+  }
+}
+.topbar .btn--icon:not(.popover *) {
+  width: auto;
+  padding-inline: var(--bar-pad);
+}
+.topbar__inner > .menu:last-child,
+.topbar__trail > :last-child:is(.btn--icon, :has(.btn--icon)) {
+  margin-right: calc(-1 * var(--bar-pad));
+}
+/* …and its card gives most of the pull back: it hangs from the button's right edge, which on
+   touch takes the whole gutter. It keeps --space-2 of the screen's edge instead, as
+   useMenuPlacement holds every other menu to (EDGE_PADDING). */
+:is(.topbar__inner, .topbar__trail) > .menu:last-child > .menu__list {
+  right: calc(var(--bar-pad) - var(--space-2));
 }
 
 /* The page-title step — a LIST's own name as the read view's <h1>: 700 where every

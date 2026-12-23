@@ -9,7 +9,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
+  gap: var(--btn-icon-gap);
   min-height: var(--control-h);
   padding: 0 var(--space-4);
   border-radius: var(--radius-pill);
@@ -190,9 +190,8 @@
     text-decoration-color: var(--foreground-secondary);
   }
 }
-// The trail link's two riders, the same in the editor (ListHead's .head__*) and the
-// read views (ReadonlyListView's .view__*) — the link's own look is shared above, and
-// these had stayed behind as a copy in each.
+// A site link's two riders, its mark and its distance, the same wherever one is drawn: the
+// editor's head, the read views, a hike's line and the link's card.
 // The globe that stands in for a site's own mark reads as a placeholder rather than as
 // that site's icon: a step lighter than the link text it sits beside, which is
 // --foreground-tertiary against the link's --foreground-secondary. It was that AND 60%
@@ -200,9 +199,23 @@
 // an icon of their own (#620): the same glyph size, one line apart, at
 // --foreground-tertiary whole, and the globe read as a different grey for no reason
 // (Ryan, 2026-11-25: "why are these different tones").
-.head__icon--fallback,
-.view__trailicon--fallback {
+svg.sitemark {
   color: var(--foreground-tertiary);
+}
+// THE MARK that leads a site's link, its own or the globe. It never shrinks, and it steps out of
+// its line's baseline: an icon sits on the middle of the line, not perched on the baseline.
+.sitemark {
+  flex: none;
+  align-self: center;
+}
+// A site's own is a filled square, which stands a size up from a glyph's 17px of line at the
+// same box (Ryan, 2026-11-27: "a hair too big"), so it draws at four fifths of one. In type
+// pixels like the glyphs (--px), so past 1920px it grows with the name beside it. The server
+// takes a site's apple-touch-icon first, 180-192px, so there is resolution to grow into.
+img.sitemark {
+  width: calc(var(--icon) * 0.8);
+  height: calc(var(--icon) * 0.8);
+  border-radius: var(--radius-icon);
 }
 // The distance rides after the name as a detail OF it, one step quieter, and never gives
 // way: a long trail name ellipsizes (.t-clip) before the number is squeezed — the name
@@ -217,6 +230,7 @@
 // actions (the Your-lists row actions, the packing "Clear checks"). Composes .btn,
 // so it inherits the shared transition + disabled/active states.
 .btn--quiet {
+  gap: var(--icon-gap);
   min-height: 0;
   padding: 0;
   /* no fill and no box, so no pill: its focus ring squares off round the words, as a
@@ -739,6 +753,7 @@ input[type="search"]::-webkit-search-decoration {
   opacity: var(--opacity-pressed);
 }
 .menu__item {
+  --icon-slot: 1; // the labels line up down the menu, whatever the glyph's width (main.scss)
   display: flex;
   align-items: center;
   // 12, not 8 (Ryan, 2026-11-07: "for all menus the space between icon and text is a
@@ -853,6 +868,7 @@ input[type="search"]::-webkit-search-decoration {
   background: none;
 }
 .menu__callout > svg {
+  --icon-slot: 1;
   flex: none;
   margin-block: calc((1lh - var(--icon)) / 2);
   color: var(--foreground-secondary);
@@ -1252,27 +1268,13 @@ input[type="search"]::-webkit-search-decoration {
 // An icon button parked at a panel's TRAILING edge — the close × on the vault pane,
 // the account dialog, and anything else that grows this shape.
 //
-// The button is a 32px box around a 16px mark, so half the difference (8px) is
-// invisible padding. Inset the BOX by the panel's padding and the MARK lands 8px
-// further in than the title on the other side — the panel reads lopsided, and the ×
-// looks like it missed its corner. Nothing is misaligned in the box model; the thing
-// the eye measures is the glyph.
-//
-// So pull the button out by exactly that padding, and let the glyph carry the
-// alignment. Same move, and the same reasoning, as the topbar's -13px gutter nudge
-// that lines the last icon up with the item rows' drag handle.
-//
-// The pull is derived from the two sizes rather than typed as a number, so it stays
-// right on a coarse pointer, where the rule below grows the box to --touch-target and a
-// hardcoded pull would be 6px short.
+// The button is bigger than its mark, so the mark goes to the button's trailing end, and
+// it, not the box, stands on the panel's edge as the title does on the other side.
 .btn--flush-end {
-  margin-inline-end: calc(-1 * var(--icon-inset));
+  justify-content: flex-end;
+  border-radius: var(--radius-1); // a pill's round end would cut the press short, over the mark
 }
 @media (pointer: coarse) {
-  .btn--flush-end {
-    margin-inline-end: calc((var(--icon) - var(--touch-target)) / 2);
-  }
-
   // Touch devices: icon buttons hit the --touch-target minimum tap target (Apple HIG).
   // Desktop keeps the dense --icon-btn chrome — a mouse is precise and doesn't
   // need the bigger targets. The glyph is the one --icon on every pointer; this
@@ -1283,7 +1285,6 @@ input[type="search"]::-webkit-search-decoration {
     width: var(--touch-target);
   }
   .btn--icon svg {
-    width: var(--icon);
     height: var(--icon);
   }
 }
@@ -1430,6 +1431,7 @@ input[type="search"]::-webkit-search-decoration {
   opacity: var(--opacity-pressed);
 }
 .check {
+  --icon-slot: 1;
   position: relative;
   align-self: center;
   /* the glyph's own box, so it grows with the glyph (--px) */
@@ -1556,23 +1558,52 @@ input[type="search"]::-webkit-search-decoration {
 /* The reorder grip — the last icon in a row's or a folder's trailing cluster. Sizing
    and colour come from .btn--icon and the surface's quiet-glyph rule; this is only
    the drag affordance and the flush-right optics. The dots sit flush to the right
-   edge — the visible glyph, not just the 44px tap target: right-align the icon in its
-   (still-full-size) button, then shift out the glyph's own internal right-padding
-   (the dots end ~⅓ in from the viewBox edge). The empty overshoot falls into the
-   page's right gutter. The negative margin pulls the LAYOUT box left so the gap
-   before it matches the rest of the cluster — the flush shift is otherwise invisible
-   to layout, leaving a wider gap here. */
+   edge — the visible glyph, not just the 44px tap target: the icon is as wide as its art
+   (utils/icon.ts) and right-aligned in its still-full-size button. */
 .grip {
   cursor: grab;
   touch-action: none;
   justify-content: flex-end;
-  margin-left: calc(-1 * var(--grip-pull));
-}
-.grip svg {
-  transform: translateX(33.333%);
+  border-radius: var(--radius-1); /* as .btn--flush-end's */
 }
 .grip:active {
   cursor: grabbing;
+}
+
+/* A ROW OF ICON BUTTONS, EVEN TO THE EYE: a gear row's trailing cluster, a folder
+   heading's, and My Gear's. Equal boxes round glyphs of different widths leave different
+   gaps, 20 to 22px here (Ryan, 2026-12-22: "it's more about having exactly even spacing").
+   So each button is its glyph, as wide as its art, after one lead, and every gap is that
+   lead: 24px, or 32 under a thumb. The lead is the button's, so a press between two glyphs
+   lands on one, and a thumb has --touch-target at every one of them. A tooltip points at the glyph, half a
+   lead right of the button's middle (Tooltip reads --tip-shift).
+   Not on a phone where there's a grip: a list's rows and headings set their glyphs in one
+   column down the page there (ItemRow's .item__trail, atoms/folder.scss). */
+@mixin iconrow {
+  --tip-shift: calc(var(--action-lead) / 2);
+  .btn--icon {
+    width: auto;
+    padding-left: var(--action-lead);
+    justify-content: flex-end;
+    border-radius: var(--radius-1); // as .btn--flush-end's
+  }
+}
+@media not all and (max-width: t.$bp-stack) {
+  .iconrow {
+    @include iconrow;
+  }
+  // the grip's dots are the narrowest glyph: its box finds the rest of --touch-target in the gutter
+  @media (pointer: coarse) {
+    .iconrow .grip {
+      padding-right: var(--space-1);
+      margin-right: calc(-1 * var(--space-1));
+    }
+  }
+}
+@media (max-width: t.$bp-stack) {
+  .iconrow:not(:has(.grip)) {
+    @include iconrow;
+  }
 }
 
 /* THE PANEL HEADER — title left, flush-end X right — worn by the vault pane and the

@@ -337,6 +337,10 @@ properties beside them cost 13 bytes. Moving the palette into the map's own styl
 buy the 0.6 back at the price of tokens living outside tokens.scss; 177 keeps 1.7 KB of
 headroom instead.
 
+177 → 178 for icons as wide as their art (2026-12-22): 177.2 measured against 177, main at 176.8.
+Every glyph keeps two numbers, where its art starts and how wide it is, and SvgIcon draws its box
+to them.
+
 ## Total (every built file — the backstop)
 
 TOTAL of every built file, the backstop. Deliberately slack: its job is to catch

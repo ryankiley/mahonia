@@ -737,9 +737,8 @@ const saveLabel = computed(() => {
    corner and hover, in the foreground colour (a trigger shows a value, not an unchosen
    option), and the selected plate while its menu is open. */
 .spin-dock :deep(.spin-menu) {
-  gap: var(--space-1);
   height: var(--dock-control);
-  padding-inline: var(--space-3) var(--space-2);
+  padding-inline: var(--space-3);
   border-radius: var(--radius-pill);
   font-size: var(--text-chrome);
   color: var(--foreground-primary);
@@ -885,6 +884,7 @@ const saveLabel = computed(() => {
    cell, so the leaving one and the arriving one cross where they stand, and the cell is as wide
    as the widest (the words keep the button's width through Make video → Save video). */
 .spin-save__stack {
+  --icon-slot: 1;
   display: grid;
   justify-items: start;
   align-items: center;

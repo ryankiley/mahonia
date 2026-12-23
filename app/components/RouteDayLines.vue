@@ -127,6 +127,7 @@ function press({ lines }: DayRow) {
   }
 }
 .daylines__chevron {
+  --icon-slot: 1; // a square to turn in
   flex: none;
 
   [aria-expanded="true"] > & {

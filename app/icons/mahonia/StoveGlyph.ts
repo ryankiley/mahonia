@@ -5,6 +5,7 @@ import { glyph, line } from "./parts";
  *  supports are one shallow cradle; drawn as arms reaching out flat they made the whole
  *  glyph read as a figure with its hands up. */
 export const StoveGlyph = glyph(
+  [3.1, 17.8],
   line("M15 6.53C15 10.36 9 10.36 9 6.53C9 3.65 12 2 12 2C12 2 15 3.65 15 6.53Z"),
   line("M4 9.5V12C4 12.55 4.45 13 5 13H19C19.55 13 20 12.55 20 12V9.5"),
   line("M12 13V16"),

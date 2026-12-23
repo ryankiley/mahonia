@@ -233,20 +233,15 @@ $edit-only: ".item__unitchev, .item__clsbtn:not(.item__mark), .item__actions > :
    trigger joined vault · nest · remove · note · grip), one past the track's
    reserved worst case — re-derive the reservation for six, but only under the
    body class GearEditor sets when people exist, so every other list keeps the
-   narrower track and its wider name column. Same --grip-pull gutter overshoot,
-   and the same touch-size twin as the tokens it overrides (tokens.scss). */
+   narrower track and its wider name column. */
 .editor__body.has-people {
-  --item-col-actions: calc(6 * var(--icon-btn) + 5 * var(--space-1) - var(--grip-pull));
+  --item-col-actions: calc(6 * var(--action-lead) + 4.19 * var(--icon) - var(--space-half));
   /* the COMPOSITE re-declared too, not just the part: a custom property's var()s
      substitute where the property is DECLARED (tokens.scss:25-31 — the whole
      reason item-cols is a mixin), so overriding the part alone left the :root
      template holding :root's five-icon track and the sixth icon overlapping the
-     classification cell. Declared here, both resolve on this element, and the
-     folder header follows through its var(--head-cols, var(--item-cols)). */
+     classification cell. Declared here, both resolve on this element. */
   --item-cols: #{t.$item-cols-edit};
-  @media (pointer: coarse) {
-    --item-col-actions: calc(6 * var(--touch-target) + 5 * var(--space-1) - var(--grip-pull));
-  }
 }
 
 /* nested items — a block indented behind a hairline "thread" line. The WHOLE row
@@ -306,14 +301,12 @@ $edit-only: ".item__unitchev, .item__clsbtn:not(.item__mark), .item__actions > :
   transition:
     opacity var(--spring-fade-dur) var(--spring-fade),
     margin-top var(--spring-step-dur) var(--spring-step);
-  /* The clip box reaches --grip-pull past the block: a nested row's grip is pulled that
-     far into the gutter so it lines up flush with every other grip on the page, and
-     the block's own edge sat 5px short of it — the right column of dots was cut off
-     (Ryan, 2026-09-05). Padding widens the clip; the negative margin gives the width
-     back, so the rows inside don't move. overflow-clip-margin would say this in one
-     line, but Safari doesn't have it. */
-  padding-right: var(--grip-pull);
-  margin-right: calc(-1 * var(--grip-pull));
+  /* The clip box reaches --grip-bleed past the block, room for a phone's grip, whose tap
+     box runs into the gutter (ItemRow's .item__grip), and for a focus ring. Padding widens
+     the clip; the negative margin gives the width back, so the rows inside don't move.
+     overflow-clip-margin would say this in one line, but Safari doesn't have it. */
+  padding-right: var(--grip-bleed);
+  margin-right: calc(-1 * var(--grip-bleed));
 }
 .nestcollapse[data-collapsed] > .nest-block {
   height: 0;
@@ -631,19 +624,7 @@ textarea.plan__daynote {
   }
 }
 
-/* ---- the row's box reaches into the gutter ----------------------------------------
-   The grip's dots are shifted OUT of the row's right edge by design (.grip in
-   atoms/controls.scss: the glyph's own internal padding goes into the page gutter so the
-   dots sit flush), so the box reaches into the gutter by the shift and pads the same
-   amount back, and the layout does not move. Made for the rows' paint containment,
-   which clipped at this edge and shaved every grip's right column (Ryan, 2026-09-12).
-   That skipping is the folder's now (FolderSection, 2026-12-10), and the reach stays:
-   the grip's tap box (ItemRow's .item__grip) and the drop line are drawn to it. */
-.item-wrap {
-  padding-inline-end: var(--grip-bleed);
-  margin-inline-end: calc(-1 * var(--grip-bleed));
-}
-/* …and on a phone a NESTED row's box reaches down the same way. The stacked meta line is
+/* ON A PHONE a NESTED row's box reaches down past its marks. The stacked meta line is
    a ~23px text line and a mark's ground is --icon-btn, so a lit drop or cookie hangs
    4.4px past it top and bottom (the boxes take the full --touch-target and
    --touch-target-pull them back; the ground is what paints). A top-level row's wrap has

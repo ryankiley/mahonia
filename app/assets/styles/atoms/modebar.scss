@@ -37,12 +37,17 @@
   // the row's own padding would otherwise indent it past the title beneath it
   margin-left: calc((var(--space-1) + var(--space-2)) * -1);
 }
+// the page's own tabs are its text size, as every word beside a 20px icon is; the chip worn
+// elsewhere (the people, the days, the share panel) stays --text-chrome
+.modebar .modebar__opt {
+  font-size: var(--text-base);
+}
 
 .modebar__opt {
   appearance: none;
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--icon-gap);
   // 32px, NOT the design system's 24px --control-1 — the one metric of the port that is
   // deliberately off. Its menubar is words only; this one puts a 20px icon beside the
   // word, and 24px leaves 2px of air above and below a mark that needs to sit in its own

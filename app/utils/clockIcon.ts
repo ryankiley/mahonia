@@ -22,7 +22,7 @@ function polar(angle: number, length: number): string {
 export function clockIcon(hours: number | undefined): IconNode {
   // An empty dial when there is no estimate (a day with no distance yet): the figure
   // beside it prints "—", and a face with no hands states no time, which is the claim.
-  const dial: IconChild = ["circle", { cx: "12", cy: "12", r: "9", stroke: "currentColor" }];
+  const dial: IconChild = ["circle", { cx: "12", cy: "12", r: "9", stroke: "currentColor" }, [2.1, 19.8]];
   if (hours == null) return [dial];
   // Nearest HALF hour, so a 4 h 39 day reads half past four rather than rounding to five.
   // Never fewer than one half: both hands straight up reads as no time at all.

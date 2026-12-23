@@ -307,7 +307,7 @@ const tripId = useId();
              date on a quiet line under it; the note; the day's own figures; then the list.
              A day with no title is named by its number, so the line under it is the date
              alone. -->
-        <header class="folder__head folder__head--plain">
+        <header class="folder__head">
           <div class="folder__title">
             <h3 v-if="d.title" class="folder__name tripday__heading"><span class="visually-hidden">Day {{ i + 1 }}: </span>{{ d.title }}</h3>
             <h3 v-else class="folder__name tripday__heading">Day {{ i + 1 }}</h3>
@@ -637,6 +637,7 @@ const tripId = useId();
 }
 /* a row's glyph, on the first line's middle, however many lines the name takes */
 .trip__node {
+  --icon-slot: 1; /* on the rail, the names in one column */
   flex: none;
   align-self: flex-start;
   margin-top: calc((1lh - var(--icon)) / 2);

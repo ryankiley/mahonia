@@ -101,7 +101,7 @@ const captionParts = computed(() =>
 .headline__uc {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-half);
+  gap: var(--icon-gap);
 }
 
 /* The unit takes --text-title, not --text-chrome. At 14px beside a 64px figure the

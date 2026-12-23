@@ -975,6 +975,7 @@ const targetOptions = computed(() => folders.value.map((f) => ({ key: f.id, labe
 .vp__targetlabel {
   flex: none;
   white-space: nowrap;
+  margin-inline-end: calc(var(--space-1) - var(--icon-gap)); /* a word space, where the trigger's gap is an icon's */
 }
 /* Sized to the folder name, not stretched across the panel. Stretching parked the
    chevron against the far edge, so "Add to", the name and the arrow read as three
@@ -989,15 +990,12 @@ const targetOptions = computed(() => folders.value.map((f) => ({ key: f.id, labe
   margin-inline-start: auto;
 }
 /* The trigger takes the toolbar's "Your packs" chip (ListMenu's .lm__trigger), the
-   app's other word-and-chevron menu: 4px between its parts, not OptionMenu's bare 8
-   (Ryan: "the chevron appears far away"), which is about a word space between "Add to"
-   and the name, its padding, and a ground under the pointer and while the menu is
+   app's other word-and-chevron menu: its padding, and a ground under the pointer and while the menu is
    open. It had none, only the cursor. One thing is this card's own: the
    ground is the wash its rows light with. The corner is the tabs' beside it, which is
    the mode chip's (see .vp__tab). Pulled out by its padding at the trailing end, so the chevron
    stays on the column's edge, as Your packs is at its leading one. */
 .vp__select :deep(.optmenu__btn) {
-  gap: var(--space-1);
   padding: var(--space-1) var(--space-2);
   margin-inline-end: calc(-1 * var(--space-2));
   border-radius: var(--radius-2);
@@ -1125,6 +1123,7 @@ const targetOptions = computed(() => folders.value.map((f) => ({ key: f.id, labe
 /* the kit's mark sits on the first line beside the name, like the row's check does
    on the trailing edge: a one-line-tall box centres the glyph on that line */
 .vp__kit {
+  --icon-slot: 1; /* the names line up down the pane */
   flex: none;
   display: inline-flex;
   align-items: center;

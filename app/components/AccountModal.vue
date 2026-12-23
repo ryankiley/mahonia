@@ -37,10 +37,8 @@ const card = computed(() => presence.value === "signedOut");
       <!-- .t-label is --foreground-secondary by design; a panel TITLE steps up to primary
            foreground, which is what the sharing and vault headers already do. -->
       <h2 class="t-label panel__title">{{ label }}</h2>
-      <!-- btn--flush-end is how the other two put their X in a repeatable place: it
-           cancels the icon button's own inset so the GLYPH — not the 32px box around
-           it — lands on the card's content edge. Same class, same result, and it
-           survives the coarse-pointer growth because the pull is derived, not typed.
+      <!-- btn--flush-end is how the other two put their X in a repeatable place: the
+           GLYPH, not the box around it, lands on the card's content edge.
            A named label, like theirs, so "Close" alone isn't the whole announcement. -->
       <button
         type="button"
