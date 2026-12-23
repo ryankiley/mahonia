@@ -73,6 +73,12 @@ function localCollapse() {
   line-height: var(--leading-normal);
   cursor: default;
 }
+/* the collapse clip opened into the page's gutter, where the pictures' presses reach under a
+   thumb: margin and padding cancel, as FolderSection's do for its grips */
+.folder__bodyinner {
+  margin-inline-start: calc(-1 * var(--space-4));
+  padding-inline-start: var(--space-4);
+}
 /* the rows are VaultGearRow's own; the list (.vsec__list) only stacks them, as a list
    does, and their rhythm and the hairlines between are the list folder's
    (.folder__items, atoms/folder.scss) for every line, a kit's extra lines included */
