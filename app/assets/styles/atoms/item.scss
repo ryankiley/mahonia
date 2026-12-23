@@ -200,7 +200,7 @@ $edit-only: ".item__unitchev, .item__clsbtn:not(.item__mark), .item__actions > :
        from their own filtered set (ReadonlyListView) — the two surfaces used to
        disagree here, one saying the group's whole weight and the other saying
        just the matching child's. */
-    .item-wrap:not([data-person="#{$p}"]):has(.item-wrap[data-person="#{$p}"]) > .item-row .item__weight {
+    .item-wrap:not([data-person="#{$p}"]):has(.item-wrap[data-person="#{$p}"]) > .item-row :is(.item__weight, .item__cweight) {
       visibility: hidden;
     }
     /* a folder holding nothing of theirs disappears whole — header, add row, rules —

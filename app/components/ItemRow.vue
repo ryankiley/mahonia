@@ -1973,6 +1973,9 @@ function dismissFix() {
     .item__cname {
       grid-column: 2;
       grid-row: 1;
+      /* what the name field has over and under its one line, or a name long enough to
+         wrap sits on the sub-line; a pixel under, so a group's chevron can't grow its line */
+      padding-block: calc((var(--field-h) - 1lh) / 2 - 1px);
     }
     .item__cqty {
       grid-column: 3;
@@ -2034,6 +2037,11 @@ function dismissFix() {
   display: inline-flex;
   align-items: baseline;
   gap: var(--space-1);
+}
+/* the figures as the fields set them, untracked, or they shift by a hair on a switch */
+.item__cqty,
+.item__cweight {
+  letter-spacing: normal;
 }
 /* THE COUNT, the stepper's number in the stepper's geometry: centred between two
    --qty-btn gutters, which is where the edit row's number sits between its − and +.
