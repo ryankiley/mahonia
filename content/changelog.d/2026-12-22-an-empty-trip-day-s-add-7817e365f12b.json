@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-22",
+  "changed": [
+    "An empty trip day's Add a hike and Add a place now start at the left edge, in line with its title."
+  ],
+  "fixed": [
+    "Leaving a new place blank on an empty trip day no longer makes the add buttons jump or blink.",
+    "A place you've just started adding stays open when you switch to another window.",
+    "Add a place no longer disappears from a trip day when you leave a blank place there and start one on another day."
+  ]
+}

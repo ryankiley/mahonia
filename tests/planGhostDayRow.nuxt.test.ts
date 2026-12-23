@@ -552,6 +552,49 @@ describe("a day's places off the route", () => {
     ]);
   });
 
+  it("keeps a blank row when it's the window that was left, and adds a filled one", async () => {
+    mountPlan();
+    await add(0).trigger("click");
+    const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    try {
+      blank(0).element.blur();
+      await nextTick();
+      expect(blank(0).exists()).toBe(true);
+      blank(0).element.focus();
+      await blank(0).setValue("Bakery");
+      blank(0).element.blur();
+      await flushPromises();
+      expect(blank(0).exists()).toBe(false);
+      expect(placed(0).map((f) => f.element.value)).toContain("Bakery");
+    } finally {
+      hasFocus.mockRestore();
+    }
+  });
+
+  it("lets go of a day's add links when another day's row opens while its own is closing", async () => {
+    delete document.documentElement.dataset.input; // nothing folds for the keyboard
+    const runs: { target: Element; live: boolean }[] = [];
+    const was = Element.prototype.animate;
+    Element.prototype.animate = function (this: Element) {
+      const run = { target: this, live: true };
+      runs.push(run);
+      return { finished: new Promise(() => {}), cancel: () => (run.live = false), reverse: () => {} } as unknown as Animation;
+    };
+    try {
+      mountPlan();
+      await add(0).trigger("click");
+      await nextTick();
+      runs.length = 0;
+      blank(0).element.blur();
+      const links = row(0).get(".plan__wpadd").element;
+      expect(runs.some((r) => r.target === links && r.live)).toBe(true);
+      await add(1).trigger("click");
+      expect(runs.some((r) => r.target === links && r.live)).toBe(false);
+    } finally {
+      Element.prototype.animate = was;
+    }
+  });
+
   it("keeps a note typed on a row never named, and names a row by the place given it", async () => {
     mountPlan();
     await add(0).trigger("click");
