@@ -8,6 +8,7 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { effectScope, nextTick } from "vue";
 import DateRangePicker from "~/components/DateRangePicker.vue";
 import ListHead from "~/components/ListHead.vue";
+import { headIdle } from "./helpers/listHead";
 import { useDialogs } from "~/composables/useDialogs";
 import { onKeyStroke } from "~/composables/dom";
 import { snapshotFor } from "./helpers/list";
@@ -41,7 +42,7 @@ async function press(key: string) {
   await nextTick();
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   setMeta.mockClear();
   changeDates.mockClear();
   wrapper = mount(ListHead, {
@@ -53,6 +54,7 @@ beforeEach(() => {
     },
     attachTo: document.body,
   });
+  await headIdle(wrapper);
 });
 
 afterEach(() => {

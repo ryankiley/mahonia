@@ -19,6 +19,7 @@ import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { mount, type VueWrapper } from "@vue/test-utils";
 import { nextTick } from "vue";
 import ListHead from "~/components/ListHead.vue";
+import { headIdle } from "./helpers/listHead";
 import type { ListSnapshot } from "~~/shared/types";
 import { snapshotFor } from "./helpers/list";
 
@@ -58,6 +59,7 @@ beforeEach(async () => {
   after.textContent = "next stop";
   main.appendChild(after);
   wrapper = mount(ListHead, { props: { snapshot: snap() }, attachTo: mountPoint });
+  await headIdle(wrapper);
   // "Add a trail" opens the panel and puts the caret in the Link field — the state
   // every press in these cases starts from
   await wrapper.find("button.head__add").trigger("click");
