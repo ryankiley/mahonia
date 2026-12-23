@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-23",
+  "fixed": [
+    "In Packing, long names no longer crowd the line below, figures hold still, and filtering by person hides a shared group's weight."
+  ]
+}
