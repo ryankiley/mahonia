@@ -22,7 +22,6 @@ import {
   distanceAsTyped,
   distanceFieldValue,
   formatBodyWeight,
-  formatDistance,
   rowDistance,
   heightStepFor,
   heightValue,
@@ -33,7 +32,6 @@ import { gripStep, refocusGrip } from "~/composables/dom";
 import { useTrailPlanRoute } from "~/composables/useTrailPlanRoute";
 import { useRouteSave } from "~/composables/useRouteSave";
 import { mainLine, walksOf } from "~~/shared/hikes";
-import { intoPiece } from "~~/shared/polyline";
 import { editDays } from "~~/shared/routeDaysEdit";
 import { routeSegments } from "~~/shared/routeSegments";
 import { trailSearchName } from "~/utils/mapOpening";
@@ -229,7 +227,6 @@ const {
   dayHikes,
   dayColors,
   dayDistancesM,
-  dayEnds,
   dayPlaces,
   dayProfiles,
   descentFor,
@@ -242,12 +239,12 @@ const {
   nightFolded,
   nightKinds,
   onBoundary,
-  onTrail,
   pinAt,
   perHike,
   profile,
   profileM,
-  intoDay,
+  nightM,
+  pinM,
   jumpsM,
   ranges,
   restFromM,
@@ -490,8 +487,7 @@ const dayEndRows = computed(() =>
     const away = nightAway(i);
     // a day with no hike asks no night of its own: a place added to it says where you sleep
     if (!away && (!endsWithRow(i) || (walksNowhere(i) && !days.value[i]?.label && !days.value[i]?.night))) return null;
-    const end = away || !props.snapshot.routeGeometry || !dayDistancesM.value[i] ? null : dayEnds.value[i];
-    return { finish: !away && finishesOn(i), dist: end ? rowDistance(intoDay(i, end.alongM, "end"), distanceUnit.value) : "" };
+    return { finish: !away && finishesOn(i), dist: rowDistance(nightM(i) ?? 0, distanceUnit.value) };
   }),
 );
 
@@ -1053,7 +1049,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              and a ghost (a day the dates imply that nothing has been typed into) has none:
              its chevron took the press and did nothing. It arrives with the day's first
              figure, note or title. -->
-        <FolderHeading noun="day" :collapsed="d ? !!collapsed[d.id] : undefined" :fold-label="dayOrdinal(i)" @toggle="d && toggleDay(d.id)">
+        <FolderHeading noun="day" :collapsed="d ? !!collapsed[d.id] : undefined" :name="dayOrdinal(i)" @toggle="d && toggleDay(d.id)">
           <FolderNameField
             :value="d?.title ?? ''"
             placeholder="Add a title"
@@ -1065,7 +1061,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
           <template #actions>
             <button
               type="button"
-              class="btn btn--icon btn--ghost foreground-quiet plan__daydel"
+              class="btn btn--icon btn--ghost foreground-quiet folder__bin"
               :title="`Remove day ${i + 1}`"
               :aria-label="`Remove day ${i + 1}`"
               @click="removeDay(i)"
@@ -1261,33 +1257,17 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 @change="nameEntry(i, e.id, $event)"
               />
               <!-- not on a trip whose hikes carry routes of their own, which would go with it -->
-              <div v-if="isWalk(e) && !perHike" class="wprow__acts iconrow">
+              <RowActs
+                v-if="!isWalk(e) || !perHike"
+                :label="isWalk(e) ? `Remove the hike from day ${i + 1}` : `Remove ${e.label} from day ${i + 1}`"
+                @remove="isWalk(e) ? removeHike(i, e.id) : removeEntry(i, e.id)"
+              >
+                <!-- dragged, or stepped with the arrow keys (a drag needs a pointer), as a gear
+                     row's grip is; the hike has none: places go above or below it -->
                 <button
+                  v-if="!isWalk(e)"
                   type="button"
-                  class="btn btn--icon btn--ghost foreground-quiet wprow__del"
-                  :aria-label="`Remove the hike from day ${i + 1}`"
-                  @click="removeHike(i, e.id)"
-                >
-                  <SvgIcon :icon="IconTrashCan" />
-                </button>
-                <!-- its bin under the others', a grip's place held -->
-                <span class="btn btn--icon grip grip--held" aria-hidden="true"><SvgIcon :icon="IconDotGrid2x3" /></span>
-              </div>
-              <!-- dragged, or stepped with the arrow keys (a drag needs a pointer), as a gear
-                   row's grip is, the bin beside it as there; the hike has none: places go above
-                   or below it -->
-              <div v-else-if="!isWalk(e)" class="wprow__acts iconrow">
-                <button
-                  type="button"
-                  class="btn btn--icon btn--ghost foreground-quiet wprow__del"
-                  :aria-label="`Remove ${e.label} from day ${i + 1}`"
-                  @click="removeEntry(i, e.id)"
-                >
-                  <SvgIcon :icon="IconTrashCan" />
-                </button>
-                <button
-                  type="button"
-                  class="btn btn--icon btn--ghost grip wprow__grip foreground-quiet"
+                  class="btn btn--icon btn--ghost grip foreground-quiet"
                   title="Drag to reorder"
                   :aria-label="`Reorder ${e.label || 'place'} on day ${i + 1}`"
                   @pointerdown="startRowDrag(i, e.id, $event)"
@@ -1295,7 +1275,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 >
                   <SvgIcon :icon="IconDotGrid2x3" />
                 </button>
-              </div>
+              </RowActs>
               <!-- THE PLACE'S SUB-LINE, a gear row's (ItemRow's .item__subfields; Ryan,
                    2026-12-06: "be sure to match gear packing list design"): where it is,
                    upright in the gear type's quiet voice, its time, then its note in the
@@ -1449,7 +1429,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                   :key="w.id"
                   class="plan__onhike tripday__onhike"
                   :waypoint="w"
-                  :at-m="intoDay(i, onTrail(w.alongM))"
+                  :at-m="pinM(w, i)"
                   :pin-at="pinAt"
                   :guess="guessText(i, w.id)"
                   :distance-unit="distanceUnit"
@@ -1565,13 +1545,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                   @escape="addDraft"
                 />
               </span>
-              <div class="wprow__acts iconrow">
-                <button type="button" class="btn btn--icon btn--ghost foreground-quiet wprow__del" :aria-label="`Remove the new place from day ${i + 1}`" @click="binDraft">
-                  <SvgIcon :icon="IconTrashCan" />
-                </button>
-                <!-- nowhere to drag it until it's added, but its place holds, so nothing moves then -->
-                <span class="btn btn--icon grip wprow__grip grip--held" aria-hidden="true"><SvgIcon :icon="IconDotGrid2x3" /></span>
-              </div>
+              <RowActs :label="`Remove the new place from day ${i + 1}`" @remove="binDraft" />
               <div class="wprow__sub plan__placesub tripday__parts">
                 <span class="tripday__part plan__at">
                   <RowPlaceField :day="i + 1" :near="placeBias[i] ?? null" :place="placeOf(draft.entry)" :label="`Where the new place is, on day ${i + 1}`" @add="placeDraft" />
@@ -1610,7 +1584,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             v-for="w in grouped.rest"
             :key="w.id"
             :waypoint="w"
-            :at-m="intoPiece(jumpsM, onTrail(w.alongM))"
+            :at-m="pinM(w)"
             :pin-at="pinAt"
             :distance-unit="distanceUnit"
           />
@@ -1747,18 +1721,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 }
 /* (a day is a folder-shaped thing, and its header IS the folder's: the atom's row,
    title and chevron, with its remove opposite) */
-/* the day's bin rests unseen under a pointer that can hover, as a folder heading's does
-   (FolderSection) and the rows' below it (WaypointRow); touch keeps it */
-@media (hover: hover) and (pointer: fine) {
-  .plan__daydel {
-    opacity: 0;
-    transition: opacity var(--spring-fade-dur) var(--spring-fade);
-  }
-  .folder__head:hover .plan__daydel,
-  .folder__head:focus-within .plan__daydel {
-    opacity: 1;
-  }
-}
 /* A DAY IS FOUR GROUPS, the heading (title and date), the note, the figures and the
    list, and the steps between them, the date's line, the note's type, the figures' cells
    and the hike's two lines are the share page's too, so they live in one place:

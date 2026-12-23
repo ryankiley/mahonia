@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import type { Directive } from "vue";
 import { MAX_NOTE_LEN } from "~~/shared/ops";
-import { fitTextarea } from "~/composables/dom";
+import { vFit } from "~/composables/dom";
 import { noteParts } from "~/utils/noteLinks";
 
 // A trip note's field in the editor: a textarea sized to its text, one line until it
@@ -30,12 +29,6 @@ function commit(e: Event) {
   live.value = live.value.trim(); // as it is stored
   emit("change", e);
 }
-
-// The note grows to fit its text: natively through field-sizing, by hand where that is
-// missing, and fitTextarea is the gate (a no-op where it isn't needed). On mount AND on
-// update, because a note can arrive from outside (the list loading, a collaborator's
-// edit) and a folded day only mounts its note when it opens.
-const vFit: Directive<HTMLTextAreaElement> = { mounted: (el) => fitTextarea(el), updated: (el) => fitTextarea(el) };
 </script>
 
 <template>

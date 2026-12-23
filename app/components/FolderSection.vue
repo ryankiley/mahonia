@@ -94,7 +94,7 @@ function onName(e: Event) {
     :data-collapsed="collapsed || null"
     :class="{ 'folder--dragging': isFolderDragging, 'folder--drop-before': isDropBefore, 'folder--drop-after': isDropAfter }"
   >
-    <FolderHeading :collapsed="collapsed" :fold-label="folder.name" @toggle="toggleCollapsed">
+    <FolderHeading :collapsed="collapsed" :name="folder.name" @toggle="toggleCollapsed">
       <FolderNameField
         :maxlength="MAX_FOLDER_NAME_LEN"
         :value="folder.name"
@@ -112,7 +112,7 @@ function onName(e: Event) {
            ~240ms of the switch was rebuilding folder chrome. -->
       <template #actions>
         <button
-          class="btn btn--icon btn--ghost foreground-quiet"
+          class="btn btn--icon btn--ghost foreground-quiet folder__bin"
           title="Remove folder"
           :aria-label="`Remove ${folder.name || 'folder'}`"
           @click="c.removeFolder(folder.id)"
@@ -234,25 +234,6 @@ function onName(e: Event) {
 .folder__bodyinner.is-dragpass {
   content-visibility: visible;
 }
-/* THE BIN RESTS UNSEEN under a pointer that can hover, and comes back when the heading
-   is under the pointer or holds focus: what the rows do with Duplicate and Remove
-   (ItemRow, the 2026-09-05 pick), and for their reason. The GRIP STAYS, as the rows'
-   does: it is the handle the folder is moved by, and it marks the heading's right edge.
-   This rule used to argue the opposite, that a folder's controls are always visible
-   because the rows' were; the rows changed and the heading was left showing a bin at
-   rest beside rows that showed none (Ryan, 2026-11-27).
-   Touch keeps both always: nothing hovers there. */
-@media (hover: hover) and (pointer: fine) {
-  .folder__actions .btn--icon:not(.grip) {
-    opacity: 0;
-    transition: opacity var(--spring-fade-dur) var(--spring-fade);
-  }
-  .folder__head:hover .folder__actions .btn--icon:not(.grip),
-  .folder__head:focus-within .folder__actions .btn--icon:not(.grip) {
-    opacity: 1;
-  }
-}
-
 /* the item rule-line rhythm (.folder__items > *) and the mobile name/row
    tightening are the shared folder atom — atoms/folder.scss */
 /* the rows' own chrome — the droptail, the add row, the new-item fade — moved to

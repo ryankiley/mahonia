@@ -1,4 +1,4 @@
-import type { EffectScope, Ref } from "vue";
+import type { Directive, EffectScope, Ref } from "vue";
 
 // Hand-rolled stand-ins for the six @vueuse/core helpers the app actually
 // called (useEventListener, onKeyStroke, onClickOutside, useNow, useOnline —
@@ -335,6 +335,10 @@ export function fitTextarea(el: HTMLTextAreaElement | null | undefined): void {
   el.style.height = "auto";
   el.style.height = `${el.scrollHeight}px`;
 }
+
+/** `v-fit`: a field that grows to its text, fitted on mount AND on update, because the text can
+ *  arrive from outside (the list loading, a collaborator's edit). */
+export const vFit: Directive<HTMLTextAreaElement> = { mounted: (el) => fitTextarea(el), updated: (el) => fitTextarea(el) };
 
 /**
  * The option an arrow key lights next in a list of suggestions, wrapping at either end.

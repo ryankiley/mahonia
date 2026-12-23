@@ -5,17 +5,14 @@
 // look is atoms/folder.scss. A name that can be typed is a FolderNameField in the default slot.
 withDefaults(
   defineProps<{
-    /** the name as a heading, where the slot holds no field */
+    /** the heading, where the slot holds none of its own, and what the chevron says it folds */
     name?: string;
-    tag?: "h2" | "h3";
     /** absent, there is nothing to fold and no chevron */
     collapsed?: boolean;
-    /** what the chevron folds, for its accessible name; the name without it */
-    foldLabel?: string;
     /** what the chevron's title calls it (NestChevron) */
     noun?: string;
   }>(),
-  { name: "", tag: "h2", collapsed: undefined, foldLabel: undefined, noun: undefined },
+  { name: "", collapsed: undefined, noun: undefined },
 );
 const emit = defineEmits<{ toggle: [] }>();
 </script>
@@ -23,8 +20,8 @@ const emit = defineEmits<{ toggle: [] }>();
 <template>
   <header class="folder__head">
     <div class="folder__title">
-      <slot><component :is="tag" class="folder__name">{{ name }}</component></slot>
-      <NestChevron v-if="collapsed !== undefined" folder :noun="noun" :collapsed="collapsed" :label="foldLabel || name || 'folder'" @toggle="emit('toggle')" />
+      <slot><h2 class="folder__name">{{ name }}</h2></slot>
+      <NestChevron v-if="collapsed !== undefined" folder :noun="noun" :collapsed="collapsed" :label="name || 'folder'" @toggle="emit('toggle')" />
     </div>
     <div v-if="$slots.actions" class="folder__actions iconrow"><slot name="actions" /></div>
   </header>

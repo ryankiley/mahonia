@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { IconDotGrid2x3, IconTrashCan } from "~/icons/central";
 import { SvgIcon } from "~/utils/icon";
 import { parseClockSpan } from "~~/shared/clockTime";
 import { typedTime } from "~~/shared/dayTimes";
@@ -128,17 +127,7 @@ function timeEntry(e: Event) {
     </span>
     <!-- its bin under a place's, with the room of the grip a pin has none of: its place in the
          day is its distance along the route -->
-    <div v-if="removable" class="wprow__acts iconrow">
-      <button
-        type="button"
-        class="btn btn--icon btn--ghost foreground-quiet wprow__del"
-        :aria-label="`Remove the ${spoken} at ${spokenAt}`"
-        @click="c.removeWaypoint(waypoint.id)"
-      >
-        <SvgIcon :icon="IconTrashCan" />
-      </button>
-      <span class="btn btn--icon grip grip--held" aria-hidden="true"><SvgIcon :icon="IconDotGrid2x3" /></span>
-    </div>
+    <RowActs v-if="removable" :label="`Remove the ${spoken} at ${spokenAt}`" @remove="c.removeWaypoint(waypoint.id)" />
     <!-- HOW FAR INTO THE DAY it is, first under its name, counted as the day's chart above it
          counts (Ryan, 2026-12-22: "distance into the day, under the name"). No coordinate
          (Ryan, 2026-12-06: "thought we got rid of lat/long"): the map says where. -->

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { intoPiece } from "~~/shared/polyline";
 import { IconExclamationTriangle, IconFootsteps, IconSun, IconSunriseArrowUp, IconSunsetArrowDown } from "~/icons/central";
 import { StairsGlyph } from "~/icons/mahonia";
 import { SvgIcon } from "~/utils/icon";
@@ -80,11 +79,11 @@ const {
   nightAway,
   nightFolded,
   nightKinds,
-  onTrail,
   pinAt,
   profile,
   profileM,
-  intoDay,
+  nightM,
+  pinM,
   jumpsM,
   ranges,
   routeFinishM,
@@ -205,7 +204,7 @@ function pinPlace(w: Waypoint) {
 /** `day` is the one it's walked on, whose guess at its time it shows; none on the rest of the route */
 const pinParts = (w: Waypoint, day?: number): SubPart[] =>
   [
-    distPart(day == null ? intoPiece(jumpsM.value, onTrail(w.alongM)) : intoDay(day, onTrail(w.alongM))),
+    distPart(pinM(w, day)),
     whenPart(typedTime(w), day == null ? "" : guessedTime(dayGuesses.value[day], w.id)),
     notePart(w.note),
   ].filter(isPart);
@@ -222,23 +221,18 @@ const trailEndSaid = (e: DayEntry, i: number) => trailEndMeta(e, i)?.label ?? (e
 /** the trail end's sub-line, part by part, as a row's (subParts): how far into the day, when
  *  it's reached, its height where no night's row says it, its note */
 function endParts(e: DayEntry, i: number): SubPart[] {
-  const height = trailEndHeight(i, e.id);
   return [
     distPart(trailEndOf(i, e.id)?.trailEndM),
     arrivalPart(e, i),
-    height ? { t: height, c: "tripday__fig", sr: "Height " } : null,
+    heightPart(trailEndHeight(i, e.id)),
     notePart(e.endNote),
   ].filter(isPart);
 }
 
-/** the night's: how far into the day it is, and its height. Only on a route, as the editor's:
- *  without one it's the days' miles added up, which says nothing about where the lodge is */
-function nightParts(i: number): SubPart[] {
-  if (nightAway(i)) return [];
-  const end = props.list.routeGeometry ? dayEnds.value[i] : null;
-  const height = campHeights.value[i];
-  return [distPart(end && intoDay(i, end.alongM, "end")), height ? { t: height, c: "tripday__fig", sr: "Height " } : null].filter(isPart);
-}
+/** a height, as a part */
+const heightPart = (t: string | null | undefined): SubPart | null => (t ? { t, c: "tripday__fig", sr: "Height " } : null);
+/** the night's sub-line: how far into the day it is, and its height */
+const nightParts = (i: number): SubPart[] => (nightAway(i) ? [] : [distPart(nightM(i)), heightPart(campHeights.value[i])].filter(isPart));
 
 /** the hike's own trail page (DayEntry.trailUrl), on a trip of several */
 const trailOf = (e: DayEntry) => (isWalk(e) ? parseHikeLink(e.trailUrl, e.trailLabel) : null);
@@ -521,22 +515,16 @@ const tripId = useId();
      editor's itinerary starts a --folder-gap below its legend */
   margin: var(--folder-gap, var(--space-6)) 0 0;
   display: grid;
-  grid-template-columns: 1fr;
 }
 .trip__day,
 .trip__pins,
 .trip__pins > .trip__row {
-  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: 1fr;
-  align-items: baseline;
 }
 /* A DAY IS A FOLDER, as the editor's is: no rule between days and no padding of its
    own (Ryan, 2026-12-06: "remove the hairlines between days in shared"), its groups
-   spaced by atoms/tripday.scss, the steps the editor's day takes. Each takes the whole
-   row of the day's grid. */
+   spaced by atoms/tripday.scss, the steps the editor's day takes. */
 .trip__day {
-  row-gap: 0;
   /* Off screen it isn't rendered (.tripday__day). The days are four fifths of this view and
      every one but the first starts below the map: opening Trip laid all twelve of a
      twelve-day walk out inside the press, 125ms of style and layout in WebKit against 25
@@ -544,14 +532,10 @@ const tripId = useId();
      either end of a line, and above the heading. */
   --day-guess: 830;
 }
-.trip__day > * {
-  grid-column: 1 / -1;
-}
 
 /* A row of the day: its glyph and its name, and under them how far into the day
    it is. A row's name is in the ink the editor's names are typed in. */
 .trip__what {
-  grid-column: 1;
   display: flex;
   align-items: baseline;
   gap: calc(var(--name-x) - var(--icon));
@@ -565,7 +549,6 @@ const tripId = useId();
    height (the editor's .wprow__sub). Set in by a margin, not padding, so a box that clips
    (.tripday__parts) clips at the name's edge. */
 .trip__sub {
-  grid-column: 1 / -1;
   margin-left: var(--name-x);
   color: var(--foreground-tertiary);
 }
@@ -591,18 +574,15 @@ const tripId = useId();
 .trip__pins {
   /* a row's glyph's middle, down from its top: the middle of its first line */
   --rail-mid: calc(var(--space-2) + 0.5lh);
-  row-gap: 0;
 }
 /* the day's own chart under the hike's ground, shorter than the route's, its sub-lines' inset */
 .trip__dayprofile {
-  grid-column: 1 / -1;
   /* a margin, not padding: the readout over it is placed by the chart's own width */
   margin: 0 0 0 var(--name-x);
 }
 /* the hike's two lines take the row's whole width; their steps and type are the
    editor's (atoms/tripday.scss .tripday__hikefigs) */
 .trip__hikefigs {
-  grid-column: 1 / -1;
   margin-left: var(--name-x);
 }
 .trip__pins > .trip__row {
@@ -629,11 +609,6 @@ const tripId = useId();
    step back of a day's, as the editor's (.plan__rest) */
 .trip__rest {
   margin-top: var(--folder-gap, var(--space-6));
-  display: grid;
-  grid-template-columns: 1fr;
-}
-.trip__rest > * {
-  grid-column: 1 / -1;
 }
 .trip__restname {
   color: var(--foreground-tertiary);

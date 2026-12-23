@@ -62,12 +62,11 @@ export const pieceAt = (jumpsM: readonly number[], alongM: number): number => ju
 /**
  * How far into its own piece a distance along the route is: what's read out where the route
  * breaks, since each piece is a walk of its own and a sum across the drive between two is a
- * distance nobody walks. On a route of one piece, the distance as it is. A day's `start` or
- * `end` at a break, to the metre its range is rounded to, is the start of the piece after it
- * or the end of the one before; anywhere else at a break is the end (pieceAt).
+ * distance nobody walks. On a route of one piece, the distance as it is. A day's `end` at a
+ * break, to the metre its range is rounded to, is the end of the piece before it.
  */
-export function intoPiece(jumpsM: readonly number[], alongM: number, at?: "start" | "end"): number {
-  const slack = at === "start" ? 1 : at === "end" ? -1 : 0;
+export function intoPiece(jumpsM: readonly number[], alongM: number, at?: "end"): number {
+  const slack = at === "end" ? -1 : 0;
   return Math.max(0, alongM - (jumpsM[pieceAt(jumpsM, alongM + slack) - 1] ?? 0));
 }
 

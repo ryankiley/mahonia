@@ -180,9 +180,15 @@ textarea.folder__name {
 .folder {
   position: relative;
 }
-/* THE NAME'S FIRST LINE, which the chevron and the buttons centre on however many it wraps to */
+/* a name and what sits opposite it, at every width: no item columns, whose name column cut a
+   long one short with the row empty beside it */
 .folder__head {
+  /* the name's first line, which the chevron and the buttons centre on however many it wraps to */
   --head-line: calc(var(--text-title) * var(--leading-normal) + 2 * var(--head-pad, var(--space-1)));
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  margin-bottom: var(--space-1);
 }
 .folder__title > .folder__collapse {
   align-self: flex-start;
@@ -194,14 +200,6 @@ textarea.folder__name {
     height: var(--touch-target);
     margin-block: calc((var(--head-line) - var(--touch-target)) / 2);
   }
-}
-/* a name and what sits opposite it, at every width: no item columns, whose name column cut a
-   long one short with the row empty beside it */
-.folder__head {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-4);
-  margin-bottom: var(--space-1);
 }
 /* under a thumb the chevron's target reaches past its glyph, and must stop short of the bin's */
 @media (pointer: coarse) {
@@ -228,7 +226,28 @@ textarea.folder__name {
   align-items: center;
   height: var(--head-line);
 }
-/* packing hides the folder's editing chrome (a FOLDER's: a trip day's heading keeps its bin) — the actions cluster and the add row.
+/* THE BIN RESTS UNSEEN under a pointer that can hover, and comes back when the heading
+   is under the pointer or holds focus: what the rows do with Duplicate and Remove
+   (ItemRow, the 2026-09-05 pick), and for their reason. The GRIP STAYS, as the rows'
+   does: it is the handle the folder is moved by, and it marks the heading's right edge.
+   This rule used to argue the opposite, that a folder's controls are always visible
+   because the rows' were; the rows changed and the heading was left showing a bin at
+   rest beside rows that showed none (Ryan, 2026-11-27).
+   Touch keeps both always: nothing hovers there. A trip day's bin does the same; My Gear's
+   buttons don't wear it. */
+@media (hover: hover) and (pointer: fine) {
+  .folder__bin {
+    opacity: 0;
+    transition: opacity var(--spring-fade-dur) var(--spring-fade);
+  }
+  .folder__head:hover .folder__bin,
+  .folder__head:focus-within .folder__bin {
+    opacity: 1;
+  }
+}
+
+/* packing hides the folder's editing chrome — the actions cluster and the add row — and not a
+   trip day's, which is no .folder.
    CSS off the editor body's data-rowface (it goes with the rows) rather than the v-ifs
    these used to be, for the same reason as the item-row faces (atoms/item.scss): mounting fourteen of these
    clusters back was most of what a packing→gear switch still paid once the rows

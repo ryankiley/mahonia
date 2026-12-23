@@ -393,8 +393,7 @@ const asHeight = (m: number) => heightValue(m, props.distanceUnit);
  *
  * Nothing here changes what is measured — only how many of its digits are asserted.
  */
-// formatDistancePadded IS the fixed-decimal reading — the same one the waypoint rows
-// use for their column, and for the same width-holding reason
+// formatDistancePadded IS the fixed-decimal reading, which holds its width
 const readDistance = (m: number) => formatDistancePadded(m, props.distanceUnit);
 // its OWN metric step (5 m), coarser than the day rows' heightStepFor: a figure
 // rewritten under a moving cursor has to hold still, where a stated one can be exact
