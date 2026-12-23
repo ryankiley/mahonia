@@ -6,7 +6,7 @@ import { DAY_WALK, type DayEntry, type HikeEnd, type NightKind, type PlaceKind, 
 export { isLatLon, storedCoord } from "./coord";
 
 // A PLACE on a trip day: a hotel, a bus stop, a restaurant, found by name while it's typed
-// into a day's "Add a place" (Ryan, 2026-12-06: "similar to how typing into a gear list
+// into a day's "Add something" (Ryan, 2026-12-06: "similar to how typing into a gear list
 // tries to figure out your gear item with each character").
 //
 // Found with Photon (photon.komoot.io), komoot's search over OpenStreetMap, through our
@@ -155,6 +155,8 @@ const KINDS_NEARBY = wordSet(
 );
 const JOINING = wordSet("a an the to at in on out up off of for and or with from by back go get early late quick first last our my");
 
+const wordsOf = (text: string) => text.toLowerCase().normalize("NFC").match(/[\p{L}\p{N}]+/gu) ?? [];
+
 /**
  * Whether what's typed names no place to search for: only words for what a day does, and
  * the small ones between them ("Lunch", "Drive to", "Pack up and check out"), or, with
@@ -162,12 +164,33 @@ const JOINING = wordSet("a an the to at in on out up off of for and or with from
  * "Lunch Counter", "Bus to Chamonix".
  */
 export function namesNoPlace(text: string, near: boolean): boolean {
-  const words = text.toLowerCase().normalize("NFC").match(/[\p{L}\p{N}]+/gu) ?? [];
+  const words = wordsOf(text);
   return (
     words.some((w) => DOINGS.has(w) || KINDS_NEARBY.has(w)) &&
     words.every((w) => DOINGS.has(w) || JOINING.has(w) || (!near && KINDS_NEARBY.has(w)))
   );
 }
+
+// …and the map's words for what a place is, which its row may say under it (placeWhat)
+const KINDS = wordSet(
+  "accommodation airfield alpine aerodrome arch archaeological area art artwork attraction bay beach bench bicycle block boat bridge building cable camera cape car caravan castle cave " +
+    "chalet chemist church city cliff climbing clothes convenience court department drinking entrance fast ferry field forest fountain fuel gallery garden gate gift glacier gondola guest halt hamlet historic hospital " +
+    "house houses ice information interest island lake library lighthouse locality lodging marketplace memorial monument motel mountain museum national nature neighbourhood outdoor park " +
+    "pass peak peninsula picnic pitch place platform playground position post office quarter railway region rental reserve reservation booking ridge river rock ruins saddle shelter shrine shower shrub sight site spring sports square stadium " +
+    "stand stream suburb swimming table tap taxi temple terminal theatre toilets tourist tower town trailhead tram transport tree valley viewpoint village volcano water waterfall well wilderness wood worship zoo",
+);
+/** Whether a name says only what kind of thing it is, "Hotel", "Dinner", "Mountain pass", and
+ *  nothing that's this one's own: "Meet Sam", "Dinner with Sam". */
+export function isPlainKind(name: string): boolean {
+  const words = wordsOf(name);
+  return words.length > 0 && words.every((w) => DOINGS.has(w) || KINDS_NEARBY.has(w) || KINDS.has(w) || JOINING.has(w) || /^\d+$/.test(w));
+}
+// A ride is known by what it is, and its place is only where you board: "Piazzale Monte Bianco"
+// over a bus read as where it goes. Not where rides are had from, which is a place.
+const RIDES = wholeWords("bus|train|taxi|shuttle|ferry|drive|driving|transfer|pick-?up|tram|metro|car");
+const RIDE_PLACES = wholeWords("stops?|station|halt|platform|position|stand|terminal|rental|parking|cable|luggage|baggage|bags");
+/** Whether a name is a ride's, and says no more: "Bus", "Taxi back" */
+export const isPlainRide = (name: string): boolean => isPlainKind(name) && RIDES.test(name) && !RIDE_PLACES.test(name);
 
 /** What kind a place is: as picked, else as its name says, else just a place. */
 export function placeKindOf(e: Pick<DayEntry, "label" | "kind">): PlaceKind {
@@ -202,18 +225,30 @@ export const TRAIL_END = "Trail end";
 export const trailEndIdOf = (walkId: string) => `${walkId}.to`;
 
 /**
- * A row's place, by the map's name and where it is: a place row's `place`, the walk's
- * trailhead. What the row is called, its common name, comes first and this after it
- * (Ryan, 2026-12-06: "common name of row, then a maps named location too"). A row from
- * before rows had a `place`, picked from the search, held the place's name as its label
- * and its position beside it: that is where it is.
+ * A row's place, by the map's name and where it is: a place row's `place`. A row from before rows had a `place`, picked from the search, held the place's name as
+ * its label and its position beside it: that is where it is.
  */
 export function placeOf(e: DayEntry): HikeEnd | undefined {
-  if (e.kind === DAY_WALK) return e.from;
   const located = e.lat != null && e.lon != null;
   const label = e.place ?? (located ? e.label : undefined);
   return label ? { label, ...(located ? { lat: e.lat, lon: e.lon } : {}) } : undefined;
 }
+
+/**
+ * Whether a row is called by its place, over what it is, as a gear row's product is over its type
+ * (Ryan, 2026-12-23). THE MORE SPECIFIC NAME LEADS: a hotel's or a restaurant's does over "Hotel"
+ * and "Dinner", and somebody's own words, "Meet Sam", do over the café they meet at. A ride's does
+ * too, however plain.
+ */
+export function placeLeads(e: DayEntry): boolean {
+  const place = placeOf(e)?.label;
+  return !!place && (place === e.label || (isPlainKind(e.label) && !isPlainRide(e.label)));
+}
+/** What a place's row is called, by that. The other of the two goes under it, where it's said at
+ *  all: what it is (rowWhat), or where (placeOf). */
+export const rowName = (e: DayEntry): string => (placeLeads(e) && placeOf(e)?.label) || e.label;
+/** What a row called by its place is, said under that: "" where nothing says */
+export const rowWhat = (e: DayEntry): string => (rowName(e) === e.label ? "" : e.label);
 
 /** A place with a position, as the route map draws it: which day it's on, by number,
  *  and what kind it is, for its glyph. */
@@ -221,7 +256,7 @@ export interface MapPlace extends LatLon {
   id: string;
   /** the place, by the map's name for it */
   label: string;
-  /** what it is on the day, its row's common name: "Breakfast", "Trailhead" */
+  /** what it is on the day, under the place: "Breakfast", "Trailhead" */
   what: string;
   day: number;
   /** a place's kind, or which end of the day's walk it is */

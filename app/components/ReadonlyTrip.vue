@@ -10,7 +10,7 @@ import { dayTimeline, isWalk, nightIsFlight, shownDayCount } from "~~/shared/tri
 import { formatHours, guessedTime, typedEnd, typedTime } from "~~/shared/dayTimes";
 import { walkerLoad, walkingHoursByDay } from "~~/shared/tripLoad";
 import { clockIcon } from "~/utils/clockIcon";
-import { pinHref, placeKindOf, placeOf, TRAIL_END, trailEndIdOf, TRAILHEAD } from "~~/shared/places";
+import { pinHref, placeKindOf, placeLeads, placeOf, rowWhat, TRAIL_END, trailEndIdOf, TRAILHEAD } from "~~/shared/places";
 import { HIKE_END_ICON, PLACE_KIND_META } from "~/utils/placeKinds";
 import {
   distanceFieldValue,
@@ -186,10 +186,10 @@ const distPart = (m: number | null | undefined): SubPart | null => {
 };
 const timePart = (e: DayEntry, i: number) => whenPart(typedTime(e), guessedTime(dayGuesses.value[i], e.id));
 const arrivalPart = (walk: DayEntry, i: number) => whenPart(typedEnd(walk), guessedTime(dayGuesses.value[i], trailEndIdOf(walk.id)), "Reached");
-/** a timeline row's sub-line after where it is (placeOf), part by part: its time, its
+/** a timeline row's sub-line, part by part: what it is, under a place's name, its time, its
  *  note. The walk's figures are a block under it (hikeFacts). */
 function subParts(e: DayEntry, i: number): SubPart[] {
-  return [timePart(e, i), notePart(e.note)].filter(isPart);
+  return [whatPart(e), timePart(e, i), notePart(e.note)].filter(isPart);
 }
 
 /** a pin on the route as a row reads it, as the editor's: its name, the way out to where it
@@ -214,8 +214,11 @@ const [DefinePin, PinRow] = reusableTemplate<{ w: Waypoint; day?: number }>();
 
 /** whether the hike's trail end has a row: a place, a note, or when it's reached */
 const listsTrailEnd = (e: DayEntry, i: number) => !!(e.to || e.endNote || arrivalPart(e, i) || trailEndOf(i, e.id));
-/** where a row is, said under its name: not the hike's, whose name is where it starts */
-const rowPlace = (e: DayEntry) => (isWalk(e) ? undefined : placeOf(e));
+/** where a row not called by its place is: the bus's stop, the café you meet at. The hike's
+ *  is its name */
+const placeUnder = (e: DayEntry) => (isWalk(e) || placeLeads(e) ? undefined : placeOf(e));
+/** what a row called by its place is */
+const whatPart = (e: DayEntry): SubPart | null => (rowWhat(e) ? { t: rowWhat(e), c: "trip__is" } : null);
 /** what a trail end's glyph says, spoken: the night or the finish it is, or the trail end */
 const trailEndSaid = (e: DayEntry, i: number) => trailEndMeta(e, i)?.label ?? (e.to ? TRAIL_END : null);
 /** the trail end's sub-line, part by part, as a row's (subParts): how far into the day, when
@@ -382,20 +385,20 @@ const tripId = useId();
             <li class="trip__row" :class="{ tripday__onhike: isWalk(e) && listsTrailEnd(e, i) }">
               <span class="trip__what">
                 <SvgIcon :icon="isWalk(e) ? HIKE_END_ICON.trailhead : PLACE_KIND_META[placeKindOf(e)].icon" class="trip__node" aria-hidden="true" />
-                <!-- its common name, as the editor's row reads it: the hike's is where it
+                <!-- where it is, as the editor's row reads it, or what it is: the hike's is where it
                      starts, or Trailhead while that isn't said and it has another end to
                      list, its trail end a row of its own after its pins. The glyph says
                      which end it is, so it's spoken. -->
                 <span v-if="isWalk(e) && e.from"><span class="visually-hidden">{{ TRAILHEAD }}: </span><TripPlaceAt :place="e.from" name /></span>
-                <span v-else>{{ isWalk(e) && listsTrailEnd(e, i) ? TRAILHEAD : e.label }}</span>
+                <span v-else-if="isWalk(e)">{{ listsTrailEnd(e, i) ? TRAILHEAD : e.label }}</span>
+                <TripPlaceAt v-else-if="placeLeads(e)" :place="placeOf(e)!" name />
+                <span v-else>{{ e.label }}</span>
               </span>
-              <!-- the sub-line a shared gear row has (ReadonlyItemRow's .item__rosub): where
-                   it is, first, upright in the gear type's voice and a way out to Google
-                   Maps where it knows where it is, with the arrow every link out of the
-                   page wears (Forecast's); then its time; then the note in the aside
+              <!-- the sub-line a shared gear row has (ReadonlyItemRow's .item__rosub): what
+                   it is, first, upright in the gear type's voice; then its time; then the note in the aside
                    voice. -->
-              <span v-if="rowPlace(e) || subParts(e, i).length" class="trip__sub tripday__parts">
-                <span v-if="rowPlace(e)" class="tripday__part"><TripPlaceAt :place="rowPlace(e)!" /></span>
+              <span v-if="placeUnder(e) || subParts(e, i).length" class="trip__sub tripday__parts">
+                <span v-if="placeUnder(e)" class="tripday__part"><TripPlaceAt :place="placeUnder(e)!" /></span>
                 <SubLineParts :parts="subParts(e, i)" />
               </span>
               <!-- THE HIKE'S FIGURES AND GROUND, under its row and not at the top of the
@@ -588,7 +591,11 @@ const tripId = useId();
 .trip__pins > .trip__row {
   padding-block: var(--space-2);
 }
-/* a row's time, its sub-line's first part: a figure, upright */
+/* what a place is, in the editor's ink for it */
+.trip__is {
+  color: var(--foreground-secondary);
+}
+/* a row's time: a figure, upright */
 .trip__when {
   color: var(--foreground-secondary);
   font-variant-numeric: tabular-nums;

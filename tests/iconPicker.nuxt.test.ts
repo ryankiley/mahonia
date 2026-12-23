@@ -24,7 +24,7 @@ describe("the icon picker", () => {
   });
 
   it("names every square, marks the current one, and picks", async () => {
-    const w = mount(PlaceKindPicker, { props: { kind: "food", label: "Breakfast" }, attachTo: document.body });
+    const w = mount(PlaceKindPicker, { props: { kind: "food", label: "Breakfast", options: PLACE_KIND_OPTIONS }, attachTo: document.body });
     const card = await openCard(w);
     const cells = card.findAll("button");
     expect(names(cells)).toEqual(PLACE_KIND_OPTIONS.map((o) => o.label));

@@ -260,8 +260,7 @@ describe("normalizeDay", () => {
     ]);
   });
 
-  // a row's common name, then where it is (Ryan, 2026-12-06: "common name of row, then a
-  // maps named location too"); the walk's are its ends, and its trail end has a note
+  // where a row is, beside what it is; the walk's are its ends, and its trail end has a note
   it("keeps a place's name for where it is, and the trail end's note on the walk alone", () => {
     const got = normalizeDay(
       day({
