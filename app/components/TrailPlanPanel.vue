@@ -419,10 +419,14 @@ function commitNightName(d: TripDay | null, i: number, e: Event) {
  * under an id that says it was added (walksNowhere).
  */
 function addHike(i: number) {
+  // a blank row open on the day gives its place to the hike, which grows from its height
+  const blankHeight = draft.value?.day === i && isBlank(draft.value.entry) ? draftRow()?.offsetHeight : undefined;
   leaveField();
+  dropFold();
   draft.value = null; // a blank one: any other is added by now
   const dayEl = () => document.querySelector<HTMLElement>(`[data-plan-day="${i}"]`);
   const hadFigures = !!dayEl()?.querySelector(".plan__data");
+  const apart = listsNothing(dayEl());
   const d = days.value[i] ?? null;
   const from = walksOf(days.value[i - 1]).at(-1)?.to;
   const entries = dayTimeline(d?.entries, dayKey(d, i), true).map((e) => (isWalk(e) ? { ...e, id: newId(), ...(from && !e.from ? { from } : {}) } : e));
@@ -431,7 +435,7 @@ function addHike(i: number) {
     const day = dayEl();
     const id = entries.find(isWalk)?.id;
     const rows = [day?.querySelector<HTMLElement>(`[data-entry="${id}"]`), day?.querySelector<HTMLElement>(`[data-entry-end="${id}"]`)].filter((r) => !!r);
-    if (rows[0]) revealRows(rows, linksUnder(rows[0]), hadFigures ? null : day?.querySelector<HTMLElement>(".plan__data"));
+    if (rows[0]) revealRows(rows, linksUnder(rows[0]), { apart, from: blankHeight, figures: hadFigures ? null : day?.querySelector<HTMLElement>(".plan__data") });
     document.querySelector<HTMLInputElement>(`input[aria-label^="Distance on day ${i + 1},"]`)?.focus({ preventScroll: true });
   });
 }
@@ -528,17 +532,26 @@ const draft = shallowRef<Draft | null>(null);
 const leaveField = () => (document.activeElement as HTMLElement | null)?.blur();
 /** the blank row on its way back into the link, while it is */
 let folding: Animation[] | null = null;
+/** its row is going now, or another opening: what the fold held on the links is let go of,
+ *  or it would hold them where it left them */
+function dropFold() {
+  for (const a of folding ?? []) a.cancel();
+  folding = null;
+}
 const draftRow = () => document.querySelector<HTMLElement>("[data-draft]");
+/** a day with nothing listed yet, a blank row aside: its links stand at the page's margin,
+ *  not under the names (.plan__wpadd below, which asks the same) */
+const listsNothing = (day: Element | null | undefined) => !day?.querySelector(".plan__wplist > li:not([data-draft])");
 const linksUnder = (row: Element | null) => row?.closest(".tripday__list")?.querySelector<HTMLElement>(".plan__wpadd");
 function openDraft(i: number) {
   leaveField();
   // still there, so it's blank: on this day, it's the row asked for
   if (draft.value?.day === i) return draftRow()?.querySelector("input")?.focus();
-  folding = null;
+  dropFold();
   draft.value = { day: i, entry: { id: newId(), label: "" } };
   void nextTick(() => {
     const row = draftRow();
-    if (row) revealRows([row], linksUnder(row));
+    if (row) revealRows([row], linksUnder(row), { apart: listsNothing(row.closest(".tripday__list")), linksStay: true });
   });
 }
 function editDraft(patch: Partial<DayEntry>, picked?: PickedPlace) {
@@ -584,9 +597,19 @@ function onDraftEnter() {
 function onDraftFocusOut(e: FocusEvent) {
   const row = e.currentTarget as HTMLElement;
   const d = draft.value;
-  if (!d || row.contains(e.relatedTarget as Node | null)) return;
-  const runs = isBlank(d.entry) ? foldRow(row, linksUnder(row)) : null;
-  if (!runs) return addDraft();
+  if (!d || folding || row.contains(e.relatedTarget as Node | null)) return;
+  if (!isBlank(d.entry)) return addDraft();
+  // the window left, not the row: a blank one waits to be come back to, as a gear row does
+  if (!e.relatedTarget && !document.hasFocus()) return;
+  foldDraft(row);
+}
+/** The row goes unadded, back into the link: left blank, or by its own bin. */
+function foldDraft(row: HTMLElement) {
+  const runs = foldRow(row, linksUnder(row), listsNothing(row.closest(".tripday__list")));
+  if (!runs) {
+    draft.value = null;
+    return;
+  }
   folding = runs;
   Promise.all(runs.map((a) => a.finished)).then(
     () => {
@@ -597,6 +620,10 @@ function onDraftFocusOut(e: FocusEvent) {
     },
     () => {},
   );
+}
+function binDraft() {
+  const row = draftRow();
+  if (row && !folding) foldDraft(row);
 }
 /** Come back to while it folds: it opens again from where it is. */
 function onDraftFocusIn() {
@@ -1574,7 +1601,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 />
               </span>
               <span class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i] }}</span></span>
-              <button type="button" class="btn btn--icon btn--ghost foreground-quiet wprow__del" :aria-label="`Remove the new place from day ${i + 1}`" @click="draft = null">
+              <button type="button" class="btn btn--icon btn--ghost foreground-quiet wprow__del" :aria-label="`Remove the new place from day ${i + 1}`" @click="binDraft">
                 <SvgIcon :icon="IconTrashCan" />
               </button>
               <!-- nowhere to drag it until it's added, but its column holds, so nothing moves then -->
@@ -1859,7 +1886,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    the next row in it, as .folder__add is under a folder's items. */
 .plan__wpadd {
   display: flex;
-  column-gap: var(--space-4);
+  column-gap: var(--space-5);
   padding-block: var(--space-2);
   border-top: 1px solid var(--border-primary);
 }
@@ -1960,6 +1987,14 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 /* "Add a place" stands under the names, its rule with theirs */
 .plan__wps--day > .plan__wpadd {
   margin-left: var(--name-x);
+  transition: margin-left var(--spring-step-dur) var(--spring-step);
+}
+/* …and with no names to stand under, at the page's margin with the day's title and note,
+   where the indent read as a mistake. A blank row being added isn't one yet: the links hold
+   still beside it, and go back where they were if it's left blank. */
+.plan__wps--day > .plan__wplist:not(:has(> li:not([data-draft]))) + .plan__wpadd {
+  margin-left: 0;
+  border-top: 0;
 }
 /* PICKED UP, a gear row's lift (ItemRow's .item-wrap.is-dragging): off the page, following
    the pointer, its own line and hairline left behind. */
