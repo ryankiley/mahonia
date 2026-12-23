@@ -56,16 +56,16 @@
    breakdown stands: nothing above the list changes height, so in the switch the rows only
    move sideways, for the checkbox. The breakdown used to fold away for a bar under it, and
    carried the list up 132px on a phone and back (Ryan, 2026-12-23: "The text moves up and
-   down rather than just left to right"). No slot to wait out, so what arrives comes in on
-   the views' beat. */
+   down rather than just left to right"). There is no slot to wait out, so one fades into the
+   other with no gap: a wait left the spot empty for 300ms, and it flickered. */
 .editor__body :is(.packbar, .totals__chips) {
-  transition: opacity var(--t-view-in), visibility 0s;
+  transition: opacity var(--spring-fade-dur) var(--spring-fade), visibility 0s;
 }
 .editor__body:not([data-face="pack"]) .packbar,
 .editor__body[data-face="pack"] .totals__chips {
   opacity: 0;
   visibility: hidden;
-  transition: opacity var(--t-out), visibility 0s linear var(--mode-slot);
+  transition: opacity var(--spring-fade-dur) var(--spring-fade), visibility 0s linear var(--spring-fade-dur);
 }
 
 // ── Editing ↔ the rest: each folder's add row ────────────────────────────────────
