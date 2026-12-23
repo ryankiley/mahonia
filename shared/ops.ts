@@ -11,7 +11,7 @@ import { tidyProse, tidyText } from "./tidyText";
 import { boundedRound, normalizeDistanceUnit, normalizeTrailAscentM, normalizeTrailDistanceM } from "./trailDistance";
 import { MAX_URL_LEN, normalizeTrailLabel, normalizeTrailUrl, safeUrl } from "./trailLink";
 import type { Classification, DayEntry, Folder, HikeEnd, Item, ListMeta, ListMetaKey, ListSnapshot, ListState, NightKind, Person, Route, TripDay, Unit, Waypoint } from "./types";
-import { CLASSIFICATIONS, DAY_WALK, NIGHT_KINDS, PLACE_KINDS, UNITS, WAYPOINT_KINDS } from "./types";
+import { CLASSIFICATIONS, DAY_FLIGHT, DAY_WALK, LANDS_ON, NIGHT_KINDS, PLACE_KINDS, UNITS, WAYPOINT_KINDS } from "./types";
 import { MAX_PERSON_NAME_LEN, personNameTaken, UNASSIGNED } from "./people";
 import { isLatLon, storedCoord } from "./coord";
 import { isClock } from "./clockTime";
@@ -798,26 +798,43 @@ function cleanEntries(raw: unknown): DayEntry[] | undefined {
     // a few walks a day at most: a park day's two hikes, not a list of them
     const walk = kind === DAY_WALK;
     if (walk && out.filter((x) => x.kind === DAY_WALK).length >= MAX_HIKES_A_DAY) continue;
+    const flight = kind === DAY_FLIGHT;
+    // two ends of its own, and so no place
+    const ends = walk || flight;
     const note = cleanNote(rawNote);
     const place = cleanLabel(rawPlace);
-    const from = walk ? cleanHikeEnd(rawFrom) : undefined;
-    const to = walk ? cleanHikeEnd(rawTo) : undefined;
-    const endNote = walk ? cleanNote(rawEndNote) : undefined;
+    const from = ends ? cleanHikeEnd(rawFrom) : undefined;
+    const to = ends ? cleanHikeEnd(rawTo) : undefined;
+    const endNote = ends ? cleanNote(rawEndNote) : undefined;
     out.push({
       id,
       label,
-      ...(!walk && place ? { place } : {}),
-      ...(!walk ? storedLatLon(lat, lon) : {}),
+      ...(!ends && place ? { place } : {}),
+      ...(!ends ? storedLatLon(lat, lon) : {}),
       ...(note ? { note } : {}),
-      ...(walk || (PLACE_KINDS as readonly unknown[]).includes(kind) ? { kind } : {}),
-      ...cleanTimes({ time, until }),
+      ...(ends || (PLACE_KINDS as readonly unknown[]).includes(kind) ? { kind } : {}),
+      ...cleanTimes({ time, until: flight ? undefined : until }),
       ...(from ? { from } : {}),
       ...(to ? { to } : {}),
       ...(endNote ? { endNote } : {}),
       ...(walk ? walkFields(e as DayEntry) : {}),
+      ...(flight ? flightFields(e as DayEntry) : {}),
     });
   }
   return out.length ? out : undefined;
+}
+
+/** the most a flight's number holds: "United 9632" */
+export const MAX_FLIGHT_NO_LEN = 24;
+/** What only a flight keeps. The landing's time stands without the departure's, and may be the
+ *  earlier of the two: they're on different clocks. */
+function flightFields(e: DayEntry): Partial<DayEntry> {
+  const flightNo = cleanLabel(e.flightNo)?.slice(0, MAX_FLIGHT_NO_LEN).trim();
+  return {
+    ...(isClock(e.landTime) ? { landTime: e.landTime } : {}),
+    ...(LANDS_ON[e.landsOn as number] ? { landsOn: e.landsOn } : {}),
+    ...(flightNo ? { flightNo } : {}),
+  };
 }
 
 /** What only a walk keeps: its trail's page and that page's name, the trail it follows on
@@ -890,10 +907,11 @@ const routeClimb = (raw: Partial<Route>) => {
 
 /** One end of a walk as stored: a named place, with where it is only as a whole one. */
 function cleanHikeEnd(raw: unknown): HikeEnd | undefined {
-  const { label: rawLabel, lat, lon } = (raw ?? {}) as HikeEnd;
+  const { label: rawLabel, lat, lon, city: rawCity } = (raw ?? {}) as HikeEnd;
+  const city = cleanLabel(rawCity);
   const label = cleanLabel(rawLabel);
   if (!label) return undefined;
-  return { label, ...storedLatLon(lat, lon) };
+  return { label, ...storedLatLon(lat, lon), ...(city ? { city } : {}) };
 }
 
 /** A position as stored, only as a whole one: a lone latitude says nothing. */

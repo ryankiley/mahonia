@@ -227,7 +227,7 @@ export interface DayEntry {
   /** a span's end, "08:20", after `time`: the taxi "between 8:00 and 8:20" */
   until?: string;
   /**
-   * The walk's two ends, on the walk only: where it starts, the trailhead, and where it
+   * The walk's two ends, on the walk, and on a flight its airports: where it starts, the trailhead, and where it
    * ends, the trail end (Ryan, 2026-12-06: "we need a geolocation for start point and end
    * point"). With both picked from the place search on a list with a route, the day's
    * stretch of it runs between them (shared/tripDay tripDayRanges), so a day a bus or a
@@ -239,6 +239,14 @@ export interface DayEntry {
    *  walk's own row): "Bus back at 5:10" (Ryan, 2026-12-06: "trailhead and trail end can
    *  take notes too") */
   endNote?: string;
+  /**
+   * What only a flight has (DAY_FLIGHT): its `from` and `to` are its airports, `time` when it
+   * leaves and `endNote` the landing's note. `landTime` is on the clock where it lands, and
+   * `landsOn` how many days after the one it leaves on; absent, the same day.
+   */
+  landTime?: string;
+  landsOn?: number;
+  flightNo?: string;
   /** The trail's page for this walk, on the walk only: AllTrails, or any http(s) link, as
    *  ListMeta's trailUrl is the whole trip's, and stored the same way (normalizeTrailUrl).
    *  A trip of several hikes has one a hike. It only points at the page: the distance and
@@ -271,6 +279,8 @@ export interface HikeEnd {
   label: string;
   lat?: number;
   lon?: number;
+  /** a flight's airport's, which names the flight (shared/flights flightName) */
+  city?: string;
 }
 
 /**
@@ -297,7 +307,12 @@ export const SLEEP_KINDS = { stay: "hotel", hut: "hut", camp: undefined } as con
  * and time off the day's figures, so it stores only its name, time and note.
  */
 export const DAY_WALK = "walk";
-export type DayEntryKind = PlaceKind | typeof DAY_WALK;
+/** …or A FLIGHT, one row with two ends as the walk is (shared/flights) */
+export const DAY_FLIGHT = "flight";
+/** when a flight lands, counted in days from the one it leaves on. Here and not with the rest of
+ *  a flight, whose words the ops every editor loads have no use for */
+export const LANDS_ON = ["Same day", "+1 day", "+2 days"] as const;
+export type DayEntryKind = PlaceKind | typeof DAY_WALK | typeof DAY_FLIGHT;
 
 /**
  * The kinds of night a day can end in. Camp is the default and is never stored; the

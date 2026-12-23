@@ -1,5 +1,6 @@
+import { landingDay, landingIdOf, LANDING_LABEL } from "./flights";
 import type { LatLon } from "./polyline";
-import { DAY_WALK, type DayEntry, type HikeEnd, type NightKind, type PlaceKind, type Waypoint, type WaypointKind } from "./types";
+import { DAY_FLIGHT, DAY_WALK, type DayEntry, type HikeEnd, type NightKind, type PlaceKind, type Waypoint, type WaypointKind } from "./types";
 
 // the coordinate checks live apart, in ./coord, so the ops that every editor loads can
 // use them without bringing the place search and its kind words into the first load
@@ -31,6 +32,9 @@ export interface PlaceHit {
   /** the ground it covers, west, south, east and north, where it's more than a point: a town,
    *  an island, a country */
   box?: [number, number, number, number];
+  /** an airport's code, "HND", and the city it's in, where a flight's end asked */
+  code?: string;
+  city?: string;
 }
 
 /** A place picked from the search, or typed by name, as the day's place field hands it on:
@@ -41,6 +45,7 @@ export interface PickedPlace {
   lon?: number;
   kind?: PlaceKind;
   category?: string;
+  city?: string;
 }
 
 /** The fewest characters a place search is sent for. One more than the gear menu's:
@@ -194,6 +199,7 @@ export const isPlainRide = (name: string): boolean => isPlainKind(name) && RIDES
 
 /** What kind a place is: as picked, else as its name says, else just a place. */
 export function placeKindOf(e: Pick<DayEntry, "label" | "kind">): PlaceKind {
+  if (e.kind === DAY_FLIGHT) return "departure";
   return (e.kind !== DAY_WALK && e.kind) || guessPlaceKind(e.label) || "place";
 }
 
@@ -222,7 +228,7 @@ export const TRAILHEAD = "Trailhead";
 export const TRAIL_END = "Trail end";
 /** The id the walk's trail end goes by where it stands as a row of its own: its pin on the
  *  map, its note's field, its time. Stored on the walk's row, it has none of its own. */
-export const trailEndIdOf = (walkId: string) => `${walkId}.to`;
+export const trailEndIdOf = landingIdOf;
 
 /**
  * A row's place, by the map's name and where it is: a place row's `place`. A row from before rows had a `place`, picked from the search, held the place's name as
@@ -347,6 +353,11 @@ export function locatedPlaces(days: readonly ({ entries?: DayEntry[] } | null | 
     (d?.entries ?? []).flatMap((e): MapPlace[] => {
       const at = (p: HikeEnd | undefined, id: string, what: string, kind: MapPlace["kind"]): MapPlace[] =>
         p?.lat != null && p.lon != null ? [{ id, label: p.label, what, lat: p.lat, lon: p.lon, day: i + 1, kind }] : [];
+      if (e.kind === DAY_FLIGHT)
+        return [
+          ...at(e.from, `${e.id}.from`, "Departure", "departure"),
+          ...at(e.to, landingIdOf(e.id), LANDING_LABEL, "arrival").map((p) => ({ ...p, day: landingDay(e, i, days.length) + 1 })),
+        ];
       return e.kind === DAY_WALK
         ? [...at(e.from, `${e.id}.from`, TRAILHEAD, "trailhead"), ...at(e.to, trailEndIdOf(e.id), TRAIL_END, "trailend")]
         : at(placeOf(e), e.id, e.label, placeKindOf(e));

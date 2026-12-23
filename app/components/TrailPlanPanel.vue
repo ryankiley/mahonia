@@ -3,15 +3,17 @@ import { IconDotGrid2x3, IconExclamationTriangle, IconDrop, IconFire2, IconFoots
 import { clockIcon } from "~/utils/clockIcon";
 import { StairsGlyph } from "~/icons/mahonia";
 import { SvgIcon } from "~/utils/icon";
-import { DAY_WALK, type DayEntry, type HikeEnd, type ListSnapshot, type NightKind, type PlaceKind, type TripDay, type Waypoint } from "~~/shared/types";
+import { DAY_FLIGHT, DAY_WALK, LANDS_ON, type DayEntry, type HikeEnd, type ListSnapshot, type NightKind, type PlaceKind, type TripDay, type Waypoint } from "~~/shared/types";
+import { FLIGHT_LABEL, flightName, flightNamed, isFlightRow, landingIdOf, landingName, landsApart, landsLater, landsWords, tidyFlightNo, withLandingDay, type Landing } from "~~/shared/flights";
+import { reusableTemplate } from "~/utils/reusableTemplate";
 import { uid as newId } from "~~/shared/id";
 import type { PersonSelection } from "~~/shared/people";
 import { estimateHikes, restingKcal } from "~~/shared/tripPlan";
-import { MAX_DAYS, MAX_LABEL_LEN, type DayPatch } from "~~/shared/ops";
+import { MAX_DAYS, MAX_FLIGHT_NO_LEN, MAX_LABEL_LEN, type DayPatch } from "~~/shared/ops";
 import { shiftIsoDate } from "~~/shared/calendar";
 import { dayLabel, dayTimeline, END_OFF_ROUTE_M, isWalk, moveDayRow, nightIsFlight, nightKindOf, placeByTime, placeNewRow, shownDayCount, tripDayRanges } from "~~/shared/tripDay";
 import { parseClockEnd, parseClockSpan } from "~~/shared/clockTime";
-import { formatHours, guessedTime, typedEnd, typedTime } from "~~/shared/dayTimes";
+import { formatHours, guessedTime, typedEnd, typedLanding, typedTime } from "~~/shared/dayTimes";
 import { parseHikeLink, parseTrailLink, trailCount } from "~~/shared/trailLink";
 import { locatedPlaces, placeKindOf, placeLeads, placeOf, routePinKind, rowName, rowWhat, TRAIL_END, trailEndIdOf, TRAILHEAD, type PickedPlace } from "~~/shared/places";
 import { type DayRowKind, HIKE_END_ICON, newRowOptions, PLACE_KIND_META, PLACE_KIND_OPTIONS } from "~/utils/placeKinds";
@@ -29,7 +31,7 @@ import {
   parseDistanceM,
   type DistanceUnit,
 } from "~~/shared/trailDistance";
-import { gripStep, refocusGrip } from "~/composables/dom";
+import { gripStep, refocusGrip, typeOneLine, vFit } from "~/composables/dom";
 import { useTrailPlanRoute } from "~/composables/useTrailPlanRoute";
 import { useRouteSave } from "~/composables/useRouteSave";
 import { mainLine, walksOf } from "~~/shared/hikes";
@@ -412,7 +414,7 @@ function commitNightName(d: TripDay | null, i: number, e: Event) {
   if (!label && nightApart.value.has(key)) nightApart.value = without(nightApart.value, key);
 }
 /**
- * The blank row's place taken by the two ends of the hike it turned out to be, once
+ * The blank row's place taken by the two ends of the hike or flight it turned out to be, once
  * `list` has put that in the day and said its id: they grow from its height, and `focus` is the
  * field of theirs that's next.
  */
@@ -444,9 +446,45 @@ function addHike(i: number, entry: DayEntry) {
   patchDay(d, i, { entries, ...(d?.rest ? { rest: false } : {}) });
   return entries.find(isWalk)?.id;
 }
-/** One end of a hike as stored, from what its field was given; none from one emptied. */
-const endOf = ({ label, lat, lon }: HikeEnd): HikeEnd | undefined =>
-  label ? { label, ...(lat != null && lon != null ? { lat, lon } : {}) } : undefined;
+/** A flight added to a day: both its ends at once, to be filled in, as a hike's are. */
+function addFlight(i: number, entry: DayEntry) {
+  const id = newId();
+  const { label, time, note } = entry;
+  addEntry(i, { id, kind: DAY_FLIGHT, ...(time ? { time } : {}), ...(note ? { note } : {}), ...flightNamed(label) });
+  return id;
+}
+/** the flights that land on each day from an earlier one, the rows it opens with, and what a
+ *  flight's times and places work out to (useFlights) */
+const { landings, flightClock, travels } = useFlights(days, () => props.snapshot.startDate);
+/** One end of a hike or a flight as stored, from what its field was given; none from one emptied. */
+const endOf = ({ label, lat, lon, city }: HikeEnd): HikeEnd | undefined =>
+  label ? { label, ...(lat != null && lon != null ? { lat, lon } : {}), ...(city ? { city } : {}) } : undefined;
+/** One of a flight's airports, picked or typed, or cleared with its field emptied: either can move
+ *  the day it lands on. */
+function setFlightEnd(i: number, id: string, end: "from" | "to", p: PickedPlace) {
+  editEntry(i, id, (x) => withLandingDay({ ...x, [end]: endOf(p) }, flightClock(i)));
+}
+/** A flight's name, typed over: what to call it, or its number, which its field then has (flightNamed). */
+function nameFlight(i: number, id: string, e: Event) {
+  const field = e.target as HTMLTextAreaElement;
+  const flight = rowFor(i, id);
+  if (!flight) return;
+  const named = { ...flight, ...flightNamed(field.value, flight) };
+  field.value = nameShown(named);
+  editEntry(i, id, () => named);
+}
+/** a flight's name in its field, which asks for one while there's nothing to call it by */
+const nameShown = (f: DayEntry) => (flightName(f) === FLIGHT_LABEL ? "" : flightName(f));
+/** When a flight lands, typed. What isn't a time goes back to what was there. */
+function landingEntry(i: number, id: string, e: Event) {
+  const field = e.target as HTMLInputElement;
+  const flight = rowFor(i, id);
+  if (!flight) return;
+  const read = parseClockSpan(field.value);
+  const next = read === null ? flight : withLandingDay({ ...flight, landTime: read ? read.time : undefined }, flightClock(i));
+  field.value = typedLanding(next);
+  if (next !== flight) editEntry(i, id, () => next);
+}
 /** The hike off a day, with its figures and its say in the route, whose line stays on the map.
  *  Where the day would still be read as walking some of it, it's marked as not. */
 function removeHike(i: number, id: string) {
@@ -559,12 +597,13 @@ function nameDraft(p: PickedPlace) {
   draft.value = { ...d, entry: nameRow(from, p) ?? { ...unplaced(d.entry), label: "" }, picked: picked && !from.label ? p : undefined };
   // named as what it is, it's that, as if its icon had been picked
   if (picked) return;
-  if (/^hike$/i.test(p.label) && takesHike(d.day)) kindDraft(d.day, DAY_WALK);
+  if (/^flight$/i.test(p.label)) kindDraft(d.day, DAY_FLIGHT);
+  else if (/^hike$/i.test(p.label) && takesHike(d.day)) kindDraft(d.day, DAY_WALK);
 }
 function timeDraft(e: Event) {
   const d = draft.value;
   if (!d) return;
-  const entry = readTime(e.target as HTMLInputElement, d.entry);
+  const entry = readTime(d.day, e.target as HTMLInputElement, d.entry);
   if (entry) draft.value = { ...d, entry, picked: undefined };
 }
 /** what was typed on the row being added and goes with the hike it turned out to be: its time and
@@ -576,12 +615,13 @@ function carried(e: DayEntry): Partial<DayEntry> {
 }
 /** a day that can be given a hike: it has none, and the trip's hikes don't carry routes of their own */
 const takesHike = (i: number) => walksNowhere(i) && !perHike.value;
-/** What the row being added is, by its icon: a kind of place, or a hike, whose own rows take
- *  its place. */
+/** What the row being added is, by its icon: a kind of place, or a hike or a flight, whose own
+ *  rows take its place. */
 function kindDraft(i: number, kind: DayRowKind) {
   const d = draft.value;
   if (!d) return;
   if (kind === DAY_WALK) becomes(i, d, (typed) => addHike(i, typed), 'input[aria-label^="Distance on day"]');
+  else if (kind === DAY_FLIGHT) becomes(i, d, (typed) => addFlight(i, typed), "textarea");
   else editDraft({ kind });
 }
 const isBlank = (e: DayEntry) => !e.label && !e.time && !e.note;
@@ -787,12 +827,12 @@ function endTimeEntry(i: number, id: string, e: Event) {
 function timeEntry(i: number, id: string, e: Event) {
   const rows = rowsFor(i, id);
   const row = rows.find((x) => x.id === id);
-  const next = row && readTime(e.target as HTMLInputElement, row);
+  const next = row && readTime(i, e.target as HTMLInputElement, row);
   if (next) setEntries(i, placeByTime(rows.map((x) => (x.id === id ? next : x)), id));
 }
 /** A row with the time typed in its field, which then reads as it's kept; null where what was
  *  typed isn't a time. */
-function readTime(field: HTMLInputElement, row: DayEntry): DayEntry | null {
+function readTime(i: number, field: HTMLInputElement, row: DayEntry): DayEntry | null {
   const read = parseClockSpan(field.value);
   if (read === null) {
     field.value = typedTime(row);
@@ -801,7 +841,12 @@ function readTime(field: HTMLInputElement, row: DayEntry): DayEntry | null {
   const { time: _time, until: _until, ...rest } = row;
   // a hike's end stands while its start moves, unless the start passes it
   const end = read && isWalk(row) && row.until && row.until > read.time ? { until: row.until } : {};
-  const next: DayEntry = read ? { ...rest, ...end, ...read } : rest;
+  // a flight typed as a span, "1:05 to 4:20 PM", is when it leaves and when it lands
+  const next: DayEntry = !read
+    ? rest
+    : isFlightRow(row)
+      ? withLandingDay({ ...rest, time: read.time, ...(read.until ? { landTime: read.until } : {}) }, flightClock(i))
+      : { ...rest, ...end, ...read };
   field.value = typedTime(next);
   return next;
 }
@@ -902,6 +947,16 @@ function onRowGripKey(i: number, id: string, e: KeyboardEvent) {
 
 // the grip's drag, and where it would land (useDayRowDrag)
 const { liftedRowId, startRowDrag, dropsBefore, dropsLast } = useDayRowDrag(moveRow);
+/** whether a row's other end is listed under it: the hike's trail end, a flight's landing */
+const endsBelow = (e: DayEntry, i: number) => isWalk(e) || (isFlightRow(e) && landsUnder(e, i));
+/** a landing's row while it's edited, by where it stands */
+const landingKey = (f: DayEntry, from: number, day: number) => (from === day ? landingIdOf(f.id) : `${landingIdOf(f.id)}.${day}`);
+/** whether a flight's landing is under it: it's down the same day, or its row there is still being
+ *  filled in, which would otherwise leave for its day from under the field */
+const landsUnder = (f: DayEntry, i: number) => !landsApart(f, i, days.value.length) || notingPlace.value === landingIdOf(f.id);
+const [DefineLanding, LandingRow] = reusableTemplate<Landing & { day: number }>();
+const [DefineLandingDay, LandingDay] = reusableTemplate<Landing>();
+const LANDING_DAYS = LANDS_ON.map((label, k) => ({ key: String(k), label }));
 const lastRowId = (i: number) => timelines.value[i]?.at(-1)?.id;
 /** A place's kind, as picked: stored even when it's what the name already said, so a
  *  rename can't change it. */
@@ -954,6 +1009,50 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 </script>
 
 <template>
+  <!-- the day a flight lands, picked: with its landing under it, or beside its travel time -->
+  <DefineLandingDay v-slot="{ flight, from }">
+    <OptionMenu
+      :options="LANDING_DAYS"
+      :current="String(landsLater(flight))"
+      :label="`Day the flight on day ${from + 1} lands`"
+      :trigger-label="`Lands ${LANDS_ON[landsLater(flight)]!.toLowerCase()}, change the day`"
+      @pick="(k) => editEntry(from, flight.id, (x) => ({ ...x, landsOn: Number(k) }))"
+    >
+      <template #trigger="{ active }"><span :class="landsLater(flight) ? 'tripday__fig' : 'foreground-quiet'">{{ landsUnder(flight, from) ? active?.label : landsWords(flight, from) }}</span></template>
+    </OptionMenu>
+  </DefineLandingDay>
+  <!-- A FLIGHT'S LANDING: its other end, under it as the hike's trail end is, or at the top of
+       the day you arrive where that's a later one, saying which flight it is. It's the flight's,
+       so the flight's bin takes it. -->
+  <DefineLanding v-slot="{ flight, from, day }">
+    <li
+      class="wprow plan__entry"
+      :class="{ tripday__trailend: from === day, 'is-drop-after': from === day && flight.id === lastRowId(day) && dropsLast(day) }"
+      :data-entry-end="from === day ? flight.id : undefined"
+      @focusin="onPlaceFocusIn(landingKey(flight, from, day), $event)"
+      @focusout="onPlaceFocusOut(landingKey(flight, from, day), $event)"
+    >
+      <span class="wprow__rail" role="img" aria-label="The landing">
+        <SvgIcon :icon="PLACE_KIND_META.arrival.icon" aria-hidden="true" />
+      </span>
+      <span class="wprow__name plan__called tripday__parts"><span class="tripday__part" :class="{ plan__unsaid: !flight.to?.label }">{{ landingName(flight) }}</span><span v-if="from !== day && flight.flightNo" class="tripday__part tripday__fig">{{ flight.flightNo }}</span></span>
+      <div class="wprow__sub plan__placesub tripday__parts">
+        <span class="tripday__part plan__at">
+          <RowPlaceField air :day="day + 1" :near="null" :place="flight.to" :prompt="WHERE_PROMPT" :label="`Where the flight on day ${from + 1} lands`" @add="(p) => setFlightEnd(from, flight.id, 'to', p)" />
+        </span>
+        <span v-if="flight.landTime || notingPlace === landingKey(flight, from, day)" class="tripday__part">
+          <RowTimeField :value="typedLanding(flight)" :aria-label="`Time the flight on day ${from + 1} lands`" @change="landingEntry(from, flight.id, $event)" />
+        </span>
+        <!-- the same day goes without saying, and is there to change while the landing is edited -->
+        <span v-if="from === day && (landsLater(flight) || (flight.landTime && notingPlace === landingKey(flight, from, day)))" class="tripday__part"><LandingDay :flight="flight" :from="from" /></span>
+        <Transition name="reveal">
+          <div v-if="flight.endNote || notingPlace === landingKey(flight, from, day)" class="reveal tripday__part wprow__note">
+            <NoteField :value="flight.endNote" voice="item__note" :label="`Note for the landing on day ${day + 1}`" @change="noteEntry(from, flight.id, $event, 'endNote')" />
+          </div>
+        </Transition>
+      </div>
+    </li>
+  </DefineLanding>
   <section class="plan" aria-label="Trip plan">
     <!-- The trip's distance is the one Headline in GearEditor, shared with the weight the
          other two views show — the same element, so switching view changes the number
@@ -1246,14 +1345,18 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                  detail of its row, under its name (Ryan, 2026-12-06: "time should be a
                  detail of the row"), and a row given one goes where it says among the other
                  timed rows (placeByTime); untimed rows keep their place. -->
+            <!-- the flights that land today having left on an earlier day, first: nothing else
+                 happens until you're down -->
+            <template v-for="l in landings[i]" :key="landingIdOf(l.flight.id)"><LandingRow v-if="!landsUnder(l.flight, l.from)" v-bind="l" :day="i" /></template>
             <template v-for="e in timelines[i]" :key="e.id">
             <li
               class="wprow plan__entry"
               :class="{
-                'plan__entry--walk tripday__onhike': isWalk(e),
+                'plan__entry--walk': isWalk(e),
+                'tripday__onhike': endsBelow(e, i),
                 'is-dragging': liftedRowId === e.id,
                 'is-drop-before': dropsBefore(i, e.id),
-                'is-drop-after': !isWalk(e) && e.id === lastRowId(i) && dropsLast(i),
+                'is-drop-after': !endsBelow(e, i) && e.id === lastRowId(i) && dropsLast(i),
               }"
               :data-entry="e.id"
               @focusin="onPlaceFocusIn(e.id, $event)"
@@ -1263,6 +1366,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                    main hike icon"); the footsteps stay on its distance -->
               <span v-if="isWalk(e)" class="wprow__rail" role="img" aria-label="The hike, from its trailhead">
                 <SvgIcon :icon="HIKE_END_ICON.trailhead" aria-hidden="true" />
+              </span>
+              <span v-else-if="isFlightRow(e)" class="wprow__rail" role="img" aria-label="The flight, from its departure">
+                <SvgIcon :icon="PLACE_KIND_META.departure.icon" aria-hidden="true" />
               </span>
               <PlaceKindPicker v-else :kind="placeKindOf(e)" :options="PLACE_KIND_OPTIONS" :label="rowName(e)" @pick="(k) => kindEntry(i, e.id, k)" />
               <!-- THE MORE SPECIFIC NAME LEADS (placeLeads): the hotel, then "Breakfast" first on
@@ -1280,6 +1386,28 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                      distance and the climb follow -->
                 <RowPlaceField :day="i + 1" :near="placeBias[i] ?? null" :place="e.from" :prompt="TRAILHEAD" :label="`Where the hike on day ${i + 1} starts`" @add="(p) => setHikeEnd(i, e.id, 'from', p)" />
               </span>
+              <!-- a flight's is where it goes, by the cities of the airports typed under it, until
+                   it's called something else, and its number (flightNamed) -->
+              <span v-else-if="isFlightRow(e)" class="wprow__name plan__called tripday__parts">
+                <span class="tripday__part">
+                  <!-- a textarea, as a folder's name is (FolderNameField): an input cut a long one off -->
+                  <textarea
+                    v-fit
+                    class="wprow__time plan__flightname"
+                    :value="nameShown(e)"
+                    rows="1"
+                    :placeholder="FLIGHT_LABEL"
+                    :maxlength="MAX_LABEL_LEN"
+                    :aria-label="`Name of the flight on day ${i + 1}`"
+                    autocomplete="off"
+                    @input="typeOneLine"
+                    @keydown.enter.prevent="($event.target as HTMLTextAreaElement).blur()"
+                    @change="nameFlight(i, e.id, $event)"
+                  />
+                </span>
+                <!-- not everybody wants one: asked for while the row is edited, as its note is -->
+                <span v-if="e.flightNo || notingPlace === e.id" class="tripday__part"><RowWordField :value="e.flightNo" prompt="Flight number" :tidy="tidyFlightNo" :maxlength="MAX_FLIGHT_NO_LEN" autocapitalize="characters" spellcheck="false" :aria-label="`Flight number on day ${i + 1}`" @change="(no) => editEntry(i, e.id, (x) => ({ ...x, flightNo: no || undefined }))" /></span>
+              </span>
               <span v-else class="wprow__name plan__at">
                 <RowPlaceField
                   :day="i + 1"
@@ -1293,7 +1421,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               <!-- not on a trip whose hikes carry routes of their own, which would go with it -->
               <RowActs
                 v-if="!isWalk(e) || !perHike"
-                :label="isWalk(e) ? `Remove the hike from day ${i + 1}` : `Remove ${rowName(e)} from day ${i + 1}`"
+                :label="isWalk(e) || isFlightRow(e) ? `Remove the ${isWalk(e) ? 'hike' : 'flight'} from day ${i + 1}` : `Remove ${rowName(e)} from day ${i + 1}`"
                 @remove="isWalk(e) ? removeHike(i, e.id) : removeEntry(i, e.id)"
               >
                 <!-- dragged, or stepped with the arrow keys (a drag needs a pointer), as a gear
@@ -1324,8 +1452,12 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                    noteShown), for what a name shouldn't carry: the booking, "no signal
                    there" (Ryan, 2026-12-06: "probably good for details like time"). -->
               <div class="wprow__sub plan__placesub tripday__parts">
+                <!-- a flight's name says both its ends, so where it leaves from is said here -->
+                <span v-if="isFlightRow(e)" class="tripday__part plan__at">
+                  <RowPlaceField air :day="i + 1" :near="placeBias[i] ?? null" :place="e.from" :prompt="WHERE_PROMPT" :label="`Where the flight on day ${i + 1} departs from`" @add="(p) => setFlightEnd(i, e.id, 'from', p)" />
+                </span>
                 <!-- the other of its two names, for whoever wants one (placeLeads) -->
-                <span v-if="placeLeads(e) && (rowWhat(e) || notingPlace === e.id)" class="tripday__part">
+                <span v-else-if="placeLeads(e) && (rowWhat(e) || notingPlace === e.id)" class="tripday__part">
                   <RowWordField :value="rowWhat(e)" :prompt="WHAT_PROMPT" :maxlength="MAX_LABEL_LEN" :aria-label="`What ${rowName(e)} is, on day ${i + 1}`" @change="(what) => underEntry(i, e.id, (x) => tellRow(x, what))" />
                 </span>
                 <span v-else-if="!isWalk(e) && !placeLeads(e) && (placeOf(e) || notingPlace === e.id)" class="tripday__part plan__at">
@@ -1335,7 +1467,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                   <RowTimeField
                     :value="typedTime(e)"
                     :guess="guessText(i, e.id)"
-                    :aria-label="`Time for ${rowName(e)} on day ${i + 1}`"
+                    :aria-label="isFlightRow(e) ? `Time the flight on day ${i + 1} departs` : `Time for ${rowName(e)} on day ${i + 1}`"
                     @change="timeEntry(i, e.id, $event)"
                   />
                 </span>
@@ -1344,6 +1476,10 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                     <NoteField :value="e.note" voice="item__note" :label="isWalk(e) ? `Note for the trailhead on day ${i + 1}` : `Note for ${rowName(e)}`" @change="noteEntry(i, e.id, $event)" />
                   </div>
                 </Transition>
+              </div>
+              <div v-if="isFlightRow(e) && (travels.has(e.id) || !landsUnder(e, i))" class="wprow__sub tripday__flightfigs tripday__hikefigsrow">
+                <span v-if="travels.has(e.id)" class="tripday__flightfig"><SvgIcon :icon="clockIcon(travels.get(e.id)!.hours)" class="tripday__gl" aria-hidden="true" /><span class="visually-hidden">Travel time </span>{{ travels.get(e.id)!.text }}</span>
+                <span v-if="!landsUnder(e, i)" class="tripday__flightfig"><SvgIcon :icon="PLACE_KIND_META.arrival.icon" class="tripday__gl" aria-hidden="true" /><LandingDay :flight="e" :from="i" /></span>
               </div>
               <!-- THE HIKE'S FIGURES, under its name and not at the top of the day (Ryan,
                    2026-12-06: "still looking for that hike row edit with relevant data
@@ -1445,6 +1581,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 />
               </div>
             </li>
+            <LandingRow v-if="isFlightRow(e) && landsUnder(e, i)" :flight="e" :from="i" :day="i" />
             <!-- the pins along the day's stretch of the route, in the order you pass them:
                  they're on the walk, so they follow it -->
             <template v-if="isWalk(e)">
@@ -1852,24 +1989,48 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__placesub:empty {
   display: none;
 }
+/* a flight's name and its landing's, each with its number after it: a name field's line */
+.plan__called {
+  display: flex;
+  align-items: center;
+  min-height: var(--field-h);
+  color: var(--foreground-primary);
+}
+/* a landing nowhere yet, as quiet as the flight's empty name over it */
+.plan__unsaid {
+  color: var(--foreground-tertiary);
+}
+/* a flight's name, a field as wide as what's in it (WaypointRow .wprow__time), in a name's ink */
+.plan__called .plan__flightname.wprow__time {
+  display: block;
+  resize: none;
+  max-width: 100%;
+  color: inherit;
+  font-variant-numeric: normal;
+}
 /* on more than one line, its glyph, bin and grip stay on the first: each as tall as that line */
-.plan__entry:has(> .plan__at) {
+.plan__entry:has(> .plan__called, > .plan__at) {
   --called-line: var(--field-h);
 }
-.plan__entry:has(> .plan__at) > :deep(.wprow__rail),
-.plan__entry:has(> .plan__at) > :deep(.wprow__acts) {
+.plan__entry:has(> .plan__called, > .plan__at) > :deep(.wprow__rail),
+.plan__entry:has(> .plan__called, > .plan__at) > :deep(.wprow__acts) {
   align-self: start;
   height: var(--called-line);
   margin-block: 0;
 }
 @media (max-width: $bp-stack) {
-  .plan__entry:has(> .plan__at) {
+  .plan__entry:has(> .plan__called, > .plan__at) {
     --called-line: calc(var(--text-input) * var(--leading-snug) + 2 * var(--space-half));
+  }
+  .plan__called {
+    min-height: 0;
+    padding-block: var(--space-half);
+    line-height: var(--leading-snug);
   }
 }
 /* WHERE A ROW IS, the place search (DayPlaceInput) as wide as what it holds, its arrow out
-   to Google Maps after it: drawn as a row's name, a name field's box and line, or on the
-   sub-line, as a row's time is (wprow__time), upright and quiet */
+   to Google Maps after it: drawn as a row's name, a name field's box and line, or on
+   the sub-line, as a row's time is (wprow__time), upright and quiet */
 .plan__at {
   display: inline-flex;
   align-items: center;

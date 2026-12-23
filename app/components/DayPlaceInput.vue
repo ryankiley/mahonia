@@ -38,6 +38,8 @@ const props = defineProps<{
   /** a search, and nothing kept: the map's "Search map". Enter takes the first
    *  answer where none is lit, and leaving the field takes nothing */
   seek?: boolean;
+  /** a flight's end: airports by code too */
+  air?: boolean;
   /** the way out to Google Maps, for a place that's somewhere on it */
   out?: string;
 }>();
@@ -54,7 +56,7 @@ const emit = defineEmits<{
 const text = ref(props.value);
 /** the name the field holds as it stands: typing it again asks nothing, adds nothing */
 const settled = ref(props.value);
-const { results, search, clear } = useDebouncedSearch<PlaceHit>((q, signal) => findPlaces(q, { near: props.near, wide: props.seek, signal }));
+const { results, search, clear } = useDebouncedSearch<PlaceHit>((q, signal) => findPlaces(q, { near: props.near, wide: props.seek, air: props.air, signal }));
 /** whether what's typed is worth asking for: not "Lunch", which is what the row is called and no
  *  place's name (Ryan, 2026-12-21). The map's search asks for whatever it's given. */
 const asksFor = (t: string) => t.trim().length >= PLACE_QUERY_MIN && t !== settled.value && (props.seek || !namesNoPlace(t, !!props.near));
@@ -92,7 +94,7 @@ function take(hit?: PlaceHit) {
   emit(
     "add",
     hit
-      ? { label, lat: hit.lat, lon: hit.lon, ...(hit.kind ? { kind: hit.kind } : {}), ...(hit.category ? { category: hit.category } : {}) }
+      ? { label, lat: hit.lat, lon: hit.lon, ...(hit.kind ? { kind: hit.kind } : {}), ...(hit.category ? { category: hit.category } : {}), ...(hit.city ? { city: hit.city } : {}) }
       : { label },
   );
   // a stop picked for "Bus" goes under it, and the field still says Bus

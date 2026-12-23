@@ -1,6 +1,8 @@
 import { isoDate, shiftIsoDate } from "~~/shared/calendar";
+import { loadZones, zoneOf } from "./useZones";
 import { conditionsAsk, conditionsLine, conditionsQuery, conditionsTip, pointQuery, type TypicalConditions } from "~~/shared/conditions";
 import { polarDay, sunClock, sunDay, type SunDay } from "~~/shared/daylight";
+import { zoneAt } from "~~/shared/flights";
 import { forecastLink } from "~~/shared/forecast";
 import { alertLine, forecastReach, forecastWords, inForecastRange, type Forecast, type ForecastDay, type ForecastLook } from "~~/shared/forecastDays";
 import { IconCloud, IconCloudSnow, IconCloudySun, IconRainy, IconSun, IconThermostat, IconThunder } from "~/icons/central";
@@ -64,7 +66,7 @@ export function useRouteReadings(input: {
   const daySunTimes = computed(() =>
     daySky.value.map((s) => {
       if (!s) return null;
-      const zone = zoneAt(s.at);
+      const zone = zoneAt(s.at, zoneOf.value);
       if (!zone) return null;
       const clock = sunClock(s.sun, zone);
       return clock ? { ...clock, text: `${clock.rise} – ${clock.set}` } : { rise: "", set: "", text: polarDay(s.sun) };
@@ -235,21 +237,3 @@ const pasts = answerBook<ForecastDay>("/api/past-weather", "day", archiveLine);
 // well inside MET Norway's twenty a second and the route's sixty a minute, so a week's
 // forecasts are back as soon as the slowest rather than one after another.
 const forecasts = answerBook<Forecast>("/api/forecast", "forecast");
-
-// One table for every view, loaded once.
-const zoneOf = shallowRef<((lat: number, lon: number) => string) | null>(null);
-let zonesLoading: Promise<void> | null = null;
-function loadZones() {
-  zonesLoading ??= import("@photostructure/tz-lookup").then((m) => {
-    zoneOf.value = (m.default ?? m) as (lat: number, lon: number) => string;
-  });
-  return zonesLoading;
-}
-/** the IANA zone at a point, or null before the table has loaded */
-function zoneAt(at: LatLon): string | null {
-  try {
-    return zoneOf.value?.(at.lat, at.lon) ?? null;
-  } catch {
-    return null;
-  }
-}

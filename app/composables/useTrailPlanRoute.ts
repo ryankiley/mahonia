@@ -3,6 +3,7 @@ import type { DayPatch } from "~~/shared/ops";
 import { linksTrail } from "~~/shared/trailLink";
 import { dayColorSequence } from "~~/shared/categories";
 import { dayEnds as endsForDays, lastOwnedDayIndex, nextOwnedDay } from "~~/shared/tripPlan";
+import { landedRows } from "~~/shared/flights";
 import { dayDate, dayStay, fliesOff, isWalk, nightIsTrailEnd, nightKindOf, sameRanges, walkIdOf, type TripDayRange } from "~~/shared/tripDay";
 import { locatedPlaces, trailEndIdOf, type MapPlace } from "~~/shared/places";
 import { cumulativeM, decodePolyline, intoPiece, jumpsOnTrailM, lineToTrail, pointAlong, snapAlong, type LatLon } from "~~/shared/polyline";
@@ -382,7 +383,10 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
      * on time for all rows, if empty"). Never stored. `hours` is how long each day walks.
      */
     const guessTimes = (hours: Readonly<Ref<readonly (number | null | undefined)[]>>) =>
-      computed(() => rows.value.map((r, i) => guessDayTimes(r, hours.value[i], hikePins(i))));
+      computed(() => {
+        const landed = landedRows(days.value);
+        return rows.value.map((r, i) => guessDayTimes([...(landed[i] ?? []), ...r], hours.value[i], hikePins(i)));
+      });
     const trailEndOf = (i: number, walkId: string) => {
       const f = folds.value[i];
       return f && f.lastWalkId === walkId && (f.night || f.finish || f.trailEndM != null) ? f : null;

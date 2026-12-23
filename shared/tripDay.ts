@@ -12,6 +12,7 @@ import { isFlight, placeKindOf } from "./places";
 import { cumulativeM, jumpsAlongM, type LatLon, lineToTrail, snapAlong } from "./polyline";
 import { saysPieces } from "./routeDays";
 import { dayRanges, type DayRange } from "./tripPlan";
+import { isFlightRow, landsLater } from "./flights";
 import { DAY_WALK, SLEEP_KINDS, type DayEntry, type ListMeta, type TripDay } from "./types";
 import { MAX_DAYS } from "./ops";
 import { sameText } from "./tidyText";
@@ -123,12 +124,15 @@ export function placeByTime(entries: readonly DayEntry[], id: string): DayEntry[
   const at = entries.findIndex((e) => e.id === id);
   const t = entries[at]?.time;
   if (!t) return [...entries];
-  const fits = entries.every((e, j) => !e.time || j === at || (j < at ? e.time <= t : e.time >= t));
+  // what follows a flight that's down the same day follows its landing, by the clock there
+  const over = (e: DayEntry) => (isFlightRow(e) && !landsLater(e) && e.landTime) || e.time;
+  const down = over(entries[at]!)!;
+  const fits = entries.every((e, j) => !e.time || j === at || (j < at ? over(e)! <= t : e.time >= down));
   if (fits) return [...entries];
   const rest = entries.filter((_, j) => j !== at);
   let to = 0;
   rest.forEach((e, j) => {
-    if (e.time && e.time <= t) to = j + 1;
+    if (e.time && over(e)! <= t) to = j + 1;
   });
   if (to === 0) to = rest.findIndex((e) => !!e.time && e.time > t);
   return [...rest.slice(0, to), entries[at]!, ...rest.slice(to)];
@@ -201,10 +205,12 @@ export function dayStay(d: Pick<TripDay, "night" | "entries"> | null | undefined
 
 /**
  * Whether a day flies off and says nothing after: no landing, nowhere to stay. Its night isn't
- * the hotel it left that morning or its trail end.
+ * the hotel it left that morning or its trail end. A flight with a landing says for itself:
+ * the night is on board where it lands on a later day.
  */
 export function fliesOff(d: Pick<TripDay, "entries"> | null | undefined): boolean {
   const last = d?.entries?.findLast((e) => sleepsAt(e) || isFlight(e));
+  if (last && isFlightRow(last)) return landsLater(last) > 0;
   return !!last && placeKindOf(last) === "departure";
 }
 

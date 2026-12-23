@@ -7,7 +7,7 @@ import type { HikeEnd } from "~~/shared/types";
 // Where a shared trip's row is (ReadonlyTrip): the map's name for the place, a
 // way out to Google Maps where it knows where it is, its arrow after it (Ryan, 2026-12-06:
 // "put the arrow for links on the trailing side"). One typed by name alone is just its name.
-// `name`: it's what the row is called, so it reads as a name does.
+// `name`: it's what the row is called, and not a flight's airport, so it reads as a name does.
 // `href`: a way out of its own, a pin's (shared/places pinHref).
 defineProps<{ place: HikeEnd; name?: boolean; href?: string }>();
 </script>
