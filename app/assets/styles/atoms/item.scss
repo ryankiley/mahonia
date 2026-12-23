@@ -240,8 +240,7 @@ $edit-only: ".item__unitchev, .item__clsbtn:not(.item__mark), .item__actions > :
      substitute where the property is DECLARED (tokens.scss:25-31 — the whole
      reason item-cols is a mixin), so overriding the part alone left the :root
      template holding :root's five-icon track and the sixth icon overlapping the
-     classification cell. Declared here, both resolve on this element, and the
-     folder header follows through its var(--head-cols, var(--item-cols)). */
+     classification cell. Declared here, both resolve on this element. */
   --item-cols: #{t.$item-cols-edit};
 }
 

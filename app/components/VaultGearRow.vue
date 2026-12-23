@@ -279,11 +279,22 @@ const meta = computed(() => {
 }
 /* the slot as a button: no box of its own, the glyph just deepens under a pointer */
 .vault__typebtn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 100%;
+  min-width: var(--gear-type-w); /* the column's, whatever the picture's */
   height: 100%;
+}
+/* under a thumb the press takes in the page's gutter and the gap before the name */
+@media (pointer: coarse) {
+  .vault__typebtn::after {
+    content: "";
+    position: absolute;
+    inset-block: calc((100% - var(--touch-target)) / 2);
+    inset-inline: calc(-1 * var(--space-4)) calc(-1 * var(--space-2));
+  }
 }
 /* An empty slot wears the dashed square in the faintest foreground, where an icon
    would sit. It used to be a 14px dashed border drawn in CSS, whose dashes rendered

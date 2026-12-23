@@ -94,7 +94,7 @@ function onName(e: Event) {
     :data-collapsed="collapsed || null"
     :class="{ 'folder--dragging': isFolderDragging, 'folder--drop-before': isDropBefore, 'folder--drop-after': isDropAfter }"
   >
-    <header class="folder__head" :class="{ 'folder__head--packed': packed }">
+    <header class="folder__head">
       <div class="folder__title">
         <input
           class="field folder__name"
@@ -181,10 +181,6 @@ function onName(e: Event) {
 .folder--drop-after::after {
   bottom: calc(-0.5 * var(--folder-gap));
 }
-/* the header takes ItemRow's column template (--head-cols, atoms/folder.scss) so the
-   remove + grip line up with item controls, in packing too: its rows are the editor's
-   with a checkbox in front, and the header only hides its actions there */
-
 /* the collapse machinery (.folder__body 1fr↔0fr, .folder__bodyinner clip + fade,
    the .folder__chev rotate) is the shared folder atom — atoms/folder.scss */
 .folder__bodyinner {
@@ -271,14 +267,6 @@ function onName(e: Event) {
 }
 
 @media (max-width: $bp-stack) {
-  /* the header's own collapse to name + actions (--head-cols, the title and
-     actions' columns) is the shared folder atom — atoms/folder.scss */
-  /* checklist/packing mode has no trailing actions, so let the title span the WHOLE
-     row — otherwise the empty 1fr data column steals the width and the name
-     truncates with room to spare (e.g. "Miscellaneous …") */
-  .folder__head--packed .folder__title {
-    grid-column: 1 / -1;
-  }
   /* the 44px touch tap targets keep their size but overflow the (shorter) 36px
      title field via negative margins — otherwise they inflate the editing header
      and, with baseline alignment, push the folder name down. Packing mode has no

@@ -119,11 +119,9 @@
   }
 }
 
-/* folder-name type: caps at 40ch (or half the viewport) and truncates with an
-   ellipsis rather than a hard mid-character cut, so the collapse chevron hugs the
-   name instead of drifting to the column edge */
+/* folder-name type: it runs to the heading's buttons and truncates with an ellipsis rather
+   than a hard mid-character cut, the collapse chevron hugging it */
 .folder__name {
-  max-width: min(40ch, 50vw);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -150,66 +148,46 @@
   border-top: 1px solid var(--border-primary);
 }
 
-@media (max-width: t.$bp-stack) {
-  /* on a phone, 50vw strands space before the trailing content — let the name run
-     the full row (its grid column + the chevron bound it) and ellipsize at the edge */
-  .folder__name {
-    max-width: none;
-  }
-}
-
 /* ---- the folder HEADER ----------------------------------------------------
    Hoisted out of FolderSection.vue's scoped block when /vault grew folders of its
    own: two surfaces render a folder heading now, and this file exists precisely so
    that look lives once rather than as hand-mirrored copies. What stayed behind in
-   the editor is what's about EDITING a list — the drag states, the packing-mode
-   grid, and the chevron's optical nudge.
+   the editor is what's about EDITING a list — the drag states.
    The name sits flush at the page edge (aligned with item names), the collapse
-   chevron just to its right, and the trailing cluster (remove · grip) lands
-   in the last column so it lines up with the item actions below. */
+   chevron just to its right, and the trailing cluster (remove · grip) ends
+   on the page's edge so it lines up with the item actions below. */
 .folder {
   position: relative;
 }
-/* The header's columns are fed in as --head-cols, the same contract .item-row signs
-   with --row-cols (atoms/item.scss): each mode supplies only what legitimately
-   differs. The read view previously re-declared this whole rule to change that ONE
-   line, which meant the shared bits existed twice — a retune of the margin here
-   silently didn't reach the read view. */
+/* a name and what sits opposite it, at every width: no item columns, whose name column cut a
+   long one short with the row empty beside it */
 .folder__head {
-  display: grid;
-  grid-template-columns: var(--head-cols, var(--item-cols));
-  gap: var(--item-gap);
+  display: flex;
   align-items: baseline;
+  gap: var(--space-4);
   margin-bottom: var(--space-1);
 }
+/* under a thumb the chevron's target reaches past its glyph, and must stop short of the bin's */
+@media (pointer: coarse) {
+  .folder__head {
+    gap: calc(var(--touch-target) - var(--icon));
+  }
+}
 /* the name sits flush at the page edge (aligned with item names); the collapse
-   chevron sits just to its right; remove + grip are the trailing columns */
+   chevron sits just to its right; remove + grip are the trailing cluster */
 .folder__title {
-  grid-column: 1 / 5;
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: baseline;
   gap: var(--space-1);
-}
-/* A header with no item columns to line up with, only a name and what sits opposite it,
-   at every width: a trip day's (TrailPlanPanel) and a My Gear kind's (VaultSection). Both
-   used to restate these three lines in their own scoped styles. */
-.folder__head--plain {
-  --head-cols: 1fr auto;
-  gap: var(--space-4);
-  .folder__title {
-    grid-column: 1;
-  }
-  .folder__actions {
-    grid-column: 2;
-  }
 }
 /* (the name sizes to its typed text so the chevron hugs it — .folder__name, above, with
    the rest of the name's type) */
 /* remove + grip share the trailing actions cluster — evenly spaced + aligned
    with the item actions cluster below (both end at the grid edge) */
 .folder__actions {
-  grid-column: 5;
-  justify-self: end;
+  flex: none;
   display: flex;
   align-items: center;
 }
@@ -238,21 +216,7 @@
    .foreground-quiet atom (controls.scss), on both */
 /* the editor's heading spaces them as its rows do (.iconrow, atoms/controls.scss) */
 
-/* Narrow: the five-column item grid doesn't fit a phone, so the header collapses to
-   name + actions. Hoisted with the rest of the header — a folder heading that keeps
-   the desktop grid below $bp-stack squeezes its own name to nothing (the fixed
-   columns alone exceed a 375px viewport). The packing-mode variants stay in the
-   editor: /vault has no checklist. */
 @media (max-width: t.$bp-stack) {
-  .folder__head {
-    --head-cols: 1fr auto;
-  }
-  .folder__title {
-    grid-column: 1;
-  }
-  .folder__actions {
-    grid-column: auto;
-  }
   /* The item rows below this width put their trailing glyphs on one pitch (ItemRow.vue,
      .item__trail): every box --touch-target wide and touching, glyphs centred, the grip
      brought back half a box. The header does the same, or its trash sits a few px left of the

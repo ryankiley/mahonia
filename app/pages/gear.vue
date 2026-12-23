@@ -1174,6 +1174,11 @@ async function exportGear(kind: string) {
   .vault__viewword {
     display: none;
   }
+  /* two small marks alone, so the press keeps a width of its own */
+  .vault__view :deep(.optmenu__btn) {
+    justify-content: center;
+    min-width: calc(64 * var(--px));
+  }
   /* the row's own phone stack (name on its own line, the rest beneath) is
      VaultGearRow's */
 }

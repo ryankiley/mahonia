@@ -1075,7 +1075,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              VaultSection wears it): the name field, the chevron hugging it, and the
              remove opposite. Its own copy had its own gap and its own chevron offset, and
              the chevron sat 10px off a title where a folder's sits 3px off its name. -->
-        <header class="folder__head folder__head--plain">
+        <header class="folder__head">
           <div class="folder__title">
             <input
               class="field folder__name"
@@ -1775,9 +1775,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .dayin-leave-to:first-child {
   margin-bottom: calc(-1 * var(--folder-gap, var(--space-6)) - var(--day-bleed-block));
 }
-/* (a day is a folder-shaped thing, and its header IS the folder's: the atom's grid,
-   title and chevron, in its plain form, .folder__head--plain, since a day has no item
-   columns to line up with, only its title and its remove) */
+/* (a day is a folder-shaped thing, and its header IS the folder's: the atom's row,
+   title and chevron, with its remove opposite) */
 /* the day's bin rests unseen under a pointer that can hover, as a folder heading's does
    (FolderSection) and the rows' below it (WaypointRow); touch keeps it */
 @media (hover: hover) and (pointer: fine) {
