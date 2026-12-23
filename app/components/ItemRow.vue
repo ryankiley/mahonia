@@ -2411,7 +2411,8 @@ function dismissFix() {
 }
 /* The four TRAILING actions — save, nest, duplicate, remove — show for the row under
    the pointer or holding focus; the marks and the grip stay put (Ryan, 2026-09-05:
-   seven icons on every row was the page's loudest thing). Fine pointers only: a thumb
+   seven icons on every row was the page's loudest thing). The carrier button is one of
+   them while nobody is set; a dot that says who has it is a mark, and stays. Fine pointers only: a thumb
    has no hover, so a phone keeps its ⋯ and a touch laptop keeps every icon in view.
    Opacity, not visibility: the buttons stay in the tab order and the accessibility
    tree — Tab into a row and its icons appear — and the cluster keeps its track, so the
@@ -2435,6 +2436,7 @@ function dismissFix() {
      moment it wasn't (Ryan, 2026-11-25: "move disappeared?"). */
   .item-row .item__vault-btn:not(.is-active),
   .item-row .item__nest,
+  .item-row :deep(.item__person-btn:not(:has(.swatch))),
   .item-row .item__dup,
   .item-row .item__del {
     opacity: 0;
@@ -2442,14 +2444,17 @@ function dismissFix() {
   }
   .item-row:hover .item__vault-btn,
   .item-row:hover .item__nest,
+  .item-row:hover :deep(.item__person-btn:not(:has(.swatch))),
   .item-row:hover .item__dup,
   .item-row:hover .item__del,
   .item-row:focus-within .item__vault-btn,
   .item-row:focus-within .item__nest,
+  .item-row:focus-within :deep(.item__person-btn:not(:has(.swatch))),
   .item-row:focus-within .item__dup,
   .item-row:focus-within .item__del,
   .item-row:has([aria-expanded="true"]:not(.item__nestcollapse)) .item__vault-btn,
   .item-row:has([aria-expanded="true"]:not(.item__nestcollapse)) .item__nest,
+  .item-row:has([aria-expanded="true"]:not(.item__nestcollapse)) :deep(.item__person-btn:not(:has(.swatch))),
   .item-row:has([aria-expanded="true"]:not(.item__nestcollapse)) .item__dup,
   .item-row:has([aria-expanded="true"]:not(.item__nestcollapse)) .item__del {
     opacity: 1;
