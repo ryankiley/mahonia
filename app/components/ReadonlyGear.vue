@@ -16,6 +16,10 @@ const props = defineProps<{
   contextOnlyIds?: ReadonlySet<string>;
   /** the editor's own fold memory (READ_ROWS); none on a share link */
   folds?: Folds;
+  /** laid out as the editor lays the list out, to turn into it in place (ReadingGear): each
+   *  row's own figures (READ_ROWS), a variant wherever there is one, and the unfiled rows
+   *  on their card */
+  likeEditor?: boolean;
 }>();
 
 // one grouping pass for all folders (ReadonlyFolderSection takes its items pre-grouped),
@@ -28,7 +32,9 @@ const childrenByParent = computed(() => groupItemsByParent(props.list.items));
 // EVERY item, not the person filter's: the list holds both variants whoever is
 // carrying which, and a filtered view that dropped the size would read as a
 // different row than the unfiltered one.
-const variantShown = computed(() => variantShownIds(props.list.items));
+const variantShown = computed(() =>
+  props.likeEditor ? new Set(props.list.items.filter((i) => i.variant).map((i) => i.id)) : variantShownIds(props.list.items),
+);
 // ...and those tables, with the list itself, as the rows reach them (READ_ROWS)
 provide(READ_ROWS, {
   list: toRef(props, "list"),
@@ -36,6 +42,7 @@ provide(READ_ROWS, {
   contextOnlyIds: toRef(props, "contextOnlyIds"),
   variantShownIds: variantShown,
   folds: props.folds,
+  likeEditor: props.likeEditor,
 });
 const NO_ITEMS: Item[] = [];
 </script>
@@ -43,7 +50,7 @@ const NO_ITEMS: Item[] = [];
 <template>
   <div class="view__folders">
     <ReadonlyFolderSection v-for="f in shownFolders" :key="f.id" :folder="f" :items="itemsByFolder.get(f.id) ?? NO_ITEMS" />
-    <section v-if="ungrouped.length">
+    <section v-if="ungrouped.length" data-spot="unfiled" :class="{ panel: likeEditor }">
       <h2 class="t-label view__ungrouped">Unfiled</h2>
       <ReadonlyItemRow v-for="it in ungrouped" :key="it.id" :item="it" />
     </section>

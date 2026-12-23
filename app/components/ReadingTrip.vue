@@ -20,10 +20,17 @@ function own({ days, dayHikes }: { days: ComputedRef<TripDay[]>; dayHikes: () =>
 </script>
 
 <template>
-  <div>
+  <div class="readingtrip">
     <ReadonlyTrip v-if="planned" :list="snapshot" :all-items="snapshot.items" :on-screen="onScreen" :own="own">
       <template #people><slot name="people" /></template>
     </ReadonlyTrip>
     <ReadingEmpty v-else action="Plan a trip" @act="$emit('edit')">No trip planned yet.</ReadingEmpty>
   </div>
 </template>
+
+<style scoped>
+/* notes break where their fields do, as in the gear (ReadingGear) */
+.readingtrip {
+  text-wrap: stable;
+}
+</style>

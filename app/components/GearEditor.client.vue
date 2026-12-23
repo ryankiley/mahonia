@@ -645,29 +645,45 @@ async function setEditing(on: boolean) {
   // what's half typed is saved the way leaving its field saves it
   const field = document.activeElement;
   if (!on && field instanceof HTMLElement && isFormField(field)) field.blur();
-  const keepPlace = (await warmOther())?.[0].keepPlace;
+  const turn = (await warmOther())?.[0];
   if (on === editing.value) return; // pressed twice while that loaded
   arriving = false;
-  const views = editorRef.value?.querySelector<HTMLElement>(".editor__views");
+  const body = editorRef.value?.querySelector<HTMLElement>(".editor__body");
+  const views = body?.querySelector<HTMLElement>(".editor__views");
   // The side that arrives is built before the one on screen goes: a Lazy component takes
   // a few frames to be there, and turned to first, the page stood empty for them.
   const plan = mode.value === "plan";
   if (mode.value !== "pack") sides[plan ? (on ? "plan" : "trip") : on ? "rows" : "read"] = true;
   const built = `[data-side="${on ? "edit" : "read"}"][data-view="${plan ? "plan" : "gear"}"] > *`;
-  for (let frame = 0; frame < 30 && views && !views.querySelector(built); frame++) await new Promise(requestAnimationFrame);
+  let wait = views?.querySelector(built) ? 0 : 30;
+  for (; wait > 0; wait--) {
+    await new Promise(requestAnimationFrame);
+    // and a few more for what loads inside it (the trip's map)
+    if (views?.querySelector(built)) wait = Math.min(wait, 4);
+  }
   if (on === editing.value) return;
-  const back = views && keepPlace?.(views, editorRef.value!.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0);
+  const unfade = !on && !plan && body ? await turn?.fadeMarks(body) : undefined;
+  if (on === editing.value) return unfade?.();
+  const back = body && turn?.keepPlace(body, editorRef.value!.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0);
+  // a trip's days change too much inside to slide: they turn at once
+  const slide = body && !plan ? turn?.slideRows(body) : undefined;
   editing.value = on;
   await nextTick();
+  unfade?.();
   if (!back) return;
   // A few frames running: rows off screen are only guessed at until they're drawn. A trip's
   // days are too few to guess at and too tall to guess well, so they're all drawn for it.
-  views.toggleAttribute("data-turning", plan);
+  // And whenever the height changes in between (a part still loading), before that's painted.
+  const settle = () => (slide ? slide(back) : back());
+  views?.toggleAttribute("data-turning", plan);
+  const grown = new ResizeObserver(settle);
+  if (views) grown.observe(views);
   for (let frame = 0; frame < 4; frame++) {
-    back();
+    settle();
     await new Promise(requestAnimationFrame);
   }
-  views.removeAttribute("data-turning");
+  grown.disconnect();
+  views?.removeAttribute("data-turning");
 }
 /** For what changes the list from outside its rows: My Gear, an import, naming people. */
 function unlock() {
@@ -1522,8 +1538,8 @@ function onCorrected(res: { status: string; itemName?: string }) {
            ghosted placeholder, at the top of the content — matching what the two read
            views have always done (ReadonlyListView's h1). -->
       <!-- to read until Edit is pressed (data-side: the reading and editing notes above) -->
-      <ListHead v-if="editing || sides.rows || sides.plan" :key="listKey" data-head="edit" :snapshot="snapshot" />
-      <LazyReadonlyHead v-if="!editing || sides.read || sides.trip" :key="listKey" data-head="read" tag="p" :list="snapshot" />
+      <ListHead v-if="editing || sides.rows || sides.plan" :key="listKey" data-head="edit" data-spot="head" :snapshot="snapshot" />
+      <LazyReadonlyHead class="editor__readhead" v-if="!editing || sides.read || sides.trip" :key="listKey" data-head="read" data-spot="head" tag="p" :list="snapshot" />
       <!-- The totals bar stands down while planning: that view has its own headline (the
            route's distance), and two display-size figures on one screen would make you
            choose which one the page is about. The pack's weight isn't lost — it rides in
@@ -1534,6 +1550,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
            jumped and re-counted every time. Here it stays put and only the value under it
            changes, which is also what lets the count tween between modes. -->
       <Headline
+        data-spot="headline"
         :value="headline.value"
         :unit="headline.unit"
         :options="headline.options"
@@ -1547,7 +1564,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
            that isn't stays mounted and is display: none (atoms/modeswitch.scss). The box
            is what the Trip crossfade's cover covers, so the headline above it stays put
            through a switch. -->
-      <div class="editor__views">
+      <div class="editor__views" data-spot="views">
         <!-- view.*: while narrowed to one person the chips, the bar and the category
              legend all describe that person's pack. The `??` never runs — see the
              `view` computed — it only narrows the type for the template. -->
@@ -1698,6 +1715,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
           :key="listKey"
           data-view="gear"
           data-side="edit"
+          data-spot="unfiled"
           class="panel editor__ungrouped"
           :class="{ 'is-dragpass': anyItemDrag }"
           :style="{ '--rows': ungroupedRows }"
@@ -1722,7 +1740,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
              half-typed folder name can't leak
              across modes — any pointer or Tab out of the input commits it via blur
              before the mode can change.) -->
-        <AddFolder v-if="sides.rows" :key="listKey" v-show="face === 'edit'" data-view="gear" data-side="edit" class="editor__addfolder" @add="(name) => c.addFolder(name)" />
+        <AddFolder v-if="sides.rows" :key="listKey" v-show="face === 'edit'" data-view="gear" data-side="edit" data-spot="addfolder" class="editor__addfolder" @add="(name) => c.addFolder(name)" />
       </div>
     </main>
 
@@ -1993,6 +2011,10 @@ function onCorrected(res: { status: string; itemName?: string }) {
 }
 /* The views' box carries the body's column on: the same gap between its blocks, and the
    corner the Trip crossfade's cover is placed from (atoms/modeswitch.scss). */
+/* the title where the editing side's field has it */
+.editor__readhead :deep(.view__title) {
+  padding-block: var(--space-1);
+}
 /* Edit or Done on a trip: every day at its real height while your place is found (setEditing) */
 .editor__views[data-turning] :deep(.tripday__day) {
   content-visibility: visible;

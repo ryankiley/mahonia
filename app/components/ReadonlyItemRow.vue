@@ -30,6 +30,9 @@ export const READ_ROWS: InjectionKey<{
   /** Where folders and groups keep whether they're closed: the editor's own memory, on your
    *  own list. Absent on a share link, where every visit starts open and nothing is kept. */
   folds?: Folds;
+  /** The row says what the editor's row says, which it turns into in place: how many, and
+   *  what one weighs. A share link's says what the line comes to. */
+  likeEditor?: boolean;
 }> = Symbol("readRows");
 
 /** A fold nobody remembers. */
@@ -48,7 +51,7 @@ import { SvgIcon } from "~/utils/icon";
 import { personColor } from "~~/shared/people";
 import type { Classification, Item } from "~~/shared/types";
 import { effectiveClassificationInFolder, formatKcal, formatWeight, isBareGroup, groupLineMg, splitWornQty, rowDisplayKcal } from "~~/shared/weights";
-import { itemQtyLabel } from "~~/shared/water";
+import { isWaterName, itemQtyLabel, waterLiters } from "~~/shared/water";
 import { consumableIcon } from "~/utils/itemMarks";
 
 // The share view's row (/s): name (a web-search link via <ItemName search>),
@@ -84,7 +87,10 @@ const isParent = computed(() => children.value.length > 0);
 const bareGroup = computed(() => isBareGroup(props.item, isParent.value));
 // a group shows its total (own + children); a leaf shows its own line weight
 // (`children` holds exactly this row's children, so the sum is O(children))
-const rowWeightMg = computed(() => groupLineMg(props.item, children.value));
+const isWater = computed(() => isWaterName(props.item.name));
+const rowWeightMg = computed(() =>
+  rows.likeEditor && !isParent.value && !isWater.value ? props.item.unitWeightMg : groupLineMg(props.item, children.value),
+);
 // The unit the row was TYPED in, exactly as the editor and the packing view resolve it
 // (ItemRow's rowUnit). Without this the same row read "32.5 oz" to the person who wrote
 // it and "920 g" to everyone they shared it with — the feature is that a row keeps the
@@ -210,7 +216,10 @@ const rowPerson = computed(() =>
       <!-- the widening class goes with the LABEL, not with the split: a bare group can carry
            one (qty is not a term in isBareGroup) and prints nothing for it, and the class
            widens the amount track for every row on the page -->
-      <span class="t-num t-muted item__roqty" :class="{ 'item__qty--split': splitWorn && !bareGroup }">{{ qtyLabel }}</span>
+      <span v-if="rows.likeEditor" class="t-num item__roqty">
+        <template v-if="isWater || !bareGroup"><span class="item__roqtynum" :class="{ 'item__roqtynum--one': !isWater && item.qty === 1 }">{{ isWater ? waterLiters(item.unitWeightMg * item.qty) : item.qty }}</span><span class="t-muted item__roqtyunit" :class="{ 'item__roqtyunit--times': !isWater }">{{ isWater ? "L" : "×" }}</span></template>
+      </span>
+      <span v-else class="t-num t-muted item__roqty" :class="{ 'item__qty--split': splitWorn && !bareGroup }">{{ qtyLabel }}</span>
       <!-- separate the qty and weight columns in the TEXT stream. On screen they're
            distinct grid cells, but flattened text (crawlers, LLMs, plain scrapers of
            this SSR'd share page) concatenates "×3" + "510" into "3510" — reading the
@@ -224,7 +233,7 @@ const rowPerson = computed(() =>
            the cell's own right edge — 20px right of where every number in the column
            stops, since a number ends where the 2ch unit slot begins. It is standing in
            for the number, so it belongs in the number's place. -->
-      <span class="t-num item__roweight" :class="{ 'item__roweight--derived': isParent, 'item__roweight--alone': !qtyLabel }"><template v-if="isContextOnly" /><template v-else-if="rowWeightMg > 0">{{ formatWeight(rowWeightMg, rowUnit, { withUnit: false }) }}<span class="t-muted item__wunit">{{ rowUnit }}</span></template><template v-else>—<span class="item__wunit" /></template></span>
+      <span class="t-num item__roweight" :class="{ 'item__roweight--derived': isParent || (rows.likeEditor && isWater), 'item__roweight--alone': rows.likeEditor ? bareGroup && !isWater : !qtyLabel }"><template v-if="isContextOnly" /><template v-else-if="rowWeightMg > 0">{{ formatWeight(rowWeightMg, rowUnit, { withUnit: false }) }}<span class="t-muted item__wunit">{{ rowUnit }}</span></template><template v-else>—<span class="item__wunit" /></template></span>
       <!-- CLASSIFICATION — a shirt for worn, a cookie for consumable (a droplet when
            the consumable is water), a backpack for a base row that has departed from a
            classed folder. See `showMark`: the mark is drawn only where the row differs
@@ -244,7 +253,7 @@ const rowPerson = computed(() =>
           <SvgIcon :icon="markIcon" aria-hidden="true" />
           <!-- a SPLIT already reads "×3 · 1 worn" in the amount cell, so a second
                "worn" here would only say it twice -->
-          <span v-if="!splitWorn" class="visually-hidden"> · {{ markTitle.toLowerCase() }}</span>
+          <span v-if="!splitWorn || rows.likeEditor" class="visually-hidden"> · {{ markTitle.toLowerCase() }}</span>
         </span>
       </span>
       <!-- the sub-line: the gear type (a quiet upright label, "Tent"/"Trail runners"), then
@@ -253,9 +262,9 @@ const rowPerson = computed(() =>
            italic caption voice. Any may be absent; each dot belongs to the part after it,
            so whatever comes first opens the line without one. -->
       <p v-if="item.commonName || variantOnRow || item.description" class="item__rosub">
-        <span v-if="item.commonName" class="item__rogtype">{{ item.commonName }}</span
-        ><span v-if="variantOnRow" class="item__rovariant">{{ item.commonName ? " · " : "" }}{{ item.variant }}</span
-        ><span v-if="item.description" class="item__ronote">{{ item.commonName || variantOnRow ? " · " : "" }}{{ item.description }}</span>
+        <span v-if="item.commonName || variantOnRow" class="item__rotype"><span v-if="item.commonName" class="item__rogtype">{{ item.commonName }}</span
+        ><span v-if="variantOnRow" class="item__rovariant">{{ item.commonName ? " · " : "" }}{{ item.variant }}</span></span
+        ><span v-if="item.description" class="item__ronote"><span v-if="item.commonName || variantOnRow" class="item__rodot">{{ " · " }}</span>{{ item.description }}</span>
       </p>
     </div>
     <!-- nested items: the same read row, indented one level (their weights sum into the
