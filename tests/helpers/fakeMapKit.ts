@@ -386,12 +386,7 @@ export class FakeMap extends Evented {
     const { w, h } = this.size();
     const nw = this.unproject([0, 0]);
     const se = this.unproject([w, h]);
-    return {
-      contains: (p: LngLatLike) => {
-        const { lng, lat } = toLngLat(p);
-        return lng >= nw.lng && lng <= se.lng && lat <= nw.lat && lat >= se.lat;
-      },
-    };
+    return { toArray: () => [[nw.lng, se.lat], [se.lng, nw.lat]] };
   }
   panBy([x, y]: [number, number], _o?: unknown, eventData?: object) {
     const was = this.camera();
