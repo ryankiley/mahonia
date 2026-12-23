@@ -2,8 +2,8 @@ import type { PlaceHit } from "~~/shared/places";
 import type { LatLon } from "~~/shared/polyline";
 
 /** Our own place search (server/api/places.get.ts, Photon behind it): places called `q`, leaning
- *  toward `near`, rounded to about a kilometer. `wide`: where a trip goes, so no streets. `air`: a flight's end, so airports by their
- *  codes too. */
+ *  toward `near`, rounded to about a kilometer. `wide`: where a trip goes, so no streets.
+ *  `air`: a flight's end, so airports by their codes too. */
 export async function findPlaces(q: string, o: { near?: LatLon | null; wide?: boolean; air?: boolean; signal?: AbortSignal } = {}): Promise<PlaceHit[]> {
   const { near, wide, air, signal } = o;
   const { places } = await $fetch<{ places: PlaceHit[] }>("/api/places", {

@@ -209,7 +209,8 @@ export interface DayEntry {
   label: string;
   /** WHERE it is, by the map's name for the place: "Hotel Saint Antoine" on the Breakfast
    *  row. The row reads this, then what it is, as a gear row reads its product, then its
-   *  type (Ryan, 2026-12-23: "I think we might want to invert it"). Typed, it's a name; picked from the place search, it comes with lat and lon */
+   *  type (Ryan, 2026-12-23: "I think we might want to invert it"). Typed, it's a name;
+   *  picked from the place search, it comes with lat and lon */
   place?: string;
   /** where `place` is, when it was picked from the place search: both or neither, to 5
    *  places (storedCoord) */

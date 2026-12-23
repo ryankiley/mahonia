@@ -179,10 +179,10 @@ export function namesNoPlace(text: string, near: boolean): boolean {
 // …and the map's words for what a place is, which its row may say under it (placeWhat)
 const KINDS = wordSet(
   "accommodation airfield alpine aerodrome arch archaeological area art artwork attraction bay beach bench bicycle block boat bridge building cable camera cape car caravan castle cave " +
-    "chalet chemist church city cliff climbing clothes convenience court department drinking entrance fast ferry field forest fountain fuel gallery garden gate gift glacier gondola guest halt hamlet historic hospital " +
+    "chalet chemist church city cliff climbing clothes convenience court department drinking entrance fast field forest fountain fuel gallery garden gate gift glacier gondola guest halt hamlet historic hospital " +
     "house houses ice information interest island lake library lighthouse locality lodging marketplace memorial monument motel mountain museum national nature neighbourhood outdoor park " +
-    "pass peak peninsula picnic pitch place platform playground position post office quarter railway region rental reserve reservation booking ridge river rock ruins saddle shelter shrine shower shrub sight site spring sports square stadium " +
-    "stand stream suburb swimming table tap taxi temple terminal theatre toilets tourist tower town trailhead tram transport tree valley viewpoint village volcano water waterfall well wilderness wood worship zoo",
+    "pass peak peninsula pitch place platform playground position post office quarter railway region rental reserve reservation booking ridge river rock ruins saddle shelter shrine shrub sight site spring sports square stadium " +
+    "stand stream suburb swimming table tap temple terminal theatre toilets tourist tower town trailhead tram transport tree valley viewpoint village volcano water waterfall well wilderness wood worship zoo",
 );
 /** Whether a name says only what kind of thing it is, "Hotel", "Dinner", "Mountain pass", and
  *  nothing that's this one's own: "Meet Sam", "Dinner with Sam". */

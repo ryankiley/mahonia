@@ -23,13 +23,13 @@ import { refuse } from "./mcpRefusal";
 const HIKE = "hike";
 /** a row's kinds as the connector names them: the hike, a flight, then the kinds of place */
 export const DAY_ROW_KINDS = [HIKE, DAY_FLIGHT, ...PLACE_KINDS] as const;
-const ROW_FIELDS = ["name", "kind", "place", "lat", "lon", "time", "until", "note", "trailhead", "trail_end", "trail_end_note", "trail_url", "trail_label", "departs", "lands", "landing_time", "landing_day", "landing_note", "flight_number"];
 /** on the hike only, and the three a hike can't take */
 const HIKE_ONLY = ["trailhead", "trail_end", "trail_end_note", "trail_url", "trail_label"];
 const NOT_ON_HIKE = ["place", "lat", "lon"];
 /** on a flight only, and what it has in place of */
 const FLIGHT_ONLY = ["departs", "lands", "landing_time", "landing_day", "landing_note", "flight_number"];
 const NOT_ON_FLIGHT = [...NOT_ON_HIKE, "until"];
+const ROW_FIELDS = ["name", "kind", ...NOT_ON_HIKE, "time", "until", "note", ...HIKE_ONLY, ...FLIGHT_ONLY];
 /** what get_list says of a row that isn't the row's to set: the page's guesses at its times.
  *  Taken back without a word, so rows sent back as read aren't refused, and never stored */
 const ESTIMATES = ["estimated_time", "estimated_end", "travel_minutes"];

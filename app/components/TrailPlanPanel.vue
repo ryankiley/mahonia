@@ -459,16 +459,15 @@ const { landings, flightClock, travels } = useFlights(days, () => props.snapshot
 /** One end of a hike or a flight as stored, from what its field was given; none from one emptied. */
 const endOf = ({ label, lat, lon, city }: HikeEnd): HikeEnd | undefined =>
   label ? { label, ...(lat != null && lon != null ? { lat, lon } : {}), ...(city ? { city } : {}) } : undefined;
-/** a change to a flight that can move the day it lands on */
-const editFlight = (i: number, id: string, change: (f: DayEntry) => Partial<DayEntry>) => editEntry(i, id, (x) => withLandingDay({ ...x, ...change(x) }, flightClock(i)));
-/** One of a flight's airports, picked or typed, or cleared with its field emptied. */
+/** One of a flight's airports, picked or typed, or cleared with its field emptied: either can move
+ *  the day it lands on. */
 function setFlightEnd(i: number, id: string, end: "from" | "to", p: PickedPlace) {
-  editFlight(i, id, () => ({ [end]: endOf(p) }));
+  editEntry(i, id, (x) => withLandingDay({ ...x, [end]: endOf(p) }, flightClock(i)));
 }
 /** A flight's name, typed over: what to call it, or its number, which its field then has (flightNamed). */
 function nameFlight(i: number, id: string, e: Event) {
   const field = e.target as HTMLTextAreaElement;
-  const flight = rowsFor(i, id).find((x) => x.id === id);
+  const flight = rowFor(i, id);
   if (!flight) return;
   const named = { ...flight, ...flightNamed(field.value, flight) };
   field.value = nameShown(named);
@@ -479,7 +478,7 @@ const nameShown = (f: DayEntry) => (flightName(f) === FLIGHT_LABEL ? "" : flight
 /** When a flight lands, typed. What isn't a time goes back to what was there. */
 function landingEntry(i: number, id: string, e: Event) {
   const field = e.target as HTMLInputElement;
-  const flight = rowsFor(i, id).find((x) => x.id === id);
+  const flight = rowFor(i, id);
   if (!flight) return;
   const read = parseClockSpan(field.value);
   const next = read === null ? flight : withLandingDay({ ...flight, landTime: read ? read.time : undefined }, flightClock(i));
@@ -709,6 +708,7 @@ function rowsFor(i: number, id: string): DayEntry[] {
   const stored = days.value[i]?.entries ?? [];
   return stored.some((x) => x.id === id) ? stored : timelines.value[i]!;
 }
+const rowFor = (i: number, id: string) => rowsFor(i, id).find((x) => x.id === id);
 /**
  * One end of a day's walk, picked or typed (DayPlaceInput), or cleared with its field
  * emptied. With both ends placing the day on the route, its distance is stored too, the
@@ -806,7 +806,7 @@ const guessText = (i: number, id: string) => {
  */
 function endTimeEntry(i: number, id: string, e: Event) {
   const field = e.target as HTMLInputElement;
-  const walk = rowsFor(i, id).find((x) => x.id === id);
+  const walk = rowFor(i, id);
   if (!walk) return;
   const start = walk.time ?? dayGuesses.value[i]?.get(id)?.time ?? "08:00";
   const end = parseClockEnd(field.value, start);
@@ -899,7 +899,7 @@ function keepCursor(edit: () => void) {
 /** A row's name, typed or picked (nameRow). Emptied of the last of it, the row goes, as a blank one
  *  is never kept. */
 function nameEntry(i: number, id: string, p: PickedPlace) {
-  const row = rowsFor(i, id).find((x) => x.id === id);
+  const row = rowFor(i, id);
   const named = row && nameRow(row, p);
   if (named) editEntry(i, id, () => named);
   else removeEntry(i, id);
@@ -2029,8 +2029,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   }
 }
 /* WHERE A ROW IS, the place search (DayPlaceInput) as wide as what it holds, its arrow out
-   to Google Maps after it: drawn as a row's name, a name field's box and line, or a flight's airport on the
-   sub-line, as a row's time is (wprow__time), upright and quiet */
+   to Google Maps after it: drawn as a row's name, a name field's box and line, or on
+   the sub-line, as a row's time is (wprow__time), upright and quiet */
 .plan__at {
   display: inline-flex;
   align-items: center;
