@@ -56,7 +56,7 @@ function mountHeader(c: ReturnType<typeof useGearList>) {
     },
     global: { stubs: { FolderRows: true } },
   });
-  const field = w.get<HTMLInputElement>('input[aria-label="Folder name"]');
+  const field = w.get<HTMLInputElement>('[aria-label="Folder name"]');
   /** Type over the name and leave the field, as a person does (setValue fires the change). */
   const rename = (typed: string) => field.setValue(typed);
   return { field, rename };

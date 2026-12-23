@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-22",
+  "changed": [
+    "Long folder names and trip day titles wrap onto more lines instead of being cut off."
+  ]
+}

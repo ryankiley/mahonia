@@ -37,7 +37,7 @@ const written = () => (updateDay.mock.calls.at(-1)![1] as { entries: DayEntry[] 
 
 describe("a day's places, reordered", () => {
   it("each have a grip; the hike, the trail end and the night don't", () => {
-    const grips = mountPlan().findAll(".plan__day .wprow__grip");
+    const grips = mountPlan().findAll(".plan__day button.grip");
     expect(grips.map((g) => g.attributes("aria-label"))).toEqual(["Reorder Taxi on day 1", "Reorder Hotel on day 1"]);
   });
 

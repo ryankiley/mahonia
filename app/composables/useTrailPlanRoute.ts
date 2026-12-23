@@ -6,32 +6,29 @@ import { dayEnds as endsForDays, lastOwnedDayIndex, nextOwnedDay } from "~~/shar
 import { dayDate, dayStay, fliesOff, isWalk, nightIsTrailEnd, nightKindOf, sameRanges, walkIdOf, type TripDayRange } from "~~/shared/tripDay";
 import { locatedPlaces, trailEndIdOf, type MapPlace } from "~~/shared/places";
 import { cumulativeM, decodePolyline, intoPiece, jumpsOnTrailM, lineToTrail, pointAlong, snapAlong, type LatLon } from "~~/shared/polyline";
-import { carryHours, dryCarries, longestCarryForDay } from "~~/shared/dryCarry";
+import { carryHours, dryCarries, longestCarryForDay, type DryCarry } from "~~/shared/dryCarry";
 import { dayRangesOf, hikePinsOf, hikeStretches, isPerHike, ownPins, pinsByDay, trailLines, walksOf, type TrailLine } from "~~/shared/hikes";
 import { daySum, hikeReadings, sameReading, type DayProfileStretch, type HikeReading } from "~~/shared/hikeReadings";
 import { parseProfile } from "~~/shared/profile";
-import { heightWithUnit, ownTrailM, resolveDistanceUnit, routeLengthM } from "~~/shared/trailDistance";
+import { heightWithUnit, ownTrailM, resolveDistanceUnit, routeLengthM, rowDistance } from "~~/shared/trailDistance";
 import { carryLine, factLinesFor, type FactLine } from "~/utils/dayFactLines";
 import type { DayFacts } from "~~/shared/dayFacts";
 import type { DayEntry, ListSnapshot, TripDay, Waypoint } from "~~/shared/types";
 import type { ComputedRef, Ref } from "vue";
 
 /** How near a day's start or end the route's own trailhead or end pin has to be for the
- *  day's row to say it: a readout's step, the precision the distance column reads to. */
+ *  day's row to say it: a readout's step, the precision a row's distance reads to. */
 const ROUTE_END_FOLD_M = 100;
 
 /** A day's rows as its Trailhead and Trail end read them (useTrailPlanRoute's foldDays). */
 export interface DayFold {
   /** the pins its rows list: the route's own ends, where its Trailhead and Trail end say them, left out */
   pins: Waypoint[];
-  /** its first hike's row and its last's: the day's walking starts at one's Trailhead and stops at the other's Trail end */
-  firstWalkId?: string;
+  /** its last hike's row, at whose Trail end the day's walking stops */
   lastWalkId?: string;
-  /** where the first hike's Trailhead is along the route, where the route's own trailhead stands for it */
-  trailheadM: number | null;
-  /** where the last hike's Trail end is: the night's place on the route where it carries the
-   *  night, else the route's own end's where that stands for it; null on the finish at the
-   *  route's end, as far along as the whole trip is */
+  /** how far into the day the last hike's Trail end is: the night's place on the route where it
+   *  carries the night, else the route's own end's where that stands for it; null where that is
+   *  the whole trip, which the page opens with */
   trailEndM: number | null;
   /** whether the last hike's Trail end carries the day's night, which then has no row of its own */
   night: boolean;
@@ -120,6 +117,17 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
   const pinAt = (alongM: number) => pointAlong(routePoints.value, alongM, lineCum.value);
   /** where a route in pieces breaks, in the days' metres; empty on a route of one line */
   const jumpsM = computed<number[]>((was) => steady(was, jumpsOnTrailM(routePoints.value, trailM.value, lineCum.value)));
+  /**
+   * How far into day `i`'s walking a place on the route is, which is what its row says (Ryan,
+   * 2026-12-22, on a 24.4 mi under a chart that ends at 11.3: "are these numbers right"). It
+   * counts as the day's own chart does: from where the day starts, and again from each break
+   * in the route (shared/polyline intoPiece).
+   */
+  const intoDay = (i: number, alongM: number, at?: "end") =>
+    Math.min(intoPiece(jumpsM.value, alongM, at), Math.max(0, alongM - (ranges.value[i]?.fromM ?? 0)));
+  /** a pin as its row reads it: into its day, or along its piece of the route on ground no day has */
+  const pinM = (w: Waypoint, day?: number) =>
+    day == null ? intoPiece(jumpsM.value, onTrail(w.alongM)) : intoDay(day, onTrail(w.alongM));
   /** where a point meets day `i`'s own stretch of the route, in the line's metres as a pin
    *  is placed, and how far off it is; null on a day with no ground */
   const snapOnDay = (i: number, at: LatLon) => {
@@ -316,6 +324,12 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
    *  flight out (shared/tripDay fliesOff), whose row says it unless the night says otherwise
    *  (nightIsFlight). The last day's flight goes home */
   const nightAway = (i: number) => days.value[i]?.night === "transit" || (i < days.value.length - 1 && fliesOff(days.value[i]));
+  /** how far into day `i` its night is; null away from the trail, and with no route, where it
+   *  would be the days' miles added up, which says nothing about where the lodge is */
+  const nightM = (i: number): number | null => {
+    const end = routed(i) && !nightAway(i) ? dayEnds.value[i] : null;
+    return end ? intoDay(i, end.alongM, "end") : null;
+  };
   /** whether day `i` ends the walk: its end the finish, or with no end of its own, the route's */
   const finishesOn = (i: number) => !endsWithRow(i) || (routed(i) ? dayEnds.value[i]!.kind === "finish" : i === finishIndex.value);
   /** the route's own trailhead and end, as seedRouteEnds places them: the first trailhead on
@@ -328,8 +342,8 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
   /**
    * THE DAY'S ENDS IN THE ROWS THAT ALREADY SAY THEM (DayFold), for each day's timeline and
    * the screen's own `apart` ("Sleep somewhere else"). The route's own trailhead and end,
-   * within ROUTE_END_FOLD_M of a day's start or stop, lend its first Trailhead and last
-   * Trail end their distance and have no rows of their own (Ryan, 2026-12-20: Trailhead,
+   * within ROUTE_END_FOLD_M of a day's start or stop, are said by its first Trailhead and
+   * last Trail end and have no rows of their own (Ryan, 2026-12-20: Trailhead,
    * Trailhead 0.0 mi, End 8.5 mi, Trail end, four rows for two places); so does the night
    * with no name of its own, where no hotel's row says it (shared/tripDay nightIsTrailEnd).
    * The editor and the share page both lay their days out from this.
@@ -348,15 +362,13 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
         const night = !!last && endsWithRow(i) && !nightAway(i) && !dayStay(d) && !apart(i) && nightIsTrailEnd(d, last);
         const endM = (night && routed(i) ? dayEnds.value[i]?.alongM : undefined) ?? (end ? onTrail(end.alongM) : null);
         const finish = (night || !!end) && finishesOn(i);
+        const trailEndM = endM == null ? null : intoDay(i, endM, "end");
         return {
           pins: start || end ? pins.filter((w) => w !== start && w !== end) : pins,
-          firstWalkId: walks[0]?.id,
           lastWalkId: last?.id,
-          // the start of the route is no distance along it, and "0.0 mi" says nothing
-          // (Ryan, 2026-12-22: "where that stray mileage came from")
-          trailheadM: start && onTrail(start.alongM) > ROUTE_END_FOLD_M ? onTrail(start.alongM) : null,
-          // the route's own end is the trip's whole distance, which the page opens with
-          trailEndM: finish && endM != null && profileM.value - endM <= ROUTE_END_FOLD_M ? null : endM,
+          // the finish of a day that walks the whole route is the trip's distance, which the
+          // page opens with
+          trailEndM: finish && trailEndM != null && profileM.value - trailEndM <= ROUTE_END_FOLD_M ? null : trailEndM,
           night,
           finish,
         };
@@ -397,13 +409,20 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
       hikePins,
       folds,
       mapPlaces,
-      /** where a hike's Trailhead is along the route, where the route's trailhead says it */
-      trailheadAt: (i: number, walkId: string) => (folds.value[i]?.firstWalkId === walkId ? folds.value[i]!.trailheadM : null),
       /** a hike's Trail end where it says more than that: the day's night, or the route's end */
       trailEndOf,
       trailEndHeight,
     };
   }
+  /** where a day's carry starts, as its rows count: how far into the day, or on the day before */
+  const carryStart = (carry: DryCarry, i: number): string => {
+    if (carry.fromM >= ranges.value[i]!.fromM) {
+      const at = rowDistance(intoDay(i, carry.fromM), distanceUnit.value);
+      return at && `at ${at}`;
+    }
+    const from = ranges.value.findIndex((r) => carry.fromM >= r.fromM && carry.fromM < r.toM);
+    return from < 0 ? "" : `on day ${from + 1}`;
+  };
   // The longest stretch between water each day walks any part of (shared/dryCarry), from
   // the pins already on the route; the route's ends count as water, since you leave the
   // trailhead with it.
@@ -424,7 +443,7 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
         const carry = longestCarryForDay(carries.value, range);
         return [
           ...(f && dayDistancesM.value[i] && !dayProfiles.value[i] ? factLinesFor(f, distanceUnit.value) : []),
-          ...(carry ? [carryLine(carry, carryHours(carry, ranges.value, hours.value), distanceUnit.value, intoPiece(jumpsM.value, carry.fromM))] : []),
+          ...(carry ? [carryLine(carry, carryHours(carry, ranges.value, hours.value), distanceUnit.value, carryStart(carry, i))] : []),
         ];
       }),
     );
@@ -459,6 +478,8 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
     finishDayIndex,
     grouped,
     hasRest,
+    nightM,
+    pinM,
     onBoundary,
     onTrail,
     pinAt,

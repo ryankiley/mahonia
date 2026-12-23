@@ -157,10 +157,8 @@ export function resolveDistanceUnit(explicit: string | undefined): DisplayDistan
 /**
  * The formatDistance figure with its decimal ALWAYS shown — "11.0 mi", never "11 mi".
  *
- * For distances that form a COLUMN. A whole number that drops its decimal is a character
- * narrower than the rows above and below it, so the unit slides left and the column stops
- * being a column. The day fields already pad for exactly this reason; the waypoint rows
- * sit in the same lists and have to agree.
+ * For a readout that changes in place, the profile's under the pointer: a whole number that
+ * drops its decimal is a character narrower, and the figure jitters as it moves.
  *
  * Separate from formatDistance rather than an option on it, because most callers want the
  * shorter reading — a sentence saying "11 mi" should not say "11.0 mi".
@@ -168,6 +166,13 @@ export function resolveDistanceUnit(explicit: string | undefined): DisplayDistan
 export function formatDistancePadded(metres: number, unit: DisplayDistanceUnit): string {
   const n = metres / M_PER_UNIT[unit];
   return `${n.toFixed(1)} ${unit}`;
+}
+
+/** How far along a row stands, as it says it: "" where that reads as nothing, since a start is
+ *  no distance along (Ryan, 2026-12-22: "where that stray mileage came from"). */
+export function rowDistance(metres: number, unit: DisplayDistanceUnit): string {
+  const said = formatDistance(metres, unit);
+  return Number.parseFloat(said) ? said : "";
 }
 
 /** A tidy label for a distance in metres: "7.5 mi", "12.1 km", "800 m". */

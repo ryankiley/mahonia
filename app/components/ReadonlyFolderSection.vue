@@ -20,14 +20,9 @@ const collapsed = ref(false);
 
 <template>
   <section class="folder" :data-collapsed="collapsed || null">
-    <header class="folder__head">
-      <div class="folder__title">
-        <!-- an h2 under the list's h1, beside "The trip": what the page is divided into,
-             as My Gear's kinds are (VaultSection) -->
-        <h2 class="folder__name">{{ folder.name }}</h2>
-        <NestChevron folder :collapsed="collapsed" :label="folder.name || 'folder'" @toggle="collapsed = !collapsed" />
-      </div>
-    </header>
+    <!-- an h2 under the list's h1, beside "The trip": what the page is divided into,
+         as My Gear's kinds are (VaultSection) -->
+    <FolderHeading :name="folder.name" :collapsed="collapsed" @toggle="collapsed = !collapsed" />
 
     <!-- collapsible body: a grid whose single row animates 1fr↔0fr (slide) while the
          inner clips — works on Safari, unlike height:auto/interpolate-size which is
@@ -48,15 +43,11 @@ const collapsed = ref(false);
    header's own layout, are the atom's (atoms/folder.scss); only what differs is here. */
 /* the collapse chevron button + its coarse-pointer tap target, the collapse
    machinery (.folder__body 1fr↔0fr, .folder__bodyinner clip + fade, the
-   .folder__chev rotate), the name type/truncation cap, and the item rule-line
+   .folder__chev rotate), the name's type, and the item rule-line
    rhythm are all the shared folder atom — atoms/folder.scss, one recipe with the
    editor's FolderSection so the two views can't drift */
-.folder__name {
-  /* a flex child must be allowed to shrink for the atom's ellipsis to engage */
-  min-width: 0;
-  /* a heading in the span's metrics: the reset gives h2 a 1.2 line (its size, weight
-     and margins are already the atom's and the reset's) */
-  line-height: inherit;
+.folder {
+  --head-pad: 0px; /* no field in a read view's heading, so none of a field's padding */
 }
 .folder__empty {
   color: var(--foreground-tertiary);

@@ -119,12 +119,15 @@
   }
 }
 
-/* folder-name type: it runs to the heading's buttons and truncates with an ellipsis rather
-   than a hard mid-character cut, the collapse chevron hugging it */
+/* folder-name type: it runs to the heading's buttons and wraps there, the collapse chevron
+   hugging it. The same box as a field (FolderNameField) and as a heading. */
 .folder__name {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  margin: 0;
+  /* a heading's leading between its lines; the padding makes up the rest of one line's box
+     (--head-line), so a name on one line stands as tall as it always has */
+  line-height: var(--leading-tight);
+  padding-block: calc(var(--head-pad, var(--space-1)) + (var(--leading-normal) - var(--leading-tight)) / 2 * var(--text-title));
+  overflow-wrap: anywhere;
   font-weight: var(--font-weight-semibold);
   font-size: var(--text-title);
   letter-spacing: var(--tracking-tight);
@@ -136,6 +139,24 @@
   width: auto;
   field-sizing: content;
   min-width: 2ch;
+  max-width: 100%;
+}
+textarea.folder__name {
+  overflow: hidden;
+  resize: none;
+}
+@supports not (field-sizing: content) {
+  textarea.folder__name {
+    flex: 1;
+  }
+}
+/* packing/checklist mode disables the name input (it's read-only there). Browsers
+   grey disabled inputs out (UA -webkit-text-fill-color), so pin it back to primary
+   foreground — the folder name should read the same as it does in edit mode. */
+.folder__name:disabled {
+  color: var(--foreground-primary);
+  -webkit-text-fill-color: var(--foreground-primary);
+  opacity: 1;
 }
 /* rule lines between items — a quiet spec-sheet rhythm; padding here (not on the
    rows) keeps the gap above/below each rule consistent across all row types.
@@ -162,10 +183,23 @@
 /* a name and what sits opposite it, at every width: no item columns, whose name column cut a
    long one short with the row empty beside it */
 .folder__head {
+  /* the name's first line, which the chevron and the buttons centre on however many it wraps to */
+  --head-line: calc(var(--text-title) * var(--leading-normal) + 2 * var(--head-pad, var(--space-1)));
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   gap: var(--space-4);
   margin-bottom: var(--space-1);
+}
+.folder__title > .folder__collapse {
+  align-self: flex-start;
+  height: var(--head-line);
+  margin-block: 0;
+}
+@media (pointer: coarse) {
+  .folder__title > .folder__collapse {
+    height: var(--touch-target);
+    margin-block: calc((var(--head-line) - var(--touch-target)) / 2);
+  }
 }
 /* under a thumb the chevron's target reaches past its glyph, and must stop short of the bin's */
 @media (pointer: coarse) {
@@ -179,7 +213,7 @@
   flex: 1;
   min-width: 0;
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   gap: var(--space-1);
 }
 /* (the name sizes to its typed text so the chevron hugs it — .folder__name, above, with
@@ -190,25 +224,49 @@
   flex: none;
   display: flex;
   align-items: center;
+  height: var(--head-line);
 }
-/* packing hides the folder's editing chrome — the actions cluster and the add row.
+/* THE BIN RESTS UNSEEN under a pointer that can hover, and comes back when the heading
+   is under the pointer or holds focus: what the rows do with Duplicate and Remove
+   (ItemRow, the 2026-09-05 pick), and for their reason. The GRIP STAYS, as the rows'
+   does: it is the handle the folder is moved by, and it marks the heading's right edge.
+   This rule used to argue the opposite, that a folder's controls are always visible
+   because the rows' were; the rows changed and the heading was left showing a bin at
+   rest beside rows that showed none (Ryan, 2026-11-27).
+   Touch keeps both always: nothing hovers there. A trip day's bin does the same; My Gear's
+   buttons don't wear it. */
+@media (hover: hover) and (pointer: fine) {
+  .folder__bin {
+    opacity: 0;
+    transition: opacity var(--spring-fade-dur) var(--spring-fade);
+  }
+  .folder__head:hover .folder__bin,
+  .folder__head:focus-within .folder__bin {
+    opacity: 1;
+  }
+}
+
+/* packing hides the folder's editing chrome — the actions cluster and the add row — and not a
+   trip day's, which is no .folder.
    CSS off the editor body's data-rowface (it goes with the rows) rather than the v-ifs
    these used to be, for the same reason as the item-row faces (atoms/item.scss): mounting fourteen of these
    clusters back was most of what a packing→gear switch still paid once the rows
    stopped re-rendering. Editor-scoped: the share views' folder headers render no
    .editor__body, so this can't touch them. */
-.editor__body[data-rowface="pack"] .folder__actions {
-  display: none;
+.editor__body[data-rowface="pack"] .folder .folder__actions {
+  /* hidden, and its room kept: a wrapped name given the room broke its lines anew, and the
+     rows under it jumped a line on every switch */
+  visibility: hidden;
 }
 /* …and on a switch the cluster leaves and arrives as a row's does (atoms/item.scss):
    out at the press, in half a move after the swap. On the switch's beat rather than a
-   mark of GearEditor's, since a folder heading has no face to swap: a display:none→flex
-   starts the animation at the swap, which is the moment wanted. */
-.editor__body[data-face="pack"][data-rowface="edit"] .folder__actions {
+   mark of GearEditor's, since a folder heading has no face to swap: the rule
+   below starts the animation at the swap, which is the moment wanted. */
+.editor__body[data-face="pack"][data-rowface="edit"] .folder .folder__actions {
   opacity: 0;
   transition: opacity var(--t-out);
 }
-.editor__body.is-rowswitching[data-mode="edit"][data-rowface="edit"] .folder__actions {
+.editor__body.is-rowswitching[data-mode="edit"][data-rowface="edit"] .folder .folder__actions {
   animation: fade-in var(--t-row-in) backwards;
 }
 /* the add row's fold on a mode switch: modeswitch.scss */
@@ -220,8 +278,9 @@
   /* The item rows below this width put their trailing glyphs on one pitch (ItemRow.vue,
      .item__trail): every box --touch-target wide and touching, glyphs centred, the grip
      brought back half a box. The header does the same, or its trash sits a few px left of the
-     rows' ⋯ column. Only a heading with a grip: My Gear's have none, nor do its rows. */
-  .folder__actions:has(.grip) .btn--icon {
+     rows' ⋯ column. Only a heading with a grip: My Gear's have none, nor do its rows.
+     A trip's rows wear it too (WaypointRow's .wprow__acts). */
+  :is(.folder__actions, .wprow__acts):has(.grip) .btn--icon {
     width: var(--touch-target);
     padding: calc((var(--touch-target) - var(--icon-btn)) / 2);
     justify-content: center;
@@ -231,7 +290,7 @@
      half: see .item__trail .item__grip, whose rule this is. The reach is longer here
      (--space-3, most of the gutter) because nothing contains the header's paint as a
      row's is. */
-  .folder__actions:has(.grip) .grip {
+  :is(.folder__actions, .wprow__acts):has(.grip) .grip {
     width: calc(var(--touch-target) / 2 - var(--px) + var(--space-3));
     padding: 0 var(--space-3) 0 0;
     justify-content: flex-end;

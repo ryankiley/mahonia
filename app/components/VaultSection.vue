@@ -41,15 +41,10 @@ function localCollapse() {
 
 <template>
   <section class="folder vsec" :data-collapsed="label && collapsed ? true : null">
-    <header v-if="label" class="folder__head">
-      <div class="folder__title">
-        <!-- the heading borrows the name field's type so a kind's name sits exactly
-             where a kit's (and a list folder's) editable one does -->
-        <slot name="title"><h2 class="field folder__name vsec__kind">{{ label }}</h2></slot>
-        <NestChevron folder :collapsed="collapsed" :label="label" @toggle="toggle" />
-      </div>
-      <div v-if="$slots.actions" class="folder__actions iconrow"><slot name="actions" /></div>
-    </header>
+    <FolderHeading v-if="label" :name="label" :collapsed="collapsed" @toggle="toggle">
+      <template v-if="$slots.title" #default><slot name="title" /></template>
+      <template v-if="$slots.actions" #actions><slot name="actions" /></template>
+    </FolderHeading>
 
     <div class="folder__body">
       <div class="folder__bodyinner">
@@ -66,12 +61,6 @@ function localCollapse() {
 /* the kinds' spacing, between kits too */
 .vsec + .vsec {
   margin-top: var(--space-6);
-}
-/* a heading, not a field: the field's type, its foreground and its LINE (the reset gives
-   an h2 the tight heading leading, which is what stood it 5px shorter than a kit's name) */
-.vsec__kind {
-  line-height: var(--leading-normal);
-  cursor: default;
 }
 /* the collapse clip opened into the page's gutter, where the pictures' presses reach under a
    thumb: margin and padding cancel, as FolderSection's do for its grips */

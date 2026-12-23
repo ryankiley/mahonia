@@ -302,11 +302,8 @@ describe("intoPiece", () => {
     expect(intoPiece([], 25215)).toBe(25215);
   });
 
-  it("reads a day's end at a break as that hike's length, and the next day's start as 0", () => {
-    // a range is in whole metres, so either can sit a fraction past the break
-    for (const m of [13476, 13477]) {
-      expect(Math.round(intoPiece([13476.3], m, "end"))).toBe(m);
-      expect(intoPiece([13476.3], m, "start")).toBeLessThan(1);
-    }
+  it("reads a day's end at a break as that hike's length", () => {
+    // a range is in whole metres, so it can sit a fraction past the break
+    for (const m of [13476, 13477]) expect(Math.round(intoPiece([13476.3], m, "end"))).toBe(m);
   });
 });

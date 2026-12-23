@@ -29,7 +29,7 @@ describe("the plan's day chevrons", () => {
     expect(days[0]!.find(".folder__collapse").exists()).toBe(true);
     expect(days[1]!.find(".folder__collapse").exists()).toBe(false);
     // the ghost keeps the rest of its header: its title and its remove
-    expect(days[1]!.find('input[aria-label="Title for day 2"]').exists()).toBe(true);
+    expect(days[1]!.find('[aria-label="Title for day 2"]').exists()).toBe(true);
     expect(days[1]!.find('button[aria-label="Remove day 2"]').exists()).toBe(true);
   });
 });
