@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-23",
+  "fixed": [
+    "In Packing filtered to one person, ticking a group that someone else carries no longer packs their gear too."
+  ]
+}
