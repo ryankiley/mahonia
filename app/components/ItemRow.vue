@@ -2126,6 +2126,8 @@ function dismissFix() {
      stood 5px a line shorter than the edit face's */
   font-size: var(--text-input);
   line-height: var(--leading-normal);
+  /* and their line breaks: a field can't take the page's `pretty` (reset.scss) */
+  text-wrap: stable;
   color: var(--foreground-tertiary);
 }
 .item__cgtype-line {
