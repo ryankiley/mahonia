@@ -105,6 +105,16 @@ describe("under a person filter", () => {
     expect(tickState({ ...tent, packed: true }, [alexStakes], null)).toBe("mixed");
   });
 
+  it("leaves out a carrying group's own line when the group is someone else's", () => {
+    const tent = item({ id: "tent", personId: "sam", unitWeightMg: 900_000 });
+    const poles = item({ id: "poles", parentId: "tent", personId: "alex", unitWeightMg: 300_000 });
+    expect(ids(tickRows(tent, [poles], "alex"))).toEqual(["poles"]);
+    expect(tickState(tent, [{ ...poles, packed: true }], "alex")).toBe("checked");
+    expect(tickState({ ...tent, packed: true }, [poles], "alex")).toBe("clear");
+    expect(ids(tickRows(tent, [poles], "sam"))).toEqual(["tent"]);
+    expect(ids(tickRows(tent, [poles], null))).toEqual(["tent", "poles"]);
+  });
+
   it("keeps the unclaimed rows of an unclaimed container under Unassigned", () => {
     expect(tickRows(group, both, UNASSIGNED)).toEqual([]);
     const loose = item({ id: "loose", name: "Loose" });
