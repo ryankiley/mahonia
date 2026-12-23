@@ -84,6 +84,11 @@ const icon = useSiteIcon(() => link.value?.href);
   min-width: 0;
   max-width: 100%;
 }
+/* The pin is narrow in its slot, so it drew a few pixels in from the text and the bars it leads.
+   Moved by the slot's empty edge, and only drawn there, so its words stay where they are. */
+.hiketrail__btn:not(.link) :deep(.sitename__glyph) {
+  transform: translateX(calc(var(--icon) * -0.17));
+}
 /* The figures drop under the link as one where they don't fit beside it (atoms/tripday.scss
    .tripday__hikefigsrow; Ryan, 2026-12-21: "as its own line on mobile", and of a cutoff at
    the phone layout, "this wraps too soon"). The card and the panel hang from the link's own
