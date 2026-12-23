@@ -1569,6 +1569,10 @@ input[type="search"]::-webkit-search-decoration {
 .grip:active {
   cursor: grabbing;
 }
+/* a grip's place held on a row that has none, so its bin stands in the others' column */
+.grip--held {
+  visibility: hidden;
+}
 
 /* A ROW OF ICON BUTTONS, EVEN TO THE EYE: a gear row's trailing cluster, a folder
    heading's, and My Gear's. Equal boxes round glyphs of different widths leave different

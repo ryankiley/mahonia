@@ -186,14 +186,6 @@ function timeEntry(e: Event) {
 .wprow__del {
   grid-area: del;
 }
-/* a row with nothing at its right edge, a hike with no reading and no grip, has its bin there,
-   under the day's own, not a column in from an edge that looks empty */
-.wprow:not(:has(> .wprow__grip)) > .wprow__dist:has(> .plan__ghost) ~ .wprow__del {
-  grid-area: end;
-  justify-self: end;
-  justify-content: flex-end;
-  border-radius: var(--radius-1); /* as .btn--flush-end's (atoms/controls.scss) */
-}
 /* THE BIN RESTS UNSEEN under a pointer that can hover, and comes back for the row under
    the pointer or holding focus, as a gear row's Remove does (ItemRow, and its reason: a
    bin on every row was the loudest thing in the list). Opacity, so it keeps its column
@@ -299,12 +291,21 @@ function timeEntry(e: Event) {
   }
 }
 /* nothing to delete, so the name has the bin's room too */
-.wprow:not(:has(> .wprow__del)) > .wprow__name {
+.wprow:not(:has(.wprow__del)) > .wprow__name {
   grid-column: name / del;
 }
-.wprow__grip {
-  grid-area: end;
+/* a place's bin and grip, one cluster at the right edge spaced as a gear row's and a folder
+   heading's (.iconrow, and atoms/folder.scss on a phone), however wide the day's distances are */
+.wprow__acts {
+  grid-row: 1;
+  grid-column: del / end;
   justify-self: end;
+  display: flex;
+  align-items: center;
+}
+/* …before the distance, on a hike whose row ends in one */
+.wprow > .wprow__dist:not(:has(> .plan__ghost)) ~ .wprow__acts {
+  grid-column: del;
 }
 /* the row's reading, how far along the route: a figure in a column, read down the day */
 .wprow__dist {
@@ -334,15 +335,15 @@ function timeEntry(e: Event) {
     line-height: var(--leading-snug);
   }
   .wprow__rail,
-  .wprow__del,
-  .wprow__grip {
+  .wprow > .wprow__del,
+  .wprow__acts {
     margin-block: var(--icon-pull);
   }
 }
 @media (max-width: $bp-stack) and (pointer: coarse) {
   .wprow__rail,
-  .wprow__del,
-  .wprow__grip {
+  .wprow > .wprow__del,
+  .wprow__acts {
     margin-block: var(--touch-target-pull);
   }
 }

@@ -220,8 +220,9 @@
   /* The item rows below this width put their trailing glyphs on one pitch (ItemRow.vue,
      .item__trail): every box --touch-target wide and touching, glyphs centred, the grip
      brought back half a box. The header does the same, or its trash sits a few px left of the
-     rows' ⋯ column. Only a heading with a grip: My Gear's have none, nor do its rows. */
-  .folder__actions:has(.grip) .btn--icon {
+     rows' ⋯ column. Only a heading with a grip: My Gear's have none, nor do its rows.
+     A trip's rows wear it too (WaypointRow's .wprow__acts). */
+  :is(.folder__actions, .wprow__acts):has(.grip) .btn--icon {
     width: var(--touch-target);
     padding: calc((var(--touch-target) - var(--icon-btn)) / 2);
     justify-content: center;
@@ -231,7 +232,7 @@
      half: see .item__trail .item__grip, whose rule this is. The reach is longer here
      (--space-3, most of the gutter) because nothing contains the header's paint as a
      row's is. */
-  .folder__actions:has(.grip) .grip {
+  :is(.folder__actions, .wprow__acts):has(.grip) .grip {
     width: calc(var(--touch-target) / 2 - var(--px) + var(--space-3));
     padding: 0 var(--space-3) 0 0;
     justify-content: flex-end;

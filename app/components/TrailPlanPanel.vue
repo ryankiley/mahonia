@@ -1303,28 +1303,41 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               <span v-if="isWalk(e) && trailheadAt(i, e.id) != null" class="wprow__dist">{{ distanceAt(trailheadAt(i, e.id)!, "start") }}</span>
               <span v-else class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i] }}</span></span>
               <!-- not on a trip whose hikes carry routes of their own, which would go with it -->
-              <button
-                v-if="!isWalk(e) || !perHike"
-                type="button"
-                class="btn btn--icon btn--ghost foreground-quiet wprow__del"
-                :aria-label="isWalk(e) ? `Remove the hike from day ${i + 1}` : `Remove ${e.label} from day ${i + 1}`"
-                @click="isWalk(e) ? removeHike(i, e.id) : removeEntry(i, e.id)"
-              >
-                <SvgIcon :icon="IconTrashCan" />
-              </button>
+              <div v-if="isWalk(e) && !perHike" class="wprow__acts iconrow">
+                <button
+                  type="button"
+                  class="btn btn--icon btn--ghost foreground-quiet wprow__del"
+                  :aria-label="`Remove the hike from day ${i + 1}`"
+                  @click="removeHike(i, e.id)"
+                >
+                  <SvgIcon :icon="IconTrashCan" />
+                </button>
+                <!-- its bin under the others', a grip's place held, unless its distance ends the row -->
+                <span v-if="trailheadAt(i, e.id) == null" class="btn btn--icon grip grip--held" aria-hidden="true"><SvgIcon :icon="IconDotGrid2x3" /></span>
+              </div>
               <!-- dragged, or stepped with the arrow keys (a drag needs a pointer), as a gear
-                   row's grip is; the hike has none: places go above or below it -->
-              <button
-                v-if="!isWalk(e)"
-                type="button"
-                class="btn btn--icon btn--ghost grip wprow__grip foreground-quiet"
-                title="Drag to reorder"
-                :aria-label="`Reorder ${e.label || 'place'} on day ${i + 1}`"
-                @pointerdown="startRowDrag(i, e.id, $event)"
-                @keydown="onRowGripKey(i, e.id, $event)"
-              >
-                <SvgIcon :icon="IconDotGrid2x3" />
-              </button>
+                   row's grip is, the bin beside it as there; the hike has none: places go above
+                   or below it -->
+              <div v-else-if="!isWalk(e)" class="wprow__acts iconrow">
+                <button
+                  type="button"
+                  class="btn btn--icon btn--ghost foreground-quiet wprow__del"
+                  :aria-label="`Remove ${e.label} from day ${i + 1}`"
+                  @click="removeEntry(i, e.id)"
+                >
+                  <SvgIcon :icon="IconTrashCan" />
+                </button>
+                <button
+                  type="button"
+                  class="btn btn--icon btn--ghost grip wprow__grip foreground-quiet"
+                  title="Drag to reorder"
+                  :aria-label="`Reorder ${e.label || 'place'} on day ${i + 1}`"
+                  @pointerdown="startRowDrag(i, e.id, $event)"
+                  @keydown="onRowGripKey(i, e.id, $event)"
+                >
+                  <SvgIcon :icon="IconDotGrid2x3" />
+                </button>
+              </div>
               <!-- THE PLACE'S SUB-LINE, a gear row's (ItemRow's .item__subfields; Ryan,
                    2026-12-06: "be sure to match gear packing list design"): where it is,
                    upright in the gear type's quiet voice, its time, then its note in the
@@ -1597,11 +1610,13 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 />
               </span>
               <span class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i] }}</span></span>
-              <button type="button" class="btn btn--icon btn--ghost foreground-quiet wprow__del" :aria-label="`Remove the new place from day ${i + 1}`" @click="binDraft">
-                <SvgIcon :icon="IconTrashCan" />
-              </button>
-              <!-- nowhere to drag it until it's added, but its column holds, so nothing moves then -->
-              <span class="wprow__grip" aria-hidden="true" />
+              <div class="wprow__acts iconrow">
+                <button type="button" class="btn btn--icon btn--ghost foreground-quiet wprow__del" :aria-label="`Remove the new place from day ${i + 1}`" @click="binDraft">
+                  <SvgIcon :icon="IconTrashCan" />
+                </button>
+                <!-- nowhere to drag it until it's added, but its place holds, so nothing moves then -->
+                <span class="btn btn--icon grip wprow__grip grip--held" aria-hidden="true"><SvgIcon :icon="IconDotGrid2x3" /></span>
+              </div>
               <div class="wprow__sub plan__placesub tripday__parts">
                 <span class="tripday__part plan__at">
                   <RowPlaceField :day="i + 1" :near="placeBias[i] ?? null" :place="placeOf(draft.entry)" :label="`Where the new place is, on day ${i + 1}`" @add="placeDraft" />
