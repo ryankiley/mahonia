@@ -159,8 +159,7 @@ watch(
 <template>
   <VaultSection class="kitsec" :label="name" :collapse-key="`kit-${kit.id}`" :list-label="`Items in ${name}`">
     <template #title>
-      <input
-        class="field folder__name"
+      <FolderNameField
         :value="kit.name"
         :readonly="readonly"
         :maxlength="VAULT_NAME_MAX"
@@ -168,7 +167,6 @@ watch(
         autocomplete="off"
         spellcheck="false"
         @change="commitName"
-        @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
         @keydown.esc="revertName"
       />
     </template>

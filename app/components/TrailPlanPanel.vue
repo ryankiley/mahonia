@@ -1071,45 +1071,31 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              give like location name", then "Make the title the big text ... put day #
              and date on a small shared line below". (`label` is the night's name, on the
              night row; the title is its own field.) -->
-        <!-- A FOLDER'S HEADER, piece for piece (atoms/folder.scss, as My Gear's
-             VaultSection wears it): the name field, the chevron hugging it, and the
-             remove opposite. Its own copy had its own gap and its own chevron offset, and
-             the chevron sat 10px off a title where a folder's sits 3px off its name. -->
-        <header class="folder__head">
-          <div class="folder__title">
-            <input
-              class="field folder__name"
-              :value="d?.title ?? ''"
-              placeholder="Add a title"
-              :maxlength="MAX_LABEL_LEN"
-              :aria-label="`Title for day ${i + 1}`"
-              spellcheck="true"
-              @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
-              @change="commitDayTitle(d, i, $event)"
-            />
-            <!-- Only on a day that EXISTS. A fold is remembered against the day's id, and
-                 a ghost (a day the dates imply that nothing has been typed into) has none:
-                 its chevron took the press and did nothing. It arrives with the day's
-                 first figure, note or title. -->
-            <NestChevron
-              v-if="d"
-              folder
-              noun="day"
-              :collapsed="!!collapsed[d.id]"
-              :label="dayOrdinal(i)"
-              @toggle="toggleDay(d.id)"
-            />
-          </div>
-          <button
-            type="button"
-            class="btn btn--icon btn--ghost btn--flush-end foreground-quiet plan__daydel"
-            :title="`Remove day ${i + 1}`"
-            :aria-label="`Remove day ${i + 1}`"
-            @click="removeDay(i)"
-          >
-            <SvgIcon :icon="IconTrashCan" />
-          </button>
-        </header>
+        <!-- The chevron only on a day that EXISTS. A fold is remembered against the day's id,
+             and a ghost (a day the dates imply that nothing has been typed into) has none:
+             its chevron took the press and did nothing. It arrives with the day's first
+             figure, note or title. -->
+        <FolderHeading noun="day" :collapsed="d ? !!collapsed[d.id] : undefined" :fold-label="dayOrdinal(i)" @toggle="d && toggleDay(d.id)">
+          <FolderNameField
+            :value="d?.title ?? ''"
+            placeholder="Add a title"
+            :maxlength="MAX_LABEL_LEN"
+            :aria-label="`Title for day ${i + 1}`"
+            spellcheck="true"
+            @change="commitDayTitle(d, i, $event)"
+          />
+          <template #actions>
+            <button
+              type="button"
+              class="btn btn--icon btn--ghost foreground-quiet plan__daydel"
+              :title="`Remove day ${i + 1}`"
+              :aria-label="`Remove day ${i + 1}`"
+              @click="removeDay(i)"
+            >
+              <SvgIcon :icon="IconTrashCan" />
+            </button>
+          </template>
+        </FolderHeading>
         <p class="plan__daydate tripday__date">Day {{ i + 1 }}<template v-if="dayDates[i]"> · {{ dayDates[i] }}</template></p>
 
         <!-- Everything under the heading folds with the chevron on the shared .reveal
@@ -1648,7 +1634,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
          distance yet, so this IS the route, and it says so. No day's, so it goes while a
          day is picked. -->
     <div v-if="snapshot.routeGeometry && grouped.rest.length && focusDay == null" class="plan__rest">
-      <h2 class="folder__name tripday__heading plan__restname">{{ restFromM > 0 ? "Rest of the route" : "The route" }}</h2>
+      <h2 class="folder__name plan__restname">{{ restFromM > 0 ? "Rest of the route" : "The route" }}</h2>
       <div class="plan__wps tripday__list">
         <ol class="plan__wplist tripday__rail tripday__rail--bare folder__items">
           <WaypointRow
@@ -1807,9 +1793,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 /* A DAY IS FOUR GROUPS, the heading (title and date), the note, the figures and the
    list, and the steps between them, the date's line, the note's type, the figures' cells
    and the hike's two lines are the share page's too, so they live in one place:
-   atoms/tripday.scss. What stays here is about editing a day. The heading over the
-   ground no day claims wears the folder name's type in a day title's box there too
-   (.tripday__heading). */
+   atoms/tripday.scss. What stays here is about editing a day. */
 /* The day's note: the item note's caption voice, at day scale — the lightest foreground,
    italic, no box and no handle, one line until the text wraps. That is the shared caption
    field (atoms/item.scss, one rule with ItemRow's .item__note); its box in this column and

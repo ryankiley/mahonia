@@ -80,7 +80,7 @@ const { collapsed, toggle: toggleCollapsed } = usePersistedCollapse("gear.fold."
 // and stores the other unchanged, and sending either would save the list for nothing.
 // Compared tidied, as the reducer stores it.
 function onName(e: Event) {
-  const el = e.target as HTMLInputElement;
+  const el = e.target as HTMLTextAreaElement;
   const name = tidyText(el.value);
   if (name && name !== tidyText(props.folder.name)) c.updateFolder(props.folder.id, { name: el.value });
   el.value = props.folder.name;
@@ -94,27 +94,23 @@ function onName(e: Event) {
     :data-collapsed="collapsed || null"
     :class="{ 'folder--dragging': isFolderDragging, 'folder--drop-before': isDropBefore, 'folder--drop-after': isDropAfter }"
   >
-    <header class="folder__head">
-      <div class="folder__title">
-        <input
-          class="field folder__name"
-          :maxlength="MAX_FOLDER_NAME_LEN"
-          :value="folder.name"
-          :disabled="packed"
-          aria-label="Folder name"
-          autocorrect="off"
-          spellcheck="false"
-          @change="onName"
-        />
-        <NestChevron folder :collapsed="collapsed" :label="folder.name || 'folder'" @toggle="toggleCollapsed" />
-      </div>
+    <FolderHeading :collapsed="collapsed" :fold-label="folder.name" @toggle="toggleCollapsed">
+      <FolderNameField
+        :maxlength="MAX_FOLDER_NAME_LEN"
+        :value="folder.name"
+        :disabled="packed"
+        aria-label="Folder name"
+        autocorrect="off"
+        spellcheck="false"
+        @change="onName"
+      />
       <!-- trailing actions read left→right: delete · reorder-grip (grip stays flush
            at the edge, matching the item rows) -->
       <!-- hidden in packing by the mode CSS (atoms/folder.scss), not a v-if: these
            fourteen clusters (delete, grip, their tooltips) were the last
            thing still MOUNTING on every packing→gear switch after the rows stopped —
            ~240ms of the switch was rebuilding folder chrome. -->
-      <div class="folder__actions iconrow">
+      <template #actions>
         <button
           class="btn btn--icon btn--ghost foreground-quiet"
           title="Remove folder"
@@ -134,8 +130,8 @@ function onName(e: Event) {
         >
           <SvgIcon :icon="IconDotGrid2x3" />
         </button>
-      </div>
-    </header>
+      </template>
+    </FolderHeading>
 
     <!-- collapsible body: a grid whose single row animates 1fr↔0fr (slide) while the
          inner clips — works on Safari, unlike height:auto/interpolate-size which is
@@ -238,15 +234,6 @@ function onName(e: Event) {
 .folder__bodyinner.is-dragpass {
   content-visibility: visible;
 }
-/* packing/checklist mode disables the name input (it's read-only there). Browsers
-   grey disabled inputs out (UA -webkit-text-fill-color), so pin it back to primary
-   foreground — the folder name should read the same as it does in edit mode. */
-.folder__name:disabled {
-  color: var(--foreground-primary);
-  -webkit-text-fill-color: var(--foreground-primary);
-  opacity: 1;
-}
-
 /* THE BIN RESTS UNSEEN under a pointer that can hover, and comes back when the heading
    is under the pointer or holds focus: what the rows do with Duplicate and Remove
    (ItemRow, the 2026-09-05 pick), and for their reason. The GRIP STAYS, as the rows'
@@ -266,20 +253,6 @@ function onName(e: Event) {
   }
 }
 
-@media (max-width: $bp-stack) {
-  /* the 44px touch tap targets keep their size but overflow the (shorter) 36px
-     title field via negative margins — otherwise they inflate the editing header
-     and, with baseline alignment, push the folder name down. Packing mode has no
-     actions, so without this the title jumps vertically when toggling modes.
-     (mirrors the item rows' .item__actions treatment) */
-  .folder__actions .btn--icon {
-    min-height: 0;
-    height: var(--touch-target);
-    margin-block: var(--touch-target-pull);
-  }
-  /* the add button's compact mobile metrics ride along with the shared atom
-     (atoms/item.scss), so this row and a nested group's stay in step */
-}
 /* the item rule-line rhythm (.folder__items > *) and the mobile name/row
    tightening are the shared folder atom — atoms/folder.scss */
 /* the rows' own chrome — the droptail, the add row, the new-item fade — moved to

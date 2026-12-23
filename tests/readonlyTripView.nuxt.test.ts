@@ -362,7 +362,7 @@ describe("a shared day's night", () => {
     });
     const days = await openTrip(mountView(list));
     expect(days).toHaveLength(3);
-    expect(days[2]!.get(".tripday__heading").text()).toBe("Day 3");
+    expect(days[2]!.get(".folder__name").text()).toBe("Day 3");
     expect(days[2]!.text()).toContain("July 3");
   });
 

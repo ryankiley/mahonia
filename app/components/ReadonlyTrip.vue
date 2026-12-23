@@ -307,12 +307,10 @@ const tripId = useId();
              date on a quiet line under it; the note; the day's own figures; then the list.
              A day with no title is named by its number, so the line under it is the date
              alone. -->
-        <header class="folder__head">
-          <div class="folder__title">
-            <h3 v-if="d.title" class="folder__name tripday__heading"><span class="visually-hidden">Day {{ i + 1 }}: </span>{{ d.title }}</h3>
-            <h3 v-else class="folder__name tripday__heading">Day {{ i + 1 }}</h3>
-          </div>
-        </header>
+        <FolderHeading>
+          <h3 v-if="d.title" class="folder__name"><span class="visually-hidden">Day {{ i + 1 }}: </span>{{ d.title }}</h3>
+          <h3 v-else class="folder__name">Day {{ i + 1 }}</h3>
+        </FolderHeading>
         <p v-if="d.title || dayDates[i]" class="tripday__date">{{ [d.title ? `Day ${i + 1}` : "", dayDates[i] ?? ""].filter(Boolean).join(" · ") }}</p>
         <p v-if="d.note" class="tripday__noteline trip__note"><NoteText :text="d.note" /></p>
 
@@ -488,7 +486,7 @@ const tripId = useId();
 
     <!-- the ground no day has claimed, and the pins on it; no day's, so not while one is picked -->
     <section v-if="list.routeGeometry && grouped.rest.length && focusDay == null" class="trip__rest">
-      <h3 class="folder__name tripday__heading trip__restname">Rest of the route</h3>
+      <h3 class="folder__name trip__restname">Rest of the route</h3>
       <ol class="trip__pins tripday__rail tripday__rail--bare tripday__list">
         <li v-for="w in grouped.rest" :key="w.id" class="trip__row"><PinRow :w="w" /></li>
       </ol>
