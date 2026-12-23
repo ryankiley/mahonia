@@ -37,6 +37,7 @@
 :where(.svgicon) {
   width: auto;
   aspect-ratio: var(--icon-slot, auto);
+  flex-shrink: 0; // a long name beside it gives way instead
 }
 :where(.svgicon) > * {
   vector-effect: non-scaling-stroke;
@@ -211,16 +212,15 @@
 }
 /* ITS ICONS ARE EVENLY SPACED, in both bars and under mouse or thumb: a button is its
    glyph, as wide as its art (utils/icon.ts), with the same padding either side, so every
-   gap between two is 28px, two paddings and what a 32px button leaves of --touch-target. A
-   touch button leaves nothing, which is also the most room this bar has on a phone. The
-   padding makes the narrowest glyph, 16px, a whole button, and the last one's is pulled
-   back out, so the ⋯ stands on the page's edge, over the rows' grips. Not the cards that
+   gap between two is 28px, or 32 under a thumb, as in the rows below (--action-lead). Touch
+   buttons sit edge to edge, and the padding brings the narrowest glyph to --touch-target.
+   The last one's is pulled back out, so the ⋯ stands on the page's edge, over the rows' grips. Not the cards that
    open from the bar, whose buttons are their own. */
 .topbar {
   --bar-pad: calc((var(--icon-btn) - 16 * var(--px)) / 2);
   --cluster-gap: calc(var(--touch-target) - var(--icon-btn));
   @media (pointer: coarse) {
-    --bar-pad: calc((var(--touch-target) - 16 * var(--px)) / 2);
+    --bar-pad: calc(var(--action-lead) / 2);
     --cluster-gap: 0px;
   }
 }
@@ -233,7 +233,7 @@
   margin-right: calc(-1 * var(--bar-pad));
 }
 /* …and its card gives most of the pull back: it hangs from the button's right edge, which on
-   touch is 14px into a 16px gutter. It keeps --space-2 of the screen's edge instead, as
+   touch takes the whole gutter. It keeps --space-2 of the screen's edge instead, as
    useMenuPlacement holds every other menu to (EDGE_PADDING). */
 :is(.topbar__inner, .topbar__trail) > .menu:last-child > .menu__list {
   right: calc(var(--bar-pad) - var(--space-2));

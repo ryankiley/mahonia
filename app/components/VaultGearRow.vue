@@ -359,7 +359,6 @@ const meta = computed(() => {
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
 }
 .vault__actions {
   align-self: flex-start;

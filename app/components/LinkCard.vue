@@ -78,13 +78,13 @@ async function copyLink() {
     >
       <img
         v-if="icon"
-        class="linkcard__icon"
+        class="sitemark"
         :src="icon"
         alt=""
         width="20"
         height="20"
       />
-      <SvgIcon :icon="IconGlobe2" v-else class="linkcard__icon linkcard__icon--fallback" aria-hidden="true" />
+      <SvgIcon :icon="IconGlobe2" v-else class="sitemark" aria-hidden="true" />
       <a
         class="linkcard__url t-clip foreground-quiet"
         :href="link.href"
@@ -187,19 +187,6 @@ async function copyLink() {
 /* muted, not primary foreground — the URL is what you're confirming, not what you act on,
    so the ACTION beside it takes the emphasis. (Darkening it was a guess; it wants to be the
    other way round.) */
-/* block, not the browser's default inline: an inline <img> sits on the text baseline and
-   reserves descender space under it, which makes the card taller than its line */
-.linkcard__icon--fallback {
-  color: var(--foreground-tertiary);
-}
-.linkcard__icon {
-  flex: none;
-  display: block;
-  /* type pixels, as .head__icon above */
-  width: var(--icon);
-  height: var(--icon);
-  border-radius: var(--radius-icon);
-}
 /* The URL FLEXES between a floor and a ceiling rather than being sized by its content.
    Content-sizing gave the two bad ends: a 45-character URL made the card wider than the
    phone, and clamping the card to its parent squeezed the URL to "all…". Between 12ch

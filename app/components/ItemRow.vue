@@ -1988,13 +1988,13 @@ function dismissFix() {
     }
     /* the carrier's dot where the edit row's person button draws it: that button stands
        in the actions cluster before duplicate, remove and the grip (.iconrow: each its
-       glyph, 2.02 of --icon between the three, after an --action-lead, --space-1 apart),
+       glyph, 2.02 of --icon between the three, after an --action-lead),
        its dot centred where the person glyph would be */
     .item__cperson {
       grid-column: 6;
       grid-row: 1;
       justify-self: end;
-      margin-inline-end: calc(3 * var(--action-lead) + 3 * var(--space-1) + 2.02 * var(--icon) + (0.73 * var(--icon) - var(--swatch)) / 2);
+      margin-inline-end: calc(3 * var(--action-lead) + 2.02 * var(--icon) + (0.73 * var(--icon) - var(--swatch)) / 2);
     }
     .item__csub {
       grid-column: 2;
@@ -2067,7 +2067,7 @@ function dismissFix() {
 }
 /* THE WEIGHT: the figure, its unit, and the chevron's box. Laid out as the edit row's
    cell is (the field, --space-1, then the unit menu's word, --icon-gap and its --icon-xs
-   chevron, 0.575 as wide as it is tall), so the figure ends where the field's does for every unit. */
+   chevron), so the figure ends where the field's does for every unit. */
 .item__cweight {
   display: flex;
   justify-content: flex-end;
@@ -2076,7 +2076,7 @@ function dismissFix() {
 }
 .item__cwchev {
   flex: none;
-  width: calc(0.575 * var(--icon-xs));
+  width: calc(var(--chev-w) * var(--icon-xs));
   margin-left: calc(var(--icon-gap) - var(--space-1));
 }
 /* a group's total and water's weight are read, not typed, and the edit row sets them
@@ -2394,9 +2394,13 @@ function dismissFix() {
   display: flex;
   align-items: center;
   justify-self: end;
-  gap: var(--space-1);
 }
 /* evenly spaced: .iconrow (atoms/controls.scss) */
+/* the tick is narrower than the safe it takes over from, so it stands in the safe's width,
+   in the middle: the column of them holds down the list */
+.item__vault-btn .svgicon {
+  width: calc(0.785 * var(--icon));
+}
 /* banked: the tick holds at primary foreground so the row keeps saying so */
 .item__vault-btn.is-active,
 .item__vault-btn.is-active:hover {
@@ -3032,8 +3036,7 @@ function dismissFix() {
     flex: none;
     margin-left: auto;
   }
-  .item__trail .item__classcell,
-  .item__trail .item__actions {
+  .item__trail .item__classcell {
     gap: 0;
   }
   /* …and the four GLYPHS at one pitch. The marks centre theirs; the ⋯ right-aligned

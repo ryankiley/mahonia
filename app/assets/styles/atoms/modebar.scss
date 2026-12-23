@@ -42,7 +42,7 @@
   appearance: none;
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--icon-gap);
   // 32px, NOT the design system's 24px --control-1 — the one metric of the port that is
   // deliberately off. Its menubar is words only; this one puts a 20px icon beside the
   // word, and 24px leaves 2px of air above and below a mark that needs to sit in its own
@@ -126,12 +126,6 @@
   .modebar__opt.is-active:hover {
     background: var(--background-selected-hover);
   }
-}
-
-// The bar's icons are as wide as their art (utils/icon.ts), so the first one starts on the
-// edge of the title below it, and each is --icon-gap from its word.
-.modebar .modebar__opt {
-  gap: var(--icon-gap);
 }
 
 // The icons are this app's addition, not the design system's — its menubar is words only.

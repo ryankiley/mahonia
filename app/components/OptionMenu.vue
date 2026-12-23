@@ -185,6 +185,18 @@ function toggle(key: string) {
 .optmenu__btn--baseline {
   align-items: baseline;
 }
+/* a word and its arrow are a small thing to press, so the press reaches past the arrow, further
+   under a thumb, and the layout doesn't */
+.optmenu__btn:not(.btn) {
+  --reach: var(--space-1);
+  padding-inline-end: var(--reach);
+  margin-inline-end: calc(-1 * var(--reach));
+}
+@media (pointer: coarse) {
+  .optmenu__btn:not(.btn) {
+    --reach: var(--space-2);
+  }
+}
 /* A bare trigger's keyboard ring. The box hugs its text, so the reset's ring drew a
    hard square whose outer edge (offset + width, 4px out) landed exactly on a neighbour
    one --space-1 away: a row's unit against its weight. Half the offset leaves a pixel

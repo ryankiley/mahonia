@@ -1102,7 +1102,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
           </div>
           <button
             type="button"
-            class="btn btn--icon btn--ghost foreground-quiet plan__daydel"
+            class="btn btn--icon btn--ghost btn--flush-end foreground-quiet plan__daydel"
             :title="`Remove day ${i + 1}`"
             :aria-label="`Remove day ${i + 1}`"
             @click="removeDay(i)"

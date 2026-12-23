@@ -813,6 +813,7 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
      whatever the icon and whichever side it's on. As roomy as the old square boxes read,
      whose 4px gap came with 2 to 4px of empty box */
   --icon-gap: var(--space-2);
+  --chev-w: 0.575; /* the down chevron's width, as a share of its height */
   --btn-icon-gap: calc(10 * var(--px)); /* in a filled button, which has more air all round */
   /* the quantity stepper's ± buttons (ItemRow) — deliberately narrower than
      --icon-btn, and the ONE icon button that doesn't widen to --touch-target on touch. The
@@ -846,9 +847,9 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
      line 8px taller than an unmarked row's and push the caption under it down with it.
      Grow the picture, not the line. */
   --icon-pull: calc((1.45rem - var(--icon-btn)) / 2);
-  /* the space before each glyph in a row of icon buttons (.iconrow, atoms/controls.scss):
-     with the row's --space-1 it makes every gap 24px, 36 under a thumb */
-  --action-lead: calc(var(--icon-btn) - 12 * var(--px));
+  /* the space before each glyph in a row of icon buttons (.iconrow, atoms/controls.scss),
+     which is the whole gap, and part of the button: 24px, 32 under a thumb */
+  --action-lead: calc(24 * var(--px));
   /* how far a phone's grip takes its tap box into the page gutter (ItemRow's
      .item__grip); the dots stay flush at the row's edge */
   --grip-bleed: calc(var(--icon) / 3);
@@ -887,14 +888,14 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
   /* actions column is FIXED, not auto: a row shows 4 or 5 trailing icons (the nesting
      add/indent/outdent varies), and an auto column would size to that count — stealing
      from the 1fr name column by a different amount per row and misaligning qty/weight/
-     class. Reserve the widest case (.iconrow's five: a lead each, 4 gaps, and the glyphs,
-     3.46 of --icon between them) so every row's data columns line up regardless of its
+     class. Reserve the widest case (.iconrow's five: a lead each, the first's reaching
+     --space-half into the column gap, and the glyphs, 3.46 of --icon between them) so every row's data columns line up regardless of its
      icon count.
      A list that NAMES PEOPLE shows a sixth (the carrier trigger): atoms/item.scss
      re-derives this AND the composite --item-cols under .editor__body.has-people —
      the composite too, per the substitution rule the item-cols mixin above exists
      for. Retune this case and that one moves in step, or the six-icon rows drift. */
-  --item-col-actions: calc(5 * var(--action-lead) + 4 * var(--space-1) + 3.46 * var(--icon));
+  --item-col-actions: calc(5 * var(--action-lead) + 3.46 * var(--icon) - var(--space-half));
   --item-cols: #{$item-cols-edit}; /* edit: name · qty(+L) · weight+unit · class · actions */
 
   /* The same, measured in TOUCH buttons. Everything above assumes the 32px --icon-btn
@@ -904,7 +905,7 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
      sat on top of the classification toggles, so a tap meant to hit "Consumable" landed on
      "Nesting". The actions track follows from its lead. */
   @media (pointer: coarse) {
-    --action-lead: calc(var(--touch-target) - 12 * var(--px));
+    --action-lead: calc(32 * var(--px));
     /* the class cell's mark grows with it — same trap, one column over: a track
        measured in an --icon-btn box under a button drawn at --touch-target is 12px short, and
        the overflow would be the mark sitting under the trailing icons */

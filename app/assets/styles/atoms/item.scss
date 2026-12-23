@@ -235,7 +235,7 @@ $edit-only: ".item__unitchev, .item__clsbtn:not(.item__mark), .item__actions > :
    body class GearEditor sets when people exist, so every other list keeps the
    narrower track and its wider name column. */
 .editor__body.has-people {
-  --item-col-actions: calc(6 * var(--action-lead) + 5 * var(--space-1) + 4.19 * var(--icon));
+  --item-col-actions: calc(6 * var(--action-lead) + 4.19 * var(--icon) - var(--space-half));
   /* the COMPOSITE re-declared too, not just the part: a custom property's var()s
      substitute where the property is DECLARED (tokens.scss:25-31 — the whole
      reason item-cols is a mixin), so overriding the part alone left the :root

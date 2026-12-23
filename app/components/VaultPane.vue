@@ -975,6 +975,7 @@ const targetOptions = computed(() => folders.value.map((f) => ({ key: f.id, labe
 .vp__targetlabel {
   flex: none;
   white-space: nowrap;
+  margin-inline-end: calc(var(--space-1) - var(--icon-gap)); /* a word space, where the trigger's gap is an icon's */
 }
 /* Sized to the folder name, not stretched across the panel. Stretching parked the
    chevron against the far edge, so "Add to", the name and the arrow read as three

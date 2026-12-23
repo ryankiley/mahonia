@@ -253,13 +253,13 @@ const figure = computed(() => {
                (some hosts block the fetch outright). -->
           <img
             v-if="list.trailFaviconDataUrl"
-            class="view__trailicon"
+            class="sitemark"
             :src="list.trailFaviconDataUrl"
             alt=""
             width="20"
             height="20"
           />
-          <SvgIcon :icon="IconGlobe2" v-else class="view__trailicon view__trailicon--fallback" aria-hidden="true" />
+          <SvgIcon :icon="IconGlobe2" v-else class="sitemark" aria-hidden="true" />
           <span class="t-clip">{{ trail.name }}</span>
           <!-- How far it goes — the one fact about the route that isn't in its name,
                and the second thing anybody asks after it. `flex: none` so a long trail name ellipses instead
@@ -427,26 +427,12 @@ const figure = computed(() => {
   flex: none;
   color: var(--foreground-tertiary);
 }
-/* (the distance after the name, .view__dist, and the stand-in globe,
-   .view__trailicon--fallback, are drawn with the editor's own — beside .link in
-   atoms/controls.scss) */
-/* The mark never gives way — a shrinking row eats the name, never the icon — and it
-   steps OUT of the baseline group its box sits in. Both halves matter: an icon centres
-   optically on the line rather than perching on the baseline (an <svg>'s own baseline
-   is its bottom edge), and an item aligned any other way stops donating its baseline to
-   the flex box, which is what leaves the NAME setting the line. Same pair, for the same
-   two reasons, as .head__icon in the editor's head row. */
-.view__trailicon,
+/* (the mark, .sitemark, and the distance after the name, .view__dist, are drawn with the
+   editor's own, beside .link in atoms/controls.scss) */
+/* the calendar steps out of the line's baseline as a site's mark does */
 .view__dates > svg {
   flex: none;
   align-self: center;
-}
-/* a site's mark, a filled square, draws a step smaller than a glyph (ListHead's
-   img.head__icon has the why) */
-img.view__trailicon {
-  inline-size: calc(var(--icon) * 0.8);
-  block-size: calc(var(--icon) * 0.8);
-  border-radius: var(--radius-icon);
 }
 /* read views are denser than the editor (no add-item row or controls per folder),
    so the inter-folder gap is a step tighter here (space-6, vs the editor's space-7)

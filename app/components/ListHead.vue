@@ -441,13 +441,13 @@ function openFields(next: "add" | "edit") {
                either way, so nothing shifts when the real icon arrives. -->
           <img
             v-if="icon"
-            class="head__icon"
+            class="sitemark"
             :src="icon"
             alt=""
             width="20"
             height="20"
           />
-          <SvgIcon :icon="IconGlobe2" v-else class="head__icon head__icon--fallback" aria-hidden="true" />
+          <SvgIcon :icon="IconGlobe2" v-else class="sitemark" aria-hidden="true" />
           <span class="t-clip">{{ link.name }}</span>
         </button>
         </template>
@@ -720,25 +720,6 @@ function openFields(next: "add" | "edit") {
   letter-spacing: inherit;
   text-align: start;
 }
-/* the icon is the one thing that ISN'T type: baseline-aligning a replaced element sits
-   its bottom edge on the baseline, which rides visibly high next to the text */
-.head__icon {
-  flex: none;
-  align-self: center;
-}
-/* A SITE'S MARK, a filled square, stands a size up from a glyph's 17px of line at the same
-   box (Ryan, 2026-11-27: "a hair too big"), so it draws at four fifths of one. In type
-   pixels like the globe that stands in for it (main.scss sizes glyphs, not images), so past
-   1920px the site's mark grows with the name beside it. The server takes a site's
-   apple-touch-icon first, 180-192px, so there is resolution to grow into; a site with only
-   a 16px .ico softens there, on a 3000px window. */
-img.head__icon {
-  width: calc(var(--icon) * 0.8);
-  height: calc(var(--icon) * 0.8);
-  border-radius: var(--radius-icon);
-}
-/* The globe that stands in for a real mark (.head__icon--fallback) is drawn with the read
-   view's own, beside .link in atoms/controls.scss: the trail link reads the same on both. */
 .head__anchor {
   /* deliberately NOT a positioning context: the floating card below is absolute, and
      anchoring it here made .head__anchor its containing block — so `max-width: 100%`
@@ -752,7 +733,7 @@ img.head__icon {
      ever as wide as the name it holds and never claims the whole row */
   flex: 0 1 auto;
 }
-/* The trip rows' step from a glyph to its text (atoms/tripday.scss). No padding or background:
+/* No padding or background:
    the affordance is a line of text in the page's own flow, not a control on a surface, so
    colour alone carries the hover — and with no box, its glyph sits flush at the same x as
    the resolved link's mark with nothing to compensate for. */
@@ -763,7 +744,6 @@ img.head__icon {
    so the button never answered the pointer; the scoped block now says only what is this
    button's. */
 .head__add {
-  gap: var(--icon-gap);
   /* BOTH properties in one declaration, including the opacity the media query below
      animates. `transition` is a shorthand: a second declaration replaces the whole list
      rather than adding to it, so a `transition: opacity …` down there would silently drop

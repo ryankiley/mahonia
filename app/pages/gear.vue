@@ -972,7 +972,7 @@ async function exportGear(kind: string) {
   min-width: var(--icon-btn);
 }
 .gear__leadhold {
-  padding-inline-end: calc(0.575 * var(--icon-sm) + var(--icon-gap));
+  padding-inline-end: calc(var(--chev-w) * var(--icon-sm) + var(--icon-gap));
 }
 /* Signed out there is one thing to do, so the column centres and narrows. Signed in the page is a wide,
    left-aligned list of gear, which is why this is scoped to the signed-out block
@@ -1033,6 +1033,7 @@ async function exportGear(kind: string) {
   min-height: var(--field-h);
   height: 100%;
   padding-inline: var(--space-3);
+  margin-inline: 0; /* over the bare trigger's reach */
   gap: var(--btn-icon-gap);
   border-radius: var(--radius-2);
   background: var(--background-field);

@@ -94,11 +94,11 @@
      control a read view has gave a keyboard nothing but the ring. */
 }
 /* --icon-gap from the name, for a folder, a day, a kit and a row alike: less the title's own
-   gap and the room the chevron's square leaves beside its art (0.2125 of it). Safe because
+   gap and the room the chevron's square leaves either side of its art. Safe because
    .folder__name hugs its text (field-sizing: content). */
 .folder__collapse,
 .item__nestcollapse {
-  margin-left: calc(var(--icon-gap) - var(--space-1) - 0.2125 * var(--icon));
+  margin-left: calc(var(--icon-gap) - var(--space-1) - (1 - var(--chev-w)) / 2 * var(--icon));
 }
 /* touch: the chevron is the primary per-folder control (and the ONLY interactive
    control on a share view), so it gets the same ~44px tap target as the icon
@@ -212,7 +212,6 @@
   justify-self: end;
   display: flex;
   align-items: center;
-  gap: var(--space-1);
 }
 /* packing hides the folder's editing chrome — the actions cluster and the add row.
    CSS off the editor body's data-rowface (it goes with the rows) rather than the v-ifs
@@ -258,9 +257,6 @@
      .item__trail): every box --touch-target wide and touching, glyphs centred, the grip
      brought back half a box. The header does the same, or its trash sits a few px left of the
      rows' ⋯ column. Only a heading with a grip: My Gear's have none, nor do its rows. */
-  .folder__actions:has(.grip) {
-    gap: 0;
-  }
   .folder__actions:has(.grip) .btn--icon {
     width: var(--touch-target);
     padding: calc((var(--touch-target) - var(--icon-btn)) / 2);
