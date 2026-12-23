@@ -839,6 +839,23 @@ describe("a day's rows, one at a time", () => {
     expect(await rows(3)).toMatchObject([{ name: "Flight home", time: "11:00" }]);
   });
 
+  it("takes a flight as one row, works out the day it lands and how long it takes, and hands it back the same", async () => {
+    const PDX = { name: "PDX", lat: 45.5887, lon: -122.5969 };
+    const HND = { name: "HND", lat: 35.5494, lon: 139.7798 };
+    const r = await edit([{ kind: "flight", departs: PDX, lands: HND, time: "13:05", landing_time: "16:20", flight_number: "jl5" }], 2);
+    expect(r.isError, r.text).toBe(false);
+    const [f] = await rows(2);
+    expect(f).toMatchObject({ kind: "flight", departs: PDX, lands: HND, landing_day: 1, flight_number: "JL 5", travel_minutes: 675 });
+    // sent back as read, nothing changes
+    await call("edit_list", { edit_link: link, days: [{ day: 2, rows: [f] }] });
+    expect(await rows(2)).toEqual([f]);
+    // the way home, over the date line: another airport and time, another day
+    await edit([{ id: f!.id, departs: HND, lands: PDX, time: "17:55", landing_time: "11:10" }], 2);
+    expect((await rows(2))[0]).toMatchObject({ landing_day: 0, travel_minutes: 555 });
+    const no = await edit([{ name: "Bus", flight_number: "JL 5" }], 2);
+    expect(no.text).toContain("goes on a flight only");
+  });
+
   it("stores the hike a day has before anybody touches it, once it's changed", async () => {
     await call("edit_list", { edit_link: link, days: [{ day: 2, distance_km: 5, rows: [{ name: "Hotel" }] }] });
     const hike = await row("Hike", 2);

@@ -1,14 +1,16 @@
 import { parseClockSpan } from "../../shared/clockTime";
+import { airportAt } from "./airports";
 import { isLatLon } from "../../shared/coord";
 import { uid } from "../../shared/id";
-import { MAX_DAY_ENTRIES, MAX_LABEL_LEN, MAX_NOTE_LEN } from "../../shared/ops";
+import { MAX_DAY_ENTRIES, MAX_FLIGHT_NO_LEN, MAX_LABEL_LEN, MAX_NOTE_LEN } from "../../shared/ops";
 import { MAX_TRAIL_LABEL_LEN, MAX_TRAIL_URL_LEN, normalizeTrailUrl } from "../../shared/trailLink";
 import type { TimeGuess } from "../../shared/dayTimes";
 import { trailEndIdOf } from "../../shared/places";
 import { isRecord } from "../../shared/record";
 import { sameText } from "../../shared/tidyText";
 import { dayTimeline, isWalk, placeByTime, placeNewRow, WALK_LABEL, walkIdOf } from "../../shared/tripDay";
-import { DAY_WALK, PLACE_KINDS, type DayEntry, type HikeEnd } from "../../shared/types";
+import { FLIGHT_LABEL, isFlightRow, tidyFlightNo, withLandingDay, flightMinutes, type FlightClock } from "../../shared/flights";
+import { DAY_FLIGHT, DAY_WALK, LANDS_ON, PLACE_KINDS, type DayEntry, type HikeEnd } from "../../shared/types";
 import { refuse } from "./mcpRefusal";
 
 // A TRIP DAY'S ROWS, as the connector reads and writes them: the hike and the places
@@ -19,15 +21,18 @@ import { refuse } from "./mcpRefusal";
 // a hike, and its two ends are the Trailhead and Trail end rows.
 
 const HIKE = "hike";
-/** a row's kinds as the connector names them: the hike, then the kinds of place */
-export const DAY_ROW_KINDS = [HIKE, ...PLACE_KINDS] as const;
-const ROW_FIELDS = ["name", "kind", "place", "lat", "lon", "time", "until", "note", "trailhead", "trail_end", "trail_end_note", "trail_url", "trail_label"];
+/** a row's kinds as the connector names them: the hike, a flight, then the kinds of place */
+export const DAY_ROW_KINDS = [HIKE, DAY_FLIGHT, ...PLACE_KINDS] as const;
+const ROW_FIELDS = ["name", "kind", "place", "lat", "lon", "time", "until", "note", "trailhead", "trail_end", "trail_end_note", "trail_url", "trail_label", "departs", "lands", "landing_time", "landing_day", "landing_note", "flight_number"];
 /** on the hike only, and the three a hike can't take */
 const HIKE_ONLY = ["trailhead", "trail_end", "trail_end_note", "trail_url", "trail_label"];
 const NOT_ON_HIKE = ["place", "lat", "lon"];
+/** on a flight only, and what it has in place of */
+const FLIGHT_ONLY = ["departs", "lands", "landing_time", "landing_day", "landing_note", "flight_number"];
+const NOT_ON_FLIGHT = [...NOT_ON_HIKE, "until"];
 /** what get_list says of a row that isn't the row's to set: the page's guesses at its times.
  *  Taken back without a word, so rows sent back as read aren't refused, and never stored */
-const ESTIMATES = ["estimated_time", "estimated_end"];
+const ESTIMATES = ["estimated_time", "estimated_end", "travel_minutes"];
 
 /** edit_list's schema for a day's rows: a few words a field, since every byte of it is
  *  in every conversation with the connector on; the lengths are refused by name
@@ -41,7 +46,7 @@ export const DAY_ROWS_SCHEMA = {
     properties: {
       id: { type: "string", description: "get_list’s, on a row the day already has." },
       name: { type: "string", description: "What it is: Breakfast, Check in, Bus to Courmayeur." },
-      kind: { type: "string", enum: DAY_ROW_KINDS, description: "hike for the day’s walk, one a day; else the place’s kind, for its icon. Left out, read off the name." },
+      kind: { type: "string", enum: DAY_ROW_KINDS, description: "hike for the day’s walk, one a day; flight for a flight and its landing; else the place’s kind, for its icon. Left out, read off the name." },
       place: { type: "string", description: "Where it is, by the map’s name; for transport, where you board." },
       lat: { type: "number", description: "Where place is, with lon." },
       lon: { type: "number", description: "With lat." },
@@ -53,6 +58,12 @@ export const DAY_ROWS_SCHEMA = {
       trail_end_note: { type: "string", description: "The hike’s trail end’s note." },
       trail_url: { type: "string", description: "The hike’s own trail page, an http(s) link such as AllTrails." },
       trail_label: { type: "string", description: "A name for it; left out, the site’s." },
+      departs: { type: "object", description: "A flight’s airport, {name, lat, lon}." },
+      lands: { type: "object", description: "Where it lands, as departs." },
+      landing_time: { type: "string", description: "On the clock there." },
+      landing_day: { type: "integer", description: "Days later, 1 for the next; left out, worked out." },
+      landing_note: { type: "string", description: "The landing’s." },
+      flight_number: { type: "string", description: "NH 105." },
     },
   },
 };
@@ -75,7 +86,7 @@ const endOut = (p: HikeEnd | undefined) => p && { name: p.label, ...(p.lat != nu
  *  when one was picked (left out, the app reads it off the name, and so does a write), and,
  *  from `guesses`, the times the page shows behind a "~" where none was typed: when it
  *  happens, and when a hike reaches its trail end. */
-export function describeDayRow(e: DayEntry, guesses?: ReadonlyMap<string, TimeGuess>): Record<string, unknown> {
+export function describeDayRow(e: DayEntry, guesses?: ReadonlyMap<string, TimeGuess>, clock: FlightClock = {}): Record<string, unknown> {
   return compact({
     id: e.id,
     name: e.label,
@@ -88,9 +99,9 @@ export function describeDayRow(e: DayEntry, guesses?: ReadonlyMap<string, TimeGu
     until: e.until,
     estimated_end: e.until ? undefined : guesses?.get(trailEndIdOf(e.id))?.time,
     note: e.note,
-    trailhead: endOut(e.from),
-    trail_end: endOut(e.to),
-    trail_end_note: e.endNote,
+    ...(isFlightRow(e)
+      ? { departs: endOut(e.from), lands: endOut(e.to), landing_time: e.landTime, landing_day: e.landsOn, landing_note: e.endNote, flight_number: e.flightNo, travel_minutes: flightMinutes(e, clock) }
+      : { trailhead: endOut(e.from), trail_end: endOut(e.to), trail_end_note: e.endNote }),
     trail_url: e.trailUrl,
     trail_label: e.trailLabel,
   });
@@ -110,7 +121,7 @@ export const saysSomething = (e: DayEntry) =>
  * out in order, the hike's to the hike. So the rows get_list gave, sent back unchanged,
  * change nothing.
  */
-export function dayRowsFrom(raw: unknown, stored: readonly DayEntry[] | undefined, day: number): DayEntry[] {
+export function dayRowsFrom(raw: unknown, stored: readonly DayEntry[] | undefined, day: number, on?: FlightClock): DayEntry[] {
   if (!Array.isArray(raw)) refuse(`Day ${day}'s rows must be an array of rows, or [] to clear them.`);
   if (raw.length > MAX_DAY_ENTRIES) refuse(`A day holds at most ${MAX_DAY_ENTRIES} rows; day ${day}'s has ${raw.length}.`);
   const left = [...(stored ?? [])];
@@ -120,7 +131,7 @@ export function dayRowsFrom(raw: unknown, stored: readonly DayEntry[] | undefine
   };
   const parsed = raw.map((r, j) => {
     const { id, ...fields } = objectOf(r, `Day ${day}'s row ${j + 1}`);
-    const row = parseRow(fields, `Day ${day}'s row ${j + 1}`);
+    const row = parseRow(fields, `Day ${day}'s row ${j + 1}`, on);
     return { row, was: take((e) => e.id === id && isWalk(e) === isWalk(row)) };
   });
   const hikes = parsed.filter((p) => isWalk(p.row));
@@ -141,7 +152,7 @@ export function dayRowsFrom(raw: unknown, stored: readonly DayEntry[] | undefine
  * A row given a time moves to where that puts it, and a new one goes where the Trip tab
  * would put it (placeNewRow).
  */
-export function editDayRows(raw: unknown, stored: readonly DayEntry[] | undefined, dayId: string | undefined, day: number): DayEntry[] {
+export function editDayRows(raw: unknown, stored: readonly DayEntry[] | undefined, dayId: string | undefined, day: number, on?: FlightClock): DayEntry[] {
   if (!Array.isArray(raw)) refuse(`Day ${day}'s edit_rows must be an array of changes, each naming a row by its id, or a new row.`);
   let rows = [...(stored ?? [])];
   const seen = new Set<unknown>();
@@ -151,7 +162,7 @@ export function editDayRows(raw: unknown, stored: readonly DayEntry[] | undefine
     if (remove !== undefined && typeof remove !== "boolean") refuse(`${at}: remove must be true or false.`);
     if (id == null) {
       if (remove) refuse(`${at}: name the row to remove by its id, from get_list.`);
-      const row: DayEntry = { ...parseRow(fields, at), id: uid() };
+      const row: DayEntry = { ...parseRow(fields, at, on), id: uid() };
       if (isWalk(row) && rows.some(isWalk)) refuse(`Day ${day} already has a hike; change it by its id, from get_list.`);
       rows = placeNewRow(rows, row);
       continue;
@@ -179,9 +190,11 @@ export function editDayRows(raw: unknown, stored: readonly DayEntry[] | undefine
       delete now.lon;
     }
     if (!fields.time && "time" in fields) delete now.until;
+    // another time or airport, another day it may land on
+    if (["time", "landing_time", "departs", "lands"].some((k) => k in fields)) delete now.landing_day;
     if (changes("trail_url")) delete now.trail_label;
     const merged = compact({ ...now, ...fields, ...(isWalk(was) ? { kind: HIKE } : {}) });
-    const row: DayEntry = { ...unsaid(was), ...parseRow(merged, at), id: was.id };
+    const row: DayEntry = { ...unsaid(was), ...parseRow(merged, at, on), id: was.id };
     rows = rows.map((e) => (e === was ? row : e));
     if (row.time !== was.time) rows = placeByTime(rows, row.id);
   }
@@ -203,11 +216,14 @@ function objectOf(raw: unknown, at: string): Record<string, unknown> {
 }
 
 /** one row of a call, without its id */
-function parseRow(r: Record<string, unknown>, at: string): Omit<DayEntry, "id"> {
+function parseRow(r: Record<string, unknown>, at: string, on?: FlightClock): Omit<DayEntry, "id"> {
   const stray = Object.keys(r).filter((k) => !ROW_FIELDS.includes(k));
   if (stray.length) refuse(`${at}: a row takes ${ROW_FIELDS.join(", ")}; ${stray.map((k) => `"${k}"`).join(", ")} isn’t one of them.`);
   if (r.kind !== undefined && !(DAY_ROW_KINDS as readonly unknown[]).includes(r.kind)) refuse(`${at}: kind is one of ${DAY_ROW_KINDS.join(", ")}, or left out to read it off the name.`);
   const hike = r.kind === HIKE;
+  const flight = r.kind === DAY_FLIGHT;
+  const strayFlight = Object.keys(r).filter((k) => r[k] != null && (flight ? [...NOT_ON_FLIGHT, ...HIKE_ONLY] : FLIGHT_ONLY).includes(k));
+  if (strayFlight.length) refuse(`${at}: ${strayFlight.join(", ")} ${flight ? "isn’t a flight’s; its airports are departs and lands, and its times are time and landing_time" : "goes on a flight only (kind: flight)"}.`);
   const misplaced = Object.keys(r).filter((k) => r[k] != null && (hike ? NOT_ON_HIKE : HIKE_ONLY).includes(k));
   if (misplaced.length) refuse(`${at}: ${misplaced.join(", ")} ${hike ? "goes on a place, not the hike; the hike’s ends are trailhead and trail_end" : "goes on the hike only (kind: hike)"}.`);
 
@@ -221,10 +237,11 @@ function parseRow(r: Record<string, unknown>, at: string): Omit<DayEntry, "id"> 
   const name = text("name", MAX_LABEL_LEN);
   const place = text("place", MAX_LABEL_LEN);
   const note = text("note", MAX_NOTE_LEN);
-  const endNote = text("trail_end_note", MAX_NOTE_LEN);
+  const endNote = text(flight ? "landing_note" : "trail_end_note", MAX_NOTE_LEN);
+  const flightNo = text("flight_number", MAX_FLIGHT_NO_LEN);
   const trailUrl = text("trail_url", MAX_TRAIL_URL_LEN);
   const trailLabel = text("trail_label", MAX_TRAIL_LABEL_LEN);
-  if (!name && !hike) refuse(`${at} needs a name: what it is on the day, such as Breakfast or Bus to Courmayeur.`);
+  if (!name && !hike && !flight) refuse(`${at} needs a name: what it is on the day, such as Breakfast or Bus to Courmayeur.`);
 
   const href = trailUrl ? normalizeTrailUrl(trailUrl) : undefined;
   if (href === null) refuse(`${at}: trail_url "${trailUrl}" isn’t an http(s) link.`);
@@ -232,14 +249,17 @@ function parseRow(r: Record<string, unknown>, at: string): Omit<DayEntry, "id"> 
 
   const time = clock(r.time);
   const until = clock(r.until);
-  if (time === null || until === null) refuse(`${at}: a time is on the 24-hour clock, such as 07:30 or 16:45.`);
+  const landTime = clock(r.landing_time);
+  if (time === null || until === null || landTime === null) refuse(`${at}: a time is on the 24-hour clock, such as 07:30 or 16:45.`);
   if (until && (!time || until <= time)) refuse(`${at}: until is a span’s end, after its time.`);
   const where = coords(r.lat, r.lon, at);
-  const from = hikeEnd(r.trailhead, `${at}'s trailhead`);
-  const to = hikeEnd(r.trail_end, `${at}'s trail_end`);
+  const landsOn = r.landing_day ?? undefined;
+  if (landsOn !== undefined && !LANDS_ON[landsOn as number]) refuse(`${at}: landing_day is 0 for the day it leaves, 1 for the next, or 2.`);
+  const [fromKey, toKey] = flight ? ["departs", "lands"] : ["trailhead", "trail_end"];
+  const [from, to] = [fromKey, toKey].map((k) => hikeEnd(r[k!], `${at}'s ${k}`)).map((p) => (flight ? airportEnd(p) : p));
 
-  return {
-    label: name ?? WALK_LABEL,
+  const row = {
+    label: name ?? (flight ? FLIGHT_LABEL : WALK_LABEL),
     ...(hike ? { kind: DAY_WALK } : r.kind ? { kind: r.kind as DayEntry["kind"] } : {}),
     ...(place ? { place } : {}),
     ...where,
@@ -251,7 +271,11 @@ function parseRow(r: Record<string, unknown>, at: string): Omit<DayEntry, "id"> 
     ...(endNote ? { endNote } : {}),
     ...(href ? { trailUrl: href } : {}),
     ...(trailLabel ? { trailLabel } : {}),
-  };
+    ...(landTime ? { landTime } : {}),
+    ...(landsOn != null ? { landsOn: landsOn as number } : {}),
+    ...(flightNo ? { flightNo: tidyFlightNo(flightNo) } : {}),
+  } satisfies Omit<DayEntry, "id">;
+  return flight && landsOn == null ? withLandingDay(row, on) : row;
 }
 
 /** a time as stored, undefined for none, null for one that isn't (a span is refused:
@@ -265,6 +289,12 @@ function clock(v: unknown): string | undefined | null {
 function coords(lat: unknown, lon: unknown, at: string): { lat?: number; lon?: number } {
   if (lat == null && lon == null) return {};
   return isLatLon(lat, lon) ? { lat: lat as number, lon: lon as number } : refuse(`${at}: lat and lon go together, a latitude from -90 to 90 and a longitude from -180 to 180.`);
+}
+
+/** a flight's end with its airport's city, where it stands at one */
+function airportEnd(p: HikeEnd | undefined): HikeEnd | undefined {
+  const airport = p?.lat != null && p.lon != null ? airportAt({ lat: p.lat, lon: p.lon }) : undefined;
+  return p && { ...p, ...(airport ? { city: airport.city } : {}) };
 }
 
 function hikeEnd(raw: unknown, at: string): HikeEnd | undefined {

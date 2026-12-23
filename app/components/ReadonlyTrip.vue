@@ -6,8 +6,9 @@ import { nightKindMeta } from "~/utils/nightKinds";
 import { reusableTemplate } from "~/utils/reusableTemplate";
 import { waypointKindMeta } from "~/utils/waypointKinds";
 import { parseHikeLink } from "~~/shared/trailLink";
+import { isFlightRow, flightName, landingIdOf, landingName, landsApart, landsLater, landsWords, type Landing } from "~~/shared/flights";
 import { dayTimeline, isWalk, nightIsFlight, shownDayCount } from "~~/shared/tripDay";
-import { formatHours, guessedTime, typedEnd, typedTime } from "~~/shared/dayTimes";
+import { formatHours, guessedTime, typedEnd, typedLanding, typedTime } from "~~/shared/dayTimes";
 import { walkerLoad, walkingHoursByDay } from "~~/shared/tripLoad";
 import { clockIcon } from "~/utils/clockIcon";
 import { pinHref, placeKindOf, placeLeads, placeOf, rowWhat, TRAIL_END, trailEndIdOf, TRAILHEAD } from "~~/shared/places";
@@ -21,7 +22,7 @@ import {
   heightValue,
   resolveDistanceUnit,
 } from "~~/shared/trailDistance";
-import type { DayEntry, Item, ListSnapshot, TripDay, Waypoint } from "~~/shared/types";
+import { LANDS_ON, type DayEntry, type Item, type ListSnapshot, type TripDay, type Waypoint } from "~~/shared/types";
 import { bySortOrder } from "~~/shared/weights";
 
 // The share page's Trip view: everything the route says about the trip, as the editor's
@@ -150,7 +151,19 @@ const trailEndMeta = (e: DayEntry, i: number) => {
 };
 /** a day whose list is worth showing: any row, the walk's included, since its figures are
  *  under it, pins, or its night */
-const listsDay = (i: number) => !!grouped.value.byDay[i]?.length || !!timelines.value[i]?.length || listsNight(i);
+const listsDay = (i: number) => !!grouped.value.byDay[i]?.length || !!timelines.value[i]?.length || !!landings.value[i]?.length || listsNight(i);
+/** the flights that land on each day from an earlier one, the rows it opens with, and what a
+ *  flight's times and places work out to, as the editor's (useFlights) */
+const { landings, travels } = useFlights(days, () => props.list.startDate);
+/** whether a flight's landing is under it, and not at the top of a later day */
+const landsUnder = (f: DayEntry, i: number) => !landsApart(f, i, days.value.length);
+/** a landing's sub-line: when, which day where that's a later one, its note */
+const landingParts = ({ flight: f, from }: Landing, day: number): SubPart[] =>
+  [
+    whenPart(typedLanding(f), "", "Lands"),
+    from === day && landsLater(f) ? { t: LANDS_ON[landsLater(f)]!, c: "tripday__fig" } : null,
+    notePart(f.endNote),
+  ].filter(isPart);
 /** whether the hike's first line, its figures, has one to show */
 const hikeFigs = (i: number) => (!!dayDistancesM.value[i] && !distanceOnChart(i)) || !!dayHours.value[i] || climbFor(i) != null || descentFor(i) != null;
 /** what each day's hike says of itself: its ground and its longest carry */
@@ -189,7 +202,7 @@ const arrivalPart = (walk: DayEntry, i: number) => whenPart(typedEnd(walk), gues
 /** a timeline row's sub-line, part by part: what it is, under a place's name, its time, its
  *  note. The walk's figures are a block under it (hikeFacts). */
 function subParts(e: DayEntry, i: number): SubPart[] {
-  return [whatPart(e), timePart(e, i), notePart(e.note)].filter(isPart);
+  return [whatPart(e), isFlightRow(e) ? whenPart(typedTime(e), "", "Departs") : timePart(e, i), notePart(e.note)].filter(isPart);
 }
 
 /** a pin on the route as a row reads it, as the editor's: its name, the way out to where it
@@ -210,13 +223,13 @@ const pinParts = (w: Waypoint, day?: number): SubPart[] =>
   ].filter(isPart);
 /** a sub-line's parts, and a pin's row, each drawn in more than one list below */
 const [DefineParts, SubLineParts] = reusableTemplate<{ parts: SubPart[] }>();
+const [DefineLanding, LandingRow] = reusableTemplate<Landing & { day: number }>();
 const [DefinePin, PinRow] = reusableTemplate<{ w: Waypoint; day?: number }>();
 
 /** whether the hike's trail end has a row: a place, a note, or when it's reached */
 const listsTrailEnd = (e: DayEntry, i: number) => !!(e.to || e.endNote || arrivalPart(e, i) || trailEndOf(i, e.id));
-/** where a row not called by its place is: the bus's stop, the café you meet at. The hike's
- *  is its name */
-const placeUnder = (e: DayEntry) => (isWalk(e) || placeLeads(e) ? undefined : placeOf(e));
+/** where a row not called by its place is: a flight's airport, the bus's stop, the café you meet at */
+const placeUnder = (e: DayEntry) => (isFlightRow(e) ? e.from : placeLeads(e) ? undefined : placeOf(e));
 /** what a row called by its place is */
 const whatPart = (e: DayEntry): SubPart | null => (rowWhat(e) ? { t: rowWhat(e), c: "trip__is" } : null);
 /** what a trail end's glyph says, spoken: the night or the finish it is, or the trail end */
@@ -253,6 +266,13 @@ const tripId = useId();
     <DefineParts v-slot="{ parts }">
       <span v-for="(part, k) in parts" :key="k" class="tripday__part" :class="part.c"><span v-if="part.sr" class="visually-hidden">{{ part.sr }}</span><span v-if="part.approx" aria-hidden="true">~</span><NoteText :text="part.t" /></span>
     </DefineParts>
+    <DefineLanding v-slot="{ flight, from, day }">
+      <span class="trip__what">
+        <SvgIcon :icon="PLACE_KIND_META.arrival.icon" class="trip__node" aria-hidden="true" />
+        <span class="tripday__parts"><span class="tripday__part">{{ landingName(flight) }}</span><span v-if="from !== day && flight.flightNo" class="tripday__part tripday__fig">{{ flight.flightNo }}</span></span>
+      </span>
+      <span v-if="flight.to || landingParts({ flight, from }, day).length" class="trip__sub tripday__parts"><span v-if="flight.to" class="tripday__part"><TripPlaceAt :place="flight.to" /></span><SubLineParts :parts="landingParts({ flight, from }, day)" /></span>
+    </DefineLanding>
     <DefinePin v-slot="{ w, day }">
       <span class="trip__what">
         <SvgIcon :icon="waypointKindMeta(w.kind).icon" class="trip__node" aria-hidden="true" />
@@ -381,8 +401,9 @@ const tripId = useId();
              a dotted line down the left, at a gear row's glyph size, and its time leading
              its sub-line -->
         <ol v-if="listsDay(i)" class="trip__pins tripday__rail tripday__list">
+          <li v-for="l in landings[i]" :key="landingIdOf(l.flight.id)" class="trip__row"><LandingRow v-bind="l" :day="i" /></li>
           <template v-for="e in timelines[i]" :key="e.id">
-            <li class="trip__row" :class="{ tripday__onhike: isWalk(e) && listsTrailEnd(e, i) }">
+            <li class="trip__row" :class="{ tripday__onhike: (isWalk(e) && listsTrailEnd(e, i)) || (isFlightRow(e) && landsUnder(e, i)) }">
               <span class="trip__what">
                 <SvgIcon :icon="isWalk(e) ? HIKE_END_ICON.trailhead : PLACE_KIND_META[placeKindOf(e)].icon" class="trip__node" aria-hidden="true" />
                 <!-- where it is, as the editor's row reads it, or what it is: the hike's is where it
@@ -390,6 +411,7 @@ const tripId = useId();
                      list, its trail end a row of its own after its pins. The glyph says
                      which end it is, so it's spoken. -->
                 <span v-if="isWalk(e) && e.from"><span class="visually-hidden">{{ TRAILHEAD }}: </span><TripPlaceAt :place="e.from" name /></span>
+                <span v-else-if="isFlightRow(e)" class="tripday__parts"><span class="tripday__part">{{ flightName(e) }}</span><span v-if="e.flightNo" class="tripday__part tripday__fig"><span class="visually-hidden">Flight number </span>{{ e.flightNo }}</span></span>
                 <span v-else-if="isWalk(e)">{{ listsTrailEnd(e, i) ? TRAILHEAD : e.label }}</span>
                 <TripPlaceAt v-else-if="placeLeads(e)" :place="placeOf(e)!" name />
                 <span v-else>{{ e.label }}</span>
@@ -401,6 +423,11 @@ const tripId = useId();
                 <span v-if="placeUnder(e)" class="tripday__part"><TripPlaceAt :place="placeUnder(e)!" /></span>
                 <SubLineParts :parts="subParts(e, i)" />
               </span>
+              <!-- how long the flight takes, halfway to its landing, as the editor's -->
+              <p v-if="isFlightRow(e) && (travels.has(e.id) || !landsUnder(e, i))" class="tripday__flightfigs tripday__hikefigsrow trip__flightfigs">
+                <span v-if="travels.has(e.id)" class="tripday__flightfig"><SvgIcon :icon="clockIcon(travels.get(e.id)!.hours)" class="tripday__gl" aria-hidden="true" /><span class="visually-hidden">Travel time </span>{{ travels.get(e.id)!.text }}</span>
+                <span v-if="!landsUnder(e, i)" class="tripday__flightfig"><SvgIcon :icon="PLACE_KIND_META.arrival.icon" class="tripday__gl" aria-hidden="true" />{{ landsWords(e, i) }}</span>
+              </p>
               <!-- THE HIKE'S FIGURES AND GROUND, under its row and not at the top of the
                    day, as the editor's TWO QUIET LINES have them (Ryan, 2026-12-06:
                    "details like the hike info all being in the hike area"). The first is
@@ -454,6 +481,7 @@ const tripId = useId();
                 @trace="traceM = $event"
               />
             </li>
+            <li v-if="isFlightRow(e) && landsUnder(e, i)" class="trip__row tripday__trailend"><LandingRow :flight="e" :from="i" :day="i" /></li>
             <!-- the pins on this day's stretch, in the order you pass them: on the walk -->
             <template v-if="isWalk(e)">
               <li v-for="w in folds[i]!.pins" :key="w.id" class="trip__row" :class="{ tripday__onhike: listsTrailEnd(e, i) }"><PinRow :w="w" :day="i" /></li>
@@ -583,9 +611,10 @@ const tripId = useId();
   /* a margin, not padding: the readout over it is placed by the chart's own width */
   margin: 0 0 0 var(--name-x);
 }
-/* the hike's two lines take the row's whole width; their steps and type are the
-   editor's (atoms/tripday.scss .tripday__hikefigs) */
-.trip__hikefigs {
+/* the hike's two lines, and a flight's one, take the row's whole width; their steps and type are
+   the editor's (atoms/tripday.scss .tripday__hikefigs, .tripday__flightfigs) */
+.trip__hikefigs,
+.tripday__list .trip__flightfigs {
   margin-left: var(--name-x);
 }
 .trip__pins > .trip__row {

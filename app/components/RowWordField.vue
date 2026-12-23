@@ -1,16 +1,19 @@
 <script setup lang="ts">
 // A few words typed on a trip row in its small print, and as wide as they are: what a place is
-// ("Dinner").
-defineProps<{
+// ("Dinner"), a flight's number.
+const props = defineProps<{
   value: string | undefined;
   /** what it asks while it's empty */
   prompt: string;
+  /** the words as they're kept, which the field then reads */
+  tidy?: (words: string) => string;
 }>();
 const emit = defineEmits<{ change: [words: string] }>();
 
 function typed(e: Event) {
   const field = e.target as HTMLInputElement;
-  field.value = field.value.trim();
+  const words = field.value.trim();
+  field.value = props.tidy?.(words) ?? words;
   emit("change", field.value);
 }
 </script>

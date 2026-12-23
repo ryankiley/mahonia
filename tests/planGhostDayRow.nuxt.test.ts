@@ -388,7 +388,7 @@ describe("a day's hike", () => {
       expect(row(1).text()).not.toContain("Where you sleep");
       // the day that has a hike isn't offered another
       expect(await openAdder(0)).not.toContain("Hike");
-      expect(await openAdder(1)).toEqual(expect.arrayContaining(["Hike", "Food"]));
+      expect(await openAdder(1)).toEqual(expect.arrayContaining(["Hike", "Flight", "Food"]));
     }
   });
 

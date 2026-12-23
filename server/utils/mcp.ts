@@ -68,6 +68,8 @@ import { catalogRowsById, modelYears, productVariants, recentChanges, searchCata
 import { sizeConflict } from "./catalogSizes";
 import { undoCatalogEdit, VERIFY_NOTES_MAX, VERIFY_QUOTE_MAX, VERIFY_SOURCES, VERIFY_URL_MAX, verifyCatalogItem, type VerifyIdentity } from "./catalogVerify";
 import { claimLists, claimedEditHash, listClaimedLists } from "./claimRepo";
+import tzLookup from "@photostructure/tz-lookup";
+import { flightClockOn, landedRows } from "../../shared/flights";
 import { DAY_ROW_EDITS_SCHEMA, DAY_ROWS_SCHEMA, dayRowsFrom, describeDayRow, editDayRows, saysSomething } from "./mcpDayRows";
 import { orRefuse, reasonOf, refuse } from "./mcpRefusal";
 import { describeSegments, planSegmentEdits, planSegments, readSegmentEdits, readSegments, SEGMENT_EDITS_ARG, SEGMENTS_ARG } from "./mcpSegments";
@@ -858,10 +860,11 @@ function describeDays(snap: ListSnapshot, { days, routes, main, stretches } = tr
   // shape edit_list takes back (mcpDayRows). A stored hike that says anything shows without
   // a distance too, on a rest day as well, or sending the rows back drops it; the times are
   // guessed as the page guesses them, which shows a rest day no hike
+  const landed = landedRows(days);
   const rowsOf = (d: (typeof days)[number], i: number) => {
     const rows = dayTimeline(d.entries, d.id, !!distances[i] || !!d.entries?.some((e) => isWalk(e) && saysSomething(e)));
-    const guesses = guessDayTimes(d.rest ? rows.filter((e) => !isWalk(e)) : rows, hours[i], hikePinsOf(ranges[i], pins[i] ?? [], onTrail));
-    return rows.map((e) => describeDayRow(e, guesses));
+    const guesses = guessDayTimes([...landed[i]!, ...(d.rest ? rows.filter((e) => !isWalk(e)) : rows)], hours[i], hikePinsOf(ranges[i], pins[i] ?? [], onTrail));
+    return rows.map((e) => describeDayRow(e, guesses, flightClock(snap.startDate, i)));
   };
   return days.map((d, i) => ({
     day: dayLabel(i, snap.startDate),
@@ -1993,6 +1996,9 @@ function planMeta(raw: unknown, { work, plan }: Work, route: RouteMeta | null): 
 
 const DAY_FIELDS = ["day", "title", "label", "night", "rest", "note", "distance_km", "ascent_m", "rows", "edit_rows", "remove"];
 
+/** what the flights of the trip's day `i` are read with (shared/flights) */
+const flightClock = (startDate: string | undefined, i: number) => flightClockOn(startDate, i, tzLookup);
+
 /**
  * The `days` part: the itinerary, edited as the Trip tab edits it.
  *
@@ -2067,10 +2073,10 @@ function planDays(entries: unknown[], { work, ops, plan }: Work): void {
       if (v !== null && (typeof v !== "number" || !(v >= 0) || v * toM > maxM)) refuse(`A day’s ${key} must be a number of ${unit}, 0 to ${(maxM / toM).toLocaleString("en-US")}, or 0 or null to clear it.`);
       patch[field] = v ? Math.round(v * toM) : "";
     }
-    if (e.rows !== undefined) patch.entries = dayRowsFrom(e.rows, stored[n - 1]?.entries, n);
+    if (e.rows !== undefined) patch.entries = dayRowsFrom(e.rows, stored[n - 1]?.entries, n, flightClock(work.startDate, n - 1));
     if (e.edit_rows !== undefined) {
       if (e.rows !== undefined) refuse(`Day ${n} has both rows and edit_rows; give all of its rows or the changes to some, not both.`);
-      patch.entries = editDayRows(e.edit_rows, stored[n - 1]?.entries, stored[n - 1]?.id, n);
+      patch.entries = editDayRows(e.edit_rows, stored[n - 1]?.entries, stored[n - 1]?.id, n, flightClock(work.startDate, n - 1));
     }
     if (!Object.keys(patch).length) refuse(`Nothing to change on day ${n}: give it a title, label, night, rest, note, distance_km, ascent_m, rows, or edit_rows, or remove: true.`);
     changes.push({ index: n - 1, patch });
