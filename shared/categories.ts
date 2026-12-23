@@ -154,7 +154,7 @@ export function categoryColor(colorKey: string): string {
  * amount of casing fixes a line that is the colour of the thing behind it.
  *
  * Spent here rather than only on the map, because the day colours are the one language the
- * elevation profile and the route line both speak. Dropping green in one place and not the
+ * route line and the day chips both speak. Dropping green in one place and not the
  * other would mean day 1 is green on the chart and pink on the map, which is worse than
  * either colour being wrong.
  */
@@ -164,7 +164,7 @@ const NOT_A_DAY_COLOUR: readonly string[] = ["shelter"];
  * The colours a trip's days are drawn in — day 1 first, in the palette's own order.
  *
  * Shared rather than restated because two different marks claim to speak the same
- * language: the elevation profile's ridge and the map's route line. "Day 1 is that pink"
+ * language: the map's route line and the day chips under it. "Day 1 is that pink"
  * only holds if both derive it the same way, and a copied four-line loop is exactly the
  * kind of thing that survives one refactor and not the second.
  *

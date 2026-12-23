@@ -292,13 +292,12 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
   --category-other: light-dark(oklch(0.6 0.02 250), oklch(0.68 0.02 250)); /* neutral grey */
 
   /* ---- route difficulty — a terrain band is not a category, even when hard ground
-     shares first-aid red. The fill and its readout need independently tuned values:
-     translucent fills need enough chroma to survive the wash, while text has to clear
-     AA over the profile's raised surface. ---- */
-  --grade-hard-fill: var(--category-firstaid);
+     shares first-aid red. The fill and its readout need independently tuned values: the
+     fills are the elevation chart's solid bars, a step under full strength because they
+     cover a lot of the page, while text has to clear AA over the readout's ground. ---- */
+  --grade-easy-fill: light-dark(#cfcfcf, #404040);
+  --grade-hard-fill: light-dark(oklch(0.61 0.21 24), oklch(0.65 0.21 25));
   --grade-hard-foreground: light-dark(oklch(0.5 0.22 25), oklch(0.68 0.25 25));
-  --grade-moderate-fill: oklch(0.72 0.17 62);
-  --grade-moderate-foreground: light-dark(oklch(0.52 0.14 62), oklch(0.8 0.18 62));
 
   /* floating-menu surface: bright white in light (NOT the grey --background-secondary — popovers
      should read crisp, lifted off the page), a clearly-elevated grey in dark */

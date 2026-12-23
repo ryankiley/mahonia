@@ -442,7 +442,6 @@ const tripId = useId();
                 v-if="isWalk(e) && dayProfiles[i]"
                 class="trip__dayprofile"
                 :stretch="dayProfiles[i]!"
-                :color="dayColors[i]"
                 :distance-unit="distanceUnit"
                 @trace="traceM = $event"
               />

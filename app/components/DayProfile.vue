@@ -4,11 +4,11 @@ import type { DisplayDistanceUnit } from "~~/shared/trailDistance";
 
 // A TRIP DAY'S OWN ELEVATION PROFILE, under its hike in the editor and on the share page
 // (Ryan, 2026-12-06: "put the trail profile view of the day in the hike field"): the
-// route's chart cut to the day's stretch, in the day's colour, read from the trailhead, and
+// route's chart cut to the day's stretch, read from the trailhead, and
 // where its cursor is on the route handed up, for the map to mark the same ground. One
-// component, so the two views draw it alike: they had the same eight bindings and the same
+// component, so the two views draw it alike: they had the same bindings and the same
 // height each.
-defineProps<{ stretch: DayProfileStretch; color?: string; distanceUnit: DisplayDistanceUnit }>();
+defineProps<{ stretch: DayProfileStretch; distanceUnit: DisplayDistanceUnit }>();
 defineEmits<{ trace: [alongM: number | null] }>();
 </script>
 
@@ -21,7 +21,6 @@ defineEmits<{ trace: [alongM: number | null] }>();
     :total-distance-m="stretch.lengthsM[0]!"
     :from-m="stretch.fromM"
     :jumps-m="stretch.jumpsM"
-    :color="color"
     @trace="$emit('trace', $event)"
   />
 </template>
