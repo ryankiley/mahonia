@@ -12,7 +12,6 @@ function draw(rows: { id: string; y: number }[]) {
       el.className = "item-wrap";
       el.dataset.itemId = id;
       el.getBoundingClientRect = () => ({ top: y, bottom: y + 40, height: 40 }) as DOMRect;
-      el.getClientRects = () => [1] as unknown as DOMRectList;
       return el;
     }),
   );
@@ -43,6 +42,17 @@ describe("your place, across Edit and Done", () => {
     draw([{ id: "b", y: 100 }]);
     back();
     expect(scrolled).toHaveBeenCalledWith({ top: -20, behavior: "instant" });
+  });
+
+  it("asks only the row it holds where it is, each time after the first", () => {
+    root = document.createElement("div");
+    at(900);
+    draw([{ id: "a", y: 70 }, { id: "b", y: 120 }, { id: "c", y: 170 }]);
+    const back = keepPlace(root, 60);
+    const asked = [...root.children].map((el) => vi.spyOn(el, "getBoundingClientRect"));
+    back();
+    back();
+    expect(asked.map((ask) => ask.mock.calls.length)).toEqual([2, 0, 0]);
   });
 
   it("leaves the top of the page alone", () => {

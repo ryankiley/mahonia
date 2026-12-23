@@ -598,7 +598,7 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
        --spring-step  small moves in the flow: a chevron turning, a row's second line
                       sliding open, a tooltip, a menu on its way out. 260ms, no bounce.
        --spring-move  things that travel: the vault column and the page giving up its
-                      width, the sheet, the plan and pack bars, the map growing.
+                      width, the sheet, the plan bar, the map growing.
                       420ms, no bounce: a column holding words never overshoots.
        --spring-pop   arrivals: a figure that changed, a menu or dialog coming in, the
                       folders cascading on load, the pane itself. The one visible

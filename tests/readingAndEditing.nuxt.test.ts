@@ -81,7 +81,7 @@ describe("how a list opens", () => {
     name().click();
     expect(packed()).toBe(false);
     useEditorMode().mode.value = "pack";
-    await vi.waitFor(() => expect(wrapper!.find(".editor__body").attributes("data-rowface")).toBe("pack"));
+    await vi.waitFor(() => expect(wrapper!.find(".folder").attributes("data-rowface")).toBe("pack"));
     expect(wrapper!.find("[data-item-id=i1] a").exists()).toBe(false);
     name().click();
     expect(packed()).toBe(true);
@@ -110,11 +110,11 @@ describe("turning between the two", () => {
     await open("built");
     await pill().trigger("click");
     await settle();
-    const body = () => wrapper!.find(".editor__body").attributes();
-    await vi.waitFor(() => expect(body()["data-rowface"]).toBe("edit"));
+    const folder = () => wrapper!.find(".folder").attributes();
+    await vi.waitFor(() => expect(folder()["data-rowface"]).toBe("edit"));
     expect(wrapper!.find("[data-item-id=i1] textarea, [data-item-id=i1] input").exists()).toBe(true);
     await pill().trigger("click");
-    await vi.waitFor(() => expect(body()["data-rowface"]).toBe("read"));
+    await vi.waitFor(() => expect(folder()["data-rowface"]).toBe("read"));
     expect(pill().attributes("aria-label")).toBe("Edit");
   });
 

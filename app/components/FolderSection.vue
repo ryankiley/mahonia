@@ -5,7 +5,7 @@ import type { Folder, Item, ListSnapshot } from "~~/shared/types";
 import { MAX_FOLDER_NAME_LEN } from "~~/shared/ops";
 import { tidyText } from "~~/shared/tidyText";
 import { bySortOrder, rowCount } from "~~/shared/weights";
-import { CHILDREN_BY_PARENT } from "~/components/ItemRow.vue";
+import { CHILDREN_BY_PARENT, isBlankGroup } from "~/components/ItemRow.vue";
 
 // The editor's folder — to edit, to read, or to pack. The
 // share view (/s) renders ReadonlyFolderSection instead, so this component
@@ -17,16 +17,11 @@ import { CHILDREN_BY_PARENT } from "~/components/ItemRow.vue";
 // equivalent — one groupItemsByParent pass — reaches each ItemRow by inject
 // from GearEditor rather than through this header, so a structural edit
 // doesn't re-render every folder and leaf on its way down.)
-const props = withDefaults(
-  defineProps<{
-    list: ListSnapshot;
-    folder: Folder;
-    items: Item[];
-    /** its rows are being read or packed, so its name is a heading and not a field */
-    locked?: boolean;
-  }>(),
-  { locked: false },
-);
+const props = defineProps<{
+  list: ListSnapshot;
+  folder: Folder;
+  items: Item[];
+}>();
 const c = useGearList();
 
 // while an item is being dragged, the source folder's body must let the lifted row
@@ -41,6 +36,11 @@ const anyItemDrag = computed(() => dnd.dragId.value != null);
 // sits off screen and skipped (.folder__bodyinner below)
 const childrenByParent = inject(CHILDREN_BY_PARENT, undefined);
 const rows = computed(() => rowCount(props.items, childrenByParent?.value));
+// which face its rows wear; to read or to pack, its name is a heading and not a field
+const root = useTemplateRef<HTMLElement>("root");
+const face = useStagedFace(root);
+// nothing in it to read (atoms/item.scss)
+const blank = computed(() => isBlankGroup(props.items, childrenByParent?.value));
 
 // drag-to-reorder folders via the grip handle (a drop line shows where it lands)
 const fdnd = useFolderDnd();
@@ -90,13 +90,16 @@ function onName(e: Event) {
 
 <template>
   <section
+    ref="root"
     class="folder"
+    :data-rowface="face"
     :data-folder="folder.id"
     :data-collapsed="collapsed || null"
+    :data-blank="blank || null"
     :class="{ 'folder--dragging': isFolderDragging, 'folder--drop-before': isDropBefore, 'folder--drop-after': isDropAfter }"
   >
     <FolderHeading :collapsed="collapsed" :name="folder.name" @toggle="toggleCollapsed">
-      <h2 v-if="locked" class="folder__name">{{ folder.name }}</h2>
+      <h2 v-if="face !== 'edit'" class="folder__name">{{ folder.name }}</h2>
       <FolderNameField
         v-else
         :maxlength="MAX_FOLDER_NAME_LEN"
@@ -142,7 +145,7 @@ function onName(e: Event) {
       <div class="folder__bodyinner" :class="{ 'is-dragpass': anyItemDrag && !collapsed }" :style="{ '--rows': rows }">
         <!-- The rows live one component down — a RENDER boundary, not a visual one
              (FolderRows is a fragment; the DOM here is unchanged). This header
-             re-renders on every mode switch (`locked` is real: the name is a
+             re-renders on every mode switch (`face` is real: the name is a
              field or a heading), and before the split that re-render also
              re-created every row vnode. FolderRows takes no mode-shaped props, so
              a switch leaves its whole subtree untouched. -->

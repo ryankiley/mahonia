@@ -1,5 +1,9 @@
+import { motionIsInstant } from "../plugins/inputModality.client";
 import { rowsOnScreen } from "./rowsOnScreen";
 
+// What a switch between reading, editing and packing needs only while it runs: your place on
+// the page, the folders that turn late, and the rows' heights. The editor loads it once it's up.
+//
 // Your place on the page, across a change of everything on it: Edit and Done open and close
 // the add rows between a list's folders, and swap a trip's days for others at other heights.
 // What was at the top of the screen goes back to where it was.
@@ -8,39 +12,81 @@ import { rowsOnScreen } from "./rowsOnScreen";
 const SPOTS = "[data-folder], [data-spot], .item-wrap[data-item-id], .tripday__day";
 
 /** What a spot is on either side: the row's or the folder's id, or which day of the trip. */
-function keyed(root: HTMLElement): Map<HTMLElement, string> {
-  const spots = new Map<HTMLElement, string>();
-  let day = 0;
-  for (const el of root.querySelectorAll<HTMLElement>(SPOTS)) {
-    if (!el.getClientRects().length) continue; // the side that isn't shown
-    const d = el.dataset;
-    spots.set(el, d.folder ?? d.spot ?? d.itemId ?? `day ${day++}`);
-  }
-  return spots;
+function keyOf(el: HTMLElement, root: HTMLElement): string {
+  const d = el.dataset;
+  const day = () => [...(el.closest("[data-side]") ?? root).querySelectorAll(".tripday__day")].indexOf(el);
+  return d.folder ?? d.spot ?? d.itemId ?? `day ${day()}`;
 }
 
 /**
  * Note what is on screen in `root`, under `top` px of toolbar. Returns the way back to it,
  * to call once the page has changed. At the very top of the page there is nothing to keep.
+ *
+ * It's called every frame while the page moves (holdPlace), so it measures the one spot it
+ * holds and no other: asking every row of a long list where it was cost most of each frame,
+ * and the switch stuttered (Ryan, 2026-12-23).
  */
 export function keepPlace(root: HTMLElement, top: number): () => void {
   if (window.scrollY <= 0) return () => {};
-  const before = keyed(root);
-  const seen = rowsOnScreen([...before.keys()], window.innerHeight).map(({ el }) => ({
-    key: before.get(el)!,
-    y: el.getBoundingClientRect().top,
-  }));
+  const all = () => [...root.querySelectorAll<HTMLElement>(SPOTS)];
+  const seen = rowsOnScreen(all(), window.innerHeight).map(({ el }) => ({ el, key: keyOf(el, root), y: el.getBoundingClientRect().top }));
   // the first that starts under the toolbar; failing that, the one the screen is inside
   const first = seen.findIndex((s) => s.y >= top);
   const spots = first < 0 ? seen.reverse() : [...seen.slice(first), ...seen.slice(0, first).reverse()];
+  const boxOf = (el: HTMLElement) => {
+    const box = root.contains(el) ? el.getBoundingClientRect() : null;
+    return box?.height ? box : null; // the side that isn't shown has none
+  };
+  let held: (typeof spots)[number] | undefined = spots[0];
   return () => {
-    const after = new Map([...keyed(root)].map(([el, key]) => [key, el]));
-    // a row can be on one side only (a blank one, an empty folder), so the next will do
-    const spot = spots.find((s) => after.has(s.key));
-    if (!spot) return;
-    const moved = after.get(spot.key)!.getBoundingClientRect().top - spot.y;
+    let box = held && boxOf(held.el);
+    if (!box) {
+      // what was held is on the other side now, or on one side only (a blank row, an empty
+      // folder), so the next will do
+      const now = all();
+      held = undefined;
+      for (const s of spots) {
+        const el = now.find((e) => keyOf(e, root) === s.key && boxOf(e));
+        if (!el) continue;
+        held = { ...s, el };
+        box = boxOf(el);
+        break;
+      }
+    }
+    if (!held || !box) return;
+    const moved = box.top - held.y;
     if (Math.abs(moved) >= 1) window.scrollBy({ top: moved, behavior: "instant" });
   };
+}
+
+/** A folder whose rows wait their turn to change face (useStagedFace). */
+export interface Turning {
+  /** how far off screen it stands, in px */
+  distance(): number;
+  turn(): void;
+}
+const waiting = new Set<Turning>();
+
+/** Are there folders still to turn? The place is held until they have. */
+export const turning = () => waiting.size > 0;
+
+/** Turn the folders that waited, one a frame, nearest first, once nothing is `moving`; or as
+ *  soon as you go to scroll to them. */
+export async function turnLater(folder: Turning, moving: () => boolean): Promise<void> {
+  const draining = turning();
+  waiting.add(folder);
+  if (draining) return;
+  let hurry = false;
+  const own = new AbortController();
+  for (const by of ["wheel", "touchmove", "keydown"]) window.addEventListener(by, () => (hurry = true), { passive: true, signal: own.signal });
+  while (waiting.size) {
+    await new Promise(requestAnimationFrame);
+    if (moving() && !hurry) continue;
+    const next = [...waiting].map((w) => ({ w, d: w.distance() })).reduce((a, b) => (b.d < a.d ? b : a)).w;
+    next.turn();
+    waiting.delete(next);
+  }
+  own.abort();
 }
 
 /** Go `back` every frame while the page is `moving`. Scrolling it yourself ends it. */
@@ -84,4 +130,85 @@ export async function turnTrip(views: HTMLElement, built: string, place: () => (
   }
   grown.disconnect();
   views.removeAttribute("data-turning");
+}
+
+// READING ↔ EDITING ↔ PACKING: THE ROWS' HEIGHT. Each row swaps faces in one frame
+// (atoms/item.scss). The two faces are one design and mostly one height, but not always:
+// a name too long for its field wraps when it's read, and a long note can wrap a line
+// sooner beside the checkbox. A row that changed height in one frame shoved every row below
+// it (the checklist face once carried no note at all, and every noted row did). Here
+// the row's height is one of the switch's slots: read each on-screen row's
+// height before the render that flips data-rowface, read it again after, and ease every
+// one that changed from the old to the new on the move spring, with the
+// add rows (--t-slot, atoms/modeswitch.scss). The list's head, whose two sides turn with
+// the lock, folds the same way. The faces swap when the slots start to
+// move, half a fade after the press (useEditorMode's rowFace), so the fold starts with
+// the swap: swapped at the press, the face that arrived stood in the old row's box for
+// that half fade, a checklist row over the gap its note had left, or a note cut through
+// and pressed onto the rule under it (Ryan, 2026-12-15). The row clips its own overflow
+// already (its content-visibility brings paint containment), so the face that is
+// taller than the row for now is cut at the row's edge, not drawn over the next. Rows
+// off screen keep a remembered size and are skipped. A switch caught mid-fold starts
+// from the height the row is drawn at.
+// Layout, not transform — the one height animation in the switch that isn't a grid
+// track — because the thing that changes is how much room the row takes, and only a
+// height says that to the rows under it; it rides frames the slots above are already
+// laying out.
+// WHAT ARRIVES FADES IN AND THE NAME SLIDES, on the rows that are on screen and no
+// others: the checkbox or the edit row's marks, and the name the checkbox's width. Both
+// are CSS (atoms/item.scss) and the rows they play on are marked here, data-entering (the
+// face they leave), for as long as they run. It used to be gated on the switch's beat alone, which started an
+// animation on every row of the list, and again on a return from Trip, where the rows
+// arrive under the crossfade's cover and need no fade of their own. A browser pays for
+// an animation on a row it will never draw: in WebKit about half a millisecond each to
+// style and a layer each to start, 190ms on a 190-row list, for the dozen on screen.
+let rowFolds: Animation[] = [];
+let entering: HTMLElement[] = [];
+let enteringTimer: ReturnType<typeof setTimeout> | undefined;
+function clearEntering() {
+  clearTimeout(enteringTimer);
+  for (const el of entering) el.removeAttribute("data-entering");
+  entering = [];
+}
+
+/** Stop any fold and unmark its rows. */
+export function endFolds(): void {
+  for (const a of rowFolds) a.cancel();
+  rowFolds = [];
+  clearEntering();
+}
+
+/** Ease the rows on screen from the height they have now, wearing `was`, to the one the next
+ *  render gives them. No `body`, nothing to fold: only what still runs is ended. */
+export function foldRows(body: HTMLElement | null | undefined, was: string): void {
+  const still = !body || motionIsInstant();
+  // in-flight heights are read BEFORE the cancel, so a reversal starts where it's drawn.
+  // rowsOnScreen leaves the rows inside an off-screen group unasked (utils/rowsOnScreen.ts),
+  // and the sections go in ahead of their rows for the same reason: the rows of a folder
+  // skipped off screen (FolderSection) would each lay the whole folder out to answer.
+  const onScreen = (what: string) => (still ? [] : rowsOnScreen([...body.querySelectorAll<HTMLElement>(what)], window.innerHeight));
+  const rows = onScreen(".folder__bodyinner, .editor__ungrouped, .item-wrap").filter(({ el }) => el.classList.contains("item-wrap"));
+  const [head] = onScreen(".editor__head");
+  endFolds();
+  if (!(rows.length || head)) return;
+  // marked before the render that swaps the faces, so the face is styled with its
+  // animations the moment it is displayed, which is what starts them
+  entering = rows.map(({ el }) => el);
+  for (const el of entering) el.setAttribute("data-entering", was);
+  const { duration, easing } = springCss("move");
+  // the slide runs a move; the marks' fade waits half a move and runs a step
+  enteringTimer = setTimeout(clearEntering, Math.max(duration, duration / 2 + springCss("step").duration) + 50);
+  void nextTick(() => {
+    const now = head && onScreen(".editor__head")[0];
+    if (now && now.el !== head.el) {
+      now.el.setAttribute("data-entering", was);
+      entering.push(now.el);
+      rows.push({ el: now.el, from: head.from });
+    }
+    const to = rows.map(({ el }) => el.getBoundingClientRect().height); // every read, then every write
+    rows.forEach(({ el, from }, i) => {
+      if (!duration || Math.abs(to[i]! - from) < 1) return;
+      rowFolds.push(el.animate([{ height: `${from}px` }, { height: `${to[i]}px` }], { duration, easing }));
+    });
+  });
 }

@@ -87,9 +87,7 @@ const planTip = computed(() => {
     <!-- always rendered: the bar holds a blank rail at zero so it never reflows in.
          the chips stay per-category — they pop in as each class first gains weight. -->
     <div class="totals__breakdown">
-    <!-- one inner box: the breakdown folds as ONE grid track on a mode switch (below),
-         and a track can only slide a single item -->
-    <div class="totals__breakdowninner">
+      <div class="totals__figures">
       <!-- only the categories actually present show — no "Consumable 0 g" noise -->
       <div class="totals__chips">
         <FigureChip
@@ -147,8 +145,10 @@ const planTip = computed(() => {
           </Tooltip>
           </span>
       </div>
+      <!-- the editor's count of what's packed, which takes the chips' place in Packing -->
+      <slot />
+      </div>
       <CategoryBar :list="list" />
-    </div>
     </div>
   </div>
 </template>
@@ -162,28 +162,19 @@ const planTip = computed(() => {
   padding-block: 0 var(--space-4);
 }
 .totals__breakdown {
-  display: grid;
-  grid-template-rows: 1fr;
-}
-.totals__breakdowninner {
-  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
 }
-/* The breakdown opens and closes as ONE piece. This box is shorter than its content for
-   as long as its track is moving (the mode switch's fold, atoms/modeswitch.scss), and a
-   flex column hands that shortfall to whichever child may shrink — the figures' row,
-   which clips (.totals__chips) and so has no minimum. It was squeezed from nothing back
-   to its height while the breakdown faded in: the numbers under Base / Consumable /
-   Carried uncovered a line at a time, and the bar and the folder legend slid down 11px
-   beneath them, a second movement inside the first (Ryan, 2026-11-25: they "reveal
-   separately with their own motion vs as a unit"). Nothing in here shrinks: every part
-   stands where it will rest from the first frame, and the track's edge is the only clip. */
-.totals__breakdowninner > * {
-  flex-shrink: 0;
+/* one cell for the chips and for what takes their place, as tall as the taller */
+.totals__figures {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
-
+.totals__figures > :slotted(*),
+.totals__chips {
+  grid-area: 1 / 1;
+}
 .totals__chips {
   display: flex;
   flex-wrap: wrap;
@@ -240,10 +231,4 @@ const planTip = computed(() => {
   inset-inline-start: calc(-1 * var(--space-5));
   border-inline-start: 1px solid var(--border-primary);
 }
-
-/* The breakdown stands down in packing: that mode's header is the list's name, the
-   tabs and the total, and on a phone the Base/Worn/Consumable line and the category
-   bar held the first checkbox at the bottom edge of the screen (measured: 763px of
-   844). Its fold on the mode switch is keyed on the editor body's data-face with
-   everything else the mode changes, in atoms/modeswitch.scss. */
 </style>

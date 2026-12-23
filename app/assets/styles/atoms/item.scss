@@ -37,7 +37,7 @@
    Reading, editing and packing, decided HERE and not in ItemRow. Each item renders up to
    two faces — its fields, and its text (.item--check), which is read as it is and packed
    with a checkbox in front — and both stay mounted once seen (ItemRow's useEditorMode
-   latches); the editor body's data-rowface picks the visible one (read, edit or pack,
+   latches); its folder's data-rowface picks the visible one (read, edit or pack,
    held through Trip, so the rows a switch to Trip fades out keep the face they are
    fading in, and half a fade late, so a row swaps when its height starts to move). CSS
    rather than a prop on purpose: as a prop, a mode
@@ -53,7 +53,7 @@
    unmounted for the same cost. The two faces stand the same height; where they
    don't (a name too long for its field, a note that wraps one line sooner beside the
    checkbox) the row eases to
-   its new height on the switch's slot beat: GearEditor's row fold, see modeswitch.scss. */
+   its new height on the switch's slot beat: the row fold, see modeswitch.scss. */
 /* !important, like print.scss's chrome-off rule and for the same reason: this is a
    STATE gate, not layout, and it has to beat whatever layout the faces carry. It
    already lost once — ItemRow's mobile stack (`.item-wrap .item:not(.item--check)`,
@@ -61,20 +61,20 @@
    the atoms, so a phone in packing mode showed every row twice: the checklist face
    with the edit face still standing under it. Specificity arithmetic can't hold
    this line (the next scoped face rule re-runs the race); importance ends it. */
-.editor__body[data-rowface="edit"] .item--check,
-.editor__body:not([data-rowface="edit"]) .item-row:not(.item--check),
-.editor__body:not([data-rowface="edit"]) .item-nest__add {
+.editor__body [data-rowface="edit"] .item--check,
+.editor__body [data-rowface]:not([data-rowface="edit"]) .item-row:not(.item--check),
+.editor__body [data-rowface]:not([data-rowface="edit"]) .item-nest__add {
   display: none !important;
 }
 /* To read, a row has no box, and one nobody has filled in has nothing on it at all: it goes,
    and so does a folder of only those, as an empty one does on the share page. A row's
    calories are for reading; packing keeps to what the edit row says. */
-.editor__body[data-rowface="read"] :is(.item--check > .check, .item-wrap[data-blank]),
-.editor__body[data-rowface="read"] :is(.folder, .editor__ungrouped):not(:has(.item-wrap:not([data-blank]))),
-.editor__body:not([data-rowface="read"]) .item__ckcal {
+.editor__body [data-rowface="read"] :is(.item--check > .check, .item-wrap[data-blank]),
+.editor__body [data-rowface="read"][data-blank],
+.editor__body [data-rowface]:not([data-rowface="read"]) .item__ckcal {
   display: none !important;
 }
-.editor__body[data-rowface="read"] {
+.editor__body [data-rowface="read"] {
   .item--check {
     /* the box's column goes, and the gap after it */
     margin-inline-start: calc(-1 * var(--check-gap));
@@ -119,16 +119,16 @@
 }
 /* the face that arrives on a marked row, and what the edit row has that its text
    doesn't (its stepper buttons too, which rest hidden and so only ever leave) */
-$to-pack: '.editor__body[data-rowface="pack"] .item-wrap[data-entering] > .item--check';
-$to-read: '.editor__body[data-rowface="read"] .item-wrap[data-entering] > .item--check';
-$to-edit: '.editor__body[data-rowface="edit"] .item-wrap[data-entering] > .item-row:not(.item--check)';
-$unpack-read: '.editor__body[data-rowface="read"] .item-wrap[data-entering="pack"] > .item--check';
-$unpack-edit: '.editor__body[data-rowface="edit"] .item-wrap[data-entering="pack"] > .item-row:not(.item--check)';
+$to-pack: '.editor__body [data-rowface="pack"] .item-wrap[data-entering] > .item--check';
+$to-read: '.editor__body [data-rowface="read"] .item-wrap[data-entering] > .item--check';
+$to-edit: '.editor__body [data-rowface="edit"] .item-wrap[data-entering] > .item-row:not(.item--check)';
+$unpack-read: '.editor__body [data-rowface="read"] .item-wrap[data-entering="pack"] > .item--check';
+$unpack-edit: '.editor__body [data-rowface="edit"] .item-wrap[data-entering="pack"] > .item-row:not(.item--check)';
 $edit-only: ".item__unitchev, .item__clsbtn:not(.item__mark), .item__actions > :not(:has(.swatch)), .item__catnote";
 
-.editor__body[data-rowface="edit"]:not([data-face="edit"]) .item-row:not(.item--check) :is(#{$edit-only}, .item__qtybtn),
-.editor__body[data-rowface="pack"]:not([data-face="pack"]) .item--check > .check,
-.editor__body[data-rowface="read"]:not([data-face="read"]) .item__ckcal {
+.editor__body:not([data-face="edit"]) [data-rowface="edit"] .item-row:not(.item--check) :is(#{$edit-only}, .item__qtybtn),
+.editor__body:not([data-face="pack"]) [data-rowface="pack"] .item--check > .check,
+.editor__body:not([data-face="read"]) [data-rowface="read"] .item__ckcal {
   opacity: 0;
   transition: opacity var(--t-out);
 }
@@ -168,7 +168,7 @@ $edit-only: ".item__unitchev, .item__clsbtn:not(.item__mark), .item__actions > :
   animation: row-dim var(--spring-move-dur) var(--spring-move);
 }
 #{$unpack-read}.item--done,
-.editor__body[data-rowface="edit"] .item-wrap[data-entering="pack"] > .item--done + .item-row {
+.editor__body [data-rowface="edit"] .item-wrap[data-entering="pack"] > .item--done + .item-row {
   animation: row-undim var(--spring-move-dur) var(--spring-move);
 }
 @keyframes row-dim {

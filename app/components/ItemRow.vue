@@ -29,11 +29,17 @@ export const PEOPLE_CTX: InjectionKey<{
 const NO_ITEMS: ItemT[] = [];
 // Per-item nest-collapse, remembered on this device under gear.nest.<id>
 const nestCollapse = usePersistedCollapse("gear.nest.");
-// The text face's name: the link it is on the share page, to read, and plain words while
-// packing, where the whole row is the tick. A component of its own so that turning between
-// the two draws the names again and not the rows.
+/** A row with nothing on it to read, unless rows are nested in it. */
+const nothingToRead = (it: ItemT) => !it.name.trim() && !it.unitWeightMg;
+/** Whether a group of rows has nothing to read. Asked here and not in CSS: a :has() over
+ *  every row is matched again on every switch. */
+export const isBlankGroup = (rows: readonly ItemT[], childrenByParent?: ReadonlyMap<string, readonly ItemT[]>) =>
+  rows.every((it) => nothingToRead(it) && !childrenByParent?.get(it.id)?.length);
+// The text face's name: the link it is on the share page, and plain words while packing,
+// where the whole row is the tick. A component of its own so that Packing draws the names
+// again and not the rows; Edit and Done draw neither, so it asks for packing, not reading.
 const RowName: FunctionalComponent<{ item: ItemT; group: boolean }> = (props) =>
-  h(ItemName, { ...props, search: useEditorMode().rowFace.value === "read" });
+  h(ItemName, { ...props, search: useEditorMode().rowFace.value !== "pack" });
 RowName.props = ["item", "group"];
 </script>
 
@@ -106,7 +112,10 @@ const { vaultGear, vaultGearAsked, vaultGearSettled } = c;
 // The two mount latches (each row face mounts the first time its mode is entered and
 // then stays, CSS-hidden elsewhere) and the mode itself, for event handlers only —
 // neither `mode` nor anything else here changes per switch in a way this row renders.
-const { rowFace, everEdit, everText } = useEditorMode();
+const editorMode = useEditorMode();
+const { rowFace } = editorMode;
+// its folder's, where it has one (useStagedFace)
+const { everEdit, everText } = inject(ROW_FACES, editorMode);
 
 // ---- nesting: children render as the SAME row, indented under this one ----
 // A row with children is a "group": its weight column shows the group total (own +
@@ -183,7 +192,7 @@ function onTextPress(e: MouseEvent) {
   if (rowFace.value === "read" && !(e.target as Element).closest("a, button")) e.preventDefault();
 }
 // a row nobody has filled in yet: nothing on it to read (atoms/item.scss)
-const blank = computed(() => !isParent.value && !props.item.name.trim() && !props.item.unitWeightMg);
+const blank = computed(() => !isParent.value && nothingToRead(props.item));
 // Indent (nest under the row above): only a top-level, childless row with a row
 // above it in DISPLAY order can (keeps nesting one level deep; prevId comes from
 // the parent's v-for, so a sorted folder nests under the row you see, not the
@@ -1067,14 +1076,14 @@ function dismissFix() {
     @click.capture="flushPendingEdit"
   >
     <!-- which face shows is decided by CSS rather than by this component. It
-         follows the editor body's data-rowface (atoms/item.scss), and so does
+         follows its folder's data-rowface (atoms/item.scss), and so does
          what a switch animates: the marks one face has and the other doesn't, and the
          name sliding the checkbox's width. (A row whose faces differ in height eases
          to the new one: GearEditor's row fold.) What this template decides is only
-         whether each face has ever been NEEDED (the useEditorMode latches): a face
+         whether each face has ever been NEEDED (the useStagedFace latches): a face
          mounts the first time it's needed and then stays for the page's life,
          display:none'd under the other. So a switch mounts nothing, unmounts
-         nothing, and re-renders nothing here — flipping one body attribute is the
+         nothing, and re-renders nothing here — flipping one attribute is the
          entire act. The text face never mounts for a list that is only ever edited,
          and a list opened to be read builds no edit faces until Edit is pressed. -->
       <label v-if="everText" class="item-row item item--check" :class="{ 'item--done': tick === 'checked' }" @click="onTextPress">
