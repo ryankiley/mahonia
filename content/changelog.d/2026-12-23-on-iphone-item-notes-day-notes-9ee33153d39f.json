@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "fixed": [
+    "On iPhone, item notes, day notes and the list title line up with the text around them.",
+    "A note's lines break in the same places in Gear and Packing."
+  ]
+}

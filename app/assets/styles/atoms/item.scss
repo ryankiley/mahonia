@@ -554,6 +554,16 @@ textarea.plan__daynote {
   resize: none;
   overflow: hidden;
 }
+/* iPhone Safari pads a textarea's text 3px a side, inside the box and out of CSS's reach.
+   The box gives them back, so a note starts and wraps where it does when it's read. Only
+   WebKit on iOS knows this property. */
+@supports (-webkit-touch-callout: none) {
+  textarea:is(.item__note, .plan__daynote, .head__title) {
+    width: calc(100% + 6px);
+    max-width: calc(100% + 6px) !important; /* over each field's own 100% */
+    margin-inline: -3px;
+  }
+}
 
 /* The quiet "Add an item" affordance — ONE recipe for the folder's add row and a nested
    group's alike, which were hand-copied from each other (right down to needing the mobile
