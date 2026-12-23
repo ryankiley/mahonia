@@ -771,10 +771,10 @@ function checkLost() {
   const f = touched ? framing() : null;
   const fit = f && fitClear(f.box, f.maxZoom);
   if (!map || !f || !fit) return void (lost.value = false);
-  const bounds = map.getBounds();
+  const view = map.getBounds().toArray() as LngLatBox;
   const zoom = map.getZoom();
   const on = framedPoints(f);
-  const share = on.filter((p) => bounds.contains([p.lon, p.lat])).length / on.length;
+  const share = on.filter((p) => boxHas(view, p)).length / on.length;
   lost.value = zoom < fit.zoom - LOST_ZOOMS || (zoom > fit.zoom ? share === 0 : share < 0.5);
 }
 /** how finely a line is read for how much of it is in view: evenly along it, since a long straight
