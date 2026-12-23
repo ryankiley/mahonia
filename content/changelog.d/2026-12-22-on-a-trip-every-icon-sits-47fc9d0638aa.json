@@ -2,7 +2,8 @@
   "date": "2026-12-22",
   "changed": [
     "Icons sit the same distance from their text everywhere, and line up with the page's edge.",
-    "The icons at the end of a gear row, and the ones at the top of a list, are evenly spaced."
+    "The icons at the end of a gear row, and the ones at the top of a list, are evenly spaced.",
+    "The Gear, Packing and Trip tabs, and My Gear's own, are a little larger, to match the text below them."
   ],
   "fixed": [
     "A long folder name runs as far as the heading's buttons before it's cut short."

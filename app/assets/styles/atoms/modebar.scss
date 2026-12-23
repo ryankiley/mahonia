@@ -37,6 +37,11 @@
   // the row's own padding would otherwise indent it past the title beneath it
   margin-left: calc((var(--space-1) + var(--space-2)) * -1);
 }
+// the page's own tabs are its text size, as every word beside a 20px icon is; the chip worn
+// elsewhere (the people, the days, the share panel) stays --text-chrome
+.modebar .modebar__opt {
+  font-size: var(--text-base);
+}
 
 .modebar__opt {
   appearance: none;
