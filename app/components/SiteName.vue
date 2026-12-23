@@ -15,7 +15,7 @@ const mark = useSiteIcon(() => props.href);
 <template>
   <span class="sitename">
     <img v-if="mark" class="sitename__mark" :src="mark" alt="" width="20" height="20" />
-    <SvgIcon v-else trim :icon="(icon ?? IconGlobe2) as IconNode" class="sitename__glyph" aria-hidden="true" />
+    <SvgIcon v-else :icon="(icon ?? IconGlobe2) as IconNode" class="sitename__glyph" aria-hidden="true" />
     <span class="t-clip">{{ name }}</span>
   </span>
 </template>

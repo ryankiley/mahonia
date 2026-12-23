@@ -845,18 +845,15 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
      line 8px taller than an unmarked row's and push the caption under it down with it.
      Grow the picture, not the line. */
   --icon-pull: calc((1.45rem - var(--icon-btn)) / 2);
-  /* the reorder grip's flush pull (.grip, atoms/controls.scss). The grip right-aligns
-     its dots and shifts the glyph's own internal padding out past the button edge, so
-     its layout box has to come back left by that much or the gap before it reads wider
-     than the rest of the cluster. Named because SIX rules had to agree on it: the pull
-     itself, and the four --item-col-actions tracks below and in atoms/item.scss, which
-     each subtract it back out so the actions column still measures the visible glyphs.
-     It was the literal 9px in all six — the one value in the token layer that a retune
-     had to find by grep. */
+  /* how far the reorder grip's button comes back left (.grip, atoms/controls.scss): its
+     dots are narrow and sit at the button's right edge, so without it the gap before them
+     reads wider than the rest of the cluster */
   --grip-pull: calc(9 * var(--px));
-  /* how far the grip's glyph reaches past its button's right edge (the translateX in
-     .grip svg: a third of the glyph), which is how far a row's paint-contained box
-     has to reach into the gutter so the dots aren't shaved (.item-wrap, atoms/item.scss) */
+  /* the space before each glyph in a row of icon buttons (.iconrow, atoms/controls.scss):
+     what the narrowest of them, 13px, leaves of a button */
+  --action-lead: calc(var(--icon-btn) - 13 * var(--px));
+  /* how far a phone's grip takes its tap box into the page gutter (ItemRow's
+     .item__grip); the dots stay flush at the row's edge */
   --grip-bleed: calc(var(--icon) / 3);
   /* field height — .field's min-height, mirrored by the add affordances and the
      packing-row height calc so toggling modes never jumps the row height */
@@ -893,27 +890,24 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
   /* actions column is FIXED, not auto: a row shows 4 or 5 trailing icons (the nesting
      add/indent/outdent varies), and an auto column would size to that count — stealing
      from the 1fr name column by a different amount per row and misaligning qty/weight/
-     class. Reserve the widest case (5 × --icon-btn icons + 4 gaps, less --grip-pull for
-     the grip's gutter overshoot) so every row's data columns line up regardless of its
+     class. Reserve the widest case (.iconrow's five: a lead each, 4 gaps, and the glyphs,
+     3.46 of --icon between them) so every row's data columns line up regardless of its
      icon count.
      A list that NAMES PEOPLE shows a sixth (the carrier trigger): atoms/item.scss
      re-derives this AND the composite --item-cols under .editor__body.has-people —
      the composite too, per the substitution rule the item-cols mixin above exists
      for. Retune this case and that one moves in step, or the six-icon rows drift. */
-  --item-col-actions: calc(5 * var(--icon-btn) + 4 * var(--space-1) - var(--grip-pull));
+  --item-col-actions: calc(5 * var(--action-lead) + 4 * var(--space-1) + 3.46 * var(--icon));
   --item-cols: #{$item-cols-edit}; /* edit: name · qty(+L) · weight+unit · class · actions */
 
-  /* The same reservation, measured in TOUCH buttons. Everything above assumes the
-     32px --icon-btn chrome, but @media (pointer: coarse) grows every .btn--icon to
-     --touch-target — and that query has no width bound, so a touch laptop or a tablet in
-     landscape takes it while still WIDER than $bp-stack and still on this grid.
-     Five 44px buttons need 227px; the track reserved 167px, and the overflow was not
-     a clipped edge but a real overlap: the trailing icons sat on top of the
-     classification toggles, so a tap meant to hit "Consumable" landed on "Nesting".
-     Re-derived from --touch-target rather than widened by a magic number, so the two stay in
-     step if either size ever moves. */
+  /* The same, measured in TOUCH buttons. Everything above assumes the 32px --icon-btn
+     chrome, but @media (pointer: coarse) grows every .btn--icon to --touch-target — and
+     that query has no width bound, so a touch laptop or a tablet in landscape takes it
+     while still WIDER than $bp-stack and still on this grid. Unreserved, the trailing icons
+     sat on top of the classification toggles, so a tap meant to hit "Consumable" landed on
+     "Nesting". The actions track follows from its lead. */
   @media (pointer: coarse) {
-    --item-col-actions: calc(5 * var(--touch-target) + 4 * var(--space-1) - var(--grip-pull));
+    --action-lead: calc(var(--touch-target) - 13 * var(--px));
     /* the class cell's mark grows with it — same trap, one column over: a track
        measured in an --icon-btn box under a button drawn at --touch-target is 12px short, and
        the overflow would be the mark sitting under the trailing icons */

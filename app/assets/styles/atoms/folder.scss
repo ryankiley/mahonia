@@ -66,6 +66,7 @@
    the two used to be hand-mirrored across this file and atoms/item.scss. */
 .folder__chev,
 .item__nestchev {
+  --icon-slot: 1; /* a square to turn in */
   transition: transform var(--spring-step-dur) var(--spring-step);
   /* standing layer: the chevron transforms on every toggle, so keep it promoted to
      avoid WebKit re-snapping it ~1px as the compositing layer comes and goes */
@@ -242,26 +243,7 @@
 /* the add row's fold on a mode switch: modeswitch.scss */
 /* the delete and the grip rest at the lesser foreground and lift under the pointer — the
    .foreground-quiet atom (controls.scss), on both */
-/* right-align both controls + pull the grip's layout box left so its gap matches
-   the item rows below (the flush shift is otherwise invisible to layout) */
-.folder__actions .btn--icon {
-  justify-content: flex-end;
-}
-/* …so a tooltip in this cluster has to move with the glyph, not with the button.
-   Same offset and same reasoning as the item rows' (.item__actions in ItemRow.vue):
-   a 20px picture pinned to the right of a 32px box puts its optical centre 6px right
-   of the box's, and a popup centred on the box points at the padding beside it.
-   Declared here, beside the rule that causes it, rather than wherever a tooltip
-   happens to be added — the offset is a property of this alignment, not of any one
-   control. Inherited, so it reaches triggers rendered by child components. */
-.folder__actions {
-  --tip-shift: var(--icon-inset);
-}
-/* The drag affordance and the flush-right optics are the .grip atom's
-   (atoms/controls.scss), which the folder header's grip already wears alongside this
-   class — three rules here restated it verbatim, down to the literal pull. Only the
-   quiet-ink pair above is this file's, because it belongs to the header's cluster
-   rather than to grips in general. */
+/* the editor's heading spaces them as its rows do (.iconrow, atoms/controls.scss) */
 
 /* Narrow: the five-column item grid doesn't fit a phone, so the header collapses to
    name + actions. Hoisted with the rest of the header — a folder heading that keeps
@@ -282,8 +264,7 @@
   /* The item rows below this width put their trailing glyphs on one pitch (ItemRow.vue,
      .item__trail): every box --touch-target wide and touching, glyphs centred, the grip
      brought back half a box. The header does the same, or its trash sits a few px left of the
-     rows' ⋯ column (the desktop arrangement above, right-aligned in --icon-btn boxes
-     with --grip-pull, measures differently). */
+     rows' ⋯ column. */
   .folder__actions .btn--icon {
     width: var(--touch-target);
     padding: calc((var(--touch-target) - var(--icon-btn)) / 2);

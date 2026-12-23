@@ -337,12 +337,6 @@ watch(
 .kitsec__total {
   margin-inline-end: var(--space-2);
 }
-/* The heading's remove centres its glyph, as the row buttons under it do, so the bin
-   stands over the items' remove-circles. The list folder's atom pushes a heading glyph
-   to the box's edge (atoms/folder.scss), which put it 8–13px right of the column. */
-.folder__actions .btn--icon {
-  justify-content: center;
-}
 /* a line that isn't a piece of your gear (one put away, the kit's own weight): the
    rows' rhythm and hairline come from the list (.folder__items), and its name starts
    under the rows' names */

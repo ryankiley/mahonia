@@ -1125,6 +1125,7 @@ const targetOptions = computed(() => folders.value.map((f) => ({ key: f.id, labe
 /* the kit's mark sits on the first line beside the name, like the row's check does
    on the trailing edge: a one-line-tall box centres the glyph on that line */
 .vp__kit {
+  --icon-slot: 1; /* the names line up down the pane */
   flex: none;
   display: inline-flex;
   align-items: center;

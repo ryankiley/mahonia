@@ -27,6 +27,7 @@ defineProps<{
 /* the padding is the press area, taken back by the margin so the spacing around it is the
    glyph's */
 .helptip {
+  --icon-slot: 1; /* so its focus ring is round */
   display: inline-flex;
   padding: var(--space-2);
   margin: calc(-1 * var(--space-2));

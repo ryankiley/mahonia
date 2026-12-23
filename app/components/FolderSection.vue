@@ -114,7 +114,7 @@ function onName(e: Event) {
            fourteen clusters (delete, grip, their tooltips) were the last
            thing still MOUNTING on every packing→gear switch after the rows stopped —
            ~240ms of the switch was rebuilding folder chrome. -->
-      <div class="folder__actions">
+      <div class="folder__actions iconrow">
         <button
           class="btn btn--icon btn--ghost foreground-quiet"
           title="Remove folder"
@@ -188,9 +188,9 @@ function onName(e: Event) {
 /* the collapse machinery (.folder__body 1fr↔0fr, .folder__bodyinner clip + fade,
    the .folder__chev rotate) is the shared folder atom — atoms/folder.scss */
 .folder__bodyinner {
-  /* the collapse clip (overflow:hidden, from the atom) clips BOTH axes, but the row
-     grips sit flush at the content edge and overshoot ~5px into the gutter — so they
-     were getting cropped. Push the clip box's right edge out into the gutter: margin +
+  /* the collapse clip (overflow:hidden, from the atom) clips BOTH axes, but a
+     phone's row grips take their tap boxes into the gutter, and a focus ring reaches
+     past the edge — so they'd be cropped. Push the clip box's right edge out into the gutter: margin +
      padding cancel, so content alignment is unchanged, and the collapse's vertical
      clip is untouched. */
   margin-right: calc(-1 * var(--space-3));

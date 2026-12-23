@@ -9,8 +9,8 @@ import { type FunctionalComponent, h, mergeProps } from "vue";
 // SIZE is a named step (ICON_STROKES' keys), not a number, so a step moves in one place:
 // CSS sizes each step from its token (--icon-xs … --icon-xl, tokens.scss; main.scss
 // applies them), and they grow with the type past 1920px. The width/height attributes are
-// only a fallback for the moment before the stylesheet arrives, so every step carries the
-// same one, the default step's 20px, and the px of each step is stated only in CSS.
+// a fallback for the moment before the stylesheet arrives, so every step carries the same
+// height, the default step's 20px, and the px of each step is stated only in CSS.
 //
 // STROKE is flat: a fixed width in screen pixels for each step, at every viewport. The
 // <svg> carries it and main.scss gives the glyph's parts non-scaling-stroke, so the line
@@ -20,15 +20,14 @@ import { type FunctionalComponent, h, mergeProps } from "vue";
 // own except where a part is meant to differ (Central's filled dots keep their hairline),
 // and those keep theirs. A call site's :stroke-width is in screen pixels too.
 //
-// TRIM (off unless asked for) is for a glyph beside a line of text: it cuts the box in, left
-// and right, to the art (Ryan, 2026-12-22: "they clip the bounding boxes of the icons right up
-// into the art so that it doesn't look like there's different distances between the icons and
-// the text"). Centred in the square slot, a map pin stood 7.4px from its label and a clock
-// 5.8px on one CSS gap, and a pin leading a row looked indented from the text above it. Where
-// glyphs stack in a column (a menu, the trip's rail) the square slot is what lines their
-// labels up, so it stays the default. The numbers are kept with the glyph, so a page only
-// reads them, and only the glyphs that are trimmed carry them, so the first load doesn't pay
-// for the rest. One without them is drawn in its whole slot, and says so in dev.
+// WIDTH is the art's own. The box is cut in, left and right, to what the glyph draws (Ryan,
+// 2026-12-22: "we just trim the icon at an icon font level and let layout be decided by the
+// UI"), so the gap beside an icon is the gap the layout asked for. Centred in a square slot, a
+// map pin stood 7.4px from its label and a clock 5.8px on one CSS gap, and a pin leading a row
+// looked indented from the text above it. Where glyphs stack in a column (a menu, a
+// checklist, the trip's rail) a square is what lines their labels up: the container asks for
+// it with `--icon-slot: 1`, and every glyph in it is drawn centred in one (main.scss). The
+// art's numbers are kept with the glyph, so a page has nothing to measure.
 //
 // WHY a functional component: the editor puts ~9 icons on every gear row, so a 150-item
 // list mounts ~1,450 of these, and a mode switch (Gear↔Packing) tears the rows down and
@@ -42,14 +41,13 @@ import { type FunctionalComponent, h, mergeProps } from "vue";
 // attribute under the name SVG spells it (`"stroke-linecap"`, not the package's
 // `strokeLinecap`): SVG ignores a name it doesn't know, silently, so a glyph written in
 // camelCase would lose its caps and joins without an error. tests/icon.nuxt.test.ts
-// refuses one. Then `npm run icons:trim` writes back the art of the trimmed ones.
+// refuses one. Then `npm run icons:trim` writes each glyph's art.
 
 /** Where a glyph's art starts across the 24 grid and how wide it is, its line's thickness
- *  included: what `trim` cuts to. */
+ *  included. */
 export type IconArt = readonly [left: number, width: number];
-/** One drawn element: an SVG tag plus its attributes, under the names SVG spells them. The
- *  first of a glyph that's drawn with `trim` carries its art, worked out ahead of time
- *  (npm run icons:trim -- IconName). */
+/** One drawn element: an SVG tag plus its attributes, under the names SVG spells them. A
+ *  glyph's first carries the whole glyph's art, worked out ahead of time (npm run icons:trim). */
 export type IconChild = readonly [string, { readonly [key: string]: string | number }, IconArt?];
 export type IconNode = readonly IconChild[];
 /** one icon to pick (IconPicker): what's stored, what it's called, what it draws */
@@ -68,7 +66,8 @@ export const ICON_STROKES = {
 } as const;
 export type IconSize = keyof typeof ICON_STROKES;
 
-/** width/height for the instant before the stylesheet sizes the step: md's 20px. */
+/** The height for the instant before the stylesheet sizes the step: md's 20px. The width beside
+ *  it is the art's share of that, which is also the shape CSS keeps at every step. */
 const FALLBACK_PX = 20;
 
 interface SvgIconProps {
@@ -76,25 +75,21 @@ interface SvgIconProps {
   size?: IconSize;
   /** the drawn line in screen px, when a glyph must differ from its step's */
   strokeWidth?: number;
-  /** cut to the art, left and right, for a glyph beside text; `--trim` is its width over its height */
-  trim?: boolean;
 }
 
 export const SvgIcon: FunctionalComponent<SvgIconProps> = (props, { attrs }) => {
   const step = props.size && props.size in ICON_STROKES ? props.size : "md";
 
-  const art = props.trim && props.icon[0]?.[2];
-  if (import.meta.dev && props.trim && !art) console.warn("[SvgIcon] trim: this glyph has no art yet, run `npm run icons:trim -- <its name>`", props.icon);
+  const art = props.icon[0]?.[2] ?? [0, 24];
 
   return h(
     "svg",
     mergeProps(
       {
         class: `svgicon svgicon--${step}`,
-        width: FALLBACK_PX,
+        width: +((FALLBACK_PX * art[1]) / 24).toFixed(2),
         height: FALLBACK_PX,
-        viewBox: art ? `${art[0]} 0 ${art[1]} 24` : "0 0 24 24",
-        style: art && { "--trim": art[1] / 24 },
+        viewBox: `${art[0]} 0 ${art[1]} 24`,
         xmlns: "http://www.w3.org/2000/svg",
         fill: "none",
         color: "currentColor",
@@ -110,7 +105,6 @@ SvgIcon.props = {
   icon: { type: Array, required: true },
   size: { type: String, default: "md" },
   strokeWidth: { type: Number, default: undefined },
-  trim: Boolean,
 } as never;
 SvgIcon.inheritAttrs = false;
 SvgIcon.displayName = "SvgIcon";

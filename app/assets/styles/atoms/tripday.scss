@@ -129,8 +129,8 @@
 .tripday__alert .tripday__gl {
   color: var(--foreground-primary);
 }
-/* a figure's glyph, a step back of the figure it marks. Trimmed to its art (utils/icon.ts), so
-   the air its slot held is given back here: half a step over the gap, the same after every one. */
+/* a figure's glyph, a step back of the figure it marks. As wide as its art (utils/icon.ts), so
+   the gap is all here: half a step over the gap, the same after every one. */
 .tripday__gl {
   flex: none;
   margin-right: calc(var(--space-1) / 2);

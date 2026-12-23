@@ -15,9 +15,9 @@
 
 // SvgIcon's glyphs (utils/icon.ts). SIZE: each named step reads its token (--icon-xs …
 // --icon-xl, tokens.scss), so a step moves in one place, and the steps grow with the type
-// past 1920px (--px) and stand still below it. SvgIcon also writes the same numbers as
-// width/height attributes, for the moment before this stylesheet arrives; any declaration
-// beats a presentation attribute. In :where(), at zero specificity, so every rule that
+// past 1920px (--px) and stand still below it. SvgIcon also writes width/height attributes,
+// for the moment before this stylesheet arrives; any declaration beats a presentation
+// attribute. In :where(), at zero specificity, so every rule that
 // already sizes a glyph (the touch glyph, the qty stepper's) still wins.
 // STROKE: flat. SvgIcon puts each step's width, in screen px, on the <svg>, and
 // non-scaling-stroke keeps the parts at it however large the glyph is drawn, so a glyph
@@ -25,13 +25,18 @@
 // its icon read heavy on an ultrawide). The map's pins are drawn by hand, not by SvgIcon.
 @each $step in xs, sm, xl {
   :where(.svgicon--#{$step}) {
-    width: calc(var(--icon-#{$step}) * var(--trim, 1));
     height: var(--icon-#{$step});
   }
 }
 :where(.svgicon--md) {
-  width: calc(var(--icon) * var(--trim, 1));
   height: var(--icon);
+}
+// WIDTH follows the height by the glyph's own shape, its art (utils/icon.ts), which `auto`
+// reads from the width/height attributes, or is the same as the height, the art centred,
+// inside a container that sets --icon-slot: 1.
+:where(.svgicon) {
+  width: auto;
+  aspect-ratio: var(--icon-slot, auto);
 }
 :where(.svgicon) > * {
   vector-effect: non-scaling-stroke;

@@ -739,6 +739,7 @@ input[type="search"]::-webkit-search-decoration {
   opacity: var(--opacity-pressed);
 }
 .menu__item {
+  --icon-slot: 1; // the labels line up down the menu, whatever the glyph's width (main.scss)
   display: flex;
   align-items: center;
   // 12, not 8 (Ryan, 2026-11-07: "for all menus the space between icon and text is a
@@ -853,6 +854,7 @@ input[type="search"]::-webkit-search-decoration {
   background: none;
 }
 .menu__callout > svg {
+  --icon-slot: 1;
   flex: none;
   margin-block: calc((1lh - var(--icon)) / 2);
   color: var(--foreground-secondary);
@@ -976,6 +978,7 @@ input[type="search"]::-webkit-search-decoration {
 // NOT the folder/nesting chevron (atoms/folder.scss): that one rotates -90deg when
 // COLLAPSED, a different motion for a different idea (a tree twisty, not a disclosure).
 .chev {
+  --icon-slot: 1; // a square to turn in
   flex: none;
   color: var(--foreground-tertiary);
   transition:
@@ -1259,7 +1262,7 @@ input[type="search"]::-webkit-search-decoration {
 // the eye measures is the glyph.
 //
 // So pull the button out by exactly that padding, and let the glyph carry the
-// alignment. Same move, and the same reasoning, as the topbar's -13px gutter nudge
+// alignment. Same move, and the same reasoning, as the topbar's gutter nudge
 // that lines the last icon up with the item rows' drag handle.
 //
 // The pull is derived from the two sizes rather than typed as a number, so it stays
@@ -1283,7 +1286,6 @@ input[type="search"]::-webkit-search-decoration {
     width: var(--touch-target);
   }
   .btn--icon svg {
-    width: var(--icon);
     height: var(--icon);
   }
 }
@@ -1430,6 +1432,7 @@ input[type="search"]::-webkit-search-decoration {
   opacity: var(--opacity-pressed);
 }
 .check {
+  --icon-slot: 1;
   position: relative;
   align-self: center;
   /* the glyph's own box, so it grows with the glyph (--px) */
@@ -1556,23 +1559,39 @@ input[type="search"]::-webkit-search-decoration {
 /* The reorder grip — the last icon in a row's or a folder's trailing cluster. Sizing
    and colour come from .btn--icon and the surface's quiet-glyph rule; this is only
    the drag affordance and the flush-right optics. The dots sit flush to the right
-   edge — the visible glyph, not just the 44px tap target: right-align the icon in its
-   (still-full-size) button, then shift out the glyph's own internal right-padding
-   (the dots end ~⅓ in from the viewBox edge). The empty overshoot falls into the
-   page's right gutter. The negative margin pulls the LAYOUT box left so the gap
-   before it matches the rest of the cluster — the flush shift is otherwise invisible
-   to layout, leaving a wider gap here. */
+   edge — the visible glyph, not just the 44px tap target: the icon is as wide as its art
+   (utils/icon.ts) and right-aligned in its still-full-size button. The dots are narrow, so
+   the negative margin brings the button back left and the gap before them matches the rest
+   of the cluster. */
 .grip {
   cursor: grab;
   touch-action: none;
   justify-content: flex-end;
   margin-left: calc(-1 * var(--grip-pull));
 }
-.grip svg {
-  transform: translateX(33.333%);
-}
 .grip:active {
   cursor: grabbing;
+}
+
+/* A ROW OF ICON BUTTONS, EVEN TO THE EYE: a gear row's trailing cluster and a folder
+   heading's. Equal boxes round glyphs of different widths leave different gaps, 20 to 22px
+   here (Ryan, 2026-12-22: "it's more about having exactly even spacing"). So each button is
+   its glyph, as wide as its art, after one lead, and every gap is that lead and the row's
+   own. The lead makes the narrowest glyph's button a whole --icon-btn. A tooltip points at
+   the glyph, half a lead right of the button's middle (Tooltip reads --tip-shift).
+   Not on a phone, where both clusters set their glyphs in one column down the list. */
+@media not all and (max-width: t.$bp-stack) {
+  .iconrow {
+    --tip-shift: calc(var(--action-lead) / 2);
+  }
+  .iconrow .btn--icon {
+    width: auto;
+    padding-left: var(--action-lead);
+    justify-content: flex-end;
+  }
+  .iconrow .grip {
+    margin-left: 0;
+  }
 }
 
 /* THE PANEL HEADER — title left, flush-end X right — worn by the vault pane and the

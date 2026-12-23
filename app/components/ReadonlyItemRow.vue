@@ -330,6 +330,7 @@ const rowPerson = computed(() =>
    -0.125em, the same thing then); stated against --icon so it holds whatever size the
    glyph is. */
 .item__romark {
+  --icon-slot: 1; /* the marks stack down the list */
   display: inline-flex;
   color: var(--foreground-secondary);
   vertical-align: calc(0.375em - var(--icon) / 2);

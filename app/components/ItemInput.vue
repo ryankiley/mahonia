@@ -1084,7 +1084,7 @@ const hlVersion = (text: string) => highlightParts(text, sizingText.value);
 .ac__mineicon {
   flex: none;
   align-self: center;
-  margin-right: var(--space-1);
+  margin-right: calc(1.5 * var(--space-1));
   color: var(--foreground-secondary);
 }
 /* community/unverified marker — quiet; these rows already rank below the cited spine */
@@ -1098,7 +1098,7 @@ const hlVersion = (text: string) => highlightParts(text, sizingText.value);
    shared with the My Gear pane's rows: atoms/gear.scss) */
 .ac__watericon {
   vertical-align: -2px;
-  margin-right: var(--space-1);
+  margin-right: calc(1.5 * var(--space-1));
   color: var(--foreground-secondary);
 }
 /* the weight never gives way to a long name (the name's own parts clip instead) */

@@ -1857,16 +1857,22 @@ function onCorrected(res: { status: string; itemName?: string }) {
    (flex:1) absorbs the freed space, so the cluster reflows as a unit.
 
    Keyed to the LAST .menu, not every one. Sharing now needs a .menu wrapper of its
-   own (it anchors a popover), and a bare `.menu` rule pulled that one 13px right too
+   own (it anchors a popover), and a bare `.menu` rule pulled that one right too
    — which closed the gap to the kebab and opened a matching one before it. Only the
    element that actually sits in the gutter should reach into it. */
 .menu:last-child {
-  /* glyph optics, so in type pixels with the glyphs */
-  --gutter-pull: calc(13 * var(--px));
+  /* from the button's edge to the ⋯'s last dot: the dots are 0.825 of the glyph wide,
+     centred in the button, so the pull follows the button when touch grows it */
+  --gutter-pull: calc((var(--icon-btn) - 0.825 * var(--icon)) / 2);
   margin-right: calc(-1 * var(--gutter-pull));
 }
+@media (pointer: coarse) {
+  .menu:last-child {
+    --gutter-pull: calc((var(--touch-target) - 0.825 * var(--icon)) / 2);
+  }
+}
 /* ...and its popover gives most of the pull back. A .menu__list hangs from its
-   trigger's right edge, and this trigger's edge is 13px into a 16px gutter: on a
+   trigger's right edge, and on touch that edge is 14px into a 16px gutter: on a
    phone the card opened 3px from the screen edge. It keeps --space-2 instead, the
    same clearance useMenuPlacement holds every other menu to (EDGE_PADDING). One
    property for the pull and the card, so a retune of one can't leave the other

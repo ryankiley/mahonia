@@ -1597,7 +1597,7 @@ function dismissFix() {
             </div>
           </div>
 
-          <div class="item__actions">
+          <div class="item__actions iconrow">
             <!-- mousedown.prevent on the action buttons: on macOS Safari/Firefox a
                  button does NOT take focus on mousedown, so clicking one from a
                  focused input blurs the row (relatedTarget null) and a pristine
@@ -1987,14 +1987,14 @@ function dismissFix() {
       grid-row: 1;
     }
     /* the carrier's dot where the edit row's person button draws it: that button stands
-       in the actions cluster before duplicate, remove and the grip (each a --check-btn
-       box, --space-1 apart, the grip pulled in by --grip-pull), and right-aligns its dot
-       on the cluster's glyph column, half the glyph's footprint less the dot's in */
+       in the actions cluster before duplicate, remove and the grip (.iconrow: each its
+       glyph, 2.02 of --icon between the three, after an --action-lead, --space-1 apart),
+       its dot centred where the person glyph would be */
     .item__cperson {
       grid-column: 6;
       grid-row: 1;
       justify-self: end;
-      margin-inline-end: calc(3 * var(--check-btn) + 3 * var(--space-1) - var(--grip-pull) + (var(--icon) - var(--swatch)) / 2);
+      margin-inline-end: calc(3 * var(--action-lead) + 3 * var(--space-1) + 2.02 * var(--icon) + (0.73 * var(--icon) - var(--swatch)) / 2);
     }
     .item__csub {
       grid-column: 2;
@@ -2396,26 +2396,7 @@ function dismissFix() {
   justify-self: end;
   gap: var(--space-1);
 }
-/* right-align the trailing glyphs (remove · grip) in their tap targets so they
-   read as evenly spaced with the grip flush to the edge — centering the others
-   while the grip sat hard-right left an uneven, wider gap before the grip.
-   :deep() because three of the cluster's triggers are rendered by ItemRowMenu
-   now, and a scoped rule doesn't cross into a child's own elements. */
-.item__actions :deep(.btn--icon) {
-  justify-content: flex-end;
-}
-/* …and the tooltips move with the glyphs. The rule above puts a 20px picture at the
-   RIGHT edge of a 32px button, so a tooltip centred on the button lands 6px left of
-   the thing it names — half the difference, on every control in this cluster.
-   Derived from the two sizes, so it holds past 1920px where both grow (--px). Tooltip
-   reads it back in JS, which works because main.scss REGISTERS --tip-shift as a
-   <length>: unregistered, a calc() came back as its token stream and parsed to NaN,
-   which is why this used to be a literal 8px.
-   Declared on the CLUSTER, not the controls: custom properties inherit, so this one
-   line reaches the triggers ItemRowMenu renders too — which a scoped rule can't. */
-.item__actions {
-  --tip-shift: var(--icon-inset);
-}
+/* evenly spaced: .iconrow (atoms/controls.scss) */
 /* banked: the tick holds at primary foreground so the row keeps saying so */
 .item__vault-btn.is-active,
 .item__vault-btn.is-active:hover {
@@ -2799,7 +2780,7 @@ function dismissFix() {
      Set as the atom's own variable, so the nudge below follows it. */
   --swatch: var(--icon-sm);
   @media not all and (max-width: $bp-stack) {
-    margin-right: calc((var(--icon) - var(--swatch)) / 2);
+    margin-inline: calc((0.73 * var(--icon) - var(--swatch)) / 2);
   }
 }
 /* picker entries: the chosen one wears the on-plate */
@@ -3057,8 +3038,8 @@ function dismissFix() {
   }
   /* …and the four GLYPHS at one pitch. The marks centre theirs; the ⋯ right-aligned
      its (the desktop rule, where the trailing glyphs line up on the grip), so it
-     centres here too. The grip keeps its flush treatment (.grip: the glyph right-
-     aligned in the box and shifted a third of itself out to the edge), which puts
+     centres here too. The grip keeps its flush treatment (.grip: the glyph as wide
+     as its dots and right-aligned in the box), which puts
      its dots, a narrow glyph, hard against the box's right edge; a centred glyph's
      centre is half a box in. Even to the EYE is even gaps between foreground, not between
      centres: the dots are a third the width of the round glyphs, so equal centres
@@ -3085,8 +3066,7 @@ function dismissFix() {
      box is only what was left showing, so the dots have not moved, and what it gave
      up on the left it takes back on the right, out of the page gutter, where nothing
      else is: padding and a cancelling margin, so the line is laid out as before.
-     --grip-bleed because that is how far the row's own box reaches into the gutter
-     (.item-wrap, atoms/item.scss). The box IS the target, so the focus ring drawn
+     The box IS the target, so the focus ring drawn
      round it shows how far a press reaches.
      margin-left: 0 is against .grip's own pull. */
   .item__trail .item__grip {

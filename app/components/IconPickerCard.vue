@@ -106,6 +106,7 @@ useMenuDismiss(open, computed(() => props.root));
 }
 /* its glyph in the first cell's column, so it reads as one more choice of the grid */
 .iconpick__auto {
+  --icon-slot: 1;
   width: 100%;
   display: flex;
   align-items: center;

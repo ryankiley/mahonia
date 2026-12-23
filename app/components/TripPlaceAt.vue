@@ -37,6 +37,6 @@ defineProps<{ place: HikeEnd; name?: boolean; href?: string }>();
 a.tripat {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-half);
+  gap: var(--space-1);
 }
 </style>

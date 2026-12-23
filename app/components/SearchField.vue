@@ -77,6 +77,7 @@ defineExpose({ focus: () => inputEl.value?.focus() });
    text's inset on the other side: flush to the tint's edge, it sat 12px off where the
    eye expects it. */
 .sf__clear {
+  --icon-slot: 1;
   position: absolute;
   right: var(--space-3);
   display: inline-flex;

@@ -714,7 +714,7 @@ function openFields(next: "add" | "edit") {
 .head__link {
   display: inline-flex;
   align-items: baseline;
-  gap: var(--space-2);
+  gap: calc(1.5 * var(--space-1));
   /* it's a <button> (see the template note) — the reset already strips the UA's chrome
      so it reads as the line of text it looks like; only the tracking needs saying */
   letter-spacing: inherit;
@@ -725,24 +725,17 @@ function openFields(next: "add" | "edit") {
 .head__icon {
   flex: none;
   align-self: center;
-  /* In type pixels like the globe that stands in for it (main.scss sizes glyphs, not
-     images), so past 1920px the site's mark grows with the name beside it. The server
-     takes a site's apple-touch-icon first, 180-192px, so there is resolution to grow
-     into; a site with only a 16px .ico softens there, on a 3000px window. */
-  width: var(--icon);
-  height: var(--icon);
-  border-radius: var(--radius-icon);
 }
-/* A SITE'S MARK DRAWS A STEP SMALLER THAN ITS SLOT. A glyph's art lives inside 2–22 of
-   its 24 grid, so at --icon it is about 17px of line; a favicon is a filled square that
-   used the whole 20 and stood a size up from the calendar under it (Ryan, 2026-11-27:
-   "a hair too big"). Four fifths of the slot, the difference given back as margin, so
-   the slot is still --icon wide and the name beside it doesn't move, and the fallback
-   globe (a glyph, already inset) is untouched. */
+/* A SITE'S MARK, a filled square, stands a size up from a glyph's 17px of line at the same
+   box (Ryan, 2026-11-27: "a hair too big"), so it draws at four fifths of one. In type
+   pixels like the globe that stands in for it (main.scss sizes glyphs, not images), so past
+   1920px the site's mark grows with the name beside it. The server takes a site's
+   apple-touch-icon first, 180-192px, so there is resolution to grow into; a site with only
+   a 16px .ico softens there, on a 3000px window. */
 img.head__icon {
   width: calc(var(--icon) * 0.8);
   height: calc(var(--icon) * 0.8);
-  margin: calc(var(--icon) * 0.1);
+  border-radius: var(--radius-icon);
 }
 /* The globe that stands in for a real mark (.head__icon--fallback) is drawn with the read
    view's own, beside .link in atoms/controls.scss: the trail link reads the same on both. */
@@ -759,7 +752,7 @@ img.head__icon {
      ever as wide as the name it holds and never claims the whole row */
   flex: 0 1 auto;
 }
-/* .btn's own --space-2 reads loose once the glyph is only 14px. No padding or background:
+/* The trip rows' step from a glyph to its text (atoms/tripday.scss). No padding or background:
    the affordance is a line of text in the page's own flow, not a control on a surface, so
    colour alone carries the hover — and with no box, its glyph sits flush at the same x as
    the resolved link's mark with nothing to compensate for. */
@@ -770,7 +763,7 @@ img.head__icon {
    so the button never answered the pointer; the scoped block now says only what is this
    button's. */
 .head__add {
-  gap: var(--space-1);
+  gap: calc(1.5 * var(--space-1));
   /* BOTH properties in one declaration, including the opacity the media query below
      animates. `transition` is a shorthand: a second declaration replaces the whole list
      rather than adding to it, so a `transition: opacity …` down there would silently drop
@@ -784,7 +777,7 @@ img.head__icon {
 .head__count {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: calc(1.5 * var(--space-1));
   color: var(--foreground-tertiary);
   white-space: nowrap;
 }

@@ -1,6 +1,7 @@
 {
   "date": "2026-12-22",
   "changed": [
-    "On a trip and in the tabs, every icon sits the same distance from its text, whether it is wide or narrow."
+    "Icons sit the same distance from their text everywhere, and line up with the page's edge.",
+    "The icons at the end of a gear row, and the ones at the top of a list, are evenly spaced."
   ]
 }

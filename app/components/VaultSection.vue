@@ -70,11 +70,6 @@ function localCollapse() {
 /* (the header is the atom's plain one, .folder__head--plain: the folder atom's desktop
    header is the list editor's five-column ITEM grid, which these rows, VaultGearRow,
    don't use) */
-.folder__actions {
-  /* the folder atom shifts a heading tooltip 8px right to meet a right-pushed glyph;
-     these glyphs sit centred over the rows' (VaultKitSection), so their tips do too */
-  --tip-shift: 0px;
-}
 /* a heading, not a field: the field's type, its foreground and its LINE (the reset gives
    an h2 the tight heading leading, which is what stood it 5px shorter than a kit's name) */
 .vsec__kind {

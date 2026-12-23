@@ -128,7 +128,7 @@
   }
 }
 
-// The bar's icons are trimmed to their art (utils/icon.ts), so the first one starts on the
+// The bar's icons are as wide as their art (utils/icon.ts), so the first one starts on the
 // edge of the title below it, and each is the trip rows' 6px from its word.
 .modebar .modebar__opt {
   gap: calc(1.5 * var(--space-1));

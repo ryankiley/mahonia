@@ -250,8 +250,7 @@ const figure = computed(() => {
           rel="nofollow ugc noopener noreferrer"
         >
           <!-- every link carries a mark: the site's own once cached, a globe otherwise
-               (some hosts block the fetch outright). Same box either way: a glyph's
-               slot (--where-mark, below). -->
+               (some hosts block the fetch outright). -->
           <img
             v-if="list.trailFaviconDataUrl"
             class="view__trailicon"
@@ -280,10 +279,6 @@ const figure = computed(() => {
              Formatted by the SAME helper the editor's label uses, so a shared list reads
              the dates identically to the list it was shared from. -->
         <span v-if="dateLabel" class="view__dates">
-          <!-- A whole glyph, not the small icon tier, because this mark shares a COLUMN
-               with the trail's: the row wraps on a narrow screen and the two then stack,
-               so a mark that measured differently started its text at a different x. See
-               --where-mark below, which is what actually holds the two to one slot. -->
           <SvgIcon :icon="datesIcon(list.startDate)" aria-hidden="true" />
           <span>{{ dateLabel }}</span>
         </span>
@@ -410,15 +405,6 @@ const figure = computed(() => {
    beside a 14px calendar is already two box heights being centred independently.
    Baseline puts the TEXT in charge, which is the thing a reader lines up on. */
 .view__where {
-  /* ONE MARK SLOT for both facts on this row. Wide, they sit side by side and nothing
-     depends on the marks measuring alike; narrow, the row WRAPS and they stack — and
-     then each text starts at whatever its own glyph happened to be. A 16px favicon put
-     the trail name at x=36 and a 14px calendar put the date at x=34, so the two stacked
-     lines read 2px out of true against each other.
-     16px because line one's mark is 16 either way, favicon or fallback globe (see the
-     markup). Declared here, on the row that owns the alignment, so the two marks are
-     held to one column by a rule rather than by two size props that happen to agree. */
-  --where-mark: var(--icon); /* a glyph's slot (tokens.scss) */
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -430,13 +416,13 @@ const figure = computed(() => {
 .view__trail {
   display: inline-flex;
   align-items: baseline;
-  /* the mark and the name are one object — --space-2 let the icon drift off the text */
-  gap: var(--space-1);
+  /* the mark and the name are one object: the trip rows' step, as the editor's head */
+  gap: calc(1.5 * var(--space-1));
 }
 .view__dates {
   display: inline-flex;
   align-items: baseline;
-  gap: var(--space-1);
+  gap: calc(1.5 * var(--space-1));
   /* a fact, not a target — never squeezed to make room for a long trail name */
   flex: none;
   color: var(--foreground-tertiary);
@@ -454,23 +440,13 @@ const figure = computed(() => {
 .view__dates > svg {
   flex: none;
   align-self: center;
-  /* pinned to the shared slot (--where-mark), so neither mark can drift off the other
-     and pull its text out of the column when the row wraps. Square by both axes: a
-     favicon can be any size, and holding the height too keeps a non-square source
-     from stretching the slot it shares. */
-  inline-size: var(--where-mark);
-  block-size: var(--where-mark);
 }
-.view__trailicon {
-  border-radius: var(--radius-icon);
-}
-/* a site's mark draws a step smaller than the slot it shares with the calendar, the
-   difference given back as margin so the slot and the text's column hold (ListHead's
+/* a site's mark, a filled square, draws a step smaller than a glyph (ListHead's
    img.head__icon has the why) */
 img.view__trailicon {
-  inline-size: calc(var(--where-mark) * 0.8);
-  block-size: calc(var(--where-mark) * 0.8);
-  margin: calc(var(--where-mark) * 0.1);
+  inline-size: calc(var(--icon) * 0.8);
+  block-size: calc(var(--icon) * 0.8);
+  border-radius: var(--radius-icon);
 }
 /* read views are denser than the editor (no add-item row or controls per folder),
    so the inter-folder gap is a step tighter here (space-6, vs the editor's space-7)

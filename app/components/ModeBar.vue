@@ -85,7 +85,7 @@ const { onKey } = useRovingRadio(
       @pointerdown="$emit('intent', m.key)"
       @focus="$emit('intent', m.key)"
     >
-      <SvgIcon trim :icon="m.icon" aria-hidden="true" />
+      <SvgIcon :icon="m.icon" aria-hidden="true" />
       <span>{{ m.label }}</span>
     </button>
   </div>
