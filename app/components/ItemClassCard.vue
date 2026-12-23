@@ -439,7 +439,7 @@ function onKcal(e: Event) {
 .item__popline {
   display: flex;
   align-items: center;
-  gap: calc(1.5 * var(--space-1));
+  gap: var(--icon-gap);
 }
 /* md, the scale's glyph for 16px text, which is what these lines are set in. It was
    sm, the step for 14px text, and read as a speck beside the figure (Ryan, 2026-11-25:

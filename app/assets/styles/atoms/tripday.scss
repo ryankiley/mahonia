@@ -130,10 +130,10 @@
   color: var(--foreground-primary);
 }
 /* a figure's glyph, a step back of the figure it marks. As wide as its art (utils/icon.ts), so
-   the gap is all here: half a step over the gap, the same after every one. */
+   this and the row's own gap make --icon-gap, the same after every one. */
 .tripday__gl {
   flex: none;
-  margin-right: calc(var(--space-1) / 2);
+  margin-right: calc(var(--icon-gap) - var(--space-1));
   color: var(--foreground-tertiary);
 }
 /* the descending stairs: the climb's glyph, mirrored */
@@ -156,8 +156,7 @@
   --wprow-btn: var(--icon-btn);
   /* THE GLYPHS SIT ON THE PAGE'S MARGIN (Ryan, 2026-12-06: "push the timeline icons to the
      left page margin"), flush with the day's heading over them, their buttons' boxes
-     hanging out past it by the inset, as a flush button's do (.btn--flush-end): the track
-     is the box less that inset */
+     hanging out past it by the inset: the track is the box less that inset */
   --rail-w: calc((var(--wprow-btn) + var(--icon)) / 2);
   /* the glyph and the name are one phrase */
   --wprow-gap: var(--space-3);

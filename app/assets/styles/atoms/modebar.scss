@@ -129,9 +129,9 @@
 }
 
 // The bar's icons are as wide as their art (utils/icon.ts), so the first one starts on the
-// edge of the title below it, and each is the trip rows' 6px from its word.
+// edge of the title below it, and each is --icon-gap from its word.
 .modebar .modebar__opt {
-  gap: calc(1.5 * var(--space-1));
+  gap: var(--icon-gap);
 }
 
 // The icons are this app's addition, not the design system's — its menubar is words only.

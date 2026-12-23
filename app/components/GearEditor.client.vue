@@ -1760,19 +1760,8 @@ function onCorrected(res: { status: string; itemName?: string }) {
 .topbar__inner {
   display: flex;
   align-items: center;
-  /* ONE RHYTHM FOR THE ICONS, mouse or touch: a touch target (--touch-target) from the centre
-     of one to the centre of the next. The buttons are 32px under a mouse and grow to
-     --touch-target under a finger (controls.scss), and with one gap for both the cluster
-     ran 40px apart on a desktop, 36 in a narrow window and 48 on a phone. So the gap is
-     what is left of --touch-target after the button: 12px beside a 32px button, nothing
-     beside a 44px one. The second is also the most room this bar has ever had on a phone,
-     where the cluster and the switcher once ran 17px past a 375px screen and the gap was
-     halved to make them fit. */
-  --cluster-gap: calc(var(--touch-target) - var(--icon-btn));
+  /* the icons' spacing is both bars' (main.scss) */
   gap: var(--cluster-gap);
-  @media (pointer: coarse) {
-    --cluster-gap: 0px;
-  }
   /* Leading edge, and the TOOL CLUSTER pushes itself right (see .topbar__status below).
      This used to be justify-content: flex-end, holding the icons trailing by
      shoving everything — a workaround for the bar's only flexible item being
@@ -1851,36 +1840,6 @@ function onCorrected(res: { status: string; itemName?: string }) {
 /* the ⋯ menu's ruled-off feet, its short-phone scroller
    (.editor__actions) and the one coloured row in the chrome (.editor__delete) are
    EditorMenu's now, styled there — a scoped rule here can't reach a child's rows */
-/* the popover's look + open/close come from the shared .menu atom (controls.scss);
-   the editor only nudges the trailing cluster (toggle · share · kebab) right into the
-   gutter so the kebab lines up with the item rows' drag handle below. The title group
-   (flex:1) absorbs the freed space, so the cluster reflows as a unit.
-
-   Keyed to the LAST .menu, not every one. Sharing now needs a .menu wrapper of its
-   own (it anchors a popover), and a bare `.menu` rule pulled that one right too
-   — which closed the gap to the kebab and opened a matching one before it. Only the
-   element that actually sits in the gutter should reach into it. */
-.menu:last-child {
-  /* from the button's edge to the ⋯'s last dot: the dots are 0.825 of the glyph wide,
-     centred in the button, so the pull follows the button when touch grows it */
-  --gutter-pull: calc((var(--icon-btn) - 0.825 * var(--icon)) / 2);
-  margin-right: calc(-1 * var(--gutter-pull));
-}
-@media (pointer: coarse) {
-  .menu:last-child {
-    --gutter-pull: calc((var(--touch-target) - 0.825 * var(--icon)) / 2);
-  }
-}
-/* ...and its popover gives most of the pull back. A .menu__list hangs from its
-   trigger's right edge, and on touch that edge is 14px into a 16px gutter: on a
-   phone the card opened 3px from the screen edge. It keeps --space-2 instead, the
-   same clearance useMenuPlacement holds every other menu to (EDGE_PADDING). One
-   property for the pull and the card, so a retune of one can't leave the other
-   behind. :deep because the list is EditorMenu's root, two components down (the Lazy
-   wrapper, then MenuList). */
-.menu:last-child :deep(.menu__list) {
-  right: calc(var(--gutter-pull) - var(--space-2));
-}
 .editor__body {
   /* The folder-to-folder rhythm, named once and read twice: .editor__folders uses it
      as its gap, and .editor__addfolder has to reach the SAME distance from a different

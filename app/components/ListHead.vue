@@ -714,7 +714,7 @@ function openFields(next: "add" | "edit") {
 .head__link {
   display: inline-flex;
   align-items: baseline;
-  gap: calc(1.5 * var(--space-1));
+  gap: var(--icon-gap);
   /* it's a <button> (see the template note) — the reset already strips the UA's chrome
      so it reads as the line of text it looks like; only the tracking needs saying */
   letter-spacing: inherit;
@@ -763,7 +763,7 @@ img.head__icon {
    so the button never answered the pointer; the scoped block now says only what is this
    button's. */
 .head__add {
-  gap: calc(1.5 * var(--space-1));
+  gap: var(--icon-gap);
   /* BOTH properties in one declaration, including the opacity the media query below
      animates. `transition` is a shorthand: a second declaration replaces the whole list
      rather than adding to it, so a `transition: opacity …` down there would silently drop
@@ -777,7 +777,7 @@ img.head__icon {
 .head__count {
   display: inline-flex;
   align-items: center;
-  gap: calc(1.5 * var(--space-1));
+  gap: var(--icon-gap);
   color: var(--foreground-tertiary);
   white-space: nowrap;
 }

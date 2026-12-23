@@ -24,7 +24,7 @@ const mark = useSiteIcon(() => props.href);
 .sitename {
   display: inline-flex;
   align-items: center;
-  gap: calc(1.5 * var(--space-1));
+  gap: var(--icon-gap);
   min-width: 0;
   max-width: 100%;
   vertical-align: top;

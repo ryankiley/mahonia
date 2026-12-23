@@ -302,12 +302,12 @@ $edit-only: ".item__unitchev, .item__clsbtn:not(.item__mark), .item__actions > :
   transition:
     opacity var(--spring-fade-dur) var(--spring-fade),
     margin-top var(--spring-step-dur) var(--spring-step);
-  /* The clip box reaches --grip-pull past the block, room for a phone's grip, whose tap
-     box runs into the gutter (ItemRow's .item__grip), and for a focus ring. Padding widens the clip; the negative margin gives the width
-     back, so the rows inside don't move. overflow-clip-margin would say this in one
-     line, but Safari doesn't have it. */
-  padding-right: var(--grip-pull);
-  margin-right: calc(-1 * var(--grip-pull));
+  /* The clip box reaches --grip-bleed past the block, room for a phone's grip, whose tap
+     box runs into the gutter (ItemRow's .item__grip), and for a focus ring. Padding widens
+     the clip; the negative margin gives the width back, so the rows inside don't move.
+     overflow-clip-margin would say this in one line, but Safari doesn't have it. */
+  padding-right: var(--grip-bleed);
+  margin-right: calc(-1 * var(--grip-bleed));
 }
 .nestcollapse[data-collapsed] > .nest-block {
   height: 0;

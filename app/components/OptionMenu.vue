@@ -177,7 +177,7 @@ function toggle(key: string) {
      icon-only one, where it lifted the glyph 8px above the trash and grip beside it.
      The type-based triggers ask for baseline through `triggerClass`. */
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--icon-gap);
   padding: 0; /* over .btn's, for the callers that pass it through triggerClass */
   color: inherit;
   text-align: start;

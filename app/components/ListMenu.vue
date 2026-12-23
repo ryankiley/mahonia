@@ -207,7 +207,7 @@ watch(open, (o) => {
 .lm__trigger {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--icon-gap);
   padding: var(--space-1) var(--space-2);
   /* Pull the BOX left by its own inline padding, so the WORD starts on the page
      gutter — flush with the list title and the folder headings below it, which have

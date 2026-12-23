@@ -989,15 +989,12 @@ const targetOptions = computed(() => folders.value.map((f) => ({ key: f.id, labe
   margin-inline-start: auto;
 }
 /* The trigger takes the toolbar's "Your packs" chip (ListMenu's .lm__trigger), the
-   app's other word-and-chevron menu: 4px between its parts, not OptionMenu's bare 8
-   (Ryan: "the chevron appears far away"), which is about a word space between "Add to"
-   and the name, its padding, and a ground under the pointer and while the menu is
+   app's other word-and-chevron menu: its padding, and a ground under the pointer and while the menu is
    open. It had none, only the cursor. One thing is this card's own: the
    ground is the wash its rows light with. The corner is the tabs' beside it, which is
    the mode chip's (see .vp__tab). Pulled out by its padding at the trailing end, so the chevron
    stays on the column's edge, as Your packs is at its leading one. */
 .vp__select :deep(.optmenu__btn) {
-  gap: var(--space-1);
   padding: var(--space-1) var(--space-2);
   margin-inline-end: calc(-1 * var(--space-2));
   border-radius: var(--radius-2);

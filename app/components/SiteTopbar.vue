@@ -68,15 +68,11 @@ defineProps<{
   margin-left: auto;
   display: inline-flex;
   align-items: center;
-  /* the editor's icon rhythm, so the two bars share one spacing */
-  gap: var(--space-2);
+  gap: var(--cluster-gap); /* the editor's too (main.scss) */
 }
-/* A word ends flush at its last letter; an icon button carries --space-2 of padding
-   INSIDE its 32px box. One uniform gap therefore reads uneven — with 8px, two glyphs
-   sit 24px apart while a word sits 16px from the glyph beside it, which is what you
-   see rather than what the CSS says. The word gets the difference back, so every gap
-   in the row is 24px of actual air. */
+/* A word ends flush at its last letter, where an icon button has its padding (--bar-pad,
+   main.scss), so the word takes the same and every gap in the row is alike. */
 .topbar__trail :slotted(.btn--link) {
-  margin-right: var(--space-2);
+  margin-right: var(--bar-pad);
 }
 </style>

@@ -417,12 +417,12 @@ const figure = computed(() => {
   display: inline-flex;
   align-items: baseline;
   /* the mark and the name are one object: the trip rows' step, as the editor's head */
-  gap: calc(1.5 * var(--space-1));
+  gap: var(--icon-gap);
 }
 .view__dates {
   display: inline-flex;
   align-items: baseline;
-  gap: calc(1.5 * var(--space-1));
+  gap: var(--icon-gap);
   /* a fact, not a target — never squeezed to make room for a long trail name */
   flex: none;
   color: var(--foreground-tertiary);

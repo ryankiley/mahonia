@@ -2066,8 +2066,8 @@ function dismissFix() {
   color: var(--foreground-tertiary);
 }
 /* THE WEIGHT: the figure, its unit, and the chevron's box. Laid out as the edit row's
-   cell is (the field, --space-1, then the unit menu's word, --space-2 and its --icon-xs
-   chevron), so the figure ends where the field's does for every unit. */
+   cell is (the field, --space-1, then the unit menu's word, --icon-gap and its --icon-xs
+   chevron, 0.575 as wide as it is tall), so the figure ends where the field's does for every unit. */
 .item__cweight {
   display: flex;
   justify-content: flex-end;
@@ -2076,8 +2076,8 @@ function dismissFix() {
 }
 .item__cwchev {
   flex: none;
-  width: var(--icon-xs);
-  margin-left: calc(var(--space-2) - var(--space-1));
+  width: calc(0.575 * var(--icon-xs));
+  margin-left: calc(var(--icon-gap) - var(--space-1));
 }
 /* a group's total and water's weight are read, not typed, and the edit row sets them
    in its derived voice (.item__weight .field:read-only): the same here */
@@ -3048,9 +3048,7 @@ function dismissFix() {
      puts their left edge the same 32px past the ⋯'s foreground as each glyph sits past
      the last. The 1px is
      Central's geometry at 18px: the ⋯'s foreground is 13.5px wide and the dots' 6px, which
-     puts the dots' foreground 30px past the ⋯'s, as the marks sit apart. Replaces .grip's
-     --grip-pull here: that pull evens the desktop cluster, where the ⋯ is
-     right-aligned; this is the same idea for a centred one. The folder header below
+     puts the dots' foreground 30px past the ⋯'s, as the marks sit apart. The folder header below
      $bp-stack wears the same rule (atoms/folder.scss), so its trash stays in the ⋯'s
      column. */
   .item__trail :deep(.item__person-btn),
@@ -3067,11 +3065,9 @@ function dismissFix() {
      up on the left it takes back on the right, out of the page gutter, where nothing
      else is: padding and a cancelling margin, so the line is laid out as before.
      The box IS the target, so the focus ring drawn
-     round it shows how far a press reaches.
-     margin-left: 0 is against .grip's own pull. */
+     round it shows how far a press reaches. */
   .item__trail .item__grip {
     width: calc(var(--touch-target) / 2 - var(--px) + var(--grip-bleed));
-    margin-left: 0;
     margin-right: calc(-1 * var(--grip-bleed));
     padding-right: var(--grip-bleed);
   }

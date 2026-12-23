@@ -48,7 +48,7 @@ function localCollapse() {
         <slot name="title"><h2 class="field folder__name vsec__kind">{{ label }}</h2></slot>
         <NestChevron folder :collapsed="collapsed" :label="label" @toggle="toggle" />
       </div>
-      <div v-if="$slots.actions" class="folder__actions"><slot name="actions" /></div>
+      <div v-if="$slots.actions" class="folder__actions iconrow"><slot name="actions" /></div>
     </header>
 
     <div class="folder__body">

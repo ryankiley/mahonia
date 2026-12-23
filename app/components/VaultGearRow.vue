@@ -211,38 +211,40 @@ const meta = computed(() => {
       <!-- a kit's item puts its count stepper first (#lead) and swaps the bin for
            taking it out of the kit (#remove); Edit is the row's either way -->
       <slot name="lead" />
-      <!-- Edit, first in the cluster: the trailing icons are right-aligned, so
-           the new one takes the open edge and the two you already know don't
-           move — and it puts the destructive control furthest from the new
-           arrival. -->
-      <!-- the tooltip says the verb, the accessible name the whole thing: the row it
-           hangs off already names the piece (ItemRow's split, WCAG 2.5.3 either way) -->
-      <Tooltip text="Edit">
-        <button
-          type="button"
-          class="btn btn--icon btn--ghost vault__act foreground-quiet"
-          :aria-label="`Edit ${displayName}`"
-          @click="emit('edit')"
-        >
-          <SvgIcon :icon="IconPencil2" aria-hidden="true" />
-        </button>
-      </Tooltip>
-      <!-- glyph only, like every other row action on the site: the word was the
-           widest thing in the row and said what the bin already says. The label
-           lives on aria-label + title. -->
-      <slot name="remove">
-        <Tooltip text="Remove">
+      <div class="vault__acts iconrow">
+        <!-- Edit, first in the cluster: the trailing icons are right-aligned, so
+             the new one takes the open edge and the two you already know don't
+             move — and it puts the destructive control furthest from the new
+             arrival. -->
+        <!-- the tooltip says the verb, the accessible name the whole thing: the row it
+             hangs off already names the piece (ItemRow's split, WCAG 2.5.3 either way) -->
+        <Tooltip text="Edit">
           <button
             type="button"
             class="btn btn--icon btn--ghost vault__act foreground-quiet"
-            :disabled="busy"
-            :aria-label="`Remove ${displayName} from My Gear`"
-            @click="emit('remove')"
+            :aria-label="`Edit ${displayName}`"
+            @click="emit('edit')"
           >
-            <SvgIcon :icon="IconTrashCan" aria-hidden="true" />
+            <SvgIcon :icon="IconPencil2" aria-hidden="true" />
           </button>
         </Tooltip>
-      </slot>
+        <!-- glyph only, like every other row action on the site: the word was the
+             widest thing in the row and said what the bin already says. The label
+             lives on aria-label + title. -->
+        <slot name="remove">
+          <Tooltip text="Remove">
+            <button
+              type="button"
+              class="btn btn--icon btn--ghost vault__act foreground-quiet"
+              :disabled="busy"
+              :aria-label="`Remove ${displayName} from My Gear`"
+              @click="emit('remove')"
+            >
+              <SvgIcon :icon="IconTrashCan" aria-hidden="true" />
+            </button>
+          </Tooltip>
+        </slot>
+      </div>
     </div>
   </li>
 </template>
@@ -352,11 +354,14 @@ const meta = computed(() => {
 .vault__row.is-readonly .vault__unitchev {
   visibility: hidden;
 }
-.vault__actions {
+.vault__actions,
+.vault__acts {
   flex: none;
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+}
+.vault__actions {
   align-self: flex-start;
   margin-block: var(--icon-pull);
 }

@@ -656,7 +656,7 @@ async function onSignOut() {
           <section v-if="canPasskey" class="acct__section">
             <div class="acct__sectionhead">
               <h2 class="t-label acct__label">Passkeys</h2>
-              <button type="button" class="btn btn--quiet acct__add" :disabled="pkBusy" @click="addPasskey">
+              <button type="button" class="btn btn--quiet" :disabled="pkBusy" @click="addPasskey">
                 <SvgIcon :icon="IconKey1" size="sm" aria-hidden="true" /> Add
               </button>
             </div>
@@ -687,7 +687,7 @@ async function onSignOut() {
               <h2 class="t-label acct__label">Assistant access</h2>
               <button
                 type="button"
-                class="btn btn--quiet acct__add"
+                class="btn btn--quiet"
                 :aria-expanded="connectOpen"
                 :aria-controls="connectOpen ? connectId : undefined"
                 @click="connectOpen = !connectOpen"
@@ -961,9 +961,6 @@ async function onSignOut() {
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-3);
-}
-.acct__add {
-  gap: var(--space-1);
 }
 /* THE FOLD UNDER CONNECT. The section's --space-2 gap would stand above the fold the
    moment it mounts and snap away when it unmounts, so the fold takes the gap back and

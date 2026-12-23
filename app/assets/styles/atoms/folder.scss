@@ -93,18 +93,12 @@
      keyboard focus. This rule carried its own copy with the pointer half only, so the one
      control a read view has gave a keyboard nothing but the ring. */
 }
-/* the row's chevron is the folder's size; -1px so it hugs the name at the same
-   distance the folder chevron does (8px from the text, both) */
+/* --icon-gap from the name, for a folder, a day, a kit and a row alike: less the title's own
+   gap and the room the chevron's square leaves beside its art (0.2125 of it). Safe because
+   .folder__name hugs its text (field-sizing: content). */
+.folder__collapse,
 .item__nestcollapse {
-  margin-left: -1px;
-}
-/* …and the folder's own, after a name that is a FIELD (the editor's folders, a trip's
-   days, a kit's name): the field's slack plus the glyph's ~5px inset in its 20px box is
-   what the 1px trims, so it hugs the name. Safe only because .folder__name hugs its
-   text (field-sizing: content). Was FolderSection's alone, and a day's header kept its
-   own offset beside it. */
-.field.folder__name + .folder__collapse {
-  margin-left: -1px;
+  margin-left: calc(var(--icon-gap) - var(--space-1) - 0.2125 * var(--icon));
 }
 /* touch: the chevron is the primary per-folder control (and the ONLY interactive
    control on a share view), so it gets the same ~44px tap target as the icon
@@ -259,13 +253,15 @@
   }
   .folder__actions {
     grid-column: auto;
-    gap: 0;
   }
   /* The item rows below this width put their trailing glyphs on one pitch (ItemRow.vue,
      .item__trail): every box --touch-target wide and touching, glyphs centred, the grip
      brought back half a box. The header does the same, or its trash sits a few px left of the
-     rows' ⋯ column. */
-  .folder__actions .btn--icon {
+     rows' ⋯ column. Only a heading with a grip: My Gear's have none, nor do its rows. */
+  .folder__actions:has(.grip) {
+    gap: 0;
+  }
+  .folder__actions:has(.grip) .btn--icon {
     width: var(--touch-target);
     padding: calc((var(--touch-target) - var(--icon-btn)) / 2);
     justify-content: center;
@@ -275,11 +271,10 @@
      half: see .item__trail .item__grip, whose rule this is. The reach is longer here
      (--space-3, most of the gutter) because nothing contains the header's paint as a
      row's is. */
-  .folder__actions .grip {
+  .folder__actions:has(.grip) .grip {
     width: calc(var(--touch-target) / 2 - var(--px) + var(--space-3));
     padding: 0 var(--space-3) 0 0;
     justify-content: flex-end;
-    margin-left: 0;
     margin-right: calc(-1 * var(--space-3));
   }
 }
