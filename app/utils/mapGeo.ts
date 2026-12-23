@@ -28,7 +28,11 @@ export function lineFeature(
   return { type: "Feature", properties, geometry };
 }
 
-/** The box round some points, or null for none. */
+/** the turn of a longitude nearest another's: Portland's -123 is 237 beside Tokyo */
+const lonBy = (lon: number, by: number) => lon + 360 * Math.round((by - lon) / 360);
+
+/** The box round some points, or null for none. The short way round the world, so a flight over the
+ *  Pacific isn't framed on Europe: past the date line its east edge runs over 180, as MapLibre reads. */
 export function boxOf(points: readonly At[]): LngLatBox | null {
   if (!points.length) return null;
   let [w, s, e, n] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -37,6 +41,15 @@ export function boxOf(points: readonly At[]): LngLatBox | null {
     e = Math.max(e, p.lon);
     s = Math.min(s, p.lat);
     n = Math.max(n, p.lat);
+  }
+  if (e - w > 180) {
+    // open the box at the widest stretch of the world with nothing in it
+    const lons = points.map((p) => p.lon).sort((a, b) => a - b);
+    let gap = 360 - (e - w);
+    lons.forEach((lon, i) => {
+      const last = lons[i - 1];
+      if (last !== undefined && lon - last > gap) [gap, w, e] = [lon - last, lon, last + 360];
+    });
   }
   return [
     [w, s],
@@ -72,13 +85,17 @@ export function padBox([[w, s], [e, n]]: LngLatBox, ratio: number): LngLatBox {
   ];
 }
 
-export const boxHas = ([[w, s], [e, n]]: LngLatBox, p: At) => p.lon >= w && p.lon <= e && p.lat >= s && p.lat <= n;
+export function boxHas([[w, s], [e, n]]: LngLatBox, p: At): boolean {
+  const lon = lonBy(p.lon, (w + e) / 2);
+  return lon >= w && lon <= e && p.lat >= s && p.lat <= n;
+}
 
 /** The box taken out to hold a point too. */
 export function boxWith([[w, s], [e, n]]: LngLatBox, p: At): LngLatBox {
+  const lon = lonBy(p.lon, (w + e) / 2);
   return [
-    [Math.min(w, p.lon), Math.min(s, p.lat)],
-    [Math.max(e, p.lon), Math.max(n, p.lat)],
+    [Math.min(w, lon), Math.min(s, p.lat)],
+    [Math.max(e, lon), Math.max(n, p.lat)],
   ];
 }
 
@@ -89,7 +106,7 @@ export function boxWith([[w, s], [e, n]]: LngLatBox, p: At): LngLatBox {
  */
 export function screenAt(cam: { at: At; zoom: number; bearing: number }, p: At, size: { w: number; h: number }): { x: number; y: number } {
   const world = 512 * 2 ** cam.zoom;
-  const dx = (mercX(p.lon) - mercX(cam.at.lon)) * world;
+  const dx = (mercX(lonBy(p.lon, cam.at.lon)) - mercX(cam.at.lon)) * world;
   const dy = (mercY(p.lat) - mercY(cam.at.lat)) * world;
   const b = (-cam.bearing * Math.PI) / 180;
   return { x: size.w / 2 + dx * Math.cos(b) - dy * Math.sin(b), y: size.h / 2 + dx * Math.sin(b) + dy * Math.cos(b) };

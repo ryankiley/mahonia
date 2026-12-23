@@ -19,6 +19,23 @@ describe("the boxes the map frames", () => {
     ]);
   });
 
+  it("goes the short way round the world, over the date line where that's it", () => {
+    const [pdx, hnd, kmj] = [{ lat: 45.6, lon: -122.6 }, { lat: 35.5, lon: 139.8 }, { lat: 32.8, lon: 130.9 }];
+    const box = boxOf([pdx, hnd, kmj])!;
+    expect(box[0]).toEqual([130.9, 32.8]);
+    expect(box[1][0]).toBeCloseTo(237.4);
+    expect([pdx, hnd, kmj].every((p) => boxHas(box, p))).toBe(true);
+    expect(boxHas(box, { lat: 40, lon: 10 })).toBe(false);
+    // held already, by either name for it
+    expect(boxWith(box, pdx)).toEqual(box);
+    // and lands east of Tokyo on the screen, not a world to its west
+    const cam = { at: { lat: 40, lon: 184 }, zoom: 1, bearing: 0 };
+    const size = { w: 400, h: 400 };
+    expect(screenAt(cam, pdx, size).x).toBeGreaterThan(screenAt(cam, hnd, size).x);
+    // under half the world, as it was
+    expect(boxOf([{ lat: 0, lon: -80 }, { lat: 0, lon: 90 }])).toEqual([[-80, 0], [90, 0]]);
+  });
+
   it("grows a box by a share of its own size on every side, and says what's in it", () => {
     const box = padBox(
       [

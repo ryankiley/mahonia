@@ -772,9 +772,11 @@ function checkLost() {
   const fit = f && fitClear(f.box, f.maxZoom);
   if (!map || !f || !fit) return void (lost.value = false);
   const bounds = map.getBounds();
+  // seen by any of its longitude's names, since a view over the date line runs past 180
+  const seen = (p: LatLon) => [0, 360, -360].some((turn) => bounds.contains([p.lon + turn, p.lat]));
   const zoom = map.getZoom();
   const on = framedPoints(f);
-  const share = on.filter((p) => bounds.contains([p.lon, p.lat])).length / on.length;
+  const share = on.filter(seen).length / on.length;
   lost.value = zoom < fit.zoom - LOST_ZOOMS || (zoom > fit.zoom ? share === 0 : share < 0.5);
 }
 /** how finely a line is read for how much of it is in view: evenly along it, since a long straight
