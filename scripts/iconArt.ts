@@ -5,7 +5,7 @@ import type { IconArt, IconNode } from "../app/utils/icon";
 
 /** half a 1.5px line on a 20px glyph, in grid units: the ink reaches this far past its path */
 const HALF_LINE = 0.9;
-const round = (n: number) => Math.round(n * 100) / 100;
+const round = (n: number) => Math.round(n * 10) / 10;
 /** The art's left edge and its width on the 24 grid, its line's thickness included; a curve is
  *  read at points along it. The whole slot for a glyph drawn with an arc, which isn't read. */
 export function artOf(icon: IconNode): IconArt {

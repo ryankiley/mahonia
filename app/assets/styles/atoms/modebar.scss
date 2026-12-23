@@ -128,6 +128,12 @@
   }
 }
 
+// The bar's icons are trimmed to their art (utils/icon.ts), so the first one starts on the
+// edge of the title below it, and each is the trip rows' 6px from its word.
+.modebar .modebar__opt {
+  gap: calc(1.5 * var(--space-1));
+}
+
 // The icons are this app's addition, not the design system's — its menubar is words only.
 // They go first and vanish before the word does, where the bar runs out of room. The
 // bar's own options only: the chip is worn elsewhere (the share panel's tabs, the people

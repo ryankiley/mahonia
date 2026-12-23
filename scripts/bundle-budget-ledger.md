@@ -337,6 +337,10 @@ properties beside them cost 13 bytes. Moving the palette into the map's own styl
 buy the 0.6 back at the price of tokens living outside tokens.scss; 177 keeps 1.7 KB of
 headroom instead.
 
+177 → 178 for trimmed icons (2026-12-22): 177.0 measured against 177, main at 176.8. SvgIcon's
+`trim` cuts a glyph's box to its art, and each trimmed glyph keeps its two numbers. Working them
+out in the browser cost 0.3, keeping them on every glyph 0.5, on the trimmed ones alone 0.2.
+
 ## Total (every built file — the backstop)
 
 TOTAL of every built file, the backstop. Deliberately slack: its job is to catch

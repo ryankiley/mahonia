@@ -37,8 +37,9 @@ import { kb } from "./bundleReport.mjs";
 // Lazy; the account and My Gear machinery goes behind a signed-in check; an icon
 // sprite as a static asset. Moved to 177 on 2026-12-08 at 175.3 measured, main at 174.7:
 // the trip map's palette, by day and by night, is design tokens on every page (the
-// ledger has the measurement).
-const FIRST_LOAD_CAP_KB = 177;
+// ledger has the measurement). Moved to 178 on 2026-12-22 at 177.0 measured, main at 176.8:
+// icons beside text are trimmed to their art, and the kept numbers used the last of the room.
+const FIRST_LOAD_CAP_KB = 178;
 // The framework chunk is 54. It has never moved, and shouldn't for a dependency.
 const MAX_CHUNK_BUDGET_KB = 72;
 // THE ONE EXCEPTION, by name: the trip map, drawn on the phone by MapLibre GL from vector
