@@ -49,8 +49,8 @@ async function open(which: "built" | "empty") {
   const code = which === "built" ? "READING00001" : "READING00002";
   wrapper = await mountSuspended(GearEditor, { route: `/e/${code}#${which}-list-token` });
   await settle();
-  // the list, and on a built one the reading side's own code
-  if (which === "built") await vi.waitFor(() => expect(wrapper!.find("[data-read-item]").exists()).toBe(true), { timeout: 5000 });
+  // the list, and on a built one the reading head's own code
+  if (which === "built") await vi.waitFor(() => expect(wrapper!.find(".editor__readhead").exists()).toBe(true), { timeout: 5000 });
 }
 const pill = () => wrapper!.find(".editpill button");
 
@@ -65,15 +65,32 @@ describe("how a list opens", () => {
   it("reads, on a list you've built: its rows with no field among them, and Edit", async () => {
     await open("built");
     expect(pill().attributes("aria-label")).toBe("Edit");
-    expect(wrapper!.find("[data-read-item=i1]").text()).toContain("Tent");
-    expect(wrapper!.find(".editor__views").findAll("input, textarea")).toHaveLength(0);
-    expect(wrapper!.find("[data-head=read]").text()).toContain("Lost Coast");
+    const row = wrapper!.find("[data-item-id=i1]");
+    expect(row.find("a").text()).toBe("Tent");
+    // the one input is the packing box, which reading hides (atoms/item.scss)
+    expect(wrapper!.find(".editor__views").findAll("input:not(.check__box), textarea")).toHaveLength(0);
+    expect(wrapper!.find(".editor__views h2").text()).toBe("Shelter");
+    expect(wrapper!.find(".editor__readhead").text()).toContain("Lost Coast");
+  });
+
+  it("ticks nothing when a row being read is pressed, and does in Packing, whose names are no links", async () => {
+    await open("built");
+    document.body.append(wrapper!.element);
+    const packed = () => !!useGearList().snapshot.value?.items[0]?.packed;
+    const name = () => wrapper!.find<HTMLElement>("[data-item-id=i1] .item__cname").element;
+    name().click();
+    expect(packed()).toBe(false);
+    useEditorMode().mode.value = "pack";
+    await vi.waitFor(() => expect(wrapper!.find(".editor__body").attributes("data-rowface")).toBe("pack"));
+    expect(wrapper!.find("[data-item-id=i1] a").exists()).toBe(false);
+    name().click();
+    expect(packed()).toBe(true);
   });
 
   it("edits, on one with nothing in it, with no button to press", async () => {
     await open("empty");
     expect(useEditorMode().editing.value).toBe(true);
-    expect(wrapper!.find("[data-side=edit].editor__folders").exists()).toBe(true);
+    expect(wrapper!.find("[data-item-id], .folder__add").exists()).toBe(true);
     expect(pill().exists()).toBe(false);
   });
 
@@ -94,20 +111,19 @@ describe("turning between the two", () => {
     await pill().trigger("click");
     await settle();
     const body = () => wrapper!.find(".editor__body").attributes();
-    expect(body()["data-reading"]).toBeUndefined();
+    await vi.waitFor(() => expect(body()["data-rowface"]).toBe("edit"));
     expect(wrapper!.find("[data-item-id=i1] textarea, [data-item-id=i1] input").exists()).toBe(true);
     await pill().trigger("click");
-    await settle();
-    expect(body()["data-reading"]).toBeDefined();
+    await vi.waitFor(() => expect(body()["data-rowface"]).toBe("read"));
     expect(pill().attributes("aria-label")).toBe("Edit");
   });
 
   it("keeps what was half typed when Done is pressed", async () => {
     await open("built");
     await pill().trigger("click");
-    await settle();
+    await vi.waitFor(() => expect(wrapper!.find(".head textarea").exists()).toBe(true));
     document.body.append(wrapper!.element);
-    const title = wrapper!.find<HTMLTextAreaElement>("[data-head=edit] textarea").element;
+    const title = wrapper!.find<HTMLTextAreaElement>(".head textarea").element;
     title.focus();
     title.value = "Lost Coast, south";
     title.dispatchEvent(new Event("input", { bubbles: true }));
@@ -115,15 +131,7 @@ describe("turning between the two", () => {
     await pill().trigger("click");
     await settle();
     expect(useGearList().snapshot.value?.title).toBe("Lost Coast, south");
-    expect(wrapper!.find("[data-head=read]").text()).toContain("Lost Coast, south");
-  });
-
-  it("closes a folder on both sides", async () => {
-    await open("built");
-    await pill().trigger("click");
-    await settle();
-    await wrapper!.find("[data-folder=f1] .folder__collapse").trigger("click");
-    expect(wrapper!.find("[data-read-folder=f1]").attributes("data-collapsed")).toBeDefined();
+    expect(wrapper!.find(".editor__readhead").text()).toContain("Lost Coast, south");
   });
 
   it("unlocks for My Gear", async () => {

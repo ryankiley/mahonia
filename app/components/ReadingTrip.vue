@@ -29,7 +29,7 @@ function own({ days, dayHikes }: { days: ComputedRef<TripDay[]>; dayHikes: () =>
 </template>
 
 <style scoped>
-/* notes break where their fields do, as in the gear (ReadingGear) */
+/* notes break where their fields do, as in the gear (atoms/item.scss) */
 .readingtrip {
   text-wrap: stable;
 }

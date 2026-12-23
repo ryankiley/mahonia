@@ -19,7 +19,7 @@ const CHILD = item({ id: "pot", name: "Pot", parentId: "kit", unitWeightMg: 100_
 
 let list: ListSnapshot;
 
-function mountRow(row: Item, children: Item[] = [], likeEditor = false) {
+function mountRow(row: Item, children: Item[] = []) {
   list = blankList({ items: [row, ...children] });
   // what the view provides its rows (READ_ROWS): the list and its one-pass tables
   const rows = {
@@ -27,7 +27,6 @@ function mountRow(row: Item, children: Item[] = [], likeEditor = false) {
     childrenByParent: ref(new Map([[row.id, children]])),
     contextOnlyIds: ref(undefined),
     variantShownIds: ref(new Set<string>()),
-    likeEditor,
   };
   return mount(ReadonlyItemRow, {
     props: { item: row },
@@ -86,17 +85,5 @@ describe("a bare group in the share view", () => {
   it("leaves a leaf alone", () => {
     const w = mountRow(item({ id: "pot", name: "Pot", qty: 3, unitWeightMg: 100_000 }));
     expect(amount(w)).toBe("×3");
-  });
-});
-
-// Edit turns the row into the editor's in place, so on your own list it says the same figures
-describe("a row on your own list", () => {
-  it("says how many and what one weighs, where a share link gives the line", () => {
-    const row = item({ id: "stakes", name: "Stakes", qty: 8, unitWeightMg: 10_000 });
-    expect(own(mountRow(row, [], true)).find(".item__roqtynum").text()).toBe("8");
-    expect(own(mountRow(row, [], true)).find(".item__roweight").text()).toContain("10");
-    expect(own(mountRow(row, [], true)).find(".item__roweight").text()).not.toContain("80");
-    expect(amount(mountRow(row))).toBe("×8");
-    expect(own(mountRow(row)).find(".item__roweight").text()).toContain("80");
   });
 });

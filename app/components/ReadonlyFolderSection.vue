@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import type { Folder, Item } from "~~/shared/types";
-import { localFold, READ_ROWS } from "./ReadonlyItemRow.vue";
 
-// The reading folder (the share page, and your own list until you press Edit): static name + collapse + readonly rows.
+// The share view's folder (/s): static name + collapse + readonly rows.
 // Deliberately its OWN component, not FolderSection with a flag — the read pages
 // must not pull the editor graph (useGearList, both drag composables, ItemRow's
 // autocomplete) into their bundle just to render a static list.
@@ -10,21 +9,20 @@ import { localFold, READ_ROWS } from "./ReadonlyItemRow.vue";
 // `items` is this folder's items, pre-grouped + sorted by the parent (one
 // groupItemsByFolder pass per snapshot). What a row needs beyond its item it injects
 // (READ_ROWS, ReadonlyItemRow).
-const props = defineProps<{ folder: Folder; items: Item[] }>();
+defineProps<{ folder: Folder; items: Item[] }>();
 
-// Collapse is local-only on a share link: shared views always START expanded, and a viewer's
+// Collapse is local-only here: shared views always START expanded, and a viewer's
 // toggle is never persisted — so the owner's collapse state can't bleed into a
 // shared link, and a viewer's poking around leaves no trace (folder ids — and thus
-// any localStorage keys — are shared across views in the same browser). Your own list
-// hands its memory down instead (READ_ROWS folds).
-const { collapsed, toggle } = inject(READ_ROWS, undefined)?.folds?.folder(() => props.folder.id) ?? localFold();
+// any localStorage keys — are shared across views in the same browser).
+const collapsed = ref(false);
 </script>
 
 <template>
-  <section class="folder" :data-collapsed="collapsed || null" :data-read-folder="folder.id">
+  <section class="folder" :data-collapsed="collapsed || null">
     <!-- an h2 under the list's h1, beside "The trip": what the page is divided into,
          as My Gear's kinds are (VaultSection) -->
-    <FolderHeading :name="folder.name" :collapsed="collapsed" @toggle="toggle" />
+    <FolderHeading :name="folder.name" :collapsed="collapsed" @toggle="collapsed = !collapsed" />
 
     <!-- collapsible body: a grid whose single row animates 1fr↔0fr (slide) while the
          inner clips — works on Safari, unlike height:auto/interpolate-size which is

@@ -7,7 +7,7 @@ import type { Folder, Item, ListSnapshot } from "~~/shared/types";
 // name input's `disabled`, the packing grid) — and while the ItemRows themselves
 // bail out of that re-render, the folder still paid for re-creating 154 child
 // vnodes, 14 folders' worth, ~50ms a switch. Nothing in HERE renders anything
-// mode-shaped (the checklist↔edit swap is CSS off the editor body's data-face;
+// mode-shaped (which face a row shows is CSS off the editor body's data-rowface;
 // atoms/item.scss), so this component's props are identical before and after a
 // switch and Vue skips its subtree entirely. A switch now re-renders fourteen
 // headers and zero rows.

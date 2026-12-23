@@ -5,7 +5,9 @@ import { tripLengthM } from "~~/shared/tripLength";
 import { distanceHeadline, formatDistance, resolveDistanceUnit, type DisplayDistanceUnit } from "~~/shared/trailDistance";
 import { packCaption, type PersonSelection } from "~~/shared/people";
 import type { Item, ListSnapshot, Person, Totals, Unit } from "~~/shared/types";
-import { formatWeight } from "~~/shared/weights";
+import { variantShownIds } from "~~/shared/variantShown";
+import { formatWeight, groupItemsByFolder, groupItemsByParent } from "~~/shared/weights";
+import { READ_ROWS } from "./ReadonlyItemRow.vue";
 
 // The body of the read-only page (/s/[code]): the heading, the totals and the
 // folder/ungrouped block, over the useReadonlyList view-model (kept in the page).
@@ -45,6 +47,26 @@ const filteredEmptyName = computed(() => {
   if (props.shownFolders.length || props.ungrouped.length) return null;
   return props.people?.find((p) => p.id === props.personFilter)?.name ?? null;
 });
+
+// one grouping pass for all folders (ReadonlyFolderSection takes its items pre-grouped),
+// each folder in the owner's drag order so a shared list reads exactly as theirs
+const itemsByFolder = computed(() => groupItemsByFolder(props.list?.items ?? []));
+// one children pass for all rows — a row doesn't re-scan the item array for its children
+const childrenByParent = computed(() => groupItemsByParent(props.list?.items ?? []));
+// the rows whose variant shows beside the name: the same product held in two
+// variants (shared/variantShown), one pass per snapshot like the two above. Over
+// EVERY item, not the person filter's: the list holds both variants whoever is
+// carrying which, and a filtered view that dropped the size would read as a
+// different row than the unfiltered one.
+const variantShown = computed(() => variantShownIds(props.list?.items ?? []));
+// ...and those tables, with the list itself, as the rows reach them (READ_ROWS)
+provide(READ_ROWS, {
+  list: toRef(props, "list"),
+  childrenByParent,
+  contextOnlyIds: toRef(props, "contextOnlyIds"),
+  variantShownIds: variantShown,
+});
+const NO_ITEMS: Item[] = [];
 
 // Quiet meta line under the title — the maker's name and the list's last-edit time,
 // as one text object. The time is the read-only twin of the editor's SyncStatus suffix: no sync
@@ -223,13 +245,13 @@ const figure = computed(() => {
     <!-- a filter that matches nothing says so, with the same way back the editor offers -->
     <FilterEmpty v-if="view === 'gear' && filteredEmptyName" :name="filteredEmptyName" @clear="$emit('pick-person', null)" />
 
-    <ReadonlyGear
-      v-show="view === 'gear'"
-      :list="list"
-      :shown-folders="shownFolders"
-      :ungrouped="ungrouped"
-      :context-only-ids="contextOnlyIds"
-    />
+    <div v-show="view === 'gear'" class="view__folders">
+      <ReadonlyFolderSection v-for="f in shownFolders" :key="f.id" :folder="f" :items="itemsByFolder.get(f.id) ?? NO_ITEMS" />
+      <section v-if="ungrouped.length">
+        <h2 class="t-label view__ungrouped">Unfiled</h2>
+        <ReadonlyItemRow v-for="it in ungrouped" :key="it.id" :item="it" />
+      </section>
+    </div>
   </main>
 
   <!-- Nothing to show, and why: the site's one-message page. No connection and no copy
@@ -285,6 +307,9 @@ const figure = computed(() => {
   line-height: var(--leading-none);
   margin-inline: -2px;
 }
+/* read views are denser than the editor (no add-item row or controls per folder),
+   so the inter-folder gap is a step tighter here (space-6, vs the editor's space-7)
+   — the list scans as one block instead of drifting apart. */
 /* Under the toolbar, above the title, scrolling with the page. Matches .editor__modes,
    including leaning on the bar's own padding and the title's leading rather than adding
    a step of its own. */
@@ -297,6 +322,16 @@ const figure = computed(() => {
    it was (it sat 20px lower here). A list with no trip has no bar and keeps the title's. */
 .view.has-modes {
   padding-block-start: var(--space-1);
+}
+.view__folders {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.view__ungrouped {
+  margin-bottom: var(--space-1);
+  /* a heading like the folders' (ReadonlyFolderSection), in the paragraph's leading */
+  line-height: inherit;
 }
 /* the people block: heading tight to its chips, the pair one unit in the column */
 .view__people {

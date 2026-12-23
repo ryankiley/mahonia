@@ -31,7 +31,7 @@ export function useGearEditorView({
   // the rows' face, not the mode: a folder's heading keeps its packing form through Trip
   // and changes when its rows do (useEditorMode), and no folder re-renders for a switch
   // to or from Trip
-  const packed = computed(() => rowFace.value === "pack");
+  const locked = computed(() => rowFace.value !== "edit");
 
   // The three row tables a structural edit rebuilds. Each keeps last time's array for any
   // group whose rows didn't change (keepUnchangedGroups, shared/weights), so an add, a
@@ -161,7 +161,7 @@ export function useGearEditorView({
     itemsByFolder,
     mode,
     modeSwitching,
-    packed,
+    locked,
     packProgress,
     people,
     peopleOpen,

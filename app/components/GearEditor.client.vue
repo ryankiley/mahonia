@@ -162,7 +162,7 @@ const {
   itemsByFolder,
   mode,
   modeSwitching,
-  packed,
+  locked,
   packProgress,
   people,
   peopleOpen,
@@ -192,15 +192,16 @@ const anyItemDrag = computed(() => itemDnd.dragId.value != null);
 // is the entire list, top to bottom: 100ms or more to start a fade and again to end
 // one on a 190-row list, where a cover the colour of the page costs nothing.
 
-// GEAR ↔ PACKING: THE ROWS' HEIGHT. Each row swaps faces in one frame (atoms/item.scss).
-// The two faces are one design and mostly one height, but not always: the edit face
-// has the suggest-a-fix line under the row, and a long note can wrap a line sooner
-// beside the checkbox. A row that changed height in one frame shoved every row below
+// READING ↔ EDITING ↔ PACKING: THE ROWS' HEIGHT. Each row swaps faces in one frame
+// (atoms/item.scss). The two faces are one design and mostly one height, but not always:
+// a name too long for its field wraps when it's read, and a long note can wrap a line
+// sooner beside the checkbox. A row that changed height in one frame shoved every row below
 // it (the checklist face once carried no note at all, and every noted row did). Here
 // the row's height is one of the switch's slots: read each on-screen row's
 // height before the render that flips data-rowface, read it again after, and ease every
 // one that changed from the old to the new on the move spring, with the pack bar and the
-// add rows (--t-slot, atoms/modeswitch.scss). The faces swap when the slots start to
+// add rows (--t-slot, atoms/modeswitch.scss). The list's head, whose two sides turn with
+// the lock, folds the same way. The faces swap when the slots start to
 // move, half a fade after the press (useEditorMode's rowFace), so the fold starts with
 // the swap: swapped at the press, the face that arrived stood in the old row's box for
 // that half fade, a checklist row over the gap its note had left, or a note cut through
@@ -215,8 +216,8 @@ const anyItemDrag = computed(() => itemDnd.dragId.value != null);
 // laying out.
 // WHAT ARRIVES FADES IN AND THE NAME SLIDES, on the rows that are on screen and no
 // others: the checkbox or the edit row's marks, and the name the checkbox's width. Both
-// are CSS (atoms/item.scss) and the rows they play on are marked here, data-entering, for
-// as long as they run. It used to be gated on the switch's beat alone, which started an
+// are CSS (atoms/item.scss) and the rows they play on are marked here, data-entering (the
+// face they leave), for as long as they run. It used to be gated on the switch's beat alone, which started an
 // animation on every row of the list, and again on a return from Trip, where the rows
 // arrive under the crossfade's cover and need no fade of their own. A browser pays for
 // an animation on a row it will never draw: in WebKit about half a millisecond each to
@@ -251,18 +252,26 @@ watch([rowFace, shown], ([f, s], [prevF, prevS]) => {
           el.classList.contains("item-wrap"),
         )
       : [];
+  const heads = () => rowsOnScreen([...(body?.querySelectorAll<HTMLElement>(".editor__head") ?? [])], window.innerHeight);
+  const [head] = body && swap && !motionIsInstant() ? heads() : [];
   for (const a of rowFolds) a.cancel();
   rowFolds = [];
   clearEntering();
-  if (!body || !rows.length) return;
+  if (!body || !(rows.length || head)) return;
   // marked before the render that swaps the faces, so the face is styled with its
   // animations the moment it is displayed, which is what starts them
   entering = rows.map(({ el }) => el);
-  for (const el of entering) el.setAttribute("data-entering", "");
+  for (const el of entering) el.setAttribute("data-entering", prevF);
   const { duration, easing } = springCss("move");
   // the slide runs a move; the marks' fade waits half a move and runs a step
   enteringTimer = setTimeout(clearEntering, Math.max(duration, duration / 2 + springCss("step").duration) + 50);
   nextTick(() => {
+    const now = head && heads()[0];
+    if (now && now.el !== head.el) {
+      now.el.setAttribute("data-entering", prevF);
+      entering.push(now.el);
+      rows.push({ el: now.el, from: head.from });
+    }
     const to = rows.map(({ el }) => el.getBoundingClientRect().height); // every read, then every write
     rows.forEach(({ el, from }, i) => {
       if (!duration || Math.abs(to[i]! - from) < 1) return;
@@ -284,15 +293,14 @@ onBeforeUnmount(() => {
 const FOLDERS_OPEN_MS = 1000; // the backstop only; the cascade itself lands by ~725ms
 const foldersRef = useTemplateRef<HTMLElement>("foldersRef");
 let foldersOpened: (() => void) | undefined;
-// whether this list has yet to make its entrance: Edit and Done mount the other side's
-// folders too, and those are only the same list again
-let arriving = true;
-function foldersMounted(el: HTMLElement | null) {
-  foldersOpened?.();
-  foldersOpened = el && arriving && !motionIsInstant() ? playOnce(el, "is-opening", FOLDERS_OPEN_MS) : undefined;
-  if (el) arriving = false;
-}
-watch(foldersRef, foldersMounted, { flush: "post" });
+watch(
+  foldersRef,
+  (el) => {
+    foldersOpened?.();
+    foldersOpened = el && !motionIsInstant() ? playOnce(el, "is-opening", FOLDERS_OPEN_MS) : undefined;
+  },
+  { flush: "post" },
+);
 onBeforeUnmount(() => foldersOpened?.());
 provide(CHILDREN_BY_PARENT, childrenByParent);
 provide(PEOPLE_CTX, { sorted: people, slotById: personSlotById });
@@ -552,7 +560,6 @@ function startSession(cap?: { token?: string; code?: string; keyless?: string })
 }
 // What belonged to the list you left doesn't follow you to the next one.
 watch(listKey, () => {
-  arriving = true;
   menuOpen.value = false;
   shareOpen.value = false;
   peopleOpen.value = false;
@@ -591,7 +598,7 @@ async function openAddress(readFirst: boolean) {
     if (run !== routeRun) return;
   }
   // a list opens to be read, so what reads it is fetched alongside it, not after it
-  if (cap.kind === "token" || cap.kind === "claimed") warmReading();
+  if (cap.kind === "token" || cap.kind === "claimed") void loadReadHead();
   // a fresh, unsaved draft when there's nothing to open (persists on first real content)
   startSession(
     cap.kind === "token" ? { token: cap.token }
@@ -609,52 +616,84 @@ watch(
 );
 // ---- READING AND EDITING ----
 //
-// A list you've built opens to be read, as its share page reads, and the Edit button
-// unlocks it (EditPill; the opening rule is useEditorMode's). The two are different rows,
-// not one set with its fields switched off, so a name can be a link while you read and a
-// field while you edit. Each side is built when it's first needed and then kept, hidden in
-// CSS (atoms/modeswitch.scss, data-side), so going back and forth builds nothing.
-const { editing, reading, opened } = useEditorMode();
-const sides = reactive({ rows: false, read: false, plan: false, trip: false });
+// A list you've built opens to be read, and the Edit button unlocks it (EditPill; the
+// opening rule and the turn are useEditorMode's). The gear is ONE set of rows that shows its
+// text or its fields (atoms/item.scss). The trip and the list's head are drawn twice, once
+// to read (the share page's own) and once to edit: `sides` has which are built. Each is
+// built when it's first needed and then kept, hidden in CSS (atoms/modeswitch.scss,
+// data-side), so going back and forth builds nothing.
+const { editing, unlocked, reading, opened, everEdit } = useEditorMode();
+const sides = reactive({ rows: false, head: false, readHead: false, plan: false, trip: false });
 watch(
-  [listKey, () => !!snapshot.value, editing, mode],
-  ([key, here, , m], [was]) => {
-    if (key !== was) Object.assign(sides, { rows: false, read: false, plan: false, trip: false });
+  [listKey, () => !!snapshot.value, mode, editing, unlocked],
+  ([key, here, m], [was]) => {
+    if (key !== was) Object.assign(sides, { rows: false, head: false, readHead: false, plan: false, trip: false });
     if (!here) return;
     opened(key, snapshot.value!);
-    if (m === "plan") sides[editing.value ? "plan" : "trip"] = true;
-    else sides[m === "pack" || editing.value ? "rows" : "read"] = true;
+    // the head to read is Lazy and takes a frame to be there, so it's built at the press;
+    // the one to edit as it's shown, since a title measured by hand needs its box on screen
+    if (!editing.value) sides.readHead = true;
+    if (unlocked.value) sides.head = true;
+    sides[m !== "plan" ? "rows" : editing.value ? "plan" : "trip"] = true;
   },
   { immediate: true },
 );
-// Nothing to press on a list with nothing in it, nor in Packing, which has its own rows.
-// Reading one that has just been emptied elsewhere keeps the way back.
+// Nothing to press on a list with nothing in it, nor in Packing. Reading one that has just
+// been emptied elsewhere keeps the way back.
 const pillUp = computed(() => mode.value !== "pack" && !!snapshot.value && (!editing.value || hasRealContent(snapshot.value)));
-// The other side's code, on the way to it: with the list for reading, on reaching the
-// button for the rest. A failed fetch is the component's own to answer for when it mounts.
-function warmReading() {
-  return Promise.all([import("./ReadonlyHead.vue"), import("./ReadingGear.vue")]).catch(() => {});
+// The other side's code, on the way to it: with the list for the head it opens with, on
+// reaching the button for the rest. A failed fetch is the component's own to answer for
+// when it mounts.
+function loadReadHead() {
+  return import("./ReadonlyHead.vue").catch(() => {});
 }
 function warmOther() {
   const trip = mode.value === "plan" && (editing.value ? import("./ReadingTrip.vue") : import("./TrailPlanPanel.vue"));
-  return Promise.all([import("~/utils/keepPlace"), editing.value && warmReading(), trip]).catch(() => null);
+  return Promise.all([loadKeeper(), editing.value && loadReadHead(), trip]).catch(() => null);
 }
+// YOUR PLACE ON THE PAGE, across every turn of the gear: to read, to edit, to pack. What
+// opens and folds above it (the head's lines, the pack bar, the totals, the add rows) moves
+// the page under it, and the browser's own scroll anchoring lets go as the rows restyle.
+let keeper: typeof import("~/utils/keepPlace") | undefined;
+async function loadKeeper() {
+  keeper ??= await import("~/utils/keepPlace");
+}
+onMounted(() => void loadKeeper().catch(() => {}));
+function place() {
+  const body = editorRef.value?.querySelector<HTMLElement>(".editor__body");
+  return body && keeper?.keepPlace(body, editorRef.value!.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0);
+}
+// before the render, so what's noted is where things stood
+watch(face, () => {
+  if (shown.value !== "gear" || mode.value === "plan") return;
+  const back = place();
+  if (back) void nextTick(() => keeper!.holdPlace(back, () => modeSwitching.value));
+});
 /** Turn to the other side, with your place on the page kept. */
 async function setEditing(on: boolean) {
   if (on === editing.value) return;
   // what's half typed is saved the way leaving its field saves it
   const field = document.activeElement;
   if (!on && field instanceof HTMLElement && isFormField(field)) field.blur();
-  const turn = (await warmOther())?.[0];
+  await warmOther();
   if (on === editing.value) return; // pressed twice while that loaded
-  arriving = false;
-  const body = editorRef.value?.querySelector<HTMLElement>(".editor__body");
-  const views = body?.querySelector<HTMLElement>(".editor__views");
+  if (mode.value === "plan") return turnTrip(on);
+  // The rows' fields are built before the turn, or its first frames wait on them. A note
+  // measured by hand needs its box on screen, so there they're built in it (useEditorMode).
+  if (on && !everEdit.value && !needsTextareaFit) {
+    everEdit.value = true;
+    await nextTick();
+    await new Promise(requestAnimationFrame);
+  }
+  editing.value = on;
+}
+/** The trip's two sides change too much inside to move between, so they turn at once. */
+async function turnTrip(on: boolean) {
+  const views = editorRef.value?.querySelector<HTMLElement>(".editor__views");
   // The side that arrives is built before the one on screen goes: a Lazy component takes
   // a few frames to be there, and turned to first, the page stood empty for them.
-  const plan = mode.value === "plan";
-  if (mode.value !== "pack") sides[plan ? (on ? "plan" : "trip") : on ? "rows" : "read"] = true;
-  const built = `[data-side="${on ? "edit" : "read"}"][data-view="${plan ? "plan" : "gear"}"] > *`;
+  sides[on ? "plan" : "trip"] = true;
+  const built = `[data-side="${on ? "edit" : "read"}"][data-view="plan"] > *`;
   let wait = views?.querySelector(built) ? 0 : 30;
   for (; wait > 0; wait--) {
     await new Promise(requestAnimationFrame);
@@ -662,24 +701,18 @@ async function setEditing(on: boolean) {
     if (views?.querySelector(built)) wait = Math.min(wait, 4);
   }
   if (on === editing.value) return;
-  const unfade = !on && !plan && body ? await turn?.fadeMarks(body) : undefined;
-  if (on === editing.value) return unfade?.();
-  const back = body && turn?.keepPlace(body, editorRef.value!.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0);
-  // a trip's days change too much inside to slide: they turn at once
-  const slide = body && !plan ? turn?.slideRows(body) : undefined;
+  const back = place();
   editing.value = on;
   await nextTick();
-  unfade?.();
   if (!back) return;
-  // A few frames running: rows off screen are only guessed at until they're drawn. A trip's
-  // days are too few to guess at and too tall to guess well, so they're all drawn for it.
-  // And whenever the height changes in between (a part still loading), before that's painted.
-  const settle = () => (slide ? slide(back) : back());
-  views?.toggleAttribute("data-turning", plan);
-  const grown = new ResizeObserver(settle);
+  // A few frames running: a trip's days are too few to guess at and too tall to guess
+  // well, so they're all drawn for it. And whenever the height changes in between (a part
+  // still loading), before that's painted.
+  views?.toggleAttribute("data-turning", true);
+  const grown = new ResizeObserver(back);
   if (views) grown.observe(views);
   for (let frame = 0; frame < 4; frame++) {
-    settle();
+    back();
     await new Promise(requestAnimationFrame);
   }
   grown.disconnect();
@@ -1511,8 +1544,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
       :data-face="face"
       :data-rowface="rowFace"
       :data-shown="shown"
-      :data-editing="editing || null"
-      :data-reading="reading || null"
+      :data-editing="unlocked ? (editing ? '' : 'ending') : null"
       :data-filter-person="personFilterAttr"
     >
       <!-- One list for all rows; its vocabulary loads only on field focus. Memoized on
@@ -1538,8 +1570,8 @@ function onCorrected(res: { status: string; itemName?: string }) {
            ghosted placeholder, at the top of the content — matching what the two read
            views have always done (ReadonlyListView's h1). -->
       <!-- to read until Edit is pressed (data-side: the reading and editing notes above) -->
-      <ListHead v-if="editing || sides.rows || sides.plan" :key="listKey" data-head="edit" data-spot="head" :snapshot="snapshot" />
-      <LazyReadonlyHead class="editor__readhead" v-if="!editing || sides.read || sides.trip" :key="listKey" data-head="read" data-spot="head" tag="p" :list="snapshot" />
+      <ListHead v-if="sides.head" :key="listKey" class="editor__head" data-spot="head" data-side="edit" :snapshot="snapshot" />
+      <LazyReadonlyHead v-if="sides.readHead" :key="listKey" class="editor__head editor__readhead" data-spot="head" data-side="read" tag="p" :list="snapshot" />
       <!-- The totals bar stands down while planning: that view has its own headline (the
            route's distance), and two display-size figures on one screen would make you
            choose which one the page is about. The pack's weight isn't lost — it rides in
@@ -1660,7 +1692,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
           </LazyTrailPlanPanel>
         </div>
 
-        <!-- the same two views to read, the share page's own -->
+        <!-- the trip to read, the share page's own -->
         <LazyReadingTrip
           v-if="sides.trip"
           :key="listKey"
@@ -1675,16 +1707,6 @@ function onCorrected(res: { status: string; itemName?: string }) {
             <PeopleBar v-if="people.length" v-bind="walkerChips" @pick="(id) => (pf.selected.value = id)" />
           </template>
         </LazyReadingTrip>
-        <LazyReadingGear
-          v-if="sides.read"
-          :key="listKey"
-          data-view="gear"
-          data-side="read"
-          :snapshot="snapshot"
-          :person="pf.selected.value"
-          @mounted="foldersMounted"
-          @edit="setEditing(true)"
-        />
 
         <!-- The gear stands down while you plan. Planning asks a different question of the
              same list — how the trip breaks into days and what the pack weighs on each — and
@@ -1695,16 +1717,18 @@ function onCorrected(res: { status: string; itemName?: string }) {
              what it quietly cost — coming back from planning rebuilt every row (the same
              half-second stall the row swap had, for the same reason; see ItemRow's
              two-Transition comment). How it is hidden is the views' box's, above. -->
+        <!-- nothing to read yet, and the way to start on it -->
+        <LazyReadingEmpty v-if="face === 'read' && !snapshot.items.some((i) => i.name.trim() || i.unitWeightMg > 0)" :key="listKey" data-view="gear" action="Add gear" @act="setEditing(true)">No gear on this list yet.</LazyReadingEmpty>
         <!-- foldersRef: the folders' entrance plays once, when this mounts — a list opened
              (the cascade, script + styles below) -->
-        <div v-if="sides.rows" :key="listKey" ref="foldersRef" data-view="gear" data-side="edit" class="editor__folders">
+        <div v-if="sides.rows" :key="listKey" ref="foldersRef" data-view="gear" class="editor__folders">
           <FolderSection
             v-for="f in sortedFolders"
             :key="f.id"
             :list="snapshot"
             :folder="f"
             :items="itemsByFolder.get(f.id) ?? NO_ITEMS"
-            :packed="packed"
+            :locked="locked"
           />
         </div>
         <!-- same split as the folders above: presence follows the DATA (v-if — most lists
@@ -1714,7 +1738,6 @@ function onCorrected(res: { status: string; itemName?: string }) {
           v-if="sides.rows && ungrouped.length"
           :key="listKey"
           data-view="gear"
-          data-side="edit"
           data-spot="unfiled"
           class="panel editor__ungrouped"
           :class="{ 'is-dragpass': anyItemDrag }"
@@ -1740,7 +1763,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
              half-typed folder name can't leak
              across modes — any pointer or Tab out of the input commits it via blur
              before the mode can change.) -->
-        <AddFolder v-if="sides.rows" :key="listKey" v-show="face === 'edit'" data-view="gear" data-side="edit" data-spot="addfolder" class="editor__addfolder" @add="(name) => c.addFolder(name)" />
+        <AddFolder v-if="sides.rows" :key="listKey" v-show="face === 'edit'" data-view="gear" data-spot="addfolder" class="editor__addfolder" @add="(name) => c.addFolder(name)" />
       </div>
     </main>
 
@@ -2071,30 +2094,24 @@ function onCorrected(res: { status: string; itemName?: string }) {
    would retain an identity `transform` post-animation, making every folder a
    stacking context that traps the add-item autocomplete dropdown's z-index
    inside its folder (so later folders paint over it). */
-.editor__folders.is-opening > *,
-.editor__views :deep(.view__folders.is-opening > *) {
+.editor__folders.is-opening > * {
   animation: rise var(--spring-pop-dur) var(--spring-pop) backwards;
 }
 /* cascade cadence lives in one token (--stagger, ~31ms — SPACE10's kinetic-type
    step), not five magic numbers; child 1 leads at 0, the rest step off it */
-.editor__folders.is-opening > *:nth-child(2),
-.editor__views :deep(.view__folders.is-opening > *:nth-child(2)) {
+.editor__folders.is-opening > *:nth-child(2) {
   animation-delay: var(--stagger);
 }
-.editor__folders.is-opening > *:nth-child(3),
-.editor__views :deep(.view__folders.is-opening > *:nth-child(3)) {
+.editor__folders.is-opening > *:nth-child(3) {
   animation-delay: calc(var(--stagger) * 2);
 }
-.editor__folders.is-opening > *:nth-child(4),
-.editor__views :deep(.view__folders.is-opening > *:nth-child(4)) {
+.editor__folders.is-opening > *:nth-child(4) {
   animation-delay: calc(var(--stagger) * 3);
 }
-.editor__folders.is-opening > *:nth-child(5),
-.editor__views :deep(.view__folders.is-opening > *:nth-child(5)) {
+.editor__folders.is-opening > *:nth-child(5) {
   animation-delay: calc(var(--stagger) * 4);
 }
-.editor__folders.is-opening > *:nth-child(n + 6),
-.editor__views :deep(.view__folders.is-opening > *:nth-child(n + 6)) {
+.editor__folders.is-opening > *:nth-child(n + 6) {
   animation-delay: calc(var(--stagger) * 5);
 }
 .editor__ungrouped {

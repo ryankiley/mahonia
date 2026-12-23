@@ -13,12 +13,6 @@ import type { Ref } from "vue";
 // Read straight off storage: each caller reads once on mount, a few hundred reads cost
 // a fraction of a millisecond, and a value read from disk is never stale when the same
 // list is open in another tab.
-//
-// The refs on the page for each key: a folder is drawn twice in the editor (its reading
-// side and its editing side), and closed on one it is closed on the other. Filled on mount,
-// so never on the server.
-const live = new Map<string, Set<Ref<boolean>>>();
-
 export function usePersistedCollapse(prefix: string) {
   const keyFor = (id: string | number) => `${prefix}${id}`;
 
@@ -34,7 +28,6 @@ export function usePersistedCollapse(prefix: string) {
     const key = keyFor(id);
     if (on) remember(key, "1");
     else forget(key);
-    for (const r of live.get(key) ?? []) r.value = on;
   }
 
   /**
@@ -47,13 +40,6 @@ export function usePersistedCollapse(prefix: string) {
     const collapsed = ref(false);
     onMounted(() => {
       collapsed.value = isCollapsed(id());
-      const key = keyFor(id());
-      const refs = live.get(key) ?? new Set();
-      live.set(key, refs.add(collapsed));
-      onUnmounted(() => {
-        refs.delete(collapsed);
-        if (!refs.size) live.delete(key);
-      });
     });
     return {
       collapsed,

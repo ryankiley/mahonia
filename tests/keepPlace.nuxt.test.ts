@@ -1,16 +1,16 @@
-// Edit and Done swap a list's reading rows for its editing rows: what was at the top of the
-// screen goes back to where it was (utils/keepPlace). The DOM here has no layout, so each
+// Edit and Done open and close lines between a list's rows, and swap a trip's days: what was
+// at the top of the screen goes back to where it was (utils/keepPlace). The DOM here has no layout, so each
 // element is told where it stands.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { keepPlace, slideRows } from "~/utils/keepPlace";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { holdPlace, keepPlace } from "~/utils/keepPlace";
 
 let root: HTMLElement;
-function draw(rows: { attr: string; id: string; y: number }[]) {
+function draw(rows: { id: string; y: number }[]) {
   root.replaceChildren(
-    ...rows.map(({ attr, id, y }) => {
+    ...rows.map(({ id, y }) => {
       const el = document.createElement("div");
       el.className = "item-wrap";
-      el.setAttribute(attr, id);
+      el.dataset.itemId = id;
       el.getBoundingClientRect = () => ({ top: y, bottom: y + 40, height: 40 }) as DOMRect;
       el.getClientRects = () => [1] as unknown as DOMRectList;
       return el;
@@ -28,9 +28,9 @@ describe("your place, across Edit and Done", () => {
   it("puts the first row under the toolbar back where it was", () => {
     root = document.createElement("div");
     at(900);
-    draw([{ attr: "data-read-item", id: "a", y: 20 }, { attr: "data-read-item", id: "b", y: 70 }]);
+    draw([{ id: "a", y: 20 }, { id: "b", y: 70 }]);
     const back = keepPlace(root, 60);
-    draw([{ attr: "data-item-id", id: "a", y: 300 }, { attr: "data-item-id", id: "b", y: 400 }]);
+    draw([{ id: "a", y: 300 }, { id: "b", y: 400 }]);
     back();
     expect(scrolled).toHaveBeenCalledWith({ top: 330, behavior: "instant" });
   });
@@ -38,9 +38,9 @@ describe("your place, across Edit and Done", () => {
   it("takes the next row when that one is on one side only", () => {
     root = document.createElement("div");
     at(900);
-    draw([{ attr: "data-item-id", id: "blank", y: 70 }, { attr: "data-item-id", id: "b", y: 120 }]);
+    draw([{ id: "blank", y: 70 }, { id: "b", y: 120 }]);
     const back = keepPlace(root, 60);
-    draw([{ attr: "data-read-item", id: "b", y: 100 }]);
+    draw([{ id: "b", y: 100 }]);
     back();
     expect(scrolled).toHaveBeenCalledWith({ top: -20, behavior: "instant" });
   });
@@ -48,50 +48,25 @@ describe("your place, across Edit and Done", () => {
   it("leaves the top of the page alone", () => {
     root = document.createElement("div");
     at(0);
-    draw([{ attr: "data-read-item", id: "a", y: 70 }]);
+    draw([{ id: "a", y: 70 }]);
     const back = keepPlace(root, 60);
-    draw([{ attr: "data-item-id", id: "a", y: 300 }]);
+    draw([{ id: "a", y: 300 }]);
     back();
     expect(scrolled).not.toHaveBeenCalled();
   });
 });
 
-describe("the rows, across Edit and Done", () => {
-  const slides: { id?: string; from: Keyframe }[] = [];
-  const animate = vi.fn(function (this: HTMLElement, frames: Keyframe[]) {
-    slides.push({ id: this.dataset.itemId, from: frames[0]! });
-    return { cancel() {}, currentTime: 0 } as unknown as Animation;
-  });
-  const was = HTMLElement.prototype.animate;
-  beforeEach(() => {
-    slides.length = 0;
-    HTMLElement.prototype.animate = animate as unknown as typeof was;
-  });
-  afterEach(() => {
-    HTMLElement.prototype.animate = was;
+describe("holding it while the page moves", () => {
+  it("goes back every frame, and once more when the page is still", async () => {
+    let left = 3;
+    const back = vi.fn();
+    await holdPlace(back, () => left-- > 0);
+    expect(back).toHaveBeenCalledTimes(4);
   });
 
-  it("slides each from where it was, and leaves the ones that held still", () => {
-    root = document.createElement("div");
-    draw([{ attr: "data-read-item", id: "a", y: 100 }, { attr: "data-read-item", id: "b", y: 150 }]);
-    const slide = slideRows(root);
-    draw([{ attr: "data-item-id", id: "a", y: 100 }, { attr: "data-item-id", id: "b", y: 190 }]);
-    slide();
-    expect(slides).toEqual([{ id: "b", from: { translate: "0 -40px" } }]);
-  });
-
-  it("is lifted while your place is measured", () => {
-    root = document.createElement("div");
-    draw([{ attr: "data-read-item", id: "a", y: 100 }]);
-    const slide = slideRows(root);
-    draw([{ attr: "data-item-id", id: "a", y: 140 }]);
-    let sliding = 0;
-    HTMLElement.prototype.animate = (() => (sliding++, { cancel: () => sliding--, currentTime: 0 })) as unknown as typeof was;
-    slide();
-    expect(sliding).toBe(1);
-    let during: number | undefined;
-    slide(() => (during = sliding));
-    expect(during).toBe(0);
-    expect(sliding).toBe(1);
+  it("lets go when you scroll", async () => {
+    const back = vi.fn(() => void window.dispatchEvent(new Event("wheel")));
+    await holdPlace(back, () => true);
+    expect(back).toHaveBeenCalledTimes(1);
   });
 });

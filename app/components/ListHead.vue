@@ -473,6 +473,7 @@ function openFields(next: "add" | "edit") {
         <button
           type="button"
           class="btn btn--quiet head__add head__datesbtn"
+          :data-set="dateLabel ? '' : null"
           :aria-expanded="datesOpen"
           @click="datesOpen ? closeDates() : openDates()"
         >

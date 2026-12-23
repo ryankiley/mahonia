@@ -7,8 +7,8 @@
 // CSS-driven (a data-rowface attribute on the editor body; see atoms/item.scss), and the
 // rows subscribe to nothing that changes per switch:
 //
-//   · event handlers (a blur guard, say) read `mode.value` at call time — handler reads
-//     don't register reactive dependencies, so no row re-renders when mode flips;
+//   · event handlers (a blur guard, say) read `rowFace.value` at call time — handler reads
+//     don't register reactive dependencies, so no row re-renders when it flips;
 //   · the two latches below are read in row templates, and each flips at most ONCE per
 //     page life, so they cost one re-render ever, not one per switch.
 //
@@ -24,7 +24,9 @@ import type { ListSnapshot } from "~~/shared/types";
 
 export type EditorMode = "edit" | "pack" | "plan";
 export const MODE_ORDER: EditorMode[] = ["edit", "pack", "plan"];
-/** The two views a list has: the gear, which Gear and Packing show in two faces, and the plan. */
+/** How the gear looks: to read, to edit, or to pack. */
+export type EditorFace = "read" | "edit" | "pack";
+/** The two views a list has: the gear, which Gear and Packing show in its faces, and the plan. */
 export type EditorView = "gear" | "plan";
 export const viewOf = (m: EditorMode): EditorView => (m === "plan" ? "plan" : "gear");
 // Unlike the other gear.*.v1 preferences this one is genuinely new behaviour: mode used
@@ -55,42 +57,47 @@ function create() {
   };
   const mode = ref<EditorMode>(import.meta.client ? stored() : "edit");
 
-  // READING OR EDITING. A list you've built opens to be read, as its share page reads, and
-  // the Edit button unlocks it (EditPill); one with nothing in it opens unlocked. Never
-  // stored: every list opens by that rule, each time.
-  // The rows don't subscribe to this either: the editor's body carries it as an attribute
-  // and CSS shows one side or the other (atoms/modeswitch.scss).
+  // READING OR EDITING. A list you've built opens to be read, and the Edit button unlocks
+  // it (EditPill); one with nothing in it opens unlocked. Never stored: every list opens by
+  // that rule, each time.
   const editing = ref(true);
 
-  // Mount latches. Each row face mounts the first time its mode is entered and then
-  // STAYS mounted, hidden by CSS in the other modes — so a switch stops tearing down
-  // and rebuilding 150 subtrees, and a list opened straight into packing mode never
-  // builds edit rows it hasn't shown. false → true once per list, never back. (The views
-  // have latches of their own, GearEditor's sides.)
-  const everEdit = ref(mode.value === "edit");
-  const everPacked = ref(mode.value === "pack");
-
-  // WHICH FACE THE GEAR WEARS: the mode, except in Trip, where it stays what it last
-  // was. The pack bar, the totals' fold and the folders' add rows are all keyed on this
-  // one (the body's data-face), and the rows' faces on it half a fade late (rowFace,
-  // below), not on the mode, because Trip shows
-  // none of them: keyed on the mode, leaving Packing for Trip turned every row on
-  // screen to its edit face inside the view that was fading out (restyled and laid out
-  // for a sixth of a second of fade, and seen), and a list opened in Packing, which has
-  // no edit faces yet, lost its rows outright. A page opened in Trip has no last face,
-  // and takes the edit one.
-  const face = ref<Exclude<EditorMode, "plan">>(mode.value === "pack" ? "pack" : "edit");
+  // WHICH FACE THE GEAR WEARS: to read, to edit or to pack. A row has two, its fields and
+  // its text, and reading and packing are the same text (ItemRow), packing with a checkbox
+  // in front: one row either way, so the two can't come to differ. The pack bar, the
+  // totals' fold and the folders' add rows are all keyed on this one (the body's
+  // data-face), and the rows' faces on it half a fade late (rowFace, below), not on the
+  // mode, because Trip shows none of them: keyed on the mode, leaving Packing for Trip
+  // turned every row on screen to its edit face inside the view that was fading out
+  // (restyled and laid out for a sixth of a second of fade, and seen), and a list opened
+  // in Packing, which has no edit faces yet, lost its rows outright. So Trip holds the
+  // last one, except that Edit and Done pressed there turn the gear behind it too.
+  const faceOf = (m: EditorMode, was?: EditorFace): EditorFace =>
+    m === "pack" || (m === "plan" && was === "pack") ? "pack" : editing.value ? "edit" : "read";
+  const face = ref<EditorFace>(faceOf(mode.value));
 
   // WHICH FACE THE ROWS WEAR: the face, half a fade late, when the switch's slots start
-  // to move (--mode-slot, atoms/modeswitch.scss). A row's two faces aren't one height
-  // (the edit face carries the note), and the row's height is one of those slots
-  // (GearEditor's row fold). Swapped at the press, the face that arrived stood in the
-  // old row's box for that half fade: a checklist row over the gap its note had left,
-  // or a note cut through and pressed onto the rule under it (Ryan, 2026-12-15: "when a
-  // gear list has notes and I switch to packing, the animation is poor"). The folders'
-  // edit chrome goes with the rows. The header's slots, the pack bar and the add rows
-  // stay on `face`: what leaves them fades at the press.
+  // to move (--mode-slot, atoms/modeswitch.scss). A row's two faces aren't always one
+  // height, and the row's height is one of those slots (GearEditor's row fold). Swapped
+  // at the press, the face that arrived stood in the old row's box for that half fade: a
+  // checklist row over the gap its note had left, or a note cut through and pressed onto
+  // the rule under it (Ryan, 2026-12-15: "when a gear list has notes and I switch to
+  // packing, the animation is poor"). The folders' edit chrome goes with the rows. The
+  // header's slots, the pack bar and the add rows stay on `face`: what leaves them fades
+  // at the press.
   const rowFace = ref(face.value);
+
+  // Mount latches. Each of a row's faces mounts the first time it's needed and then STAYS
+  // mounted, hidden by CSS under the other — so a switch stops tearing down and rebuilding
+  // 150 subtrees, and a list opened to be read never builds edit rows it hasn't shown.
+  // false → true once per list, never back. (The trip and the list's head have latches of
+  // their own, GearEditor's sides.)
+  const everEdit = ref(rowFace.value === "edit");
+  const everText = ref(rowFace.value !== "edit");
+
+  // The lock as the page shows it: `editing`, turned with the rows' faces. The two sides of
+  // the trip and of the list's head are keyed on it (data-editing, atoms/modeswitch.scss).
+  const unlocked = ref(editing.value);
 
   // WHICH VIEW IS ON SCREEN, the gear or the plan: the mode's own, half a fade late. A
   // switch to or from Trip is a crossfade through the page's background, and the fade is
@@ -102,9 +109,19 @@ function create() {
   const shown = ref<EditorView>(viewOf(mode.value));
   let swapTimer: ReturnType<typeof setTimeout> | undefined;
 
-  // Whether what's on screen is the reading side. Packing has only its own, whichever way
-  // the list is held: its rows are the editor's.
-  const reading = computed(() => !editing.value && (shown.value === "plan" || rowFace.value === "edit"));
+  // Whether what's on screen is there to be read. Packing is its own thing.
+  const reading = computed(() => !unlocked.value && (shown.value === "plan" || rowFace.value !== "pack"));
+
+  /** The views, the rows' faces and the lock change together, half a fade after the press.
+   *  A row face is built when the rows first turn to it, not at the press: built then it
+   *  stood hidden for the half fade, and a note measured by hand (Safari, dom.ts
+   *  fitTextarea) took the hidden box's height of nothing. */
+  function settle() {
+    shown.value = viewOf(mode.value);
+    rowFace.value = face.value;
+    unlocked.value = editing.value;
+    if (shown.value === "gear") (rowFace.value === "edit" ? everEdit : everText).value = true;
+  }
 
   // The session (useGearList's epoch) the opening rule was last asked for. Kept here, not in
   // the editor, because a draft that saves can remount the editor: it is still the list you
@@ -114,19 +131,13 @@ function create() {
   function opened(session: number, list: ListSnapshot) {
     if (session === openedFor) return;
     openedFor = session;
+    clearTimeout(swapTimer);
     editing.value = opensInEditing(list);
     // the last list's rows are gone, so the faces start again with what this one needs
-    everEdit.value = editing.value && mode.value === "edit";
-    everPacked.value = mode.value === "pack";
+    face.value = faceOf(mode.value);
+    everEdit.value = everText.value = false;
+    settle();
   }
-  // sync, so the edit faces are built in the render that shows them
-  watch(
-    editing,
-    (on) => {
-      if (on && shown.value === "gear" && rowFace.value === "edit") everEdit.value = true;
-    },
-    { flush: "sync" },
-  );
 
   // True for a beat after each switch. The CSS fade (atoms/item.scss) is gated on this
   // so it plays exactly when the old <Transition> enter played — on a mode switch — and
@@ -137,36 +148,29 @@ function create() {
   const switching = ref(false);
   let switchTimer: ReturnType<typeof setTimeout> | undefined;
 
-  watch(mode, (m) => {
-    remember(MODE_KEY, m);
-    if (m !== "plan") face.value = m;
-    if (m === "pack") tally("packing_opened");
-    else if (m === "plan") tally("trip_opened");
+  watch([mode, editing], ([m], [was]) => {
+    if (m !== was) {
+      remember(MODE_KEY, m);
+      if (m === "pack") tally("packing_opened");
+      else if (m === "plan") tally("trip_opened");
+    }
+    face.value = faceOf(m, face.value);
     clearTimeout(switchTimer);
     clearTimeout(swapTimer);
-    const to = viewOf(m);
-    // The views and the rows' faces change together, half a fade after the press. A row
-    // face is built when the rows first turn to it, not at the press: built then it
-    // stood hidden for the half fade, and a note measured by hand (Safari, dom.ts
-    // fitTextarea) took the hidden box's height of nothing.
-    const settle = () => {
-      shown.value = to;
-      rowFace.value = face.value;
-      if (to !== "gear") return;
-      if (rowFace.value === "pack") everPacked.value = true;
-      else if (editing.value) everEdit.value = true;
-    };
-    if (motionIsInstant()) {
+    // Edit and Done on a trip turn it at once: its days change too much inside to move. So
+    // does a list that has just opened, whose faces are already its own.
+    const turns = viewOf(m) !== shown.value || (m !== "plan" && face.value !== rowFace.value);
+    if (motionIsInstant() || (m === was && !turns)) {
       settle();
       switching.value = false;
       return;
     }
-    if (to !== shown.value || face.value !== rowFace.value) swapTimer = setTimeout(settle, springCss("fade").duration / 2);
+    if (turns) swapTimer = setTimeout(settle, springCss("fade").duration / 2);
     switching.value = true;
     switchTimer = setTimeout(() => (switching.value = false), switchMs());
   });
 
-  return { mode, face, rowFace, shown, editing, reading, opened, everEdit, everPacked, switching };
+  return { mode, face, rowFace, shown, editing, unlocked, reading, opened, everEdit, everText, switching };
 }
 
 export function useEditorMode() {
@@ -174,7 +178,7 @@ export function useEditorMode() {
   // the time, and the first caller is the editor of whatever list the page opened
   // on. Reopening another list (or a draft becoming a saved list, /e → /e/{code})
   // unmounts that editor and would take the latch watchers with it — the singleton
-  // lived on with `mode` still moving but everPacked/switching frozen, so packing
+  // lived on with `mode` still moving but its latches and `switching` frozen, so packing
   // mode showed "0 of N packed" over a folder with no rows in it.
   return (singleton ??= effectScope(true).run(create)!);
 }

@@ -7,7 +7,7 @@ import { tidyText } from "~~/shared/tidyText";
 import { bySortOrder, rowCount } from "~~/shared/weights";
 import { CHILDREN_BY_PARENT } from "~/components/ItemRow.vue";
 
-// The editor's folder — editable by default, a checklist in packing mode. The
+// The editor's folder — to edit, to read, or to pack. The
 // share view (/s) renders ReadonlyFolderSection instead, so this component
 // (and the editor graph it pulls in) never ships to a read-only page.
 //
@@ -22,9 +22,10 @@ const props = withDefaults(
     list: ListSnapshot;
     folder: Folder;
     items: Item[];
-    packed?: boolean;
+    /** its rows are being read or packed, so its name is a heading and not a field */
+    locked?: boolean;
   }>(),
-  { packed: false },
+  { locked: false },
 );
 const c = useGearList();
 
@@ -95,10 +96,11 @@ function onName(e: Event) {
     :class="{ 'folder--dragging': isFolderDragging, 'folder--drop-before': isDropBefore, 'folder--drop-after': isDropAfter }"
   >
     <FolderHeading :collapsed="collapsed" :name="folder.name" @toggle="toggleCollapsed">
+      <h2 v-if="locked" class="folder__name">{{ folder.name }}</h2>
       <FolderNameField
+        v-else
         :maxlength="MAX_FOLDER_NAME_LEN"
         :value="folder.name"
-        :disabled="packed"
         aria-label="Folder name"
         autocorrect="off"
         spellcheck="false"
@@ -106,7 +108,7 @@ function onName(e: Event) {
       />
       <!-- trailing actions read left→right: delete · reorder-grip (grip stays flush
            at the edge, matching the item rows) -->
-      <!-- hidden in packing by the mode CSS (atoms/folder.scss), not a v-if: these
+      <!-- hidden outside editing by the mode CSS (atoms/folder.scss), not a v-if: these
            fourteen clusters (delete, grip, their tooltips) were the last
            thing still MOUNTING on every packing→gear switch after the rows stopped —
            ~240ms of the switch was rebuilding folder chrome. -->
@@ -140,8 +142,8 @@ function onName(e: Event) {
       <div class="folder__bodyinner" :class="{ 'is-dragpass': anyItemDrag && !collapsed }" :style="{ '--rows': rows }">
         <!-- The rows live one component down — a RENDER boundary, not a visual one
              (FolderRows is a fragment; the DOM here is unchanged). This header
-             re-renders on every mode switch (`packed` is real: the name input's
-             disabled state, the grid), and before the split that re-render also
+             re-renders on every mode switch (`locked` is real: the name is a
+             field or a heading), and before the split that re-render also
              re-created every row vnode. FolderRows takes no mode-shaped props, so
              a switch leaves its whole subtree untouched. -->
         <FolderRows

@@ -3,9 +3,7 @@ import { IconBackpack, IconFashion } from "~/icons/central";
 import type { InjectionKey, Ref } from "vue";
 import type { Item as ItemT, ListSnapshot as ListT } from "~~/shared/types";
 
-export type Folds = Record<"folder" | "nest", (id: () => string) => { collapsed: Ref<boolean>; toggle: () => void }>;
-
-// What ReadonlyGear works out ONCE per snapshot for every row, reached by inject
+// What ReadonlyListView works out ONCE per snapshot for every row, reached by inject
 // rather than threaded down as props (the editor's rows take theirs the same way, from
 // keys of their own: these pages must not import that graph). As props the four passed
 // through the folder, which read none of them, and through each group row to its
@@ -27,19 +25,7 @@ export const READ_ROWS: InjectionKey<{
   childrenByParent: Readonly<Ref<Map<string, ItemT[]>>>;
   contextOnlyIds: Readonly<Ref<ReadonlySet<string> | undefined>>;
   variantShownIds: Readonly<Ref<ReadonlySet<string>>>;
-  /** Where folders and groups keep whether they're closed: the editor's own memory, on your
-   *  own list. Absent on a share link, where every visit starts open and nothing is kept. */
-  folds?: Folds;
-  /** The row says what the editor's row says, which it turns into in place: how many, and
-   *  what one weighs. A share link's says what the line comes to. */
-  likeEditor?: boolean;
 }> = Symbol("readRows");
-
-/** A fold nobody remembers. */
-export function localFold(): { collapsed: Ref<boolean>; toggle: () => void } {
-  const collapsed = ref(false);
-  return { collapsed, toggle: () => (collapsed.value = !collapsed.value) };
-}
 
 // one stable empty array for every leaf row — module scope so a large list
 // doesn't mint a fresh identity per row
@@ -51,7 +37,7 @@ import { SvgIcon } from "~/utils/icon";
 import { personColor } from "~~/shared/people";
 import type { Classification, Item } from "~~/shared/types";
 import { effectiveClassificationInFolder, formatKcal, formatWeight, isBareGroup, groupLineMg, splitWornQty, rowDisplayKcal } from "~~/shared/weights";
-import { isWaterName, itemQtyLabel, waterLiters } from "~~/shared/water";
+import { itemQtyLabel } from "~~/shared/water";
 import { consumableIcon } from "~/utils/itemMarks";
 
 // The share view's row (/s): name (a web-search link via <ItemName search>),
@@ -87,10 +73,7 @@ const isParent = computed(() => children.value.length > 0);
 const bareGroup = computed(() => isBareGroup(props.item, isParent.value));
 // a group shows its total (own + children); a leaf shows its own line weight
 // (`children` holds exactly this row's children, so the sum is O(children))
-const isWater = computed(() => isWaterName(props.item.name));
-const rowWeightMg = computed(() =>
-  rows.likeEditor && !isParent.value && !isWater.value ? props.item.unitWeightMg : groupLineMg(props.item, children.value),
-);
+const rowWeightMg = computed(() => groupLineMg(props.item, children.value));
 // The unit the row was TYPED in, exactly as the editor and the packing view resolve it
 // (ItemRow's rowUnit). Without this the same row read "32.5 oz" to the person who wrote
 // it and "920 g" to everyone they shared it with — the feature is that a row keeps the
@@ -182,7 +165,7 @@ const qtyLabel = computed(() =>
 // under the tent without first having to find the chevron (Ryan, 2026-12-15; they had
 // started closed, for a compact read). Local + per-view, NEVER persisted, matching
 // ReadonlyFolderSection (the owner's editor collapse can't bleed into the share).
-const { collapsed, toggle } = rows.folds?.nest(() => props.item.id) ?? localFold();
+const collapsed = ref(false);
 // The carrier, tagged only on the row that CLAIMS it (a child of a claimed group
 // inherits silently — the editor's checklist face draws the same line), from the
 // list's own people so the share reads exactly what the owner marked.
@@ -192,7 +175,7 @@ const rowPerson = computed(() =>
 </script>
 
 <template>
-  <div :data-read-item="item.id">
+  <div>
     <div class="item-row item item--ro">
       <span class="item__roname t-clip" :class="{ 'item__roname--group': isParent }">
         <span class="item__ronametext" :class="{ 't-clip': isParent }"><ItemName :item="item" :group="isParent" search /><span v-if="lineKcal" class="item__class" :class="{ 'item__class--derived': isParent }"> · {{ formatKcal(lineKcal) }} kcal</span><!--
@@ -201,7 +184,7 @@ const rowPerson = computed(() =>
         --><span v-if="rowPerson" class="item__carrier"><span class="swatch item__carrier-dot" :style="{ background: personColor(rowPerson) }" aria-hidden="true" /><span class="item__carrier-name">{{ rowPerson.name }}</span><span class="visually-hidden"> carries this</span></span></span>
         <!-- collapse a group of nested items — trails the name like the folder chevron.
              The name text truncates so a long group name never shoves the chevron off. -->
-        <NestChevron v-if="isParent" :collapsed="collapsed" :label="item.name || 'group'" @toggle="toggle" />
+        <NestChevron v-if="isParent" :collapsed="collapsed" :label="item.name || 'group'" @toggle="collapsed = !collapsed" />
         <!-- …and how many are behind it, while it is shut. Once a reader folds a group,
              the chevron is the only thing saying anything is in there — a turned-over
              chevron trailing a name reads as punctuation, not as three rows folded
@@ -216,10 +199,7 @@ const rowPerson = computed(() =>
       <!-- the widening class goes with the LABEL, not with the split: a bare group can carry
            one (qty is not a term in isBareGroup) and prints nothing for it, and the class
            widens the amount track for every row on the page -->
-      <span v-if="rows.likeEditor" class="t-num item__roqty">
-        <template v-if="isWater || !bareGroup"><span class="item__roqtynum" :class="{ 'item__roqtynum--one': !isWater && item.qty === 1 }">{{ isWater ? waterLiters(item.unitWeightMg * item.qty) : item.qty }}</span><span class="t-muted item__roqtyunit" :class="{ 'item__roqtyunit--times': !isWater }">{{ isWater ? "L" : "×" }}</span></template>
-      </span>
-      <span v-else class="t-num t-muted item__roqty" :class="{ 'item__qty--split': splitWorn && !bareGroup }">{{ qtyLabel }}</span>
+      <span class="t-num t-muted item__roqty" :class="{ 'item__qty--split': splitWorn && !bareGroup }">{{ qtyLabel }}</span>
       <!-- separate the qty and weight columns in the TEXT stream. On screen they're
            distinct grid cells, but flattened text (crawlers, LLMs, plain scrapers of
            this SSR'd share page) concatenates "×3" + "510" into "3510" — reading the
@@ -233,7 +213,7 @@ const rowPerson = computed(() =>
            the cell's own right edge — 20px right of where every number in the column
            stops, since a number ends where the 2ch unit slot begins. It is standing in
            for the number, so it belongs in the number's place. -->
-      <span class="t-num item__roweight" :class="{ 'item__roweight--derived': isParent || (rows.likeEditor && isWater), 'item__roweight--alone': rows.likeEditor ? bareGroup && !isWater : !qtyLabel }"><template v-if="isContextOnly" /><template v-else-if="rowWeightMg > 0">{{ formatWeight(rowWeightMg, rowUnit, { withUnit: false }) }}<span class="t-muted item__wunit">{{ rowUnit }}</span></template><template v-else>—<span class="item__wunit" /></template></span>
+      <span class="t-num item__roweight" :class="{ 'item__roweight--derived': isParent, 'item__roweight--alone': !qtyLabel }"><template v-if="isContextOnly" /><template v-else-if="rowWeightMg > 0">{{ formatWeight(rowWeightMg, rowUnit, { withUnit: false }) }}<span class="t-muted item__wunit">{{ rowUnit }}</span></template><template v-else>—<span class="item__wunit" /></template></span>
       <!-- CLASSIFICATION — a shirt for worn, a cookie for consumable (a droplet when
            the consumable is water), a backpack for a base row that has departed from a
            classed folder. See `showMark`: the mark is drawn only where the row differs
@@ -253,7 +233,7 @@ const rowPerson = computed(() =>
           <SvgIcon :icon="markIcon" aria-hidden="true" />
           <!-- a SPLIT already reads "×3 · 1 worn" in the amount cell, so a second
                "worn" here would only say it twice -->
-          <span v-if="!splitWorn || rows.likeEditor" class="visually-hidden"> · {{ markTitle.toLowerCase() }}</span>
+          <span v-if="!splitWorn" class="visually-hidden"> · {{ markTitle.toLowerCase() }}</span>
         </span>
       </span>
       <!-- the sub-line: the gear type (a quiet upright label, "Tent"/"Trail runners"), then
@@ -262,9 +242,9 @@ const rowPerson = computed(() =>
            italic caption voice. Any may be absent; each dot belongs to the part after it,
            so whatever comes first opens the line without one. -->
       <p v-if="item.commonName || variantOnRow || item.description" class="item__rosub">
-        <span v-if="item.commonName || variantOnRow" class="item__rotype"><span v-if="item.commonName" class="item__rogtype">{{ item.commonName }}</span
-        ><span v-if="variantOnRow" class="item__rovariant">{{ item.commonName ? " · " : "" }}{{ item.variant }}</span></span
-        ><span v-if="item.description" class="item__ronote"><span v-if="item.commonName || variantOnRow" class="item__rodot">{{ " · " }}</span>{{ item.description }}</span>
+        <span v-if="item.commonName" class="item__rogtype">{{ item.commonName }}</span
+        ><span v-if="variantOnRow" class="item__rovariant">{{ item.commonName ? " · " : "" }}{{ item.variant }}</span
+        ><span v-if="item.description" class="item__ronote">{{ item.commonName || variantOnRow ? " · " : "" }}{{ item.description }}</span>
       </p>
     </div>
     <!-- nested items: the same read row, indented one level (their weights sum into the

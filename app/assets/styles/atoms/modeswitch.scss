@@ -5,7 +5,8 @@
 // render none of it.
 //
 // FOUR ATTRIBUTES. data-mode is the mode picked: edit, pack or plan. data-face is how
-// the gear looks, edit or pack: the mode, held through Trip (useEditorMode). Everything
+// the gear looks, to read, to edit or to pack: the mode and the lock, held through Trip
+// (useEditorMode). Edit and Done are one more switch of it, on the same sequence. Everything
 // Gear ↔ Packing swaps is keyed on the face, so a switch to or from Trip changes none of
 // it: the view that leaves fades as it stood, and comes back as it left. data-rowface is
 // the face the rows wear: data-face half a fade late, when the slots start to move,
@@ -128,7 +129,7 @@
   pointer-events: none;
 }
 
-// ── Gear ↔ Packing: each folder's add row ────────────────────────────────────
+// ── Editing ↔ the rest: each folder's add row ────────────────────────────────────
 /* The add row FOLDS on a mode switch (--t-slot / --t-in / --t-out above), rather
    than vanishing 45px per folder in one frame: a one-track grid whose track, top
    padding and divider close with the other slots (the button's own padding too,
@@ -158,7 +159,7 @@
   min-height: 0;
   overflow: hidden;
 }
-.editor__body[data-face="pack"] .folder__add {
+.editor__body:not([data-face="edit"]) .folder__add {
   grid-template-rows: 0fr;
   padding-top: 0;
   border-top-width: 0;
@@ -171,7 +172,7 @@
     opacity var(--spring-fade-dur) var(--spring-fade),
     visibility 0s linear var(--mode-end);
 }
-.editor__body[data-face="pack"] .folder__add > :where(.folder__addbtn) {
+.editor__body:not([data-face="edit"]) .folder__add > :where(.folder__addbtn) {
   padding-block: 0; /* the button's own 12px, or the fold stops there */
 }
 
@@ -189,16 +190,23 @@
    over the gap a note had left or with the note cut through. The rows below it move
    with it rather than jumping a line in one frame. */
 
-// ── Reading ↔ editing ───────────────────────────────────────────────────────
-/* The two sides of each view and of the list's head, one shown (GearEditor's reading and
-   editing notes). They change places in one frame: a person who pressed Edit is about to
-   aim at something, and it should be there. The head follows the lock alone; the views
-   leave Packing its own rows (useEditorMode's `reading`). !important as every gate here. */
-.editor__body[data-reading] [data-side="edit"],
-.editor__body:not([data-reading]) [data-side="read"],
-.editor__body[data-editing] [data-head="read"],
-.editor__body:not([data-editing]) [data-head="edit"] {
+// ── Reading ↔ editing: the list's head, and the trip ─────────────────────────
+/* The gear is one set of rows that turns its face (atoms/item.scss). These two are drawn
+   twice, a side to read and a side to edit, one shown (GearEditor's reading and editing
+   notes). They change places with the rows' faces, and the head's height is one more slot:
+   it folds as a row does (GearEditor's row fold). !important as every gate here. */
+.editor__body[data-editing] [data-side="read"],
+.editor__body:not([data-editing]) [data-side="edit"] {
   display: none !important;
+}
+/* what only the editing head has, a line to add a trail or dates on, leaves and arrives as
+   a row's own marks do. The dates it already holds are on both. */
+.editor__body[data-editing="ending"] .head__add:not([data-set]) {
+  opacity: 0;
+  transition: opacity var(--t-out);
+}
+.head[data-entering] .head__add:not([data-set]) {
+  animation: fade-in var(--t-row-in) backwards;
 }
 
 // ── Gear ↔ Trip: a crossfade ─────────────────────────────────────────────────
@@ -257,7 +265,7 @@
   transition: opacity var(--t-out);
 }
 
-// ── Gear ↔ Packing: the add-folder row ───────────────────────────────────────
+// ── Editing ↔ the rest: the add-folder row ───────────────────────────────────────
 /* Edit-face furniture with no slot of its own, so it fades where it stands and its
    display rides the fade: one button, nothing under it to restyle. Keyed on the face,
    so to and from Trip it is one more block of the gear view, under the cover with the
@@ -265,7 +273,7 @@
 .editor__addfolder {
   transition: opacity var(--t-view-in);
 }
-.editor__body[data-face="pack"] .editor__addfolder {
+.editor__body:not([data-face="edit"]) .editor__addfolder {
   opacity: 0;
   transition:
     opacity var(--t-out),
