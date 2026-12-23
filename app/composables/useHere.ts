@@ -1,5 +1,6 @@
 import type { Ref } from "vue";
 import { isoDate } from "~~/shared/calendar";
+import { placeOf } from "~~/shared/places";
 import { cumulativeM, lineToTrail, type LatLon } from "~~/shared/polyline";
 import { dayClimbsForRanges } from "~~/shared/profile";
 import type { DisplayDistanceUnit } from "~~/shared/trailDistance";
@@ -128,7 +129,8 @@ export function useHere({ snapshot, days, routePoints, ranges, profile, profileM
    *  ("Hotel Saint Antoine"), else the night row's own ("Refuge de Miage") */
   const endName = (i: number) => {
     const d = days.value[i];
-    return walkOf(d)?.to?.label || dayStay(d)?.place || d?.label || null;
+    const stay = dayStay(d);
+    return walkOf(d)?.to?.label || (stay && placeOf(stay)?.label) || d?.label || null;
   };
   /** the climb left between two points, read off the profile as the day rows read theirs */
   const climb = (fromM: number, toM: number) =>

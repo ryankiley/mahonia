@@ -4,7 +4,7 @@ import { photonUrl, readPhoton, searchPlaces } from "../server/utils/placeSearch
 import { biasPoint, guessPlaceKind, locatedPlaces, mapsHref, mapStops, namesNoPlace, pinHref, placeKindOf, routePinKind, type MapPlace } from "../shared/places";
 import { jsonResponse, makeEvent, stubFetch } from "./helpers/http";
 
-// A trip day's "Add a place" search: Photon's GeoJSON read into the menu's rows, and the
+// A trip day's "Add something" search: Photon's GeoJSON read into the menu's rows, and the
 // route that asks for it. The network is stubbed; what's under test is what we ask
 // Photon, what we make of its answer, and what the route caches.
 
@@ -105,7 +105,7 @@ describe("reading Photon's answer", () => {
     ]);
   });
 
-  // what a day's "Add a place" puts on the route when the hike passes it (TrailPlanPanel pinOnRoute)
+  // what a day's "Add something" puts on the route when the hike passes it (TrailPlanPanel pinOnRoute)
   it("reads a sight as a landmark the route passes, drinking water as water, and a town or a trailhead as neither", () => {
     const pins = (features: Record<string, unknown>[]) => readPhoton({ features: features.map((f) => feature(f)) }).map((p) => [p.category, routePinKind(p.category)]);
     expect(

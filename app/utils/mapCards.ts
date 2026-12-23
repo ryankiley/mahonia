@@ -29,10 +29,10 @@ export function placeCard(s: MapStop): HTMLElement {
   text.append(popupLine("routemap__wptitle", s.label));
   const days = new Map<number, string[]>();
   for (const v of s.visits) {
-    const what = v.label === s.label ? v.what : `${v.what} at ${v.label}`;
-    days.set(v.day, [...(days.get(v.day) ?? []), what]);
+    const what = v.label === s.label ? (v.what === s.label ? "" : v.what) : `${v.what} at ${v.label}`;
+    days.set(v.day, [...(days.get(v.day) ?? []), ...(what ? [what] : [])]);
   }
-  for (const [day, whats] of days) text.append(popupLine("routemap__wpfact", `Day ${day} · ${whats.join(", ")}`));
+  for (const [day, whats] of days) text.append(popupLine("routemap__wpfact", [`Day ${day}`, whats.join(", ")].filter(Boolean).join(" · ")));
   const out = document.createElement("a");
   out.className = "link routemap__wplink";
   out.href = mapsHref(s);

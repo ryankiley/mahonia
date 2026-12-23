@@ -1,4 +1,4 @@
-// Place search for a trip day's "Add a place", asked of Photon (photon.komoot.io): see
+// Place search for a trip day's "Add something", asked of Photon (photon.komoot.io): see
 // shared/places.ts for why it's this service and not Google's.
 //
 // Photon's public server is free, keyless and fair-use ("please be fair - extensive usage

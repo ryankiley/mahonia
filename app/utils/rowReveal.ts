@@ -4,10 +4,10 @@ import { springCss } from "~/utils/spring";
 /**
  * AN ADD LINK BECOMES THE ROW, on a trip day, as "Add an item" does in a gear folder
  * (FolderRows' item-in and ItemRow's foldAway; Ryan, 2026-12-22: "the same we use on gear
- * page"): the row's name stands where the link was and doesn't move, its box grows under it
- * on the step spring while the rest of it fades in, and the links fade in as the growth
- * carries them down. By script and not a class because a trip row is itself a grid of lines,
- * with no one track to grow, so its height is read and run.
+ * page"): the row's name stands where the link was, in the link's own words until you type, and
+ * doesn't move. Its box grows under it on the step spring while the rest of it fades in, and the
+ * links fade in as the growth carries them down. By script and not a class because a trip row is
+ * itself a grid of lines, with no one track to grow, so its height is read and run.
  *
  * A row `apart` from its link is on a day with nothing else listed, whose links stand at the
  * page's margin: no link's words are where its name goes, so the name fades with the rest,
@@ -25,6 +25,15 @@ const lines = (row: Element) => ({ gridTemplateRows: getComputedStyle(row).gridT
 const fades = (row: Element, apart = false) => [...row.children].filter((c) => apart || !c.classList.contains("wprow__name"));
 /** the space over a row's name, which links riding under it make up at the closed end */
 const pulled = (row: Element) => `-${getComputedStyle(row).paddingTop}`;
+/** THE DAY'S LINE DRAWS DOWN to a row that opens under another (Ryan, 2026-12-23: "make the
+ *  dotted line draw to the next item when we start entry"), and back up as it folds. It's the row
+ *  above's (.tripday__rail's li::before), uncovered from its top, so its dots stand still. */
+const drawLine = (row: Element, timing: KeyframeAnimationOptions, back = false) => {
+  const line = [{ clipPath: "inset(0 0 100% 0)" }, { clipPath: "inset(0)" }];
+  return row.previousElementSibling?.animate(back ? line.reverse() : line, { ...timing, pseudoElement: "::before" });
+};
+/** the glyph the line runs to, which waits for it */
+const isGlyph = (el: Element) => el.classList.contains("wprow__rail");
 
 /**
  * `rows` have just been listed: the first where the link was, any after it (a hike's trail
@@ -48,11 +57,16 @@ export function revealRows(
   const ride = apart && linksStay;
   // the links ride down through where the row's words come in, so those wait for them
   const wait = ride ? { delay: step.duration / 3, fill: "backwards" as const } : {};
+  // one taking over from another row has its line already
+  const drawn = !from && drawLine(first, step);
   rows.forEach((r, k) => {
     // the first keeps the space over its name, which is what holds the name still
     const start = !k && from ? { height: `${from}px` } : { height: 0, paddingBottom: 0, ...(k ? { paddingTop: 0 } : {}) };
     r.animate([{ ...full[k], ...start }, full[k]!], step);
-    for (const el of k ? r.children : fades(r, apart)) el.animate([{ opacity: 0 }, {}], { ...fade, ...wait });
+    for (const el of k ? r.children : fades(r, apart)) {
+      const after = drawn && !k && isGlyph(el) ? { delay: step.duration / 3, fill: "backwards" as const } : wait;
+      el.animate([{ opacity: 0 }, {}], { ...fade, ...after });
+    }
   });
   if (ride) links?.animate([{ marginTop: pulled(first) }, { marginTop: 0 }], step);
   else {
@@ -72,6 +86,8 @@ export function foldRow(row: HTMLElement, links?: HTMLElement | null, apart = fa
   // apart, the links come back up through its words, which are gone before they get there
   const fade = { ...beat("fade"), ...(apart ? { duration: step.duration / 3 } : {}), fill: "forwards" as const };
   for (const el of fades(row, apart)) runs.push(el.animate([{}, { opacity: 0 }], fade));
+  const line = drawLine(row, step, true);
+  if (line) runs.push(line);
   if (links) {
     // pulled up by the space over the row's name, which goes with the row; out of sight
     // where the name is standing in for them

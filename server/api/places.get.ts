@@ -4,7 +4,7 @@ import { queryString, setNoIndex } from "../utils/http";
 import { searchPlaces } from "../utils/placeSearch";
 import { rateLimit } from "../utils/rateLimit";
 
-// `?q=` (and `lat`, `lon` to lean toward): up to six places for a trip day's "Add a place"
+// `?q=` (and `lat`, `lon` to lean toward): up to six places for a trip day's "Add something"
 // menu, or with `wide=1` for the map's "Where are you going?", from Photon (server/utils/placeSearch.ts). Public and read-only, like the
 // catalog's search: a list doesn't need an account or a server row to get a place.
 //

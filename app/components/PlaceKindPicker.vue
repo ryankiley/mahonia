@@ -1,5 +1,6 @@
-<script setup lang="ts">
-import { PLACE_KIND_COLUMNS, PLACE_KIND_META, PLACE_KIND_OPTIONS } from "~/utils/placeKinds";
+<script setup lang="ts" generic="K extends DayRowKind">
+import { type DayRowKind, PLACE_KIND_COLUMNS, PLACE_KIND_META } from "~/utils/placeKinds";
+import type { IconNode } from "~/utils/icon";
 import type { PlaceKind } from "~~/shared/types";
 
 // What kind of place a day's place is, picked on its row: its glyph (a bed, a fork and
@@ -12,8 +13,10 @@ const props = defineProps<{
   kind: PlaceKind;
   /** the place's name, for the control's */
   label: string;
+  /** the grid: a place's kinds, or on the row being added more than those (newRowOptions) */
+  options: { key: K; label: string; icon: IconNode }[];
 }>();
-const emit = defineEmits<{ pick: [kind: PlaceKind] }>();
+const emit = defineEmits<{ pick: [kind: K] }>();
 
 const meta = computed(() => PLACE_KIND_META[props.kind]);
 </script>
@@ -21,8 +24,8 @@ const meta = computed(() => PLACE_KIND_META[props.kind]);
 <template>
   <IconPicker
     class="wprow__rail"
-    :model-value="kind"
-    :options="PLACE_KIND_OPTIONS"
+    :model-value="(kind as K)"
+    :options="options"
     :columns="PLACE_KIND_COLUMNS"
     :label="`Kind of place for ${label}`"
     :trigger-label="`${meta.label}: ${label}, change kind`"

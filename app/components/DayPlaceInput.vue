@@ -3,6 +3,7 @@ import { namesNoPlace, PLACE_QUERY_MIN, type PickedPlace, type PlaceHit } from "
 import type { LatLon } from "~~/shared/polyline";
 import { MAX_LABEL_LEN } from "~~/shared/ops";
 import { IconMagnifyingGlass } from "~/icons/central";
+import { typeOneLine, vFit } from "~/composables/dom";
 import { findPlaces } from "~/utils/findPlaces";
 import { SvgIcon } from "~/utils/icon";
 
@@ -37,6 +38,8 @@ const props = defineProps<{
   /** a search, and nothing kept: the map's "Search map". Enter takes the first
    *  answer where none is lit, and leaving the field takes nothing */
   seek?: boolean;
+  /** the way out to Google Maps, for a place that's somewhere on it */
+  out?: string;
 }>();
 const emit = defineEmits<{
   add: [place: PickedPlace];
@@ -73,6 +76,7 @@ const active = ref(-1);
 watch(results, () => (active.value = -1));
 const open = computed(() => focused.value && results.value.length > 0 && text.value.trim().length >= PLACE_QUERY_MIN);
 const field = useTemplateRef<HTMLElement>("field");
+const input = useTemplateRef<HTMLInputElement | HTMLTextAreaElement>("input");
 const { above, room } = useSuggestPlacement(() => field.value, () => open.value);
 
 function take(hit?: PlaceHit) {
@@ -91,6 +95,10 @@ function take(hit?: PlaceHit) {
       ? { label, lat: hit.lat, lon: hit.lon, ...(hit.kind ? { kind: hit.kind } : {}), ...(hit.category ? { category: hit.category } : {}) }
       : { label },
   );
+  // a stop picked for "Bus" goes under it, and the field still says Bus
+  void nextTick(() => {
+    if (text.value === label) settled.value = text.value = props.value;
+  });
 }
 async function seekTo(hit?: PlaceHit) {
   const q = text.value.trim();
@@ -131,14 +139,20 @@ function onBlur() {
   focused.value = false;
   if (!props.seek) take();
 }
-onMounted(() => props.autofocus && field.value?.querySelector("input")?.focus());
+onMounted(() => props.autofocus && input.value?.focus());
 </script>
 
 <template>
   <div ref="field" class="placein">
-    <input
-      v-model="text"
+    <!-- a row's place is a textarea, as a folder's name is (FolderNameField): an input cut a long
+         hotel's name off beside its bin and grip on a phone. Enter never opens a line in it. -->
+    <component
+      :is="seek ? 'input' : 'textarea'"
+      v-fit
+      ref="input"
       class="field"
+      :value="text"
+      :rows="seek ? undefined : 1"
       :placeholder="placeholder"
       :maxlength="MAX_LABEL_LEN"
       :aria-label="label"
@@ -149,10 +163,14 @@ onMounted(() => props.autofocus && field.value?.querySelector("input")?.focus())
       :aria-activedescendant="open && active >= 0 ? `${id}-${active}` : undefined"
       autocomplete="off"
       spellcheck="false"
+      @input="(e: Event) => (text = typeOneLine(e))"
       @keydown="onKey"
       @focus="focused = true"
       @blur="onBlur"
     />
+    <!-- the arrow out, after the name's last word on whichever line that is: a field can't hold
+         one, so the name is set again over it, unseen, with the arrow following -->
+    <span v-if="out" class="field placein__after"><span class="placein__ghost">{{ text }}</span><MapsLink :href="out" :name="settled" /></span>
     <SvgIcon v-if="seek" class="placein__glass" :icon="IconMagnifyingGlass" aria-hidden="true" />
     <!-- mousedown.prevent on a row, as the gear list's menu has it: a press here is a
          press inside the control, and letting it take focus would close the menu under
@@ -198,13 +216,57 @@ onMounted(() => props.autofocus && field.value?.querySelector("input")?.focus())
 .placein > .field {
   width: 100%;
 }
+/* the field's height as padding round its line, so its first stays put as it takes a second */
+.placein > .field:not(input) {
+  display: block;
+  min-height: 0;
+  padding-block: calc((var(--field-h) - var(--leading-normal) * 1em) / 2);
+  resize: none;
+  overflow: hidden;
+}
 /* on a phone the add link takes the gear rows' compact line (atoms/item.scss), so the
    field it becomes does too, or the words would drop 6px as the link turned into it */
 @media (max-width: $bp-stack) {
-  .placein > .field {
+  .placein > .field,
+  .placein > .field:not(input) {
     min-height: 0;
     padding-block: var(--space-half);
     line-height: var(--leading-snug);
+  }
+}
+/* The name's copy: a .field too, so it breaks where the field does. Both leave the arrow's room at
+   the end of every line, and the arrow takes none, so it can't move a word or a line. */
+.placein:has(> .placein__after) {
+  --arrow-room: calc(var(--icon-gap) + var(--space-2));
+}
+.placein:has(> .placein__after) > .field.field:not(input) {
+  padding-inline-end: var(--arrow-room);
+}
+.placein > .placein__after.field:not(input) {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  border-color: transparent;
+  background: none;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  pointer-events: none;
+  container-type: size;
+}
+.placein__ghost {
+  visibility: hidden;
+}
+.placein__after :deep(.mapslink) {
+  margin-inline: var(--space-half) calc(-1 * (var(--after) + var(--arrow-room)));
+  vertical-align: middle;
+  /* from the middle of the small letters up to the middle of the line (TripPlaceAt) */
+  translate: 0 -0.11em;
+  pointer-events: auto;
+}
+/* under a line of the name, it reaches no further up than its own */
+@container (min-height: 2em) {
+  .placein__after :deep(.mapslink) {
+    --up: var(--space-1);
   }
 }
 /* over the field, whose padding leaves it room (RouteMap's .routemap__search); a press on it

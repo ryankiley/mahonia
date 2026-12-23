@@ -331,9 +331,18 @@ export const needsTextareaFit =
   import.meta.client && typeof CSS !== "undefined" && !CSS.supports("field-sizing", "content");
 
 export function fitTextarea(el: HTMLTextAreaElement | null | undefined): void {
-  if (!needsTextareaFit || !el) return;
+  if (!needsTextareaFit || el?.tagName !== "TEXTAREA") return; // an <input> is one line whatever it holds
   el.style.height = "auto";
-  el.style.height = `${el.scrollHeight}px`;
+  // one that isn't on screen has nothing to measure, and keeps its rows
+  if (el.scrollHeight) el.style.height = `${el.scrollHeight}px`;
+}
+/** A name typed in a textarea, which wraps where an input cuts it off, and still one line of text:
+ *  a pasted line break is a space. */
+export function typeOneLine(e: Event): string {
+  const el = e.target as HTMLTextAreaElement;
+  if (/[\r\n]/.test(el.value)) el.value = el.value.replace(/\s*[\r\n]+\s*/g, " ");
+  fitTextarea(el);
+  return el.value;
 }
 
 /** `v-fit`: a field that grows to its text, fitted on mount AND on update, because the text can

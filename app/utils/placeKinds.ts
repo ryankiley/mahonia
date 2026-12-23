@@ -3,8 +3,8 @@ import { CableCarGlyph, FerryGlyph, HikingBootGlyph, SuitcaseGlyph } from "../ic
 import type { IconNode } from "./icon";
 import { NIGHT_KIND_META } from "./nightKinds";
 import type { PinHue } from "./pinHues";
-import { placeKindOf } from "~~/shared/places";
-import type { DayEntry, PlaceKind } from "~~/shared/types";
+import { isPlainKind, placeKindOf } from "~~/shared/places";
+import { DAY_WALK, type DayEntry, type PlaceKind } from "~~/shared/types";
 
 /**
  * What each kind of place on a day is CALLED and what it LOOKS like, in one place, because
@@ -71,4 +71,18 @@ const KIND_WHAT: Record<PlaceKind, string> = {
   luggage: "Luggage transfer",
   shop: "Shop",
 };
-export const placeWhat = (e: Pick<DayEntry, "label" | "kind"> & { category?: string }) => e.category || KIND_WHAT[placeKindOf(e)];
+export const placeWhat = (e: Pick<DayEntry, "label" | "kind"> & { category?: string }) =>
+  // a word of the map's we don't know would read as a name of its own, and lead the row (placeLeads)
+  e.category && isPlainKind(e.category) ? e.category : KIND_WHAT[placeKindOf(e)];
+
+/** The grid on the row being added, which can turn out to be a hike too (Ryan,
+ *  2026-12-23: "collapse these into one 'add something' and then figure it out based on the icon
+ *  selected"): it leads the ways you get around. */
+export type DayRowKind = PlaceKind | typeof DAY_WALK;
+const NEW_ROW_OPTIONS: { key: DayRowKind; label: string; icon: IconNode }[] = [
+  ...PLACE_KIND_ROWS[0].map((k) => ({ key: k, ...PLACE_KIND_META[k] })),
+  { key: DAY_WALK, label: "Hike", icon: HIKE_END_ICON.trailhead },
+  ...PLACE_KIND_ROWS[1].map((k) => ({ key: k, ...PLACE_KIND_META[k] })),
+];
+/** …with no hike on a day that can't take one */
+export const newRowOptions = (hike: boolean) => (hike ? NEW_ROW_OPTIONS : NEW_ROW_OPTIONS.filter((o) => o.key !== DAY_WALK));

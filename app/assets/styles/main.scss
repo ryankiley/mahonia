@@ -35,6 +35,8 @@
 // reads from the width/height attributes, or is the same as the height, the art centred,
 // inside a container that sets --icon-slot: 1.
 :where(.svgicon) {
+  // its box is its ink exactly, so at a part of a pixel (after a word) an <svg>'s own clip shaves an edge
+  overflow: visible;
   width: auto;
   aspect-ratio: var(--icon-slot, auto);
   flex-shrink: 0; // a long name beside it gives way instead

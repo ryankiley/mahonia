@@ -280,7 +280,7 @@ describe("a shared day's night", () => {
     list.days![2] = { ...list.days![2]!, entries: [{ id: "e1", label: "Hotel", place: "Courmayeur", kind: "stay" }] };
     const days = await openTrip(mountView(list));
     expect(days[2]!.find(".trip__night").exists()).toBe(false);
-    expect(days[2]!.findAll(".trip__pins .trip__what").map((p) => p.text())).toContain("Hotel");
+    expect(days[2]!.findAll(".trip__pins .trip__what").map((p) => p.text())).toContain("Courmayeur");
   });
 
   // every trail end says its height (Ryan, 2026-12-22: "Always show it"), whichever row the
@@ -528,9 +528,9 @@ describe("a shared day's night", () => {
     expect(days[0]!.findAll(".trip__pins .trip__what").map((p) => p.text())).toEqual(["Hotel: Les Houches"]);
   });
 
-  // each row its common name, then where it is (Ryan, 2026-12-06: "common name of row,
-  // then a maps named location too")
-  it("reads a row's name, then where it is, which opens in Google Maps where it was picked", async () => {
+  // each row where it is, then what it is, as a gear row's product is over its type (Ryan,
+  // 2026-12-23: "I think we might want to invert it")
+  it("reads where a row is, which opens in Google Maps where it was picked, then what it is", async () => {
     const list = trip();
     list.days![1] = {
       ...list.days![1]!,
@@ -543,14 +543,14 @@ describe("a shared day's night", () => {
     const days = await openTrip(mountView(list));
     const [hike, , hotel, dinner, bakery] = days[1]!.findAll(".trip__pins .trip__row");
     expect(hike!.get(".trip__what").text()).toBe("Trailhead");
-    expect(hotel!.get(".trip__what").text()).toBe("Hotel");
-    const out = hotel!.get(".trip__sub a");
+    expect(hotel!.findAll(".trip__sub .tripday__part")[0]!.text()).toBe("Hotel");
+    const out = hotel!.get(".trip__what a");
     expect(out.text()).toBe("Hotel Bouton d'Or");
     expect(out.attributes("href")).toBe("https://www.google.com/maps/search/Hotel+Bouton+d'Or/@45.79222,6.96443,17z");
-    // typed by name, it's just its name, before its time
-    expect(dinner!.get(".trip__what").text()).toBe("Dinner");
+    // typed by name, it's just its name
+    expect(dinner!.get(".trip__what").text()).toBe("Le Serpolet");
     expect(dinner!.find("a").exists()).toBe(false);
-    expect(dinner!.findAll(".trip__sub .tripday__part").map((p) => p.text())).toEqual(["Le Serpolet", "7:00 PM"]);
+    expect(dinner!.findAll(".trip__sub .tripday__part").map((p) => p.text())).toEqual(["Dinner", "7:00 PM"]);
     // nothing but the time the editor guesses for it
     expect(bakery!.findAll(".trip__sub .tripday__part").map((p) => p.text())).toEqual(["About ~7:30 PM"]);
   });

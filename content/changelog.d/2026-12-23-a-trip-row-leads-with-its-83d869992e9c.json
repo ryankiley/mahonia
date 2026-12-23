@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "changed": [
+    "A trip row leads with its more specific name: the hotel's over Breakfast, but Meet Sam over the cafe.",
+    "Long names on a trip day wrap instead of being cut off.",
+    "One Add something row on a trip day adds a hike or a place, by its icon or its name.",
+    "A small loop marks the line that joins a hike's two ends."
+  ]
+}
