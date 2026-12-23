@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { counted } from "~~/shared/tidyText";
-import { dayColorSequence } from "~~/shared/categories";
 import {
   formatDistance,
   formatDistancePadded,
@@ -9,31 +8,32 @@ import {
   type DisplayDistanceUnit,
 } from "~~/shared/trailDistance";
 import { dayRanges } from "~~/shared/tripPlan";
-// gradeBandFor is the function the SHADING bands by, not a second copy of its two
+// gradeBandFor is the function the BARS band by, not a second copy of its two
 // thresholds — so the number under the cursor and the colour under the cursor can never
 // disagree about what "steep" means. There used to be a STEEP_PCT in this file saying 10
 // as well; two constants holding one idea is how a chart starts contradicting its tooltip.
-import { elevationAt, type GradeBand, gradeBandFor, gradeRuns, gradeSeries, gradeSpread, pieceBreaks } from "~~/shared/profile";
+import { elevationAt, gradeBandFor, gradeSeries, gradeSpread, pieceBreaks } from "~~/shared/profile";
 import { cutAt, metreOn } from "~~/shared/polyline";
 
-// The route's shape, cut into days.
+// The route's shape.
 //
-// This is the app's FIRST inline SVG, and it is meant to stay the only one. `CategoryBar`
-// covers everything that's a proportion of a whole; a profile isn't — it's a continuous
-// surface sampled hundreds of times, whose meaning is in its slope. A flex track of
-// column bars quantises slope away and costs hundreds of DOM nodes re-laid-out on every
-// keystroke. So: one filled path per day, one ridge line per day, and nothing else.
+// BARS, each as tall as its ground, grey but for the steep ones (Ryan, 2026-12-22). It was
+// a line in the day's colour over a faint wash of difficulty, and the wash had to stay
+// faint for the line to read; the bars turn that round, so where it gets hard is the one
+// thing the chart says. Moderate ground had an orange of its own and lost it: it came and
+// went a bar or two at a time and made the chart busy. The days aren't drawn either, since
+// each has a chart of its own below and its colour on the map; they are here for the one
+// picked under the map, which the rest of the route fades around.
+//
+// The bars are not elements: one path holds a day's steep bars and one the rest, so a
+// long route costs a dozen nodes rather than a node a bar.
 //
 // Two ceilings, so this doesn't become a charting layer:
 //   1. The only elements inside are <title>, <desc>, <path>, <line> and <ellipse>. The
-//      last two are the CURSOR — one interaction, not a chart primitive — and the list is
-//      written down here precisely so widening it stays a decision rather than a drift.
+//      last two are the CURSOR and where you are, and the list is written down here so
+//      widening it stays a decision rather than a drift.
 //      (An <ellipse> rather than a <circle> because the box is stretched; see the dot.)
 //   2. No <text>. preserveAspectRatio="none" stretches glyphs — every label lives in HTML.
-//
-// And one policy: M/L only, no bezier smoothing. A smoothed profile invents terrain
-// between samples, which is the same refusal the burn-down makes by not drawing a line
-// between two days.
 const props = defineProps<{
   /** elevations in metres, evenly spaced BY DISTANCE (see shared/gpx.ts) */
   profile: number[];
@@ -52,22 +52,19 @@ const props = defineProps<{
   /** the route's climb and drop, at FULL track resolution — see ListMeta.trailAscentM */
   ascentM?: number;
   descentM?: number;
-  /** a one-day chart's ridge colour, the day's own from the route's (a hike row's chart of
-   *  its stretch); the route's chart takes each day's from the palette */
-  color?: string;
   /** where on the route a one-day chart starts, so its cursor says where on the route it
    *  is: the trace is the route's distance, not the chart's */
   fromM?: number;
   /**
-   * The day picked under the map (DayKey), by index: its stretch keeps its colour and every
-   * other day's steps back to the grey of ground nobody walks, as the map leaves them
-   * (Ryan, 2026-12-07: "have the map only show that one day"). Null or absent: every day.
+   * The day picked under the map (DayKey), by index: its stretch keeps its strength and the
+   * rest of the route fades (Ryan, 2026-12-07: "have the map only show that one day"). Null or
+   * absent: every day.
    */
   focusDay?: number | null;
   /**
    * Where you are on the route, in its metres, once the map's "Show my location" has put
    * you on it (app/composables/useHere): the chart marks the spot in the map dot's blue,
-   * so the climb still ahead reads off the ridge past it. Null off the route or with the
+   * so the climb still ahead reads off the bars past it. Null off the route or with the
    * button off.
    */
   hereM?: number | null;
@@ -87,14 +84,13 @@ const props = defineProps<{
 const emit = defineEmits<{ trace: [alongM: number | null] }>();
 
 // A unitless drawing space. X is 0–1000, Y is 0–200, and CSS decides the physical size.
-// One thing is measured, the drawing's box: its width for the gap between days, which is in
-// real pixels (see DAY_GAP_PX), and its shape for the round dots (aspect). Everything else
-// scales with the box.
+// One thing is measured, the drawing's box, because the bars, the gaps and the dots are
+// in real pixels (see barPx).
 const VB_W = 1000;
 const VB_H = 200;
-// The cursor dot's radius, in viewBox units. Named because it appears twice — the X radius
-// is counter-scaled off it — and the two must never drift apart into an oval.
-const DOT_R = 10;
+// A dot's radius (the cursor's, yours), in real pixels: in the drawing's own units it shrank
+// with the chart, to nearly nothing on a phone.
+const DOT_PX = 4.5;
 /** How near an end the cursor has to be before the readout hangs from that edge instead of
  *  centring. A fraction of the track, so it costs no measurement — see .tprofile__read. */
 const EDGE_F = 0.15;
@@ -116,19 +112,22 @@ const flat = computed(() => hi.value - lo.value < FLAT_M);
 const span = computed(() => Math.max(1, hi.value - lo.value));
 
 /**
- * The drawing's width on screen, because the gaps are in pixels and everything else is in
- * viewBox units. Until it is measured (and on the server) a typical panel's, so the first
- * paint is already close.
+ * The drawing's box on screen. Until it is measured (and on the server) a typical panel's, so
+ * the first paint is already close.
  */
 const widthPx = ref(640);
+/** width/height of the drawing, which turns pixels across into pixels down (pxH) */
+const aspect = ref(640 / 92);
+/** pixels → viewBox units, across and down */
+const pxW = (px: number) => (px * VB_W) / widthPx.value;
+const pxH = (px: number) => (px * VB_H * aspect.value) / widthPx.value;
 
 /**
- * THE SPACE BETWEEN TWO HIKES, in real pixels: where the route breaks, the next line stands
+ * THE SPACE BETWEEN TWO HIKES, in real pixels: where the route breaks, the next one stands
  * apart as a hike of its own on the one chart (Ryan, 2026-12-22: "don't make two stacked charts
- * just make it obviously two hikes side by side"). A day's hairline (DAY_GAP_PX) read as one
- * ridge with a nick in it. The ground gives up the width, evenly, so a mile is as wide on
- * every hike; past GAPS_MAX_F of the chart the gaps share that, so a trip of many hikes on a
- * phone is still mostly ground.
+ * just make it obviously two hikes side by side"). The ground gives up the width, evenly, so a
+ * mile is as wide on every hike; past GAPS_MAX_F of the chart the gaps share that, so a trip of
+ * many hikes on a phone is still mostly ground.
  */
 const HIKE_GAP_PX = 24;
 const GAPS_MAX_F = 0.2;
@@ -155,19 +154,10 @@ function groundAt(xv: number): { m: number; piece: number } {
 const sampleM = (i: number) => (i / (props.profile.length - 1)) * props.totalDistanceM;
 const x = (i: number) => toX(sampleM(i));
 /**
- * Elevation → y, with FLOOR ROOM under the lowest point.
- *
- * The curve used to fill 92% of the box with 4% padding at each end, which put the route's
- * low point 8 units off the baseline — and the fill hangs BELOW the ridge by RIDGE_GAP, so
- * at the lowest point there was about one unit of shading left to see. The grade band that
- * matters most on a climb out of a valley was the one you could not read.
- *
- * 80% of the box with 14% beneath leaves 28 units of floor at the low point, which is
- * enough for the fill to state its band. It costs a little vertical exaggeration — the
- * curve is slightly flatter — and this chart has never been a mark you read a gradient off
- * by eye anyway; that is what the scrubber and the shading are for.
+ * Elevation → y, with FLOOR ROOM under the lowest point: 80% of the height, with 14% beneath,
+ * so the bar at the route's low point is still tall enough to be one.
  */
-const y = (ele: number) => VB_H - ((ele - lo.value) / span.value) * VB_H * 0.8 - VB_H * 0.14;
+const y = (ele: number) => VB_H * (0.86 - ((ele - lo.value) / span.value) * 0.8);
 
 /**
  * Each day's stretch of the drawing, in viewBox x, by cumulative distance — so a long day
@@ -206,42 +196,24 @@ const daySpans = computed(() => {
 /** the samples that start a piece of a route in pieces */
 const breaks = computed(() => pieceBreaks(props.profile.length, props.jumpsM, props.totalDistanceM));
 
-/** Whether day `index`'s stretch steps back for the day picked under the map. Ground no day
- *  walks (-1) is grey already. */
-const muted = (index: number) => props.focusDay != null && index !== -1 && index !== props.focusDay;
-
-/** One colour per day, from the palette built so consecutive picks sit far apart. Shared
- *  with the route map, so a day is the same colour on both marks. */
-const dayColors = computed(() => dayColorSequence(props.dayDistancesM.length));
+/** Whether a stretch steps back for the day picked under the map: every other day's, and the
+ *  ground no day walks (-1). */
+const muted = (index: number) => props.focusDay != null && index !== props.focusDay;
 
 /**
- * The gap between the day line and the difficulty beneath it, in viewBox units.
+ * A bar, and the space after it, in real pixels, so a narrow chart draws fewer bars rather than
+ * ever thinner ones. Narrow on purpose: the floor is the route's low point and not sea level,
+ * and wide bars read as amounts to compare from zero where narrow ones read as ground.
  *
- * The two encodings are separate claims — which day this is, and how hard it is — and they
- * were touching, which made the fill read as part of the line rather than as the ground
- * under it. A sliver of background between them is what says "these are two things".
- *
- * viewBox units, so it scales with the container the way everything else in this drawing
- * does; at the chart's usual height it lands around 2–3 real pixels.
+ * One step slimmer on a phone: at 4px a 40-mile route had a bar a mile there, and a short steep
+ * climb averaged away into its neighbours.
  */
-const RIDGE_GAP = 7;
+const BAR_PX = 4;
+const BAR_SLIM_PX = 3;
+/** The chart's width, not the window's, under which its bars are the slim ones. */
+const SLIM_UNDER_PX = 480;
+const barPx = computed(() => (widthPx.value < SLIM_UNDER_PX ? BAR_SLIM_PX : BAR_PX));
 
-/**
- * THE GAP BETWEEN TWO DAYS, in real pixels: the same hairline of background at any width.
- *
- * It used to be one omitted sample, which is a fraction of the ROUTE rather than of the
- * screen: 1000/239 viewBox units, so over four pixels across a desktop panel, wider than
- * the ridge it cut, and under one and a half on a phone, where the ridges' round caps
- * closed it altogether. A gap that says "a night falls here" has no reason to grow with
- * the window, so it is measured in the one unit that doesn't.
- */
-const DAY_GAP_PX = 2;
-/** Half the ridge's stroke (.tprofile__ridge): its round caps reach this far past the end
- *  of a run, so a ridge stops this much shorter for its visible gap to match the fill's. */
-const RIDGE_CAP_PX = 1;
-/** width/height of the drawing, so a dot (the cursor's, yours) can be counter-scaled back to
- *  a circle */
-const aspect = ref(1);
 const svgRef = useTemplateRef<SVGSVGElement>("svgRef");
 let sizer: ResizeObserver | undefined;
 watch(
@@ -261,115 +233,112 @@ watch(
 );
 onBeforeUnmount(() => sizer?.disconnect());
 
-/** The stretch `i` of daySpans, pulled in from each neighbour by `px`; the drawing's own
- *  two ends stay where they are, since nothing lies past them to be kept apart from. */
-function inset(i: number, px: number): { xa: number; xb: number } {
-  const s = daySpans.value[i]!;
-  const d = (px * VB_W) / widthPx.value;
-  return { xa: i > 0 ? s.xa + d : s.xa, xb: i < daySpans.value.length - 1 ? s.xb - d : s.xb };
-}
-
-/**
- * Every sample's drawn position, ONCE. The path builders below read from here rather than
- * re-projecting per run — the ridges and the fills each walk the whole profile, so this
- * used to be four projections per sample per render.
- */
-const pts = computed(() => props.profile.map((ele, i) => ({ x: x(i), y: y(ele) })));
-
-type Pt = { x: number; y: number };
-/** The ground's height `xv` across the drawing, which its ridge, its cursor and the dot that
+/** The ground's height `xv` across the drawing, which its bars, its cursor and the dot that
  *  marks you all read: where two hikes part, the one's `xv` is on. */
 function heightOn(xv: number): number {
   const { m, piece } = groundAt(xv);
   return elevationAt(props.profile, props.totalDistanceM, m, props.jumpsM, m === cuts.value[piece - 1]);
 }
 /**
- * The profile between two x positions: the samples strictly inside, and the curve cut
- * exactly at each end, so a day's marks stop where its gap starts rather than at whichever
- * sample happens to fall nearest.
+ * The grade at every sample: ONE series, which the bars and the readout both take from, so the
+ * number under the cursor can't contradict the colour under it.
  */
-function stretch(xa: number, xb: number): Pt[] {
-  const perM = (props.profile.length - 1) / props.totalDistanceM;
-  const at = (xv: number): Pt => ({ x: xv, y: y(heightOn(xv)) });
-  const out = [at(xa)];
-  for (let i = Math.floor(groundAt(xa).m * perM) + 1; i < groundAt(xb).m * perM; i++) out.push(pts.value[i]!);
-  out.push(at(xb));
-  return out;
-}
+const grades = computed(() => gradeSeries(props.profile, props.totalDistanceM, breaks.value));
+const gradeOn = (xv: number) =>
+  grades.value[Math.round((groundAt(xv).m / props.totalDistanceM) * (props.profile.length - 1))] ?? 0;
 
-const num = (v: number) => v.toFixed(1);
-/** The polyline through a stretch. */
-function ridgePath(p: readonly Pt[]): string {
-  return `M${p.map((q) => `${num(q.x)},${num(q.y)}`).join("L")}`;
-}
+/** Judged on the ROUNDED grade, the one the readout prints, so a bar and its number agree. */
+const isSteep = (grade: number) => gradeBandFor(Math.round(grade)) === "hard";
 
-/** The same stretch closed down to the baseline. */
-function fillPath(p: readonly Pt[]): string {
-  // the fill starts BELOW the ridge, clamped so a low point can't push it past the floor
-  const under = p.map((q) => `${num(q.x)},${num(Math.min(VB_H, q.y + RIDGE_GAP))}`);
-  return `M${num(p[0]!.x)},${VB_H}L${under.join("L")}L${num(p[p.length - 1]!.x)},${VB_H}Z`;
-}
+/** How many places across a bar its height and grade are averaged from: one alone would drop
+ *  whatever the samples either side of it say. */
+const BAR_READS = 6;
+interface Bar { xa: number; xb: number; top: number; grade: number; steep: boolean }
 
-/**
- * TWO encodings on one mark, on two different marks so they can't muddy each other.
- *
- * The RIDGE carries the day — the same palette the itinerary uses, at full opacity, so
- * "which day is this" is answered by a line you can actually see rather than by a 22%
- * wash. The FILL carries how hard the ground is. They're separate lists on purpose: a
- * day owns one contiguous stretch, while grade flips band many times inside it, so
- * intersecting them would produce a segment per crossing of two unrelated boundaries.
- */
-const dayRuns = computed(() => {
-  if (props.profile.length < 2 || !props.dayDistancesM.length) return [];
-  return daySpans.value.flatMap((s, i) => {
-    // Each day draws its own stretch and stops short of its neighbour: no run reaches back
-    // into the day before to meet it, which once left a sliver of the neighbouring colour
-    // showing through the gap.
-    const { xa, xb } = inset(i, DAY_GAP_PX / 2 + RIDGE_CAP_PX);
-    if (!(xb > xa)) return [];
-    return [{
-      ridge: ridgePath(stretch(xa, xb)),
-      // unassigned ground is grey — a quiet surface, not a category colour, because it
-      // is precisely the part of the route that has no day to belong to yet
-      color: s.index === -1 ? "var(--foreground-tertiary)" : (props.color ?? dayColors.value[s.index] ?? "var(--category-other)"),
-      index: s.index,
-    }];
+/** Each hike as its bars: as many as fit at barPx with as much space between, then eased to
+ *  fill it exactly. Spaced over the hike and not the day, so they run on across a night as one
+ *  walk (Ryan, 2026-12-22) and are all one width however short the days. */
+const hikeBars = computed(() => {
+  if (props.profile.length < 2 || !(props.totalDistanceM > 0)) return [];
+  return cutAt(0, cuts.value, props.totalDistanceM).map(([a, b]) => {
+    const xa = toX(a, true);
+    const xb = toX(b);
+    const gap = pxW(barPx.value);
+    const count = Math.max(1, Math.round((xb - xa + gap) / (gap * 2)));
+    // where a hike is too short for a bar and its space, the bar is all of it
+    const step = (xb - xa + gap) / count;
+    const w = step - gap;
+    return Array.from({ length: count }, (_, k): Bar => {
+      const from = xa + k * step;
+      let ele = 0;
+      let grade = 0;
+      for (let r = 0; r < BAR_READS; r++) {
+        const at = from + ((r + 0.5) / BAR_READS) * w;
+        ele += heightOn(at) / BAR_READS;
+        grade += gradeOn(at) / BAR_READS;
+      }
+      return { xa: from, xb: from + w, top: y(ele), grade, steep: isSteep(grade) };
+    });
   });
 });
 
-/**
- * Runs of like difficulty, filled — easy ground takes no hue at all.
- *
- * BROKEN AT THE DAY BOUNDARIES TOO, and that break IS the gap between days.
- *
- * It used to be one unbroken set of fills with a paper-coloured line ruled over the top,
- * which is a drawing of a gap rather than a gap: the shading ran straight through the
- * boundary and a stroke the colour of the page hid that it had. That only holds while the
- * page is exactly the colour the stroke claims and while nothing is painted over it
- * afterwards — and the fill fades toward the baseline, so a solid rule stood in it heavier
- * than the hole it was standing in for.
- *
- * Now a fill stops where its day's gap starts, the way the ridge above it does, and what
- * separates two days is DAY_GAP_PX of untouched background on both marks at once.
- *
- * Grade runs still SHARE a sample where two bands meet (see gradeRuns), so a change of
- * difficulty inside a day stays joined. Only the day boundary opens.
- */
-const gradeFills = computed(() => {
-  if (props.profile.length < 2 || !(props.totalDistanceM > 0)) return [];
-  const spans = daySpans.value.map((d, i) => ({ ...inset(i, DAY_GAP_PX / 2), day: d.index }));
-  const out: { fill: string; band: GradeBand; key: number; day: number }[] = [];
-  for (const r of gradeRuns(props.profile, props.totalDistanceM, breaks.value)) {
-    const ra = x(r.from);
-    const rb = x(r.to);
-    for (const s of spans) {
-      const xa = Math.max(ra, s.xa);
-      const xb = Math.min(rb, s.xb);
-      if (xb > xa) out.push({ fill: fillPath(stretch(xa, xb)), band: r.band, key: out.length, day: s.day });
+/** Whose ground a bar is, by its middle: where two days walk the same ground, the picked one's,
+ *  else the later's. */
+function dayOf(b: Bar): number {
+  const mid = (b.xa + b.xb) / 2;
+  const over = daySpans.value.filter((s) => mid >= s.xa && mid <= s.xb);
+  return (over.find((s) => s.index === props.focusDay) ?? over.at(-1))?.index ?? -1;
+}
+
+/** The bars a day at a time, broken where a hike is, so a picked day's can stay as the rest fade. */
+const dayRuns = computed(() => {
+  if (!props.dayDistancesM.length) return [];
+  return hikeBars.value.flatMap((bars) => {
+    const runs: { index: number; bars: Bar[] }[] = [];
+    for (const b of bars) {
+      const index = dayOf(b);
+      const last = runs.at(-1);
+      if (last?.index === index) last.bars.push(b);
+      else runs.push({ index, bars: [b] });
     }
-  }
-  return out;
+    return runs;
+  });
 });
+
+const num = (v: number) => v.toFixed(1);
+/** One bar, a pill: round at both ends, the radius counted each way since the box is stretched. */
+function barPath(b: Bar): string {
+  const rx = (b.xb - b.xa) / 2;
+  const ry = Math.min((rx * aspect.value * VB_H) / VB_W, (VB_H - b.top) / 2);
+  const arc = `A${num(rx)},${num(ry)} 0 0 1 `;
+  const head = num(b.top + ry);
+  const foot = num(VB_H - ry);
+  return `M${num(b.xa)},${foot}V${head}${arc}${num(b.xb)},${head}V${foot}${arc}${num(b.xa)},${foot}Z`;
+}
+
+/** The bar at `xv`, or the nearest to it from a gap. Null before there are any. */
+function barAt(xv: number): Bar | null {
+  const off = (b: Bar) => Math.max(b.xa - xv, xv - b.xb, 0);
+  let best: Bar | null = null;
+  for (const run of dayRuns.value) for (const b of run.bars) if (!best || off(b) < off(best)) best = b;
+  return best;
+}
+/** Where a mark on bar `b` is drawn: down its middle, its dot in the bar's round head. Between
+ *  two bars a dot cut a corner off each. What the mark SAYS stays as fine as the pointer. */
+function markOn(b: Bar): { x: number; y: number } {
+  const rx = (b.xb - b.xa) / 2;
+  return { x: b.xa + rx, y: b.top + (rx * aspect.value * VB_H) / VB_W };
+}
+
+/** The bars as they're drawn: on each stretch, a path for the steep ones and one for the rest. */
+const barFills = computed(() =>
+  dayRuns.value.flatMap((run, i) =>
+    [false, true].flatMap((steep) => {
+      const d = run.bars.filter((b) => b.steep === steep).map(barPath).join("");
+      return d ? [{ key: `${i}-${steep}`, d, steep, day: run.index }] : [];
+    }),
+  ),
+);
 
 // The spoken version carries the facts the shape encodes — a profile has no legend, so
 // this has to be stronger than CategoryBar's bare "Weight by folder". Built from the same
@@ -381,7 +350,7 @@ const description = computed(() => {
   const len = formatDistance(props.totalDistanceM, props.distanceUnit);
   const n = props.dayDistancesM.length;
   const climb = props.ascentM ? ` ${asHeight(props.ascentM)} ${heightUnit.value} of climb and ${asHeight(props.descentM ?? 0)} ${heightUnit.value} of descent.` : "";
-  // The shading is the only place difficulty is stated, and a profile has no legend and
+  // The bars' colour is the only place difficulty is stated, and a profile has no legend and
   // no <text> — so the spoken version has to carry it in figures. Proportions, not colour
   // names: "6.2 mi of it steep" is the fact; "red" is how it happens to be drawn.
   const spread = gradeSpread(props.profile, props.totalDistanceM, breaks.value);
@@ -462,7 +431,7 @@ const hoverX = ref<number | null>(null);
  *    the first thing a tap does is nothing.
  * 3. The scrub has to survive leaving the box. The chart is short and a finger wanders;
  *    capturing the pointer keeps the reading alive until release instead of dropping out
- *    the moment it strays above the ridge.
+ *    the moment it strays above the bars.
  */
 function onDown(e: PointerEvent) {
   if (e.pointerType !== "mouse") {
@@ -489,18 +458,8 @@ function onMove(e: PointerEvent) {
 const onLeave = () => (hoverX.value = null);
 
 /**
- * The SAME grade series the shading bands, computed once and read by index.
- *
- * Not a second calculation that happens to agree — the same numbers. The readout used to
- * difference the raw profile and could report −19% over a stretch the shading had painted
- * as easy, because the shading reads a smoothed series. Two defensible answers to one
- * question is still a contradiction on screen.
- */
-const grades = computed(() => gradeSeries(props.profile, props.totalDistanceM, breaks.value));
-
-/**
- * Evenly spaced marks across the drawing, each the distance over it. CSS decides how many are shown; this just supplies
- * the full set.
+ * Evenly spaced marks across the drawing, each the distance over it. CSS decides how many are
+ * shown; this just supplies the full set.
  *
  * TWENTY-FIVE, and the number is doing work. Every count shown has to contain the start,
  * the midpoint and the end, and each has to be a subset of the next so no mark ever
@@ -531,7 +490,7 @@ const hikeScales = computed(() =>
 
 const hover = computed(() => {
   const raw = hoverX.value;
-  if (raw == null || !props.profile.length) return null;
+  if (raw == null || !dayRuns.value.length) return null;
   // SNAPS to the summit and the low point when you come within SNAP_PX of them.
   //
   // A tolerance was needed either way — at 240 samples across the column a single index is
@@ -545,28 +504,30 @@ const hover = computed(() => {
   const extreme = near(hiIdx.value) ? "highest" : near(loIdx.value) ? "lowest" : null;
   const { m, piece } = groundAt(extreme ? x(extreme === "highest" ? hiIdx.value : loIdx.value) : raw);
   const at = toX(m, m === cuts.value[piece - 1]);
-  // the height on the ridge between the two samples either side, as the line is drawn
+  // the height between the two samples either side, finer than the bar it's over
   const ele = heightOn(at);
-  const grade = grades.value[Math.min(Math.round((m / props.totalDistanceM) * (props.profile.length - 1)), grades.value.length - 1)] ?? 0;
+  const bar = barAt(at);
+  if (!bar) return null;
   return {
     extreme,
-    x: at,
+    ...markOn(bar),
     distanceM: metreOn(piece, cuts.value, m),
     // what's read out: how far into this hike, as its scale counts
     walkedM: m - (cuts.value[piece - 1] ?? 0),
     ele,
-    grade,
+    // the bar's own grade, so the number is the one its colour was picked from
+    grade: bar.grade,
   };
 });
 
-/** Where you are, on the chart: the hereM prop's point on the ridge, or null when it's
+/** Where you are, on the chart: the hereM prop's bar, or null when it's
  *  off this chart (a day's chart, and you on another day). */
 const you = computed(() => {
   if (props.hereM == null || props.profile.length < 2 || !(props.totalDistanceM > 0)) return null;
   const along = props.hereM - (props.fromM ?? 0);
   if (along < 0 || along > props.totalDistanceM) return null;
-  const xv = toX(along);
-  return { x: xv, ele: heightOn(xv) };
+  const bar = barAt(toX(along));
+  return bar && markOn(bar);
 });
 
 // Fired from a WATCHER, not written into the readout above: the parent is being told the
@@ -602,75 +563,51 @@ const id = useId();
     >
       <title :id="`${id}-t`">Elevation profile</title>
       <desc :id="`${id}-d`">{{ description }}</desc>
-      <!-- Difficulty first, underneath: the fills are the ground, the ridges are the
-           itinerary drawn on top of it. -->
       <path
-        v-for="g in gradeFills"
-        :key="`g${g.key}`"
-        :d="g.fill"
-        class="tprofile__fill"
-        :class="[`is-${g.band}`, { 'is-muted': muted(g.day) }]"
+        v-for="b in barFills"
+        :key="b.key"
+        :d="b.d"
+        class="tprofile__bars"
+        :class="{ 'is-hard': b.steep, 'is-muted': muted(b.day) }"
       />
-      <!-- vector-effect is MANDATORY here: with preserveAspectRatio="none" the stroke
-           scales anisotropically, giving a fat horizontal ridge and a hairline vertical
-           one. This is the single easiest thing to get wrong in this file. -->
-      <path
-        v-for="(s, i) in dayRuns"
-        :key="`r${i}`"
-        :d="s.ridge"
-        :stroke="s.color"
-        class="tprofile__ridge"
-        :class="{ 'is-muted': muted(s.index) }"
-        fill="none"
-        vector-effect="non-scaling-stroke"
-      />
-      <!-- Nothing is drawn AT the day boundary. There used to be a paper-coloured rule
-           here, and a rule the colour of the page is a gap only for as long as nobody
-           paints over it and the page never changes colour. Both marks now stop where the
-           day stops (see dayRuns and gradeFills), so the boundary is a hole in the drawing
-           rather than a stroke standing in for one. -->
-      <!-- YOU, under the cursor's marks so a scrub still reads over it: a rule and a dot in
-           the map dot's blue, the dot counter-scaled to a circle as the cursor's is. -->
+      <!-- YOU, under the cursor's marks so a scrub still reads over it: a rule down to a dot in
+           the map dot's blue, the dot round as the cursor's is. -->
       <line
         v-if="you"
         :x1="you.x"
         :x2="you.x"
         y1="0"
-        :y2="VB_H"
+        :y2="you.y"
         class="tprofile__you-line"
         vector-effect="non-scaling-stroke"
       />
       <ellipse
         v-if="you"
         :cx="you.x"
-        :cy="y(you.ele)"
-        :rx="DOT_R * (VB_W / VB_H) / aspect"
-        :ry="DOT_R"
+        :cy="you.y"
+        :rx="pxW(DOT_PX)"
+        :ry="pxH(DOT_PX)"
         class="tprofile__you"
       />
       <!-- THE DOT FIRST, THE LINE OVER IT. The dot wears a paper-coloured casing so it
-           reads against the ridge it sits on, and painted last that casing rubbed out the
+           reads against the bars it sits on, and painted last that casing rubbed out the
            length of dotted line it covered — the cursor appeared to stop dead a few pixels
            short of the route and pick up again below. Drawn underneath, the casing still
            separates the dot from the line it marks and the cursor stays one unbroken run.
            -->
-      <!-- Where the cursor meets the route. Radii are in viewBox units on a box stretched
-           by preserveAspectRatio="none", so a <circle> would render as an ellipse. The
-           screen radii are rx·(W/VB_W) and ry·(H/VB_H); setting them equal gives
-           rx = ry·(VB_W/VB_H)/(W/H) — hence the counter-scale below. Getting it inverted
-           renders a dot four times wider than tall, which is how this was first written. -->
+      <!-- Where the cursor meets the route. The box is stretched, so a <circle> would render as
+           an ellipse; the radius is counted each way to come out round. -->
       <ellipse
         v-if="hover"
         :cx="hover.x"
-        :cy="y(hover.ele)"
-        :rx="DOT_R * (VB_W / VB_H) / aspect"
-        :ry="DOT_R"
+        :cy="hover.y"
+        :rx="pxW(DOT_PX)"
+        :ry="pxH(DOT_PX)"
         class="tprofile__dot"
       />
       <!-- The cursor's own position on the route. A <line>, which is inside this file's
-           stated ceiling of title/desc/path/line; non-scaling-stroke for the same reason
-           the ridge needs it, or with preserveAspectRatio="none" a vertical rule renders
-           as a hairline while a horizontal one renders fat. -->
+           stated ceiling of title/desc/path/line; non-scaling-stroke because the box is
+           stretched, or a vertical rule renders as a hairline and a horizontal one fat. -->
       <line
         v-if="hover"
         :x1="hover.x"
@@ -716,10 +653,7 @@ const id = useId();
            isn't. Steep is steep — a 15% descent is hard on the knees the way a 15% climb
            is hard on the lungs — so both take the same mark, and everything gentler is
            just a number. -->
-      <!-- Banded on the ROUNDED grade, the one actually on screen. Banding the raw value
-           printed "10%" in the moderate colour whenever the true grade was 9.6 — the
-           number and its own colour disagreeing, which is worse than either being off. -->
-      <span :class="`is-${gradeBandFor(Math.round(hover.grade))}`">{{ readGrade(hover.grade) }}</span>
+      <span :class="{ 'is-hard': isSteep(hover.grade) }">{{ readGrade(hover.grade) }}</span>
     </div>
 
     <!-- All twenty-five ticks are always rendered and CSS chooses how many to show, so
@@ -742,16 +676,9 @@ const id = useId();
 /* Stretches to its container and takes its height from CSS — the viewBox does the rest.
    Vertical exaggeration is therefore whatever the container is.
 
-   This USED to say the mark may never carry a slope-derived claim — no gradient shading,
-   no "steepest kilometre" — and it now does carry one, so here is the reversal and its
-   reasoning rather than a silently deleted rule.
-
-   The original argument was that a container-dependent vertical scale makes slope
-   unreadable off the silhouette. That is still true, and it is an argument against asking
-   the EYE to judge steepness from the shape. It is not an argument against colouring a
-   grade the code has computed from the data: the shading doesn't ask you to measure the
-   picture, it states a figure the picture happens to sit under. What stays banned is any
-   claim the geometry alone would have to support. */
+   So the EYE can't judge steepness from the shape, and the chart doesn't ask it to: the red
+   states a grade worked out from the data. What stays banned is any claim the geometry alone
+   would have to support. */
 .tprofile {
   display: block;
   width: 100%;
@@ -849,13 +776,9 @@ const id = useId();
    broken line rather than a dotted one. non-scaling-stroke on the element is what keeps
    them circular: without it preserveAspectRatio="none" would squash them into ovals. */
 .tprofile__cursor {
-  /* --foreground-secondary, not --foreground-tertiary. The cursor crosses two
-     backgrounds: bare background above the ridge and the grade shading below it. At
-     --foreground-tertiary the upper half read clearly and the lower half disappeared into
-     the fill, so the line looked like it stopped dead at the route — the same complaint
-     as a clipped line, from the opposite cause. One step darker carries it across both
-     without turning a hairline guide into a rule. */
-  stroke: var(--foreground-secondary);
+  /* the dot's own tone: it runs down the middle of a grey or a red bar, and anything
+     quieter was lost on the red */
+  stroke: var(--foreground-primary);
   stroke-width: 2;
   stroke-linecap: round;
   stroke-dasharray: 0 5;
@@ -920,7 +843,7 @@ const id = useId();
   left: 100%;
   transform: translate(-100%, calc(-100% - var(--space-1)));
 }
-/* The SAME hues the shading uses, so the number and the band under the cursor agree —
+/* The SAME hues the bars use, so the number and the bar under the cursor agree —
    but not the same tokens, and that is deliberate rather than sloppy.
    
    --category-* are validated as FILLS at ~3:1, and as text on --background-secondary in light
@@ -935,9 +858,6 @@ const id = useId();
 }
 .tprofile__read .is-hard {
   color: var(--grade-hard-foreground);
-}
-.tprofile__read .is-moderate {
-  color: var(--grade-moderate-foreground);
 }
 .tprofile__dot {
   fill: var(--foreground-primary);
@@ -956,61 +876,18 @@ const id = useId();
   stroke: var(--map-here);
   stroke-width: 1.5;
 }
-/* Solid, not a gradient.
- *
- * A fade was the first instinct and the wrong one at this size: the chart is 56–96px tall,
- * so a gradient spends most of its range on pixels that aren't there and leaves the hue
- * too weak to band by. A flat wash reads as ground, which is what it is.
- *
- * It is also the cheap way to keep the element ceiling at the top of this file standing:
- * a flat fill is CSS on a path that already existed, where a fade wants either a <defs>
- * with a <linearGradient> per run or a mask — both of which were tried and dropped. */
-/* EASY GROUND IS THE PAGE'S RAISED TONE, not a colour and not nothing.
-   It was a 10% foreground wash, which read as a grey band competing with the amber and the
-   red; then it was nothing, and nothing has a shape of its own here. Every stretch of easy
-   ground became a white column between two fills, wider and far more frequent than the 2px
-   cut between two days, so the eye read those columns as the breaks between days and the
-   day spacing looked broken (Ryan, 2026-12-06, twice). --background-secondary is a
-   surface, not a severity claim: under every day, one quiet block of ground, so the only
-   holes in it are the nights. */
-.tprofile__fill {
-  fill: var(--background-secondary);
-}
-/* Orange for moderate, red for hard — adjacent hues, so the separation has to come from
-   somewhere other than hue alone. It comes from WEIGHT: moderate sits noticeably lighter
-   than hard, so the two read apart even for someone who can't tell the hues apart at all.
-   Hue 62 rather than the palette's 50 for the same reason — every degree away from red's
-   25 is a degree of separation bought cheaply. */
-.tprofile__fill.is-moderate {
-  fill: var(--grade-moderate-fill);
-  opacity: 0.22;
-}
-/* Red for hard, and the SAME red the hover readout marks a steep grade with — one idea,
-   one hue. Yellow for moderate rather than orange: --category-pack sits 28° from this in hue
-   at a similar lightness, which is a classic red/green-deficient confusion pair, and a
-   difficulty signal is exactly the wrong place to ask someone to tell those apart. */
-.tprofile__fill.is-hard {
-  fill: var(--grade-hard-fill);
-  opacity: 0.34;
-}
-.tprofile__ridge {
-  /* non-scaling-stroke means this is real pixels, so it holds at any container size */
-  stroke-width: 2;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-  transition: stroke var(--spring-fade-dur) var(--spring-fade);
-}
-/* A DAY PICKED UNDER THE MAP (focusDay): every other day's ridge takes the grey of ground
-   no day walks, the map's ground line in this chart's own token, and its shading fades,
-   so the picked stretch is the one thing in colour. fill-opacity, not opacity: a band's
-   own opacity is its severity, and this multiplies with it rather than replacing it. */
-.tprofile__ridge.is-muted {
-  stroke: var(--foreground-tertiary);
-}
-.tprofile__fill {
+/* EVERY BAR IS THE GROUND, AND RED IS WHERE IT'S STEEP. The rest has a tone of its own and
+   not the page's, because a bar has to be seen to have a height. */
+.tprofile__bars {
+  fill: var(--grade-easy-fill);
   transition: fill-opacity var(--spring-fade-dur) var(--spring-fade);
 }
-.tprofile__fill.is-muted {
-  fill-opacity: 0.35;
+.tprofile__bars.is-hard {
+  fill: var(--grade-hard-fill);
+}
+/* A DAY PICKED UNDER THE MAP (focusDay): the rest of the route fades, so the picked stretch is
+   the one at full strength. */
+.tprofile__bars.is-muted {
+  fill-opacity: 0.3;
 }
 </style>

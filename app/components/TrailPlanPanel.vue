@@ -982,8 +982,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :here-m="here.fix?.kind === 'on' ? here.fix.alongM : null"
       @trace="traceM = $event"
     />
-    <!-- Where that shape actually is. Directly under the profile, in the same day
-         colours, so the two marks read as one answer rather than two charts.
+    <!-- Where that shape actually is. Directly under the profile, which fades around
+         the day picked here, so the two marks read as one answer rather than two charts.
 
          With no route yet it is here too, on the trip's places or asking where it's going, and
          the line is drawn on it (Ryan, 2026-12-21: "what if we have a map initially without the
@@ -1036,11 +1036,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
     </p>
     <!-- THE DAY COLOURS, keyed — the same treatment the folder colours get under the weight
          bar in Gear, because it is the same problem: a mark carries colour, and colour that
-         has to be learned from the mark itself is decoration. The map draws a coloured leg
-         and the profile draws a coloured ridge, and until now nothing said which day was
-         which except hovering a leg.
-         Under the MAP rather than the profile, though both use these colours, because one
-         key answers for both and it belongs after the last thing that spends them. -->
+         has to be learned from the mark itself is decoration. The map draws a coloured leg,
+         and until now nothing said which day was which except hovering one. -->
     <DayKey
       v-if="snapshot.routeGeometry && days.length"
       :days="days"
@@ -1462,12 +1459,11 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 </p>
                 <!-- THE DAY'S PROFILE, its stretch of the route's (Ryan, 2026-12-06: "put the
                      trail profile view of the day in the hike field"): the route's chart cut
-                     to the day, in the day's colour, read from the trailhead, and scrubbing
+                     to the day, read from the trailhead, and scrubbing
                      it moves the map's cursor along the same ground -->
                 <DayProfile
                   v-if="dayProfiles[i]"
                   :stretch="dayProfiles[i]!"
-                  :color="dayColors[i]"
                   :distance-unit="distanceUnit"
                   @trace="traceM = $event"
                 />

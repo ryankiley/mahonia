@@ -9,6 +9,10 @@ enableAutoUnmount(afterEach);
 // a 5 km route that climbs and comes part of the way back down, one day long
 const profile = Array.from({ length: 24 }, (_, i) => 1000 + (i < 16 ? i * 20 : (31 - i) * 20));
 
+/** the bars in a path: where each starts and ends across the chart, and how high its side goes */
+const barsOf = (d: string) =>
+  [...d.matchAll(/M([\d.]+),[\d.]+V([\d.]+)A[\d.]+,[\d.]+ 0 0 1 ([\d.]+),/g)].map((m) => ({ from: Number(m[1]), top: Number(m[2]), to: Number(m[3]) }));
+
 describe("a route with no shape to show", () => {
   const over = (up: number[]) =>
     mount(TrailProfile, { props: { profile: up, dayDistancesM: [5000], distanceUnit: "km", totalDistanceM: 5000, jumpsM: [] } });
@@ -41,15 +45,16 @@ describe("the cursor", () => {
 // the chart, or read off it, is a height nobody walks at.
 describe("a route in two areas", () => {
   const areas = Array.from({ length: 51 }, (_, i) => (i <= 30 ? 1000 : 500));
-  const heightsOf = (path: string) => new Set([...path.matchAll(/,([\d.]+)/g)].map((m) => m[1]));
 
-  it("draws a day that walks in both as two ridges, each at its own height", () => {
+  it("draws a day that walks in both as two runs of bars, each at its own height", () => {
     const w = mount(DayProfile, { props: { stretch: { profile: areas, fromM: 700, lengthsM: [5000], jumpsM: [3000] }, distanceUnit: "km" } });
-    const ridges = w.findAll(".tprofile__ridge").map((r) => r.attributes("d")!);
-    expect(ridges).toHaveLength(2);
-    expect(ridges.map((d) => heightsOf(d).size)).toEqual([1, 1]);
+    const runs = w.findAll(".tprofile__bars");
+    expect(runs).toHaveLength(2);
+    const tops = runs.map((r) => new Set(barsOf(r.attributes("d")!).map((b) => b.top)));
+    expect(tops.map((t) => t.size)).toEqual([1, 1]);
+    expect([...tops[0]!][0]).toBeLessThan([...tops[1]!][0]!);
     // level ground on both: no slope from the one down to the other
-    expect(new Set(w.findAll(".tprofile__fill").map((f) => f.classes().join(" "))).size).toBe(1);
+    expect(runs.some((r) => r.classes().includes("is-hard"))).toBe(false);
   });
 
   it("puts the cursor and your place on one height or the other, never between", async () => {
@@ -100,14 +105,15 @@ describe("a route in two areas", () => {
 
   // (Ryan, 2026-12-22: "make it obviously two hikes side by side")
   it("stands hikes apart, and keeps a trip of many mostly ground", () => {
-    const xs = (d: string) => [...d.matchAll(/[ML]([\d.]+),/g)].map((m) => Number(m[1]));
+    // gentle enough to be one difficulty, so each hike's bars are one path
+    const gentle = profile.map((e) => e / 4);
     const gaps = (jumpsM: number[]) => {
-      const w = mount(TrailProfile, { props: { profile, dayDistancesM: [5000], distanceUnit: "km", totalDistanceM: 5000, jumpsM } });
-      const runs = w.findAll(".tprofile__ridge").map((r) => xs(r.attributes("d")!));
+      const w = mount(TrailProfile, { props: { profile: gentle, dayDistancesM: [5000], distanceUnit: "km", totalDistanceM: 5000, jumpsM } });
+      const runs = w.findAll(".tprofile__bars").map((r) => barsOf(r.attributes("d")!));
       expect(runs).toHaveLength(jumpsM.length + 1);
-      expect(runs[0]![0]).toBe(0);
-      expect(runs.at(-1)!.at(-1)).toBe(1000);
-      return runs.slice(1).map((r, i) => r[0]! - runs[i]!.at(-1)!);
+      expect(runs[0]![0]!.from).toBe(0);
+      expect(runs.at(-1)!.at(-1)!.to).toBe(1000);
+      return runs.slice(1).map((r, i) => r[0]!.from - runs[i]!.at(-1)!.to);
     };
     const [two] = gaps([2500]);
     expect(two).toBeGreaterThan(30);
@@ -125,10 +131,16 @@ describe("a day picked under the map, on the profile", () => {
     const w = mount(TrailProfile, {
       props: { profile, dayDistancesM: [2000, 3000], distanceUnit: "km", totalDistanceM: 5000, jumpsM: [], focusDay: 1 },
     });
-    const ridges = w.findAll(".tprofile__ridge");
-    expect(ridges.map((r) => r.classes().includes("is-muted"))).toEqual([true, false]);
+    const faded = w.findAll(".tprofile__bars.is-muted").length;
+    expect(faded).toBeGreaterThan(0);
+    expect(faded).toBeLessThan(w.findAll(".tprofile__bars").length);
+    // ground no day walks steps back too, so walking less of it lights fewer
+    const lit = () => w.findAll(".tprofile__bars:not(.is-muted)").flatMap((p) => barsOf(p.attributes("d")!)).length;
+    const all = lit();
+    await w.setProps({ dayDistancesM: [2000, 2000] });
+    expect(lit()).toBeLessThan(all);
     await w.setProps({ focusDay: null });
-    expect(w.findAll(".tprofile__ridge.is-muted, .tprofile__fill.is-muted")).toHaveLength(0);
+    expect(w.findAll(".tprofile__bars.is-muted")).toHaveLength(0);
   });
 });
 
@@ -141,6 +153,51 @@ describe("days typed past the route's end", () => {
     const w = mount(TrailProfile, {
       props: { profile, dayDistancesM: [5500, 4000], distanceUnit: "km", totalDistanceM: 5000, jumpsM: [] },
     });
-    expect(w.findAll(".tprofile__ridge")).toHaveLength(1);
+    const bars = w.findAll(".tprofile__bars").flatMap((p) => barsOf(p.attributes("d")!));
+    expect(Math.min(...bars.map((b) => b.from))).toBe(0);
+    expect(Math.max(...bars.map((b) => b.to))).toBe(1000);
+  });
+});
+
+// Fitted a day at a time, the bars of a day a few pixels wide came out thinner than its neighbours'.
+describe("a trip of many days", () => {
+  it("draws every bar one width", () => {
+    const w = mount(TrailProfile, {
+      props: { profile, dayDistancesM: Array.from({ length: 25 }, () => 200), distanceUnit: "km", totalDistanceM: 5000, jumpsM: [] },
+    });
+    const bars = w.findAll(".tprofile__bars").flatMap((p) => barsOf(p.attributes("d")!)).sort((a, b) => a.from - b.from);
+    const widths = bars.map((b) => b.to - b.from);
+    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(0.3);
+  });
+
+  it("fades all but the picked day where two days walk the same ground", () => {
+    const over = [{ fromM: 0, toM: 5000 }, { fromM: 2000, toM: 5000 }];
+    const lit = (focusDay: number) => {
+      const w = mount(TrailProfile, {
+        props: { profile, dayDistancesM: [5000, 3000], ranges: over, distanceUnit: "km", totalDistanceM: 5000, jumpsM: [], focusDay },
+      });
+      return w.findAll(".tprofile__bars:not(.is-muted)").flatMap((p) => barsOf(p.attributes("d")!)).length;
+    };
+    expect(lit(0)).toBeGreaterThan(lit(1));
+    expect(lit(1)).toBeGreaterThan(0);
+  });
+});
+
+describe("the steep bars", () => {
+  it("are the ones the cursor reads as steep", async () => {
+    // 2.5 km level, then 2.5 km climbing at 16%
+    const climb = Array.from({ length: 101 }, (_, i) => 1000 + Math.max(0, i - 50) * 8);
+    const w = mount(TrailProfile, {
+      props: { profile: climb, dayDistancesM: [5000], distanceUnit: "km", totalDistanceM: 5000, jumpsM: [] },
+    });
+    w.get("svg").element.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 64, right: 1000, bottom: 64, x: 0, y: 0, toJSON: () => ({}) });
+    const drawn = w.findAll(".tprofile__bars").flatMap((p) => barsOf(p.attributes("d")!).map((b) => ({ ...b, steep: p.classes().includes("is-hard") })));
+    expect(new Set(drawn.map((b) => b.steep))).toEqual(new Set([true, false]));
+    for (const b of drawn) {
+      await w.get("figure").trigger("pointermove", { clientX: (b.from + b.to) / 2, pointerType: "mouse" });
+      const read = w.get(".tprofile__read > :last-child");
+      expect(read.classes().includes("is-hard")).toBe(b.steep);
+      expect(Math.abs(Number.parseInt(read.text().replace("−", "-"))) >= 10).toBe(b.steep);
+    }
   });
 });
