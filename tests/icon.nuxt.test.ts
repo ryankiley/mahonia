@@ -9,6 +9,8 @@
 import { describe, expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
 import { ICON_STROKES, SvgIcon, type IconNode } from "~/utils/icon";
+import { clockIcon } from "~/utils/clockIcon";
+import { artOf } from "../scripts/iconArt";
 import * as central from "~/icons/central";
 import * as ours from "~/icons/mahonia";
 
@@ -54,6 +56,45 @@ describe("SvgIcon", () => {
     const out = svgOpen(html({ icon: central.IconFormSquare, size: "xl" }, { class: "item__boxicon is-on", "aria-hidden": "true" }));
     expect(out).toMatch(/class="svgicon svgicon--xl item__boxicon is-on"/);
     expect(out).toMatch(/aria-hidden="true"/);
+  });
+});
+
+describe("trim", () => {
+  it("is off unless asked for", () => {
+    const out = svgOpen(html({ icon: central.IconMapPin }));
+    expect(out).toContain('viewBox="0 0 24 24"');
+    expect(out).not.toContain("--trim");
+  });
+
+  it("cuts the box to the art, its line included, and says how wide that is", () => {
+    // the pin's path runs from 5 to 19
+    const out = svgOpen(html({ icon: central.IconMapPin, trim: true }));
+    const [left, top, w, h] = out.match(/viewBox="([^"]+)"/)![1]!.split(" ").map(Number);
+    expect([left, w]).toEqual([expect.closeTo(4.1, 5), expect.closeTo(15.8, 5)]);
+    expect([top, h]).toEqual([0, 24]);
+    expect(Number(out.match(/--trim: ([\d.]+)/)![1])).toBeCloseTo(15.8 / 24, 5);
+  });
+
+  it("reads a curve where it's drawn, not at the points that pull it", () => {
+    const bow: IconNode = [["path", { d: "M12 4C20 4 20 20 12 20" }]];
+    const [left, w] = artOf(bow);
+    expect(left).toBeCloseTo(11.1, 5);
+    expect(left + w).toBeCloseTo(18.9, 1);
+  });
+
+  it("leaves a glyph drawn with an arc its whole slot", () => {
+    expect(artOf([["path", { d: "M8 4A4 4 0 0 1 8 12" }]])).toEqual([0, 24]);
+  });
+
+  // `npm run icons:trim` writes them
+  it("keeps with a glyph the art it measures", () => {
+    const kept = ALL.filter(([, icon]) => icon[0]![2]);
+    expect(kept.length).toBeGreaterThan(5);
+    for (const [name, icon] of [...kept, ["clockIcon", clockIcon(4.5)] as const]) expect(icon[0]![2], name).toEqual(artOf(icon));
+  });
+
+  it("draws a glyph with no art of its own in its whole slot", () => {
+    expect(svgOpen(html({ icon: [["path", { d: "M8 4V20" }]], trim: true }))).toContain('viewBox="0 0 24 24"');
   });
 });
 

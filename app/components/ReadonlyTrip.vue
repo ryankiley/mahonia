@@ -324,15 +324,15 @@ const tripId = useId();
         <div v-if="!walksNowhere(i) && (daySunTimes[i] || dayWeather[i])" class="tripday__data">
             <span v-if="daySunTimes[i]" class="tripday__cell">
               <template v-if="daySunTimes[i]!.rise">
-                <SvgIcon :icon="IconSunriseArrowUp" class="tripday__gl" aria-hidden="true" />
+                <SvgIcon trim :icon="IconSunriseArrowUp" class="tripday__gl" aria-hidden="true" />
                 <span class="t-num"><span class="visually-hidden">Sunrise </span>{{ daySunTimes[i]!.rise }}</span>
                 <span class="tripday__drop">
-                  <SvgIcon :icon="IconSunsetArrowDown" class="tripday__gl" aria-hidden="true" />
+                  <SvgIcon trim :icon="IconSunsetArrowDown" class="tripday__gl" aria-hidden="true" />
                   <span class="t-num"><span class="visually-hidden">Sunset </span>{{ daySunTimes[i]!.set }}</span>
                 </span>
               </template>
               <template v-else>
-                <SvgIcon :icon="IconSun" class="tripday__gl" aria-hidden="true" />
+                <SvgIcon trim :icon="IconSun" class="tripday__gl" aria-hidden="true" />
                 <span class="t-num">{{ daySunTimes[i]!.text }}</span>
               </template>
             </span>
@@ -349,18 +349,18 @@ const tripId = useId();
                 rel="noopener noreferrer"
                 :aria-label="dayWeather[i]!.label"
               >
-                <SvgIcon v-if="dayWeather[i]!.icon" :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
+                <SvgIcon trim v-if="dayWeather[i]!.icon" :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
                 <span class="t-num prose-link">{{ dayWeather[i]!.line }}</span>
               </a>
               <template v-else>
-                <SvgIcon :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
+                <SvgIcon trim :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
                 <span class="visually-hidden">{{ dayWeather[i]!.label }}</span>
                 <span class="t-num" aria-hidden="true">{{ dayWeather[i]!.line }}</span>
               </template>
             </span>
             <!-- a warning in force there, as the editor shows it -->
             <span v-if="dayWeather[i]?.alert" class="tripday__cell tripday__alert">
-              <SvgIcon :icon="IconExclamationTriangle" class="tripday__gl" aria-hidden="true" />
+              <SvgIcon trim :icon="IconExclamationTriangle" class="tripday__gl" aria-hidden="true" />
               <span class="t-num">{{ dayWeather[i]!.alert }}</span>
             </span>
         </div>
@@ -407,32 +407,32 @@ const tripId = useId();
                   <!-- together, so they drop under the link as one where they don't fit beside it -->
                   <span v-if="hikeFigs(i)" class="tripday__hikefigsrow">
                     <span v-if="dayDistancesM[i] && !distanceOnChart(i)" class="tripday__hikepart">
-                      <SvgIcon :icon="IconFootsteps" class="tripday__gl" aria-hidden="true" />
+                      <SvgIcon trim :icon="IconFootsteps" class="tripday__gl" aria-hidden="true" />
                       <span><span class="visually-hidden">Distance </span><span class="tripday__fig">{{ distanceFig(dayDistancesM[i]!) }}</span> {{ distanceUnit }}</span>
                     </span>
                     <!-- the editor's walking time, its glyph the clock its band reads -->
                     <span v-if="dayHours[i]" class="tripday__hikepart">
-                      <SvgIcon :icon="clockIcon(dayHours[i]!)" class="tripday__gl" aria-hidden="true" />
+                      <SvgIcon trim :icon="clockIcon(dayHours[i]!)" class="tripday__gl" aria-hidden="true" />
                       <span><span class="visually-hidden">Walking time </span><span class="tripday__fig">{{ formatHours(dayHours[i]!) }}</span></span>
                     </span>
                     <!-- `!= null`: a day that genuinely climbs nothing still has a climb to report -->
                     <span v-if="climbFor(i) != null" class="tripday__hikepart">
-                      <SvgIcon :icon="StairsGlyph" class="tripday__gl" aria-hidden="true" />
+                      <SvgIcon trim :icon="StairsGlyph" class="tripday__gl" aria-hidden="true" />
                       <span><span class="visually-hidden">Climb </span><span class="tripday__fig">{{ heightFig(climbFor(i)!) }}</span> {{ heightUnit }}</span>
                     </span>
                     <span v-if="descentFor(i) != null" class="tripday__hikepart">
-                      <SvgIcon :icon="StairsGlyph" class="tripday__gl tripday__gl--down" aria-hidden="true" />
+                      <SvgIcon trim :icon="StairsGlyph" class="tripday__gl tripday__gl--down" aria-hidden="true" />
                       <span><span class="visually-hidden">Descent </span><span class="tripday__fig">{{ heightFig(descentFor(i)!) }}</span> {{ heightUnit }}</span>
                     </span>
                   </span>
                 </p>
                 <p v-if="hikeFacts(i)" class="tripday__hikeline">
                   <span v-for="line in dayFactLines[i]" :key="line.key" class="tripday__hikepart">
-                    <SvgIcon :icon="line.icon" class="tripday__gl" :class="{ 'tripday__gl--down': line.down }" aria-hidden="true" />
+                    <SvgIcon trim :icon="line.icon" class="tripday__gl" :class="{ 'tripday__gl--down': line.down }" aria-hidden="true" />
                     <span><template v-for="(part, pi) in line.parts" :key="pi"><span v-if="part.fig" class="tripday__fig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span>
                   </span>
                   <span v-if="endsAtFact(i)" class="tripday__hikepart">
-                    <SvgIcon :icon="HIKE_END_ICON.trailend" class="tripday__gl" aria-hidden="true" />
+                    <SvgIcon trim :icon="HIKE_END_ICON.trailend" class="tripday__gl" aria-hidden="true" />
                     <span>Ends at <span class="tripday__fig">{{ campHeights[i] }}</span></span>
                   </span>
                 </p>

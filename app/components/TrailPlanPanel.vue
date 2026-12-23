@@ -1153,15 +1153,15 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                      each glyph before its time (Ryan, 2026-12-06: "sunrise and sunset icons
                      ... like we do for elevation and descent"). A polar day says what it is. -->
                 <template v-if="daySunTimes[i]!.rise">
-                  <SvgIcon :icon="IconSunriseArrowUp" class="tripday__gl" aria-hidden="true" />
+                  <SvgIcon trim :icon="IconSunriseArrowUp" class="tripday__gl" aria-hidden="true" />
                   <span class="t-num">{{ daySunTimes[i]!.rise }}</span>
                   <span class="tripday__drop">
-                    <SvgIcon :icon="IconSunsetArrowDown" class="tripday__gl" aria-hidden="true" />
+                    <SvgIcon trim :icon="IconSunsetArrowDown" class="tripday__gl" aria-hidden="true" />
                     <span class="t-num">{{ daySunTimes[i]!.set }}</span>
                   </span>
                 </template>
                 <template v-else>
-                  <SvgIcon :icon="IconSun" class="tripday__gl" aria-hidden="true" />
+                  <SvgIcon trim :icon="IconSun" class="tripday__gl" aria-hidden="true" />
                   <span class="t-num">{{ daySunTimes[i]!.text }}</span>
                 </template>
               </button>
@@ -1171,7 +1171,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
           <span v-if="estimates[i]" class="plan__cell tripday__cell">
             <Tooltip :text="burnTip" preferred-placement="top">
               <button type="button" class="plan__est" :aria-label="`About ${formatKcal(roundKcal(estimates[i]!.totalKcal))} kcal burned`">
-                <SvgIcon :icon="IconFire2" class="tripday__gl" aria-hidden="true" />
+                <SvgIcon trim :icon="IconFire2" class="tripday__gl" aria-hidden="true" />
                 <span class="t-num">~{{ formatKcal(roundKcal(estimates[i]!.totalKcal)) }} <span class="t-muted">kcal</span></span>
               </button>
             </Tooltip>
@@ -1208,18 +1208,18 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               rel="noopener noreferrer"
               :aria-label="dayWeather[i]!.label"
             >
-              <SvgIcon v-if="dayWeather[i]!.icon" :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
+              <SvgIcon trim v-if="dayWeather[i]!.icon" :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
               <span class="t-num prose-link">{{ dayWeather[i]!.line }}</span>
             </a>
             <Tooltip v-else-if="dayWeather[i]!.tip" :text="dayWeather[i]!.tip!" preferred-placement="top">
               <button type="button" class="plan__est" :aria-label="dayWeather[i]!.label">
-                <SvgIcon :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
+                <SvgIcon trim :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
                 <span class="t-num">{{ dayWeather[i]!.line }}</span>
               </button>
             </Tooltip>
             <!-- a day that's over: what it had there, its words in full for a screen reader -->
             <template v-else>
-              <SvgIcon :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
+              <SvgIcon trim :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
               <span class="visually-hidden">{{ dayWeather[i]!.label }}</span>
               <span class="t-num" aria-hidden="true">{{ dayWeather[i]!.line }}</span>
             </template>
@@ -1231,7 +1231,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                monochrome, and --danger is spent on destruction alone. No tip and no link of
                its own: the forecast link beside it opens a page that leads with it. -->
           <span v-if="dayWeather[i]?.alert" class="plan__cell tripday__cell tripday__alert">
-            <SvgIcon :icon="IconExclamationTriangle" class="tripday__gl" aria-hidden="true" />
+            <SvgIcon trim :icon="IconExclamationTriangle" class="tripday__gl" aria-hidden="true" />
             <span class="t-num">{{ dayWeather[i]!.alert }}</span>
           </span>
         </div>
@@ -1403,7 +1403,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                     <!-- not where the day's chart is drawn under it, whose scale ends at the
                          same figure (distanceOnChart); typed, it stays, as the field it's set in -->
                     <span v-if="!distanceOnChart(i)" class="tripday__hikepart plan__hikepart">
-                      <SvgIcon :icon="IconFootsteps" class="tripday__gl" aria-hidden="true" />
+                      <SvgIcon trim :icon="IconFootsteps" class="tripday__gl" aria-hidden="true" />
                       <!-- placed by its ends, the day walks its stretch's length, not a figure
                            to type -->
                       <span v-if="ranges[i]?.placed"><span class="visually-hidden">Distance </span><span class="plan__fig tripday__fig">{{ distanceValue(dayDistancesM[i]) }}</span></span>
@@ -1423,17 +1423,17 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                     <span class="tripday__hikepart plan__hikepart">
                       <Tooltip v-if="estimates[i]" text="Includes about 10 minutes of breaks an hour. The slope and your pack’s weight set the pace." preferred-placement="top">
                         <button type="button" class="plan__est" :aria-label="`Walking time ${formatHours(estimates[i]!.hours)}`">
-                          <SvgIcon :icon="clockIcon(estimates[i]!.hours)" class="tripday__gl" aria-hidden="true" />
+                          <SvgIcon trim :icon="clockIcon(estimates[i]!.hours)" class="tripday__gl" aria-hidden="true" />
                           <span class="plan__fig tripday__fig">{{ formatHours(estimates[i]!.hours) }}</span>
                         </button>
                       </Tooltip>
                       <template v-else>
-                        <SvgIcon :icon="clockIcon(undefined)" class="tripday__gl" aria-hidden="true" />
+                        <SvgIcon trim :icon="clockIcon(undefined)" class="tripday__gl" aria-hidden="true" />
                         <span><span class="plan__fig tripday__fig">—</span> hr</span>
                       </template>
                     </span>
                     <span class="tripday__hikepart plan__hikepart">
-                      <SvgIcon :icon="StairsGlyph" class="tripday__gl" aria-hidden="true" />
+                      <SvgIcon trim :icon="StairsGlyph" class="tripday__gl" aria-hidden="true" />
                       <input
                         class="wprow__time"
                         inputmode="decimal"
@@ -1446,14 +1446,14 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                       <span>{{ ascentUnit }}</span>
                     </span>
                     <span v-if="descentFor(i) != null" class="tripday__hikepart plan__hikepart plan__descent">
-                      <SvgIcon :icon="StairsGlyph" class="tripday__gl tripday__gl--down" aria-hidden="true" />
+                      <SvgIcon trim :icon="StairsGlyph" class="tripday__gl tripday__gl--down" aria-hidden="true" />
                       <span><span class="visually-hidden">Descent </span><span class="plan__fig tripday__fig">{{ ascentReadout(descentFor(i)) }}</span> {{ ascentUnit }}</span>
                     </span>
                   </span>
                 </div>
                 <p v-if="dayDistancesM[i] && dayFactLines[i]?.length" class="plan__facts tripday__hikeline">
                   <span v-for="line in dayFactLines[i]" :key="line.key" class="tripday__hikepart plan__hikepart plan__fact">
-                    <SvgIcon :icon="line.icon" class="tripday__gl" :class="{ 'tripday__gl--down': line.down }" aria-hidden="true" />
+                    <SvgIcon trim :icon="line.icon" class="tripday__gl" :class="{ 'tripday__gl--down': line.down }" aria-hidden="true" />
                     <span><template v-for="(part, pi) in line.parts" :key="pi"><span v-if="part.fig" class="plan__fig tripday__fig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span>
                   </span>
                 </p>
