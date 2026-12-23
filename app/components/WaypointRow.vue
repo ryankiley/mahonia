@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconTrashCan } from "~/icons/central";
+import { IconDotGrid2x3, IconTrashCan } from "~/icons/central";
 import { SvgIcon } from "~/utils/icon";
 import { parseClockSpan } from "~~/shared/clockTime";
 import { typedTime } from "~~/shared/dayTimes";
@@ -7,7 +7,7 @@ import { isLoneRouteEnd, isRouteEnd, MAX_LABEL_LEN } from "~~/shared/ops";
 import { pinHref } from "~~/shared/places";
 import type { LatLon } from "~~/shared/polyline";
 import type { Waypoint } from "~~/shared/types";
-import { formatDistance, formatDistancePadded, type DisplayDistanceUnit } from "~~/shared/trailDistance";
+import { formatDistance, rowDistance, type DisplayDistanceUnit } from "~~/shared/trailDistance";
 import { WAYPOINT_KIND_META, WAYPOINT_KIND_OPTIONS, waypointKindMeta } from "~/utils/waypointKinds";
 
 // One pin, described.
@@ -22,8 +22,9 @@ import { WAYPOINT_KIND_META, WAYPOINT_KIND_OPTIONS, waypointKindMeta } from "~/u
 const { waypoint, distanceUnit, atM = undefined, pinAt, guess = "" } = defineProps<{
   waypoint: Waypoint;
   distanceUnit: DisplayDistanceUnit;
-  /** where it reads as being, in the days' metres: the pin's own distance is the
-   *  simplified line's, which measures short of the trail (shared/polyline lineToTrail) */
+  /** how far along it reads as being, in the days' metres: into its day, or along the route on
+   *  ground no day has. The pin's own distance is the simplified line's, which measures short
+   *  of the trail (shared/polyline lineToTrail) */
   atM?: number;
   /** where a spot along the line stands on the earth, for the way out to Google Maps after its
    *  name. The function and not the spot, which would be a new object, and so every row drawn
@@ -61,9 +62,9 @@ const kinds = computed(() => {
 const removable = computed(() => !isLoneRouteEnd(waypoint, c.snapshot.value?.waypoints ?? []));
 /** For the screen-reader names, where the label reads mid-sentence. */
 const spoken = computed(() => meta.value.label.toLowerCase());
-/** Padded, because these form a column down the day — see formatDistancePadded. */
-const at = computed(() => formatDistancePadded(atM ?? waypoint.alongM, distanceUnit));
-/** The unpadded reading, for the spoken names where a column means nothing. */
+/** how far along, first on the line under its name */
+const at = computed(() => rowDistance(atM ?? waypoint.alongM, distanceUnit));
+/** The same, for the spoken names. */
 const spokenAt = computed(() => formatDistance(atM ?? waypoint.alongM, distanceUnit));
 const spot = computed(() => pinAt(waypoint.alongM));
 /** What its time and note are called: by its name, or by what it is. */
@@ -125,66 +126,63 @@ function timeEntry(e: Event) {
            a spot on the line and has no address to type, so there is only the arrow -->
       <MapsLink v-if="spot" :href="pinHref({ ...spot, kind: waypoint.kind, label: waypoint.label })" :name="waypoint.label || `the ${spoken} at ${spokenAt}`" />
     </span>
-    <!-- Distance from the START OF THE ROUTE, not from the start of the day. It is the
-         pin's actual stored position, it is what the map's own readouts use, and it stays
-         the same number when the day boundaries move around it. -->
-    <!-- No coordinate (Ryan, 2026-12-06: "thought we got rid of lat/long"): the map says
-         where, and the distance is what you scan the list by. -->
-    <span class="wprow__dist">{{ at }}</span>
-    <button
-      v-if="removable"
-      type="button"
-      class="btn btn--icon btn--ghost foreground-quiet wprow__del"
-      :aria-label="`Remove the ${spoken} at ${spokenAt}`"
-      @click="c.removeWaypoint(waypoint.id)"
-    >
-      <SvgIcon :icon="IconTrashCan" />
-    </button>
+    <!-- its bin under a place's, with the room of the grip a pin has none of: its place in the
+         day is its distance along the route -->
+    <div v-if="removable" class="wprow__acts iconrow">
+      <button
+        type="button"
+        class="btn btn--icon btn--ghost foreground-quiet wprow__del"
+        :aria-label="`Remove the ${spoken} at ${spokenAt}`"
+        @click="c.removeWaypoint(waypoint.id)"
+      >
+        <SvgIcon :icon="IconTrashCan" />
+      </button>
+      <span class="btn btn--icon grip grip--held" aria-hidden="true"><SvgIcon :icon="IconDotGrid2x3" /></span>
+    </div>
+    <!-- HOW FAR INTO THE DAY it is, first under its name, counted as the day's chart above it
+         counts (Ryan, 2026-12-22: "distance into the day, under the name"). No coordinate
+         (Ryan, 2026-12-06: "thought we got rid of lat/long"): the map says where. -->
     <!-- ITS TIME AND ITS NOTE under it, as a place's (Ryan, 2026-12-22: "can we give water and
          springs location time and note details, too?"): each there when it holds something, the
          time a guess on a day whose walking time is known, and offered while the row is edited. -->
-    <Transition name="reveal">
-      <div v-if="typed || waypoint.note || guess || editing" class="reveal wprow__sub">
-        <div class="tripday__parts">
-          <span v-if="typed || guess || editing" class="tripday__part">
-            <RowTimeField :value="typed" :guess="guess" :aria-label="`Time at ${called}`" @change="timeEntry" />
-          </span>
-          <div v-if="waypoint.note || editing" class="tripday__part wprow__note">
-            <NoteField
-              :value="waypoint.note"
-              voice="item__note"
-              :label="`Note for ${called}`"
-              @change="(e) => c.updateWaypoint(waypoint.id, { note: (e.target as HTMLTextAreaElement).value.trim() })"
-            />
-          </div>
+    <div v-if="at || typed || waypoint.note || guess || editing" class="wprow__sub tripday__parts">
+      <span v-if="at" class="tripday__part tripday__fig">{{ at }}</span>
+      <span v-if="typed || guess || editing" class="tripday__part">
+        <RowTimeField :value="typed" :guess="guess" :aria-label="`Time at ${called}`" @change="timeEntry" />
+      </span>
+      <Transition name="reveal">
+        <div v-if="waypoint.note || editing" class="reveal tripday__part wprow__note">
+          <NoteField
+            :value="waypoint.note"
+            voice="item__note"
+            :label="`Note for ${called}`"
+            @change="(e) => c.updateWaypoint(waypoint.id, { note: (e.target as HTMLTextAreaElement).value.trim() })"
+          />
         </div>
-      </div>
-    </Transition>
+      </Transition>
+    </div>
   </li>
 </template>
 
 <style lang="scss">
 /* NOT scoped — on purpose, and it is the only such block in the planning view.
    The camp row at the foot of each day (TrailPlanPanel) is on the SAME grid as a pin: it
-   wears these classes for its name, kind and distance, so
+   wears these classes for its name and kind, so
    the two can't line up differently. A scoped rule can't reach another component's
    element, and a second copy of this recipe in the panel was exactly what let the camp
    drift out of line with the pins. The class names are the guard
    against collisions (nothing else is a .wprow); the CSS pass should lift this into an
    atom file beside folder.scss, which is what it already is in all but location. */
 /* THE DAY'S COLUMNS, shared with the camp row beside it — the list sets --wprow-cols so
-   every row in a day is cut the same way: its glyph, its name, its bin, and at the right
-   edge what ends it, a distance or a grip (a row shows one of them, never both). */
+   every row in a day is cut the same way: its glyph, its name, and at the
+   right edge its bin and grip. How far along it is goes under its name. */
 .wprow {
   display: grid;
   grid-template-columns: var(--wprow-cols);
-  grid-template-areas: "rail name del end";
+  grid-template-areas: "rail name acts";
   align-items: center;
   /* the list's too, for the same reason the columns are */
   gap: var(--space-1) var(--wprow-gap, var(--space-2));
-}
-.wprow__del {
-  grid-area: del;
 }
 /* THE BIN RESTS UNSEEN under a pointer that can hover, and comes back for the row under
    the pointer or holding focus, as a gear row's Remove does (ItemRow, and its reason: a
@@ -290,34 +288,15 @@ function timeEntry(e: Event) {
     max-width: 100%;
   }
 }
-/* nothing to delete, so the name has the bin's room too */
-.wprow:not(:has(.wprow__del)) > .wprow__name {
-  grid-column: name / del;
-}
 /* a place's bin and grip, one cluster at the right edge spaced as a gear row's and a folder
-   heading's (.iconrow, and atoms/folder.scss on a phone), however wide the day's distances are */
+   heading's (.iconrow, and atoms/folder.scss on a phone) */
 .wprow__acts {
-  grid-row: 1;
-  grid-column: del / end;
-  justify-self: end;
+  grid-area: acts;
   display: flex;
   align-items: center;
 }
-/* …before the distance, on a hike whose row ends in one */
-.wprow > .wprow__dist:not(:has(> .plan__ghost)) ~ .wprow__acts {
-  grid-column: del;
-}
-/* the row's reading, how far along the route: a figure in a column, read down the day */
-.wprow__dist {
-  grid-area: end;
-  justify-self: end;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  text-align: right;
-  color: var(--foreground-tertiary);
-}
 /* ON A PHONE, at the gear row's line height (ItemRow's stacked block): the name
-   field a text-tight box rather than a 36px one, the readings the same box, and the icon
+   field a text-tight box rather than a 36px one, and the icon
    buttons pulled back onto the text line (--icon-pull, the touch-target pull under a
    thumb), so a button grows its hit area and not the line. The 36px field over a 24px
    line stood every pin ~10px taller than an item and read as a looser list
@@ -330,19 +309,13 @@ function timeEntry(e: Event) {
     padding-block: var(--space-half);
     line-height: var(--leading-snug);
   }
-  .wprow__dist {
-    padding-block: var(--space-half);
-    line-height: var(--leading-snug);
-  }
   .wprow__rail,
-  .wprow > .wprow__del,
   .wprow__acts {
     margin-block: var(--icon-pull);
   }
 }
 @media (max-width: $bp-stack) and (pointer: coarse) {
   .wprow__rail,
-  .wprow > .wprow__del,
   .wprow__acts {
     margin-block: var(--touch-target-pull);
   }

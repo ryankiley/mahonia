@@ -79,7 +79,7 @@ describe("a day's facts", () => {
     // a night named somewhere else, on its own row
     const night = mount(TrailPlanPanel, { props: { snapshot: { ...two(), days: two().days!.map((d, i) => (i ? d : { ...d, label: "Bivouac" })) }, personFilter: null } });
     const nightRow = night.get('input[aria-label="Name for the night at the end of day 1"]').element.closest("li")!;
-    const read = nightRow.querySelector(".wprow__sub")!.textContent!.trim();
+    const read = nightRow.querySelector(".wprow__sub .plan__fig")!.textContent!.trim();
     expect(read).toMatch(/^[\d,]+ m$/);
 
     const w = mount(TrailPlanPanel, { props: { snapshot: two([{ id: "h", label: "Hôtel de l’Arve" }]), personFilter: null } });

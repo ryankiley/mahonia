@@ -170,6 +170,13 @@ export function formatDistancePadded(metres: number, unit: DisplayDistanceUnit):
   return `${n.toFixed(1)} ${unit}`;
 }
 
+/** How far along a row stands, as it says it: "" where that reads as nothing, since a start is
+ *  no distance along (Ryan, 2026-12-22: "where that stray mileage came from"). */
+export function rowDistance(metres: number, unit: DisplayDistanceUnit): string {
+  const said = formatDistance(metres, unit);
+  return Number.parseFloat(said) ? said : "";
+}
+
 /** A tidy label for a distance in metres: "7.5 mi", "12.1 km", "800 m". */
 export function formatDistance(metres: number, unit: DisplayDistanceUnit): string {
   if (unit === "mi") {

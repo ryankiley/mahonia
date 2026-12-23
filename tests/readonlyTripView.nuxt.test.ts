@@ -407,12 +407,12 @@ describe("a shared day's night", () => {
     const rows = day!.findAll(".trip__pins .trip__row");
     expect(rows.map((r) => r.get(".trip__what").text())).toEqual(["Trailhead", "Water: Spring", "Finish: Lac Blanc"]);
     // the start of the route is no distance along it
-    expect(rows[0]!.find(".trip__at").exists()).toBe(false);
+    expect(rows[0]!.get(".trip__sub").text()).not.toMatch(/\d mi/);
     // the water's own time and note, and the way out to where it is
-    expect(rows[1]!.findAll(".tripday__part").map((p) => p.text())).toEqual(["10:15 AM", "Dry in winter"]);
+    expect(rows[1]!.findAll(".tripday__part").map((p) => p.text())).toEqual(["2.5 mi", "10:15 AM", "Dry in winter"]);
     expect(rows[1]!.get("a").attributes("href")).toContain("google.com/maps");
     // the finish is as far along as the trip is long, which the page opens with
-    expect(rows[2]!.find(".trip__at").exists()).toBe(false);
+    expect(rows[2]!.text()).not.toMatch(/\d mi/);
   });
 
   // Ryan, 2026-12-20, yes to keeping it only on a day close enough to have a forecast:
@@ -630,7 +630,7 @@ describe("how far along a night is", () => {
     );
     const [first] = await openTrip(w);
     expect(first!.get(".trip__night .trip__what").text()).toContain("Hokkein lodge");
-    expect(first!.find(".trip__night .trip__at").exists()).toBe(routed);
+    expect(/\d mi/.test(first!.get(".trip__night").text())).toBe(routed);
   });
 });
 

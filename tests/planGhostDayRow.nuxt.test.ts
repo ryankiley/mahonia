@@ -1047,10 +1047,11 @@ describe("a hike's trailhead and trail end", () => {
     expect(controller.updateWaypoint).toHaveBeenCalledTimes(1);
     void time.setValue("");
     expect(controller.updateWaypoint).toHaveBeenLastCalledWith("w1", { time: "" });
-    const dist = (sel: string) => row(0).get(`${sel} > .wprow__dist`).text();
-    // the start of the route is no distance along it: only the unseen figure holding the column
-    expect(row(0).get(".plan__entry--walk > .wprow__dist").attributes("aria-hidden")).toBe("true");
-    expect(dist(".plan__entry--trailend")).toMatch(/^\d+(\.\d)? mi$/);
+    const says = (sel: string) => row(0).get(`${sel} .wprow__sub`).text();
+    expect(says(".plan__onhike")).toMatch(/^\d+(\.\d)? mi/);
+    // the start of the route is no distance along it, and the finish is the whole trip's
+    expect(says(".plan__entry--walk")).not.toMatch(/^\d/);
+    expect(says(".plan__entry--trailend")).not.toMatch(/\d mi/);
     expect(row(0).get(".plan__entry--trailend").find('[aria-label="The finish"]').exists()).toBe(true);
     // and the day says its finish once, on that row
     expect(row(0).find('input[aria-label^="Name for the finish"]').exists()).toBe(false);
@@ -1079,8 +1080,8 @@ describe("a hike's trailhead and trail end", () => {
     const pins = (i: number) => row(i).findAll<HTMLInputElement>(".plan__onhike .wprow__name input").map((n) => n.element.value);
     expect(pins(0)).toEqual([]);
     expect(pins(1)).toEqual(["Lac Blanc trailhead"]);
-    // day 2's Trailhead lends it no distance: the pin's row says where it is
-    expect(row(1).find(".plan__entry--walk > .wprow__dist .plan__ghost").exists()).toBe(true);
+    // it's where day 2 starts, which is no distance into it
+    expect(row(1).get(".plan__onhike").text()).not.toMatch(/\d mi/);
     expect(row(1).get(".plan__entry--trailend").find('[aria-label="The finish"]').exists()).toBe(true);
   });
 

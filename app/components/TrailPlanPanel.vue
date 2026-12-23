@@ -23,7 +23,7 @@ import {
   distanceFieldValue,
   formatBodyWeight,
   formatDistance,
-  formatDistancePadded,
+  rowDistance,
   heightStepFor,
   heightValue,
   parseDistanceM,
@@ -247,6 +247,7 @@ const {
   perHike,
   profile,
   profileM,
+  intoDay,
   jumpsM,
   ranges,
   restFromM,
@@ -476,21 +477,11 @@ function pickNight(d: TripDay | null, i: number, night: NightKind) {
   patchDay(d, i, { night }, night === "camp");
 }
 
-/** A place on the route's reading, as a row shows it: how far along. */
-/** how far into its own hike a place is, where the route is several (shared/polyline intoPiece) */
-const distanceAt = (m: number, at?: "start" | "end") => formatDistancePadded(intoPiece(jumpsM.value, m, at), distanceUnit.value);
 /**
- * Each day's last row, where it ends: the night, or on the last day the finish, with its
- * place on the route. Null where the day ends nowhere a row says (endsWithRow): the day you
+ * Each day's last row, where it ends: the night, or on the last day the finish, with how
+ * far into the day it is. Null where the day ends nowhere a row says (endsWithRow): the day you
  * leave on, a routed day whose finish an end pin already marks in its own row, or one whose
  * night is its flight (nightIsFlight).
- *
- * A day with no ground on a routed list has no place on the route to read off, so its
- * distance cell would be empty. That is a content-sized column
- * (--wprow-cols), and empty they collapsed: the night's glyph sat a coordinate's width
- * right of every other day's. So the nearest routed day's readings stand in, drawn
- * invisibly (`ghost`), holding the columns at that day's width without claiming the night
- * is there.
  */
 const dayEndRows = computed(() =>
   days.value.map((d, i) => {
@@ -499,16 +490,10 @@ const dayEndRows = computed(() =>
     const away = nightAway(i);
     // a day with no hike asks no night of its own: a place added to it says where you sleep
     if (!away && (!endsWithRow(i) || (walksNowhere(i) && !days.value[i]?.label && !days.value[i]?.night))) return null;
-    return { finish: !away && finishesOn(i), dist: endReading(i), ghost: away || !props.snapshot.routeGeometry || !dayDistancesM.value[i] };
+    const end = away || !props.snapshot.routeGeometry || !dayDistancesM.value[i] ? null : dayEnds.value[i];
+    return { finish: !away && finishesOn(i), dist: end ? rowDistance(intoDay(i, end.alongM, "end"), distanceUnit.value) : "" };
   }),
 );
-/** day `i`'s end on the route as it reads, or the nearest day's, "" with none */
-function endReading(i: number): string {
-  const ends = dayEnds.value;
-  let near: (typeof ends)[number] | undefined;
-  if (props.snapshot.routeGeometry) for (let k = 0; k < ends.length && !near; k++) near = ends[i + k] ?? ends[i - k];
-  return near ? distanceAt(near.alongM, "end") : "";
-}
 
 // ---- a day's places off the route (TripDay.entries) ----
 // The whole list goes back on every change, as DayPatch takes it.
@@ -648,7 +633,7 @@ function setEntries(i: number, entries: DayEntry[]) {
 const timelines = computed(() => days.value.map((d, i) => dayTimeline(d?.entries, dayKey(d, i), !walksNowhere(i))));
 /** each day's ends in the rows that say them (useTrailPlanRoute foldDays), a night set apart
  *  from its trail end on this screen among them */
-const { folds, guessTimes, hikePins, mapPlaces, trailheadAt, trailEndOf, trailEndHeight } = foldDays(timelines, (i) => nightApart.value.has(dayKey(days.value[i] ?? null, i)));
+const { folds, guessTimes, hikePins, mapPlaces, trailEndOf, trailEndHeight } = foldDays(timelines, (i) => nightApart.value.has(dayKey(days.value[i] ?? null, i)));
 /**
  * The rows an edit to row `id` of day `i` starts from: what's stored, a walk hidden on a
  * day that walks nowhere included, so the edit keeps it. The walk nobody has touched isn't
@@ -817,13 +802,6 @@ const placeBias = computed(() => {
     return null;
   });
 });
-/** each day's end's reading, for a row with none of its own to hold the column */
-const endReadings = computed(() =>
-  days.value.map((_, i) => {
-    const r = ranges.value[i];
-    return dayEndRows.value[i]?.dist || (props.snapshot.routeGeometry && r ? distanceAt(r.toM, "end") : "");
-  }),
-);
 /** Row `id` of day `i` as `edit` leaves it, among the rows it's edited in. */
 function editEntry(i: number, id: string, edit: (x: DayEntry) => DayEntry) {
   setEntries(i, rowsFor(i, id).map((x) => (x.id === id ? edit(x) : x)));
@@ -1282,12 +1260,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 :aria-label="`Name for a place on day ${i + 1}`"
                 @change="nameEntry(i, e.id, $event)"
               />
-              <!-- The trailhead where the route's own stands for it, at its distance
-                   (folds). Anything else has no reading of its own on the route: the
-                   day's end's distance, unseen, holds that column (the ghost readings'
-                   reason, on dayEndRows). -->
-              <span v-if="isWalk(e) && trailheadAt(i, e.id) != null" class="wprow__dist">{{ distanceAt(trailheadAt(i, e.id)!, "start") }}</span>
-              <span v-else class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i] }}</span></span>
               <!-- not on a trip whose hikes carry routes of their own, which would go with it -->
               <div v-if="isWalk(e) && !perHike" class="wprow__acts iconrow">
                 <button
@@ -1298,8 +1270,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 >
                   <SvgIcon :icon="IconTrashCan" />
                 </button>
-                <!-- its bin under the others', a grip's place held, unless its distance ends the row -->
-                <span v-if="trailheadAt(i, e.id) == null" class="btn btn--icon grip grip--held" aria-hidden="true"><SvgIcon :icon="IconDotGrid2x3" /></span>
+                <!-- its bin under the others', a grip's place held -->
+                <span class="btn btn--icon grip grip--held" aria-hidden="true"><SvgIcon :icon="IconDotGrid2x3" /></span>
               </div>
               <!-- dragged, or stepped with the arrow keys (a drag needs a pointer), as a gear
                    row's grip is, the bin beside it as there; the hike has none: places go above
@@ -1477,7 +1449,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                   :key="w.id"
                   class="plan__onhike tripday__onhike"
                   :waypoint="w"
-                  :at-m="intoPiece(jumpsM, onTrail(w.alongM))"
+                  :at-m="intoDay(i, onTrail(w.alongM))"
                   :pin-at="pinAt"
                   :guess="guessText(i, w.id)"
                   :distance-unit="distanceUnit"
@@ -1487,7 +1459,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                    there where no night's row says it.
                    Where the day's walking stops, the night it ends in or the route's end
                    (trailEndOf): its kind in the glyph's place, pickable, or the flag,
-                   and its distance. -->
+                   and how far into the day. -->
               <li
                 class="wprow plan__entry plan__entry--trailend tripday__trailend"
                 :class="{ 'is-drop-after': e.id === lastRowId(i) && dropsLast(i) }"
@@ -1502,9 +1474,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 <span class="wprow__name plan__at">
                   <RowPlaceField :day="i + 1" :near="placeBias[i] ?? null" :place="e.to" :prompt="TRAIL_END" :label="`Where the hike on day ${i + 1} ends`" @add="(p) => setHikeEnd(i, e.id, 'to', p)" />
                 </span>
-                <span v-if="trailEndOf(i, e.id)?.trailEndM != null" class="wprow__dist">{{ distanceAt(trailEndOf(i, e.id)!.trailEndM!, "end") }}</span>
-                <span v-else class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i] }}</span></span>
                 <div class="wprow__sub plan__placesub tripday__parts">
+                  <span v-if="trailEndOf(i, e.id)?.trailEndM != null" class="tripday__part tripday__fig">{{ rowDistance(trailEndOf(i, e.id)!.trailEndM!, distanceUnit) }}</span>
                   <!-- when it's reached, typed, or a guess from the trailhead's time and the
                        walking time in its empty field, as a row's time is -->
                   <span v-if="typedEnd(e) || notingPlace === trailEndIdOf(e.id) || guessText(i, trailEndIdOf(e.id))" class="tripday__part">
@@ -1545,8 +1516,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                  has one of because it has one end. It wears the waypoint row's classes
                  (WaypointRow.vue's unscoped .wprow recipe), so the two can't line up
                  differently. On a day with no ground on the route, the night still has a
-                 name (the hut is often the first thing known about a trip), and its
-                 position cells hold a neighbour's readings, unseen (dayEndRows). Not on a
+                 name (the hut is often the first thing known about a trip). Not on a
                  day whose hotel has a row of its own (nightFolded). -->
             <li v-if="dayEndRows[i] && !nightFolded(i) && !folds[i]!.night" class="wprow">
               <input
@@ -1562,10 +1532,10 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 <SvgIcon :icon="HIKE_END_ICON.trailend" aria-hidden="true" />
               </span>
               <NightKindPicker v-else :kind="nightKindOf(d)" :day="i + 1" @pick="(k) => pickNight(d, i, k)" />
-              <span class="wprow__dist"><span :class="{ plan__ghost: dayEndRows[i]!.ghost }" :aria-hidden="dayEndRows[i]!.ghost || undefined">{{ dayEndRows[i]!.dist }}</span></span>
-              <p v-if="campHeights[i] && !nightAway(i)" class="wprow__sub">
-                <span class="plan__fig tripday__fig">{{ campHeights[i] }}</span>
-              </p>
+              <div v-if="dayEndRows[i]!.dist || (campHeights[i] && !nightAway(i))" class="wprow__sub tripday__parts">
+                <span v-if="dayEndRows[i]!.dist" class="tripday__part tripday__fig">{{ dayEndRows[i]!.dist }}</span>
+                <span v-if="campHeights[i] && !nightAway(i)" class="tripday__part"><span class="visually-hidden">Height </span><span class="plan__fig tripday__fig">{{ campHeights[i] }}</span></span>
+              </div>
             </li>
             <!-- THE PLACE BEING ADDED (Draft): THE ADD LINK BECOMES THE ROW, its name where
                  the link was, as a folder's does, so it's last, under the night: opened
@@ -1595,7 +1565,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                   @escape="addDraft"
                 />
               </span>
-              <span class="wprow__dist" aria-hidden="true"><span class="plan__ghost">{{ endReadings[i] }}</span></span>
               <div class="wprow__acts iconrow">
                 <button type="button" class="btn btn--icon btn--ghost foreground-quiet wprow__del" :aria-label="`Remove the new place from day ${i + 1}`" @click="binDraft">
                   <SvgIcon :icon="IconTrashCan" />
@@ -1814,16 +1783,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .reveal:not(.reveal-enter-active, .reveal-leave-active) > .plan__body {
   overflow: visible;
 }
-/* the neighbour's readings, holding the columns open (dayEndRows) and never seen; on a
-   phone the readings take their own line under fixed tracks, so there is nothing to hold */
-.plan__ghost {
-  visibility: hidden;
-}
-@media (max-width: $bp-stack) {
-  .plan__ghost {
-    display: none;
-  }
-}
 /* An estimate that explains itself on hover or focus (the walking time, the light, the
    burn): the glyph and the figure are one control, laid out as the cell lays them out,
    in the cell's own foreground. `help`, as the (?) it replaces had. */
@@ -1946,24 +1905,17 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   /* a row's glyph's middle, down from its top: the middle of its first line */
   --rail-mid: calc(var(--space-2) + var(--field-h) / 2);
   /* ONE COLUMN SET for every row in the day, at every width, declared here rather than in
-     any row so none can drift from the others: the glyph, the name, the bin, then the right
-     edge, where a pin's distance and a place's grip each end their row (Ryan, 2026-12-22:
-     "i fear the trailing side of things is a bit inconsistent"). Each row is its own grid,
-     so the last track lines up by what every row holds in it, the same figure's width,
-     unseen where the row has no reading of its own (endReadings). NO COORDINATE on any row
+     any row so none can drift from the others: the glyph, the name, then the right edge,
+     where every row's bin and grip stand (Ryan, 2026-12-22: "i fear the trailing side of
+     things is a bit inconsistent"). NO COORDINATE on any row
      (Ryan, 2026-12-06: "thought we got rid of lat/long").
      Custom properties pierce scoped styles, so WaypointRow reads these from its own file. */
-  --wprow-end: 0px;
-  --wprow-cols: var(--rail-w) minmax(0, 1fr) var(--wprow-btn) minmax(var(--wprow-end), auto);
+  --wprow-cols: var(--rail-w) minmax(0, 1fr) auto;
   align-self: stretch;
   display: flex;
   flex-direction: column;
   /* no gap — the rows' own padding-block is the rhythm, so the rule lines land between
      two rows rather than floating in the middle of a space */
-}
-/* a day with a place has a grip, and every row's last track is at least one wide */
-.plan__wplist:has(.wprow__grip) {
-  --wprow-end: var(--wprow-btn);
 }
 @media (max-width: $bp-stack) {
   .plan__wplist {

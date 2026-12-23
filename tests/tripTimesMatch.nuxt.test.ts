@@ -57,3 +57,24 @@ it("says the same time for every row of every day", () => {
   expect(shared).toEqual(expect.arrayContaining(["7:30 AM", "11:30 AM to 12:30 PM", "1:45 PM", "7:10 AM"]));
   expect(shared.filter((t) => t.startsWith("~")).length).toBeGreaterThan(4);
 });
+
+// (Ryan, 2026-12-22, on a stream at 24.4 mi under a day's chart that ends at 11.3: "are these
+// numbers right for the waypoint and water")
+it("says how far into its own day each pin and night is, the same on both pages", () => {
+  const editor = mount(TrailPlanPanel, { props: { snapshot: list, personFilter: null }, attachTo: document.body });
+  const page = mount(ReadonlyTrip, { props: { list, allItems: list.items, onScreen: true }, attachTo: document.body });
+  const said = (rows: { text(): string }[]) => rows.map((p) => p.text()).filter((t) => /^[\d.]+ (mi|km|m)$/.test(t));
+  const shared = said(page.findAll(".trip__sub .tripday__fig"));
+  expect(said(editor.findAll(".wprow__sub.tripday__parts > .tripday__fig"))).toEqual(shared);
+  // each counts from its own day's start: none is past the longest day, 12 km
+  const far = shared.map((t) => Number.parseFloat(t) * (t.endsWith("km") ? 1 : 1.609344));
+  expect(far.length).toBeGreaterThan(4);
+  expect(Math.max(...far)).toBeLessThanOrEqual(12.1);
+});
+
+it("says a longest carry that began the day before by its day, not by a distance", () => {
+  const overnight = { ...list, waypoints: list.waypoints!.filter((w) => w.label !== "Creek") };
+  const page = mount(ReadonlyTrip, { props: { list: overnight, allItems: list.items, onScreen: true }, attachTo: document.body });
+  const from = page.findAll(".tripday__hikepart").map((p) => /Longest carry .* from (.*)$/.exec(p.text())?.[1]).filter(Boolean);
+  expect(from).toEqual(["Spring at 5.6 mi", "Spring on day 1"]);
+});

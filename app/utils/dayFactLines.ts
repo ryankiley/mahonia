@@ -54,16 +54,15 @@ export function factLinesFor(f: DayFacts, unit: DisplayDistanceUnit): FactLine[]
   return lines;
 }
 
-/** where a dry carry starts, in words: the trailhead, or the pin by name or by distance */
-function carryFromLabel(carry: DryCarry, unit: DisplayDistanceUnit, fromM: number): string {
-  const at = formatDistance(fromM, unit);
+/** where a dry carry starts, in words: the trailhead, or the pin by name and where it is */
+function carryFromLabel(carry: DryCarry, at: string): string {
   if (carry.from.kind === "trailhead") return "the trailhead";
-  return carry.from.label ? `${carry.from.label} at ${at}` : `water at ${at}`;
+  return [carry.from.label || "water", at].filter(Boolean).join(" ");
 }
 
 /** the longest stretch between water a day walks any part of, and how long it takes where that's
- *  known; `fromM`, how far into its hike it starts (shared/polyline intoPiece) */
-export function carryLine(carry: DryCarry, hours: number | undefined, unit: DisplayDistanceUnit, fromM = carry.fromM): FactLine {
+ *  known; `at`, where it starts as the day counts ("at 3 mi", "on day 1"), "" at its very start */
+export function carryLine(carry: DryCarry, hours: number | undefined, unit: DisplayDistanceUnit, at: string): FactLine {
   return {
     key: "carry",
     icon: IconDrop,
@@ -71,7 +70,7 @@ export function carryLine(carry: DryCarry, hours: number | undefined, unit: Disp
       { t: "Longest carry " },
       fig(formatDistance(carry.toM - carry.fromM, unit)),
       ...(hours == null ? [] : [{ t: ", " }, fig(formatHours(hours))]),
-      { t: `, from ${carryFromLabel(carry, unit, fromM)}` },
+      { t: `, from ${carryFromLabel(carry, at)}` },
     ],
   };
 }
