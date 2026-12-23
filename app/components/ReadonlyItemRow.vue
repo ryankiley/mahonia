@@ -3,7 +3,9 @@ import { IconBackpack, IconFashion } from "~/icons/central";
 import type { InjectionKey, Ref } from "vue";
 import type { Item as ItemT, ListSnapshot as ListT } from "~~/shared/types";
 
-// What ReadonlyListView works out ONCE per snapshot for every row, reached by inject
+export type Folds = Record<"folder" | "nest", (id: () => string) => { collapsed: Ref<boolean>; toggle: () => void }>;
+
+// What ReadonlyGear works out ONCE per snapshot for every row, reached by inject
 // rather than threaded down as props (the editor's rows take theirs the same way, from
 // keys of their own: these pages must not import that graph). As props the four passed
 // through the folder, which read none of them, and through each group row to its
@@ -25,7 +27,16 @@ export const READ_ROWS: InjectionKey<{
   childrenByParent: Readonly<Ref<Map<string, ItemT[]>>>;
   contextOnlyIds: Readonly<Ref<ReadonlySet<string> | undefined>>;
   variantShownIds: Readonly<Ref<ReadonlySet<string>>>;
+  /** Where folders and groups keep whether they're closed: the editor's own memory, on your
+   *  own list. Absent on a share link, where every visit starts open and nothing is kept. */
+  folds?: Folds;
 }> = Symbol("readRows");
+
+/** A fold nobody remembers. */
+export function localFold(): { collapsed: Ref<boolean>; toggle: () => void } {
+  const collapsed = ref(false);
+  return { collapsed, toggle: () => (collapsed.value = !collapsed.value) };
+}
 
 // one stable empty array for every leaf row — module scope so a large list
 // doesn't mint a fresh identity per row
@@ -165,7 +176,7 @@ const qtyLabel = computed(() =>
 // under the tent without first having to find the chevron (Ryan, 2026-12-15; they had
 // started closed, for a compact read). Local + per-view, NEVER persisted, matching
 // ReadonlyFolderSection (the owner's editor collapse can't bleed into the share).
-const collapsed = ref(false);
+const { collapsed, toggle } = rows.folds?.nest(() => props.item.id) ?? localFold();
 // The carrier, tagged only on the row that CLAIMS it (a child of a claimed group
 // inherits silently — the editor's checklist face draws the same line), from the
 // list's own people so the share reads exactly what the owner marked.
@@ -175,7 +186,7 @@ const rowPerson = computed(() =>
 </script>
 
 <template>
-  <div>
+  <div :data-read-item="item.id">
     <div class="item-row item item--ro">
       <span class="item__roname t-clip" :class="{ 'item__roname--group': isParent }">
         <span class="item__ronametext" :class="{ 't-clip': isParent }"><ItemName :item="item" :group="isParent" search /><span v-if="lineKcal" class="item__class" :class="{ 'item__class--derived': isParent }"> · {{ formatKcal(lineKcal) }} kcal</span><!--
@@ -184,7 +195,7 @@ const rowPerson = computed(() =>
         --><span v-if="rowPerson" class="item__carrier"><span class="swatch item__carrier-dot" :style="{ background: personColor(rowPerson) }" aria-hidden="true" /><span class="item__carrier-name">{{ rowPerson.name }}</span><span class="visually-hidden"> carries this</span></span></span>
         <!-- collapse a group of nested items — trails the name like the folder chevron.
              The name text truncates so a long group name never shoves the chevron off. -->
-        <NestChevron v-if="isParent" :collapsed="collapsed" :label="item.name || 'group'" @toggle="collapsed = !collapsed" />
+        <NestChevron v-if="isParent" :collapsed="collapsed" :label="item.name || 'group'" @toggle="toggle" />
         <!-- …and how many are behind it, while it is shut. Once a reader folds a group,
              the chevron is the only thing saying anything is in there — a turned-over
              chevron trailing a name reads as punctuation, not as three rows folded

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconExclamationTriangle, IconFootsteps, IconSun, IconSunriseArrowUp, IconSunsetArrowDown } from "~/icons/central";
+import { IconExclamationTriangle, IconFire2, IconFootsteps, IconSun, IconSunriseArrowUp, IconSunsetArrowDown } from "~/icons/central";
 import { StairsGlyph } from "~/icons/mahonia";
 import { SvgIcon } from "~/utils/icon";
 import { nightKindMeta } from "~/utils/nightKinds";
@@ -23,7 +23,8 @@ import {
   resolveDistanceUnit,
 } from "~~/shared/trailDistance";
 import { LANDS_ON, type DayEntry, type Item, type ListSnapshot, type TripDay, type Waypoint } from "~~/shared/types";
-import { bySortOrder } from "~~/shared/weights";
+import { bySortOrder, formatKcal } from "~~/shared/weights";
+import type { DayHikes, OwnTripFigures } from "~/composables/useTripBurn";
 
 // The share page's Trip view: everything the route says about the trip, as the editor's
 // Trip tab reads it (Ryan, 2026-12-06: "show all the route info the editor sees"), with
@@ -42,6 +43,10 @@ const props = defineProps<{
   /** every item on the list: `list` holds only the picked person's (useReadonlyList) */
   allItems: Item[];
   onScreen: boolean;
+  /** The owner's own figures, on their own list alone (ReadingTrip): the picked person's pack,
+   *  and the burn, which comes of their body weight. The share page passes nothing, and so
+   *  never loads the code that knows it (bodyWeightPrivacy). Called once, in setup. */
+  own?: (trip: { days: ComputedRef<TripDay[]>; dayHikes: () => DayHikes }) => OwnTripFigures;
 }>();
 
 const stored = computed(() => [...(props.list.days ?? [])].sort(bySortOrder));
@@ -121,13 +126,14 @@ const nightOf = (i: number) => (finishesOn(i) && !nightAway(i) ? FINISH : nightK
 /** the list with everyone's gear, whoever is picked on Gear: nothing here says whose pack it
  *  would be, so the figures are the editor's on its Everyone view */
 const everyone = computed(() => ({ ...props.list, items: props.allItems }));
-const load = computed(() => walkerLoad(everyone.value, null));
+const own = props.own?.({ days, dayHikes: () => dayHikes.value });
+const load = computed(() => own?.load.value ?? walkerLoad(everyone.value, null));
 /**
  * How long each day walks, the editor's figure: its pace is the gradient's and the pack's,
  * the pack the list's carried weight eaten down day by day (the editor's packMg). Not its
  * calories, which are the owner's body weight's, and that stays theirs (bodyWeightPrivacy).
  */
-const dayHours = computed(() => walkingHoursByDay(everyone.value, dayHikes.value));
+const dayHours = computed(() => own?.estimates.value.map((e) => e?.hours ?? null) ?? walkingHoursByDay(everyone.value, dayHikes.value));
 const tripHours = computed(() => dayHours.value.reduce<number>((sum, h) => sum + (h ?? 0), 0));
 
 /** each day's rows in the order they happen, the walk among them, as the editor lists
@@ -283,7 +289,8 @@ const tripId = useId();
     <!-- the page's outline keeps it (a screen reader's heading list); the eye doesn't
          need it, with the tab just picked saying Trip (Ryan, 2026-12-07: "delete this title") -->
     <h2 :id="tripId" class="visually-hidden">The trip</h2>
-    <TripFigures :list="list" :days="days" :load="load" :hours="tripHours" />
+    <TripFigures :list="list" :days="days" :load="load" :hours="tripHours" :burn-kcal="own?.tripKcal.value" :pickable="!!own" />
+    <slot name="people" />
     <TrailProfile
       v-if="profile.length && days.length"
       :profile="profile"
@@ -349,9 +356,9 @@ const tripId = useId();
         <!-- THE DAY'S OWN FIGURES, the editor's cells (plan__data), on a day with a hike: the light there is to walk in, the sun coming up and going
              down each before its time, and its weather where the day ends: what its date is
              usually like, its forecast, or once it's over what it had. How far, the climb and the ground are the hike's, under its row in
-             the list below. The editor's burn is the owner's own (their body weight), so it
-             isn't here. -->
-        <div v-if="!walksNowhere(i) && (daySunTimes[i] || dayWeather[i])" class="tripday__data">
+             the list below. The burn is the owner's own (their body weight), so it's here
+             only on their own list (`own`). -->
+        <div v-if="!walksNowhere(i) && (daySunTimes[i] || dayWeather[i] || own?.dayKcal(i) != null)" class="tripday__data">
             <span v-if="daySunTimes[i]" class="tripday__cell">
               <template v-if="daySunTimes[i]!.rise">
                 <SvgIcon :icon="IconSunriseArrowUp" class="tripday__gl" aria-hidden="true" />
@@ -365,6 +372,14 @@ const tripId = useId();
                 <SvgIcon :icon="IconSun" class="tripday__gl" aria-hidden="true" />
                 <span class="t-num">{{ daySunTimes[i]!.text }}</span>
               </template>
+            </span>
+            <span v-if="own && own.dayKcal(i) != null" class="tripday__cell">
+              <Tooltip :text="own.burnTip.value" preferred-placement="top">
+                <button type="button" class="tripday__est" :aria-label="`About ${formatKcal(own.dayKcal(i)!)} kcal burned`">
+                  <SvgIcon :icon="IconFire2" class="tripday__gl" aria-hidden="true" />
+                  <span class="t-num">~{{ formatKcal(own.dayKcal(i)!) }} <span class="t-muted">kcal</span></span>
+                </button>
+              </Tooltip>
             </span>
             <!-- what the date is usually like there, its forecast once it's close enough, and
                  what it had once it's over: the editor's line and glyph, "Usually" marking a
@@ -536,8 +551,9 @@ const tripId = useId();
   display: flex;
   flex-direction: column;
 }
-/* the chart and the map each stand the editor's block gap (.plan) clear of what's above them */
-.trip > :is(.tprofile-wrap, :deep(.routemap)) {
+/* the chart and the map each stand the editor's block gap (.plan) clear of what's above
+   them, and so do the person chips on the owner's own */
+.trip > :is(.tprofile-wrap, :deep(.routemap), :deep(.pplbar)) {
   margin-top: var(--space-4);
 }
 

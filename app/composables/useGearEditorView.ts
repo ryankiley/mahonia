@@ -27,7 +27,7 @@ export function useGearEditorView({
   const controller = useGearList();
   const snapshot = controller.snapshot;
   const totals = controller.totals;
-  const { mode, face, rowFace, shown, everPlan, switching: modeSwitching } = useEditorMode();
+  const { mode, face, rowFace, shown, switching: modeSwitching } = useEditorMode();
   // the rows' face, not the mode: a folder's heading keeps its packing form through Trip
   // and changes when its rows do (useEditorMode), and no folder re-renders for a switch
   // to or from Trip
@@ -153,7 +153,6 @@ export function useGearEditorView({
     chipWeights,
     clearChecks,
     emptyFilterName,
-    everPlan,
     face,
     filteredItems,
     filterCaption,

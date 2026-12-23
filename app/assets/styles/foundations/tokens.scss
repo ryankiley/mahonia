@@ -697,6 +697,9 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
      the ambient layer sits nearly centred (2px down, no negative spread) so the top
      gets its share of the lift. */
   --shadow-soft: 0 0 1px rgba(0, 0, 0, 0.1), 0 2px 24px rgba(0, 0, 0, 0.1);
+  /* --shadow-soft for a thing fixed --space-4 off the screen's edge (EditPill): it has died
+     out by 14px, where the soft one would still be drawing when Safari cuts it off. */
+  --shadow-edge: 0 0 1px rgba(0, 0, 0, 0.16), 0 2px 12px rgba(0, 0, 0, 0.14);
   /* The same shadow as a filter, for a popover with a point (.pointed, atoms/controls.scss):
      a box-shadow edges only the box, which left the point with no edge on a white page. A
      filter shadows the silhouette, card and point as one shape. */

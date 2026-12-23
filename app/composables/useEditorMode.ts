@@ -19,6 +19,8 @@
 import { recall, remember } from "../utils/remember";
 import { motionIsInstant } from "../plugins/inputModality.client";
 import { springCss } from "../utils/spring";
+import { hasRealContent } from "~~/shared/localList";
+import type { ListSnapshot } from "~~/shared/types";
 
 export type EditorMode = "edit" | "pack" | "plan";
 export const MODE_ORDER: EditorMode[] = ["edit", "pack", "plan"];
@@ -28,6 +30,9 @@ export const viewOf = (m: EditorMode): EditorView => (m === "plan" ? "plan" : "g
 // Unlike the other gear.*.v1 preferences this one is genuinely new behaviour: mode used
 // to reset on reload. Planning is somewhere you WORK across sittings, so it stays put.
 const MODE_KEY = "gear.mode.v1";
+
+/** Whether a list opens unlocked: one with nothing in it yet has nothing to read. */
+export const opensInEditing = (list: ListSnapshot): boolean => !hasRealContent(list);
 
 // How long a switch's motion runs, which is how long the beat has to hold: the slots
 // that fold on --t-slot land at --mode-end (half a fade, then a move), and what arrives
@@ -50,17 +55,20 @@ function create() {
   };
   const mode = ref<EditorMode>(import.meta.client ? stored() : "edit");
 
+  // READING OR EDITING. A list you've built opens to be read, as its share page reads, and
+  // the Edit button unlocks it (EditPill); one with nothing in it opens unlocked. Never
+  // stored: every list opens by that rule, each time.
+  // The rows don't subscribe to this either: the editor's body carries it as an attribute
+  // and CSS shows one side or the other (atoms/modeswitch.scss).
+  const editing = ref(true);
+
   // Mount latches. Each row face mounts the first time its mode is entered and then
   // STAYS mounted, hidden by CSS in the other modes — so a switch stops tearing down
   // and rebuilding 150 subtrees, and a list opened straight into packing mode never
-  // builds edit rows it hasn't shown. false → true exactly once, never back.
-  // everPlan does the same for the whole plan panel: entering planning mounts it once
-  // (keeping the panel lazy for the visits that never plan), and every later switch is
-  // a CSS reveal — which is also what lets the route map keep its pan and zoom across
-  // switches instead of being rebuilt from scratch each time.
+  // builds edit rows it hasn't shown. false → true once per list, never back. (The views
+  // have latches of their own, GearEditor's sides.)
   const everEdit = ref(mode.value === "edit");
   const everPacked = ref(mode.value === "pack");
-  const everPlan = ref(mode.value === "plan");
 
   // WHICH FACE THE GEAR WEARS: the mode, except in Trip, where it stays what it last
   // was. The pack bar, the totals' fold and the folders' add rows are all keyed on this
@@ -94,6 +102,32 @@ function create() {
   const shown = ref<EditorView>(viewOf(mode.value));
   let swapTimer: ReturnType<typeof setTimeout> | undefined;
 
+  // Whether what's on screen is the reading side. Packing has only its own, whichever way
+  // the list is held: its rows are the editor's.
+  const reading = computed(() => !editing.value && (shown.value === "plan" || rowFace.value === "edit"));
+
+  // The session (useGearList's epoch) the opening rule was last asked for. Kept here, not in
+  // the editor, because a draft that saves can remount the editor: it is still the list you
+  // were typing in, so it stays unlocked.
+  let openedFor: number | undefined;
+  /** A list is on screen: hold it by the opening rule, once per session. */
+  function opened(session: number, list: ListSnapshot) {
+    if (session === openedFor) return;
+    openedFor = session;
+    editing.value = opensInEditing(list);
+    // the last list's rows are gone, so the faces start again with what this one needs
+    everEdit.value = editing.value && mode.value === "edit";
+    everPacked.value = mode.value === "pack";
+  }
+  // sync, so the edit faces are built in the render that shows them
+  watch(
+    editing,
+    (on) => {
+      if (on && shown.value === "gear" && rowFace.value === "edit") everEdit.value = true;
+    },
+    { flush: "sync" },
+  );
+
   // True for a beat after each switch. The CSS fade (atoms/item.scss) is gated on this
   // so it plays exactly when the old <Transition> enter played — on a mode switch — and
   // not when a row APPEARS for any other reason (a newly added item, the latch's
@@ -107,10 +141,7 @@ function create() {
     remember(MODE_KEY, m);
     if (m !== "plan") face.value = m;
     if (m === "pack") tally("packing_opened");
-    else if (m === "plan") {
-      everPlan.value = true;
-      tally("trip_opened");
-    }
+    else if (m === "plan") tally("trip_opened");
     clearTimeout(switchTimer);
     clearTimeout(swapTimer);
     const to = viewOf(m);
@@ -121,7 +152,9 @@ function create() {
     const settle = () => {
       shown.value = to;
       rowFace.value = face.value;
-      if (to === "gear") (rowFace.value === "pack" ? everPacked : everEdit).value = true;
+      if (to !== "gear") return;
+      if (rowFace.value === "pack") everPacked.value = true;
+      else if (editing.value) everEdit.value = true;
     };
     if (motionIsInstant()) {
       settle();
@@ -133,7 +166,7 @@ function create() {
     switchTimer = setTimeout(() => (switching.value = false), switchMs());
   });
 
-  return { mode, face, rowFace, shown, everEdit, everPacked, everPlan, switching };
+  return { mode, face, rowFace, shown, editing, reading, opened, everEdit, everPacked, switching };
 }
 
 export function useEditorMode() {

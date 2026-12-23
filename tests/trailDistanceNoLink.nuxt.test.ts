@@ -9,6 +9,7 @@ import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { mount, type VueWrapper } from "@vue/test-utils";
 import { nextTick } from "vue";
 import ListHead from "~/components/ListHead.vue";
+import { headIdle } from "./helpers/listHead";
 import type { ListSnapshot } from "~~/shared/types";
 import { CLEARS_WITH_LINK } from "~~/shared/trailLink";
 import { snapshotFor } from "./helpers/list";
@@ -31,6 +32,7 @@ afterEach(() => {
 describe("a trip distance without a trail link", () => {
   it("can be typed in the Add a trail panel", async () => {
     wrapper = mount(ListHead, { props: { snapshot: snap() }, attachTo: document.body });
+    await headIdle(wrapper);
     await wrapper.find("button.head__add").trigger("click");
     await nextTick();
     const field = wrapper.find<HTMLInputElement>("input.head__distinput");
@@ -42,6 +44,7 @@ describe("a trip distance without a trail link", () => {
 
   it("is in the panel to change, and left to the Trip tab's big number to say", async () => {
     wrapper = mount(ListHead, { props: { snapshot: snap({ trailDistanceM: 12_000, trailDistanceUnit: "km" }) } });
+    await headIdle(wrapper);
     const row = wrapper.find("button.head__add");
     expect(row.text()).toBe("Add a trail");
     await row.trigger("click");
@@ -53,6 +56,7 @@ describe("a trip distance without a trail link", () => {
     wrapper = mount(ListHead, {
       props: { snapshot: snap({ trailUrl: "https://example.com/trail/rae-lakes", trailDistanceM: 66_000 }) },
     });
+    await headIdle(wrapper);
     await wrapper.find("button.linkcard__edit").trigger("click");
     await nextTick();
     await wrapper.find("button.linkpanel__remove").trigger("click");

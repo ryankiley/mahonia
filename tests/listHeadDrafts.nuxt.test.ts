@@ -17,7 +17,7 @@ import { mount, type VueWrapper } from "@vue/test-utils";
 import { nextTick } from "vue";
 import ListHead from "~/components/ListHead.vue";
 import type { ListSnapshot } from "~~/shared/types";
-import { headSnapshot } from "./helpers/listHead";
+import { headIdle, headSnapshot } from "./helpers/listHead";
 
 const setMeta = vi.fn();
 mockNuxtImport("useGearList", () => () => ({ setMeta }));
@@ -54,6 +54,7 @@ async function drag({ moves = 1 } = {}) {
 beforeEach(async () => {
   setMeta.mockClear();
   wrapper = mount(ListHead, { props: { snapshot: snap() }, attachTo: document.body });
+  await headIdle(wrapper);
   await wrapper.findAll(".linkcard button").find((b) => b.text() === "Edit")!.trigger("click");
   await nextTick();
   expect(panel().exists()).toBe(true);

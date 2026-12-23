@@ -3,13 +3,12 @@ import {
   chipWeightLabels,
   hasUnassignedTopLevel,
   selectionGone,
-  selectItemsForPerson,
   sortedPeople,
   type PersonSelection,
 } from "~~/shared/people";
 import type { DisplayDistanceUnit } from "~~/shared/trailDistance";
 import type { ListSnapshot, Totals, Unit } from "~~/shared/types";
-import { bySortOrder, computeTotals, listSummaryBits, ungroupedTopLevel } from "~~/shared/weights";
+import { computeTotals, listSummaryBits } from "~~/shared/weights";
 
 // The read-only page's (/s/[code]) reactive view-model: a viewer-chosen display unit,
 // a viewer-chosen person filter, the rolled-up totals, the reskinned list the readonly
@@ -37,21 +36,7 @@ export function useReadonlyList(snapshot: Ref<ListSnapshot | null>) {
   watch([people, showUnassigned], () => {
     if (selectionGone(people.value, showUnassigned.value, personFilter.value)) personFilter.value = null;
   });
-  // two readings of the filter, per shared/people.ts: the rows the page RENDERS
-  // (matches plus a parent kept as context around a matching child) and the rows
-  // a person's totals COUNT (strict — a context parent's own line is someone
-  // else's weight)
-  const personItems = computed(() => selectItemsForPerson(snapshot.value?.items ?? [], personFilter.value));
-  const visibleItems = computed(() => personItems.value.visible);
-  const filteredItems = computed(() => personItems.value.counted);
-  // A parent held on screen only to contain a matching child renders without its own
-  // weight. This belongs beside the selection result, not in the template component,
-  // which receives an already-filtered list.
-  const contextOnlyIds = computed(() => {
-    if (!personFilter.value) return new Set<string>();
-    const counted = new Set(filteredItems.value.map((item) => item.id));
-    return new Set(visibleItems.value.filter((item) => !counted.has(item.id)).map((item) => item.id));
-  });
+  const { visibleItems, filteredItems, contextOnlyIds, ungrouped, shownFolders } = useReadRows(snapshot, personFilter);
   // the whole list's totals, filter or no filter — what SEO/unfurls must describe
   // (a share preview is about the list, not about whichever chip a viewer tapped)
   const fullTotals = computed(() => (snapshot.value ? computeTotals(snapshot.value) : null));
@@ -82,19 +67,6 @@ export function useReadonlyList(snapshot: Ref<ListSnapshot | null>) {
         }
       : null,
   );
-  // top-level ungrouped rows only — nested children render under their parent
-  // (the same predicate the editor uses, so the two views can't drift)
-  const ungrouped = computed(() => ungroupedTopLevel(visibleItems.value));
-  // a shared list shouldn't show empty folders (one Set pass, not an
-  // items.some() scan per folder); sorted by sortOrder because array order is
-  // insertion order — folder drag-reorder only rewrites sortOrder. Built from the
-  // VISIBLE items, so a folder holding nothing of the filtered person's stands
-  // down whole, as it does in the editor.
-  const shownFolders = computed(() => {
-    if (!roList.value) return [];
-    const withItems = new Set(visibleItems.value.map((i) => i.folderId));
-    return roList.value.folders.filter((f) => withItems.has(f.id)).sort(bySortOrder);
-  });
   // Everything ReadonlyListView takes, as ONE object the page `v-bind`s, so /s doesn't
   // spell out nine props that can drift from the view's own. The three emits stay on the
   // page: they write to `unit`, `distanceUnit` and `personFilter` here.

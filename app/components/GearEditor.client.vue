@@ -41,6 +41,7 @@ import { CHILDREN_BY_PARENT, PEOPLE_CTX } from "~/components/ItemRow.vue";
 import { ROW_FLASH } from "~/utils/rowFlash";
 import { useGearEditorView } from "~/composables/useGearEditorView";
 import { editorCapability } from "~/utils/editorRoute";
+import { hasRealContent } from "~~/shared/localList";
 import {
   foundTips,
   isNewVisitor,
@@ -154,7 +155,6 @@ const {
   chipWeights,
   clearChecks,
   emptyFilterName,
-  everPlan,
   face,
   filterCaption,
   hasUnassigned,
@@ -284,14 +284,15 @@ onBeforeUnmount(() => {
 const FOLDERS_OPEN_MS = 1000; // the backstop only; the cascade itself lands by ~725ms
 const foldersRef = useTemplateRef<HTMLElement>("foldersRef");
 let foldersOpened: (() => void) | undefined;
-watch(
-  foldersRef,
-  (el) => {
-    foldersOpened?.();
-    foldersOpened = el && !motionIsInstant() ? playOnce(el, "is-opening", FOLDERS_OPEN_MS) : undefined;
-  },
-  { flush: "post" },
-);
+// whether this list has yet to make its entrance: Edit and Done mount the other side's
+// folders too, and those are only the same list again
+let arriving = true;
+function foldersMounted(el: HTMLElement | null) {
+  foldersOpened?.();
+  foldersOpened = el && arriving && !motionIsInstant() ? playOnce(el, "is-opening", FOLDERS_OPEN_MS) : undefined;
+  if (el) arriving = false;
+}
+watch(foldersRef, foldersMounted, { flush: "post" });
 onBeforeUnmount(() => foldersOpened?.());
 provide(CHILDREN_BY_PARENT, childrenByParent);
 provide(PEOPLE_CTX, { sorted: people, slotById: personSlotById });
@@ -397,6 +398,7 @@ async function setVault(open: boolean) {
     // before it)
     if (!vaultWanted || vaultOpen.value || !snapshot.value) return;
   }
+  if (open) unlock();
   const el = editorRef.value;
   vaultOpen.value = open;
   if (!el) return;
@@ -550,6 +552,7 @@ function startSession(cap?: { token?: string; code?: string; keyless?: string })
 }
 // What belonged to the list you left doesn't follow you to the next one.
 watch(listKey, () => {
+  arriving = true;
   menuOpen.value = false;
   shareOpen.value = false;
   peopleOpen.value = false;
@@ -587,6 +590,8 @@ async function openAddress(readFirst: boolean) {
     await readAhead(route);
     if (run !== routeRun) return;
   }
+  // a list opens to be read, so what reads it is fetched alongside it, not after it
+  if (cap.kind === "token" || cap.kind === "claimed") warmReading();
   // a fresh, unsaved draft when there's nothing to open (persists on first real content)
   startSession(
     cap.kind === "token" ? { token: cap.token }
@@ -602,6 +607,81 @@ watch(
   (_, prev) => openAddress(!!prev),
   { immediate: true },
 );
+// ---- READING AND EDITING ----
+//
+// A list you've built opens to be read, as its share page reads, and the Edit button
+// unlocks it (EditPill; the opening rule is useEditorMode's). The two are different rows,
+// not one set with its fields switched off, so a name can be a link while you read and a
+// field while you edit. Each side is built when it's first needed and then kept, hidden in
+// CSS (atoms/modeswitch.scss, data-side), so going back and forth builds nothing.
+const { editing, reading, opened } = useEditorMode();
+const sides = reactive({ rows: false, read: false, plan: false, trip: false });
+watch(
+  [listKey, () => !!snapshot.value, editing, mode],
+  ([key, here, , m], [was]) => {
+    if (key !== was) Object.assign(sides, { rows: false, read: false, plan: false, trip: false });
+    if (!here) return;
+    opened(key, snapshot.value!);
+    if (m === "plan") sides[editing.value ? "plan" : "trip"] = true;
+    else sides[m === "pack" || editing.value ? "rows" : "read"] = true;
+  },
+  { immediate: true },
+);
+// Nothing to press on a list with nothing in it, nor in Packing, which has its own rows.
+// Reading one that has just been emptied elsewhere keeps the way back.
+const pillUp = computed(() => mode.value !== "pack" && !!snapshot.value && (!editing.value || hasRealContent(snapshot.value)));
+// The other side's code, on the way to it: with the list for reading, on reaching the
+// button for the rest. A failed fetch is the component's own to answer for when it mounts.
+function warmReading() {
+  return Promise.all([import("./ReadonlyHead.vue"), import("./ReadingGear.vue")]).catch(() => {});
+}
+function warmOther() {
+  const trip = mode.value === "plan" && (editing.value ? import("./ReadingTrip.vue") : import("./TrailPlanPanel.vue"));
+  return Promise.all([import("~/utils/keepPlace"), editing.value && warmReading(), trip]).catch(() => null);
+}
+/** Turn to the other side, with your place on the page kept. */
+async function setEditing(on: boolean) {
+  if (on === editing.value) return;
+  // what's half typed is saved the way leaving its field saves it
+  const field = document.activeElement;
+  if (!on && field instanceof HTMLElement && isFormField(field)) field.blur();
+  const keepPlace = (await warmOther())?.[0].keepPlace;
+  if (on === editing.value) return; // pressed twice while that loaded
+  arriving = false;
+  const views = editorRef.value?.querySelector<HTMLElement>(".editor__views");
+  // The side that arrives is built before the one on screen goes: a Lazy component takes
+  // a few frames to be there, and turned to first, the page stood empty for them.
+  const plan = mode.value === "plan";
+  if (mode.value !== "pack") sides[plan ? (on ? "plan" : "trip") : on ? "rows" : "read"] = true;
+  const built = `[data-side="${on ? "edit" : "read"}"][data-view="${plan ? "plan" : "gear"}"] > *`;
+  for (let frame = 0; frame < 30 && views && !views.querySelector(built); frame++) await new Promise(requestAnimationFrame);
+  if (on === editing.value) return;
+  const back = views && keepPlace?.(views, editorRef.value!.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0);
+  editing.value = on;
+  await nextTick();
+  if (!back) return;
+  // A few frames running: rows off screen are only guessed at until they're drawn. A trip's
+  // days are too few to guess at and too tall to guess well, so they're all drawn for it.
+  views.toggleAttribute("data-turning", plan);
+  for (let frame = 0; frame < 4; frame++) {
+    back();
+    await new Promise(requestAnimationFrame);
+  }
+  views.removeAttribute("data-turning");
+}
+/** For what changes the list from outside its rows: My Gear, an import, naming people. */
+function unlock() {
+  if (reading.value) void setEditing(true);
+}
+
+/** The person chips on Trip, planning it or reading it: whose walk its figures are. */
+const walkerChips = computed(() => ({
+  plain: true,
+  people: people.value,
+  selected: pf.selected.value === UNASSIGNED ? null : pf.selected.value,
+  weights: chipWeights.value,
+}));
+
 // THE ACCOUNT CHANGED UNDER A LIST OPENED THROUGH IT. Signing in or out changes no
 // address (a passkey finishes in the account dialog; another tab changes the cookie
 // under this one), so nothing above runs, and the list on screen is the last account's
@@ -1377,10 +1457,10 @@ function onCorrected(res: { status: string; itemName?: string }) {
               :gear-to-add="menuOpen && c.hasGearToAdd.value"
               :planning="mode === 'plan'"
               @close="menuOpen = false"
-              @people="peopleOpen = true"
+              @people="unlock(); peopleOpen = true"
               @add-gear="c.openVaultPicker()"
               @duplicate="cloneList"
-              @import="importOpen = true"
+              @import="unlock(); importOpen = true"
               @weight="weightOpen = true"
               @shortcuts="openShortcuts"
               @feedback="openFeedback"
@@ -1415,6 +1495,8 @@ function onCorrected(res: { status: string; itemName?: string }) {
       :data-face="face"
       :data-rowface="rowFace"
       :data-shown="shown"
+      :data-editing="editing || null"
+      :data-reading="reading || null"
       :data-filter-person="personFilterAttr"
     >
       <!-- One list for all rows; its vocabulary loads only on field focus. Memoized on
@@ -1439,7 +1521,9 @@ function onCorrected(res: { status: string; itemName?: string }) {
       <!-- The list name is a page title, not a toolbar field: large, borderless, with a
            ghosted placeholder, at the top of the content — matching what the two read
            views have always done (ReadonlyListView's h1). -->
-      <ListHead :key="listKey" :snapshot="snapshot" />
+      <!-- to read until Edit is pressed (data-side: the reading and editing notes above) -->
+      <ListHead v-if="editing || sides.rows || sides.plan" :key="listKey" data-head="edit" :snapshot="snapshot" />
+      <LazyReadonlyHead v-if="!editing || sides.read || sides.trip" :key="listKey" data-head="read" tag="p" :list="snapshot" />
       <!-- The totals bar stands down while planning: that view has its own headline (the
            route's distance), and two display-size figures on one screen would make you
            choose which one the page is about. The pack's weight isn't lost — it rides in
@@ -1536,13 +1620,13 @@ function onCorrected(res: { status: string; itemName?: string }) {
 
         <!-- The plan. Lazy on purpose: the panel pulls in the trip model, and planning is a
              mode most visits never enter — it has no business on the editor's first load.
-             The everPlan latch keeps that laziness while ending the rebuild: the panel
+             The latch (sides) keeps that laziness while ending the rebuild: the panel
              mounts on the FIRST entry into planning and then stays, and every switch after
              that only changes which view the body shows (a Vue Transition's leave forces a
              synchronous reflow mid-patch, and unmounting rebuilt the whole panel per
              visit). Staying mounted is also what lets the route map keep its pan and zoom
              across switches. -->
-        <div v-if="everPlan" :key="listKey" class="planreveal" data-view="plan">
+        <div v-if="sides.plan" :key="listKey" class="planreveal" data-view="plan" data-side="edit">
           <!-- Whose walk it plans: the same chips as the gear view, sharing its selection.
                No Unassigned here (nobody walks with only the unclaimed rows; it plans as
                Everyone, shared/tripLoad.ts), so that selection lights Everyone.
@@ -1554,17 +1638,36 @@ function onCorrected(res: { status: string; itemName?: string }) {
                (2026-12-07). Stable, the panel renders when what it reads changes. -->
           <LazyTrailPlanPanel :snapshot="snapshot" :person-filter="pf.selected.value">
             <template #people>
-              <PeopleBar
-                v-if="people.length"
-                plain
-                :people="people"
-                :selected="pf.selected.value === UNASSIGNED ? null : pf.selected.value"
-                :weights="chipWeights"
-                @pick="(id) => (pf.selected.value = id)"
-              />
+              <PeopleBar v-if="people.length" v-bind="walkerChips" @pick="(id) => (pf.selected.value = id)" />
             </template>
           </LazyTrailPlanPanel>
         </div>
+
+        <!-- the same two views to read, the share page's own -->
+        <LazyReadingTrip
+          v-if="sides.trip"
+          :key="listKey"
+          data-view="plan"
+          data-side="read"
+          :snapshot="snapshot"
+          :on-screen="reading && shown === 'plan'"
+          :person="pf.selected.value"
+          @edit="setEditing(true)"
+        >
+          <template #people>
+            <PeopleBar v-if="people.length" v-bind="walkerChips" @pick="(id) => (pf.selected.value = id)" />
+          </template>
+        </LazyReadingTrip>
+        <LazyReadingGear
+          v-if="sides.read"
+          :key="listKey"
+          data-view="gear"
+          data-side="read"
+          :snapshot="snapshot"
+          :person="pf.selected.value"
+          @mounted="foldersMounted"
+          @edit="setEditing(true)"
+        />
 
         <!-- The gear stands down while you plan. Planning asks a different question of the
              same list — how the trip breaks into days and what the pack weighs on each — and
@@ -1577,7 +1680,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
              two-Transition comment). How it is hidden is the views' box's, above. -->
         <!-- foldersRef: the folders' entrance plays once, when this mounts — a list opened
              (the cascade, script + styles below) -->
-        <div :key="listKey" ref="foldersRef" data-view="gear" class="editor__folders">
+        <div v-if="sides.rows" :key="listKey" ref="foldersRef" data-view="gear" data-side="edit" class="editor__folders">
           <FolderSection
             v-for="f in sortedFolders"
             :key="f.id"
@@ -1591,9 +1694,10 @@ function onCorrected(res: { status: string; itemName?: string }) {
              have no ungrouped rows and shouldn't carry the section), visibility follows
              the MODE (data-view — so leaving planning doesn't rebuild these rows either) -->
         <section
-          v-if="ungrouped.length"
+          v-if="sides.rows && ungrouped.length"
           :key="listKey"
           data-view="gear"
+          data-side="edit"
           class="panel editor__ungrouped"
           :class="{ 'is-dragpass': anyItemDrag }"
           :style="{ '--rows': ungroupedRows }"
@@ -1618,7 +1722,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
              half-typed folder name can't leak
              across modes — any pointer or Tab out of the input commits it via blur
              before the mode can change.) -->
-        <AddFolder :key="listKey" v-show="face === 'edit'" data-view="gear" class="editor__addfolder" @add="(name) => c.addFolder(name)" />
+        <AddFolder v-if="sides.rows" :key="listKey" v-show="face === 'edit'" data-view="gear" data-side="edit" class="editor__addfolder" @add="(name) => c.addFolder(name)" />
       </div>
     </main>
 
@@ -1651,6 +1755,8 @@ function onCorrected(res: { status: string; itemName?: string }) {
     <main v-else id="main-content" tabindex="-1" class="wrap editor__missing">
       <p class="t-muted editor__loading" :class="{ 'is-said': loadingSaid }">Loading…</p>
     </main>
+
+    <EditPill v-if="pillUp" :editing="editing" @press="setEditing(!editing)" @pointerenter="warmOther" @focus="warmOther" />
 
     <ToastRegion :toast="toast">
       <LazyUndoBar
@@ -1720,6 +1826,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
   }
   .editor--split {
     padding-right: var(--split-pad);
+    --split-inset: var(--split-pad); /* the Edit button moves in with the column */
   }
   /* ...then the topbar breaks back out to the full viewport. It can't simply be left
      unpadded: main IS the .wrap (centred, max-width --container-page), so padding it would
@@ -1754,6 +1861,28 @@ function onCorrected(res: { status: string; itemName?: string }) {
 }
 .editor > main {
   flex: 1 0 auto;
+}
+/* THE EDIT BUTTON'S ROOM. The page ends a button's height lower, so its last row and "Add
+   folder" scroll clear of it; on a phone a message sits above it rather than across it. */
+.editor:has(> .editpill) > .editor__body {
+  padding-bottom: calc(var(--space-7) + var(--touch-target));
+}
+@media (max-width: $bp-stack) {
+  .editor:has(> .editpill) :deep(.toast) {
+    bottom: calc(max(var(--space-4), env(safe-area-inset-bottom)) + var(--touch-target) + var(--space-3));
+  }
+}
+/* Away while My Gear's sheet is up on a phone, and while you type on one: the keyboard
+   would carry it up over the field and its suggestions. */
+@media (max-width: $bp-full) {
+  .editor--split > .editpill {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .editor:has(:is(input, textarea):focus) > .editpill {
+    display: none;
+  }
 }
 /* .topbar itself (sticky, background, rule) and its row's height and padding are
    global — main.scss, shared with SiteTopbar so the two bars stand the same height */
@@ -1864,6 +1993,10 @@ function onCorrected(res: { status: string; itemName?: string }) {
 }
 /* The views' box carries the body's column on: the same gap between its blocks, and the
    corner the Trip crossfade's cover is placed from (atoms/modeswitch.scss). */
+/* Edit or Done on a trip: every day at its real height while your place is found (setEditing) */
+.editor__views[data-turning] :deep(.tripday__day) {
+  content-visibility: visible;
+}
 .editor__views {
   display: flex;
   flex-direction: column;
@@ -1916,24 +2049,30 @@ function onCorrected(res: { status: string; itemName?: string }) {
    would retain an identity `transform` post-animation, making every folder a
    stacking context that traps the add-item autocomplete dropdown's z-index
    inside its folder (so later folders paint over it). */
-.editor__folders.is-opening > * {
+.editor__folders.is-opening > *,
+.editor__views :deep(.view__folders.is-opening > *) {
   animation: rise var(--spring-pop-dur) var(--spring-pop) backwards;
 }
 /* cascade cadence lives in one token (--stagger, ~31ms — SPACE10's kinetic-type
    step), not five magic numbers; child 1 leads at 0, the rest step off it */
-.editor__folders.is-opening > *:nth-child(2) {
+.editor__folders.is-opening > *:nth-child(2),
+.editor__views :deep(.view__folders.is-opening > *:nth-child(2)) {
   animation-delay: var(--stagger);
 }
-.editor__folders.is-opening > *:nth-child(3) {
+.editor__folders.is-opening > *:nth-child(3),
+.editor__views :deep(.view__folders.is-opening > *:nth-child(3)) {
   animation-delay: calc(var(--stagger) * 2);
 }
-.editor__folders.is-opening > *:nth-child(4) {
+.editor__folders.is-opening > *:nth-child(4),
+.editor__views :deep(.view__folders.is-opening > *:nth-child(4)) {
   animation-delay: calc(var(--stagger) * 3);
 }
-.editor__folders.is-opening > *:nth-child(5) {
+.editor__folders.is-opening > *:nth-child(5),
+.editor__views :deep(.view__folders.is-opening > *:nth-child(5)) {
   animation-delay: calc(var(--stagger) * 4);
 }
-.editor__folders.is-opening > *:nth-child(n + 6) {
+.editor__folders.is-opening > *:nth-child(n + 6),
+.editor__views :deep(.view__folders.is-opening > *:nth-child(n + 6)) {
   animation-delay: calc(var(--stagger) * 5);
 }
 .editor__ungrouped {

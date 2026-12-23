@@ -339,9 +339,21 @@ function clearDates() {
 }
 useMenuDismiss(datesOpen, datesEl, closeDates);
 
+// The panel only shows to someone who presses for it, so it's off the first load: fetched
+// and mounted, closed, once the page is idle. By a press it's there, and opens in the
+// same instant: a field focused any later than the tap brings up no keyboard on a phone.
+// (Held here and not Lazy, whose map-file row came a beat after the panel was placed.)
+const loadPanel = async () => ({
+  Panel: (await import("./LinkPanel.vue")).default,
+  File: (await import("./RouteFileField.vue")).default,
+});
+const trailPanel = shallowRef<Awaited<ReturnType<typeof loadPanel>>>();
+const warmPanel = async () => void (trailPanel.value ??= await loadPanel());
+onNuxtReady(() => warmPanel().catch(() => {})); // offline: a press asks again
 function openFields(next: "add" | "edit") {
   surface.value = next;
-  void panel.focus();
+  if (trailPanel.value) void panel.focus();
+  else warmPanel().then(() => nextTick()).then(panel.focus, () => {});
 }
 </script>
 
@@ -510,9 +522,9 @@ function openFields(next: "add" | "edit") {
            No "Done": the inputs commit on change (blur/Enter) like every
            other field in the editor, so a confirm button would only be confirming
            something already saved. -->
-      <LinkPanel v-if="trails < 2" :state="panel" :open="open" :edit="mode === 'edit'" :name="link?.name" @remove="remove">
+      <component :is="trailPanel.Panel" v-if="trailPanel && trails < 2" :state="panel" :open="open" :edit="mode === 'edit'" :name="link?.name" @remove="remove">
         <template #file>
-          <RouteFileField :state="routeFile" :has-route="!!snapshot.trailProfile" :unit="distanceUnit" class="head__file" />
+          <component :is="trailPanel.File" :state="routeFile" :has-route="!!snapshot.trailProfile" :unit="distanceUnit" class="head__file" />
         </template>
           <!-- The distance is in BOTH modes: it's the trip's length, and a trip has one
                whether or not it has a link (Ryan, 2026-11-10: "we shouldn't hide distance
@@ -566,7 +578,7 @@ function openFields(next: "add" | "edit") {
               </template>
             </OptionMenu>
           </span>
-      </LinkPanel>
+      </component>
     </p>
   </div>
 </template>

@@ -214,6 +214,17 @@
   margin: calc(-1 * var(--day-bleed-block)) calc(-1 * var(--day-bleed));
 }
 
+/* An estimate that explains itself on hover or focus (the walking time, the light, the
+   burn): the glyph and the figure are one control, laid out as the cell lays them out,
+   in the cell's own foreground. `help`, as the (?) it replaces had. */
+.tripday__est {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: inherit;
+  cursor: help;
+}
+
 /* A DAY AS A TIMELINE (Ryan, 2026-12-06: "the dotted line connecting showing timeline"):
    each row's glyph leads it, on a line down the left. The view says how its rows are built:
    --name-x, where a row's name starts, and --rail-mid, its glyph's middle down from its top. */

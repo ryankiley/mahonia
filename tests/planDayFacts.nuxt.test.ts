@@ -103,15 +103,15 @@ describe("a day's estimates", () => {
     const day = w.get(".plan__day");
     // each estimate is a button that says what it is, so a keyboard can reach its words:
     // the day's burn at its top, the hike's time under the hike's row
-    expect(day.findAll("button.plan__est").map((b) => b.attributes("aria-label"))).toEqual([
+    expect(day.findAll("button.tripday__est").map((b) => b.attributes("aria-label"))).toEqual([
       "About 3,100 kcal burned",
       "Walking time 6–6.5 hr",
     ]);
-    expect(day.get(".plan__hikefigs button.plan__est").attributes("aria-label")).toBe("Walking time 6–6.5 hr");
+    expect(day.get(".plan__hikefigs button.tripday__est").attributes("aria-label")).toBe("Walking time 6–6.5 hr");
     // the burn wears its unit as the distance and the climb do
-    expect(day.findAll("button.plan__est")[0]!.text()).toBe("~3,100 kcal");
+    expect(day.findAll("button.tripday__est")[0]!.text()).toBe("~3,100 kcal");
     // and the tooltip is hung on that button, not on a mark after it
-    const tips = w.findAllComponents(Tooltip).filter((t) => t.find(".plan__est").exists());
+    const tips = w.findAllComponents(Tooltip).filter((t) => t.find(".tripday__est").exists());
     expect(tips.map((t) => String(t.props("text")).split(".")[0])).toEqual([
       "What walking and resting burn at 70 kg, a guess until you set your weight in the ⋯ menu",
       "Includes about 10 minutes of breaks an hour",

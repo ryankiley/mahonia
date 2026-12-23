@@ -189,6 +189,18 @@
    over the gap a note had left or with the note cut through. The rows below it move
    with it rather than jumping a line in one frame. */
 
+// ── Reading ↔ editing ───────────────────────────────────────────────────────
+/* The two sides of each view and of the list's head, one shown (GearEditor's reading and
+   editing notes). They change places in one frame: a person who pressed Edit is about to
+   aim at something, and it should be there. The head follows the lock alone; the views
+   leave Packing its own rows (useEditorMode's `reading`). !important as every gate here. */
+.editor__body[data-reading] [data-side="edit"],
+.editor__body:not([data-reading]) [data-side="read"],
+.editor__body[data-editing] [data-head="read"],
+.editor__body:not([data-editing]) [data-head="edit"] {
+  display: none !important;
+}
+
 // ── Gear ↔ Trip: a crossfade ─────────────────────────────────────────────────
 /* THE VIEW THAT ISN'T ON SCREEN is display: none, keyed on the body's data-shown: out
    of layout, paint, find-in-page, the tab order and the accessibility tree in every

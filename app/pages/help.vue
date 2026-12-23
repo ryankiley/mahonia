@@ -51,6 +51,13 @@ usePageSeo({
         </ul>
         <p>Two people with the edit link can edit at once and see each other’s changes within seconds.</p>
 
+        <h3>Reading and editing</h3>
+        <p>
+          A list you’ve already built opens to be read, so a tap can’t change it and a trip’s places
+          open in Google Maps. “Edit” in the corner unlocks it, and “Done” goes back. A new list
+          opens unlocked.
+        </p>
+
         <h3>If a link gets out</h3>
         <p>
           “Replace edit link” in the Share tab makes a new edit link, and the old one stops working.

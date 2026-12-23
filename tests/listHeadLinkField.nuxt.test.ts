@@ -12,7 +12,7 @@ import { nextTick } from "vue";
 import ListHead from "~/components/ListHead.vue";
 import { CLEARS_WITH_LINK } from "~~/shared/trailLink";
 import type { ListSnapshot } from "~~/shared/types";
-import { headSnapshot } from "./helpers/listHead";
+import { headIdle, headSnapshot } from "./helpers/listHead";
 
 const setMeta = vi.fn();
 mockNuxtImport("useGearList", () => () => ({ setMeta }));
@@ -24,6 +24,7 @@ const line = () => wrapper.find(".linkpanel__note[role=alert]");
 
 async function open(over: Partial<ListSnapshot> = {}) {
   wrapper = mount(ListHead, { props: { snapshot: headSnapshot(over) }, attachTo: document.body });
+  await headIdle(wrapper);
   if (over.trailUrl) {
     await wrapper.get("button.head__link").trigger("click");
     await wrapper.findAll(".linkcard button").find((b) => b.text() === "Edit")!.trigger("click");
