@@ -1038,7 +1038,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       <span class="wprow__name plan__called tripday__parts"><span class="tripday__part" :class="{ plan__unsaid: !flight.to?.label }">{{ landingName(flight) }}</span><span v-if="from !== day && flight.flightNo" class="tripday__part tripday__fig">{{ flight.flightNo }}</span></span>
       <div class="wprow__sub plan__placesub tripday__parts">
         <span class="tripday__part plan__at">
-          <RowPlaceField air :day="day + 1" :near="null" :place="flight.to" prompt="Airport" :label="`Where the flight on day ${from + 1} lands`" @add="(p) => setFlightEnd(from, flight.id, 'to', p)" />
+          <RowPlaceField air :day="day + 1" :near="null" :place="flight.to" :prompt="WHERE_PROMPT" :label="`Where the flight on day ${from + 1} lands`" @add="(p) => setFlightEnd(from, flight.id, 'to', p)" />
         </span>
         <span v-if="flight.landTime || notingPlace === landingKey(flight, from, day)" class="tripday__part">
           <RowTimeField :value="typedLanding(flight)" :aria-label="`Time the flight on day ${from + 1} lands`" @change="landingEntry(from, flight.id, $event)" />
@@ -1454,7 +1454,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               <div class="wprow__sub plan__placesub tripday__parts">
                 <!-- a flight's name says both its ends, so where it leaves from is said here -->
                 <span v-if="isFlightRow(e)" class="tripday__part plan__at">
-                  <RowPlaceField air :day="i + 1" :near="placeBias[i] ?? null" :place="e.from" prompt="Airport" :label="`Where the flight on day ${i + 1} departs from`" @add="(p) => setFlightEnd(i, e.id, 'from', p)" />
+                  <RowPlaceField air :day="i + 1" :near="placeBias[i] ?? null" :place="e.from" :prompt="WHERE_PROMPT" :label="`Where the flight on day ${i + 1} departs from`" @add="(p) => setFlightEnd(i, e.id, 'from', p)" />
                 </span>
                 <!-- the other of its two names, for whoever wants one (placeLeads) -->
                 <span v-else-if="placeLeads(e) && (rowWhat(e) || notingPlace === e.id)" class="tripday__part">
