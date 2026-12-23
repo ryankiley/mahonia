@@ -84,9 +84,9 @@
     opacity: 1; /* packed or not is packing's to say */
   }
 }
-/* words break where their fields do (the root's `pretty` leaves no word alone on a last
-   line, which a field can't), so a note keeps its lines from one face to the other */
-.editor__body :is(.item--check, .folder__name) {
+/* a name breaks where its field does (the root's `pretty` leaves no word alone on a last
+   line, which a field can't), as the sub-line under it does (ItemRow) */
+.editor__body :is(.item__cname, .folder__name) {
   text-wrap: stable;
 }
 

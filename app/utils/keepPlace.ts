@@ -54,3 +54,34 @@ export async function holdPlace(back: () => void, moving: () => boolean): Promis
   if (!own.signal.aborted) back();
   own.abort();
 }
+
+/**
+ * Turn a trip between its two sides, which change too much inside to move between, so they
+ * turn at once. `built` finds the side that arrives: a Lazy component takes a few frames to
+ * be there, and turned to first, the page stood empty for them.
+ */
+export async function turnTrip(views: HTMLElement, built: string, place: () => (() => void) | null | undefined, turn: () => void): Promise<void> {
+  const frame = () => new Promise(requestAnimationFrame);
+  let wait = views.querySelector(built) ? 0 : 30;
+  for (; wait > 0; wait--) {
+    await frame();
+    // and a few more for what loads inside it (the trip's map)
+    if (views.querySelector(built)) wait = Math.min(wait, 4);
+  }
+  const back = place();
+  turn();
+  await nextTick();
+  if (!back) return;
+  // A few frames running: a trip's days are too few to guess at and too tall to guess
+  // well, so they're all drawn for it. And whenever the height changes in between (a part
+  // still loading), before that's painted.
+  views.toggleAttribute("data-turning", true);
+  const grown = new ResizeObserver(back);
+  grown.observe(views);
+  for (let i = 0; i < 4; i++) {
+    back();
+    await frame();
+  }
+  grown.disconnect();
+  views.removeAttribute("data-turning");
+}

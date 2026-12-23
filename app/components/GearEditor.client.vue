@@ -677,7 +677,14 @@ async function setEditing(on: boolean) {
   if (!on && field instanceof HTMLElement && isFormField(field)) field.blur();
   await warmOther();
   if (on === editing.value) return; // pressed twice while that loaded
-  if (mode.value === "plan") return turnTrip(on);
+  const views = editorRef.value?.querySelector<HTMLElement>(".editor__views");
+  if (mode.value === "plan" && views && keeper) {
+    // the side that arrives is built before the one on screen goes
+    sides[on ? "plan" : "trip"] = true;
+    return keeper.turnTrip(views, `[data-side="${on ? "edit" : "read"}"][data-view="plan"] > *`, place, () => {
+      editing.value = on;
+    });
+  }
   // The rows' fields are built before the turn, or its first frames wait on them. A note
   // measured by hand needs its box on screen, so there they're built in it (useEditorMode).
   if (on && !everEdit.value && !needsTextareaFit) {
@@ -686,37 +693,6 @@ async function setEditing(on: boolean) {
     await new Promise(requestAnimationFrame);
   }
   editing.value = on;
-}
-/** The trip's two sides change too much inside to move between, so they turn at once. */
-async function turnTrip(on: boolean) {
-  const views = editorRef.value?.querySelector<HTMLElement>(".editor__views");
-  // The side that arrives is built before the one on screen goes: a Lazy component takes
-  // a few frames to be there, and turned to first, the page stood empty for them.
-  sides[on ? "plan" : "trip"] = true;
-  const built = `[data-side="${on ? "edit" : "read"}"][data-view="plan"] > *`;
-  let wait = views?.querySelector(built) ? 0 : 30;
-  for (; wait > 0; wait--) {
-    await new Promise(requestAnimationFrame);
-    // and a few more for what loads inside it (the trip's map)
-    if (views?.querySelector(built)) wait = Math.min(wait, 4);
-  }
-  if (on === editing.value) return;
-  const back = place();
-  editing.value = on;
-  await nextTick();
-  if (!back) return;
-  // A few frames running: a trip's days are too few to guess at and too tall to guess
-  // well, so they're all drawn for it. And whenever the height changes in between (a part
-  // still loading), before that's painted.
-  views?.toggleAttribute("data-turning", true);
-  const grown = new ResizeObserver(back);
-  if (views) grown.observe(views);
-  for (let frame = 0; frame < 4; frame++) {
-    back();
-    await new Promise(requestAnimationFrame);
-  }
-  grown.disconnect();
-  views?.removeAttribute("data-turning");
 }
 /** For what changes the list from outside its rows: My Gear, an import, naming people. */
 function unlock() {
