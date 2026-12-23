@@ -54,7 +54,7 @@ usePageSeo({
         <h3>Reading and editing</h3>
         <p>
           A list you’ve already built opens to be read, so a tap can’t change it and a trip’s places
-          open in Google Maps. “Edit” in the corner unlocks it, and “Done” goes back. A new list
+          open in Google Maps. The pencil in the corner unlocks it, and the checkmark goes back. A new list
           opens unlocked.
         </p>
 

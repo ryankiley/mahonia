@@ -52,7 +52,7 @@ async function open(which: "built" | "empty") {
   // the list, and on a built one the reading side's own code
   if (which === "built") await vi.waitFor(() => expect(wrapper!.find("[data-read-item]").exists()).toBe(true), { timeout: 5000 });
 }
-const pill = () => wrapper!.find(".editpill");
+const pill = () => wrapper!.find(".editpill button");
 
 describe("how a list opens", () => {
   it("is unlocked only with nothing in it", () => {
@@ -64,7 +64,7 @@ describe("how a list opens", () => {
 
   it("reads, on a list you've built: its rows with no field among them, and Edit", async () => {
     await open("built");
-    expect(pill().text()).toBe("Edit");
+    expect(pill().attributes("aria-label")).toBe("Edit");
     expect(wrapper!.find("[data-read-item=i1]").text()).toContain("Tent");
     expect(wrapper!.find(".editor__views").findAll("input, textarea")).toHaveLength(0);
     expect(wrapper!.find("[data-head=read]").text()).toContain("Lost Coast");
@@ -84,7 +84,7 @@ describe("how a list opens", () => {
     c.updateItem(id, { name: "Stove" });
     await settle();
     expect(useEditorMode().editing.value).toBe(true);
-    expect(pill().text()).toBe("Done");
+    expect(pill().attributes("aria-label")).toBe("Done");
   });
 });
 
@@ -99,7 +99,7 @@ describe("turning between the two", () => {
     await pill().trigger("click");
     await settle();
     expect(body()["data-reading"]).toBeDefined();
-    expect(pill().text()).toBe("Edit");
+    expect(pill().attributes("aria-label")).toBe("Edit");
   });
 
   it("keeps what was half typed when Done is pressed", async () => {

@@ -1756,7 +1756,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
       <p class="t-muted editor__loading" :class="{ 'is-said': loadingSaid }">Loading…</p>
     </main>
 
-    <EditPill v-if="pillUp" :editing="editing" @press="setEditing(!editing)" @pointerenter="warmOther" @focus="warmOther" />
+    <EditPill v-if="pillUp" :editing="editing" @press="setEditing(!editing)" @pointerenter="warmOther" @focusin="warmOther" />
 
     <ToastRegion :toast="toast">
       <LazyUndoBar
