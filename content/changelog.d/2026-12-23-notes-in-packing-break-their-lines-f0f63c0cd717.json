@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-23",
+  "changed": [
+    "Notes in Packing break their lines by the same rule as in Gear, so fewer move when you switch."
+  ]
+}
