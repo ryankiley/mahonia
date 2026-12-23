@@ -2065,7 +2065,7 @@ function dismissFix() {
   align-items: baseline;
   gap: var(--space-1);
 }
-/* the figures as the fields set them, untracked, or they shift by a hair as they turn */
+/* the figures as the fields set them, untracked, or they shift by a hair on a switch */
 .item__cqty,
 .item__cweight {
   letter-spacing: normal;
