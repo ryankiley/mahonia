@@ -2,7 +2,7 @@
 // at the top of the screen goes back to where it was (utils/keepPlace). The DOM here has no layout, so each
 // element is told where it stands.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { holdPlace, keepPlace } from "~/utils/keepPlace";
+import { holdPlace, keepPlace, leaveRows } from "~/utils/keepPlace";
 
 let root: HTMLElement;
 function draw(rows: { id: string; y: number }[]) {
@@ -63,6 +63,25 @@ describe("your place, across Edit and Done", () => {
     draw([{ id: "a", y: 300 }]);
     back();
     expect(scrolled).not.toHaveBeenCalled();
+  });
+});
+
+describe("the rows whose old marks fade out", () => {
+  const marked = () => [...root.children].map((el) => (el as HTMLElement).dataset.leaving);
+
+  it("are the ones on screen, each told the face that comes", () => {
+    root = document.createElement("div");
+    draw([{ id: "a", y: 70 }, { id: "far", y: window.innerHeight * 3 }]);
+    leaveRows(root, 60, "pack");
+    expect(marked()).toEqual(["pack", undefined]);
+  });
+
+  it("are none once the press is taken back", () => {
+    root = document.createElement("div");
+    draw([{ id: "a", y: 70 }]);
+    leaveRows(root, 60, "read");
+    leaveRows(root, 60, null);
+    expect(marked()).toEqual([undefined]);
   });
 });
 

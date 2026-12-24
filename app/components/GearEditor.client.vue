@@ -583,14 +583,15 @@ async function loadKeeper() {
   keeper ??= await import("~/utils/keepPlace");
 }
 onMounted(() => void loadKeeper().catch(() => {}));
-function place() {
+function place(to?: string | null) {
   const body = editorRef.value?.querySelector<HTMLElement>(".editor__body");
-  return body && keeper?.keepPlace(body, editorRef.value!.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0);
+  const top = editorRef.value?.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
+  return body && (to === undefined ? keeper?.keepPlace(body, top) : keeper?.leaveRows(body, top, to));
 }
 // before the render, so what's noted is where things stood
-watch(face, () => {
+watch(face, (f) => {
   if (shown.value !== "gear" || mode.value === "plan") return;
-  const back = place();
+  const back = place(f !== rowFace.value ? f : null);
   if (back) void nextTick(() => keeper!.holdPlace(back, () => modeSwitching.value || keeper!.turning()));
 });
 /** Turn to the other side, with your place on the page kept. */

@@ -11,6 +11,8 @@ import { rowsOnScreen } from "./rowsOnScreen";
 /** A folder's body comes before its rows: rowsOnScreen skips the rows of one off screen. */
 const SPOTS = "[data-folder], [data-spot], .item-wrap[data-item-id], .tripday__day";
 
+const spotsOnScreen = (root: HTMLElement) => rowsOnScreen([...root.querySelectorAll<HTMLElement>(SPOTS)], window.innerHeight);
+
 /** What a spot is on either side: the row's or the folder's id, or which day of the trip. */
 function keyOf(el: HTMLElement, root: HTMLElement): string {
   const d = el.dataset;
@@ -26,10 +28,10 @@ function keyOf(el: HTMLElement, root: HTMLElement): string {
  * holds and no other: asking every row of a long list where it was cost most of each frame,
  * and the switch stuttered (Ryan, 2026-12-23).
  */
-export function keepPlace(root: HTMLElement, top: number): () => void {
+export function keepPlace(root: HTMLElement, top: number, shown = spotsOnScreen(root)): () => void {
   if (window.scrollY <= 0) return () => {};
   const all = () => [...root.querySelectorAll<HTMLElement>(SPOTS)];
-  const seen = rowsOnScreen(all(), window.innerHeight).map(({ el }) => ({ el, key: keyOf(el, root), y: el.getBoundingClientRect().top }));
+  const seen = shown.map(({ el }) => ({ el, key: keyOf(el, root), y: el.getBoundingClientRect().top }));
   // the first that starts under the toolbar; failing that, the one the screen is inside
   const first = seen.findIndex((s) => s.y >= top);
   const spots = first < 0 ? seen.reverse() : [...seen.slice(first), ...seen.slice(0, first).reverse()];
@@ -57,6 +59,23 @@ export function keepPlace(root: HTMLElement, top: number): () => void {
     const moved = box.top - held.y;
     if (Math.abs(moved) >= 1) window.scrollBy({ top: moved, behavior: "instant" });
   };
+}
+
+let leaving: HTMLElement[] = [];
+/** The gear's face has changed and its rows' hasn't yet: mark the rows on screen, so what only
+ *  their old face has fades out on them (atoms/item.scss) and on no others. `to` is the face
+ *  that comes, or null when the press was taken back. Returns keepPlace's way back. */
+export function leaveRows(root: HTMLElement, top: number, to: string | null): () => void {
+  const shown = spotsOnScreen(root);
+  const back = keepPlace(root, top, shown); // every read, then the marks: the other way round lays the page out twice
+  endLeaving();
+  if (to && !motionIsInstant()) leaving = shown.map(({ el }) => el).filter((el) => el.dataset.itemId);
+  for (const el of leaving) el.dataset.leaving = to!;
+  return back;
+}
+function endLeaving() {
+  for (const el of leaving) el.removeAttribute("data-leaving");
+  leaving = [];
 }
 
 /** A folder whose rows wait their turn to change face (useStagedFace). */
@@ -176,6 +195,7 @@ export function endFolds(): void {
   for (const a of rowFolds) a.cancel();
   rowFolds = [];
   clearEntering();
+  endLeaving();
 }
 
 /** Ease the rows on screen from the height they have now, wearing `was`, to the one the next

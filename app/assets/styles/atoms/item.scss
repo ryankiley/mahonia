@@ -84,6 +84,16 @@
     opacity: 1; /* packed or not is packing's to say */
   }
 }
+/* packing: a press on the row ticks it, so the unit is a word there and not a menu */
+.editor__body [data-rowface="pack"] .item--check .item__unitwrap {
+  pointer-events: none;
+  .optmenu__btn {
+    visibility: hidden; /* out of the tab order */
+  }
+  .item__unit {
+    visibility: visible;
+  }
+}
 /* a name breaks where its field does (the root's `pretty` leaves no word alone on a last
    line, which a field can't), as the sub-line under it does (ItemRow) */
 .editor__body :is(.item__cname, .folder__name) {
@@ -93,10 +103,12 @@
 /* THE SWITCH, ROW BY ROW. The two faces are one design (the text is the edit row read,
    and packing puts a checkbox in front of it: ItemRow), so a switch changes only what one
    has and the other doesn't, on the mode switch's one sequence (modeswitch.scss):
-   OUT, at the press (data-face has flipped, data-rowface not yet): the leaving face's own
-   marks fade over --t-out. The edit row's unit chevron, empty class ring, trailing
-   cluster (all but a carrier's dot), catalog mark and stepper buttons; the checklist's
-   box; the calories a row says to be read.
+   OUT, at the press (data-face has flipped, data-rowface not yet), on the rows on screen
+   (data-leaving, keepPlace.ts): the leaving face's own marks fade over --t-out. Keyed on the
+   body, it started 767 animations on a list of 149, on rows nobody could see. The edit row's
+   empty class ring, trailing cluster (all but a carrier's dot), catalog mark and stepper buttons; the checklist's
+   box; the calories a row says to be read; and the unit's chevron, which packing alone
+   goes without.
    SLOT, at the swap: to and from packing, the name and its sub-line slide the checkbox's
    width from where the other face had them, on the move spring the rest of the page moves on. On a phone the
    count · weight line too, which starts at the name's edge on the checklist and at the
@@ -124,17 +136,20 @@ $to-read: '.editor__body [data-rowface="read"] .item-wrap[data-entering] > .item
 $to-edit: '.editor__body [data-rowface="edit"] .item-wrap[data-entering] > .item-row:not(.item--check)';
 $unpack-read: '.editor__body [data-rowface="read"] .item-wrap[data-entering="pack"] > .item--check';
 $unpack-edit: '.editor__body [data-rowface="edit"] .item-wrap[data-entering="pack"] > .item-row:not(.item--check)';
-$edit-only: ".item__unitchev, .item__clsbtn:not(.item__mark), .item__actions > :not(:has(.swatch)), .item__catnote";
+$edit-only: ".item__clsbtn:not(.item__mark), .item__actions > :not(:has(.swatch)), .item__catnote";
 
-.editor__body:not([data-face="edit"]) [data-rowface="edit"] .item-row:not(.item--check) :is(#{$edit-only}, .item__qtybtn),
-.editor__body:not([data-face="pack"]) [data-rowface="pack"] .item--check > .check,
-.editor__body:not([data-face="read"]) [data-rowface="read"] .item__ckcal {
+[data-rowface="edit"] .item-wrap[data-leaving] > .item-row:not(.item--check) :is(#{$edit-only}, .item__qtybtn),
+[data-rowface="pack"] .item-wrap[data-leaving] > .item--check > .check,
+[data-rowface="read"] .item-wrap[data-leaving] > .item--check .item__ckcal,
+.item-wrap[data-leaving="pack"] > .item-row .item__unitchev {
   opacity: 0;
   transition: opacity var(--t-out);
 }
 #{$to-pack} > .check,
 #{$to-read} .item__ckcal,
-#{$to-edit} :is(#{$edit-only}) {
+#{$to-edit} :is(#{$edit-only}),
+#{$unpack-read} .item__unitchev,
+#{$unpack-edit} .item__unitchev {
   animation: fade-in var(--t-row-in) backwards;
 }
 #{$to-pack} {

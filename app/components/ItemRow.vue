@@ -1028,6 +1028,11 @@ const showFix = computed(
     formatWeight(props.item.unitWeightMg, rowUnit.value) !== formatWeight(props.item.catalogWeightMgAtLink, rowUnit.value),
 );
 /** the catalog's figure as this row reads, for the mark's tooltip and its first entry */
+/** The unit's menu, one on each face. */
+const unitMenu = computed(() => {
+  const who = props.item.name || (isParent.value ? "this group" : "this item");
+  return { options: WEIGHT_UNIT_OPTIONS, current: rowUnit.value, label: `Weight unit for ${who}`, title: `Unit for ${who}` };
+});
 const catalogShown = computed(() => formatWeight(props.item.catalogWeightMgAtLink ?? 0, rowUnit.value));
 function openFix() {
   if (props.item.catalogItemId == null || props.item.catalogWeightMgAtLink == null) return;
@@ -1139,10 +1144,11 @@ function dismissFix() {
            edit row's is. -->
       <span v-if="isWater || !bareGroup" class="t-num item__cqty" :class="{ 'item__cqty--one': !isWater && item.qty === 1, 'item__cqty--water': isWater }"><span class="item__cqtynum">{{ isWater ? litersDisplay : item.qty }}</span><span class="t-muted item__cqtyunit">{{ isWater ? "L" : "×" }}</span></span>
       <!-- the weight the edit row's field holds (one of the thing, a group's total,
-           water's from its litres), its unit, and an empty box the width of the edit
-           row's unit chevron, so the figure ends where the field's does whatever the
-           unit. A dash for no weight, the field's placeholder. -->
-      <span class="t-num item__cweight" :class="{ 'item__cweight--derived': isWater || isParent, 'item__cweight--alone': !isWater && bareGroup }"><span class="item__cweightnum">{{ (isParent ? groupWeight : weightDisplay) || "—" }}</span><span class="t-muted item__cwunit">{{ rowUnit }}</span><span class="item__cwchev" aria-hidden="true" /></span>
+           water's from its litres), and the edit row's own unit menu: which unit a figure
+           reads in is yours to pick without unlocking the list, as the total's is (Ryan,
+           2026-12-23). Packing shows the unit alone (atoms/item.scss), since a press there
+           ticks the row. A dash for no weight, the field's placeholder. -->
+      <span class="t-num item__cweight" :class="{ 'item__cweight--derived': isWater || isParent, 'item__cweight--alone': !isWater && bareGroup }"><span class="item__cweightnum">{{ (isParent ? groupWeight : weightDisplay) || "—" }}</span><OptionMenu class="item__unitwrap" v-bind="unitMenu" @pick="(u) => onRowUnit(u as Unit)"><template #trigger="{ open }"><span class="t-muted item__unit">{{ rowUnit }}</span><SvgIcon :icon="IconChevronDownMedium" class="chev item__unitchev" :class="{ 'is-open': open }" size="xs" aria-hidden="true" /></template></OptionMenu></span>
       <!-- the edit row's trailing places, read: the mark where its class cell is lit (the
            shared static chip, atoms/item.scss, for worn and consumable; water's fixed
            droplet), and on a list that names people the carrier's dot where its person
@@ -1522,10 +1528,7 @@ function dismissFix() {
                which unit that derived figure reads in is still yours to pick. -->
           <OptionMenu
             class="item__unitwrap"
-            :options="WEIGHT_UNIT_OPTIONS"
-            :current="rowUnit"
-            :label="`Weight unit for ${item.name || (isParent ? 'this group' : 'this item')}`"
-            :title="`Unit for ${item.name || (isParent ? 'this group' : 'this item')}`"
+            v-bind="unitMenu"
             @pick="(u) => onRowUnit(u as Unit)"
           >
             <template #trigger="{ open }">
@@ -2100,19 +2103,13 @@ function dismissFix() {
 .item__cqty--one .item__cqtynum {
   color: var(--foreground-tertiary);
 }
-/* THE WEIGHT: the figure, its unit, and the chevron's box. Laid out as the edit row's
-   cell is (the field, --space-1, then the unit menu's word, --icon-gap and its --icon-xs
-   chevron), so the figure ends where the field's does for every unit. */
+/* THE WEIGHT: the figure and the unit menu, laid out as the edit row's cell is, so the
+   figure ends where the field's does for every unit. */
 .item__cweight {
   display: flex;
   justify-content: flex-end;
   align-items: baseline;
   gap: var(--space-1);
-}
-.item__cwchev {
-  flex: none;
-  width: calc(var(--chev-w) * var(--icon-xs));
-  margin-left: calc(var(--icon-gap) - var(--space-1));
 }
 /* a group's total and water's weight are read, not typed, and the edit row sets them
    in its derived voice (.item__weight .field:read-only): the same here */
