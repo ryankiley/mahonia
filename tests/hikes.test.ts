@@ -7,7 +7,7 @@ import { dayRangesOf, hikeStretches, trailLines, typedOf, type TrailLine } from 
 import { cumulativeM, encodePolyline, type LatLon } from "../shared/polyline";
 import { dayClimbsForRanges, profileStretch } from "../shared/profile";
 import { tripDayRanges, walkIdOf } from "../shared/tripDay";
-import { estimateDay, estimateHikes, hikesWalkingHours, shownHeightM, walkingHours } from "../shared/tripPlan";
+import { estimateDay, estimateHikes, hikeHours, shownHeightM, sumHours, walkingHours } from "../shared/tripPlan";
 import type { DayEntry, Route, TripDay } from "../shared/types";
 
 // A trip's hikes, each walking a stretch of the trail it's on (shared/hikes), and what
@@ -86,7 +86,7 @@ describe("on a list that follows one trail", () => {
     readings.forEach((r, i) => {
       const before = distances[i] ? estimateDay({ distanceM: distances[i]!, ascentM: r.ascentM ?? 0, descentM: r.descentM, ...body }) : null;
       expect(estimateHikes([r], body)).toEqual(before);
-      expect(hikesWalkingHours([r], 9)).toEqual(distances[i] ? walkingHours({ distanceM: distances[i]!, ascentM: r.ascentM ?? 0, descentM: r.descentM, loadKg: 9 }) : null);
+      expect(hikeHours([r], 9)).toEqual([distances[i] ? walkingHours({ distanceM: distances[i]!, ascentM: r.ascentM ?? 0, descentM: r.descentM, loadKg: 9 }) : null]);
     });
   });
 });
@@ -249,12 +249,15 @@ describe("a day of several hikes' estimate", () => {
     // resting over the hours neither is walked: less than one day's, far less than two
     expect(both.restingKcal).toBeLessThan(one.restingKcal);
     expect(both.totalKcal).toBeLessThan(one.totalKcal + other.totalKcal - one.restingKcal / 2);
-    expect(hikesWalkingHours([a, b], 6)).toBeCloseTo(one.hours + other.hours, 9);
+    const [first, second] = hikeHours([a, b], 6);
+    expect(first).toBeCloseTo(one.hours, 9);
+    expect(second).toBeCloseTo(other.hours, 9);
+    expect(sumHours([first!, null, second!])).toBeCloseTo(both.hours, 9);
   });
 
   it("is nothing when no hike has a distance", () => {
     expect(estimateHikes([{}, { ascentM: 300 }], body)).toBeNull();
-    expect(hikesWalkingHours([{}], 6)).toBeNull();
+    expect(sumHours(hikeHours([{}], 6))).toBeNull();
   });
 });
 

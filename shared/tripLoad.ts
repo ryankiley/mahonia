@@ -16,7 +16,7 @@
 
 import { foodHeadcount } from "./foodPlan";
 import { filterItemsForPerson, UNASSIGNED, type PersonSelection } from "./people";
-import { burnDownMg, hikesWalkingHours } from "./tripPlan";
+import { burnDownMg, hikeHours } from "./tripPlan";
 import type { ListSnapshot } from "./types";
 import { isWaterName } from "./water";
 import { computeTotals, effectiveClassification, lineMg } from "./weights";
@@ -56,16 +56,16 @@ export function walkerLoad(
 }
 
 /**
- * How long each day walks, from its hikes' readings, at the pace the pack allows: Everyone's
- * (walkerLoad), eaten down day by day. The share page and the connector read it here, so the
+ * How long each day's hikes walk, one by one, from their readings, at the pace the pack
+ * allows: Everyone's (walkerLoad), eaten down day by day. The share page and the connector read it here, so the
  * times each guesses from it are the same. It asks nothing of anybody's body weight, which is
  * the owner's (tests/bodyWeightPrivacy).
  */
-export function walkingHoursByDay(
+export function hikeHoursByDay(
   list: Pick<ListSnapshot, "items" | "folders" | "people">,
-  dayHikes: readonly Parameters<typeof hikesWalkingHours>[0][],
-): (number | null)[] {
+  dayHikes: readonly Parameters<typeof hikeHours>[0][],
+): (number | null)[][] {
   const load = walkerLoad(list, null);
   const packMg = burnDownMg(load.carriedMg, load.burnableMg, dayHikes.length);
-  return dayHikes.map((hikes, i) => hikesWalkingHours(hikes, (packMg[i] ?? 0) / 1e6));
+  return dayHikes.map((hikes, i) => hikeHours(hikes, (packMg[i] ?? 0) / 1e6));
 }

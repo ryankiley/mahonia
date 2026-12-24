@@ -8,7 +8,7 @@ import { FLIGHT_LABEL, flightName, flightNamed, isFlightRow, landingIdOf, landin
 import { reusableTemplate } from "~/utils/reusableTemplate";
 import { uid as newId } from "~~/shared/id";
 import type { PersonSelection } from "~~/shared/people";
-import { estimateHikes, restingKcal } from "~~/shared/tripPlan";
+import { estimateHikes, hikeHours, restingKcal } from "~~/shared/tripPlan";
 import { MAX_DAYS, MAX_FLIGHT_NO_LEN, MAX_LABEL_LEN, type DayPatch } from "~~/shared/ops";
 import { shiftIsoDate } from "~~/shared/calendar";
 import { dayLabel, dayTimeline, END_OFF_ROUTE_M, isWalk, moveDayRow, nightIsFlight, nightKindOf, placeByTime, placeNewRow, shownDayCount, tripDayRanges } from "~~/shared/tripDay";
@@ -338,6 +338,8 @@ const { here, toggle: toggleHere } = useHere({
 });
 
 const dayHours = computed(() => estimates.value.map((e) => e?.hours));
+/** each of its hikes' own, which the times are guessed by */
+const hoursByHike = computed(() => dayHikes.value.map((hs, i) => hikeHours(hs, (packMg.value[i] ?? 0) / 1e6)));
 /** what each day's hike says of itself: its ground and its longest carry */
 const dayFactLines = factLines(dayHours);
 
@@ -759,7 +761,7 @@ function setHikeEnd(i: number, id: string, end: "from" | "to", place: HikeEnd, h
  */
 function addEntry(i: number, entry: DayEntry, picked?: PickedPlace) {
   if (picked && pinOnRoute(i, picked)) return;
-  const next = placeNewRow(editRows(i), entry, estimates.value[i]?.hours, hikePins(i));
+  const next = placeNewRow(editRows(i), entry, hoursByHike.value[i], hikePins(i));
   setEntries(i, days.value[i]?.entries?.some(isWalk) ? next : next.filter((e) => !isWalk(e)));
 }
 /**
@@ -790,7 +792,7 @@ function setNightApart(i: number) {
 }
 const nightFieldId = useId();
 /** each untimed row's guessed time, in its empty field (useTrailPlanRoute guessTimes) */
-const dayGuesses = guessTimes(dayHours);
+const dayGuesses = guessTimes(hoursByHike);
 /** how far a day with no distance typed walks on a route in separate pieces: the piece it's on
  *  (shared/tripDay), said in the field a distance can still be typed into; "" on any other */
 const pieceDistance = (i: number) => (ranges.value[i]?.piece ? distanceValue(dayDistancesM.value[i]) : "");
