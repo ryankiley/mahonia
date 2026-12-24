@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-23",
+  "fixed": [
+    "On a day with two hikes, the second now starts after the first ends, and each one's finish counts only its own walking."
+  ]
+}

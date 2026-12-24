@@ -1,4 +1,4 @@
-import { guessDayTimes } from "~~/shared/dayTimes";
+import { guessDayTimes, type HikeHours } from "~~/shared/dayTimes";
 import type { DayPatch } from "~~/shared/ops";
 import { linksTrail } from "~~/shared/trailLink";
 import { dayColorSequence } from "~~/shared/categories";
@@ -380,9 +380,9 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
     /**
      * A guess at each untimed row's time, day by day, by its id: the rows', their trail ends'
      * and their pins' (shared/dayTimes guessDayTimes; Ryan, 2026-12-06: "make a proactive guess
-     * on time for all rows, if empty"). Never stored. `hours` is how long each day walks.
+     * on time for all rows, if empty"). Never stored. `hours` is how long each day's hikes walk.
      */
-    const guessTimes = (hours: Readonly<Ref<readonly (number | null | undefined)[]>>) =>
+    const guessTimes = (hours: Readonly<Ref<readonly HikeHours[]>>) =>
       computed(() => {
         const landed = landedRows(days.value);
         return rows.value.map((r, i) => guessDayTimes([...(landed[i] ?? []), ...r], hours.value[i], hikePins(i)));

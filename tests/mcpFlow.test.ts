@@ -10,7 +10,7 @@ import { dbState } from "./helpers/dbMock";
 import { applyOpsByEditHash, getByShareCode } from "../server/utils/listRepo";
 import { guessDayTimes } from "../shared/dayTimes";
 import { isRouteEnd } from "../shared/ops";
-import { walkingHoursByDay } from "../shared/tripLoad";
+import { hikeHoursByDay } from "../shared/tripLoad";
 import { imageResponse, makeEvent, stubFetch } from "./helpers/http";
 import { SLOPE_TILE, webpOf } from "./helpers/webp";
 
@@ -792,7 +792,7 @@ describe("a day's rows, one at a time", () => {
     expect(dinner).not.toHaveProperty("estimated_time");
     expect(hike).not.toHaveProperty("estimated_time");
     const snap = (await getByShareCode(code))!;
-    const [hours] = walkingHoursByDay(snap, [[{ distanceM: 10_000 }], [], []]);
+    const [hours] = hikeHoursByDay(snap, [[{ distanceM: 10_000 }], [], []]);
     const guesses = guessDayTimes(snap.days![0]!.entries!, hours);
     expect(hike!.estimated_end).toBe(guesses.get(`${hike!.id}.to`)!.time);
     expect(car!.estimated_time).toBe(guesses.get(car!.id)!.time);

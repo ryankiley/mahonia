@@ -285,19 +285,13 @@ export function walkingHours(opts: { distanceM: number; ascentM: number; descent
   return withBreaks(legs.reduce((h, leg) => h + leg.distanceM / toblerSpeedMs(leg.slope, loadKg) / 3600, 0));
 }
 
-/** walkingHours for a day of several hikes (shared/hikes), added up; null when no hike
- *  has a distance. A day of one hike is walkingHours' exactly. */
-export function hikesWalkingHours(
-  hikes: readonly { distanceM?: number; ascentM?: number; descentM?: number }[],
-  loadKg?: number,
-): number | null {
-  let hours: number | null = null;
-  for (const h of hikes) {
-    const w = h.distanceM ? walkingHours({ distanceM: h.distanceM, ascentM: h.ascentM ?? 0, descentM: h.descentM, loadKg }) : null;
-    if (w != null) hours = (hours ?? 0) + w;
-  }
-  return hours;
-}
+/** walkingHours for each of a day's hikes (shared/hikes); null for one with no distance. */
+export const hikeHours = (hikes: readonly { distanceM?: number; ascentM?: number; descentM?: number }[], loadKg?: number): (number | null)[] =>
+  hikes.map((h) => (h.distanceM ? walkingHours({ distanceM: h.distanceM, ascentM: h.ascentM ?? 0, descentM: h.descentM, loadKg }) : null));
+
+/** a day's hikes' hours added up; null when none of them has any */
+export const sumHours = (hours: readonly (number | null)[]): number | null =>
+  hours.reduce((sum, h) => (h == null ? sum : (sum ?? 0) + h), null);
 
 /**
  * Estimate one day. `loadKg` is the pack at the MIDDLE of the day (see burnDownMg) — the

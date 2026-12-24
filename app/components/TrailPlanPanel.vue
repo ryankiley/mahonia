@@ -192,7 +192,7 @@ const {
   days,
 });
 
-const { burnTip, dayKcal, estimates, tripKcal } = useTripBurn({ dayHikes: () => dayHikes.value, packMg, bodyG, bodyUnit, bodyIsDefault });
+const { burnTip, dayKcal, estimates, hoursByHike, tripKcal } = useTripBurn({ dayHikes: () => dayHikes.value, packMg, bodyG, bodyUnit, bodyIsDefault });
 const tripHours = computed(() => estimates.value.reduce((s, e) => s + (e?.hours ?? 0), 0));
 
 // Route allocation has a separate lifecycle from this visual panel: it drives the
@@ -736,7 +736,7 @@ function setHikeEnd(i: number, id: string, end: "from" | "to", place: HikeEnd, h
  */
 function addEntry(i: number, entry: DayEntry, picked?: PickedPlace) {
   if (picked && pinOnRoute(i, picked)) return;
-  const next = placeNewRow(editRows(i), entry, estimates.value[i]?.hours, hikePins(i));
+  const next = placeNewRow(editRows(i), entry, hoursByHike.value[i], hikePins(i));
   setEntries(i, days.value[i]?.entries?.some(isWalk) ? next : next.filter((e) => !isWalk(e)));
 }
 /**
@@ -767,7 +767,7 @@ function setNightApart(i: number) {
 }
 const nightFieldId = useId();
 /** each untimed row's guessed time, in its empty field (useTrailPlanRoute guessTimes) */
-const dayGuesses = guessTimes(dayHours);
+const dayGuesses = guessTimes(hoursByHike);
 /** how far a day with no distance typed walks on a route in separate pieces: the piece it's on
  *  (shared/tripDay), said in the field a distance can still be typed into; "" on any other */
 const pieceDistance = (i: number) => (ranges.value[i]?.piece ? distanceValue(dayDistancesM.value[i]) : "");

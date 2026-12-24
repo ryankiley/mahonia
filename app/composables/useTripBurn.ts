@@ -1,7 +1,7 @@
 import type { Ref } from "vue";
 import { formatBodyWeight, type BodyWeightUnit } from "~~/shared/trailDistance";
 import type { WalkerLoad } from "~~/shared/tripLoad";
-import { estimateHikes, restingKcal } from "~~/shared/tripPlan";
+import { estimateHikes, hikeHours, restingKcal } from "~~/shared/tripPlan";
 
 export type DayHikes = readonly Parameters<typeof estimateHikes>[0][];
 type Figures = Readonly<Ref<number>>;
@@ -24,15 +24,18 @@ export function useTripBurn(o: {
   bodyIsDefault: Readonly<Ref<boolean>>;
 }) {
   const bodyKg = () => o.bodyG.value / 1000;
+  const loadKg = (i: number) => (o.packMg.value[i] ?? 0) / 1e6;
   // A day of several hikes walks each on its own ground and rests once (estimateHikes).
   const estimates = computed(() =>
-    o.dayHikes().map((hs, i) => estimateHikes(hs, { bodyKg: bodyKg(), loadKg: (o.packMg.value[i] ?? 0) / 1e6 })),
+    o.dayHikes().map((hs, i) => estimateHikes(hs, { bodyKg: bodyKg(), loadKg: loadKg(i) })),
   );
   // Rounded to the nearest 100. The model admits ±20%; a figure ending in 7 would claim a
   // precision it does not have.
   const round = (k: number) => Math.round(k / 100) * 100;
   return {
     estimates,
+    /** how long each of a day's hikes walks, which its times are guessed by */
+    hoursByHike: computed(() => o.dayHikes().map((hs, i) => hikeHours(hs, loadKg(i)))),
     /** what day `i` burns, walking and resting; null where nobody walks */
     dayKcal: (i: number) => {
       const e = estimates.value[i];

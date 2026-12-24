@@ -9,7 +9,8 @@ import { parseHikeLink } from "~~/shared/trailLink";
 import { isFlightRow, flightName, landingIdOf, landingName, landsApart, landsLater, landsWords, type Landing } from "~~/shared/flights";
 import { dayTimeline, isWalk, nightIsFlight, shownDayCount } from "~~/shared/tripDay";
 import { formatHours, guessedTime, typedEnd, typedLanding, typedTime } from "~~/shared/dayTimes";
-import { walkerLoad, walkingHoursByDay } from "~~/shared/tripLoad";
+import { hikeHoursByDay, walkerLoad } from "~~/shared/tripLoad";
+import { sumHours } from "~~/shared/tripPlan";
 import { clockIcon } from "~/utils/clockIcon";
 import { pinHref, placeKindOf, placeLeads, placeOf, rowWhat, TRAIL_END, trailEndIdOf, TRAILHEAD } from "~~/shared/places";
 import { HIKE_END_ICON, PLACE_KIND_META } from "~/utils/placeKinds";
@@ -133,7 +134,8 @@ const load = computed(() => own?.load.value ?? walkerLoad(everyone.value, null))
  * the pack the list's carried weight eaten down day by day (the editor's packMg). Not its
  * calories, which are the owner's body weight's, and that stays theirs (bodyWeightPrivacy).
  */
-const dayHours = computed(() => own?.estimates.value.map((e) => e?.hours ?? null) ?? walkingHoursByDay(everyone.value, dayHikes.value));
+const hoursByHike = computed(() => own?.hoursByHike.value ?? hikeHoursByDay(everyone.value, dayHikes.value));
+const dayHours = computed(() => hoursByHike.value.map(sumHours));
 const tripHours = computed(() => dayHours.value.reduce<number>((sum, h) => sum + (h ?? 0), 0));
 
 /** each day's rows in the order they happen, the walk among them, as the editor lists
@@ -192,7 +194,7 @@ const isPart = (p: SubPart | null): p is SubPart => !!p;
  * editor's own words (shared/dayTimes): as typed, or the day's guess at it, a step quieter
  * behind its "~", for its rows, its trail ends and its pins.
  */
-const dayGuesses = guessTimes(dayHours);
+const dayGuesses = guessTimes(hoursByHike);
 const whenPart = (typed: string, guess: string, sr = ""): SubPart | null => {
   if (typed) return { t: typed, c: "trip__when", ...(sr ? { sr: `${sr} at ` } : {}) };
   return guess ? { t: guess, c: "trip__when trip__guess", sr: sr ? `${sr} about ` : "About ", approx: true } : null;

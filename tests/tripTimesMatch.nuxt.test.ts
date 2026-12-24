@@ -39,7 +39,8 @@ const list: ListSnapshot = blankList({
   ],
 });
 
-it("says the same time for every row of every day", () => {
+/** every row's time as each page says it, the editor's then the share page's */
+function timesOn(list: ListSnapshot) {
   const editor = mount(TrailPlanPanel, { props: { snapshot: list, personFilter: null }, attachTo: document.body });
   const edited = editor
     .findAll<HTMLInputElement>(".wprow__time")
@@ -48,6 +49,11 @@ it("says the same time for every row of every day", () => {
     .filter((t) => t !== "Time");
   const page = mount(ReadonlyTrip, { props: { list, allItems: list.items, onScreen: true }, attachTo: document.body });
   const shared = page.findAll(".trip__when").map((p) => p.text().replace(/^(About|Reached about|Reached at) ?/, ""));
+  return { editor, page, edited, shared };
+}
+
+it("says the same time for every row of every day", () => {
+  const { editor, page, edited, shared } = timesOn(list);
   expect(shared).toEqual(edited);
   // how long each longest carry is, in distance and hours
   const carries = (w: { text(): string }) => w.text().match(/Longest carry .*? from/g);
@@ -56,6 +62,13 @@ it("says the same time for every row of every day", () => {
   // and all kinds were there to compare
   expect(shared).toEqual(expect.arrayContaining(["7:30 AM", "11:30 AM to 12:30 PM", "1:45 PM", "7:10 AM"]));
   expect(shared.filter((t) => t.startsWith("~")).length).toBeGreaterThan(4);
+});
+
+it("starts a second hike nobody timed after the first, the same on both pages", () => {
+  const hike = (id: string, more = {}) => ({ id, label: "Hike", kind: "walk" as const, distanceM: 4000, ...more });
+  const { edited, shared } = timesOn({ ...list, days: [{ id: "d1", sortOrder: 0, entries: [hike("h1", { time: "08:00", until: "11:00" }), hike("h2")] }] });
+  expect(shared).toEqual(edited);
+  expect(shared).toEqual(expect.arrayContaining(["8:00 AM", "11:00 AM", "~11:30 AM"]));
 });
 
 // (Ryan, 2026-12-22, on a stream at 24.4 mi under a day's chart that ends at 11.3: "are these

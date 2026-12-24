@@ -238,7 +238,7 @@ $edit-only: ".item__clsbtn:not(.item__mark), .item__actions > :not(:has(.swatch)
     .item-wrap:not([data-person="#{$p}"]):has(.item-wrap[data-person="#{$p}"]) > .item-row:not(:has(.menu__list, .ac__menu)) {
       opacity: 0.55;
     }
-    /* …and its WEIGHT goes entirely. A group's line sums the children the filter
+    /* …and its WEIGHT goes entirely, its calories with it. A group's line sums the children the filter
        is hiding, so on a context row it states a figure that is NOT in the total
        above it — the one number on the page that doesn't belong to the person you
        asked about. Dimming was an apology for printing it; not printing it is the
@@ -247,7 +247,7 @@ $edit-only: ".item__clsbtn:not(.item__mark), .item__actions > :not(:has(.swatch)
        from their own filtered set (ReadonlyListView) — the two surfaces used to
        disagree here, one saying the group's whole weight and the other saying
        just the matching child's. */
-    .item-wrap:not([data-person="#{$p}"]):has(.item-wrap[data-person="#{$p}"]) > .item-row :is(.item__weight, .item__cweight) {
+    .item-wrap:not([data-person="#{$p}"]):has(.item-wrap[data-person="#{$p}"]) > .item-row :is(.item__weight, .item__cweight, .item__gkcalinline) {
       visibility: hidden;
     }
     /* a folder holding nothing of theirs disappears whole — header, add row, rules —

@@ -1,7 +1,7 @@
 import type { Item, Unit } from "~~/shared/types";
 import { distanceHeadline } from "~~/shared/trailDistance";
 import { formatWeight, computeTotals, groupItemsByFolder, groupItemsByParent, keepUnchangedGroups, keepUnchangedRows, ungroupedTopLevel, bySortOrder } from "~~/shared/weights";
-import { chipWeightLabels, filterItemsForPerson, hasUnassignedTopLevel, packCaption, personName, personSlot, selectionGone, sortedPeople, UNASSIGNED } from "~~/shared/people";
+import { chipWeightLabels, clearChecksTitle, filterItemsForPerson, hasUnassignedTopLevel, packCaption, personName, personSlot, selectionGone, sortedPeople, UNASSIGNED } from "~~/shared/people";
 import { countedForPacking } from "~~/shared/packing";
 
 /** Two sets of chip labels that say the same thing, person for person. */
@@ -132,7 +132,7 @@ export function useGearEditorView({
   async function clearChecks() {
     if (!snapshot.value) return;
     if (!(await askConfirm({
-      title: "Clear all checks?",
+      title: clearChecksTitle(snapshot.value.people, personFilter.selected.value),
       message: "Your gear stays. Only the checks go.",
       confirmLabel: "Clear checks",
     }))) return;

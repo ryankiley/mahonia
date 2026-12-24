@@ -64,6 +64,15 @@ const standsForOwnLine = (item: Pick<Item, "unitWeightMg" | "kcal">, hasChildren
   !isBareGroup(item, hasChildren);
 
 /**
+ * …and is that line in this view? A group on screen only around somebody's matching child
+ * is another person's gear: its line isn't in the figures or the count, so its box is the
+ * child's alone. Groups only: a leaf may be nested, and take its carrier from a parent that
+ * isn't at hand here, and one the filter leaves out isn't on screen to press.
+ */
+const ownLineInView = (item: TickItem, hasChildren: boolean, selection: PersonSelection): boolean =>
+  standsForOwnLine(item, hasChildren) && (!hasChildren || matchesSelection(item, null, selection));
+
+/**
  * The children of `group` this page is showing: all of them in the everyone view, else
  * those whose EFFECTIVE carrier (their own, else the group's) is the selection. The
  * rule itself is shared/people's `matchesSelection` — the same predicate
@@ -96,7 +105,7 @@ export function tickState(
 ): TickState {
   let total = 0;
   let packed = 0;
-  if (standsForOwnLine(item, children.length > 0)) {
+  if (ownLineInView(item, children.length > 0, selection)) {
     total = 1;
     if (item.packed) packed = 1;
   }
@@ -122,7 +131,7 @@ export function tickRows<T extends TickItem>(
   selection: PersonSelection,
 ): readonly T[] {
   const inView = childrenInView(item, children, selection);
-  if (!standsForOwnLine(item, children.length > 0)) return inView;
+  if (!ownLineInView(item, children.length > 0, selection)) return inView;
   return [item, ...inView];
 }
 
