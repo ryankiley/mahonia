@@ -236,8 +236,9 @@ onMounted(() => props.autofocus && input.value?.focus());
     line-height: var(--leading-snug);
   }
 }
-/* The name's copy: a .field too, so it breaks where the field does. Both leave the arrow's room at
-   the end of every line, and the arrow takes none, so it can't move a word or a line. */
+/* The name's copy: a .field too, on the field's own line breaks (the reset's `stable` for a
+   textarea; Safari re-broke the page's `pretty`, and the arrow stood off the name). Both leave the
+   arrow's room at the end of every line, and the arrow takes none, so it can't move a word or a line. */
 .placein:has(> .placein__after) {
   --arrow-room: calc(var(--icon-gap) + var(--space-2));
 }
@@ -252,6 +253,7 @@ onMounted(() => props.autofocus && input.value?.focus());
   background: none;
   white-space: pre-wrap;
   overflow-wrap: break-word;
+  text-wrap: stable;
   pointer-events: none;
   container-type: size;
 }
