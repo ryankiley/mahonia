@@ -7,11 +7,10 @@
 
 import { DAY_MS, tripDays, utcMidnight } from "./calendar";
 import { clockMinutes } from "./clockTime";
-import { naturalTime } from "./dayTimes";
 import { cumulativeM, jumpsAlongM, type LatLon, lineToTrail, snapAlong } from "./polyline";
 import { saysPieces } from "./routeDays";
 import { dayRanges, type DayRange } from "./tripPlan";
-import { DAY_WALK, SLEEP_KINDS, type DayEntry, type ListMeta, type TripDay } from "./types";
+import { DAY_WALK, isSleepKind, SLEEP_KINDS, type DayEntry, type ListMeta, type SleepKind, type TripDay } from "./types";
 import { MAX_DAYS } from "./ops";
 import { sameText } from "./tidyText";
 
@@ -93,7 +92,7 @@ export const walkIdOf = (dayId: string) => `${dayId}.walk`;
  */
 export function defaultWalkIndex(entries: readonly DayEntry[]): number {
   const noon = 12 * 60;
-  const i = entries.findIndex((e) => (e.time ? clockMinutes(e.time) : (naturalTime(e) ?? 0)) >= noon);
+  const i = entries.findIndex((e) => (e.time ? clockMinutes(e.time) >= noon : sleepsAt(e)));
   return i < 0 ? entries.length : i;
 }
 
@@ -177,12 +176,12 @@ export function moveDayRow(
 export function nightKindOf(d: Pick<TripDay, "night" | "entries"> | null | undefined): TripDay["night"] {
   if (d?.night) return d.night;
   const stay = dayStay(d);
-  return stay ? SLEEP_KINDS[stay.kind as keyof typeof SLEEP_KINDS] : undefined;
+  return stay && SLEEP_KINDS[stay.kind];
 }
 
-/** whether a row is where the night is spent: a hotel, a hut, a campsite */
-/** whether a row is where you sleep */
-export const sleepsAt = (e: DayEntry) => e.kind in SLEEP_KINDS;
+type Bed = DayEntry & { kind: SleepKind };
+/** whether a row is where you sleep: a hotel, a hut, a campsite */
+export const sleepsAt = (e: DayEntry): e is Bed => isSleepKind(e.kind);
 
 /**
  * Where a day's night is spent, when its rows say: the LAST place to stay among them, the
@@ -193,7 +192,7 @@ export const sleepsAt = (e: DayEntry) => e.kind in SLEEP_KINDS;
  * areas?"); the trail's end it read, its height and its air, go under the hike instead.
  * The finish isn't a night, so the last walking day keeps its flag.
  */
-export function dayStay(d: Pick<TripDay, "entries"> | null | undefined): DayEntry | undefined {
+export function dayStay(d: Pick<TripDay, "entries"> | null | undefined): Bed | undefined {
   return d?.entries?.findLast(sleepsAt);
 }
 
@@ -223,7 +222,7 @@ export function hikeEnds(d: Pick<TripDay, "entries"> | null | undefined): { from
 /** How far off the route a walk's end may be and still say where on it the day is: a
  *  village's centre, or the bus stop the trail leaves from, is rarely on the line. As far
  *  as a sight or water picked for a day may be and still be one the hike passes (the
- *  editor's pinOnRoute): a lighthouse down a short spur, a summit a little off the path. */
+ *  editor's stopAt): a lighthouse down a short spur, a summit a little off the path. */
 export const END_OFF_ROUTE_M = 2000;
 /** a day shorter than this between its ends is two picks of one place, not a walk, and a
  *  shorter stretch nobody walks is the day before's (foldLeftovers) */

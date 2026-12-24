@@ -47,7 +47,7 @@ import { roomImage } from "~/utils/mapRoom";
 import { arrowLayer, arrowsAlong } from "~/utils/routeArrows";
 import { routeStrokes } from "~/utils/routeInk";
 import { nightKindMeta } from "~/utils/nightKinds";
-import type { NightKind } from "~~/shared/types";
+import { isSleepKind, type NightKind } from "~~/shared/types";
 import type { TripDayRange } from "~~/shared/tripDay";
 import { useRouteMapGeometry } from "~/composables/useRouteMapGeometry";
 import type { Here } from "~/composables/useHere";
@@ -733,7 +733,7 @@ function atOf(c: LngLatLike): { lat: number; lon: number } {
 function trackView(): LngLatBox | null {
   const view = boxOf(points.value);
   // A day's places too, the hotel in the valley below the night's col, but only those
-  // near the walk: the airport a trip flies home from would zoom the route down to a
+  // near the walk: a hotel two hours down the road would zoom the route down to a
   // squiggle. Near is within a quarter of the track's own extent of it.
   return view && withNear(view, props.places ?? [], 0.25);
 }
@@ -749,7 +749,7 @@ const focusPlaces = computed(() => (props.focusDay == null ? [] : (props.places 
 const framesDay = computed(() => !!focusLeg.value?.points.length || focusPlaces.value.length > 0);
 
 /** The picked day's ground: its leg and the places of that day near it (half the leg's
- *  extent, so the airport still stays out), or its places alone; null for no pick, or a
+ *  extent, so that hotel still stays out), or its places alone; null for no pick, or a
  *  day with nothing to show, which keeps the whole track. */
 function dayView(): LngLatBox | null {
   const view = boxOf(focusLeg.value?.points ?? []);
@@ -1209,9 +1209,9 @@ function renderPlaces() {
   // three drops on one coordinate, the top one hiding the rest
   placeMarks = mapStops(props.places ?? []).map((s) => {
     const el = dropEl(placeHue(s.kind), placeGlyph(s), " routemap__pin--place", s.label);
-    const tier = NIGHTS.has(s.kind) ? 0 : s.kind === "trailhead" || s.kind === "trailend" ? 1 : 3;
+    const tier = isSleepKind(s.kind) ? 0 : s.kind === "trailhead" || s.kind === "trailend" ? 1 : 3;
     // each day it's on, and a night's next day too, which starts from it
-    const days = [...new Set(s.visits.flatMap((v) => (NIGHTS.has(v.kind) ? [v.day - 1, v.day] : [v.day - 1])))];
+    const days = [...new Set(s.visits.flatMap((v) => (isSleepKind(v.kind) ? [v.day - 1, v.day] : [v.day - 1])))];
     const marker = addDrop(el, s, tier, days, s.end === "finish" ? "finish" : undefined);
     keyPin(el, `place:${s.lat},${s.lon}`);
     pressable(marker, () => placeCard(s));
@@ -1220,7 +1220,6 @@ function renderPlaces() {
   applyFocus();
 }
 /** the places a night is spent at */
-const NIGHTS = new Set<MapPlace["kind"]>(["stay", "hut", "camp"]);
 
 /** every mark on the map but the chart's cursor, which follows the chart and no day */
 const allMarks = () => [...bounds, ...(finish ? [finish] : []), ...pins.values(), ...placeMarks];

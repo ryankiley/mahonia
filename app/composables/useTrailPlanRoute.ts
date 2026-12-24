@@ -128,9 +128,10 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
   /** a pin as its row reads it: into its day, or along its piece of the route on ground no day has */
   const pinM = (w: Waypoint, day?: number) =>
     day == null ? intoPiece(jumpsM.value, onTrail(w.alongM)) : intoDay(day, onTrail(w.alongM));
+  /** whether day `i` has a stretch of a drawn route */
+  const hasGround = (i: number) => routePoints.value.length > 1 && (ranges.value[i]?.toM ?? 0) > (ranges.value[i]?.fromM ?? 0);
   /** where a point meets day `i`'s own stretch of the route, in the line's metres as a pin
    *  is placed, and how far off it is; null on a day with no ground */
-  const hasGround = (i: number) => routePoints.value.length > 1 && (ranges.value[i]?.toM ?? 0) > (ranges.value[i]?.fromM ?? 0);
   const snapOnDay = (i: number, at: LatLon) => {
     const r = ranges.value[i];
     if (!r || !hasGround(i)) return null;
@@ -384,8 +385,7 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
       return f && f.lastWalkId === walkId && (f.night || f.finish || f.trailEndM != null) ? f : null;
     };
     /** the height a hike's Trail end says: the day's last hike's, where that is the day's end, or
-     *  the trail's on a day whose night is in its hotel's row or away from the trail, whose own
-     *  row says none. Read off the last hike's stretch. */
+     *  the trail's on a day whose night is in its hotel's row, which says none. Read off the last hike's stretch. */
     const trailEndHeight = (i: number, walkId: string) =>
       trailEndOf(i, walkId) || (nightFolded(i) && folds.value[i]?.lastWalkId === walkId) ? campHeights.value[i] : null;
     /** each day's places that know where they are, for the map's pins, a trail end's saying

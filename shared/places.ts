@@ -1,5 +1,5 @@
 import type { LatLon } from "./polyline";
-import { DAY_WALK, SLEEP_KINDS, type SleepKind, type DayEntry, type HikeEnd, type NightKind, type PlaceKind, type Waypoint, type WaypointKind } from "./types";
+import { DAY_WALK, isSleepKind, type SleepKind, type DayEntry, type HikeEnd, type NightKind, type PlaceKind, type Waypoint, type WaypointKind } from "./types";
 
 // the coordinate checks live apart, in ./coord, so the ops that every editor loads can
 // use them without bringing the place search and its kind words into the first load
@@ -152,7 +152,7 @@ export function placeOf(e: DayEntry): HikeEnd | undefined {
  */
 export function placeLeads(e: DayEntry): boolean {
   const place = placeOf(e)?.label;
-  return !!place && (place === e.label || e.kind in SLEEP_KINDS);
+  return !!place && (place === e.label || isSleepKind(e.kind));
 }
 /** What a place's row is called, by that. The other of the two goes under it, where it's said at
  *  all: what it is (rowWhat), or where (placeOf). */

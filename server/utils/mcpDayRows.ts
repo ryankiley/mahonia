@@ -19,11 +19,11 @@ import { refuse } from "./mcpRefusal";
 // a hike, and its two ends are the Trailhead and Trail end rows.
 
 const HIKE = "hike";
+const kindWord = (e: DayEntry) => (isWalk(e) ? HIKE : e.kind);
 /** a row's kinds as the connector names them: the hike, a ride, then where you sleep */
 export const DAY_ROW_KINDS = [HIKE, ...PLACE_KINDS] as const;
 /** what a call hears for a row a day doesn't list (Ryan, 2026-12-23: "Put it in the note") */
 const NOT_LISTED = "a day lists its hike (kind hike), rides (ride: a bus, shuttle, train, ferry, taxi or cable car) and where you sleep (stay, hut or camp). Put anything else, such as a meal, a flight or a shop, in the day’s note, and tell the person that’s where it went";
-const ROW_FIELDS = ["name", "kind", "place", "lat", "lon", "time", "until", "note", "trailhead", "trail_end", "trail_end_note", "trail_url", "trail_label"];
 /** on the hike only, and the three a hike can't take */
 const HIKE_ONLY = ["trailhead", "trail_end", "trail_end_note", "trail_url", "trail_label"];
 const NOT_ON_HIKE = ["place", "lat", "lon"];
@@ -59,6 +59,9 @@ export const DAY_ROWS_SCHEMA = {
   },
 };
 
+/** the fields a row takes, apart from its id */
+const ROW_FIELDS = Object.keys(DAY_ROWS_SCHEMA.items.properties).filter((k) => k !== "id");
+
 /** edit_list's schema for changes to single rows. The fields are DAY_ROWS_SCHEMA's, said in
  *  words: a second copy of them would be in every conversation too */
 export const DAY_ROW_EDITS_SCHEMA = {
@@ -80,7 +83,7 @@ export function describeDayRow(e: DayEntry, guesses?: ReadonlyMap<string, TimeGu
   return compact({
     id: e.id,
     name: e.label,
-    kind: isWalk(e) ? HIKE : e.kind,
+    kind: kindWord(e),
     place: e.place,
     lat: e.lat,
     lon: e.lon,
@@ -121,8 +124,8 @@ export function dayRowsFrom(raw: unknown, stored: readonly DayEntry[] | undefine
   const parsed = raw.map((r, j) => {
     const { id, ...fields } = objectOf(r, `Day ${day}'s row ${j + 1}`);
     // a row it already has needn't say again what it is
-    const kind = stored?.find((e) => e.id === id && !isWalk(e))?.kind;
-    const row = parseRow(kind && fields.kind == null ? { ...fields, kind } : fields, `Day ${day}'s row ${j + 1}`);
+    const known = fields.kind == null && stored?.find((e) => e.id === id);
+    const row = parseRow(known ? { ...fields, kind: kindWord(known) } : fields, `Day ${day}'s row ${j + 1}`);
     return { row, was: take((e) => e.id === id && isWalk(e) === isWalk(row)) };
   });
   const hikes = parsed.filter((p) => isWalk(p.row));

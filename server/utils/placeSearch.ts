@@ -1,4 +1,4 @@
-// Place search for a trip day's "Add something", asked of Photon (photon.komoot.io): see
+// Place search for a trip day's stops and beds, and where you get on a ride, asked of Photon (photon.komoot.io): see
 // shared/places.ts for why it's this service and not Google's.
 //
 // Photon's public server is free, keyless and fair-use ("please be fair - extensive usage
@@ -50,7 +50,7 @@ export function photonUrl(q: string, near?: LatLon | null, wide = false): string
 
 // OpenStreetMap's tag keys whose value names what a place IS ("hotel", "bus_stop",
 // "alpine_hut", "lighthouse", "waterfall"), so it can go in the line under the name, and
-// say a sight or water the hike passes (shared/places routePinKind). A building's or a road's value
+// say a sight or water the hike passes (shared/places stopKind). A building's or a road's value
 // says nothing a person would read ("yes", "residential").
 const KIND_KEYS = new Set([
   "aerialway",

@@ -847,7 +847,7 @@ describe("a day's rows, one at a time", () => {
 
   it("keeps each row's id when the whole day is sent back shorter or in another order", async () => {
     const [bus, hike, car, hotel] = await rows();
-    await call("edit_list", { edit_link: link, days: [{ day: 1, rows: [hike, { name: "Ferry", kind: "ride" }, car, { ...hotel, kind: undefined }] }] });
+    await call("edit_list", { edit_link: link, days: [{ day: 1, rows: [{ ...hike, kind: undefined }, { name: "Ferry", kind: "ride" }, car, { ...hotel, kind: undefined }] }] });
     const after = await rows();
     expect(after.map((r) => r.name)).toEqual(["Hike", "Ferry", "Car return", "Hotel"]);
     expect([after[0]!.id, after[2]!.id, after[3]!.id]).toEqual([hike!.id, car!.id, hotel!.id]);

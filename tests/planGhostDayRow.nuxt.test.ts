@@ -98,6 +98,10 @@ const addHike = async (i: number) => {
   await flushPromises();
 };
 const row = (i: number) => wrapper.findAll(".plan__day")[i]!;
+// the row being added: its name, there while the row is, its time and its note
+const blank = (i = 0) => row(i).find<HTMLTextAreaElement>("[data-draft] .wprow__name textarea");
+const newTime = (i = 0) => row(i).get<HTMLInputElement>(`input[aria-label="Time for the new row on day ${i + 1}"]`);
+const newNote = (i = 0) => row(i).get<HTMLTextAreaElement>(`textarea[aria-label="Note for the new row on day ${i + 1}"]`);
 /** press an icon in the picker open in `within`, by its name */
 const pickIcon = (within: VueWrapper | Pick<DOMWrapper<Element>, "get">, name: string) =>
   (within as DOMWrapper<Element>).get(`[role="dialog"] button[aria-label="${name}"]`).trigger("click");
@@ -481,7 +485,6 @@ describe("a day's title", () => {
 // A ride or a bed on a day. Its link is the gear list's "Add an item": it becomes the field to
 // type into, and the day takes its whole list back on every change (DayPatch's entries).
 describe("a day's rides and beds", () => {
-  const blank = (i: number) => row(i).find<HTMLTextAreaElement>("[data-draft] .wprow__name textarea");
   const named = (i: number) => row(i).findAll<HTMLTextAreaElement>('textarea[aria-label^="Name for "]');
   const what = (i: number) => row(i).findAll<HTMLInputElement>('input[aria-label^="What "][aria-label*=" is, on day"]');
   const where = (i: number) => row(i).findAll<HTMLTextAreaElement>('textarea[aria-label^="Where "][aria-label*=" is, on day"]');
@@ -534,10 +537,10 @@ describe("a day's rides and beds", () => {
     await setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "a", label: "Shuttle", kind: "ride", time: "19:00" }] }]);
     await adder(0).trigger("click");
     await blank(0).setValue("Bus");
-    const time = row(0).get<HTMLInputElement>('input[aria-label="Time for the new row on day 1"]');
+    const time = newTime();
     time.element.focus();
     await time.setValue("8:15 am");
-    const note = row(0).get<HTMLTextAreaElement>('textarea[aria-label="Note for the new row on day 1"]');
+    const note = newNote();
     note.element.focus();
     await note.setValue("Stop 2");
     expect(controller.updateDay).not.toHaveBeenCalled();
@@ -596,7 +599,7 @@ describe("a day's rides and beds", () => {
   it("keeps a note typed on a row never named, called what it is", async () => {
     mountPlan();
     await adder(0).trigger("click");
-    const note = row(0).get<HTMLTextAreaElement>('textarea[aria-label="Note for the new row on day 1"]');
+    const note = newNote();
     note.element.focus();
     await note.setValue("Ask about the bus");
     // the link again: this one is added and the next opens
@@ -893,7 +896,6 @@ describe("a hike's trailhead and trail end", () => {
   // A STOP is a pin on the hike's route, at its distance (Ryan, 2026-12-23: "Stop on the trail"),
   // whatever kind of place it is
   describe("a stop", () => {
-    const blank = () => row(0).find<HTMLTextAreaElement>("[data-draft] .wprow__name textarea");
     const says = () => row(0).get('[data-draft] [role="status"]').text();
     const find = async (q: string) => {
       if (!blank().exists()) await adder(0, "Add a stop").trigger("click");
@@ -928,16 +930,27 @@ describe("a hike's trailhead and trail end", () => {
       await vi.waitFor(() => expect(row(0).findAll('[role="option"]')).toHaveLength(1));
       await row(0).get('[role="option"]').trigger("mousedown");
       await blank().setValue("Lunch at Cloud Cap");
-      const time = row(0).get<HTMLInputElement>('input[aria-label="Time for the new row on day 1"]');
+      const time = newTime();
       time.element.focus();
       await time.setValue("12:30 to 1:30 pm");
-      const note = row(0).get<HTMLTextAreaElement>('textarea[aria-label="Note for the new row on day 1"]');
+      const note = newNote();
       note.element.focus();
       await note.setValue("Cash only");
       note.element.blur();
       await flushPromises();
       expect(controller.addWaypoint.mock.lastCall!.slice(1)).toEqual(["landmark", "Lunch at Cloud Cap", { time: "12:30", until: "13:30", note: "Cash only" }]);
       expect(blank().exists()).toBe(false);
+    });
+
+    it("reads its time as the span it was typed, in its row and in the day's note", async () => {
+      mountRoute();
+      await find("bouton");
+      const time = newTime();
+      time.element.focus();
+      await time.setValue("12 to 1 pm");
+      expect(time.element.value).toBe("12:00 to 1:00 PM");
+      await row(0).findAll("[data-draft] button").find((b) => b.text() === "Put it in the day’s note")!.trigger("click");
+      expect(controller.updateDay).toHaveBeenLastCalledWith("d1", { note: "Hotel Bouton d'Or, 12:00 to 1:00 PM" });
     });
 
     it("stays open, saying why, when it's off the route or never picked, and goes in the day's note if asked", async () => {
@@ -968,6 +981,16 @@ describe("a hike's trailhead and trail end", () => {
       expect(blank().exists()).toBe(false);
       expect(controller.addWaypoint).not.toHaveBeenCalled();
       expect(controller.updateDay).not.toHaveBeenCalled();
+    });
+
+    it("is dropped on one Escape with a time and no name", async () => {
+      mountRoute();
+      await adder(0, "Add a stop").trigger("click");
+      await newTime().setValue("12:30");
+      await blank().trigger("focus");
+      await blank().trigger("keydown", { key: "Escape" });
+      await flushPromises();
+      expect(blank().exists()).toBe(false);
     });
 
     it("is offered only where a hike has ground on a drawn route", async () => {

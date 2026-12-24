@@ -1,10 +1,11 @@
 <script setup lang="ts">
-// A few words typed on a trip row in its small print, and as wide as they are: what a place is
-// ("Check in").
+import { MAX_LABEL_LEN } from "~~/shared/ops";
+
+// What a trip row called by its place is ("Check in"), typed in its small print and as wide as
+// it is.
+const PROMPT = "What it is";
 defineProps<{
-  value: string | undefined;
-  /** what it asks while it's empty */
-  prompt: string;
+  value: string;
 }>();
 const emit = defineEmits<{ change: [words: string] }>();
 
@@ -16,7 +17,7 @@ function typed(e: Event) {
 </script>
 
 <template>
-  <input class="wprow__time roword" :value="value" :size="Math.max(prompt.length, value?.length ?? 0)" :placeholder="prompt" autocomplete="off" @change="typed" />
+  <input class="wprow__time roword" :value="value" :size="Math.max(PROMPT.length, value.length)" :maxlength="MAX_LABEL_LEN" :placeholder="PROMPT" autocomplete="off" @change="typed" />
 </template>
 
 <style scoped>

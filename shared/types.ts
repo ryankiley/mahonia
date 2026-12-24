@@ -285,6 +285,7 @@ export type PlaceKind = (typeof PLACE_KINDS)[number];
  *  night's default, never stored (TripDay.night) */
 export const SLEEP_KINDS = { stay: "hotel", hut: "hut", camp: undefined } as const satisfies Partial<Record<PlaceKind, Exclude<NightKind, "camp"> | undefined>>;
 export type SleepKind = keyof typeof SLEEP_KINDS;
+export const isSleepKind = (kind: string): kind is SleepKind => kind in SLEEP_KINDS;
 /**
  * A day's row is one of those, or THE WALK: the day's walking as a row of
  * the list, so it stands among the rest in the order they happen, after the morning's bus

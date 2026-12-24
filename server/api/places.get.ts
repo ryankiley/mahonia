@@ -4,9 +4,9 @@ import { queryString, setNoIndex } from "../utils/http";
 import { searchPlaces } from "../utils/placeSearch";
 import { rateLimit } from "../utils/rateLimit";
 
-// `?q=` (and `lat`, `lon` to lean toward): up to six places for a trip day's "Add something"
-// menu, or with `wide=1` for the map's "Where are you going?", from Photon (server/utils/placeSearch.ts). Public and read-only, like the
-// catalog's search: a list doesn't need an account or a server row to get a place.
+// `?q=` (and `lat`, `lon` to lean toward): up to six places for a trip day's rows, or
+// with `wide=1` for the map's "Where are you going?", from Photon (server/utils/placeSearch.ts).
+// Public and read-only, like the catalog's search: a list doesn't need an account or a server row to get a place.
 //
 // A DAY AT THE EDGE. A place's name and position don't change from one keystroke to the
 // next, and every miss here is a call to a free service we're asked to be fair to, so

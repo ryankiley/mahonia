@@ -12,6 +12,7 @@
 import tzLookup from "@photostructure/tz-lookup";
 import { readMetForecast, type Forecast } from "../../shared/forecastDays";
 import type { PointAsk } from "../../shared/conditions";
+import { zoneAt } from "../../shared/zones";
 import { readServiceJson } from "./http";
 
 const LOCATIONFORECAST = "https://api.met.no/weatherapi/locationforecast/2.0/complete";
@@ -30,15 +31,6 @@ export function metUrl(at: PointAsk): string {
   return u.toString();
 }
 
-/** the zone where a point is, for its local days; UTC where the table has none */
-function zoneAt(lat: number, lon: number): string {
-  try {
-    return tzLookup(lat, lon);
-  } catch {
-    return "UTC";
-  }
-}
-
 /**
  * A point's forecast, read into local days, and until when MET Norway asks that it not be
  * asked again (its Expires, or null). Throws on a failed answer, so the route answers 502.
@@ -49,5 +41,5 @@ export async function metForecast(at: PointAsk): Promise<{ forecast: Forecast | 
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   const { json, expires } = await readServiceJson(res, "met.no", MAX_BYTES);
-  return { forecast: readMetForecast(json, zoneAt(at.lat, at.lon)), expires };
+  return { forecast: readMetForecast(json, zoneAt(at, tzLookup) ?? "UTC"), expires };
 }

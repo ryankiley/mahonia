@@ -1,13 +1,13 @@
 import { clockMinutes, formatClockSpan, formatClockTime, minutesClock } from "./clockTime";
 import { trailEndIdOf } from "./places";
-import { DAY_WALK, SLEEP_KINDS, type DayEntry } from "./types";
+import { DAY_WALK, isSleepKind, type DayEntry } from "./types";
 
 // WHEN EACH ROW OF A TRIP DAY HAPPENS, for the rows nobody gave a time (Ryan, 2026-12-06:
 // "make a proactive guess on time for all rows, if empty"). Shown in the row's empty time
 // field, never stored: a typed time replaces it, and every row after it moves with it.
 //
 // The day hangs off a few anchors: the times typed, a bed from three and the trailhead at
-// eight (naturalTime), and the trail end the walking time after the trailhead. A guess
+// eight (SETS_OFF), and the trail end the walking time after the trailhead. A guess
 // that would put a row before the one above it is dropped, so the guesses always run in
 // the order the rows are listed. The rows between two anchors share the gap, half an hour
 // apart where it allows; a row after the last anchor is half an hour after the one before,
@@ -46,12 +46,9 @@ const DAY = 24 * 60;
 /** a day with nothing to hang it off starts here */
 const DAY_START = 9 * 60;
 
-/** When a row's kind puts it in the day, in minutes after midnight, with no time typed: the
- *  trailhead at eight, a bed from three. Undefined for a ride, which could be any time. */
-export function naturalTime(e: Pick<DayEntry, "kind">): number | undefined {
-  if (e.kind === DAY_WALK) return 8 * 60;
-  return e.kind in SLEEP_KINDS ? 15 * 60 : undefined;
-}
+/** when a hike usually sets off, and the earliest you can usually check in */
+const SETS_OFF = 8 * 60;
+const CHECK_IN = 15 * 60;
 
 /** A row's guessed time, on the 24-hour clock as a row stores one. */
 export interface TimeGuess {
@@ -123,7 +120,7 @@ export function guessDayTimes(rows: readonly Row[], walkHours?: HikeHours, hike?
     const hours = e.kind === DAY_WALK ? walkHours?.[hikes.size] : undefined;
     const slot: Slot = e.time
       ? { id: e.id, at: clockMinutes(e.time), end: e.until ? clockMinutes(e.until) : undefined, typed: true }
-      : { id: e.id, pref: e.kind === DAY_WALK ? setsOff(e, hours, hike) : naturalTime(e) };
+      : { id: e.id, pref: e.kind === DAY_WALK ? setsOff(hours, hike) : isSleepKind(e.kind) ? CHECK_IN : undefined };
     slots.push(slot);
     if (e.kind === DAY_WALK) {
       const end: Slot = { id: trailEndIdOf(e.id) };
@@ -200,14 +197,13 @@ const midOf = (at: number, end?: number) => (end == null ? at : Math.round((at +
 
 /** when a hike nobody timed sets off: its usual eight, or earlier where that's what it takes to
  *  reach its first timed pin when it says */
-function setsOff(walk: Row, walkHours?: number | null, hike?: HikePins): number | undefined {
-  const usual = naturalTime(walk);
+function setsOff(walkHours?: number | null, hike?: HikePins): number {
   const p = hike?.pins.find((x) => x.time);
-  if (usual == null || !walkHours || !p || !(hike!.toM > hike!.fromM)) return usual;
+  if (!walkHours || !p || !(hike!.toM > hike!.fromM)) return SETS_OFF;
   const [lo, hi] = hourBand(walkHours);
   const share = Math.min(1, Math.max(0, (p.atM - hike!.fromM) / (hike!.toM - hike!.fromM)));
   const by = Math.floor((clockMinutes(p.time!) - (lo + hi) * 30 * share) / 5) * 5;
-  return by >= 0 && by < usual ? by : usual;
+  return by >= 0 && by < SETS_OFF ? by : SETS_OFF;
 }
 
 /** the hike's pins with a time that count: one timed before it sets off says nothing of it */

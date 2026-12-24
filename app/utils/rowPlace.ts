@@ -1,6 +1,6 @@
 import { namesNoPlace, placeLeads, placeOf, rowWhat, type PickedPlace } from "~~/shared/places";
 import type { DayEntry, PlaceKind } from "~~/shared/types";
-import { placeWhat } from "./placeKinds";
+import { PLACE_KIND_META } from "./placeKinds";
 
 // A RIDE'S OR A BED'S NAMES, TYPED: what it's called, the one field a row has to have, and the
 // other of its two under it, where it is or what it is, there for whoever wants it (Ryan,
@@ -8,7 +8,7 @@ import { placeWhat } from "./placeKinds";
 // is placeLeads'.
 
 /** a row with where it is let go of */
-const unplaced = ({ place: _place, lat: _lat, lon: _lon, ...rest }: DayEntry): DayEntry => rest;
+export const unplaced = ({ place: _place, lat: _lat, lon: _lon, ...rest }: DayEntry): DayEntry => rest;
 /** whether a name only says what a row is: "Hotel", "Check in" */
 const saysWhat = (name: string) => namesNoPlace(name, false);
 
@@ -26,7 +26,7 @@ export function nameRow(x: DayEntry, p: PickedPlace): DayEntry | null {
   if (!p.label) return !placed || (byPlace && !what) ? null : byPlace ? unplaced(x) : tellRow(x, "");
   if (p.lat != null && p.lon != null) {
     const wasItsName = placed ? byPlace && !what : !saysWhat(x.label);
-    return placeRow(wasItsName ? { ...x, label: placeWhat({ kind: x.kind as PlaceKind, category: p.category }) } : x, p);
+    return placeRow(wasItsName ? { ...x, label: p.category ?? PLACE_KIND_META[x.kind as PlaceKind].label } : x, p);
   }
   if (byPlace && !what) return { ...x, label: p.label, place: p.label };
   if (byPlace && !saysWhat(p.label)) return { ...x, place: p.label };

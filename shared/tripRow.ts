@@ -1,4 +1,4 @@
-import type { DayEntry, DayEntryKind, PlaceKind, TripDay } from "./types";
+import { DAY_WALK, PLACE_KINDS, type DayEntry, type DayEntryKind, type PlaceKind, type SleepKind, type TripDay } from "./types";
 
 // WHAT A SAVED TRIP ROW IS. A day lists its hikes, its rides and where you sleep, and anything
 // else is its note's (Ryan, 2026-12-23: "make it only about the trail and where you sleep"). It
@@ -7,41 +7,48 @@ import type { DayEntry, DayEntryKind, PlaceKind, TripDay } from "./types";
 // tidyStoredList, cleanEntries), so a list saved before reads the same everywhere. Apart from
 // ./places, which the first load has no use for.
 
-const NOW: ReadonlySet<unknown> = new Set<DayEntryKind>(["walk", "ride", "stay", "hut", "camp"]);
+const NOW: ReadonlySet<unknown> = new Set<DayEntryKind>([DAY_WALK, ...PLACE_KINDS]);
 const RIDES: ReadonlySet<unknown> = new Set(["transport", "train", "lift", "car", "ferry"]);
 
 /** a pattern for any of `words` as a whole word, in any script, any case: a letter on neither
  *  side, so "bar" isn't read in "Barberine" */
-export const wholeWords = (words: string) => new RegExp(`(?<!\\p{L})(?:${words})(?!\\p{L})`, "iu");
+const wholeWords = (words: string) => new RegExp(`(?<!\\p{L})(?:${words})(?!\\p{L})`, "iu");
 
 // The kind a row's own words say, for one saved without a kind. The word said FIRST wins, since a
 // name leads with what it is: "Bus back from Bivio Rifugio Bonatti" is a bus, not a hut, and
 // "Luggage transfer" is luggage, which is nothing a day lists now.
-const SAYS: readonly [PlaceKind | null, RegExp][] = (
+type Says<K> = readonly (readonly [K, RegExp])[];
+const BEDS: Says<SleepKind> = [
+  // a camp, but not the "Base Camp Lodge" that is a hotel's name
+  ["camp", wholeWords("campsite|camp ?ground|camping|(?<!base )camp|bivouac|bivvy|bivy")],
+  ["hut", wholeWords("hut|refuge|rifugio|cabane|bothy|h[üu]tte|berghaus")],
+  ["stay", wholeWords("hotel|h[ôo]tel|lodge|chalet|hostel|g[îi]te|auberge|albergo|inn|b&b|guesthouse")],
+];
+const SAYS: Says<PlaceKind | null> = [
+  [null, wholeWords("luggage|baggage|bags?|suitcases?|dinner|lunch|breakfast|restaurant|ristorante|caf[ée]|bar|pub|pizzeria|bakery|shop|store|market|supermarket|grocery|groceries|pharmacy|flights?|arrivals?|departures?")],
   [
-    [null, "luggage|baggage|bags?|suitcases?|dinner|lunch|breakfast|restaurant|ristorante|caf[ée]|bar|pub|pizzeria|bakery|shop|store|market|supermarket|grocery|groceries|pharmacy|flights?|arrivals?|departures?"],
-    [
-      "ride",
+    "ride",
+    wholeWords(
       "bus|shuttle|pick-?up|transfer|trains?|railway|tram|metro|taxi|(?:rental|hire) car|car (?:rental|hire)|(?:drive|driving) (?:to|from|back|home)|" +
         "ferry|ferries|water taxi|boat (?:to|from|back)|cable car|gondola|chair ?lift|ski lift|funicular|aerial tram(?:way)?|t[ée]l[ée]ph[ée]rique|t[ée]l[ée]cabine|t[ée]l[ée]si[èe]ge",
-    ],
-    // a camp, but not the "Base Camp Lodge" that is a hotel's name
-    ["camp", "campsite|camp ?ground|camping|(?<!base )camp|bivouac|bivvy|bivy"],
-    ["hut", "hut|refuge|rifugio|cabane|bothy|h[üu]tte|berghaus"],
-    ["stay", "hotel|h[ôo]tel|lodge|chalet|hostel|g[îi]te|auberge|albergo|inn|b&b|guesthouse"],
-  ] as const
-).map(([kind, words]) => [kind, wholeWords(words)]);
+    ),
+  ],
+  ...BEDS,
+];
 
-/** The kind a name says it is, or undefined where it says none a day lists. */
-export function kindSaid(name: string): PlaceKind | undefined {
-  let said: PlaceKind | null = null;
+function firstSaid<K>(name: string, says: Says<K>): K | undefined {
+  let said: K | undefined;
   let at = Infinity;
-  for (const [kind, re] of SAYS) {
+  for (const [kind, re] of says) {
     const i = name.search(re);
     if (i >= 0 && i < at) [said, at] = [kind, i];
   }
-  return said ?? undefined;
+  return said;
 }
+/** The kind a name says it is, or undefined where it says none a day lists. */
+export const kindSaid = (name: string): PlaceKind | undefined => firstSaid(name, SAYS) ?? undefined;
+/** The kind of bed the name of one says it is: "Ferry Landing Campground" is a camp there. */
+export const bedSaid = (name: string): SleepKind | undefined => firstSaid(name, BEDS);
 
 /** What kind of row a saved one is, or undefined for one a day no longer lists. */
 export function rowKind(e: { kind?: unknown; label?: unknown } | null | undefined): DayEntryKind | undefined {
