@@ -194,7 +194,7 @@ usePageSeo({
           </li>
           <li>
             Name where each day’s hike ends. That’s where you sleep, unless you pick “Sleep
-            somewhere else” on its row; pick camp, hut, hotel, or in transit from its icon. The next day starts
+            somewhere else” on its row; pick camp, hut, or hotel from its icon. The next day starts
             where it ends. Type 0 as the distance for a day you arrive or rest, and it says “No
             walking”.
           </li>

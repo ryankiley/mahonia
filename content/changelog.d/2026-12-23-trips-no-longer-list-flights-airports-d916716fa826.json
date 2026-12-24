@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-23",
+  "changed": [
+    "Trips no longer list flights, airports or a night in transit; put a flight in the day’s note."
+  ]
+}

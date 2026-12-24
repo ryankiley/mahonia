@@ -255,7 +255,7 @@
   background: var(--border-strong);
   opacity: 0.7;
 }
-/* A LOOP IN THE LINE, once a hike and once a flight, low on the stretch from where it starts, as
+/* A LOOP IN THE LINE, once a hike, low on the stretch from where it starts, as
    Threads joins a reply to its post (Ryan, 2026-12-23): the line runs straight down, loops once to
    its left and ends in a short tail. Only that first stretch: between pins a short row apart, a
    wave broke into scraps. Cut out of the line's own colour by a mask of two, the line above and the
@@ -270,22 +270,6 @@
   mask:
     linear-gradient(#000, #000) center top / 1.5px calc(100% - var(--loop-h) + 0.25px) no-repeat,
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M12 0V4C12 11 9.6 15.8 5.8 15.8C2.9 15.8 1 13.7 1 11.1C1 8.4 3.1 6.4 5.8 6.4C9.8 6.4 12 11.5 12 18V23.25'/%3E%3C/svg%3E") center bottom / 24px var(--loop-h) no-repeat;
-}
-/* A FLIGHT'S FIGURES, how long it takes and the day it lands where that's a later one, each after
-   its glyph: halfway to its landing where that's under it, in its times' own size (Ryan,
-   2026-12-23: "in the center between the rows", "same size as the time"). */
-.tripday__flightfig {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-.tripday__list .tripday__flightfigs {
-  /* a hike's figures' room between its two ends (.tripday__hikefigs) */
-  margin: var(--space-4) 0 0;
-  /* one short line, and a phone's press reaches past it */
-  overflow: visible;
-  color: var(--foreground-secondary);
-  font-variant-numeric: tabular-nums;
 }
 /* THE HAIRLINES START AT THE NAME, as a folder's do at its items: the glyphs and the line
    down the left are the day's margin, and a rule crossing the line cut it into pieces. */

@@ -353,20 +353,6 @@ describe("a night's kind", () => {
     await pickIcon(wrapper, "Hotel");
     expect(controller.updateDay).toHaveBeenCalledWith("d2", { night: "hotel" });
   });
-
-  it("isn't asked for on a day that flies off, whose flight is the night, until one is picked on the ground", async () => {
-    const flight = (id: string, sortOrder: number, more: Partial<TripDay> = {}): TripDay => ({ id, sortOrder, entries: [{ id: `${id}o`, label: "Check out", kind: "stay" }, { id: `${id}f`, label: "Flight" }], ...more });
-    mountWith([flight("d1", 0), flight("d2", 1, { night: "hotel" }), { id: "d3", sortOrder: 2 }]);
-    const night = (i: number) => row(i).find('button[aria-label*="at the end of day"]');
-    expect(night(0).exists()).toBe(false);
-    // the hotel picked isn't the one left that morning, whose row would fold it
-    expect(night(1).attributes("aria-label")).toBe("Hotel at the end of day 2, change kind");
-    await night(1).trigger("click");
-    await pickIcon(wrapper, "In transit");
-    expect(controller.updateDay).toHaveBeenCalledWith("d2", { night: "transit" });
-    await flushPromises();
-    expect(night(1).exists()).toBe(false);
-  });
 });
 
 // A day starts empty, with a hike and a place to add to it (Ryan, 2026-12-21: "Start days
@@ -388,7 +374,7 @@ describe("a day's hike", () => {
       expect(row(1).text()).not.toContain("Where you sleep");
       // the day that has a hike isn't offered another
       expect(await openAdder(0)).not.toContain("Hike");
-      expect(await openAdder(1)).toEqual(expect.arrayContaining(["Hike", "Flight", "Food"]));
+      expect(await openAdder(1)).toEqual(expect.arrayContaining(["Hike", "Food"]));
     }
   });
 

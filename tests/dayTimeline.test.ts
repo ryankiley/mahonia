@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayStay, dayTimeline, defaultWalkIndex, fliesOff, moveDayRow, nightIsFlight, nightKindOf, placeByTime, WALK_LABEL, walkIdOf } from "../shared/tripDay";
+import { dayStay, dayTimeline, defaultWalkIndex, moveDayRow, nightKindOf, placeByTime, WALK_LABEL, walkIdOf } from "../shared/tripDay";
 import type { DayEntry } from "../shared/types";
 
 // A trip day reads top to bottom in the order it happens: the taxi, the hike, the hotel
@@ -114,25 +114,6 @@ describe("where a day's night is spent", () => {
     expect(nightKindOf({ night: "hut", entries: [row("a", "Hôtel de l'Arve")] })).toBe("hut");
     // a camp is stored as nothing
     expect(nightKindOf({ entries: [row("a", "Bus")] })).toBeUndefined();
-  });
-
-  it("is nowhere on the day's list on a night in transit, the hotel being the one left", () => {
-    const entries = [row("o", "Check out", { kind: "stay" }), row("f", "Flight to Tokyo")];
-    expect(dayStay({ night: "transit", entries })).toBeUndefined();
-    expect(nightKindOf({ night: "transit", entries })).toBe("transit");
-  });
-
-  it("isn't said by a day that flies off, until it lands or checks in", () => {
-    const out = [row("o", "Check out", { kind: "stay" }), row("f", "Flight to Tokyo")];
-    expect(fliesOff({ entries: out })).toBe(true);
-    expect(nightKindOf({ entries: out })).toBeUndefined();
-    expect(fliesOff({ entries: [...out, row("l", "Landing")] })).toBe(false);
-    expect(fliesOff({ entries: [...out, row("h", "Hotel")] })).toBe(false);
-    expect(fliesOff({ entries: [row("b", "Bus")] })).toBe(false);
-    expect(nightIsFlight({ entries: out })).toBe(true);
-    expect(nightIsFlight({ entries: out, night: "transit" })).toBe(true);
-    expect(nightIsFlight({ entries: out, night: "hotel" })).toBe(false);
-    expect(nightIsFlight({ entries: out, label: "Tokyo" })).toBe(false);
   });
 
   it("is the night a hut or a campsite makes, and either folds the night's row as a hotel does", () => {

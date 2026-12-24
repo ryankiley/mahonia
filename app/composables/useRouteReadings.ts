@@ -2,7 +2,7 @@ import { isoDate, shiftIsoDate } from "~~/shared/calendar";
 import { loadZones, zoneOf } from "./useZones";
 import { conditionsAsk, conditionsLine, conditionsQuery, conditionsTip, pointQuery, type TypicalConditions } from "~~/shared/conditions";
 import { polarDay, sunClock, sunDay, type SunDay } from "~~/shared/daylight";
-import { zoneAt } from "~~/shared/flights";
+import { zoneAt } from "~~/shared/zones";
 import { forecastLink } from "~~/shared/forecast";
 import { alertLine, forecastReach, forecastWords, inForecastRange, type Forecast, type ForecastDay, type ForecastLook } from "~~/shared/forecastDays";
 import { IconCloud, IconCloudSnow, IconCloudySun, IconRainy, IconSun, IconThermostat, IconThunder } from "~/icons/central";

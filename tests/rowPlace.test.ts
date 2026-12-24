@@ -71,7 +71,7 @@ describe("which of a row's two names leads", () => {
   it("never a word the map has for a place, which is a plain one or gives way to one", () => {
     expect(placeWhat({ label: "x", category: "Bicycle shop" })).toBe("Bicycle shop");
     expect(placeWhat({ label: "x", kind: "shop", category: "Haberdashery" })).toBe("Shop");
-    for (const kind of [undefined, "stay", "hut", "camp", "food", "transport", "lift", "departure", "luggage", "shop"] as const) {
+    for (const kind of [undefined, "stay", "hut", "camp", "food", "transport", "lift", "luggage", "shop"] as const) {
       const what = placeWhat({ label: "x", kind });
       expect([what, isPlainKind(what), isPlainRide(what)]).toEqual([what, true, false]);
     }

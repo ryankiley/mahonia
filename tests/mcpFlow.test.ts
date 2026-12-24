@@ -760,7 +760,7 @@ describe("a day's rows", () => {
 });
 
 // ONE ROW AT A TIME (edit_rows), and the times the page guesses: an assistant changing a
-// flight's time had to send the whole day again, and couldn't see the "~1:00 PM" the page
+// bus's time had to send the whole day again, and couldn't see the "~1:00 PM" the page
 // put on a row nobody had timed.
 describe("a day's rows, one at a time", () => {
   let link = "";
@@ -835,25 +835,8 @@ describe("a day's rows, one at a time", () => {
     expect((await edit([{ name: "Breakfast" }, { name: "Taxi", time: "18:00" }, { id: car.id, remove: true }])).isError).toBe(false);
     expect(await names()).toEqual(["Bus", "Breakfast", "Hike", "Taxi", "Dinner"]);
     // onto a day that held nothing
-    expect((await edit([{ name: "Flight home", time: "11:00" }], 3)).isError).toBe(false);
-    expect(await rows(3)).toMatchObject([{ name: "Flight home", time: "11:00" }]);
-  });
-
-  it("takes a flight as one row, works out the day it lands and how long it takes, and hands it back the same", async () => {
-    const PDX = { name: "PDX", lat: 45.5887, lon: -122.5969 };
-    const HND = { name: "HND", lat: 35.5494, lon: 139.7798 };
-    const r = await edit([{ kind: "flight", departs: PDX, lands: HND, time: "13:05", landing_time: "16:20", flight_number: "jl5" }], 2);
-    expect(r.isError, r.text).toBe(false);
-    const [f] = await rows(2);
-    expect(f).toMatchObject({ kind: "flight", departs: PDX, lands: HND, landing_day: 1, flight_number: "JL 5", travel_minutes: 675 });
-    // sent back as read, nothing changes
-    await call("edit_list", { edit_link: link, days: [{ day: 2, rows: [f] }] });
-    expect(await rows(2)).toEqual([f]);
-    // the way home, over the date line: another airport and time, another day
-    await edit([{ id: f!.id, departs: HND, lands: PDX, time: "17:55", landing_time: "11:10" }], 2);
-    expect((await rows(2))[0]).toMatchObject({ landing_day: 0, travel_minutes: 555 });
-    const no = await edit([{ name: "Bus", flight_number: "JL 5" }], 2);
-    expect(no.text).toContain("goes on a flight only");
+    expect((await edit([{ name: "Bus home", time: "11:00" }], 3)).isError).toBe(false);
+    expect(await rows(3)).toMatchObject([{ name: "Bus home", time: "11:00" }]);
   });
 
   it("stores the hike a day has before anybody touches it, once it's changed", async () => {
@@ -884,10 +867,9 @@ describe("a day's rows, one at a time", () => {
     expect(await climb()).toBe(640);
   });
 
-  // a flight home over the date line lands, on the clock, before it left; and a row can be
-  // dragged on the page to where its time wouldn't put it (moveDayRow)
+  // a row can be dragged on the page to where its time wouldn't put it (moveDayRow)
   it("keeps the order rows are sent in, whatever their times say", async () => {
-    const day = [{ name: "Flight home", kind: "departure", time: "17:00" }, { name: "Land in Seattle", kind: "arrival", time: "10:00" }, { name: "Flight to Portland", kind: "departure", time: "12:30" }];
+    const day = [{ name: "Bus home", kind: "transport", time: "17:00" }, { name: "Ferry", kind: "ferry", time: "10:00" }, { name: "Train to Portland", kind: "train", time: "12:30" }];
     await call("edit_list", { edit_link: link, days: [{ day: 3, rows: day }] });
     const order = async () => (await rows(3)).map((r) => r.name);
     expect(await order()).toEqual(day.map((r) => r.name));
@@ -895,7 +877,7 @@ describe("a day's rows, one at a time", () => {
     await call("edit_list", { edit_link: link, days: [{ day: 3, rows: read }] });
     expect(await rows(3)).toEqual(read);
     // nor does a change that leaves the time as it was move the row
-    await edit([{ id: read[1]!.id, time: "10:00", note: "Terminal S." }], 3);
+    await edit([{ id: read[1]!.id, time: "10:00", note: "Pier 2." }], 3);
     expect(await order()).toEqual(day.map((r) => r.name));
   });
 

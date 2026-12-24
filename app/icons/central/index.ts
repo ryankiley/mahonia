@@ -12,9 +12,6 @@
 // app draws). The style's stroke width (2) is left off each path for the <svg> to carry,
 // so a :stroke-width reaches them; the few filled dots that keep a hairline stroke of
 // their own keep it.
-export { IconAirplane } from "./IconAirplane";
-export { IconAirplaneDown } from "./IconAirplaneDown";
-export { IconAirplaneUp } from "./IconAirplaneUp";
 export { IconAirpods } from "./IconAirpods";
 export { IconArrowBoxLeft } from "./IconArrowBoxLeft";
 export { IconArrowUpRight } from "./IconArrowUpRight";

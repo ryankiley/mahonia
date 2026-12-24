@@ -1,6 +1,5 @@
 import { clockMinutes, formatClockSpan, formatClockTime, minutesClock } from "./clockTime";
-import { isFlight, mealOf, placeKindOf, trailEndIdOf, type Meal } from "./places";
-import { isFlightRow, landingRow, landsLater } from "./flights";
+import { mealOf, placeKindOf, trailEndIdOf, type Meal } from "./places";
 import { DAY_WALK, SLEEP_KINDS, type DayEntry } from "./types";
 
 // WHEN EACH ROW OF A TRIP DAY HAPPENS, for the rows nobody gave a time (Ryan, 2026-12-06:
@@ -17,10 +16,6 @@ import { DAY_WALK, SLEEP_KINDS, type DayEntry } from "./types";
 // apart where it allows; a row after the last anchor is half an hour after the one before,
 // one before the first half an hour before the one after. Past a hike whose walking time
 // isn't known, nothing is guessed until the next anchor says when.
-//
-// A FLIGHT IS NEVER GUESSED (Ryan, 2026-12-22): its time is on the ticket, so "~6:15 PM" was
-// wrong rather than loose. Until it's typed the flight is a gap, and nothing is counted on
-// from it or back from it.
 
 /** A walking time's half-hour band, as the day's figures print it: 3.7 hours is 3.5 to 4. */
 export function hourBand(h: number): [number, number] {
@@ -75,7 +70,7 @@ export interface TimeGuess {
   time: string;
 }
 
-type Row = Pick<DayEntry, "id" | "label" | "kind" | "time" | "until" | "landTime" | "landsOn">;
+type Row = Pick<DayEntry, "id" | "label" | "kind" | "time" | "until">;
 interface Slot {
   id: string;
   /** when it starts, typed or anchored or guessed */
@@ -84,11 +79,8 @@ interface Slot {
   end?: number;
   typed?: boolean;
   pref?: number;
-  /** a flight nobody has timed, or the trail end of a hike whose walking time isn't known:
-   *  nothing is counted on from it */
+  /** the trail end of a hike whose walking time isn't known: nothing is counted on from it */
   unknown?: boolean;
-  /** a landing: the day goes on by the clock there, whatever it said where the flight left */
-  lands?: boolean;
 }
 
 // ---- A ROW'S TIME AS IT READS ----
@@ -100,8 +92,6 @@ interface Slot {
  *  head and time end in the trail end, no spans"). */
 export const typedTime = (e: { kind?: string; time?: string; until?: string }): string =>
   e.time ? formatClockSpan(e.time, e.kind === DAY_WALK ? undefined : e.until) : "";
-/** when a flight lands, typed */
-export const typedLanding = (f: Pick<DayEntry, "landTime">): string => (f.landTime ? formatClockTime(f.landTime) : "");
 /** when a hike was typed to end, "" where that's only worked out */
 export const typedEnd = (walk: { time?: string; until?: string }): string => (walk.time && walk.until ? formatClockTime(walk.until) : "");
 /** a row's guessed time, without the "~" it wears, or "" where it has none */
@@ -128,9 +118,6 @@ export type HikeHours = readonly (number | null | undefined)[];
  * band's two (Ryan, 2026-12-22: "no spans?"); the hours beside it say how loose it is, and
  * what comes after the hike is counted on from the band's end.
  *
- * A flight that's down the same day is two rows here, itself and its landing. One that landed
- * on this day having left before it is the caller's to put first (flights landingRow).
- *
  * With `hike`, the ground it covers and the pins on it, each pin without a time gets one too
  * (Ryan, 2026-12-22: "what about time estimations on those too"): as far through the walk's
  * hours as it is through its distance. A pin with a time of its own is counted on from, by the
@@ -144,12 +131,11 @@ export function guessDayTimes(rows: readonly Row[], walkHours?: HikeHours, hike?
   /** each hike's trail end, and what it's worked out from */
   const hikes = new Map<Slot, { walk: Slot; hours?: number | null }>();
   if (rows.filter((e) => e.kind === DAY_WALK).length > 1) hike = undefined;
-  const listed = rows.flatMap((e): Row[] => (isFlightRow(e) && !landsLater(e) ? [e, landingRow(e)] : [e]));
-  for (const e of listed) {
+  for (const e of rows) {
     const hours = e.kind === DAY_WALK ? walkHours?.[hikes.size] : undefined;
     const slot: Slot = e.time
-      ? { id: e.id, at: clockMinutes(e.time), end: e.until ? clockMinutes(e.until) : undefined, typed: true, lands: e.kind === "arrival" }
-      : { id: e.id, pref: e.kind === DAY_WALK ? setsOff(e, hours, hike) : naturalTime(e), unknown: isFlight(e) };
+      ? { id: e.id, at: clockMinutes(e.time), end: e.until ? clockMinutes(e.until) : undefined, typed: true }
+      : { id: e.id, pref: e.kind === DAY_WALK ? setsOff(e, hours, hike) : naturalTime(e) };
     slots.push(slot);
     if (e.kind === DAY_WALK) {
       const end: Slot = { id: trailEndIdOf(e.id) };
@@ -184,7 +170,7 @@ export function guessDayTimes(rows: readonly Row[], walkHours?: HikeHours, hike?
       if (at > last && at < next) s.at = at;
     }
     if (s.at == null) return;
-    last = s.lands ? s.at : Math.max(last, s.end ?? s.at);
+    last = Math.max(last, s.end ?? s.at);
     adrift = false;
   });
 
@@ -203,8 +189,7 @@ export function guessDayTimes(rows: readonly Row[], walkHours?: HikeHours, hike?
     const a = before?.unknown ? undefined : (before?.end ?? before?.at);
     const b = after?.at;
     const step = a != null && b != null ? Math.min(STEP, (b - a) / (n + 1)) : STEP;
-    // nothing to count from: beside a flight with no time or after a hike of unknown length,
-    // or a day too full to share
+    // nothing to count from: after a hike of unknown length, or a day too full to share
     const from = (m: number) =>
       a != null ? a + step * (m + 1) : b != null ? b - step * (n - m) : before || after ? undefined : DAY_START + step * m;
     if (step >= 5) for (let m = 0; m < n; m++) slots[k + m]!.at = from(m) == null ? undefined : Math.round(from(m)! / 5) * 5;
