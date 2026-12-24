@@ -190,14 +190,13 @@ export interface TripDay {
    */
   night?: Exclude<NightKind, "camp">;
   /**
-   * What's on the day beside the ground it covers: its hikes, its stops off the trail, its
-   * rides and where you sleep (PLACE_KINDS). A name each, in the order they were added, and no position ALONG the
-   * route, so they never reach the profile or anything that reads distances (Ryan,
-   * 2026-12-06: "list items should allow me to just enter the name of something. It might
-   * not be on map"). Kept on the day rather than as waypoints, whose position IS their
-   * identity: a pin with no distance along the route is not a pin. One picked from the
-   * place search (shared/places.ts) keeps where it is on the earth, `lat`/`lon`, so it
-   * can open in Maps.
+   * What's on the day beside the ground it covers: its hikes, its stops off the trail, its rides
+   * and where you sleep (PLACE_KINDS). A name each, in the order they were added, and no position
+   * ALONG the route, so they never reach the profile or anything that reads distances (Ryan,
+   * 2026-12-06: "list items should allow me to just enter the name of something. It might not be
+   * on map"). Kept on the day rather than as waypoints, whose position IS their identity: a pin
+   * with no distance along the route is not a pin. One picked from the place search
+   * (shared/places.ts) keeps where it is on the earth, `lat`/`lon`, so it can open in Maps.
    */
   entries?: DayEntry[];
 }

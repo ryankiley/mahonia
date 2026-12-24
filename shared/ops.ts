@@ -782,9 +782,9 @@ export function normalizeDay(raw: TripDay): TripDay {
   return d;
 }
 
-/** A day's entries as stored: each a string id and a named label (a blank one is
- *  dropped, as a blank name is nothing to list), of a kind a day
- *  lists (tripRow), with a place, a note and a time if it has them, no repeated id, capped, and absent rather than an empty list. */
+/** A day's entries as stored: each a string id and a named label (a blank one is dropped, as a
+ *  blank name is nothing to list), of a kind a day lists (tripRow), with a place, a note and a
+ *  time if it has them, no repeated id, capped, and absent rather than an empty list. */
 function cleanEntries(raw: unknown): DayEntry[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const seen = new Set<string>();

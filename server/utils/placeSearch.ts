@@ -1,5 +1,5 @@
-// Place search for a trip day's stops and beds, and where you get on a ride, asked of Photon (photon.komoot.io): see
-// shared/places.ts for why it's this service and not Google's.
+// Place search for a trip day's stops and beds, and where you get on a ride, asked of Photon
+// (photon.komoot.io): see shared/places.ts for why it's this service and not Google's.
 //
 // Photon's public server is free, keyless and fair-use ("please be fair - extensive usage
 // will be throttled"), so this is built to ask it as little as it can: the client waits

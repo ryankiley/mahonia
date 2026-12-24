@@ -206,11 +206,10 @@ usePageSeo({
             weather the day had. Marking water on the route adds the day’s longest dry carry.
           </li>
           <li>
-            Under each day, “Add a stop” is for anywhere you’re going. A viewpoint, a spring, or a hut
-            for lunch near the day’s route goes on it at its distance, and anywhere else, such as a
-            shop in town, is listed in the day. “Add a ride” is for a bus, shuttle, ferry, or cable car, and
-            “Add where you sleep” for a night that isn’t at the end of the hike. Anything else goes
-            in the day’s note.
+            Under each day, “Add a stop” is for anywhere you’re going: a viewpoint, a hut for lunch, a
+            shop in town. One near the day’s route joins the hike, with how far along it is. “Add a
+            ride” is for a bus, shuttle, ferry, or cable car, and “Add where you sleep” for a night
+            that isn’t at the end of the hike. Anything else goes in the day’s note.
           </li>
           <li>
             On the trail, the arrow on the map shows where you are: the day you’re on, how far

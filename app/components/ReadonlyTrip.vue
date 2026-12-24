@@ -373,9 +373,9 @@ const tripId = useId();
             </span>
         </div>
 
-        <!-- THE DAY IN THE ORDER IT HAPPENS, as the editor lists it: its rides and
-             where you sleep (TripDay.entries), the walk among them with the
-             pins it passes right after it, then the night it ends in, each row's glyph on
+        <!-- THE DAY IN THE ORDER IT HAPPENS, as the editor lists it: its stops, rides
+             and where you sleep (TripDay.entries), the walk among them with the pins it
+             passes right after it, then the night it ends in, each row's glyph on
              a dotted line down the left, at a gear row's glyph size, and its time leading
              its sub-line -->
         <ol v-if="listsDay(i)" class="trip__pins tripday__rail tripday__list">

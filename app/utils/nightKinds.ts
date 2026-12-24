@@ -9,9 +9,9 @@ import { NIGHT_KINDS, type NightKind } from "~~/shared/types";
  * name it and have to agree. Beside waypointKinds.ts and in `app/` for its reason: the
  * glyphs are path data the browser draws.
  *
- * Absent is a camp: lists written before there was a choice ended every day in a tent,
- * and they still do. The hut and the hotel are Central's (a house with a door, a bed). The camp keeps Mahonia's own tent, the camp's sign everywhere
- * else, which Central doesn't draw.
+ * Absent is a camp: lists written before there was a choice ended every day in a tent, and they
+ * still do. The hut and the hotel are Central's (a house with a door, a bed). The camp keeps
+ * Mahonia's own tent, the camp's sign everywhere else, which Central doesn't draw.
  */
 export const NIGHT_KIND_META: Record<NightKind, { label: string; icon: IconNode }> = {
   camp: { label: "Camp", icon: TentGlyph },

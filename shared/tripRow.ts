@@ -2,9 +2,9 @@ import { DAY_WALK, PLACE_KINDS, type DayEntry, type DayEntryKind, type PlaceKind
 
 // WHAT A SAVED TRIP ROW IS. A day lists its hikes, its stops, its rides and where you sleep
 // (Ryan, 2026-12-23). It listed more once: shops, meals, luggage, flights, and seven kinds of
-// ride. A ride of any of those is a ride, a shop or a place is a stop, and the rest is gone, from every read and every write alike (ops
-// tidyStoredList, cleanEntries), so a list saved before reads the same everywhere. Apart from
-// ./places, which the first load has no use for.
+// ride. A ride of any of those is a ride, a shop or a place is a stop, and the rest is gone, from
+// every read and every write alike (ops tidyStoredList, cleanEntries), so a list saved before
+// reads the same everywhere. Apart from ./places, which the first load has no use for.
 
 const NOW: ReadonlySet<unknown> = new Set<DayEntryKind>([DAY_WALK, ...PLACE_KINDS]);
 const WAS: ReadonlyMap<unknown, PlaceKind> = new Map([["place", "stop"], ["shop", "stop"], ["transport", "ride"], ["train", "ride"], ["lift", "ride"], ["car", "ride"], ["ferry", "ride"]]);

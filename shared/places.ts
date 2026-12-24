@@ -135,8 +135,9 @@ export const TRAIL_END = "Trail end";
 export const trailEndIdOf = (walkId: string) => `${walkId}.to`;
 
 /**
- * A row's place, by the map's name and where it is: a place row's `place`. A row from before rows had a `place`, picked from the search, held the place's name as
- * its label and its position beside it: that is where it is.
+ * A row's place, by the map's name and where it is: its `place`. A row from before rows had one,
+ * picked from the search, held the place's name as its label and its position beside it: that is
+ * where it is.
  */
 export function placeOf(e: DayEntry): HikeEnd | undefined {
   const located = e.lat != null && e.lon != null;
@@ -147,9 +148,8 @@ export function placeOf(e: DayEntry): HikeEnd | undefined {
 /**
  * Whether a row is called by its place, over what it is, as a gear row's product is over its type
  * (Ryan, 2026-12-23): where you sleep is, "Hotel Saint Antoine" over "Check in", and a stop,
- * "Montbell" over "Shop". A ride is called
- * by what it is, since its place is only where you board: "Piazzale Monte Bianco" over a bus read
- * as where it goes.
+ * "Montbell" over "Shop". A ride is called by what it is, since its place is only where you
+ * board: "Piazzale Monte Bianco" over a bus read as where it goes.
  */
 export function placeLeads(e: DayEntry): boolean {
   const place = placeOf(e)?.label;
@@ -198,8 +198,8 @@ export interface MapStop extends LatLon {
 
 /**
  * Which visit names a stop and draws its glyph: where you sleep, then where a walk starts
- * or ends, then a stop, then where a ride leaves from. A hotel the shuttle picks you up at is a bed on
- * the map, not a bus. A tie goes to the earlier visit.
+ * or ends, then a stop, then where a ride leaves from. A hotel the shuttle picks you up at is a
+ * bed on the map, not a bus. A tie goes to the earlier visit.
  */
 const STOP_RANK: Record<MapPlace["kind"], number> = {
   stay: 0,
@@ -239,7 +239,7 @@ export function mapStops(places: readonly MapPlace[]): MapStop[] {
   return stops;
 }
 
-/** Every day's places that know where they are, in day order: the map's stars, and the
+/** Every day's places that know where they are, in day order: the map's place pins, and the
  *  ends of each day's walk where they were picked. A place typed by name alone has nowhere
  *  to stand on it. */
 export function locatedPlaces(days: readonly ({ entries?: DayEntry[] } | null | undefined)[]): MapPlace[] {

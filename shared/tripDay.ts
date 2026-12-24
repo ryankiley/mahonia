@@ -67,9 +67,9 @@ const DATE = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", 
 
 // ---- A DAY IN THE ORDER IT HAPPENS ----
 //
-// A day's rows are its rides, its walk, its stops off the trail and where you sleep, in the order they happen: the
-// taxi, the walk, the shuttle at 4:30, the hotel (Ryan, 2026-12-06: "hike is after
-// breakfast or hotel", and Macs Adventure's itinerary, a dotted line down the day). The
+// A day's rows are its rides, its walk, its stops off the trail and where you sleep, in the
+// order they happen: the taxi, the walk, the shuttle at 4:30, the hotel (Ryan, 2026-12-06:
+// "hike is after breakfast or hotel", and Macs Adventure's itinerary, a dotted line down the day). The
 // stored order IS that order; a time on a row only says where a row lands when it's given
 // one. Kept here, beside the day's name, because the editor, the share page and the
 // connector all read a day this way.

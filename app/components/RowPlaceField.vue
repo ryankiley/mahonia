@@ -3,11 +3,11 @@ import { mapsHref, type PickedPlace } from "~~/shared/places";
 import type { LatLon } from "~~/shared/polyline";
 import type { HikeEnd } from "~~/shared/types";
 
-// WHERE A TRIP ROW IS, as the editor sets it: its name, or first on the line under one that
-// isn't called by its place, a bus's. It's the place search holding the row's one place, and
-// the way out to Google Maps after it where it knows where it is (Ryan, 2026-12-06: "put the arrow for links on the trailing side").
-// A place row's, the trailhead's and the trail end's are this one field; the share page
-// reads the same place with TripPlaceAt.
+// WHERE A TRIP ROW IS, as the editor sets it: its name, or first on the line under one that isn't
+// called by its place, a bus's. It's the place search holding the row's one place, and the way
+// out to Google Maps after it where it knows where it is (Ryan, 2026-12-06: "put the arrow for
+// links on the trailing side"). A place row's, the trailhead's and the trail end's are this one
+// field; the share page reads the same place with TripPlaceAt.
 const { place } = defineProps<{
   /** the day's number, for the field's spoken name */
   day: number;

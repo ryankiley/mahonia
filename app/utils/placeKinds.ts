@@ -7,11 +7,11 @@ import { WAYPOINT_KIND_META } from "./waypointKinds";
 import { isSleepKind, SLEEP_KINDS, type DayEntry, type NightKind, type PlaceKind } from "~~/shared/types";
 
 /**
- * What a stop, a ride and each place to sleep is CALLED and what it LOOKS like, in one place, because
- * the row, the share page and the map's pin all name it and have to agree. One bus for every
- * ride: its name says which it is (Ryan, 2026-12-23: "one plain Ride row for lifts, shuttles and
- * ferries, not separate types"). A bed's glyph is its night's (nightKinds.ts),
- * and a stop's the signpost of one on the trail (waypointKinds.ts).
+ * What a stop, a ride and each place to sleep is CALLED and what it LOOKS like, in one place,
+ * because the row, the share page and the map's pin all name it and have to agree. One bus for
+ * every ride: its name says which it is (Ryan, 2026-12-23: "one plain Ride row for lifts,
+ * shuttles and ferries, not separate types"). A bed's glyph is its night's (nightKinds.ts), and a
+ * stop's the signpost of one on the trail (waypointKinds.ts).
  *
  * Its pin's colour is its family's (utils/pinHues): somewhere to sleep, or a way of getting about.
  */
