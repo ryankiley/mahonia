@@ -1,5 +1,5 @@
 import type { LatLon } from "./polyline";
-import { DAY_WALK, isSleepKind, type SleepKind, type DayEntry, type HikeEnd, type NightKind, type PlaceKind, type Waypoint, type WaypointKind } from "./types";
+import { DAY_WALK, type SleepKind, type DayEntry, type HikeEnd, type NightKind, type PlaceKind, type Waypoint, type WaypointKind } from "./types";
 
 // the coordinate checks live apart, in ./coord, so the ops that every editor loads can
 // use them without bringing the place search and its kind words into the first load
@@ -146,13 +146,14 @@ export function placeOf(e: DayEntry): HikeEnd | undefined {
 
 /**
  * Whether a row is called by its place, over what it is, as a gear row's product is over its type
- * (Ryan, 2026-12-23): where you sleep is, "Hotel Saint Antoine" over "Check in". A ride is called
+ * (Ryan, 2026-12-23): where you sleep is, "Hotel Saint Antoine" over "Check in", and a stop,
+ * "Montbell" over "Shop". A ride is called
  * by what it is, since its place is only where you board: "Piazzale Monte Bianco" over a bus read
  * as where it goes.
  */
 export function placeLeads(e: DayEntry): boolean {
   const place = placeOf(e)?.label;
-  return !!place && (place === e.label || isSleepKind(e.kind));
+  return !!place && (place === e.label || e.kind !== "ride");
 }
 /** What a place's row is called, by that. The other of the two goes under it, where it's said at
  *  all: what it is (rowWhat), or where (placeOf). */
@@ -197,7 +198,7 @@ export interface MapStop extends LatLon {
 
 /**
  * Which visit names a stop and draws its glyph: where you sleep, then where a walk starts
- * or ends, then where a ride leaves from. A hotel the shuttle picks you up at is a bed on
+ * or ends, then a stop, then where a ride leaves from. A hotel the shuttle picks you up at is a bed on
  * the map, not a bus. A tie goes to the earlier visit.
  */
 const STOP_RANK: Record<MapPlace["kind"], number> = {
@@ -206,7 +207,8 @@ const STOP_RANK: Record<MapPlace["kind"], number> = {
   camp: 0,
   trailhead: 1,
   trailend: 1,
-  ride: 2,
+  stop: 2,
+  ride: 3,
 };
 
 /** metres between two points this close, flat-earth: plenty at the scale of a street */

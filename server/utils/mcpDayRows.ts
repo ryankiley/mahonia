@@ -11,8 +11,8 @@ import { dayTimeline, isWalk, placeByTime, placeNewRow, WALK_LABEL, walkIdOf } f
 import { DAY_WALK, PLACE_KINDS, type DayEntry, type HikeEnd } from "../../shared/types";
 import { refuse } from "./mcpRefusal";
 
-// A TRIP DAY'S ROWS, as the connector reads and writes them: the hike, the rides and where
-// you sleep, each in one shape that get_list answers with and edit_list takes back, so
+// A TRIP DAY'S ROWS, as the connector reads and writes them: the hike, the stops, the rides and
+// where you sleep, each in one shape that get_list answers with and edit_list takes back, so
 // an assistant can build the day the Trip tab shows and change it by sending back what
 // it read (Ryan, 2026-12-06: "test that all new edits to the mcp could make a list like
 // the one we've been working on"). The connector's word for the day's walk is the app's,
@@ -20,10 +20,10 @@ import { refuse } from "./mcpRefusal";
 
 const HIKE = "hike";
 const kindWord = (e: DayEntry) => (isWalk(e) ? HIKE : e.kind);
-/** a row's kinds as the connector names them: the hike, a ride, then where you sleep */
+/** a row's kinds as the connector names them: the hike, a stop, a ride, then where you sleep */
 export const DAY_ROW_KINDS = [HIKE, ...PLACE_KINDS] as const;
 /** what a call hears for a row a day doesn't list (Ryan, 2026-12-23: "Put it in the note") */
-const NOT_LISTED = "a day lists its hike (kind hike), rides (ride: a bus, shuttle, train, ferry, taxi or cable car) and where you sleep (stay, hut or camp). Put anything else, such as a meal, a flight or a shop, in the day’s note, and tell the person that’s where it went";
+const NOT_LISTED = "a day lists its hike (kind hike), stops (stop: anywhere else you go, such as a shop, a temple or a restaurant), rides (ride: a bus, shuttle, train, ferry, taxi or cable car) and where you sleep (stay, hut or camp). Put anything else, such as a flight or where the luggage goes, in the day’s note, and tell the person that’s where it went";
 /** on the hike only, and the three a hike can't take */
 const HIKE_ONLY = ["trailhead", "trail_end", "trail_end_note", "trail_url", "trail_label"];
 const NOT_ON_HIKE = ["place", "lat", "lon"];
@@ -37,13 +37,13 @@ const ESTIMATES = ["estimated_time", "estimated_end"];
 export const DAY_ROWS_SCHEMA = {
   type: "array",
   maxItems: MAX_DAY_ENTRIES,
-  description: "The day’s rows in order, as get_list gives them, in place of the ones it has; [] clears. Kept in the order sent. Only the hike, rides and where you sleep: anything else, a meal, a flight, a stop on the trail, goes in the day’s note; tell the person so.",
+  description: "The day’s rows in order, as get_list gives them, in place of the ones it has; [] clears. Kept in the order sent. Only the hike, stops, rides and where you sleep: anything else, such as a flight, goes in the day’s note; tell the person so.",
   items: {
     type: "object",
     properties: {
       id: { type: "string", description: "get_list’s, on a row the day already has." },
       name: { type: "string", description: "What it is: Check in, Bus to Courmayeur." },
-      kind: { type: "string", enum: DAY_ROW_KINDS, description: "hike for the day’s walk, one a day; ride for any bus, shuttle, train, ferry, taxi or cable car; stay, hut or camp for where you sleep. Needed on a new row." },
+      kind: { type: "string", enum: DAY_ROW_KINDS, description: "hike for the day’s walk, one a day; stop for anywhere else you go, a shop, a temple, a restaurant (only the app puts one at its mile on the trail); ride for any bus, shuttle, train, ferry, taxi or cable car; stay, hut or camp for where you sleep. Needed on a new row." },
       place: { type: "string", description: "Where it is, by the map’s name; for a ride, where you board." },
       lat: { type: "number", description: "Where place is, with lon." },
       lon: { type: "number", description: "With lat." },
@@ -214,7 +214,7 @@ function parseRow(r: Record<string, unknown>, at: string): Omit<DayEntry, "id"> 
   if (!(DAY_ROW_KINDS as readonly unknown[]).includes(r.kind)) refuse(`${at} ${r.kind == null ? "needs a kind" : `can’t be of kind "${String(r.kind)}"`}: ${NOT_LISTED}.`);
   const hike = r.kind === HIKE;
   const misplaced = Object.keys(r).filter((k) => r[k] != null && (hike ? NOT_ON_HIKE : HIKE_ONLY).includes(k));
-  if (misplaced.length) refuse(`${at}: ${misplaced.join(", ")} ${hike ? "goes on a ride or where you sleep, not the hike; the hike’s ends are trailhead and trail_end" : "goes on the hike only (kind: hike)"}.`);
+  if (misplaced.length) refuse(`${at}: ${misplaced.join(", ")} ${hike ? "goes on a stop, a ride or where you sleep, not the hike; the hike’s ends are trailhead and trail_end" : "goes on the hike only (kind: hike)"}.`);
 
   const text = (key: string, max: number): string | undefined => {
     const v = r[key];

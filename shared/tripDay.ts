@@ -67,7 +67,7 @@ const DATE = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", 
 
 // ---- A DAY IN THE ORDER IT HAPPENS ----
 //
-// A day's rows are its rides, its walk and where you sleep, in the order they happen: the
+// A day's rows are its rides, its walk, its stops off the trail and where you sleep, in the order they happen: the
 // taxi, the walk, the shuttle at 4:30, the hotel (Ryan, 2026-12-06: "hike is after
 // breakfast or hotel", and Macs Adventure's itinerary, a dotted line down the day). The
 // stored order IS that order; a time on a row only says where a row lands when it's given
@@ -222,8 +222,11 @@ export function hikeEnds(d: Pick<TripDay, "entries"> | null | undefined): { from
 /** How far off the route a walk's end may be and still say where on it the day is: a
  *  village's centre, or the bus stop the trail leaves from, is rarely on the line. As far
  *  as a sight or water picked for a day may be and still be one the hike passes (the
- *  editor's stopAt): a lighthouse down a short spur, a summit a little off the path. */
+ *  editor's pinStop): a lighthouse down a short spur, a summit a little off the path. */
 export const END_OFF_ROUTE_M = 2000;
+/** How near a hike's start or end a stop is AT it, and not on the way: dinner in the town a hike
+ *  ends in comes after it, and as a pause on it would put the finish at dinner time. */
+export const AT_END_M = 500;
 /** a day shorter than this between its ends is two picks of one place, not a walk, and a
  *  shorter stretch nobody walks is the day before's (foldLeftovers) */
 const MIN_WALK_M = 200;

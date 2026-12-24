@@ -190,8 +190,8 @@ export interface TripDay {
    */
   night?: Exclude<NightKind, "camp">;
   /**
-   * What's on the day beside the ground it covers: its hikes, its rides and where you sleep
-   * (PLACE_KINDS). A name each, in the order they were added, and no position ALONG the
+   * What's on the day beside the ground it covers: its hikes, its stops off the trail, its
+   * rides and where you sleep (PLACE_KINDS). A name each, in the order they were added, and no position ALONG the
    * route, so they never reach the profile or anything that reads distances (Ryan,
    * 2026-12-06: "list items should allow me to just enter the name of something. It might
    * not be on map"). Kept on the day rather than as waypoints, whose position IS their
@@ -208,7 +208,7 @@ export interface DayEntry {
   /** what it is on the day: "Hotel", "Bus to Chamonix" */
   label: string;
   /** WHERE it is, by the map's name for the place: "Hotel Saint Antoine" on the Hotel row,
-   *  the stop on the Shuttle one. A bed's row is called by this and a ride's by what it is
+   *  the stop on the Shuttle one. A stop's or a bed's row is called by this and a ride's by what it is
    *  (shared/places placeLeads). Typed, it's a name;
    *  picked from the place search, it comes with lat and lon */
   place?: string;
@@ -218,7 +218,7 @@ export interface DayEntry {
   lon?: number;
   /** what the name shouldn't carry: the time, the booking ("7 PM, pay on arrival") */
   note?: string;
-  /** a ride, a place to sleep, or "walk", the day's walk (DAY_WALK) */
+  /** a stop, a ride, a place to sleep, or "walk", the day's walk (DAY_WALK) */
   kind: DayEntryKind;
   /** when, on the wall clock of where it happens, "16:30" (shared/clockTime): the shuttle
    *  at 4:30 PM. A row with one sits among the day's timed rows in time order */
@@ -276,10 +276,12 @@ export interface HikeEnd {
  * What a day lists beside its hikes: a RIDE, of any kind, since a lift, a shuttle and a ferry
  * all join one trail to the next, and WHERE YOU SLEEP, three kinds as a night is (NIGHT_KINDS),
  * so a campsite's row reads as the camp it is and not a hotel (Ryan, 2026-12-06: "how do we
- * handle campsite as an option?"). Anything else is the day's note's (Ryan, 2026-12-23: "make
- * it only about the trail and where you sleep"); shared/tripRow reads what was saved before.
+ * handle campsite as an option?"). A STOP is anywhere else the day goes, a shop in town or a
+ * temple: one near the day's route is a pin on it instead, at its mile (Waypoint), and how near
+ * decides only that, never whether it can be added (Ryan, 2026-12-23: "I don't like the
+ * arbitrary 1 mile rule"). shared/tripRow reads what was saved before.
  */
-export const PLACE_KINDS = ["ride", "stay", "hut", "camp"] as const;
+export const PLACE_KINDS = ["stop", "ride", "stay", "hut", "camp"] as const;
 export type PlaceKind = (typeof PLACE_KINDS)[number];
 /** the kinds of place a night is spent at, and the night each makes: a camp is the
  *  night's default, never stored (TripDay.night) */

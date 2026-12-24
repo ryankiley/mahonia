@@ -3,7 +3,7 @@ import { normalizeDay, tidyStoredList } from "../shared/ops";
 import { bedSaid, kindSaid, rowKind } from "../shared/tripRow";
 import type { TripDay } from "../shared/types";
 
-// A day lists its hikes, its rides and where you sleep. One saved while it held more reads
+// A day lists its hikes, its stops, its rides and where you sleep. One saved while it held more reads
 // without the rest, the same from a read of what's stored and from a write or a JSON import.
 
 describe("what a saved row is now", () => {
@@ -18,9 +18,9 @@ describe("what a saved row is now", () => {
     ["lift", "ride"],
     ["car", "ride"],
     ["ferry", "ride"],
-    ["place", undefined],
+    ["place", "stop"],
     ["food", undefined],
-    ["shop", undefined],
+    ["shop", "stop"],
     ["luggage", undefined],
     ["flight", undefined],
     ["departure", undefined],
@@ -46,17 +46,17 @@ describe("what a saved row is now", () => {
     // the word said first
     ["Bus back from Rifugio Bonatti", "ride"],
     ["Drive home", "ride"],
-    ["Skyline Drive viewpoint", undefined],
+    ["Skyline Drive viewpoint", "stop"],
     // a whole word, in any script: "inn" isn't in Innsbruck
-    ["Innsbruck", undefined],
+    ["Innsbruck", "stop"],
     ["Luggage transfer", undefined],
     ["Dinner at the hotel", undefined],
     ["Flight home", undefined],
-    ["Barberine", undefined],
-    ["Sunset", undefined],
-    ["", undefined],
+    ["Barberine", "stop"],
+    ["Sunset", "stop"],
+    ["Shop for the hotel", "stop"],
   ])("with no kind, its name says: %s", (label, now) => {
-    expect(kindSaid(label)).toBe(now);
+    expect(kindSaid(label) ?? undefined).toBe(now);
     expect(rowKind({ label })).toBe(now);
   });
 
@@ -76,7 +76,7 @@ const wrote = (day: object) => normalizeDay(saved(day));
 const row = (id: string, label: string, more: object = {}) => ({ id, label, ...more });
 
 describe.each([["read", read], ["written", wrote]])("a saved day, %s", (_, tidy) => {
-  it("keeps its hike, rides and beds as they were, and loses the rest", () => {
+  it("keeps its hike, stops, rides and beds as they were, and loses the rest", () => {
     const day = tidy({
       entries: [
         row("f", "Flight", { kind: "flight", landTime: "13:48" }),
@@ -85,6 +85,7 @@ describe.each([["read", read], ["written", wrote]])("a saved day, %s", (_, tidy)
         row("w", "Hike", { kind: "walk" }),
         row("c", "Gondola", { kind: "lift", place: "Planpraz" }),
         row("h", "Check in", { kind: "stay", place: "Base Camp Lodge" }),
+        row("m", "Shop", { kind: "shop", place: "Montbell" }),
         row("s", "Sunset"),
       ],
     });
@@ -93,6 +94,8 @@ describe.each([["read", read], ["written", wrote]])("a saved day, %s", (_, tidy)
       row("w", "Hike", { kind: "walk" }),
       row("c", "Gondola", { kind: "ride", place: "Planpraz" }),
       row("h", "Check in", { kind: "stay", place: "Base Camp Lodge" }),
+      row("m", "Shop", { kind: "stop", place: "Montbell" }),
+      row("s", "Sunset", { kind: "stop" }),
     ]);
   });
 

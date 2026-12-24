@@ -49,6 +49,9 @@ describe("which of a row's two names leads", () => {
     expect(said(bed({ label: "Night with Sam", place: "Arve" }))).toEqual(["Arve", "Night with Sam"]);
     for (const label of ["Bus", "Shuttle", "Bus to Arp Nouvaz"]) expect(said(ride({ label, place: "Arve" }))).toEqual([label, ""]);
   });
+  it("a stop's place, over what it is", () => {
+    expect(said({ id: "a", label: "Shop", kind: "stop", place: "Montbell" })).toEqual(["Montbell", "Shop"]);
+  });
   it("whichever there is", () => {
     expect(placeLeads(bed())).toBe(false);
     // saved before a row had a place of its own

@@ -1,14 +1,13 @@
 import { DAY_WALK, PLACE_KINDS, type DayEntry, type DayEntryKind, type PlaceKind, type SleepKind, type TripDay } from "./types";
 
-// WHAT A SAVED TRIP ROW IS. A day lists its hikes, its rides and where you sleep, and anything
-// else is its note's (Ryan, 2026-12-23: "make it only about the trail and where you sleep"). It
-// listed more once: meals, shops, luggage, flights, and seven kinds of ride. A ride of any of
-// those is a ride, and the rest is gone, from every read and every write alike (ops
+// WHAT A SAVED TRIP ROW IS. A day lists its hikes, its stops, its rides and where you sleep
+// (Ryan, 2026-12-23). It listed more once: shops, meals, luggage, flights, and seven kinds of
+// ride. A ride of any of those is a ride, a shop or a place is a stop, and the rest is gone, from every read and every write alike (ops
 // tidyStoredList, cleanEntries), so a list saved before reads the same everywhere. Apart from
 // ./places, which the first load has no use for.
 
 const NOW: ReadonlySet<unknown> = new Set<DayEntryKind>([DAY_WALK, ...PLACE_KINDS]);
-const RIDES: ReadonlySet<unknown> = new Set(["transport", "train", "lift", "car", "ferry"]);
+const WAS: ReadonlyMap<unknown, PlaceKind> = new Map([["place", "stop"], ["shop", "stop"], ["transport", "ride"], ["train", "ride"], ["lift", "ride"], ["car", "ride"], ["ferry", "ride"]]);
 
 /** a pattern for any of `words` as a whole word, in any script, any case: a letter on neither
  *  side, so "bar" isn't read in "Barberine" */
@@ -25,7 +24,8 @@ const BEDS: Says<SleepKind> = [
   ["stay", wholeWords("hotel|h[ôo]tel|lodge|chalet|hostel|g[îi]te|auberge|albergo|inn|b&b|guesthouse")],
 ];
 const SAYS: Says<PlaceKind | null> = [
-  [null, wholeWords("luggage|baggage|bags?|suitcases?|dinner|lunch|breakfast|restaurant|ristorante|caf[ée]|bar|pub|pizzeria|bakery|shop|store|market|supermarket|grocery|groceries|pharmacy|flights?|arrivals?|departures?")],
+  [null, wholeWords("luggage|baggage|bags?|suitcases?|dinner|lunch|breakfast|restaurant|ristorante|caf[ée]|bar|pub|pizzeria|bakery|flights?|arrivals?|departures?")],
+  ["stop", wholeWords("shop|store|market|supermarket|grocery|groceries|pharmacy")],
   [
     "ride",
     wholeWords(
@@ -45,16 +45,19 @@ function firstSaid<K>(name: string, says: Says<K>): K | undefined {
   }
   return said;
 }
-/** The kind a name says it is, or undefined where it says none a day lists. */
-export const kindSaid = (name: string): PlaceKind | undefined => firstSaid(name, SAYS) ?? undefined;
+/** The kind a name says it is, a stop where it says none, or null for what a day no longer lists. */
+export const kindSaid = (name: string): PlaceKind | null => {
+  const said = firstSaid(name, SAYS);
+  return said === undefined ? "stop" : said;
+};
 /** The kind of bed the name of one says it is: "Ferry Landing Campground" is a camp there. */
 export const bedSaid = (name: string): SleepKind | undefined => firstSaid(name, BEDS);
 
 /** What kind of row a saved one is, or undefined for one a day no longer lists. */
 export function rowKind(e: { kind?: unknown; label?: unknown } | null | undefined): DayEntryKind | undefined {
   if (NOW.has(e?.kind)) return e!.kind as DayEntryKind;
-  if (RIDES.has(e?.kind)) return "ride";
-  return e?.kind == null ? kindSaid(String(e?.label ?? "")) : undefined;
+  if (e?.kind == null) return kindSaid(String(e?.label ?? "")) ?? undefined;
+  return WAS.get(e.kind);
 }
 
 /** whether a saved night was spent on board, whose name was the flight's and goes with it */

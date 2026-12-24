@@ -722,9 +722,9 @@ describe("a day's rows", () => {
   });
 
   it("reads a time on either clock, and clears a day's rows with []", async () => {
-    const r = await call("edit_list", { edit_link: link, days: [{ day: 2, rows: [{ name: "Shuttle", kind: "ride", time: "7:00 PM" }, { name: "Taxi", kind: "ride", time: "06:45", until: "07:15" }, { name: "Hotel", kind: "stay" }] }] });
+    const r = await call("edit_list", { edit_link: link, days: [{ day: 2, rows: [{ name: "Shuttle", kind: "ride", time: "7:00 PM" }, { name: "Taxi", kind: "ride", time: "06:45", until: "07:15" }, { name: "Shop", kind: "stop", place: "Montbell" }, { name: "Hotel", kind: "stay" }] }] });
     expect(r.isError, r.text).toBe(false);
-    expect(sent(await rowsOf(2))).toEqual([{ name: "Shuttle", kind: "ride", time: "19:00" }, { name: "Taxi", kind: "ride", time: "06:45", until: "07:15" }, { name: "Hotel", kind: "stay" }]);
+    expect(sent(await rowsOf(2))).toEqual([{ name: "Shuttle", kind: "ride", time: "19:00" }, { name: "Taxi", kind: "ride", time: "06:45", until: "07:15" }, { name: "Shop", kind: "stop", place: "Montbell" }, { name: "Hotel", kind: "stay" }]);
     expect((await call("edit_list", { edit_link: link, days: [{ day: 2, rows: [] }] })).isError).toBe(false);
     expect((await days())[1]).not.toHaveProperty("rows");
   });

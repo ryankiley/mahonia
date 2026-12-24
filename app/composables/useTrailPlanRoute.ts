@@ -131,11 +131,13 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
   /** whether day `i` has a stretch of a drawn route */
   const hasGround = (i: number) => routePoints.value.length > 1 && (ranges.value[i]?.toM ?? 0) > (ranges.value[i]?.fromM ?? 0);
   /** where a point meets day `i`'s own stretch of the route, in the line's metres as a pin
-   *  is placed, and how far off it is; null on a day with no ground */
+   *  is placed, how far off it is, and how far along from the nearer end of that stretch; null on a day with no ground */
   const snapOnDay = (i: number, at: LatLon) => {
     const r = ranges.value[i];
     if (!r || !hasGround(i)) return null;
-    return snapAlong(routePoints.value, at, lineCum.value, r.fromM / scale.value, r.toM / scale.value);
+    const [from, to] = [r.fromM / scale.value, r.toM / scale.value];
+    const hit = snapAlong(routePoints.value, at, lineCum.value, from, to);
+    return hit && { ...hit, inM: Math.min(hit.alongM - from, to - hit.alongM) };
   };
   /**
    * Where each day's walking is half done and where it ends, on the earth, for its Sun and its
@@ -481,7 +483,6 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
     restFromM,
     routePoints,
     routeFinishM,
-    hasGround,
     snapOnDay,
     traceM,
     traceAt,

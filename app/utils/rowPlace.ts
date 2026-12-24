@@ -2,7 +2,7 @@ import { namesNoPlace, placeLeads, placeOf, rowWhat, type PickedPlace } from "~~
 import type { DayEntry, PlaceKind } from "~~/shared/types";
 import { PLACE_KIND_META } from "./placeKinds";
 
-// A RIDE'S OR A BED'S NAMES, TYPED: what it's called, the one field a row has to have, and the
+// A STOP'S, A RIDE'S OR A BED'S NAMES, TYPED: what it's called, the one field a row has to have, and the
 // other of its two under it, where it is or what it is, there for whoever wants it (Ryan,
 // 2026-12-23: "we can just make some of the text entry optional. Like on gear"). Which is which
 // is placeLeads'.
