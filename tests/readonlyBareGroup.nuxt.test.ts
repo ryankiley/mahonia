@@ -19,13 +19,13 @@ const CHILD = item({ id: "pot", name: "Pot", parentId: "kit", unitWeightMg: 100_
 
 let list: ListSnapshot;
 
-function mountRow(row: Item, children: Item[] = []) {
+function mountRow(row: Item, children: Item[] = [], contextOnly?: Set<string>) {
   list = blankList({ items: [row, ...children] });
   // what the view provides its rows (READ_ROWS): the list and its one-pass tables
   const rows = {
     list: ref(list),
     childrenByParent: ref(new Map([[row.id, children]])),
-    contextOnlyIds: ref(undefined),
+    contextOnlyIds: ref(contextOnly),
     variantShownIds: ref(new Set<string>()),
   };
   return mount(ReadonlyItemRow, {
@@ -56,6 +56,15 @@ describe("a bare group in the share view", () => {
   it("keeps the count on a group carrying a line of its own", () => {
     const w = mountRow(item({ id: "kit", name: "Cook kit", qty: 4, unitWeightMg: 210_000 }), [CHILD]);
     expect(amount(w)).toBe("×4");
+  });
+
+  it("says no figures on a group that is only there around somebody's row", () => {
+    const kit = item({ id: "food", name: "Food bag" });
+    const bar = item({ id: "bar", name: "Bar", parentId: "food", classification: "consumable", kcal: 250, unitWeightMg: 60_000 });
+    expect(own(mountRow(kit, [bar])).text()).toContain("250 kcal");
+    const around = own(mountRow(kit, [bar], new Set(["food"]))).text();
+    expect(around).not.toContain("kcal");
+    expect(around).not.toContain("60");
   });
 
   // A class describes one row's own line, and a bare group's is zero — and its children

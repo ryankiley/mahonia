@@ -139,6 +139,13 @@ export function packCaption(
  */
 export const isMe = (name: string) => personNameKey(name) === "me";
 
+/** What "Clear checks" asks. Under a filter it clears only that person's, and says so. */
+export function clearChecksTitle(people: readonly Person[] | undefined, selected: PersonSelection): string {
+  if (selected === UNASSIGNED) return "Clear checks on unassigned gear?";
+  const name = personName(people, selected ?? undefined);
+  return name ? (isMe(name) ? "Clear your checks?" : `Clear ${name}’s checks?`) : "Clear all checks?";
+}
+
 /**
  * The carrier's NAME as a reader sees it: the effective assignee (the row's own,
  * else its parent's) looked up in the list's people. Undefined when nobody carries
