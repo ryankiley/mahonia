@@ -664,9 +664,8 @@ describe("a day's rows", () => {
   /** rows as they were sent: without the ids and guesses only a read has */
   const sent = (rows: unknown) => (rows as DayRow[]).map(({ id: _id, estimated_time: _t, estimated_end: _e, ...row }) => row);
   const DAY = [
-    { name: "Breakfast", kind: "food", place: "Hôtel Saint Antoine", lat: 45.89012, lon: 6.79345, time: "07:00", note: "Included." },
-    { name: "Luggage transfer", kind: "luggage", time: "07:30", note: "Bags in the lobby." },
-    { name: "Cable car", kind: "lift", place: "Bellevue", lat: 45.8873, lon: 6.7924, time: "08:00", until: "08:20" },
+    { name: "Check out", kind: "stay", place: "Hôtel Saint Antoine", lat: 45.89012, lon: 6.79345, time: "07:00", note: "Bags in the lobby." },
+    { name: "Cable car", kind: "ride", place: "Bellevue", lat: 45.8873, lon: 6.7924, time: "08:00", until: "08:20" },
     {
       name: "Hike",
       kind: "hike",
@@ -677,7 +676,6 @@ describe("a day's rows", () => {
       trail_end_note: "Bus back at 5:10.",
     },
     { name: "Check in", kind: "stay", place: "Hôtel Gai Soleil", note: "Dinner included." },
-    { name: "Dinner", place: "Hôtel Gai Soleil", time: "19:00" },
   ];
 
   beforeAll(async () => {
@@ -724,9 +722,9 @@ describe("a day's rows", () => {
   });
 
   it("reads a time on either clock, and clears a day's rows with []", async () => {
-    const r = await call("edit_list", { edit_link: link, days: [{ day: 2, rows: [{ name: "Dinner", time: "7:00 PM" }, { name: "Taxi", time: "06:45", until: "07:15" }, { name: "Bakery" }] }] });
+    const r = await call("edit_list", { edit_link: link, days: [{ day: 2, rows: [{ name: "Shuttle", kind: "ride", time: "7:00 PM" }, { name: "Taxi", kind: "ride", time: "06:45", until: "07:15" }, { name: "Hotel", kind: "stay" }] }] });
     expect(r.isError, r.text).toBe(false);
-    expect(sent(await rowsOf(2))).toEqual([{ name: "Dinner", time: "19:00" }, { name: "Taxi", time: "06:45", until: "07:15" }, { name: "Bakery" }]);
+    expect(sent(await rowsOf(2))).toEqual([{ name: "Shuttle", kind: "ride", time: "19:00" }, { name: "Taxi", kind: "ride", time: "06:45", until: "07:15" }, { name: "Hotel", kind: "stay" }]);
     expect((await call("edit_list", { edit_link: link, days: [{ day: 2, rows: [] }] })).isError).toBe(false);
     expect((await days())[1]).not.toHaveProperty("rows");
   });
@@ -734,21 +732,22 @@ describe("a day's rows", () => {
   it("refuses a row it can't store as sent, by what's wrong, and changes nothing", async () => {
     const before = await version();
     for (const [rows, says] of [
-      [[{ kind: "food" }], "needs a name"],
-      [[{ name: "Bus", kind: "bus" }], "kind is one of"],
-      [[{ name: "Bus", stop: "Chamonix" }], '"stop"'],
+      [[{ kind: "ride" }], "needs a name"],
+      [[{ name: "Dinner", kind: "food" }], "in the day’s note"],
+      [[{ name: "Dinner" }], "needs a kind"],
+      [[{ name: "Bus", kind: "ride", stop: "Chamonix" }], '"stop"'],
       [[{ kind: "hike" }, { kind: "hike" }], "two hikes"],
       [[{ kind: "hike", place: "Bellevue" }], "not the hike"],
-      [[{ name: "Hotel", trailhead: { name: "Bellevue" } }], "hike only"],
-      [[{ name: "Taxi", time: "25:00" }], "24-hour"],
-      [[{ name: "Taxi", time: "8:00 to 8:20" }], "24-hour"],
-      [[{ name: "Taxi", time: "08:20", until: "08:00" }], "after its time"],
-      [[{ name: "Hotel", lat: 45.9 }], "lat and lon"],
+      [[{ name: "Hotel", kind: "stay", trailhead: { name: "Bellevue" } }], "hike only"],
+      [[{ name: "Taxi", kind: "ride", time: "25:00" }], "24-hour"],
+      [[{ name: "Taxi", kind: "ride", time: "8:00 to 8:20" }], "24-hour"],
+      [[{ name: "Taxi", kind: "ride", time: "08:20", until: "08:00" }], "after its time"],
+      [[{ name: "Hotel", kind: "stay", lat: 45.9 }], "lat and lon"],
       [[{ kind: "hike", trail_end: { lat: 45.9, lon: 6.8 } }], "needs a name"],
-      [[{ name: "x".repeat(121) }], "at most 120"],
+      [[{ name: "x".repeat(121), kind: "ride" }], "at most 120"],
       [[{ kind: "hike", trail_url: "javascript:alert(1)" }], "http(s) link"],
       [[{ kind: "hike", trail_label: "Taisen" }], "send it too"],
-      [[{ name: "Hotel", trail_url: "https://alltrails.com" }], "hike only"],
+      [[{ name: "Hotel", kind: "stay", trail_url: "https://alltrails.com" }], "hike only"],
       ["Breakfast", "array"],
     ] as const) {
       const r = await call("edit_list", { edit_link: link, days: [{ day: 1, label: "Fine", rows }] });
@@ -777,19 +776,19 @@ describe("a day's rows, one at a time", () => {
     const r = await call("edit_list", {
       edit_link: link,
       days: [{ day: 1, distance_km: 10, rows: [
-        { name: "Bus", kind: "transport", place: "Beppu", lat: 33.28, lon: 131.5, time: "07:00", until: "07:40", note: "Pay on board." },
+        { name: "Bus", kind: "ride", place: "Beppu", lat: 33.28, lon: 131.5, time: "07:00", until: "07:40", note: "Pay on board." },
         { name: "Hike", kind: "hike", time: "09:00", trail_url: "https://www.alltrails.com/trail/japan/oita/mount-taisen", trail_label: "Taisen" },
-        { name: "Car return" },
-        { name: "Dinner", time: "19:00" },
+        { name: "Car return", kind: "ride" },
+        { name: "Hotel", kind: "stay", time: "19:00" },
       ] }],
     });
     expect(r.isError, r.text).toBe(false);
   });
 
   it("answers with the page's guess at a time nobody set, and none where one is", async () => {
-    const [bus, hike, car, dinner] = await rows();
+    const [bus, hike, car, hotel] = await rows();
     expect(bus).not.toHaveProperty("estimated_time");
-    expect(dinner).not.toHaveProperty("estimated_time");
+    expect(hotel).not.toHaveProperty("estimated_time");
     expect(hike).not.toHaveProperty("estimated_time");
     const snap = (await getByShareCode(code))!;
     const [hours] = hikeHoursByDay(snap, [[{ distanceM: 10_000 }], [], []]);
@@ -814,7 +813,7 @@ describe("a day's rows, one at a time", () => {
   it("moves a row to where its new time puts it, and clears with null", async () => {
     const bus = await row("Bus");
     await edit([{ id: bus.id, time: "20:00", until: null }]);
-    expect(await names()).toEqual(["Hike", "Car return", "Dinner", "Bus"]);
+    expect(await names()).toEqual(["Hike", "Car return", "Hotel", "Bus"]);
     expect(await row("Bus")).not.toHaveProperty("until");
     // a time cleared takes its span's end along
     await edit([{ id: bus.id, time: "20:00", until: "20:30" }]);
@@ -832,26 +831,26 @@ describe("a day's rows, one at a time", () => {
 
   it("adds a row where the day has it, and takes one off", async () => {
     const car = await row("Car return");
-    expect((await edit([{ name: "Breakfast" }, { name: "Taxi", time: "18:00" }, { id: car.id, remove: true }])).isError).toBe(false);
-    expect(await names()).toEqual(["Bus", "Breakfast", "Hike", "Taxi", "Dinner"]);
+    expect((await edit([{ name: "Ferry", kind: "ride" }, { name: "Taxi", kind: "ride", time: "18:00" }, { id: car.id, remove: true }])).isError).toBe(false);
+    expect(await names()).toEqual(["Bus", "Hike", "Ferry", "Taxi", "Hotel"]);
     // onto a day that held nothing
-    expect((await edit([{ name: "Bus home", time: "11:00" }], 3)).isError).toBe(false);
+    expect((await edit([{ name: "Bus home", kind: "ride", time: "11:00" }], 3)).isError).toBe(false);
     expect(await rows(3)).toMatchObject([{ name: "Bus home", time: "11:00" }]);
   });
 
   it("stores the hike a day has before anybody touches it, once it's changed", async () => {
-    await call("edit_list", { edit_link: link, days: [{ day: 2, distance_km: 5, rows: [{ name: "Hotel" }] }] });
+    await call("edit_list", { edit_link: link, days: [{ day: 2, distance_km: 5, rows: [{ name: "Hotel", kind: "stay" }] }] });
     const hike = await row("Hike", 2);
     expect((await edit([{ id: hike.id, time: "10:00" }], 2)).isError).toBe(false);
     expect(await rows(2)).toMatchObject([{ id: hike.id, time: "10:00" }, { name: "Hotel" }]);
   });
 
   it("keeps each row's id when the whole day is sent back shorter or in another order", async () => {
-    const [bus, hike, car, dinner] = await rows();
-    await call("edit_list", { edit_link: link, days: [{ day: 1, rows: [hike, { name: "Onsen" }, car, dinner] }] });
+    const [bus, hike, car, hotel] = await rows();
+    await call("edit_list", { edit_link: link, days: [{ day: 1, rows: [hike, { name: "Ferry", kind: "ride" }, car, { ...hotel, kind: undefined }] }] });
     const after = await rows();
-    expect(after.map((r) => r.name)).toEqual(["Hike", "Onsen", "Car return", "Dinner"]);
-    expect([after[0]!.id, after[2]!.id, after[3]!.id]).toEqual([hike!.id, car!.id, dinner!.id]);
+    expect(after.map((r) => r.name)).toEqual(["Hike", "Ferry", "Car return", "Hotel"]);
+    expect([after[0]!.id, after[2]!.id, after[3]!.id]).toEqual([hike!.id, car!.id, hotel!.id]);
     expect(after[1]!.id).not.toBe(bus!.id);
   });
 
@@ -869,7 +868,7 @@ describe("a day's rows, one at a time", () => {
 
   // a row can be dragged on the page to where its time wouldn't put it (moveDayRow)
   it("keeps the order rows are sent in, whatever their times say", async () => {
-    const day = [{ name: "Bus home", kind: "transport", time: "17:00" }, { name: "Ferry", kind: "ferry", time: "10:00" }, { name: "Train to Portland", kind: "train", time: "12:30" }];
+    const day = [{ name: "Bus home", kind: "ride", time: "17:00" }, { name: "Ferry", kind: "ride", time: "10:00" }, { name: "Train to Portland", kind: "ride", time: "12:30" }];
     await call("edit_list", { edit_link: link, days: [{ day: 3, rows: day }] });
     const order = async () => (await rows(3)).map((r) => r.name);
     expect(await order()).toEqual(day.map((r) => r.name));
@@ -889,12 +888,14 @@ describe("a day's rows, one at a time", () => {
       [[{ remove: true }], "by its id"],
       [[{ id: bus!.id }], "nothing to change"],
       [[{ id: bus!.id, note: "a" }, { id: bus!.id, note: "b" }], "named twice"],
-      [[{ id: bus!.id, kind: "hike" }], "can’t become the hike"],
+      [[{ id: bus!.id, kind: "hike" }], "can’t become it"],
       [[{ id: hike!.id, place: "Beppu" }], "not the hike"],
       [[{ id: bus!.id, name: null }], "needs a name"],
       [[{ id: bus!.id, time: "09:00" }], "after its time"],
       [[{ id: bus!.id, stop: "Beppu" }], '"stop"'],
       [[{ kind: "hike" }], "already has a hike"],
+      [[{ name: "Dinner", time: "19:00" }], "in the day’s note"],
+      [[{ id: bus!.id, kind: "food" }], "in the day’s note"],
       ["Bus", "array"],
     ] as const) {
       const r = await edit(changes);

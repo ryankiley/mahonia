@@ -1,16 +1,13 @@
 import { clockMinutes, formatClockSpan, formatClockTime, minutesClock } from "./clockTime";
-import { mealOf, placeKindOf, trailEndIdOf, type Meal } from "./places";
+import { trailEndIdOf } from "./places";
 import { DAY_WALK, SLEEP_KINDS, type DayEntry } from "./types";
 
 // WHEN EACH ROW OF A TRIP DAY HAPPENS, for the rows nobody gave a time (Ryan, 2026-12-06:
 // "make a proactive guess on time for all rows, if empty"). Shown in the row's empty time
-// field, never stored: a typed time replaces it, and every row after it moves with it. The
-// same reading puts a new row where its day has it (newRowIndex): breakfast above the
-// hike, the hotel after it.
+// field, never stored: a typed time replaces it, and every row after it moves with it.
 //
-// The day hangs off a few anchors: the times typed, and where a row's own words put it
-// (naturalTime): a meal by its name, the bags out before setting off, a bed from three,
-// the trailhead at eight; and the trail end the walking time after the trailhead. A guess
+// The day hangs off a few anchors: the times typed, a bed from three and the trailhead at
+// eight (naturalTime), and the trail end the walking time after the trailhead. A guess
 // that would put a row before the one above it is dropped, so the guesses always run in
 // the order the rows are listed. The rows between two anchors share the gap, half an hour
 // apart where it allows; a row after the last anchor is half an hour after the one before,
@@ -48,21 +45,12 @@ const STEP = 30;
 const DAY = 24 * 60;
 /** a day with nothing to hang it off starts here */
 const DAY_START = 9 * 60;
-const MEAL_AT: Record<Meal, number> = { breakfast: 7 * 60, brunch: 10 * 60 + 30, lunch: 12 * 60 + 30, dinner: 19 * 60 };
 
-/**
- * When a row's own words or kind put it in the day, in minutes after midnight, with no
- * time typed: the trailhead at eight, a meal by its name, the bags out before setting off
- * at half past seven, a bed (a hotel, a hut, a camp) from three. Undefined for the rest,
- * the bus and the cable car, which could be any time.
- */
-export function naturalTime(e: Pick<DayEntry, "label" | "kind">): number | undefined {
+/** When a row's kind puts it in the day, in minutes after midnight, with no time typed: the
+ *  trailhead at eight, a bed from three. Undefined for a ride, which could be any time. */
+export function naturalTime(e: Pick<DayEntry, "kind">): number | undefined {
   if (e.kind === DAY_WALK) return 8 * 60;
-  const meal = mealOf(e.label);
-  if (meal) return MEAL_AT[meal];
-  const kind = placeKindOf(e);
-  if (kind === "luggage") return 7 * 60 + 30;
-  return kind in SLEEP_KINDS ? 15 * 60 : undefined;
+  return e.kind in SLEEP_KINDS ? 15 * 60 : undefined;
 }
 
 /** A row's guessed time, on the 24-hour clock as a row stores one. */
@@ -70,7 +58,7 @@ export interface TimeGuess {
   time: string;
 }
 
-type Row = Pick<DayEntry, "id" | "label" | "kind" | "time" | "until">;
+type Row = Pick<DayEntry, "id" | "kind" | "time" | "until">;
 interface Slot {
   id: string;
   /** when it starts, typed or anchored or guessed */
@@ -248,22 +236,4 @@ function guessPins(out: Map<string, TimeGuess>, hike: HikePins, start: number, e
     const read = Math.min(b, Math.max(a, Math.round(at / 5) * 5));
     if (read < DAY) out.set(pin.id, { time: minutesClock(read) });
   });
-}
-
-/**
- * Where a new row goes among a day's rows (dayTimeline's): before the first that happens
- * after the time its own words put it at (naturalTime), by the times typed and guessed, so
- * "Breakfast" goes above the hike and "Hotel" after it (Ryan, 2026-12-06: "stress test this
- * UX to make sure it's easy to get a nice looking list"). At the end when its words put it
- * at no time, as a list's new row goes; a time typed moves it (tripDay placeByTime).
- */
-export function newRowIndex(rows: readonly Row[], row: Pick<DayEntry, "label" | "kind">, walkHours?: HikeHours, hike?: HikePins): number {
-  const t = naturalTime(row);
-  if (t == null) return rows.length;
-  const guesses = guessDayTimes(rows, walkHours, hike);
-  const k = rows.findIndex((e) => {
-    const at = e.time ?? guesses.get(e.id)?.time;
-    return at != null && clockMinutes(at) > t;
-  });
-  return k < 0 ? rows.length : k;
 }

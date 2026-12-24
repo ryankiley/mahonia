@@ -19,6 +19,8 @@ const { place } = defineProps<{
   label: string;
   /** what it asks while it's empty; a hike's end says which end it is */
   prompt: string;
+  /** a name that's nobody's place: a ride's */
+  wordsOnly?: boolean;
 }>();
 defineEmits<{ add: [place: PickedPlace] }>();
 
@@ -26,5 +28,5 @@ const out = computed(() => (place?.lat != null && place.lon != null ? mapsHref({
 </script>
 
 <template>
-  <DayPlaceInput :day="day" :near="near" :value="place?.label ?? ''" :placeholder="prompt" :label="label" :out="out" @add="$emit('add', $event)" />
+  <DayPlaceInput :day="day" :near="near" :value="place?.label ?? ''" :placeholder="prompt" :label="label" :words-only="wordsOnly" :out="out" @add="$emit('add', $event)" />
 </template>

@@ -168,7 +168,7 @@ describe("a trip saves a new list and keeps it from the reap", () => {
     ["a night in a hut", day({ night: "hut" }), true],
     ["a day's title", day({ title: "Along the black sands" }), true],
     ["a day's note", day({ note: "Cross Sea Lion Gulch at low tide" }), true],
-    ["a row on a day", day({ entries: [{ id: "e1", label: "Shuttle to Black Sands" }] }), true],
+    ["a row on a day", day({ entries: [{ id: "e1", label: "Shuttle to Black Sands", kind: "ride" }] }), true],
   ];
   const notTrips = cases.filter(([, , trip]) => !trip).map(([what]) => what).sort();
 

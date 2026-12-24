@@ -130,9 +130,10 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
     day == null ? intoPiece(jumpsM.value, onTrail(w.alongM)) : intoDay(day, onTrail(w.alongM));
   /** where a point meets day `i`'s own stretch of the route, in the line's metres as a pin
    *  is placed, and how far off it is; null on a day with no ground */
+  const hasGround = (i: number) => routePoints.value.length > 1 && (ranges.value[i]?.toM ?? 0) > (ranges.value[i]?.fromM ?? 0);
   const snapOnDay = (i: number, at: LatLon) => {
     const r = ranges.value[i];
-    if (!r || !(r.toM > r.fromM)) return null;
+    if (!r || !hasGround(i)) return null;
     return snapAlong(routePoints.value, at, lineCum.value, r.fromM / scale.value, r.toM / scale.value);
   };
   /**
@@ -336,15 +337,14 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
   }));
 
   /**
-   * THE DAY'S ENDS IN THE ROWS THAT ALREADY SAY THEM (DayFold), for each day's timeline and
-   * the screen's own `apart` ("Sleep somewhere else"). The route's own trailhead and end,
+   * THE DAY'S ENDS IN THE ROWS THAT ALREADY SAY THEM (DayFold), for each day's timeline. The route's own trailhead and end,
    * within ROUTE_END_FOLD_M of a day's start or stop, are said by its first Trailhead and
    * last Trail end and have no rows of their own (Ryan, 2026-12-20: Trailhead,
    * Trailhead 0.0 mi, End 8.5 mi, Trail end, four rows for two places); so does the night
    * with no name of its own, where no hotel's row says it (shared/tripDay nightIsTrailEnd).
    * The editor and the share page both lay their days out from this.
    */
-  function foldDays(rows: Readonly<Ref<readonly DayEntry[][]>>, apart: (i: number) => boolean = () => false) {
+  function foldDays(rows: Readonly<Ref<readonly DayEntry[][]>>) {
     const folds = computed<DayFold[]>(() =>
       days.value.map((d, i) => {
         const pins = grouped.value.byDay[i] ?? [];
@@ -355,7 +355,7 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
           w && last && m != null && pins.includes(w) && Math.abs(onTrail(w.alongM) - m) <= ROUTE_END_FOLD_M ? w : undefined;
         const start = near(ownEnds.value.start, ranges.value[i]?.fromM);
         const end = near(ownEnds.value.end, ranges.value[i]?.toM);
-        const night = !!last && endsWithRow(i) && !dayStay(d) && !apart(i) && nightIsTrailEnd(d, last);
+        const night = !!last && endsWithRow(i) && !dayStay(d) && nightIsTrailEnd(d, last);
         const endM = (night && routed(i) ? dayEnds.value[i]?.alongM : undefined) ?? (end ? onTrail(end.alongM) : null);
         const finish = (night || !!end) && finishesOn(i);
         const trailEndM = endM == null ? null : intoDay(i, endM, "end");
@@ -402,7 +402,6 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
     );
     return {
       guessTimes,
-      hikePins,
       folds,
       mapPlaces,
       /** a hike's Trail end where it says more than that: the day's night, or the route's end */
@@ -482,6 +481,7 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
     restFromM,
     routePoints,
     routeFinishM,
+    hasGround,
     snapOnDay,
     traceM,
     traceAt,

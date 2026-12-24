@@ -1010,21 +1010,21 @@ describe("describeList", () => {
   // a day's rows are read back in the day's order, and a day without any says nothing
   // about them
   it("reads a day's rows in the day's order", () => {
-    const s = snap({ days: [{ id: "d1", sortOrder: 0, distanceM: 20_000, entries: [{ id: "e1", label: "Bus from Les Houches" }, { id: "e2", label: "Bakery" }] }, { id: "d2", sortOrder: 1 }] });
+    const s = snap({ days: [{ id: "d1", sortOrder: 0, distanceM: 20_000, entries: [{ id: "e1", label: "Bus from Les Houches", kind: "ride" }, { id: "e2", label: "Hotel", kind: "stay" }] }, { id: "d2", sortOrder: 1 }] });
     const days = describeList(s, "https://mahonia.app").days as Record<string, unknown>[];
     // the day walks, so its hike is read among them, where the day has it
     expect(days[0]!.rows).toEqual([
-      { id: "e1", name: "Bus from Les Houches", estimated_time: "07:30" },
+      { id: "e1", name: "Bus from Les Houches", kind: "ride", estimated_time: "07:30" },
       { id: "d1.walk", name: "Hike", kind: "hike", estimated_time: "08:00", estimated_end: "12:45" },
-      { id: "e2", name: "Bakery", estimated_time: "13:30" },
+      { id: "e2", name: "Hotel", kind: "stay", estimated_time: "15:00" },
     ]);
     expect(days[1]).not.toHaveProperty("rows");
   });
 
   it("says where a place picked from the app's search is", () => {
-    const s = snap({ days: [{ id: "d1", sortOrder: 0, entries: [{ id: "e1", label: "Hotel Bouton d'Or", lat: 45.79222, lon: 6.96443 }] }] });
+    const s = snap({ days: [{ id: "d1", sortOrder: 0, entries: [{ id: "e1", label: "Hotel Bouton d'Or", kind: "stay", lat: 45.79222, lon: 6.96443 }] }] });
     const days = describeList(s, "https://mahonia.app").days as Record<string, unknown>[];
-    expect(days[0]!.rows).toEqual([{ id: "e1", estimated_time: "15:00", name: "Hotel Bouton d'Or", lat: 45.79222, lon: 6.96443 }]);
+    expect(days[0]!.rows).toEqual([{ id: "e1", estimated_time: "15:00", name: "Hotel Bouton d'Or", kind: "stay", lat: 45.79222, lon: 6.96443 }]);
   });
 
   // a row's weight is optional, so a stored 0 is "not weighed yet", and the totals

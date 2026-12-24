@@ -1,28 +1,69 @@
-import type { TripDay } from "./types";
+import type { DayEntry, DayEntryKind, PlaceKind, TripDay } from "./types";
 
-// WHAT A SAVED TRIP DAY STILL HOLDS. A day is about the trail and where you sleep: a flight, its
-// airports and a night on board aren't on it any more (Ryan, 2026-12-23: "it seems like we agree
-// on flights"), so a day saved with them reads without them. Every write and every read goes
-// through here (ops cleanEntries, tidyStoredList); nothing is said in their place. Apart from
-// ./places, whose kind words the first load has no use for.
+// WHAT A SAVED TRIP ROW IS. A day lists its hikes, its rides and where you sleep, and anything
+// else is its note's (Ryan, 2026-12-23: "make it only about the trail and where you sleep"). It
+// listed more once: meals, shops, luggage, flights, and seven kinds of ride. A ride of any of
+// those is a ride, and the rest is gone, from every read and every write alike (ops
+// tidyStoredList, cleanEntries), so a list saved before reads the same everywhere. Apart from
+// ./places, which the first load has no use for.
 
-const GONE = new Set<unknown>(["flight", "departure", "arrival"]);
+const NOW: ReadonlySet<unknown> = new Set<DayEntryKind>(["walk", "ride", "stay", "hut", "camp"]);
+const RIDES: ReadonlySet<unknown> = new Set(["transport", "train", "lift", "car", "ferry"]);
 
-/** whether a saved row is of a kind a day still lists */
-export const keepsRow = (e: { kind?: unknown } | null | undefined): boolean => !GONE.has(e?.kind);
+/** a pattern for any of `words` as a whole word, in any script, any case: a letter on neither
+ *  side, so "bar" isn't read in "Barberine" */
+export const wholeWords = (words: string) => new RegExp(`(?<!\\p{L})(?:${words})(?!\\p{L})`, "iu");
+
+// The kind a row's own words say, for one saved without a kind. The word said FIRST wins, since a
+// name leads with what it is: "Bus back from Bivio Rifugio Bonatti" is a bus, not a hut, and
+// "Luggage transfer" is luggage, which is nothing a day lists now.
+const SAYS: readonly [PlaceKind | null, RegExp][] = (
+  [
+    [null, "luggage|baggage|bags?|suitcases?|dinner|lunch|breakfast|restaurant|ristorante|caf[ée]|bar|pub|pizzeria|bakery|shop|store|market|supermarket|grocery|groceries|pharmacy|flights?|arrivals?|departures?"],
+    [
+      "ride",
+      "bus|shuttle|pick-?up|transfer|trains?|railway|tram|metro|taxi|(?:rental|hire) car|car (?:rental|hire)|(?:drive|driving) (?:to|from|back|home)|" +
+        "ferry|ferries|water taxi|boat (?:to|from|back)|cable car|gondola|chair ?lift|ski lift|funicular|aerial tram(?:way)?|t[ée]l[ée]ph[ée]rique|t[ée]l[ée]cabine|t[ée]l[ée]si[èe]ge",
+    ],
+    // a camp, but not the "Base Camp Lodge" that is a hotel's name
+    ["camp", "campsite|camp ?ground|camping|(?<!base )camp|bivouac|bivvy|bivy"],
+    ["hut", "hut|refuge|rifugio|cabane|bothy|h[üu]tte|berghaus"],
+    ["stay", "hotel|h[ôo]tel|lodge|chalet|hostel|g[îi]te|auberge|albergo|inn|b&b|guesthouse"],
+  ] as const
+).map(([kind, words]) => [kind, wholeWords(words)]);
+
+/** The kind a name says it is, or undefined where it says none a day lists. */
+export function kindSaid(name: string): PlaceKind | undefined {
+  let said: PlaceKind | null = null;
+  let at = Infinity;
+  for (const [kind, re] of SAYS) {
+    const i = name.search(re);
+    if (i >= 0 && i < at) [said, at] = [kind, i];
+  }
+  return said ?? undefined;
+}
+
+/** What kind of row a saved one is, or undefined for one a day no longer lists. */
+export function rowKind(e: { kind?: unknown; label?: unknown } | null | undefined): DayEntryKind | undefined {
+  if (NOW.has(e?.kind)) return e!.kind as DayEntryKind;
+  if (RIDES.has(e?.kind)) return "ride";
+  return e?.kind == null ? kindSaid(String(e?.label ?? "")) : undefined;
+}
 
 /** whether a saved night was spent on board, whose name was the flight's and goes with it */
 export const wasOnBoard = (d: { night?: unknown }): boolean => d.night === "transit";
 
-/** A stored day without what it no longer holds, for a read. */
+/** A stored day as it reads now. */
 export function tidyDay(d: TripDay): void {
   if (wasOnBoard(d)) {
     delete d.night;
     delete d.label;
   }
-  if (!d.entries?.every(keepsRow)) {
-    const kept = d.entries?.filter(keepsRow);
-    if (kept?.length) d.entries = kept;
-    else delete d.entries;
-  }
+  if (!d.entries || d.entries.every((e) => NOW.has(e.kind))) return;
+  const kept = d.entries.flatMap((e): DayEntry[] => {
+    const kind = rowKind(e);
+    return kind ? [{ ...e, kind }] : [];
+  });
+  if (kept.length) d.entries = kept;
+  else delete d.entries;
 }

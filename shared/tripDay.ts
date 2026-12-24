@@ -7,8 +7,7 @@
 
 import { DAY_MS, tripDays, utcMidnight } from "./calendar";
 import { clockMinutes } from "./clockTime";
-import { naturalTime, newRowIndex, type HikeHours, type HikePins } from "./dayTimes";
-import { placeKindOf } from "./places";
+import { naturalTime } from "./dayTimes";
 import { cumulativeM, jumpsAlongM, type LatLon, lineToTrail, snapAlong } from "./polyline";
 import { saysPieces } from "./routeDays";
 import { dayRanges, type DayRange } from "./tripPlan";
@@ -69,7 +68,7 @@ const DATE = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", 
 
 // ---- A DAY IN THE ORDER IT HAPPENS ----
 //
-// A day's rows are its places and its walk, in the order they happen: breakfast and the
+// A day's rows are its rides, its walk and where you sleep, in the order they happen: the
 // taxi, the walk, the shuttle at 4:30, the hotel (Ryan, 2026-12-06: "hike is after
 // breakfast or hotel", and Macs Adventure's itinerary, a dotted line down the day). The
 // stored order IS that order; a time on a row only says where a row lands when it's given
@@ -89,13 +88,12 @@ export const walkIdOf = (dayId: string) => `${dayId}.walk`;
 
 /**
  * Where the walk stands on a day nobody has placed it on: before the first row of the
- * afternoon (a time from noon on, or, untimed, one its words put there: the hotel, lunch,
- * dinner, a restaurant that doesn't say which meal), else last. The morning's rows (the
- * taxi, the 6:30 bag pickup, breakfast) stay above it.
+ * afternoon (a time from noon on, or a bed, untimed), else last. The morning's rides stay
+ * above it.
  */
 export function defaultWalkIndex(entries: readonly DayEntry[]): number {
   const noon = 12 * 60;
-  const i = entries.findIndex((e) => (e.time ? clockMinutes(e.time) : (naturalTime(e) ?? (placeKindOf(e) === "food" ? noon : 0))) >= noon);
+  const i = entries.findIndex((e) => (e.time ? clockMinutes(e.time) : (naturalTime(e) ?? 0)) >= noon);
   return i < 0 ? entries.length : i;
 }
 
@@ -134,10 +132,11 @@ export function placeByTime(entries: readonly DayEntry[], id: string): DayEntry[
   return [...rest.slice(0, to), entries[at]!, ...rest.slice(to)];
 }
 
-/** A new row put where the day has it: where its time says (placeByTime), or with none where
- *  its words do (newRowIndex). The Trip tab and the connector both add one by this. */
-export function placeNewRow(rows: readonly DayEntry[], row: DayEntry, walkHours?: HikeHours, hike?: HikePins): DayEntry[] {
-  const at = newRowIndex(rows, row, walkHours, hike);
+/** A new row put where the day has it: last, a ride above the bed the day ends in, or where its
+ *  time says (placeByTime). The Trip tab and the connector both add one by this. */
+export function placeNewRow(rows: readonly DayEntry[], row: DayEntry): DayEntry[] {
+  const bed = rows.at(-1);
+  const at = bed && sleepsAt(bed) && !sleepsAt(row) ? rows.length - 1 : rows.length;
   return placeByTime([...rows.slice(0, at), row, ...rows.slice(at)], row.id);
 }
 
@@ -178,11 +177,12 @@ export function moveDayRow(
 export function nightKindOf(d: Pick<TripDay, "night" | "entries"> | null | undefined): TripDay["night"] {
   if (d?.night) return d.night;
   const stay = dayStay(d);
-  return stay ? SLEEP_KINDS[placeKindOf(stay) as keyof typeof SLEEP_KINDS] : undefined;
+  return stay ? SLEEP_KINDS[stay.kind as keyof typeof SLEEP_KINDS] : undefined;
 }
 
 /** whether a row is where the night is spent: a hotel, a hut, a campsite */
-const sleepsAt = (e: DayEntry) => !isWalk(e) && placeKindOf(e) in SLEEP_KINDS;
+/** whether a row is where you sleep */
+export const sleepsAt = (e: DayEntry) => e.kind in SLEEP_KINDS;
 
 /**
  * Where a day's night is spent, when its rows say: the LAST place to stay among them, the

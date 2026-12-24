@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // A few words typed on a trip row in its small print, and as wide as they are: what a place is
-// ("Dinner").
+// ("Check in").
 defineProps<{
   value: string | undefined;
   /** what it asks while it's empty */

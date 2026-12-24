@@ -1191,7 +1191,7 @@ function keepClear(p: Popup) {
 
 /**
  * A day's places that know where they are (Ryan, 2026-12-06: "show located places on the
- * map too"): the hotel, the bus stop, the dinner booking, picked from the place search.
+ * map too"): the hotel, the bus stop, picked from the place search.
  *
  * In its own kind's glyph and family (placeGlyph, placeHue), and not the itinerary's inverted
  * drop, since the route didn't put it there. Standing at its OWN coordinate, unlike everything else here, which is walked
@@ -1205,8 +1205,8 @@ function keepClear(p: Popup) {
 function renderPlaces() {
   if (!map || !kit) return;
   for (const m of placeMarks) m.remove();
-  // ONE PIN A SPOT (mapStops): a hotel slept in, breakfasted at and sent a bag from on
-  // three days was seven drops on one coordinate, the top one hiding the rest
+  // ONE PIN A SPOT (mapStops): a hotel slept in two nights and left by bus was
+  // three drops on one coordinate, the top one hiding the rest
   placeMarks = mapStops(props.places ?? []).map((s) => {
     const el = dropEl(placeHue(s.kind), placeGlyph(s), " routemap__pin--place", s.label);
     const tier = NIGHTS.has(s.kind) ? 0 : s.kind === "trailhead" || s.kind === "trailend" ? 1 : 3;

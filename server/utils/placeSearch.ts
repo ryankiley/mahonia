@@ -9,7 +9,7 @@
 // `connect-src 'self'` holds and Photon never sees who is typing.
 
 import { storedCoord, type PlaceHit } from "../../shared/places";
-import type { PlaceKind } from "../../shared/types";
+import type { SleepKind } from "../../shared/types";
 import type { LatLon } from "../../shared/polyline";
 import { readServiceJson } from "./http";
 
@@ -79,26 +79,14 @@ function kindOf(key: string, value: string): string {
   return words[0]!.toUpperCase() + words.slice(1);
 }
 
-// Which of a day's kinds of place (shared/types PLACE_KINDS) an OpenStreetMap tag is, for
-// the ones that clearly are one; anything else is left for the name to say (placeKindOf).
+// Which kind of place to sleep (shared/types SLEEP_KINDS) an OpenStreetMap tag is, for a bed's
+// icon; undefined for anything else.
 const STAY = new Set(["hotel", "hostel", "guest_house", "chalet", "motel", "apartment"]);
 const HUT = new Set(["alpine_hut", "wilderness_hut"]);
 const CAMP = new Set(["camp_site", "caravan_site"]);
-const FOOD = new Set(["restaurant", "cafe", "bar", "pub", "fast_food", "biergarten", "food_court", "ice_cream"]);
-const TRANSPORT = new Set(["bus_station", "bus_stop", "station", "halt", "tram_stop", "stop_position", "platform"]);
-export function placeKindOfTag(key: string, value: string): PlaceKind | undefined {
-  if (key === "tourism" && STAY.has(value)) return "stay";
-  if (key === "tourism" && HUT.has(value)) return "hut";
-  if (key === "tourism" && CAMP.has(value)) return "camp";
-  if (key === "amenity" && FOOD.has(value)) return "food";
-  if (key === "aerialway") return "lift";
-  if (key === "railway" && (value === "station" || value === "halt")) return "train";
-  if (key === "amenity" && value === "ferry_terminal") return "ferry";
-  if (key === "amenity" && (value === "taxi" || value === "car_rental")) return "car";
-  if (key === "public_transport") return "transport";
-  if ((key === "amenity" || key === "highway" || key === "railway") && TRANSPORT.has(value)) return "transport";
-  if (key === "shop") return "shop";
-  return undefined;
+export function placeKindOfTag(key: string, value: string): SleepKind | undefined {
+  if (key !== "tourism") return undefined;
+  return STAY.has(value) ? "stay" : HUT.has(value) ? "hut" : CAMP.has(value) ? "camp" : undefined;
 }
 
 /** Photon's `extent`, which runs west, north, east, south, as a hit's `box`. */

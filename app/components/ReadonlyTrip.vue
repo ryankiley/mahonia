@@ -11,7 +11,7 @@ import { formatHours, guessedTime, typedEnd, typedTime } from "~~/shared/dayTime
 import { hikeHoursByDay, walkerLoad } from "~~/shared/tripLoad";
 import { sumHours } from "~~/shared/tripPlan";
 import { clockIcon } from "~/utils/clockIcon";
-import { pinHref, placeKindOf, placeLeads, placeOf, rowWhat, TRAIL_END, trailEndIdOf, TRAILHEAD } from "~~/shared/places";
+import { pinHref, placeLeads, placeOf, rowWhat, TRAIL_END, trailEndIdOf, TRAILHEAD } from "~~/shared/places";
 import { HIKE_END_ICON, PLACE_KIND_META } from "~/utils/placeKinds";
 import {
   distanceFieldValue,
@@ -22,7 +22,7 @@ import {
   heightValue,
   resolveDistanceUnit,
 } from "~~/shared/trailDistance";
-import type { DayEntry, Item, ListSnapshot, TripDay, Waypoint } from "~~/shared/types";
+import { DAY_WALK, type DayEntry, type Item, type ListSnapshot, type TripDay, type Waypoint } from "~~/shared/types";
 import { bySortOrder } from "~~/shared/weights";
 
 // The share page's Trip view: everything the route says about the trip, as the editor's
@@ -212,8 +212,8 @@ const [DefinePin, PinRow] = reusableTemplate<{ w: Waypoint; day?: number }>();
 
 /** whether the hike's trail end has a row: a place, a note, or when it's reached */
 const listsTrailEnd = (e: DayEntry, i: number) => !!(e.to || e.endNote || arrivalPart(e, i) || trailEndOf(i, e.id));
-/** where a row not called by its place is: the bus's stop, the café you meet at. The hike's
- *  is its name */
+const rowIcon = (e: DayEntry) => (e.kind === DAY_WALK ? HIKE_END_ICON.trailhead : PLACE_KIND_META[e.kind].icon);
+/** where a row not called by its place is: the stop a bus leaves from. The hike's is its name */
 const placeUnder = (e: DayEntry) => (isWalk(e) || placeLeads(e) ? undefined : placeOf(e));
 /** what a row called by its place is */
 const whatPart = (e: DayEntry): SubPart | null => (rowWhat(e) ? { t: rowWhat(e), c: "trip__is" } : null);
@@ -373,8 +373,8 @@ const tripId = useId();
             </span>
         </div>
 
-        <!-- THE DAY IN THE ORDER IT HAPPENS, as the editor lists it: the places on the
-             day that aren't on the route (TripDay.entries), the walk among them with the
+        <!-- THE DAY IN THE ORDER IT HAPPENS, as the editor lists it: its rides and
+             where you sleep (TripDay.entries), the walk among them with the
              pins it passes right after it, then the night it ends in, each row's glyph on
              a dotted line down the left, at a gear row's glyph size, and its time leading
              its sub-line -->
@@ -382,7 +382,7 @@ const tripId = useId();
           <template v-for="e in timelines[i]" :key="e.id">
             <li class="trip__row" :class="{ tripday__onhike: isWalk(e) && listsTrailEnd(e, i) }">
               <span class="trip__what">
-                <SvgIcon :icon="isWalk(e) ? HIKE_END_ICON.trailhead : PLACE_KIND_META[placeKindOf(e)].icon" class="trip__node" aria-hidden="true" />
+                <SvgIcon :icon="rowIcon(e)" class="trip__node" aria-hidden="true" />
                 <!-- where it is, as the editor's row reads it, or what it is: the hike's is where it
                      starts, or Trailhead while that isn't said and it has another end to
                      list, its trail end a row of its own after its pins. The glyph says

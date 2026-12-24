@@ -190,8 +190,8 @@ export interface TripDay {
    */
   night?: Exclude<NightKind, "camp">;
   /**
-   * Things on the day that aren't on the route: the dinner booking, the shuttle, the
-   * bakery in town. A name each, in the order they were added, and no position ALONG the
+   * What's on the day beside the ground it covers: its hikes, its rides and where you sleep
+   * (PLACE_KINDS). A name each, in the order they were added, and no position ALONG the
    * route, so they never reach the profile or anything that reads distances (Ryan,
    * 2026-12-06: "list items should allow me to just enter the name of something. It might
    * not be on map"). Kept on the day rather than as waypoints, whose position IS their
@@ -205,11 +205,11 @@ export interface TripDay {
 /** A named thing on a day with no place on the route — see TripDay.entries. */
 export interface DayEntry {
   id: string; // client-generated, like the day's
-  /** what it is on the day: "Breakfast", "Hotel", "Bus to Chamonix" */
+  /** what it is on the day: "Hotel", "Bus to Chamonix" */
   label: string;
-  /** WHERE it is, by the map's name for the place: "Hotel Saint Antoine" on the Breakfast
-   *  row. The row reads this, then what it is, as a gear row reads its product, then its
-   *  type (Ryan, 2026-12-23: "I think we might want to invert it"). Typed, it's a name;
+  /** WHERE it is, by the map's name for the place: "Hotel Saint Antoine" on the Hotel row,
+   *  the stop on the Shuttle one. A bed's row is called by this and a ride's by what it is
+   *  (shared/places placeLeads). Typed, it's a name;
    *  picked from the place search, it comes with lat and lon */
   place?: string;
   /** where `place` is, when it was picked from the place search: both or neither, to 5
@@ -218,9 +218,8 @@ export interface DayEntry {
   lon?: number;
   /** what the name shouldn't carry: the time, the booking ("7 PM, pay on arrival") */
   note?: string;
-  /** what kind of place it is, as picked; absent, it's read off the name (placeKindOf).
-   *  "walk" is the day's walk, a row of its own among the others (DAY_WALK) */
-  kind?: DayEntryKind;
+  /** a ride, a place to sleep, or "walk", the day's walk (DAY_WALK) */
+  kind: DayEntryKind;
   /** when, on the wall clock of where it happens, "16:30" (shared/clockTime): the shuttle
    *  at 4:30 PM. A row with one sits among the day's timed rows in time order */
   time?: string;
@@ -274,24 +273,22 @@ export interface HikeEnd {
 }
 
 /**
- * The kinds of place a day lists, a few that cover most of a walking trip: where you
- * stay, where you eat, how you get about (a bus, a train, a cable car, a car or taxi, a
- * ferry), where your bag goes on ahead (Ryan, 2026-12-06: "luggage transfer can be a row
- * item too"), where you shop. "place" is any other, and the one a person picks to say a guess was wrong. The
- * glyph for each lives in app/utils/placeKinds.ts, beside the words. Where you sleep is
- * three kinds, as a night is (NIGHT_KINDS): a hotel's "stay", a "hut" and a "camp", so a
- * campsite's row reads as the camp it is and not a hotel (Ryan, 2026-12-06: "how do we
- * handle campsite as an option?"). SLEEP_KINDS says which.
+ * What a day lists beside its hikes: a RIDE, of any kind, since a lift, a shuttle and a ferry
+ * all join one trail to the next, and WHERE YOU SLEEP, three kinds as a night is (NIGHT_KINDS),
+ * so a campsite's row reads as the camp it is and not a hotel (Ryan, 2026-12-06: "how do we
+ * handle campsite as an option?"). Anything else is the day's note's (Ryan, 2026-12-23: "make
+ * it only about the trail and where you sleep"); shared/tripRow reads what was saved before.
  */
-export const PLACE_KINDS = ["place", "stay", "hut", "camp", "food", "transport", "train", "lift", "car", "ferry", "luggage", "shop"] as const;
+export const PLACE_KINDS = ["ride", "stay", "hut", "camp"] as const;
 export type PlaceKind = (typeof PLACE_KINDS)[number];
 /** the kinds of place a night is spent at, and the night each makes: a camp is the
  *  night's default, never stored (TripDay.night) */
 export const SLEEP_KINDS = { stay: "hotel", hut: "hut", camp: undefined } as const satisfies Partial<Record<PlaceKind, Exclude<NightKind, "camp"> | undefined>>;
+export type SleepKind = keyof typeof SLEEP_KINDS;
 /**
- * A day's row is a place of one of those kinds, or THE WALK: the day's walking as a row of
- * the list, so it stands among the rest in the order they happen, after breakfast at the
- * hotel and before the 4:30 shuttle (Ryan, 2026-12-06: "put some of the hike info per day
+ * A day's row is one of those, or THE WALK: the day's walking as a row of
+ * the list, so it stands among the rest in the order they happen, after the morning's bus
+ * and before the 4:30 shuttle (Ryan, 2026-12-06: "put some of the hike info per day
  * as a list item? eg hike is after breakfast or hotel"). One a day; it reads its distance
  * and time off the day's figures, so it stores only its name, time and note.
  */

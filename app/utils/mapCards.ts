@@ -17,8 +17,8 @@ function popupLine(cls: string, text: string): HTMLParagraphElement {
 }
 /**
  * A place's card: its name, then every visit to it a line a day ("Day 9 · Check in,
- * Luggage return"), a visit to a differently named place at the same spot saying where
- * ("Dinner at BC7"), then the way out to Google Maps that its row has. No coordinate (Ryan,
+ * Shuttle"), a visit to a differently named place at the same spot saying where
+ * ("Bus at Chamonix Sud"), then the way out to Google Maps that its row has. No coordinate (Ryan,
  * 2026-12-08: "remove lat long"): the way out is where a place's position is wanted.
  */
 export function placeCard(s: MapStop): HTMLElement {
