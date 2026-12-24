@@ -21,6 +21,7 @@ import {
   filterItemsForPerson,
   hasUnassignedTopLevel,
   isMe,
+  clearChecksTitle,
   packCaption,
   personNameTaken,
   personSlot,
@@ -245,6 +246,13 @@ describe("filtering + per-person totals", () => {
     expect(packCaption(people, "sam")).toEqual({ name: "Sam", suffix: "’s pack" });
     expect(isMe(" me ")).toBe(true);
     expect(isMe("Mel")).toBe(false);
+  });
+
+  it("clearChecksTitle says whose checks go", () => {
+    expect(clearChecksTitle(crew(), null)).toBe("Clear all checks?");
+    expect(clearChecksTitle(crew(), "sam")).toBe("Clear Sam’s checks?");
+    expect(clearChecksTitle(crew(), UNASSIGNED)).toBe("Clear checks on unassigned gear?");
+    expect(clearChecksTitle([{ id: "me", name: "Me", colorKey: "other", sortOrder: 0 }], "me")).toBe("Clear your checks?");
   });
 
   it("effectivePersonId: own claim, else the parent's", () => {
