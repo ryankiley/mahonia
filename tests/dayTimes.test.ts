@@ -9,7 +9,7 @@ const times = (m: Map<string, { time: string }>) => Object.fromEntries([...m].ma
 describe("a guessed time for each row of a day without one", () => {
   it("hangs a hiking day off its meals, the trailhead at eight and the walking time", () => {
     const rows = [row("b", "Breakfast"), row("l", "Luggage transfer"), walk(), row("h", "Hotel"), row("d", "Dinner")];
-    expect(times(guessDayTimes(rows, 6.2))).toEqual({
+    expect(times(guessDayTimes(rows, [6.2]))).toEqual({
       b: "07:00",
       l: "07:30",
       "d.walk": "08:00",
@@ -20,20 +20,20 @@ describe("a guessed time for each row of a day without one", () => {
   });
 
   it("works the trail end from a typed trailhead, and guesses nothing for a typed row", () => {
-    const g = guessDayTimes([row("b", "Breakfast", { time: "06:30" }), walk({ time: "07:15" })], 3.7);
+    const g = guessDayTimes([row("b", "Breakfast", { time: "06:30" }), walk({ time: "07:15" })], [3.7]);
     expect(times(g)).toEqual({ "d.walk.to": "11:00" });
   });
 
   it("ends the hike when its own typed span does, however long the walking comes to", () => {
     const rows = [walk({ time: "07:00", until: "16:30" }), row("x", "Bath")];
-    expect(times(guessDayTimes(rows, 5))["d.walk.to"]).toBe("16:30");
+    expect(times(guessDayTimes(rows, [5]))["d.walk.to"]).toBe("16:30");
     // and with no walking time to go by
     expect(times(guessDayTimes(rows))["d.walk.to"]).toBe("16:30");
   });
 
   it("keeps the guesses in the order the rows are listed", () => {
     // breakfast typed late: the trailhead goes half an hour after it, not at eight
-    const g = times(guessDayTimes([row("b", "Breakfast", { time: "08:15" }), walk(), row("x", "Lunch")], 4));
+    const g = times(guessDayTimes([row("b", "Breakfast", { time: "08:15" }), walk(), row("x", "Lunch")], [4]));
     expect(g).toEqual({ "d.walk": "08:45", "d.walk.to": "13:00", x: "13:45" });
   });
 
@@ -75,7 +75,7 @@ describe("a guessed time for each row of a day without one", () => {
 
   it("puts the bags out before setting off, and a bed from three", () => {
     const rows = [row("l", "Luggage transfer"), walk(), row("c", "Camping Les Arolles")];
-    expect(times(guessDayTimes(rows, 4))).toEqual({ l: "07:30", "d.walk": "08:00", "d.walk.to": "12:15", c: "15:00" });
+    expect(times(guessDayTimes(rows, [4]))).toEqual({ l: "07:30", "d.walk": "08:00", "d.walk.to": "12:15", c: "15:00" });
   });
 
   it("bands a walking time by the half hour", () => {
@@ -84,11 +84,40 @@ describe("a guessed time for each row of a day without one", () => {
   });
 });
 
+describe("a day of two hikes", () => {
+  const second = (more: Partial<DayEntry> = {}): DayEntry => ({ ...walk(more), id: "h2" });
+  const bus = (more: Partial<DayEntry> = {}) => row("bus", "Bus", more);
+
+  it("starts the second once the first is over, and ends each by its own hours", () => {
+    expect(times(guessDayTimes([walk(), second()], [2.5, 2.5]))).toEqual({
+      "d.walk": "08:00",
+      "d.walk.to": "10:45",
+      h2: "11:30",
+      "h2.to": "14:15",
+    });
+  });
+
+  it("leaves room for a ride between them, and goes on from its time", () => {
+    expect(times(guessDayTimes([walk(), bus(), second()], [2.5, 1]))).toMatchObject({ "d.walk.to": "10:45", bus: "11:15", h2: "11:30", "h2.to": "12:45" });
+    expect(times(guessDayTimes([walk(), bus({ time: "12:30" }), second()], [2.5, 1]))).toMatchObject({ h2: "13:00", "h2.to": "14:15" });
+  });
+
+  it("goes by a second start that's typed", () => {
+    expect(times(guessDayTimes([walk(), second({ time: "14:00" })], [2.5, 3]))).toEqual({ "d.walk": "08:00", "d.walk.to": "10:45", "h2.to": "17:15" });
+  });
+
+  it("guesses no second start after a hike of unknown length, until something says when", () => {
+    expect(times(guessDayTimes([walk(), second()], [null, 2.5]))).toEqual({ "d.walk": "08:00" });
+    expect(times(guessDayTimes([walk({ time: "06:00" }), second()], [null, 2.5]))).toEqual({});
+    expect(times(guessDayTimes([walk(), bus({ time: "12:30" }), second()], [null, 2.5]))).toEqual({ "d.walk": "08:00", h2: "13:00", "h2.to": "15:45" });
+  });
+});
+
 // (Ryan, 2026-12-22: "what about time estimations on those too")
 describe("when a hike reaches the pins along it", () => {
   const pin = (id: string, atM: number, over = {}) => ({ id, atM, ...over });
   // four hours from eight, over 8 km: the trail end is shown at 12:15
-  const at = (pins: ReturnType<typeof pin>[], rows = [walk({ time: "08:00" })], hours: number | undefined = 4) =>
+  const at = (pins: ReturnType<typeof pin>[], rows = [walk({ time: "08:00" })], hours: number[] = [4]) =>
     times(guessDayTimes(rows, hours, { fromM: 2000, toM: 10_000, pins }));
 
   it("is as far through the hike's hours as its distance", () => {
@@ -113,7 +142,7 @@ describe("when a hike reaches the pins along it", () => {
   });
 
   it("times the pins passed before midnight on a hike that ends after it", () => {
-    const got = at([pin("a", 3600), pin("b", 6000), pin("late", 9900)], [walk({ time: "20:00" })], 6);
+    const got = at([pin("a", 3600), pin("b", 6000), pin("late", 9900)], [walk({ time: "20:00" })], [6]);
     expect(got.a! > "20:00" && got.b! > got.a!).toBe(true);
     expect(got.late).toBeUndefined();
     expect(Object.values(got)).not.toContain("24:00");
@@ -134,7 +163,7 @@ describe("when a hike reaches the pins along it", () => {
 // (Ryan, 2026-12-06: "stress test this UX to make sure it's easy to get a nice looking list")
 describe("where a new row goes on its day", () => {
   const day = [row("b", "Breakfast"), walk(), row("h", "Hotel"), row("d", "Dinner")];
-  const at = (label: string, rows = day, hours?: number) => newRowIndex(rows, { label }, hours);
+  const at = (label: string, rows = day, hours?: number) => newRowIndex(rows, { label }, hours == null ? undefined : [hours]);
 
   it("goes where its words put it: breakfast above the hike, the bags before setting off, a bed after", () => {
     expect(at("Breakfast", [walk()])).toBe(0);
@@ -151,7 +180,7 @@ describe("where a new row goes on its day", () => {
   it("goes by the times the page shows, a long stop on the hike and all", () => {
     const rows = [walk({ time: "08:00" }), row("bus", "Bus")];
     const hike = { fromM: 0, toM: 8000, pins: [{ id: "top", atM: 4000, time: "12:00", until: "18:30" }] };
-    expect(newRowIndex(rows, { label: "Dinner" }, 4, hike)).toBe(1);
+    expect(newRowIndex(rows, { label: "Dinner" }, [4], hike)).toBe(1);
   });
 
   it("goes last when its words put it at no time", () => {
