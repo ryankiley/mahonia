@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-23",
+  "fixed": [
+    "In Safari, a long place name's arrow to Google Maps stays right after its last word on a phone."
+  ]
+}
