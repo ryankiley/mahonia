@@ -34,7 +34,7 @@ import { editLinkPath, normalizeShareCode } from "~~/shared/links";
 import { forgetClaimedOpen } from "~/composables/useClaimedLists";
 import { resumeHere } from "~/composables/useResumed";
 import type { Item } from "~~/shared/types";
-import { UNASSIGNED } from "~~/shared/people";
+import { type PersonSelection, UNASSIGNED } from "~~/shared/people";
 import { rowCount } from "~~/shared/weights";
 import type { EditorMode } from "~/composables/useEditorMode";
 import { CHILDREN_BY_PARENT, isBlankGroup, PEOPLE_CTX } from "~/components/ItemRow.vue";
@@ -201,7 +201,7 @@ watch(mode, (m) => {
 // utils/keepPlace.ts). On the rows' face, which changes half a fade after the press; across
 // Trip it changes with the view, under the crossfade's cover, and there is nothing to fold
 watch([rowFace, shown], ([f, s], [prevF, prevS]) => {
-  if (f !== prevF) keeper?.foldRows(s === "gear" && prevS === "gear" ? editorRef.value?.querySelector<HTMLElement>(".editor__body") : null, prevF);
+  if (f !== prevF) keeper?.foldRows(s === "gear" && prevS === "gear" ? editorRef.value : null, prevF);
 });
 onBeforeUnmount(() => keeper?.endFolds());
 
@@ -548,7 +548,7 @@ const sides = reactive({ rows: false, head: false, readHead: false, plan: false,
 watch(
   [listKey, () => !!snapshot.value, mode, editing, unlocked],
   ([key, here, m], [was]) => {
-    if (key !== was) Object.assign(sides, { rows: false, head: false, readHead: false, plan: false, trip: false });
+    if (key !== was) for (const side in sides) sides[side as keyof typeof sides] = false;
     if (!here) return;
     opened(key, snapshot.value!);
     // the head to read is Lazy and takes a frame to be there, so it's built at the press;
@@ -559,9 +559,8 @@ watch(
   },
   { immediate: true },
 );
-// The side that isn't shown, said on the sides themselves: on the body it cost every row of
-// the list a look at its styles.
-const offSide = computed(() => (unlocked.value ? { read: "", edit: null } : { read: null, edit: "" }));
+// The side that isn't shown says so itself (data-off, on `unlocked`): on the body it cost
+// every row of the list a look at its styles.
 // Nothing to press on a list with nothing in it, nor in Packing. Reading one that has just
 // been emptied elsewhere keeps the way back.
 const pillUp = computed(() => mode.value !== "pack" && !!snapshot.value && (!editing.value || hasRealContent(snapshot.value)));
@@ -583,16 +582,9 @@ async function loadKeeper() {
   keeper ??= await import("~/utils/keepPlace");
 }
 onMounted(() => void loadKeeper().catch(() => {}));
-function place(to?: string | null) {
-  const body = editorRef.value?.querySelector<HTMLElement>(".editor__body");
-  const top = editorRef.value?.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
-  return body && (to === undefined ? keeper?.keepPlace(body, top) : keeper?.leaveRows(body, top, to));
-}
 // before the render, so what's noted is where things stood
 watch(face, (f) => {
-  if (shown.value !== "gear" || mode.value === "plan") return;
-  const back = place(f !== rowFace.value ? f : null);
-  if (back) void nextTick(() => keeper!.holdPlace(back, () => modeSwitching.value || keeper!.turning()));
+  if (shown.value === "gear" && mode.value !== "plan") keeper?.turnGear(editorRef.value, f, rowFace.value, modeSwitching);
 });
 /** Turn to the other side, with your place on the page kept. */
 async function setEditing(on: boolean) {
@@ -602,13 +594,10 @@ async function setEditing(on: boolean) {
   if (!on && field instanceof HTMLElement && isFormField(field)) field.blur();
   await warmOther();
   if (on === editing.value) return; // pressed twice while that loaded
-  const views = editorRef.value?.querySelector<HTMLElement>(".editor__views");
-  if (mode.value === "plan" && views && keeper) {
+  if (mode.value === "plan" && editorRef.value && keeper) {
     // the side that arrives is built before the one on screen goes
     sides[on ? "plan" : "trip"] = true;
-    return keeper.turnTrip(views, `[data-side="${on ? "edit" : "read"}"][data-view="plan"] > *`, place, () => {
-      editing.value = on;
-    });
+    return keeper.turnTrip(editorRef.value, on, () => (editing.value = on));
   }
   // The rows' fields are built before the turn, or its first frames wait on them. A note
   // measured by hand needs its box on screen, so there they're built in it (useEditorMode).
@@ -630,6 +619,7 @@ const walkerChips = computed(() => ({
   people: people.value,
   selected: pf.selected.value === UNASSIGNED ? null : pf.selected.value,
   weights: chipWeights.value,
+  onPick: (id: PersonSelection) => (pf.selected.value = id),
 }));
 
 // THE ACCOUNT CHANGED UNDER A LIST OPENED THROUGH IT. Signing in or out changes no
@@ -1470,8 +1460,8 @@ function onCorrected(res: { status: string; itemName?: string }) {
            ghosted placeholder, at the top of the content — matching what the two read
            views have always done (ReadonlyListView's h1). -->
       <!-- to read until Edit is pressed (data-side: the reading and editing notes above) -->
-      <ListHead v-if="sides.head" :key="listKey" class="editor__head" data-spot="head" data-side="edit" :data-off="offSide.edit" :data-ending="editing ? null : ''" :snapshot="snapshot" />
-      <LazyReadonlyHead v-if="sides.readHead" :key="listKey" class="editor__head editor__readhead" data-spot="head" data-side="read" :data-off="offSide.read" tag="p" :list="snapshot" />
+      <ListHead v-if="sides.head" :key="listKey" class="editor__head" data-spot="head" data-side="edit" :data-off="unlocked ? null : ''" :data-ending="editing ? null : ''" :snapshot="snapshot" />
+      <LazyReadonlyHead v-if="sides.readHead" :key="listKey" class="editor__head editor__readhead" data-spot="head" data-side="read" :data-off="unlocked ? '' : null" tag="p" :list="snapshot" />
       <!-- The totals bar stands down while planning: that view has its own headline (the
            route's distance), and two display-size figures on one screen would make you
            choose which one the page is about. The pack's weight isn't lost — it rides in
@@ -1557,7 +1547,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
              synchronous reflow mid-patch, and unmounting rebuilt the whole panel per
              visit). Staying mounted is also what lets the route map keep its pan and zoom
              across switches. -->
-        <div v-if="sides.plan" :key="listKey" class="planreveal" data-view="plan" data-side="edit" :data-off="offSide.edit">
+        <div v-if="sides.plan" :key="listKey" class="planreveal" data-view="plan" data-side="edit" :data-off="unlocked ? null : ''">
           <!-- Whose walk it plans: the same chips as the gear view, sharing its selection.
                No Unassigned here (nobody walks with only the unclaimed rows; it plans as
                Everyone, shared/tripLoad.ts), so that selection lights Everyone.
@@ -1569,7 +1559,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
                (2026-12-07). Stable, the panel renders when what it reads changes. -->
           <LazyTrailPlanPanel :snapshot="snapshot" :person-filter="pf.selected.value">
             <template #people>
-              <PeopleBar v-if="people.length" v-bind="walkerChips" @pick="(id) => (pf.selected.value = id)" />
+              <PeopleBar v-if="people.length" v-bind="walkerChips" />
             </template>
           </LazyTrailPlanPanel>
         </div>
@@ -1580,14 +1570,14 @@ function onCorrected(res: { status: string; itemName?: string }) {
           :key="listKey"
           data-view="plan"
           data-side="read"
-          :data-off="offSide.read"
+          :data-off="unlocked ? '' : null"
           :snapshot="snapshot"
           :on-screen="reading && shown === 'plan'"
           :person="pf.selected.value"
           @edit="setEditing(true)"
         >
           <template #people>
-            <PeopleBar v-if="people.length" v-bind="walkerChips" @pick="(id) => (pf.selected.value = id)" />
+            <PeopleBar v-if="people.length" v-bind="walkerChips" />
           </template>
         </LazyReadingTrip>
 
@@ -1601,7 +1591,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
              half-second stall the row swap had, for the same reason; see ItemRow's
              two-Transition comment). How it is hidden is the views' box's, above. -->
         <!-- nothing to read yet, and the way to start on it -->
-        <LazyReadingEmpty v-if="face === 'read' && !snapshot.items.some((i) => i.name.trim() || i.unitWeightMg > 0)" :key="listKey" data-view="gear" action="Add gear" @act="setEditing(true)">No gear on this list yet.</LazyReadingEmpty>
+        <LazyReadingEmpty v-if="face === 'read' && isBlankGroup(snapshot.items)" :key="listKey" data-view="gear" action="Add gear" @act="setEditing(true)">No gear on this list yet.</LazyReadingEmpty>
         <!-- foldersRef: the folders' entrance plays once, when this mounts — a list opened
              (the cascade, script + styles below) -->
         <div v-if="sides.rows" :key="listKey" ref="foldersRef" data-view="gear" class="editor__folders">

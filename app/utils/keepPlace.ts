@@ -1,3 +1,4 @@
+import type { Ref } from "vue";
 import { motionIsInstant } from "../plugins/inputModality.client";
 import { rowsOnScreen } from "./rowsOnScreen";
 
@@ -12,6 +13,9 @@ import { rowsOnScreen } from "./rowsOnScreen";
 const SPOTS = "[data-folder], [data-spot], .item-wrap[data-item-id], .tripday__day";
 
 const spotsOnScreen = (root: HTMLElement) => rowsOnScreen([...root.querySelectorAll<HTMLElement>(SPOTS)], window.innerHeight);
+
+const bodyOf = (editor?: HTMLElement | null) => editor?.querySelector<HTMLElement>(".editor__body");
+const barOf = (editor: HTMLElement) => editor.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
 
 /** What a spot is on either side: the row's or the folder's id, or which day of the trip. */
 function keyOf(el: HTMLElement, root: HTMLElement): string {
@@ -120,12 +124,23 @@ export async function holdPlace(back: () => void, moving: () => boolean): Promis
   own.abort();
 }
 
+/** The gear is about to turn to the face `to`, its rows still wearing `now`: their old marks
+ *  fade, and your place is held until nothing is `moving` and every folder has turned. */
+export function turnGear(editor: HTMLElement | null, to: string, now: string, moving: Readonly<Ref<boolean>>): void {
+  const body = bodyOf(editor);
+  if (!body) return;
+  const back = leaveRows(body, barOf(editor!), to === now ? null : to);
+  void nextTick(() => holdPlace(back, () => moving.value || turning()));
+}
+
 /**
  * Turn a trip between its two sides, which change too much inside to move between, so they
- * turn at once. `built` finds the side that arrives: a Lazy component takes a few frames to
+ * turn at once. The side that arrives is waited for: a Lazy component takes a few frames to
  * be there, and turned to first, the page stood empty for them.
  */
-export async function turnTrip(views: HTMLElement, built: string, place: () => (() => void) | null | undefined, turn: () => void): Promise<void> {
+export async function turnTrip(editor: HTMLElement, on: boolean, turn: () => void): Promise<void> {
+  const views = editor.querySelector(".editor__views")!;
+  const built = `[data-side="${on ? "edit" : "read"}"][data-view="plan"] > *`;
   const frame = () => new Promise(requestAnimationFrame);
   let wait = views.querySelector(built) ? 0 : 30;
   for (; wait > 0; wait--) {
@@ -133,10 +148,9 @@ export async function turnTrip(views: HTMLElement, built: string, place: () => (
     // and a few more for what loads inside it (the trip's map)
     if (views.querySelector(built)) wait = Math.min(wait, 4);
   }
-  const back = place();
+  const back = keepPlace(bodyOf(editor)!, barOf(editor));
   turn();
   await nextTick();
-  if (!back) return;
   // A few frames running: a trip's days are too few to guess at and too tall to guess
   // well, so they're all drawn for it. And whenever the height changes in between (a part
   // still loading), before that's painted.
@@ -199,8 +213,9 @@ export function endFolds(): void {
 }
 
 /** Ease the rows on screen from the height they have now, wearing `was`, to the one the next
- *  render gives them. No `body`, nothing to fold: only what still runs is ended. */
-export function foldRows(body: HTMLElement | null | undefined, was: string): void {
+ *  render gives them. No `editor`, nothing to fold: only what still runs is ended. */
+export function foldRows(editor: HTMLElement | null, was: string): void {
+  const body = bodyOf(editor);
   const still = !body || motionIsInstant();
   // in-flight heights are read BEFORE the cancel, so a reversal starts where it's drawn.
   // rowsOnScreen leaves the rows inside an off-screen group unasked (utils/rowsOnScreen.ts),

@@ -1031,7 +1031,14 @@ const showFix = computed(
 /** The unit's menu, one on each face. */
 const unitMenu = computed(() => {
   const who = props.item.name || (isParent.value ? "this group" : "this item");
-  return { options: WEIGHT_UNIT_OPTIONS, current: rowUnit.value, label: `Weight unit for ${who}`, title: `Unit for ${who}` };
+  return {
+    class: "item__unitwrap",
+    options: WEIGHT_UNIT_OPTIONS,
+    current: rowUnit.value,
+    label: `Weight unit for ${who}`,
+    title: `Unit for ${who}`,
+    onPick: (u: string) => onRowUnit(u as Unit),
+  };
 });
 const catalogShown = computed(() => formatWeight(props.item.catalogWeightMgAtLink ?? 0, rowUnit.value));
 function openFix() {
@@ -1148,7 +1155,7 @@ function dismissFix() {
            reads in is yours to pick without unlocking the list, as the total's is (Ryan,
            2026-12-23). Packing shows the unit alone (atoms/item.scss), since a press there
            ticks the row. A dash for no weight, the field's placeholder. -->
-      <span class="t-num item__cweight" :class="{ 'item__cweight--derived': isWater || isParent, 'item__cweight--alone': !isWater && bareGroup }"><span class="item__cweightnum">{{ (isParent ? groupWeight : weightDisplay) || "—" }}</span><OptionMenu class="item__unitwrap" v-bind="unitMenu" @pick="(u) => onRowUnit(u as Unit)"><template #trigger="{ open }"><span class="t-muted item__unit">{{ rowUnit }}</span><SvgIcon :icon="IconChevronDownMedium" class="chev item__unitchev" :class="{ 'is-open': open }" size="xs" aria-hidden="true" /></template></OptionMenu></span>
+      <span class="t-num item__cweight" :class="{ 'item__cweight--derived': isWater || isParent, 'item__cweight--alone': !isWater && bareGroup }"><span class="item__cweightnum">{{ (isParent ? groupWeight : weightDisplay) || "—" }}</span><OptionMenu v-bind="unitMenu"><template #trigger="{ open }"><span class="t-muted item__unit">{{ rowUnit }}</span><SvgIcon :icon="IconChevronDownMedium" class="chev item__unitchev" :class="{ 'is-open': open }" size="xs" aria-hidden="true" /></template></OptionMenu></span>
       <!-- the edit row's trailing places, read: the mark where its class cell is lit (the
            shared static chip, atoms/item.scss, for worn and consumable; water's fixed
            droplet), and on a list that names people the carrier's dot where its person
@@ -1526,11 +1533,7 @@ function dismissFix() {
                is exactly the number you want to see in ounces. Water carries it too, on
                the same grounds: its weight is derived from the litres beside it, but
                which unit that derived figure reads in is still yours to pick. -->
-          <OptionMenu
-            class="item__unitwrap"
-            v-bind="unitMenu"
-            @pick="(u) => onRowUnit(u as Unit)"
-          >
+          <OptionMenu v-bind="unitMenu">
             <template #trigger="{ open }">
               <span class="t-muted item__unit">{{ rowUnit }}</span>
               <!-- The mark that says "this is a control". Without it the unit was text
