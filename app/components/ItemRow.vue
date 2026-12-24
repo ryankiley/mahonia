@@ -2,6 +2,7 @@
 import { IconArrowsRepeatCircle, IconCodeTree, IconCheckmark1Medium, IconChevronDownMedium, IconCircleDotsCenter1, IconDotGrid2x3, IconFashion, IconFormSquare, IconSlideAdd, IconListAdd, IconMinusMedium, IconPencil2, IconPlusMedium, IconSquareCheck, IconSquareMinus, IconTextIndentLeft, IconTextIndentRight, IconTrashCan, IconUserEdit, IconSafeSimple } from "~/icons/central";
 import type { FunctionalComponent, InjectionKey, Ref } from "vue";
 import ItemName from "./ItemName.vue";
+import { hasNameOrWeight } from "~~/shared/localList";
 import type { Item as ItemT, Person, Unit } from "~~/shared/types";
 
 // What GearEditor derives ONCE per snapshot for every row, reached by inject rather
@@ -29,17 +30,15 @@ export const PEOPLE_CTX: InjectionKey<{
 const NO_ITEMS: ItemT[] = [];
 // Per-item nest-collapse, remembered on this device under gear.nest.<id>
 const nestCollapse = usePersistedCollapse("gear.nest.");
-/** A row with nothing on it to read, unless rows are nested in it. */
-const nothingToRead = (it: ItemT) => !it.name.trim() && !it.unitWeightMg;
 /** Whether a group of rows has nothing to read. Asked here and not in CSS: a :has() over
  *  every row is matched again on every switch. */
 export const isBlankGroup = (rows: readonly ItemT[], childrenByParent?: ReadonlyMap<string, readonly ItemT[]>) =>
-  rows.every((it) => nothingToRead(it) && !childrenByParent?.get(it.id)?.length);
+  rows.every((it) => !hasNameOrWeight(it) && !childrenByParent?.get(it.id)?.length);
 // The text face's name: the link it is on the share page, and plain words while packing,
 // where the whole row is the tick. A component of its own so that Packing draws the names
-// again and not the rows; Edit and Done draw neither, so it asks for packing, not reading.
+// again and not the rows; Edit and Done draw neither, so it asks only whether you're packing.
 const RowName: FunctionalComponent<{ item: ItemT; group: boolean }> = (props) =>
-  h(ItemName, { ...props, search: useEditorMode().rowFace.value !== "pack" });
+  h(ItemName, { ...props, search: !inject(ROW_FACES, useEditorMode()).packing.value });
 RowName.props = ["item", "group"];
 </script>
 
@@ -81,7 +80,7 @@ const props = withDefaults(
     // name/weight-sorted folder indents under the row you actually see above
     prevId?: string | null;
     // NO `packed` prop — deliberately. Which face of the row shows (checklist vs
-    // editable) is decided by CSS off the editor body's data-face (atoms/item.scss);
+    // editable) is decided by CSS off its folder's data-rowface (atoms/item.scss);
     // as a prop, every mode switch re-rendered every row on the page. Handlers that
     // need the mode read useEditorMode at CALL time, which registers no reactive
     // dependency — see that composable's header.
@@ -192,7 +191,7 @@ function onTextPress(e: MouseEvent) {
   if (rowFace.value === "read" && !(e.target as Element).closest("a, button")) e.preventDefault();
 }
 // a row nobody has filled in yet: nothing on it to read (atoms/item.scss)
-const blank = computed(() => !isParent.value && nothingToRead(props.item));
+const blank = computed(() => !isParent.value && !hasNameOrWeight(props.item));
 // Indent (nest under the row above): only a top-level, childless row with a row
 // above it in DISPLAY order can (keeps nesting one level deep; prevId comes from
 // the parent's v-for, so a sorted folder nests under the row you see, not the
@@ -1027,7 +1026,6 @@ const showFix = computed(
     props.item.unitWeightMg > 0 &&
     formatWeight(props.item.unitWeightMg, rowUnit.value) !== formatWeight(props.item.catalogWeightMgAtLink, rowUnit.value),
 );
-/** the catalog's figure as this row reads, for the mark's tooltip and its first entry */
 /** The unit's menu, one on each face. */
 const unitMenu = computed(() => {
   const who = props.item.name || (isParent.value ? "this group" : "this item");
@@ -1040,6 +1038,7 @@ const unitMenu = computed(() => {
     onPick: (u: string) => onRowUnit(u as Unit),
   };
 });
+/** the catalog's figure as this row reads, for the mark's tooltip and its first entry */
 const catalogShown = computed(() => formatWeight(props.item.catalogWeightMgAtLink ?? 0, rowUnit.value));
 function openFix() {
   if (props.item.catalogItemId == null || props.item.catalogWeightMgAtLink == null) return;
@@ -1091,7 +1090,7 @@ function dismissFix() {
          follows its folder's data-rowface (atoms/item.scss), and so does
          what a switch animates: the marks one face has and the other doesn't, and the
          name sliding the checkbox's width. (A row whose faces differ in height eases
-         to the new one: GearEditor's row fold.) What this template decides is only
+         to the new one: foldRows, utils/keepPlace.ts.) What this template decides is only
          whether each face has ever been NEEDED (the useStagedFace latches): a face
          mounts the first time it's needed and then stays for the page's life,
          display:none'd under the other. So a switch mounts nothing, unmounts

@@ -342,7 +342,7 @@ const tripId = useId();
          (atoms/tripday.scss, the look the two views share). -->
     <ol v-if="days.length" class="trip__days tripday__days">
       <!-- a day picked in the chips above narrows the days to it, as on the editor's -->
-      <li v-for="(d, i) in days" v-show="focusDay == null || focusDay === i" :key="d.id" class="trip__day tripday__day">
+      <li v-for="(d, i) in days" v-show="focusDay == null || focusDay === i" :key="d.id" class="trip__day tripday__day" :data-spot="`day ${i}`">
         <!-- THE EDITOR'S DAY, group for group (atoms/tripday.scss): the heading, a
              folder's header as the editor's is, the owner's title and then the number and
              date on a quiet line under it; the note; the day's own figures; then the list.

@@ -43,7 +43,7 @@
    rather than a prop on purpose: as a prop, a mode
    switch re-rendered every row on the page just to flip which face displayed —
    ~150 × an ~80-node subtree, a half-second stall on a long list. Flipping one
-   attribute up on the body costs a style recalc and nothing else.
+   attribute on each folder costs a style recalc and nothing else.
    Editor-only by scope (.editor__body): the share views render one face and no
    editor body, the vault pane sits outside it, so neither is touched. display:none
    keeps the hidden face out of layout, paint and the accessibility tree exactly as
@@ -119,11 +119,12 @@
    carrier's dot are the same in the same place on both faces; the whole face fading in
    made all of it blink out at the swap and back (Ryan, 2026-12-15: packing should "feel like gear mode
    but with a checkmark").
-   The SLOT and IN halves are animations on the rows GearEditor marks for the length of a
+   The SLOT and IN halves are animations on the rows foldRows
+   (utils/keepPlace.ts) marks for the length of a
    switch (data-entering: the ones on screen, each saying the face it leaves), because display:none→grid restarts an
    animation where a transition has nothing to start from. Not on load, not when a latch
    first mounts a face, not on a row nobody can see, not to or from Trip (the view goes
-   under the crossfade's cover whole). The keyboard zeroes the springs and GearEditor
+   under the crossfade's cover whole). The keyboard zeroes the springs and foldRows
    marks no row. The frames are the shared `fade-in` (main.scss) and `row-scoot` below. */
 .editor__body {
   /* what the name column gives up to the checkbox: its glyph and its gap */
@@ -134,8 +135,8 @@
 $to-pack: '.editor__body [data-rowface="pack"] .item-wrap[data-entering] > .item--check';
 $to-read: '.editor__body [data-rowface="read"] .item-wrap[data-entering] > .item--check';
 $to-edit: '.editor__body [data-rowface="edit"] .item-wrap[data-entering] > .item-row:not(.item--check)';
-$unpack-read: '.editor__body [data-rowface="read"] .item-wrap[data-entering="pack"] > .item--check';
-$unpack-edit: '.editor__body [data-rowface="edit"] .item-wrap[data-entering="pack"] > .item-row:not(.item--check)';
+/* out of packing, to either (the face that doesn't show has no box to animate) */
+$unpack: '.editor__body [data-rowface]:not([data-rowface="pack"]) .item-wrap[data-entering="pack"] > .item-row';
 $edit-only: ".item__clsbtn:not(.item__mark), .item__actions > :not(:has(.swatch)), .item__catnote";
 
 [data-rowface="edit"] .item-wrap[data-leaving] > .item-row:not(.item--check) :is(#{$edit-only}, .item__qtybtn),
@@ -148,26 +149,23 @@ $edit-only: ".item__clsbtn:not(.item__mark), .item__actions > :not(:has(.swatch)
 #{$to-pack} > .check,
 #{$to-read} .item__ckcal,
 #{$to-edit} :is(#{$edit-only}),
-#{$unpack-read} .item__unitchev,
-#{$unpack-edit} .item__unitchev {
+#{$unpack} .item__unitchev {
   animation: fade-in var(--t-row-in) backwards;
 }
 #{$to-pack} {
   --scoot-from: calc(-1 * var(--check-scoot));
 }
-#{$unpack-read},
-#{$unpack-edit} {
+#{$unpack} {
   --scoot-from: var(--check-scoot);
 }
 #{$to-pack} > :is(.item__cname, .item__csub),
-#{$unpack-read} > :is(.item__cname, .item__csub),
-#{$unpack-edit} > .item__name {
+#{$unpack} > :is(.item__cname, .item__csub, .item__name) {
   animation: row-scoot var(--spring-move-dur) var(--spring-move);
 }
 @media (max-width: t.$bp-stack) {
   #{$to-pack} > :is(.item__cqty, .item__cweight),
-  #{$unpack-read} > :is(.item__cqty, .item__cweight),
-  #{$unpack-edit} > .item__meta > :is(.item__qty, .item__weight) {
+  #{$unpack} > :is(.item__cqty, .item__cweight),
+  #{$unpack} > .item__meta > :is(.item__qty, .item__weight) {
     animation: row-scoot var(--spring-move-dur) var(--spring-move);
   }
 }
@@ -182,8 +180,8 @@ $edit-only: ".item__clsbtn:not(.item__mark), .item__actions > :not(:has(.swatch)
 #{$to-pack}.item--done {
   animation: row-dim var(--spring-move-dur) var(--spring-move);
 }
-#{$unpack-read}.item--done,
-.editor__body [data-rowface="edit"] .item-wrap[data-entering="pack"] > .item--done + .item-row {
+#{$unpack}.item--done,
+#{$unpack}.item--done + .item-row {
   animation: row-undim var(--spring-move-dur) var(--spring-move);
 }
 @keyframes row-dim {

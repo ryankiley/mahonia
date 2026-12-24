@@ -1141,7 +1141,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
          place and the fold's own spring all stay theirs: the others fold away on the
          spring a removed day leaves on, and unfold on it coming back. -->
     <TransitionGroup v-if="days.length" name="dayin" tag="ol" class="plan__days tripday__days">
-      <li v-for="(d, i) in days" v-show="focusDay == null || focusDay === i" :key="dayKey(d, i)" class="plan__day tripday__day" :data-plan-day="i" :class="{ 'is-drop-into': dropsLast(i) && !!collapsed[d?.id ?? ''] }">
+      <li v-for="(d, i) in days" v-show="focusDay == null || focusDay === i" :key="dayKey(d, i)" class="plan__day tripday__day" :data-spot="`day ${i}`" :data-plan-day="i" :class="{ 'is-drop-into': dropsLast(i) && !!collapsed[d?.id ?? ''] }">
         <div class="plan__dayinner">
         <!-- The heading takes the FOLDER treatment — a day groups a stretch of the walk
              the way a folder groups gear, so it reads at the same level. Its NUMBER is

@@ -6,7 +6,7 @@ import { shownDayCount } from "~~/shared/tripDay";
 
 // Your own list's trip, to read: the share page's, over the live list. Loaded when Trip is
 // first opened, like the planning panel it stands in for until Edit is pressed.
-const props = defineProps<{ snapshot: ListSnapshot; onScreen: boolean; person: PersonSelection }>();
+const props = defineProps<{ snapshot: ListSnapshot; showing: boolean; person: PersonSelection }>();
 defineEmits<{ edit: [] }>();
 const planned = computed(
   () => !!props.snapshot.trailProfile || !!props.snapshot.routeGeometry || shownDayCount(props.snapshot, props.snapshot.days?.length ?? 0) > 0,
@@ -21,7 +21,7 @@ function own({ days, dayHikes }: { days: ComputedRef<TripDay[]>; dayHikes: () =>
 
 <template>
   <div class="readingtrip">
-    <ReadonlyTrip v-if="planned" :list="snapshot" :all-items="snapshot.items" :on-screen="onScreen" :own="own">
+    <ReadonlyTrip v-if="planned" :list="snapshot" :all-items="snapshot.items" :on-screen="showing" :own="own">
       <template #people><slot name="people" /></template>
     </ReadonlyTrip>
     <ReadingEmpty v-else action="Plan a trip" @act="$emit('edit')">No trip planned yet.</ReadingEmpty>

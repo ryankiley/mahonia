@@ -99,9 +99,8 @@ function onName(e: Event) {
     :class="{ 'folder--dragging': isFolderDragging, 'folder--drop-before': isDropBefore, 'folder--drop-after': isDropAfter }"
   >
     <FolderHeading :collapsed="collapsed" :name="folder.name" @toggle="toggleCollapsed">
-      <h2 v-if="face !== 'edit'" class="folder__name">{{ folder.name }}</h2>
       <FolderNameField
-        v-else
+        v-if="face === 'edit'"
         :maxlength="MAX_FOLDER_NAME_LEN"
         :value="folder.name"
         aria-label="Folder name"

@@ -26,15 +26,13 @@ const says = computed(() => (props.editing ? "Done" : "Edit"));
 .editpill {
   position: fixed;
   right: calc(var(--split-inset, 0px) + max(var(--space-4), env(safe-area-inset-right)));
-  bottom: max(var(--space-4), env(safe-area-inset-bottom));
+  bottom: var(--editpill-bottom);
   z-index: calc(var(--z-topbar) - 1); /* level with the Trip crossfade's cover, and after it */
 }
 .editpill__btn {
   width: var(--touch-target);
   height: var(--touch-target);
   padding: 0;
-  justify-content: center;
-  border-radius: 50%;
   /* it ends inside the gap to the screen's edge: a shadow that reaches the edge is cut
      there in Safari on iPhone */
   box-shadow: var(--shadow-edge);

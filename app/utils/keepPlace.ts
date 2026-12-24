@@ -1,6 +1,7 @@
 import type { Ref } from "vue";
 import { motionIsInstant } from "../plugins/inputModality.client";
 import { rowsOnScreen } from "./rowsOnScreen";
+import { visibleBand } from "./viewportRoom";
 
 // What a switch between reading, editing and packing needs only while it runs: your place on
 // the page, the folders that turn late, and the rows' heights. The editor loads it once it's up.
@@ -10,18 +11,21 @@ import { rowsOnScreen } from "./rowsOnScreen";
 // What was at the top of the screen goes back to where it was.
 
 /** A folder's body comes before its rows: rowsOnScreen skips the rows of one off screen. */
-const SPOTS = "[data-folder], [data-spot], .item-wrap[data-item-id], .tripday__day";
+const SPOTS = "[data-folder], [data-spot], .item-wrap[data-item-id]";
 
 const spotsOnScreen = (root: HTMLElement) => rowsOnScreen([...root.querySelectorAll<HTMLElement>(SPOTS)], window.innerHeight);
 
 const bodyOf = (editor?: HTMLElement | null) => editor?.querySelector<HTMLElement>(".editor__body");
-const barOf = (editor: HTMLElement) => editor.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
+const frame = () => new Promise(requestAnimationFrame);
 
-/** What a spot is on either side: the row's or the folder's id, or which day of the trip. */
-function keyOf(el: HTMLElement, root: HTMLElement): string {
-  const d = el.dataset;
-  const day = () => [...(el.closest("[data-side]") ?? root).querySelectorAll(".tripday__day")].indexOf(el);
-  return d.folder ?? d.spot ?? d.itemId ?? `day ${day()}`;
+/** What a spot is on either side: the row's or the folder's id, or its own name ("day 2"). */
+const keyOf = ({ dataset: d }: HTMLElement) => d.folder ?? d.spot ?? d.itemId;
+
+/** `run` when you go to scroll the page yourself, until what it returns is aborted. */
+function onYourScroll(run: () => void): AbortController {
+  const own = new AbortController();
+  for (const by of ["wheel", "touchmove", "keydown"]) window.addEventListener(by, run, { passive: true, signal: own.signal });
+  return own;
 }
 
 /**
@@ -35,7 +39,7 @@ function keyOf(el: HTMLElement, root: HTMLElement): string {
 export function keepPlace(root: HTMLElement, top: number, shown = spotsOnScreen(root)): () => void {
   if (window.scrollY <= 0) return () => {};
   const all = () => [...root.querySelectorAll<HTMLElement>(SPOTS)];
-  const seen = shown.map(({ el }) => ({ el, key: keyOf(el, root), y: el.getBoundingClientRect().top }));
+  const seen = shown.map(({ el }) => ({ el, key: keyOf(el), y: el.getBoundingClientRect().top }));
   // the first that starts under the toolbar; failing that, the one the screen is inside
   const first = seen.findIndex((s) => s.y >= top);
   const spots = first < 0 ? seen.reverse() : [...seen.slice(first), ...seen.slice(0, first).reverse()];
@@ -52,7 +56,7 @@ export function keepPlace(root: HTMLElement, top: number, shown = spotsOnScreen(
       const now = all();
       held = undefined;
       for (const s of spots) {
-        const el = now.find((e) => keyOf(e, root) === s.key && boxOf(e));
+        const el = now.find((e) => keyOf(e) === s.key && boxOf(e));
         if (!el) continue;
         held = { ...s, el };
         box = boxOf(el);
@@ -66,14 +70,15 @@ export function keepPlace(root: HTMLElement, top: number, shown = spotsOnScreen(
 }
 
 let leaving: HTMLElement[] = [];
-/** The gear's face has changed and its rows' hasn't yet: mark the rows on screen, so what only
- *  their old face has fades out on them (atoms/item.scss) and on no others. `to` is the face
+/** The gear's face has changed and its rows' hasn't yet: mark the rows on screen, and the
+ *  list's head, so what only their old face has fades out on them (atoms/item.scss,
+ *  modeswitch.scss) and on no others. `to` is the face
  *  that comes, or null when the press was taken back. Returns keepPlace's way back. */
 export function leaveRows(root: HTMLElement, top: number, to: string | null): () => void {
   const shown = spotsOnScreen(root);
   const back = keepPlace(root, top, shown); // every read, then the marks: the other way round lays the page out twice
   endLeaving();
-  if (to && !motionIsInstant()) leaving = shown.map(({ el }) => el).filter((el) => el.dataset.itemId);
+  if (to && !motionIsInstant()) leaving = shown.map(({ el }) => el).filter((el) => el.dataset.itemId || el.dataset.spot === "head");
   for (const el of leaving) el.dataset.leaving = to!;
   return back;
 }
@@ -91,7 +96,7 @@ export interface Turning {
 const waiting = new Set<Turning>();
 
 /** Are there folders still to turn? The place is held until they have. */
-export const turning = () => waiting.size > 0;
+const turning = () => waiting.size > 0;
 
 /** Turn the folders that waited, one a frame, nearest first, once nothing is `moving`; or as
  *  soon as you go to scroll to them. */
@@ -100,10 +105,9 @@ export async function turnLater(folder: Turning, moving: () => boolean): Promise
   waiting.add(folder);
   if (draining) return;
   let hurry = false;
-  const own = new AbortController();
-  for (const by of ["wheel", "touchmove", "keydown"]) window.addEventListener(by, () => (hurry = true), { passive: true, signal: own.signal });
+  const own = onYourScroll(() => (hurry = true));
   while (waiting.size) {
-    await new Promise(requestAnimationFrame);
+    await frame();
     if (moving() && !hurry) continue;
     const next = [...waiting].map((w) => ({ w, d: w.distance() })).reduce((a, b) => (b.d < a.d ? b : a)).w;
     next.turn();
@@ -114,11 +118,10 @@ export async function turnLater(folder: Turning, moving: () => boolean): Promise
 
 /** Go `back` every frame while the page is `moving`. Scrolling it yourself ends it. */
 export async function holdPlace(back: () => void, moving: () => boolean): Promise<void> {
-  const own = new AbortController();
-  for (const by of ["wheel", "touchmove", "keydown"]) window.addEventListener(by, () => own.abort(), { passive: true, signal: own.signal });
+  const own = onYourScroll(() => own.abort());
   while (moving() && !own.signal.aborted) {
     back();
-    await new Promise(requestAnimationFrame);
+    await frame();
   }
   if (!own.signal.aborted) back();
   own.abort();
@@ -129,7 +132,7 @@ export async function holdPlace(back: () => void, moving: () => boolean): Promis
 export function turnGear(editor: HTMLElement | null, to: string, now: string, moving: Readonly<Ref<boolean>>): void {
   const body = bodyOf(editor);
   if (!body) return;
-  const back = leaveRows(body, barOf(editor!), to === now ? null : to);
+  const back = leaveRows(body, visibleBand().top, to === now ? null : to);
   void nextTick(() => holdPlace(back, () => moving.value || turning()));
 }
 
@@ -140,15 +143,14 @@ export function turnGear(editor: HTMLElement | null, to: string, now: string, mo
  */
 export async function turnTrip(editor: HTMLElement, on: boolean, turn: () => void): Promise<void> {
   const views = editor.querySelector(".editor__views")!;
-  const built = `[data-side="${on ? "edit" : "read"}"][data-view="plan"] > *`;
-  const frame = () => new Promise(requestAnimationFrame);
+  const built = `${on ? ".planreveal" : ".readingtrip"} > *`;
   let wait = views.querySelector(built) ? 0 : 30;
   for (; wait > 0; wait--) {
     await frame();
     // and a few more for what loads inside it (the trip's map)
     if (views.querySelector(built)) wait = Math.min(wait, 4);
   }
-  const back = keepPlace(bodyOf(editor)!, barOf(editor));
+  const back = keepPlace(bodyOf(editor)!, visibleBand().top);
   turn();
   await nextTick();
   // A few frames running: a trip's days are too few to guess at and too tall to guess
@@ -175,10 +177,8 @@ export async function turnTrip(editor: HTMLElement, on: boolean, turn: () => voi
 // one that changed from the old to the new on the move spring, with the
 // add rows (--t-slot, atoms/modeswitch.scss). The list's head, whose two sides turn with
 // the lock, folds the same way. The faces swap when the slots start to
-// move, half a fade after the press (useEditorMode's rowFace), so the fold starts with
-// the swap: swapped at the press, the face that arrived stood in the old row's box for
-// that half fade, a checklist row over the gap its note had left, or a note cut through
-// and pressed onto the rule under it (Ryan, 2026-12-15). The row clips its own overflow
+// move, half a fade after the press (useEditorMode's rowFace says why), so the fold starts
+// with the swap. The row clips its own overflow
 // already (its content-visibility brings paint containment), so the face that is
 // taller than the row for now is cut at the row's edge, not drawn over the next. Rows
 // off screen keep a remembered size and are skipped. A switch caught mid-fold starts
@@ -223,7 +223,7 @@ export function foldRows(editor: HTMLElement | null, was: string): void {
   // skipped off screen (FolderSection) would each lay the whole folder out to answer.
   const onScreen = (what: string) => (still ? [] : rowsOnScreen([...body.querySelectorAll<HTMLElement>(what)], window.innerHeight));
   const rows = onScreen(".folder__bodyinner, .editor__ungrouped, .item-wrap").filter(({ el }) => el.classList.contains("item-wrap"));
-  const [head] = onScreen(".editor__head");
+  const [head] = onScreen('[data-spot="head"]');
   endFolds();
   if (!(rows.length || head)) return;
   // marked before the render that swaps the faces, so the face is styled with its
@@ -234,7 +234,7 @@ export function foldRows(editor: HTMLElement | null, was: string): void {
   // the slide runs a move; the marks' fade waits half a move and runs a step
   enteringTimer = setTimeout(clearEntering, Math.max(duration, duration / 2 + springCss("step").duration) + 50);
   void nextTick(() => {
-    const now = head && onScreen(".editor__head")[0];
+    const now = head && onScreen('[data-spot="head"]')[0];
     if (now && now.el !== head.el) {
       now.el.setAttribute("data-entering", was);
       entering.push(now.el);

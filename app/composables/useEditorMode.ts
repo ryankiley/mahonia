@@ -4,13 +4,13 @@
 // That distinction is the whole point of this file. As a prop (`packed`), every mode
 // switch re-rendered all ~150 ItemRows — each one diffing an ~80-node subtree to change,
 // in the end, one thing: which of its two row faces is displayed. The switch is now
-// CSS-driven (a data-rowface attribute on the editor body; see atoms/item.scss), and the
+// CSS-driven (a data-rowface attribute on each folder; see atoms/item.scss), and the
 // rows subscribe to nothing that changes per switch:
 //
 //   · event handlers (a blur guard, say) read `rowFace.value` at call time — handler reads
 //     don't register reactive dependencies, so no row re-renders when it flips;
 //   · the two latches below are read in row templates, and each flips at most ONCE per
-//     page life, so they cost one re-render ever, not one per switch.
+//     list, so they cost one re-render, not one per switch.
 //
 // Module singleton, like useItemDnd and for the same reason: one editor, one mode.
 // Client-only by nature (GearEditor is a .client component); the storage read is
@@ -65,7 +65,7 @@ function create() {
   // WHICH FACE THE GEAR WEARS: to read, to edit or to pack. A row has two, its fields and
   // its text, and reading and packing are the same text (ItemRow), packing with a checkbox
   // in front: one row either way, so the two can't come to differ. The pack bar, the
-  // totals' fold and the folders' add rows are all keyed on this one (the body's
+  // totals' figures and the folders' add rows are all keyed on this one (the body's
   // data-face), and the rows' faces on it half a fade late (rowFace, below), not on the
   // mode, because Trip shows none of them: keyed on the mode, leaving Packing for Trip
   // turned every row on screen to its edit face inside the view that was fading out
@@ -94,9 +94,11 @@ function create() {
   // their own, GearEditor's sides.)
   const everEdit = ref(rowFace.value === "edit");
   const everText = ref(rowFace.value !== "edit");
+  /** Whether the rows are being packed: all a row's name asks (ItemRow's RowName). */
+  const packing = computed(() => rowFace.value === "pack");
 
   // The lock as the page shows it: `editing`, turned with the rows' faces. The two sides of
-  // the trip and of the list's head are keyed on it (data-side, atoms/modeswitch.scss).
+  // the trip and of the list's head are keyed on it (GearEditor).
   const unlocked = ref(editing.value);
 
   // WHICH VIEW IS ON SCREEN, the gear or the plan: the mode's own, half a fade late. A
@@ -108,9 +110,6 @@ function create() {
   // taken back while the cover is still coming down never swaps at all.
   const shown = ref<EditorView>(viewOf(mode.value));
   let swapTimer: ReturnType<typeof setTimeout> | undefined;
-
-  // Whether what's on screen is there to be read. Packing is its own thing.
-  const reading = computed(() => !unlocked.value && (shown.value === "plan" || rowFace.value !== "pack"));
 
   /** The views, the rows' faces and the lock change together, half a fade after the press.
    *  A row face is built when the rows first turn to it, not at the press: built then it
@@ -170,7 +169,7 @@ function create() {
     switchTimer = setTimeout(() => (switching.value = false), switchMs());
   });
 
-  return { mode, face, rowFace, shown, editing, unlocked, reading, opened, everEdit, everText, switching };
+  return { mode, face, rowFace, shown, editing, unlocked, opened, everEdit, everText, packing, switching };
 }
 
 export function useEditorMode() {

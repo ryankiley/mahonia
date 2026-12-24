@@ -8,10 +8,12 @@
 import type { InjectionKey, Ref } from "vue";
 import type { Turning } from "~/utils/keepPlace";
 
-/** Which of a row's two faces its folder has needed: each is built then, and kept. */
+/** Which of a row's two faces its folder has needed: each is built then, and kept. And
+ *  whether it's being packed. */
 export interface RowFaces {
   everEdit: Readonly<Ref<boolean>>;
   everText: Readonly<Ref<boolean>>;
+  packing: Readonly<Ref<boolean>>;
 }
 export const ROW_FACES: InjectionKey<RowFaces> = Symbol("row faces");
 
@@ -20,7 +22,7 @@ export function useStagedFace(el: Readonly<Ref<HTMLElement | null>>) {
   const face = ref(mode.rowFace.value);
   const everEdit = ref(face.value === "edit");
   const everText = ref(face.value !== "edit");
-  provide(ROW_FACES, { everEdit, everText });
+  provide(ROW_FACES, { everEdit, everText, packing: computed(() => face.value === "pack") });
 
   // how far off screen it stands, in px; 0 on it. The hidden view's folders have no box and
   // so stand at 0: they turn under Trip's cover, or behind it.

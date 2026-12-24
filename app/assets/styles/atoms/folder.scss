@@ -252,7 +252,7 @@ textarea.folder__name {
 }
 /* …and on a switch the cluster leaves and arrives as a row's does (atoms/item.scss):
    out at the press, in half a move after the swap. On the switch's beat rather than a
-   mark of GearEditor's, since a folder heading has no face to swap: the rule
+   mark of foldRows', since a folder heading has no face to swap: the rule
    below starts the animation at the swap, which is the moment wanted. */
 .editor__body:not([data-face="edit"]) .folder[data-rowface="edit"] .folder__actions {
   opacity: 0;

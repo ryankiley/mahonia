@@ -116,30 +116,16 @@
 }
 
 // ── Gear ↔ Packing: each row's height ────────────────────────────────────────
-/* A row swaps faces in one frame (atoms/item.scss), and its two faces are not always
-   one height. The edit face carries the note on a line of its own, and on a row whose
-   weight has drifted from its catalog link the suggest-a-fix line under the row
-   (.item-wrap > .reveal, which leaves with the edit face); the checklist face shows
-   the gear type and nothing else. So a row's HEIGHT is one of this switch's slots:
-   The row fold (foldRows, utils/keepPlace.ts, nothing in this file) reads every
-   on-screen row's height before the swap and after it, and eases each one that
-   changed from the old to the new on the move spring, with the other slots. The rows
-   swap at --mode-slot (data-rowface), so the face that arrives starts in a box that
-   starts to move: swapped at the press, it stood a half fade in the old row's box,
-   over the gap a note had left or with the note cut through. The rows below it move
-   with it rather than jumping a line in one frame. */
+/* A slot too, and nothing in this file: foldRows, utils/keepPlace.ts. */
 
 // ── Reading ↔ editing: the list's head, and the trip ─────────────────────────
 /* The gear is one set of rows that turns its face (atoms/item.scss). These two are drawn
    twice, a side to read and a side to edit, one shown (GearEditor's reading and editing
    notes). They change places with the rows' faces, and the head's height is one more slot:
-   it folds as a row does (foldRows). !important as every gate here. */
-[data-side][data-off] {
-  display: none !important;
-}
+   it folds as a row does (foldRows). */
 /* what only the editing head has, a line to add a trail or dates on, leaves and arrives as
    a row's own marks do. The dates it already holds are on both. */
-.head[data-ending] .head__add:not([data-set]) {
+.head[data-leaving="read"] .head__add:not([data-set]) {
   opacity: 0;
   transition: opacity var(--t-out);
 }

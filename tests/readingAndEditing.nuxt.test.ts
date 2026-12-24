@@ -1,9 +1,9 @@
 // A list you've built opens to be read, and the Edit button unlocks it; one with nothing in
 // it opens unlocked. On the real editor and the real controller.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mockNuxtImport, mountSuspended, registerEndpoint } from "@nuxt/test-utils/runtime";
+import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
-import { getRequestHeader } from "h3";
+import { registerEditorEndpoints } from "./helpers/controller";
 import { memoryListStore, quietVaultAccess } from "./helpers/gearList";
 import { folder, item, snapshotFor } from "./helpers/list";
 import { stubLocalStorage } from "./helpers/storage";
@@ -23,12 +23,8 @@ const built = snapshotFor({
   days: [{ id: "d1", sortOrder: 0, distanceM: 12_000, ascentM: 900, entries: [{ id: "e1", label: "Camp", place: "Mattole Beach", lat: 40.29, lon: -124.35, kind: "stay" }] }],
 } as never);
 const empty = snapshotFor({ shareCode: "READING00002", title: "", folders: [folder({ id: "f1", name: "Shelter" })], items: [] });
-registerEndpoint("/api/edit/list", (event) => ({
-  snapshot: getRequestHeader(event, "authorization") === "Bearer built-list-token" ? built : empty,
-}));
-registerEndpoint("/api/edit/changes", () => ({ version: 1 }));
-registerEndpoint("/api/edit/ops", () => ({ version: 2 }));
-registerEndpoint("/api/catalog/use", () => ({}));
+let served = built;
+registerEditorEndpoints(() => served);
 
 let wrapper: VueWrapper | undefined;
 beforeEach(() => {
@@ -46,8 +42,8 @@ const settle = async () => {
   }
 };
 async function open(which: "built" | "empty") {
-  const code = which === "built" ? "READING00001" : "READING00002";
-  wrapper = await mountSuspended(GearEditor, { route: `/e/${code}#${which}-list-token` });
+  served = which === "built" ? built : empty;
+  wrapper = await mountSuspended(GearEditor, { route: `/e/${served.shareCode}#${which}-list-token` });
   await settle();
   // the list, and on a built one the reading head's own code
   if (which === "built") await vi.waitFor(() => expect(wrapper!.find(".editor__readhead").exists()).toBe(true), { timeout: 5000 });
@@ -151,7 +147,7 @@ describe("turning between the two", () => {
   it("reads the trip with its places as links, and stands down in Packing", async () => {
     await open("built");
     useEditorMode().mode.value = "plan";
-    const reading = "[data-side=read][data-view=plan]";
+    const reading = ".readingtrip";
     await vi.waitFor(() => expect(wrapper!.find(`${reading} a`).exists()).toBe(true), { timeout: 5000 });
     const trip = wrapper!.find(reading);
     expect(trip.findAll("input, textarea")).toHaveLength(0);
