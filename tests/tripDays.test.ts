@@ -140,7 +140,7 @@ describe("normalizeDay", () => {
   it("keeps a hut or a hotel night, and stores a camp as nothing, since absent is a camp", () => {
     expect(normalizeDay(day({ night: "hut" })).night).toBe("hut");
     expect(normalizeDay(day({ night: "hotel" })).night).toBe("hotel");
-    expect(normalizeDay(day({ night: "transit" })).night).toBe("transit");
+    expect(normalizeDay(day({ night: "transit" as never })).night).toBeUndefined();
     expect(normalizeDay(day({ night: "camp" as never })).night).toBeUndefined();
     expect(normalizeDay(day({ night: "bivvy" as never })).night).toBeUndefined();
   });
@@ -153,14 +153,14 @@ describe("normalizeDay", () => {
     expect(normalizeDay(day({ title: "" })).title).toBeUndefined();
   });
 
-  it("keeps a day's places off the route by name: blank names, repeated ids and the overflow dropped", () => {
-    const many = Array.from({ length: MAX_DAY_ENTRIES + 5 }, (_, k) => ({ id: `e${k}`, label: `Place ${k}` }));
-    expect(normalizeDay(day({ entries: [{ id: "a", label: "  Bus from  Les Houches " }, { id: "b", label: "  " }, { id: "a", label: "Again" }, { id: "", label: "No id" }] })).entries).toEqual([
-      { id: "a", label: "Bus from Les Houches" },
+  it("keeps a day's rows by name: blank names, repeated ids and the overflow dropped", () => {
+    const many = Array.from({ length: MAX_DAY_ENTRIES + 5 }, (_, k) => ({ id: `e${k}`, label: `Bus ${k}`, kind: "ride" as const }));
+    expect(normalizeDay(day({ entries: [{ id: "a", label: "  Bus from  Les Houches ", kind: "ride" }, { id: "b", label: "  ", kind: "ride" }, { id: "a", label: "Again", kind: "ride" }, { id: "", label: "No id", kind: "ride" }] })).entries).toEqual([
+      { id: "a", label: "Bus from Les Houches", kind: "ride" },
     ]);
     expect(normalizeDay(day({ entries: many })).entries).toHaveLength(MAX_DAY_ENTRIES);
     // none left is no list at all, as every other absent field on a day is
-    expect(normalizeDay(day({ entries: [{ id: "b", label: "" }] })).entries).toBeUndefined();
+    expect(normalizeDay(day({ entries: [{ id: "b", label: "", kind: "ride" }] })).entries).toBeUndefined();
     expect(normalizeDay(day({ entries: "dinner" as never })).entries).toBeUndefined();
   });
 
@@ -168,54 +168,44 @@ describe("normalizeDay", () => {
     const got = normalizeDay(
       day({
         entries: [
-          { id: "a", label: "Hôtel du Buet", lat: 46.0279871, lon: 6.9204563 },
-          { id: "b", label: "Half a place", lat: 46.02 },
-          { id: "c", label: "Off the earth", lat: 123, lon: 6.9 },
-          { id: "d", label: "Not numbers", lat: "46" as never, lon: "6" as never },
+          { id: "a", label: "Hôtel du Buet", kind: "stay", lat: 46.0279871, lon: 6.9204563 },
+          { id: "b", label: "Half a place", kind: "stay", lat: 46.02 },
+          { id: "c", label: "Off the earth", kind: "stay", lat: 123, lon: 6.9 },
+          { id: "d", label: "Not numbers", kind: "stay", lat: "46" as never, lon: "6" as never },
         ],
       }),
     ).entries;
     expect(got).toEqual([
-      { id: "a", label: "Hôtel du Buet", lat: 46.02799, lon: 6.92046 },
-      { id: "b", label: "Half a place" },
-      { id: "c", label: "Off the earth" },
-      { id: "d", label: "Not numbers" },
+      { id: "a", label: "Hôtel du Buet", kind: "stay", lat: 46.02799, lon: 6.92046 },
+      { id: "b", label: "Half a place", kind: "stay" },
+      { id: "c", label: "Off the earth", kind: "stay" },
+      { id: "d", label: "Not numbers", kind: "stay" },
     ]);
   });
 
   // an older list's rows carry the search's word for what a place is (`category`), which
   // nothing reads now that a picked place is named by it: a write lets it go
-  it("keeps a place's note and a kind it knows, and lets go of the search's old word for it", () => {
-    const got = normalizeDay(
-      day({
-        entries: [
-          { id: "a", label: "Arnouva", note: "  Every  hour ", kind: "transport", ...({ category: " Bus  stop " } as object) },
-          { id: "b", label: "Somewhere", kind: "castle" as never, note: "" },
-        ],
-      }),
-    ).entries;
-    expect(got).toEqual([
-      { id: "a", label: "Arnouva", note: "Every hour", kind: "transport" },
-      { id: "b", label: "Somewhere" },
-    ]);
+  it("keeps a row's note, and lets go of the search's old word for it", () => {
+    const got = normalizeDay(day({ entries: [{ id: "a", label: "Arnouva", note: "  Every  hour ", kind: "ride", ...({ category: " Bus  stop " } as object) }] })).entries;
+    expect(got).toEqual([{ id: "a", label: "Arnouva", note: "Every hour", kind: "ride" }]);
   });
 
   it("keeps a row's time on the 24-hour clock, and an end only after its start", () => {
     const got = normalizeDay(
       day({
         entries: [
-          { id: "a", label: "Taxi", time: "08:00", until: "08:20" },
-          { id: "b", label: "Hotel", time: "15:00", until: "14:00" },
-          { id: "c", label: "Shuttle", time: "4:30 pm" as never },
-          { id: "d", label: "Bus", until: "09:00" },
+          { id: "a", label: "Taxi", kind: "ride", time: "08:00", until: "08:20" },
+          { id: "b", label: "Hotel", kind: "stay", time: "15:00", until: "14:00" },
+          { id: "c", label: "Shuttle", kind: "ride", time: "4:30 pm" as never },
+          { id: "d", label: "Bus", kind: "ride", until: "09:00" },
         ],
       }),
     ).entries;
     expect(got).toEqual([
-      { id: "a", label: "Taxi", time: "08:00", until: "08:20" },
-      { id: "b", label: "Hotel", time: "15:00" },
-      { id: "c", label: "Shuttle" },
-      { id: "d", label: "Bus" },
+      { id: "a", label: "Taxi", kind: "ride", time: "08:00", until: "08:20" },
+      { id: "b", label: "Hotel", kind: "stay", time: "15:00" },
+      { id: "c", label: "Shuttle", kind: "ride" },
+      { id: "d", label: "Bus", kind: "ride" },
     ]);
   });
 
@@ -225,7 +215,7 @@ describe("normalizeDay", () => {
         entries: [
           { id: "w", label: "Ladder route", kind: "walk", lat: 45.98, lon: 6.89, time: "08:30" },
           { id: "x", label: "Hike", kind: "walk" },
-          { id: "l", label: "Luggage transfer", kind: "luggage" },
+          { id: "l", label: "Shuttle", kind: "ride" },
         ],
       }),
     ).entries;
@@ -233,7 +223,7 @@ describe("normalizeDay", () => {
     expect(got).toEqual([
       { id: "w", label: "Ladder route", kind: "walk", time: "08:30" },
       { id: "x", label: "Hike", kind: "walk" },
-      { id: "l", label: "Luggage transfer", kind: "luggage" },
+      { id: "l", label: "Shuttle", kind: "ride" },
     ]);
   });
 
@@ -248,15 +238,15 @@ describe("normalizeDay", () => {
             from: { label: "  Les  Houches ", lat: 45.8909871, lon: 6.7987654 },
             to: { label: "Les Contamines", lat: 45.82 },
           },
-          { id: "b", label: "Bus", kind: "transport", from: { label: "Somewhere" } } as never,
-          { id: "x", label: "Dinner", to: { label: "   " } } as never,
+          { id: "b", label: "Bus", kind: "ride", from: { label: "Somewhere" } } as never,
+          { id: "x", label: "Hotel", kind: "stay", to: { label: "   " } } as never,
         ],
       }),
     ).entries;
     expect(got).toEqual([
       { id: "w", label: "Hike", kind: "walk", from: { label: "Les Houches", lat: 45.89099, lon: 6.79877 }, to: { label: "Les Contamines" } },
-      { id: "b", label: "Bus", kind: "transport" },
-      { id: "x", label: "Dinner" },
+      { id: "b", label: "Bus", kind: "ride" },
+      { id: "x", label: "Hotel", kind: "stay" },
     ]);
   });
 
@@ -265,18 +255,18 @@ describe("normalizeDay", () => {
     const got = normalizeDay(
       day({
         entries: [
-          { id: "a", label: "Breakfast", place: "  Hotel  Saint Antoine ", lat: 45.89, lon: 6.8 },
-          { id: "b", label: "Dinner", place: "   " },
+          { id: "a", label: "Check in", kind: "stay", place: "  Hotel  Saint Antoine ", lat: 45.89, lon: 6.8 },
+          { id: "b", label: "Hotel", kind: "stay", place: "   " },
           { id: "w", label: "Hike", kind: "walk", place: "Somewhere", endNote: " Bus back at 5:10 " } as never,
-          { id: "c", label: "Bus", endNote: "Not a walk" } as never,
+          { id: "c", label: "Bus", kind: "ride", endNote: "Not a walk" } as never,
         ],
       }),
     ).entries;
     expect(got).toEqual([
-      { id: "a", label: "Breakfast", place: "Hotel Saint Antoine", lat: 45.89, lon: 6.8 },
-      { id: "b", label: "Dinner" },
+      { id: "a", label: "Check in", kind: "stay", place: "Hotel Saint Antoine", lat: 45.89, lon: 6.8 },
+      { id: "b", label: "Hotel", kind: "stay" },
       { id: "w", label: "Hike", kind: "walk", endNote: "Bus back at 5:10" },
-      { id: "c", label: "Bus" },
+      { id: "c", label: "Bus", kind: "ride" },
     ]);
   });
 
@@ -287,14 +277,14 @@ describe("normalizeDay", () => {
         entries: [
           { id: "w", label: "Hike", kind: "walk", trailUrl: "alltrails.com/trail/japan/oita/mount-taisen", trailLabel: " Mount  Taisen " },
           { id: "v", label: "Hike", kind: "walk", trailUrl: "javascript:alert(1)", trailLabel: "Bad" },
-          { id: "c", label: "Bus", trailUrl: "https://alltrails.com" },
+          { id: "c", label: "Bus", kind: "ride", trailUrl: "https://alltrails.com" },
         ],
       }),
     ).entries;
     expect(got).toEqual([
       { id: "w", label: "Hike", kind: "walk", trailUrl: "https://alltrails.com/trail/japan/oita/mount-taisen", trailLabel: "Mount Taisen" },
       { id: "v", label: "Hike", kind: "walk" },
-      { id: "c", label: "Bus" },
+      { id: "c", label: "Bus", kind: "ride" },
     ]);
   });
 
@@ -325,12 +315,12 @@ describe("day patches clear as well as set", () => {
     expect(s.days![0]!.label).toBe("Les Contamines");
   });
 
-  it("takes a day's places whole, so adding, renaming and removing one is sending the list back", () => {
+  it("takes a day's rows whole, so adding, renaming and removing one is sending the list back", () => {
     const s = state({ days: [day({ id: "a", label: "Les Contamines" })] });
-    applyOps(s, [{ t: "updateDay", id: "a", patch: { entries: [{ id: "x", label: "Bus from Les Houches" }] } }]);
-    expect(s.days![0]).toMatchObject({ label: "Les Contamines", entries: [{ id: "x", label: "Bus from Les Houches" }] });
+    applyOps(s, [{ t: "updateDay", id: "a", patch: { entries: [{ id: "x", label: "Bus from Les Houches", kind: "ride" }] } }]);
+    expect(s.days![0]).toMatchObject({ label: "Les Contamines", entries: [{ id: "x", label: "Bus from Les Houches", kind: "ride" }] });
     applyOps(s, [{ t: "updateDay", id: "a", patch: { title: "Over the col" } }]);
-    expect(s.days![0]!.entries).toEqual([{ id: "x", label: "Bus from Les Houches" }]);
+    expect(s.days![0]!.entries).toEqual([{ id: "x", label: "Bus from Les Houches", kind: "ride" }]);
     applyOps(s, [{ t: "updateDay", id: "a", patch: { entries: [] } }]);
     expect(s.days![0]!.entries).toBeUndefined();
   });

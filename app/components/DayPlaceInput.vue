@@ -35,11 +35,11 @@ const props = defineProps<{
   value: string;
   /** takes the focus as it opens: a new row's name */
   autofocus?: boolean;
+  /** words and nothing to find: a ride's name, "Bus to Chamonix", which no place is */
+  wordsOnly?: boolean;
   /** a search, and nothing kept: the map's "Search map". Enter takes the first
    *  answer where none is lit, and leaving the field takes nothing */
   seek?: boolean;
-  /** a flight's end: airports by code too */
-  air?: boolean;
   /** the way out to Google Maps, for a place that's somewhere on it */
   out?: string;
 }>();
@@ -56,10 +56,10 @@ const emit = defineEmits<{
 const text = ref(props.value);
 /** the name the field holds as it stands: typing it again asks nothing, adds nothing */
 const settled = ref(props.value);
-const { results, search, clear } = useDebouncedSearch<PlaceHit>((q, signal) => findPlaces(q, { near: props.near, wide: props.seek, air: props.air, signal }));
+const { results, search, clear } = useDebouncedSearch<PlaceHit>((q, signal) => findPlaces(q, { near: props.near, wide: props.seek, signal }));
 /** whether what's typed is worth asking for: not "Lunch", which is what the row is called and no
  *  place's name (Ryan, 2026-12-21). The map's search asks for whatever it's given. */
-const asksFor = (t: string) => t.trim().length >= PLACE_QUERY_MIN && t !== settled.value && (props.seek || !namesNoPlace(t, !!props.near));
+const asksFor = (t: string) => !props.wordsOnly && t.trim().length >= PLACE_QUERY_MIN && t !== settled.value && (props.seek || !namesNoPlace(t, !!props.near));
 watch(text, (t) => (asksFor(t) ? search(t) : clear()));
 
 const id = useId();
@@ -88,13 +88,12 @@ function take(hit?: PlaceHit) {
   settled.value = text.value = label;
   clear();
   if (!label) return emit("add", { label: "" });
-  // a pick keeps what its map tags say it is (a hotel, a bus stop), in a word and as one of
-  // our kinds; a typed name is read for a kind when it's shown (placeKindOf), so it
-  // carries none of its own
+  // a pick keeps what its map tags say it is (a hotel, a bus stop), in a word, and which of
+  // the places to sleep it is where it's one
   emit(
     "add",
     hit
-      ? { label, lat: hit.lat, lon: hit.lon, ...(hit.kind ? { kind: hit.kind } : {}), ...(hit.category ? { category: hit.category } : {}), ...(hit.city ? { city: hit.city } : {}) }
+      ? { label, lat: hit.lat, lon: hit.lon, ...(hit.kind ? { kind: hit.kind } : {}), ...(hit.category ? { category: hit.category } : {}) }
       : { label },
   );
   // a stop picked for "Bus" goes under it, and the field still says Bus
@@ -158,10 +157,10 @@ onMounted(() => props.autofocus && input.value?.focus());
       :placeholder="placeholder"
       :maxlength="MAX_LABEL_LEN"
       :aria-label="label"
-      role="combobox"
-      aria-autocomplete="list"
-      :aria-expanded="open"
-      :aria-controls="`${id}-list`"
+      :role="wordsOnly ? undefined : 'combobox'"
+      :aria-autocomplete="wordsOnly ? undefined : 'list'"
+      :aria-expanded="wordsOnly ? undefined : open"
+      :aria-controls="wordsOnly ? undefined : `${id}-list`"
       :aria-activedescendant="open && active >= 0 ? `${id}-${active}` : undefined"
       autocomplete="off"
       spellcheck="false"

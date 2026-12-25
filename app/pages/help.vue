@@ -201,7 +201,7 @@ usePageSeo({
           </li>
           <li>
             Name where each day’s hike ends. That’s where you sleep, unless you pick “Sleep
-            somewhere else” on its row; pick camp, hut, hotel, or in transit from its icon. The next day starts
+            somewhere else” on its row; pick camp, hut, or hotel from its icon. The next day starts
             where it ends. Type 0 as the distance for a day you arrive or rest, and it says “No
             walking”.
           </li>
@@ -211,8 +211,12 @@ usePageSeo({
             that becomes the forecast, which links to the full one, and in the US any severe
             weather warning in force there shows beside it. Once the day is over, it shows the
             weather the day had. Marking water on the route adds the day’s longest dry carry.
-            A sight or drinking water picked with “Add something” near the day’s stretch of route goes
-            on the route, at its distance.
+          </li>
+          <li>
+            Under each day, “Add a stop” is for anywhere you’re going: a viewpoint, a hut for lunch, a
+            shop in town. One near the day’s route joins the hike, with how far along it is. “Add a
+            ride” is for a bus, shuttle, ferry, or cable car, and “Add where you sleep” for a night
+            that isn’t at the end of the hike. Anything else goes in the day’s note.
           </li>
           <li>
             On the trail, the arrow on the map shows where you are: the day you’re on, how far

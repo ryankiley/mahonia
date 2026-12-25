@@ -113,6 +113,6 @@ describe("a day with something in it", () => {
     const walk = { id: walkIdOf("a"), label: "Hike", kind: "walk" as const };
     expect(dayHolds({ id: "a", sortOrder: 0, entries: [walk] })).toBe(false);
     expect(dayHolds({ id: "a", sortOrder: 0, entries: [{ ...walk, time: "08:00" }] })).toBe(true);
-    expect(dayHolds({ id: "a", sortOrder: 0, entries: [{ id: "l", label: "Lunch" }] })).toBe(true);
+    expect(dayHolds({ id: "a", sortOrder: 0, entries: [{ id: "l", label: "Bus", kind: "ride" }] })).toBe(true);
   });
 });

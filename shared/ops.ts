@@ -11,10 +11,11 @@ import { tidyProse, tidyText } from "./tidyText";
 import { boundedRound, normalizeDistanceUnit, normalizeTrailAscentM, normalizeTrailDistanceM } from "./trailDistance";
 import { MAX_URL_LEN, normalizeTrailLabel, normalizeTrailUrl, safeUrl } from "./trailLink";
 import type { Classification, DayEntry, Folder, HikeEnd, Item, ListMeta, ListMetaKey, ListSnapshot, ListState, NightKind, Person, Route, TripDay, Unit, Waypoint } from "./types";
-import { CLASSIFICATIONS, DAY_FLIGHT, DAY_WALK, LANDS_ON, NIGHT_KINDS, PLACE_KINDS, UNITS, WAYPOINT_KINDS } from "./types";
+import { CLASSIFICATIONS, DAY_WALK, NIGHT_KINDS, UNITS, WAYPOINT_KINDS } from "./types";
 import { MAX_PERSON_NAME_LEN, personNameTaken, UNASSIGNED } from "./people";
 import { isLatLon, storedCoord } from "./coord";
 import { isClock } from "./clockTime";
+import { rowKind, tidyDay, wasOnBoard } from "./tripRow";
 import { isWaterName } from "./water";
 import { cumulativeM, decodePolyline, isLoop, MAX_HIKE_GEOMETRY_LEN, MAX_ROUTE_PIECES, normalizeRouteGeometry } from "./routeCodec";
 
@@ -766,7 +767,7 @@ export function normalizeDay(raw: TripDay): TripDay {
   const d: TripDay = {
     id: String(raw.id).slice(0, MAX_ID_LEN),
     sortOrder: Number(raw.sortOrder) || 0,
-    label: cleanLabel(raw.label),
+    label: wasOnBoard(raw) ? undefined : cleanLabel(raw.label),
     title: cleanLabel(raw.title),
     note: cleanNote(raw.note),
     distanceM: boundedRound(raw.distanceM, 1, MAX_DAY_DISTANCE_M),
@@ -781,8 +782,8 @@ export function normalizeDay(raw: TripDay): TripDay {
   return d;
 }
 
-/** A day's entries as stored: each a string id and a named label (a blank one is
- *  dropped, as a blank name is nothing to list), with a place, a note, a known kind and a
+/** A day's entries as stored: each a string id and a named label (a blank one is dropped, as a
+ *  blank name is nothing to list), of a kind a day lists (tripRow), with a place, a note and a
  *  time if it has them, no repeated id, capped, and absent rather than an empty list. */
 function cleanEntries(raw: unknown): DayEntry[] | undefined {
   if (!Array.isArray(raw)) return undefined;
@@ -793,48 +794,33 @@ function cleanEntries(raw: unknown): DayEntry[] | undefined {
     const id = refId((e as DayEntry | null)?.id);
     const label = cleanLabel((e as DayEntry | null)?.label);
     if (!id || !label || seen.has(id)) continue;
+    const kind = rowKind(e as DayEntry);
+    if (!kind) continue;
     seen.add(id);
-    const { place: rawPlace, lat, lon, note: rawNote, kind, time, until, from: rawFrom, to: rawTo, endNote: rawEndNote } = (e ?? {}) as DayEntry;
+    const { place: rawPlace, lat, lon, note: rawNote, time, until, from: rawFrom, to: rawTo, endNote: rawEndNote } = (e ?? {}) as DayEntry;
     // a few walks a day at most: a park day's two hikes, not a list of them
     const walk = kind === DAY_WALK;
     if (walk && out.filter((x) => x.kind === DAY_WALK).length >= MAX_HIKES_A_DAY) continue;
-    const flight = kind === DAY_FLIGHT;
-    // two ends of its own, and so no place
-    const ends = walk || flight;
     const note = cleanNote(rawNote);
     const place = cleanLabel(rawPlace);
-    const from = ends ? cleanHikeEnd(rawFrom) : undefined;
-    const to = ends ? cleanHikeEnd(rawTo) : undefined;
-    const endNote = ends ? cleanNote(rawEndNote) : undefined;
+    const from = walk ? cleanHikeEnd(rawFrom) : undefined;
+    const to = walk ? cleanHikeEnd(rawTo) : undefined;
+    const endNote = walk ? cleanNote(rawEndNote) : undefined;
     out.push({
       id,
       label,
-      ...(!ends && place ? { place } : {}),
-      ...(!ends ? storedLatLon(lat, lon) : {}),
+      ...(!walk && place ? { place } : {}),
+      ...(!walk ? storedLatLon(lat, lon) : {}),
       ...(note ? { note } : {}),
-      ...(ends || (PLACE_KINDS as readonly unknown[]).includes(kind) ? { kind } : {}),
-      ...cleanTimes({ time, until: flight ? undefined : until }),
+      kind,
+      ...cleanTimes({ time, until }),
       ...(from ? { from } : {}),
       ...(to ? { to } : {}),
       ...(endNote ? { endNote } : {}),
       ...(walk ? walkFields(e as DayEntry) : {}),
-      ...(flight ? flightFields(e as DayEntry) : {}),
     });
   }
   return out.length ? out : undefined;
-}
-
-/** the most a flight's number holds: "United 9632" */
-export const MAX_FLIGHT_NO_LEN = 24;
-/** What only a flight keeps. The landing's time stands without the departure's, and may be the
- *  earlier of the two: they're on different clocks. */
-function flightFields(e: DayEntry): Partial<DayEntry> {
-  const flightNo = cleanLabel(e.flightNo)?.slice(0, MAX_FLIGHT_NO_LEN).trim();
-  return {
-    ...(isClock(e.landTime) ? { landTime: e.landTime } : {}),
-    ...(LANDS_ON[e.landsOn as number] ? { landsOn: e.landsOn } : {}),
-    ...(flightNo ? { flightNo } : {}),
-  };
 }
 
 /** What only a walk keeps: its trail's page and that page's name, the trail it follows on
@@ -907,11 +893,10 @@ const routeClimb = (raw: Partial<Route>) => {
 
 /** One end of a walk as stored: a named place, with where it is only as a whole one. */
 function cleanHikeEnd(raw: unknown): HikeEnd | undefined {
-  const { label: rawLabel, lat, lon, city: rawCity } = (raw ?? {}) as HikeEnd;
-  const city = cleanLabel(rawCity);
+  const { label: rawLabel, lat, lon } = (raw ?? {}) as HikeEnd;
   const label = cleanLabel(rawLabel);
   if (!label) return undefined;
-  return { label, ...storedLatLon(lat, lon), ...(city ? { city } : {}) };
+  return { label, ...storedLatLon(lat, lon) };
 }
 
 /** A position as stored, only as a whole one: a lone latitude says nothing. */
@@ -1314,6 +1299,7 @@ export function tidyStoredList<T extends {
   folders: Folder[];
   items: Item[];
   people?: Person[];
+  days?: TripDay[];
 }>(list: T): T {
   if (typeof list.title === "string") list.title = cleanText(list.title, MAX_TITLE_LEN);
   // prose, so an imported description keeps its paragraphs — see the setMeta case
@@ -1327,6 +1313,7 @@ export function tidyStoredList<T extends {
   }
   for (const f of list.folders) f.name = cleanText(f.name ?? "", MAX_FOLDER_NAME_LEN) || "Folder";
   for (const p of list.people ?? []) p.name = cleanText(p.name ?? "", MAX_PERSON_NAME_LEN) || "Person";
+  for (const d of list.days ?? []) tidyDay(d);
   for (const it of list.items) {
     // Each text field by its own row in ITEM_RULES, so a read can't spell a field
     // differently from a write. A field the row doesn't have is left alone; one stored

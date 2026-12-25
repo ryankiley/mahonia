@@ -12,9 +12,6 @@
 // app draws). The style's stroke width (2) is left off each path for the <svg> to carry,
 // so a :stroke-width reaches them; the few filled dots that keep a hairline stroke of
 // their own keep it.
-export { IconAirplane } from "./IconAirplane";
-export { IconAirplaneDown } from "./IconAirplaneDown";
-export { IconAirplaneUp } from "./IconAirplaneUp";
 export { IconAirpods } from "./IconAirpods";
 export { IconArrowBoxLeft } from "./IconArrowBoxLeft";
 export { IconArrowUpRight } from "./IconArrowUpRight";
@@ -34,7 +31,6 @@ export { IconCalendarAdd4 } from "./IconCalendarAdd4";
 export { IconCamera1 } from "./IconCamera1";
 export { IconCandy } from "./IconCandy";
 export { IconCap } from "./IconCap";
-export { IconCarFrontView } from "./IconCarFrontView";
 export { IconChair } from "./IconChair";
 export { IconCheckmark1Medium } from "./IconCheckmark1Medium";
 export { IconChevronDownMedium } from "./IconChevronDownMedium";
@@ -113,7 +109,6 @@ export { IconSafeSimple } from "./IconSafeSimple";
 export { IconSelectLasso } from "./IconSelectLasso";
 export { IconShapesPlusXSquareCircle } from "./IconShapesPlusXSquareCircle";
 export { IconShareAndroid } from "./IconShareAndroid";
-export { IconShoppingBag1 } from "./IconShoppingBag1";
 export { IconShovel } from "./IconShovel";
 export { IconSleep } from "./IconSleep";
 export { IconSlideAdd } from "./IconSlideAdd";
@@ -136,7 +131,6 @@ export { IconThermostat } from "./IconThermostat";
 export { IconThread } from "./IconThread";
 export { IconThunder } from "./IconThunder";
 export { IconToolbox } from "./IconToolbox";
-export { IconTrainFrontView } from "./IconTrainFrontView";
 export { IconTrashCan } from "./IconTrashCan";
 export { IconUser } from "./IconUser";
 export { IconUserAdd } from "./IconUserAdd";

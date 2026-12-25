@@ -1,5 +1,5 @@
-// Place search for a trip day's "Add something", asked of Photon (photon.komoot.io): see
-// shared/places.ts for why it's this service and not Google's.
+// Place search for a trip day's stops and beds, and where you get on a ride, asked of Photon
+// (photon.komoot.io): see shared/places.ts for why it's this service and not Google's.
 //
 // Photon's public server is free, keyless and fair-use ("please be fair - extensive usage
 // will be throttled"), so this is built to ask it as little as it can: the client waits
@@ -9,7 +9,7 @@
 // `connect-src 'self'` holds and Photon never sees who is typing.
 
 import { storedCoord, type PlaceHit } from "../../shared/places";
-import type { PlaceKind } from "../../shared/types";
+import type { SleepKind } from "../../shared/types";
 import type { LatLon } from "../../shared/polyline";
 import { readServiceJson } from "./http";
 
@@ -50,7 +50,7 @@ export function photonUrl(q: string, near?: LatLon | null, wide = false): string
 
 // OpenStreetMap's tag keys whose value names what a place IS ("hotel", "bus_stop",
 // "alpine_hut", "lighthouse", "waterfall"), so it can go in the line under the name, and
-// say a sight or water the hike passes (shared/places routePinKind). A building's or a road's value
+// say a sight or water the hike passes (shared/places stopKind). A building's or a road's value
 // says nothing a person would read ("yes", "residential").
 const KIND_KEYS = new Set([
   "aerialway",
@@ -79,26 +79,14 @@ function kindOf(key: string, value: string): string {
   return words[0]!.toUpperCase() + words.slice(1);
 }
 
-// Which of a day's kinds of place (shared/types PLACE_KINDS) an OpenStreetMap tag is, for
-// the ones that clearly are one; anything else is left for the name to say (placeKindOf).
+// Which kind of place to sleep (shared/types SLEEP_KINDS) an OpenStreetMap tag is, for a bed's
+// icon; undefined for anything else.
 const STAY = new Set(["hotel", "hostel", "guest_house", "chalet", "motel", "apartment"]);
 const HUT = new Set(["alpine_hut", "wilderness_hut"]);
 const CAMP = new Set(["camp_site", "caravan_site"]);
-const FOOD = new Set(["restaurant", "cafe", "bar", "pub", "fast_food", "biergarten", "food_court", "ice_cream"]);
-const TRANSPORT = new Set(["bus_station", "bus_stop", "station", "halt", "tram_stop", "stop_position", "platform"]);
-export function placeKindOfTag(key: string, value: string): PlaceKind | undefined {
-  if (key === "tourism" && STAY.has(value)) return "stay";
-  if (key === "tourism" && HUT.has(value)) return "hut";
-  if (key === "tourism" && CAMP.has(value)) return "camp";
-  if (key === "amenity" && FOOD.has(value)) return "food";
-  if (key === "aerialway") return "lift";
-  if (key === "railway" && (value === "station" || value === "halt")) return "train";
-  if (key === "amenity" && value === "ferry_terminal") return "ferry";
-  if (key === "amenity" && (value === "taxi" || value === "car_rental")) return "car";
-  if (key === "public_transport") return "transport";
-  if ((key === "amenity" || key === "highway" || key === "railway") && TRANSPORT.has(value)) return "transport";
-  if (key === "shop") return "shop";
-  return undefined;
+export function placeKindOfTag(key: string, value: string): SleepKind | undefined {
+  if (key !== "tourism") return undefined;
+  return STAY.has(value) ? "stay" : HUT.has(value) ? "hut" : CAMP.has(value) ? "camp" : undefined;
 }
 
 /** Photon's `extent`, which runs west, north, east, south, as a hit's `box`. */

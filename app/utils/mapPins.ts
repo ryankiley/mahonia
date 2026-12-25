@@ -36,11 +36,11 @@ const BALLOON = {
 /**
  * The SQUARE HEAD, for getting about: a phone's own map draws an airport as a rounded square
  * where its other points are round (Ryan, 2026-12-08: "[it] seems to use shape for things like
- * airports. we should too"), and here every way of getting about wears one, bus, train, lift
- * and plane, so the shape says "a way on" before the glyph says which. The same width as the
- * disc, its fill's corner 27% of its side as measured off that map at 3x, the rim round it as
- * wide as the disc's, and the same point under it, its sides starting from the flat foot and
- * its tip where the disc's is, so the pin stands on its point exactly as a round one does.
+ * airports. we should too"), and here a ride wears one, so the shape says "a way on" before the
+ * glyph does. The same width as the disc, its fill's corner 27% of its side as measured off that
+ * map at 3x, the rim round it as wide as the disc's, and the same point under it, its sides
+ * starting from the flat foot and its tip where the disc's is, so the pin stands on its point
+ * exactly as a round one does.
  */
 const SQUARE = (() => {
   const { r, rim } = BALLOON;

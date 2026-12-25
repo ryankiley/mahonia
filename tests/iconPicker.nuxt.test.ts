@@ -1,13 +1,12 @@
 // The app's one icon picker (IconPicker) draws its choices as glyphs with no words, so each
 // square has to say its own name, mark the one there is, and still pick. Driven through its
-// callers: a trip row's kind of place, and a piece of gear's icon, whose first row picks none.
+// callers: a night's kind, and a piece of gear's icon, whose first row picks none.
 import { afterEach, describe, expect, it } from "vitest";
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import GearIconPicker from "~/components/GearIconPicker.vue";
-import PlaceKindPicker from "~/components/PlaceKindPicker.vue";
+import NightKindPicker from "~/components/NightKindPicker.vue";
 import { GEAR_ICON_CHOICES } from "~/utils/gearIcons";
-import { PLACE_KIND_OPTIONS } from "~/utils/placeKinds";
-import { PLACE_KINDS } from "~~/shared/types";
+import { NIGHT_KIND_OPTIONS } from "~/utils/nightKinds";
 
 enableAutoUnmount(afterEach);
 
@@ -19,22 +18,18 @@ async function openCard(w: VueWrapper) {
 const names = (bs: ReturnType<VueWrapper["findAll"]>) => bs.map((b) => b.attributes("aria-label"));
 
 describe("the icon picker", () => {
-  it("offers a trip row every kind of place there is, once", () => {
-    expect(PLACE_KIND_OPTIONS.map((o) => o.key).sort()).toEqual([...PLACE_KINDS].sort());
-  });
-
   it("names every square, marks the current one, and picks", async () => {
-    const w = mount(PlaceKindPicker, { props: { kind: "food", label: "Breakfast", options: PLACE_KIND_OPTIONS }, attachTo: document.body });
+    const w = mount(NightKindPicker, { props: { kind: "hut", day: 1 }, attachTo: document.body });
     const card = await openCard(w);
     const cells = card.findAll("button");
-    expect(names(cells)).toEqual(PLACE_KIND_OPTIONS.map((o) => o.label));
+    expect(names(cells)).toEqual(NIGHT_KIND_OPTIONS.map((o) => o.label));
     expect(cells.every((c) => c.text() === "")).toBe(true);
-    expect(names(card.findAll('[aria-pressed="true"]'))).toEqual(["Food"]);
+    expect(names(card.findAll('[aria-pressed="true"]'))).toEqual(["Hut"]);
     // the keyboard starts on the one it has
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("Food");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Hut");
 
-    await card.get('[aria-label="Train"]').trigger("click");
-    expect(w.emitted("pick")).toEqual([["train"]]);
+    await card.get('[aria-label="Hotel"]').trigger("click");
+    expect(w.emitted("pick")).toEqual([["hotel"]]);
     expect(w.find('[role="dialog"]').exists()).toBe(false);
     // and goes back to the button that opened it
     expect(document.activeElement).toBe(w.get("button").element);

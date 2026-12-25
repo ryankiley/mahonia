@@ -7,13 +7,10 @@
 
 import { DAY_MS, tripDays, utcMidnight } from "./calendar";
 import { clockMinutes } from "./clockTime";
-import { naturalTime, newRowIndex, type HikeHours, type HikePins } from "./dayTimes";
-import { isFlight, placeKindOf } from "./places";
 import { cumulativeM, jumpsAlongM, type LatLon, lineToTrail, snapAlong } from "./polyline";
 import { saysPieces } from "./routeDays";
 import { dayRanges, type DayRange } from "./tripPlan";
-import { isFlightRow, landsLater } from "./flights";
-import { DAY_WALK, SLEEP_KINDS, type DayEntry, type ListMeta, type TripDay } from "./types";
+import { DAY_WALK, isSleepKind, SLEEP_KINDS, type DayEntry, type ListMeta, type SleepKind, type TripDay } from "./types";
 import { MAX_DAYS } from "./ops";
 import { sameText } from "./tidyText";
 
@@ -70,9 +67,9 @@ const DATE = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", 
 
 // ---- A DAY IN THE ORDER IT HAPPENS ----
 //
-// A day's rows are its places and its walk, in the order they happen: breakfast and the
-// taxi, the walk, the shuttle at 4:30, the hotel (Ryan, 2026-12-06: "hike is after
-// breakfast or hotel", and Macs Adventure's itinerary, a dotted line down the day). The
+// A day's rows are its rides, its walk, its stops off the trail and where you sleep, in the
+// order they happen: the taxi, the walk, the shuttle at 4:30, the hotel (Ryan, 2026-12-06:
+// "hike is after breakfast or hotel", and Macs Adventure's itinerary, a dotted line down the day). The
 // stored order IS that order; a time on a row only says where a row lands when it's given
 // one. Kept here, beside the day's name, because the editor, the share page and the
 // connector all read a day this way.
@@ -90,13 +87,12 @@ export const walkIdOf = (dayId: string) => `${dayId}.walk`;
 
 /**
  * Where the walk stands on a day nobody has placed it on: before the first row of the
- * afternoon (a time from noon on, or, untimed, one its words put there: the hotel, lunch,
- * dinner, a restaurant that doesn't say which meal), else last. The morning's rows (the
- * taxi, the 6:30 bag pickup, breakfast) stay above it.
+ * afternoon (a time from noon on, or a bed, untimed), else last. The morning's rides stay
+ * above it.
  */
 export function defaultWalkIndex(entries: readonly DayEntry[]): number {
   const noon = 12 * 60;
-  const i = entries.findIndex((e) => (e.time ? clockMinutes(e.time) : (naturalTime(e) ?? (placeKindOf(e) === "food" ? noon : 0))) >= noon);
+  const i = entries.findIndex((e) => (e.time ? clockMinutes(e.time) >= noon : sleepsAt(e)));
   return i < 0 ? entries.length : i;
 }
 
@@ -124,24 +120,22 @@ export function placeByTime(entries: readonly DayEntry[], id: string): DayEntry[
   const at = entries.findIndex((e) => e.id === id);
   const t = entries[at]?.time;
   if (!t) return [...entries];
-  // what follows a flight that's down the same day follows its landing, by the clock there
-  const over = (e: DayEntry) => (isFlightRow(e) && !landsLater(e) && e.landTime) || e.time;
-  const down = over(entries[at]!)!;
-  const fits = entries.every((e, j) => !e.time || j === at || (j < at ? over(e)! <= t : e.time >= down));
+  const fits = entries.every((e, j) => !e.time || j === at || (j < at ? e.time <= t : e.time >= t));
   if (fits) return [...entries];
   const rest = entries.filter((_, j) => j !== at);
   let to = 0;
   rest.forEach((e, j) => {
-    if (e.time && over(e)! <= t) to = j + 1;
+    if (e.time && e.time <= t) to = j + 1;
   });
   if (to === 0) to = rest.findIndex((e) => !!e.time && e.time > t);
   return [...rest.slice(0, to), entries[at]!, ...rest.slice(to)];
 }
 
-/** A new row put where the day has it: where its time says (placeByTime), or with none where
- *  its words do (newRowIndex). The Trip tab and the connector both add one by this. */
-export function placeNewRow(rows: readonly DayEntry[], row: DayEntry, walkHours?: HikeHours, hike?: HikePins): DayEntry[] {
-  const at = newRowIndex(rows, row, walkHours, hike);
+/** A new row put where the day has it: last, a ride above the bed the day ends in, or where its
+ *  time says (placeByTime). The Trip tab and the connector both add one by this. */
+export function placeNewRow(rows: readonly DayEntry[], row: DayEntry): DayEntry[] {
+  const bed = rows.at(-1);
+  const at = bed && sleepsAt(bed) && !sleepsAt(row) ? rows.length - 1 : rows.length;
   return placeByTime([...rows.slice(0, at), row, ...rows.slice(at)], row.id);
 }
 
@@ -181,13 +175,13 @@ export function moveDayRow(
  */
 export function nightKindOf(d: Pick<TripDay, "night" | "entries"> | null | undefined): TripDay["night"] {
   if (d?.night) return d.night;
-  // the hotel a day flew off from isn't its night
-  const stay = fliesOff(d) ? undefined : dayStay(d);
-  return stay ? SLEEP_KINDS[placeKindOf(stay) as keyof typeof SLEEP_KINDS] : undefined;
+  const stay = dayStay(d);
+  return stay && SLEEP_KINDS[stay.kind];
 }
 
-/** whether a row is where the night is spent: a hotel, a hut, a campsite */
-const sleepsAt = (e: DayEntry) => !isWalk(e) && placeKindOf(e) in SLEEP_KINDS;
+type Bed = DayEntry & { kind: SleepKind };
+/** whether a row is where you sleep: a hotel, a hut, a campsite */
+export const sleepsAt = (e: DayEntry): e is Bed => isSleepKind(e.kind);
 
 /**
  * Where a day's night is spent, when its rows say: the LAST place to stay among them, the
@@ -198,29 +192,9 @@ const sleepsAt = (e: DayEntry) => !isWalk(e) && placeKindOf(e) in SLEEP_KINDS;
  * areas?"); the trail's end it read, its height and its air, go under the hike instead.
  * The finish isn't a night, so the last walking day keeps its flag.
  */
-export function dayStay(d: Pick<TripDay, "night" | "entries"> | null | undefined): DayEntry | undefined {
-  // a night in transit is spent at none of them: the hotel is the one checked out of
-  return d?.night === "transit" ? undefined : d?.entries?.findLast(sleepsAt);
+export function dayStay(d: Pick<TripDay, "entries"> | null | undefined): Bed | undefined {
+  return d?.entries?.findLast(sleepsAt);
 }
-
-/**
- * Whether a day flies off and says nothing after: no landing, nowhere to stay. Its night isn't
- * the hotel it left that morning or its trail end. A flight with a landing says for itself:
- * the night is on board where it lands on a later day.
- */
-export function fliesOff(d: Pick<TripDay, "entries"> | null | undefined): boolean {
-  const last = d?.entries?.findLast((e) => sleepsAt(e) || isFlight(e));
-  if (last && isFlightRow(last)) return landsLater(last) > 0;
-  return !!last && placeKindOf(last) === "departure";
-}
-
-/**
- * Whether a day's night is the flight it leaves on, whose own row says so: "Overnight flight"
- * under it said the same thing twice (Ryan, 2026-12-22: "feels like redundant info in a way").
- * A night named, or picked as anywhere on the ground, is somewhere else, and keeps its row.
- */
-export const nightIsFlight = (d: Pick<TripDay, "night" | "label" | "entries"> | null | undefined): boolean =>
-  fliesOff(d) && !d?.label?.trim() && (!d?.night || d.night === "transit");
 
 /**
  * CAMP JOINS TRAIL END (Ryan, 2026-12-20, from the first-use walkthrough: "Trail end" and
@@ -248,8 +222,11 @@ export function hikeEnds(d: Pick<TripDay, "entries"> | null | undefined): { from
 /** How far off the route a walk's end may be and still say where on it the day is: a
  *  village's centre, or the bus stop the trail leaves from, is rarely on the line. As far
  *  as a sight or water picked for a day may be and still be one the hike passes (the
- *  editor's pinOnRoute): a lighthouse down a short spur, a summit a little off the path. */
+ *  editor's pinStop): a lighthouse down a short spur, a summit a little off the path. */
 export const END_OFF_ROUTE_M = 2000;
+/** How near a hike's start or end a stop is AT it, and not on the way: dinner in the town a hike
+ *  ends in comes after it, and as a pause on it would put the finish at dinner time. */
+export const AT_END_M = 500;
 /** a day shorter than this between its ends is two picks of one place, not a walk, and a
  *  shorter stretch nobody walks is the day before's (foldLeftovers) */
 const MIN_WALK_M = 200;

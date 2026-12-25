@@ -20,7 +20,7 @@ usePageSeo({
     <main id="main-content" tabindex="-1" class="wrap page">
       <div class="prose">
         <h1 class="t-title">Legal</h1>
-        <p class="t-muted">Last updated December 23, 2026</p>
+        <p class="t-muted">Last updated December 24, 2026</p>
         <p>
           How Mahonia handles your data, and the terms for using it. Jump to
           <a href="#privacy">Privacy</a> or <a href="#terms">Terms</a>.
@@ -152,9 +152,9 @@ usePageSeo({
           public description of itself. None of these requests carries anything about you.
         </p>
         <p>
-          When you type into a trip day’s “Add something”, Mahonia’s server sends what you’ve typed
-          to <strong>Photon</strong>, komoot’s search of OpenStreetMap, to suggest places by that
-          name. On a list with a route it also sends roughly where that day ends, rounded to about a
+          When you type a place into a trip day (a trailhead, a stop, where you sleep or where you
+          get on a ride), Mahonia’s server sends what you’ve typed to <strong>Photon</strong>,
+          komoot’s search of OpenStreetMap, to suggest places by that name. On a list with a route it also sends roughly where that day ends, rounded to about a
           kilometer, so the inn in this valley comes before one in the next country. When the Trip
           tab’s map opens with no route and no places on it yet, the server sends Photon the
           trail’s name, or the list’s name, so the map can open where the trail is. Those words and

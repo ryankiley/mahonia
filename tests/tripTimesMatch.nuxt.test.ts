@@ -32,8 +32,8 @@ const list: ListSnapshot = blankList({
     { id: "w4", kind: "water", alongM: Math.round(lineM * 0.6), label: "Creek" },
   ],
   days: [
-    { id: "d1", sortOrder: 0, distanceM: 12_000, entries: [{ id: "b", label: "Breakfast" }, { id: "h1", label: "Hike", kind: "walk", time: "07:30" }, { id: "x", label: "Dinner", time: "18:00", until: "19:30" }] },
-    { id: "d2", sortOrder: 1, distanceM: 10_000, entries: [{ id: "h2", label: "Hike", kind: "walk", time: "06:00", until: "13:45" }, { id: "bus", label: "Bus" }] },
+    { id: "d1", sortOrder: 0, distanceM: 12_000, entries: [{ id: "b", label: "Taxi", kind: "ride" }, { id: "h1", label: "Hike", kind: "walk", time: "07:30" }, { id: "x", label: "Shuttle", kind: "ride", time: "18:00", until: "19:30" }] },
+    { id: "d2", sortOrder: 1, distanceM: 10_000, entries: [{ id: "h2", label: "Hike", kind: "walk", time: "06:00", until: "13:45" }, { id: "bus", label: "Bus", kind: "ride" }] },
     // two hikes in one day, the first typed with its end
     { id: "d3", sortOrder: 2, distanceM: 8000, entries: [{ id: "h3", label: "Hike", kind: "walk", time: "05:00", until: "07:10" }, { id: "h4", label: "Hike", kind: "walk", time: "09:00" }] },
   ],

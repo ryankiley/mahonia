@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import handler from "../server/api/places.get";
 import { photonUrl, readPhoton, searchPlaces } from "../server/utils/placeSearch";
-import { biasPoint, guessPlaceKind, locatedPlaces, mapsHref, mapStops, namesNoPlace, pinHref, placeKindOf, routePinKind, type MapPlace } from "../shared/places";
+import { biasPoint, locatedPlaces, mapsHref, mapStops, namesNoPlace, pinHref, stopKind, type MapPlace } from "../shared/places";
+import type { DayEntry } from "../shared/types";
 import { jsonResponse, makeEvent, stubFetch } from "./helpers/http";
 
-// A trip day's "Add something" search: Photon's GeoJSON read into the menu's rows, and the
+// A trip day's place search: Photon's GeoJSON read into the menu's rows, and the
 // route that asks for it. The network is stubbed; what's under test is what we ask
 // Photon, what we make of its answer, and what the route caches.
 
@@ -49,11 +50,11 @@ describe("reading Photon's answer", () => {
       ],
     });
     expect(got.map((p) => p.detail)).toEqual(["Town · Italy", "Aosta Valley, Italy", "Bus stop · France"]);
-    // the word is the place's type, on its row; a kind only where it's one of a day's
+    // the word is the place's type, on its row; a kind only where it's somewhere to sleep
     expect(got.map((p) => [p.category, p.kind])).toEqual([
       ["Town", undefined],
       [undefined, undefined],
-      ["Bus stop", "transport"],
+      ["Bus stop", undefined],
     ]);
   });
 
@@ -84,60 +85,15 @@ describe("reading Photon's answer", () => {
     expect(box(undefined)).toBeUndefined();
   });
 
-  it("reads a lift, a restaurant and a shop as the kinds a day's places come in", () => {
-    const got = readPhoton({
-      features: [
-        feature({ name: "Télécabine du Prarion", osm_key: "aerialway", osm_value: "gondola" }),
-        feature({ name: "La Boërne", osm_key: "amenity", osm_value: "restaurant" }),
-        feature({ name: "Super U", osm_key: "shop", osm_value: "supermarket" }),
-        feature({ name: "Beppu Port", osm_key: "amenity", osm_value: "ferry_terminal" }),
-        feature({ name: "Toyota Rent a Car", osm_key: "amenity", osm_value: "car_rental" }),
-        feature({ name: "Col de Balme", osm_key: "natural", osm_value: "saddle" }),
-      ],
-    });
-    expect(got.map((p) => [p.category, p.kind])).toEqual([
-      ["Gondola", "lift"],
-      ["Restaurant", "food"],
-      ["Supermarket", "shop"],
-      ["Ferry terminal", "ferry"],
-      ["Car rental", "car"],
-      ["Saddle", undefined],
-    ]);
-  });
-
-  // what a day's "Add something" puts on the route when the hike passes it (TrailPlanPanel pinOnRoute)
-  it("reads a sight as a landmark the route passes, drinking water as water, and a town or a trailhead as neither", () => {
-    const pins = (features: Record<string, unknown>[]) => readPhoton({ features: features.map((f) => feature(f)) }).map((p) => [p.category, routePinKind(p.category)]);
-    expect(
-      pins([
-        { name: "Mirror Lake viewpoint", osm_key: "tourism", osm_value: "viewpoint" },
-        { name: "Mont Blanc", osm_key: "natural", osm_value: "peak" },
-        { name: "Col de la Seigne", osm_key: "mountain_pass", osm_value: "yes" },
-        { name: "Ramona Falls", osm_key: "waterway", osm_value: "waterfall" },
-        { name: "Cape Blanco Lighthouse", osm_key: "man_made", osm_value: "lighthouse" },
-      ]),
-    ).toEqual([
-      ["Viewpoint", "landmark"],
-      ["Peak", "landmark"],
-      ["Mountain pass", "landmark"],
-      ["Waterfall", "landmark"],
-      ["Lighthouse", "landmark"],
-    ]);
-    expect(
-      pins([
-        { name: "Fontaine", osm_key: "amenity", osm_value: "drinking_water" },
-        { name: "Source du Lac", osm_key: "natural", osm_value: "spring" },
-        { name: "Les Houches", osm_key: "place", osm_value: "village" },
-        { name: "Timberline trailhead", osm_key: "highway", osm_value: "trailhead" },
-        { name: "Refuge Bonatti", osm_key: "tourism", osm_value: "alpine_hut" },
-      ]),
-    ).toEqual([
-      ["Drinking water", "water"],
-      ["Spring", "water"],
-      ["Village", undefined],
-      [undefined, undefined],
-      ["Alpine hut", undefined],
-    ]);
+  // what "Add a stop" puts on the route (TrailPlanPanel stopAt)
+  it("makes water of drinking water, and a landmark of any other stop, a hut you eat at among them", () => {
+    const pin = (f: Record<string, unknown>) => stopKind(readPhoton({ features: [feature(f)] })[0]!.category);
+    expect(pin({ name: "Fontaine", osm_key: "amenity", osm_value: "drinking_water" })).toBe("water");
+    expect(pin({ name: "Source du Lac", osm_key: "natural", osm_value: "spring" })).toBe("water");
+    expect(pin({ name: "Mirror Lake viewpoint", osm_key: "tourism", osm_value: "viewpoint" })).toBe("landmark");
+    expect(pin({ name: "Refuge Bonatti", osm_key: "tourism", osm_value: "alpine_hut" })).toBe("landmark");
+    expect(pin({ name: "La Boërne", osm_key: "amenity", osm_value: "restaurant" })).toBe("landmark");
+    expect(pin({ name: "Timberline trailhead", osm_key: "highway", osm_value: "trailhead" })).toBe("landmark");
   });
 
   it("names a nameless address by its street, and drops what has no name or no point", () => {
@@ -244,13 +200,13 @@ describe("a located place's links", () => {
 
 describe("locatedPlaces", () => {
   it("is every day's places that know where they are, in day order, each with its day's number", () => {
-    const days = [
-      { entries: [{ id: "a", label: "Bus", lat: 45.9, lon: 6.8 }, { id: "b", label: "Bakery" }] },
+    const days: ({ entries: DayEntry[] } | null)[] = [
+      { entries: [{ id: "a", label: "Bus", kind: "ride", lat: 45.9, lon: 6.8 }, { id: "b", label: "Taxi", kind: "ride" }] },
       null,
-      { entries: [{ id: "c", label: "Hotel", place: "Hôtel de l'Arve", lat: 45.79, lon: 6.96 }] },
+      { entries: [{ id: "c", label: "Hotel", kind: "stay", place: "Hôtel de l'Arve", lat: 45.79, lon: 6.96 }] },
     ];
     expect(locatedPlaces(days)).toEqual([
-      { id: "a", label: "Bus", what: "Bus", lat: 45.9, lon: 6.8, day: 1, kind: "transport" },
+      { id: "a", label: "Bus", what: "Bus", lat: 45.9, lon: 6.8, day: 1, kind: "ride" },
       { id: "c", label: "Hôtel de l'Arve", what: "Hotel", lat: 45.79, lon: 6.96, day: 3, kind: "stay" },
     ]);
   });
@@ -278,23 +234,23 @@ describe("mapStops", () => {
   it("draws a place visited on several rows and days as one stop, named and drawn by where you sleep", () => {
     const places = [
       at("a", 9, "Check in", "Hôtel de l’Arve", 45.92587, 6.87102, "stay"),
-      at("b", 9, "Dinner", "Chamonix", 45.9231, 6.87, "food"),
-      at("c", 10, "Breakfast", "Hôtel de l’Arve", 45.92587, 6.87102, "food"),
-      at("d", 10, "Luggage transfer", "Hôtel de l’Arve", 45.92587, 6.87102, "luggage"),
+      at("b", 9, "Bus", "Chamonix", 45.9231, 6.87, "ride"),
+      at("c", 10, "Check out", "Hôtel de l’Arve", 45.92587, 6.87102, "stay"),
+      at("d", 10, "Shuttle", "Hôtel de l’Arve", 45.92587, 6.87102, "ride"),
     ];
     const stops = mapStops(places);
     expect(stops.map((s) => [s.label, s.kind, s.visits.map((v) => v.id)])).toEqual([
       ["Hôtel de l’Arve", "stay", ["a", "c", "d"]],
-      ["Chamonix", "food", ["b"]],
+      ["Chamonix", "ride", ["b"]],
     ]);
   });
 
   it("takes in a place a few metres off, and its name, glyph and position are the leading place's", () => {
     // Les Chapieux: the day's trail end, the shuttle 20 m off outside the refuge, the bus
     const stops = mapStops([
-      at("s", 3, "Shuttle", "Refuge de la Nova", 45.69661, 6.73381, "transport"),
+      at("s", 3, "Shuttle", "Refuge de la Nova", 45.69661, 6.73381, "ride"),
       at("e", 3, "Trail end", "Les Chapieux", 45.69668, 6.73358, "trailend"),
-      at("b", 4, "Bus", "Les Chapieux", 45.69668, 6.73358, "transport"),
+      at("b", 4, "Bus", "Les Chapieux", 45.69668, 6.73358, "ride"),
     ]);
     expect(stops).toHaveLength(1);
     expect(stops[0]).toMatchObject({ label: "Les Chapieux", kind: "trailend", lat: 45.69668, lon: 6.73358 });
@@ -322,54 +278,5 @@ describe("words that name no place", () => {
   it("are a kind of place too, only with nowhere to look near", () => {
     for (const t of ["Hotel", "supermarket", "Dinner restaurant"]) expect([t, namesNoPlace(t, true), namesNoPlace(t, false)]).toEqual([t, false, true]);
     expect(namesNoPlace("Hotel Saint Antoine", false)).toBe(false);
-  });
-});
-
-describe("a place's kind", () => {
-  it("is read off its name where the name says one, the word said first winning", () => {
-    expect(guessPlaceKind("Bus back from Bivio Rifugio Bonatti")).toBe("transport");
-    expect(guessPlaceKind("Télécabine de Bellevue")).toBe("lift");
-    expect(guessPlaceKind("Planpraz cable car station")).toBe("lift");
-    expect(guessPlaceKind("Ferry to Beppu")).toBe("ferry");
-    expect(guessPlaceKind("Boat back to Queenstown")).toBe("ferry");
-    expect(guessPlaceKind("Boat Shed Cafe")).toBe("food");
-    expect(guessPlaceKind("Taxi to the trailhead")).toBe("car");
-    expect(guessPlaceKind("Pick up the rental car")).toBe("car");
-    expect(guessPlaceKind("Drive home")).toBe("car");
-    expect(guessPlaceKind("Skyline Drive viewpoint")).toBeUndefined();
-    // the word said first: a name leads with what it is
-    expect(guessPlaceKind("Train or shuttle from Geneva")).toBe("train");
-    expect(guessPlaceKind("Bus or train back from Les Houches")).toBe("transport");
-    expect(guessPlaceKind("Hôtel de l'Arve")).toBe("stay");
-    expect(guessPlaceKind("Gîte Le Pontet")).toBe("stay");
-    // where you sleep is a hotel, a hut or a camp (Ryan, 2026-12-06: "how do we handle
-    // campsite as an option?"), and a lodge called Base Camp is a hotel
-    expect(guessPlaceKind("Rifugio Bonatti")).toBe("hut");
-    expect(guessPlaceKind("Refuge de la Croix du Bonhomme")).toBe("hut");
-    expect(guessPlaceKind("Camping Les Arolles")).toBe("camp");
-    expect(guessPlaceKind("Campsite")).toBe("camp");
-    expect(guessPlaceKind("Camp by the lake")).toBe("camp");
-    expect(guessPlaceKind("Base Camp Lodge Les Arcs")).toBe("stay");
-    expect(guessPlaceKind("Dinner at Le Serpolet")).toBe("food");
-    expect(guessPlaceKind("Resupply in Courmayeur")).toBe("shop");
-    // the bag that goes on ahead, before the word for how it goes
-    expect(guessPlaceKind("Luggage transfer")).toBe("luggage");
-    expect(guessPlaceKind("Bags to Champex")).toBe("luggage");
-    // the flight in lands; any other flight takes off, and the shuttle to it is a shuttle
-    expect(guessPlaceKind("Flight in")).toBe("arrival");
-    expect(guessPlaceKind("Arrival")).toBe("arrival");
-    expect(guessPlaceKind("Flight home")).toBe("departure");
-    expect(guessPlaceKind("Departure")).toBe("departure");
-    expect(guessPlaceKind("Shuttle to the flight")).toBe("transport");
-    // a whole word, in any script: "bar" isn't in Barberine, nor "inn" in Innsbruck
-    expect(guessPlaceKind("Barberine")).toBeUndefined();
-    expect(guessPlaceKind("Innsbruck")).toBeUndefined();
-    expect(guessPlaceKind("Col de Balme")).toBeUndefined();
-  });
-
-  it("is as picked over what the name says, and a plain place when neither says", () => {
-    expect(placeKindOf({ label: "Hotel Bouton d'Or", kind: "food" })).toBe("food");
-    expect(placeKindOf({ label: "Hotel Bouton d'Or" })).toBe("stay");
-    expect(placeKindOf({ label: "Lac Blanc" })).toBe("place");
   });
 });
