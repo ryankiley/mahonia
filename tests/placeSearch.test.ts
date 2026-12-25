@@ -85,7 +85,7 @@ describe("reading Photon's answer", () => {
     expect(box(undefined)).toBeUndefined();
   });
 
-  // what "Add a stop" puts on the route (TrailPlanPanel stopAt)
+  // what "Add something" puts on the route (TrailPlanPanel stopAt)
   it("makes water of drinking water, and a landmark of any other stop, a hut you eat at among them", () => {
     const pin = (f: Record<string, unknown>) => stopKind(readPhoton({ features: [feature(f)] })[0]!.category);
     expect(pin({ name: "Fontaine", osm_key: "amenity", osm_value: "drinking_water" })).toBe("water");
