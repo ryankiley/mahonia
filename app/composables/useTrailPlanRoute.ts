@@ -5,7 +5,8 @@ import { dayColorSequence } from "~~/shared/categories";
 import { dayEnds as endsForDays, lastOwnedDayIndex, nextOwnedDay } from "~~/shared/tripPlan";
 import { dayDate, dayStay, isWalk, nightIsTrailEnd, nightKindOf, sameRanges, walkIdOf, type TripDayRange } from "~~/shared/tripDay";
 import { locatedPlaces, trailEndIdOf, type MapPlace } from "~~/shared/places";
-import { cumulativeM, decodePolyline, intoPiece, jumpsOnTrailM, lineToTrail, pointAlong, snapAlong, type LatLon } from "~~/shared/polyline";
+import { cumulativeM, decodePolyline, intoPiece, jumpsOnTrailM, lineToTrail, pointAlong, type LatLon } from "~~/shared/polyline";
+import { stopOnHike } from "~~/shared/stopOnHike";
 import { carryHours, dryCarries, longestCarryForDay, type DryCarry } from "~~/shared/dryCarry";
 import { dayRangesOf, hikePinsOf, hikeStretches, isPerHike, ownPins, pinsByDay, trailLines, walksOf, type TrailLine } from "~~/shared/hikes";
 import { daySum, hikeReadings, sameReading, type DayProfileStretch, type HikeReading } from "~~/shared/hikeReadings";
@@ -130,16 +131,19 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
     day == null ? intoPiece(jumpsM.value, onTrail(w.alongM)) : intoDay(day, onTrail(w.alongM));
   /** whether day `i` has a stretch of a drawn route */
   const hasGround = (i: number) => routePoints.value.length > 1 && (ranges.value[i]?.toM ?? 0) > (ranges.value[i]?.fromM ?? 0);
-  /** where a point meets day `i`'s own stretch of the route, in the line's metres as a pin
-   *  is placed, how far off it is, and how far along from the nearer end of that stretch;
-   *  null on a day with no ground */
-  const snapOnDay = (i: number, at: LatLon) => {
-    const r = ranges.value[i];
-    if (!r || !hasGround(i)) return null;
-    const [from, to] = [r.fromM / scale.value, r.toM / scale.value];
-    const hit = snapAlong(routePoints.value, at, lineCum.value, from, to);
-    return hit && { ...hit, inM: Math.min(hit.alongM - from, to - hit.alongM) };
-  };
+  /** where a stop goes on day `i`'s hike, or null where it isn't on the way (shared/stopOnHike);
+   *  `rows` are the day's others, and `hours` how long its hikes walk */
+  const stopOnDay = (i: number, stop: Parameters<typeof stopOnHike>[0], rows: readonly DayEntry[], hours?: HikeHours) =>
+    hasGround(i)
+      ? stopOnHike(stop, {
+          points: routePoints.value,
+          cum: lineCum.value,
+          scale: scale.value,
+          hike: hikePinsOf(ranges.value[i], grouped.value.byDay[i] ?? [], onTrail),
+          rows,
+          hours,
+        })
+      : null;
   /**
    * Where each day's walking is half done and where it ends, on the earth, for its Sun and its
    * weather (useRouteReadings); null for a day that owns no ground. On a trip of several trails
@@ -485,7 +489,7 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
     restFromM,
     routePoints,
     routeFinishM,
-    snapOnDay,
+    stopOnDay,
     traceM,
     traceAt,
     waypoints,

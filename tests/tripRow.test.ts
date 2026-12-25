@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeDay, tidyStoredList } from "../shared/ops";
-import { bedSaid, kindSaid, rowKind } from "../shared/tripRow";
+import { bedSaid, kindSaid, newRowSaid, rowKind } from "../shared/tripRow";
 import type { TripDay } from "../shared/types";
 
 // A day lists its hikes, its stops, its rides and where you sleep. One saved while it held more reads
@@ -58,6 +58,19 @@ describe("what a saved row is now", () => {
   ])("with no kind, its name says: %s", (label, now) => {
     expect(kindSaid(label) ?? undefined).toBe(now);
     expect(rowKind({ label })).toBe(now);
+  });
+
+  it.each([
+    ["Hut for lunch", "stop"],
+    ["Refuge du Lac Blanc for a quick coffee", "stop"],
+    ["Dinner at the hotel", "stop"],
+    ["Refuge du Lac Blanc", "hut"],
+    ["Hotel with breakfast", "stay"],
+    ["Bus to the hut", "ride"],
+    ["Chamonix", undefined],
+    ["", undefined],
+  ])("being added, its name says: %s", (name, kind) => {
+    expect(newRowSaid(name)).toBe(kind);
   });
 
   it.each([

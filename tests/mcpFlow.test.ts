@@ -10,6 +10,7 @@ import { dbState } from "./helpers/dbMock";
 import { applyOpsByEditHash, getByShareCode } from "../server/utils/listRepo";
 import { guessDayTimes } from "../shared/dayTimes";
 import { isRouteEnd } from "../shared/ops";
+import { cumulativeM, routeGeometryFromPoints } from "../shared/polyline";
 import { hikeHoursByDay } from "../shared/tripLoad";
 import { imageResponse, makeEvent, stubFetch } from "./helpers/http";
 import { SLOPE_TILE, webpOf } from "./helpers/webp";
@@ -1446,5 +1447,141 @@ describe("a route changed one segment at a time, by coordinates and day", () => 
     expect(r.isError).toBe(true);
     expect(r.text).toContain("ground’s heights");
     expect(await pieces(link)).toEqual([]);
+  });
+});
+
+// A stop near the day's mapped hike goes on it at its mile, by the Trip tab's own rule
+// (shared/stopOnHike), and reads back among the day's rows like any other, to be changed or
+// taken off by its id. Ten kilometres east on day 1, and the same way back on day 2.
+describe("stops on a day's hike", () => {
+  const KM = 1 / 111.32; // degrees, on the equator
+  const at = (km: number, northKm = 0) => ({ lat: northKm * KM, lon: km * KM });
+  const near = (m: number) => expect.closeTo(m, -2);
+  let link = "";
+  let code = "";
+  const edit = (days: unknown[], more: Record<string, unknown> = {}) => call("edit_list", { edit_link: link, days, ...more });
+  const rows = async (n: number) => (await dayRowsOf(code, n)) as (DayRow & Record<string, unknown>)[];
+  const row = async (name: string, n = 1) => (await rows(n)).find((r) => r.name === name);
+  const list = async () => (await db.select().from(schema.lists).where(eq(schema.lists.shareCode, code)))[0]!;
+
+  beforeEach(async () => {
+    const made = await call("create_list", { title: `There and back ${Math.random()}` });
+    link = made.data.edit_link as string;
+    code = made.data.share_code as string;
+    const there = Array.from({ length: 21 }, (_, i) => at(i / 2));
+    const points = [...there, ...there.slice(0, -1).reverse()];
+    await applyOpsByEditHash(editHashFrom(link)!, [
+      { t: "setMeta", patch: { routeGeometry: routeGeometryFromPoints(points), trailDistanceM: Math.round(cumulativeM(points).at(-1)!) } },
+    ]);
+    const r = await edit([{ day: 1, distance_km: 10 }, { day: 2, distance_km: 10 }]);
+    expect(r.isError, r.text).toBe(false);
+  });
+
+  it("puts one near the route on the hike, and says where it is", async () => {
+    const r = await edit([
+      {
+        day: 1,
+        edit_rows: [
+          { name: "Lunch", kind: "stop", place: "Refuge", ...at(6, 0.2), note: "Cash only." },
+          { name: "Spring", kind: "water", ...at(3), time: "09:00" },
+          { name: "Montbell", kind: "stop", ...at(4, 5), time: "18:00" },
+        ],
+      },
+    ]);
+    expect(r.isError, r.text).toBe(false);
+    const got = await rows(1);
+    // the hike, the stops on it as it passes them, then what isn't on the way
+    expect(got.map((x) => [x.name, x.kind])).toEqual([["Hike", "hike"], ["Spring", "water"], ["Refuge", "stop"], ["Montbell", "stop"]]);
+    expect(got[1]).toMatchObject({ time: "09:00", into_day_m: near(3_000) });
+    expect(got[2]).toMatchObject({ into_day_m: near(6_000), note: "Lunch. Cash only.", estimated_time: expect.any(String) });
+    expect(got[2]!.lat).toBe(0);
+    expect(got[3]).not.toHaveProperty("into_day_m");
+    // the answer to the edit says the same
+    expect((r.data.days as { rows: unknown[] }[])[0]!.rows).toEqual(got);
+    expect((await list()).data.waypoints?.filter((w) => !isRouteEnd(w)).map((w) => w.kind)).toEqual(["water", "landmark"]);
+  });
+
+  it("puts it on the ground its own day walks", async () => {
+    await edit([{ day: 2, edit_rows: [{ name: "Refuge", kind: "stop", ...at(6) }] }]);
+    // the same place, four kilometres into the way back
+    expect(await row("Refuge", 2)).toMatchObject({ into_day_m: near(4_000) });
+  });
+
+  it("changes one by its id, and takes it off", async () => {
+    await edit([{ day: 1, edit_rows: [{ name: "Spring", kind: "stop", ...at(3), time: "09:00", until: "09:20" }] }]);
+    const { id } = (await row("Spring"))!;
+    let r = await edit([{ day: 1, edit_rows: [{ id, name: "Cold spring", kind: "water", note: "Slow in August.", time: null }] }]);
+    expect(r.isError, r.text).toBe(false);
+    const spring = await row("Cold spring");
+    expect(spring).toMatchObject({ id, kind: "water", note: "Slow in August.", into_day_m: near(3_000) });
+    expect(spring).not.toHaveProperty("time");
+    expect(spring).not.toHaveProperty("until");
+
+    await edit([{ day: 1, edit_rows: [{ id, ...at(7) }] }]);
+    expect(await row("Cold spring")).toMatchObject({ id, kind: "water", into_day_m: near(7_000), note: "Slow in August." });
+
+    r = await edit([{ day: 1, edit_rows: [{ id: "gone", note: "x" }] }]);
+    expect(r.text).toContain("Cold spring");
+    r = await edit([{ day: 1, edit_rows: [{ id, remove: true }] }]);
+    expect(r.isError, r.text).toBe(false);
+    expect((await list()).data.waypoints?.every(isRouteEnd)).toBe(true);
+  });
+
+  it("moves one the day already lists onto the hike when told where it is", async () => {
+    // as every trip had them before: a peak in the day's list and a hut saved as a bed
+    await applyOpsByEditHash(editHashFrom(link)!, [
+      {
+        t: "updateDay",
+        id: (await list()).data.days![0]!.id,
+        patch: {
+          entries: [
+            { id: "peak", label: "Peak", kind: "stop", place: "Mt. Kuju", ...at(5), time: "11:00" },
+            { id: "hut", label: "Shelter", kind: "hut", place: "Refuge Hut", ...at(6), time: "11:25" },
+          ],
+        },
+      },
+    ]);
+    // sent back as read, they stay where they were
+    const before = (await list()).version;
+    const read = await rows(1);
+    await edit([{ day: 1, rows: read.filter((x) => x.kind !== "hike") }]);
+    expect((await list()).version).toBe(before);
+
+    const r = await edit([
+      { day: 1, edit_rows: [{ id: "peak", name: "Mt. Kuju", ...at(5) }, { id: "hut", name: "Refuge Hut", kind: "stop" }] },
+    ]);
+    expect(r.isError, r.text).toBe(false);
+    expect((await rows(1)).slice(1)).toMatchObject([
+      { name: "Mt. Kuju", kind: "stop", time: "11:00", into_day_m: near(5_000) },
+      { name: "Refuge Hut", kind: "stop", time: "11:25", into_day_m: near(6_000) },
+    ]);
+    expect((await list()).data.days![0]!.entries ?? []).toEqual([]);
+    expect(await row("Mt. Kuju")).not.toHaveProperty("note");
+  });
+
+  it("changes nothing when what it read is sent back, and takes off the one left out", async () => {
+    await edit([{ day: 1, rows: [{ kind: "hike", note: "Early." }, { name: "Spring", kind: "water", ...at(3) }, { name: "Top", kind: "stop", ...at(8) }, { name: "Hut", kind: "hut" }] }]);
+    const read = await rows(1);
+    expect(read.map((x) => x.name)).toEqual(["Hike", "Spring", "Top", "Hut"]);
+    const before = (await list()).version;
+    const r = await edit([{ day: 1, rows: read }]);
+    expect(r.isError, r.text).toBe(false);
+    expect((await list()).version).toBe(before);
+
+    await edit([{ day: 1, rows: read.filter((x) => x.name !== "Top") }]);
+    expect((await rows(1)).map((x) => x.name)).toEqual(["Hike", "Spring", "Hut"]);
+  });
+
+  it("is put on the ground a distance in the same call gives the day", async () => {
+    await edit([{ day: 1, distance_km: 4, edit_rows: [{ name: "Refuge", kind: "stop", ...at(6) }] }, { day: 2, distance_km: 16 }]);
+    // six kilometres out is day 2's now, so on day 1 it's a stop near its end
+    expect(await row("Refuge")).not.toHaveProperty("into_day_m");
+  });
+
+  it("refuses water with no place, and the hike made of a stop", async () => {
+    expect((await edit([{ day: 1, edit_rows: [{ name: "Spring", kind: "water" }] }])).text).toContain("lat and lon");
+    await edit([{ day: 1, edit_rows: [{ name: "Spring", kind: "water", ...at(3) }] }]);
+    const { id } = (await row("Spring"))!;
+    expect((await edit([{ day: 1, edit_rows: [{ id, kind: "hike" }] }])).text).toContain("can’t become the hike");
   });
 });

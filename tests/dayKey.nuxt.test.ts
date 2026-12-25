@@ -46,6 +46,15 @@ describe("the day key's chips", () => {
     expect(w.emitted("pick")!.at(-1)).toEqual([null]);
   });
 
+  // the empty days between two hikes, which the days below fold away (shared/dayGaps)
+  it("leaves out a hidden day, and keeps the others' numbers", async () => {
+    const w = mountKey();
+    await w.setProps({ hidden: (i: number) => i === 1 });
+    expect(chips(w).map((c) => c.text())).toEqual(["All days", "Day 18 km", "Day 30 km"]);
+    await chips(w)[2]!.trigger("click");
+    expect(w.emitted("pick")).toEqual([[2]]);
+  });
+
   it("steps through the days with the arrows, as one tab stop", async () => {
     const w = mountKey(0);
     expect(chips(w).map((c) => c.attributes("tabindex"))).toEqual(["-1", "0", "-1", "-1"]);

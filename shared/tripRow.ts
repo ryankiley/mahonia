@@ -50,6 +50,13 @@ export const kindSaid = (name: string): PlaceKind | null => {
   const said = firstSaid(name, SAYS);
   return said === undefined ? "stop" : said;
 };
+const FOR_A_MEAL = wholeWords("for (?:an? )?(?:early |late |quick )?(?:breakfast|brunch|lunch|dinner|coffee|drinks?|snacks?|meal)");
+/** The kind the name of a row being added says it is, or undefined where it says none. A meal or
+ *  luggage is a stop, and so is anywhere gone to for one: "Hut for lunch". */
+export const newRowSaid = (name: string): PlaceKind | undefined => {
+  const said = FOR_A_MEAL.test(name) ? null : firstSaid(name, SAYS);
+  return said === null ? "stop" : said;
+};
 /** The kind of bed the name of one says it is: "Ferry Landing Campground" is a camp there. */
 export const bedSaid = (name: string): SleepKind | undefined => firstSaid(name, BEDS);
 

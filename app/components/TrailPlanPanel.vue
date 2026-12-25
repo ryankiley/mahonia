@@ -1,19 +1,21 @@
 <script setup lang="ts">
-import { IconDotGrid2x3, IconExclamationTriangle, IconDrop, IconFire2, IconFootsteps, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
+import { IconChevronDownMedium, IconDotGrid2x3, IconExclamationTriangle, IconDrop, IconFire2, IconFootsteps, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
 import { clockIcon } from "~/utils/clockIcon";
 import { StairsGlyph } from "~/icons/mahonia";
 import { SvgIcon } from "~/utils/icon";
-import type { DayEntry, HikeEnd, ListSnapshot, NightKind, PlaceKind, TripDay, Waypoint } from "~~/shared/types";
+import { DAY_WALK, isSleepKind, type DayEntry, type HikeEnd, type ListSnapshot, type NightKind, type PlaceKind, type TripDay, type Waypoint } from "~~/shared/types";
 import { uid as newId } from "~~/shared/id";
 import type { PersonSelection } from "~~/shared/people";
 import { MAX_DAYS, MAX_LABEL_LEN, type DayPatch } from "~~/shared/ops";
 import { shiftIsoDate } from "~~/shared/calendar";
-import { AT_END_M, dayLabel, dayStay, dayTimeline, END_OFF_ROUTE_M, isWalk, moveDayRow, nightKindOf, placeByTime, placeNewRow, shownDayCount, sleepsAt, tripDayRanges } from "~~/shared/tripDay";
+import { dayGaps, gapLabel, hasDayGaps, type DayGap } from "~~/shared/dayGaps";
+import { dayHolds } from "~~/shared/tripDates";
+import { dayLabel, dayStay, dayTimeline, isWalk, moveDayRow, nightKindOf, placeByTime, placeNewRow, shownDayCount, sleepsAt, tripDayRanges } from "~~/shared/tripDay";
 import { parseClockEnd, parseClockSpan } from "~~/shared/clockTime";
 import { formatHours, guessedTime, typedEnd, typedTime } from "~~/shared/dayTimes";
 import { parseHikeLink, parseTrailLink, trailCount } from "~~/shared/trailLink";
-import { locatedPlaces, placeLeads, placeOf, rowName, rowWhat, stopKind, TRAIL_END, trailEndIdOf, TRAILHEAD, type PickedPlace } from "~~/shared/places";
-import { BED_OF_NIGHT, HIKE_END_ICON, nightOfBed, PLACE_KIND_META } from "~/utils/placeKinds";
+import { locatedPlaces, pinSays, placeLeads, placeOf, rowName, rowWhat, stopKind, TRAIL_END, trailEndIdOf, TRAILHEAD, type PickedPlace } from "~~/shared/places";
+import { type DayRowKind, HIKE_END_ICON, PLACE_KIND_META } from "~/utils/placeKinds";
 import { nameRow, placeRow, tellRow, unplaced } from "~/utils/rowPlace";
 import { sameText } from "~~/shared/tidyText";
 import { daylightTip, lightIsShort } from "~~/shared/daylight";
@@ -35,7 +37,7 @@ import { editDays } from "~~/shared/routeDaysEdit";
 import { routeSegments } from "~~/shared/routeSegments";
 import { trailSearchName } from "~/utils/mapOpening";
 import { foldRow, revealRows } from "~/utils/rowReveal";
-import { bedSaid } from "~~/shared/tripRow";
+import { bedSaid, newRowSaid } from "~~/shared/tripRow";
 import { useTripLoadModel } from "~/composables/useTripLoadModel";
 
 // Planning mode's body: the trip broken into days, and what the pack weighs on each.
@@ -228,7 +230,7 @@ const {
   restFromM,
   routeFinishM,
   routePoints,
-  snapOnDay,
+  stopOnDay,
   traceAt,
   traceM,
   walksNowhere,
@@ -239,6 +241,35 @@ const {
   controller: c,
   keyOf: dayKey,
 });
+
+// ---- the empty days between two that hold something ----
+// Each run of them is one line, "Tuesday to Thursday", that opens them to fill (shared/dayGaps).
+// Folded as the tab is come to, and never while it's worked in: the days above a field being
+// typed in would close up from over it. A run that comes about here starts open, under a line
+// that folds it. Kept by the days' own keys, so a day added at the front moves none of it.
+const foldedDays = shallowRef<ReadonlySet<string>>(new Set());
+const keyAt = (i: number) => dayKey(days.value[i] ?? null, i);
+const gapsWith = (folded: ReadonlySet<string>) =>
+  hasDayGaps(props.snapshot) ? dayGaps(days.value.map((d, i) => (!!d && dayHolds(d)) || !walksNowhere(i)), (i) => folded.has(keyAt(i))) : [];
+const gaps = computed(() => gapsWith(foldedDays.value));
+const gapOf = (i: number) => gaps.value.find((g) => i >= g.from && i <= g.to);
+const isFolded = (i: number) => !!gapOf(i)?.folded;
+/** no chip for an empty one, open or folded: the chips would wrap to another line and push the
+ *  one pressed down from under the finger */
+const inGap = (i: number) => !!gapOf(i);
+const keysIn = (g: DayGap) => Array.from({ length: g.to - g.from + 1 }, (_, k) => keyAt(g.from + k));
+function toggleGap(g: DayGap) {
+  const next = new Set(foldedDays.value);
+  for (const key of keysIn(g)) {
+    if (g.folded) next.delete(key);
+    else next.add(key);
+  }
+  foldedDays.value = next;
+}
+const foldGaps = () => (foldedDays.value = new Set(gapsWith(new Set()).flatMap(keysIn)));
+foldGaps();
+// on the way out, so they're folded before the tab is seen again (useDayFocus lets go then too)
+watch(editorShown, (now) => now !== "plan" && foldGaps());
 
 // The route reshaped on the expanded map (RouteMap's Edit): the line, the pins and the days
 // carried onto it in one change. Not on a trip whose hikes each walk their own trail, whose
@@ -386,10 +417,10 @@ function commitNightName(d: TripDay | null, i: number, e: Event) {
  * otherwise (setHikeEnd). A hike the day had kept out of sight is that one again, under an id
  * that says it was added (walksNowhere).
  */
-function addHike(i: number) {
+function addHike(i: number, typed: Partial<DayEntry>) {
   const d = days.value[i] ?? null;
   const from = walksOf(days.value[i - 1]).at(-1)?.to;
-  const entries = dayTimeline(d?.entries, dayKey(d, i), true).map((e) => (isWalk(e) ? { ...e, id: newId(), ...(from && !e.from ? { from } : {}) } : e));
+  const entries = dayTimeline(d?.entries, dayKey(d, i), true).map((e) => (isWalk(e) ? { ...e, id: newId(), ...(from && !e.from ? { from } : {}), ...typed } : e));
   patchDay(d, i, { entries, ...(d?.rest ? { rest: false } : {}) });
   return entries.find(isWalk)?.id;
 }
@@ -450,25 +481,22 @@ const dayEndRows = computed(() =>
 // The whole list goes back on every change, as DayPatch takes it.
 /**
  * THE ROW BEING ADDED: a whole row at the end of its day, its location, time and note
- * already there and the add links still under it, as a blank gear row stands over "Add an
+ * already there and the add link still under it, as a blank gear row stands over "Add an
  * item" (Ryan, 2026-12-22: "on packing we don't hide content areas and we show the next
- * thing underneath immediately"). What it is comes from the link pressed. It's the screen's
- * alone until Enter or the focus leaving it adds it to the day (addDraft), which is when it
- * goes where its time puts it: put there as it was typed, the row would leave from under the
- * field.
+ * thing underneath immediately"). One link adds any row, and its name or its icon says what
+ * it is (Ryan, 2026-12-23: "collapse these into one 'add something'"). It's the screen's alone
+ * until Enter or the focus leaving it adds it to the day (addDraft), which is when it goes where
+ * its time puts it: put there as it was typed, the row would leave from under the field.
  */
-type Adds = "stop" | "ride" | "sleep";
-/** each link's words, and what the row it becomes asks for its name in */
-const ADD_WORDS: Record<Adds, string> = { stop: "Add a stop", ride: "Add a ride", sleep: "Add where you sleep" };
 interface Draft {
   day: number;
-  adds: Adds;
+  /** what still says what it is: its name, its name but only which kind of bed ("Sleep somewhere
+   *  else"), or nothing, its icon having been picked */
+  by: "name" | "bed" | "icon";
   /** the row as it will be stored, or a stop near the route pinned (pinStop) */
   entry: DayEntry;
   /** what the map calls the place picked for it */
   category?: string;
-  /** a bed's icon was picked, so its name no longer says which it is */
-  kindPicked?: boolean;
 }
 const draft = shallowRef<Draft | null>(null);
 /** Leaves the field being typed in, which keeps what it holds: the add buttons take no focus
@@ -487,13 +515,13 @@ const draftRow = () => document.querySelector<HTMLElement>("[data-draft]");
  *  not under the names (.plan__wpadd below, which asks the same) */
 const listsNothing = (day: Element | null | undefined) => !day?.querySelector(".plan__wplist > li:not([data-draft])");
 const linksUnder = (row: Element | null) => row?.closest(".tripday__list")?.querySelector<HTMLElement>(".plan__wpadd");
-function openDraft(i: number, adds: Adds) {
+function openDraft(i: number, by: "name" | "bed" = "name") {
   leaveField();
   // still there, so it's blank, and on this day the row asked for
   const open = draft.value;
-  if (open?.day === i && open.adds === adds) return draftRow()?.querySelector<HTMLElement>("input, textarea")?.focus();
+  if (open?.day === i && (open.by === "bed") === (by === "bed")) return draftRow()?.querySelector<HTMLElement>("input, textarea")?.focus();
   dropFold();
-  draft.value = { day: i, adds, entry: { id: newId(), label: "", kind: adds === "sleep" ? "stay" : adds } };
+  draft.value = { day: i, by, entry: { id: newId(), label: "", kind: by === "bed" ? "stay" : "stop" } };
   void nextTick(() => {
     const row = draftRow();
     if (row) revealRows([row], linksUnder(row), { apart: listsNothing(row.closest(".tripday__list")), linksStay: true });
@@ -504,13 +532,23 @@ function editDraft(entry: DayEntry, more: Partial<Draft> = {}) {
 }
 /** what the map calls a place picked; one only typed leaves what was picked before */
 const pickedAs = (p: PickedPlace): Partial<Draft> => (p.lat != null ? { category: p.category } : {});
-/** Its name, typed or picked, is any row's (nameRow), and a bed's says which kind it is until its
- *  icon does. */
+/** What the row being added is, by a name typed or picked for it: a stop where neither says, and
+ *  for a bed on a day that has one. A place renamed in words that say nothing is what it was. */
+function kindNamed({ day, by, entry }: Draft, p: PickedPlace): PlaceKind {
+  const was = entry.kind as PlaceKind;
+  if (by === "icon") return was;
+  if (by === "bed") return p.kind ?? bedSaid(p.label) ?? was;
+  const said = p.kind ?? newRowSaid(p.label) ?? (p.lat == null && placeOf(entry) ? was : "stop");
+  return isSleepKind(said) && !takesBed(day) ? "stop" : said;
+}
+/** Its name, typed or picked, as any row's is (nameRow), which says what it is until its icon does.
+ *  Named "Hike", it's one, as if that icon had been picked. */
 function nameDraft(p: PickedPlace) {
   const d = draft.value;
   if (!d) return;
-  const said = d.adds === "sleep" && !d.kindPicked ? (p.kind ?? bedSaid(p.label)) : undefined;
-  editDraft(nameRow(said ? { ...d.entry, kind: said } : d.entry, p) ?? { ...unplaced(d.entry), label: "" }, pickedAs(p));
+  const entry = nameRow({ ...d.entry, kind: kindNamed(d, p) }, p) ?? { ...unplaced(d.entry), label: "", ...(d.by === "name" ? { kind: "stop" as const } : {}) };
+  editDraft(entry, pickedAs(p));
+  if (d.by === "name" && p.lat == null && /^hike$/i.test(p.label) && takesHike(d.day)) becomeHike();
 }
 function timeDraft(e: Event) {
   const entry = draft.value && readTime(e.target as HTMLInputElement, draft.value.entry);
@@ -518,26 +556,44 @@ function timeDraft(e: Event) {
 }
 /** a day that can be given a hike: it has none, and the trip's hikes don't carry routes of their own */
 const takesHike = (i: number) => walksNowhere(i) && !perHike.value;
-/** …where you sleep: nothing says so yet, not a bed, the night at the hike's end or a night
- *  named on its own row. The walk's finish isn't one. */
-const takesBed = (i: number) => !dayStay(days.value[i]) && (finishesOn(i) || (!folds.value[i]?.night && !dayEndRows.value[i]));
-/** Add a hike: its two rows stand where the link was, its distance ready to type */
-function openHike(i: number) {
+/** …where you sleep: it has no bed, nor a night named on a row of its own. One at the hike's end
+ *  gives way to it, as "Sleep somewhere else" has it. */
+const takesBed = (i: number) => !dayStay(days.value[i]) && (finishesOn(i) || !!folds.value[i]?.night || !dayEndRows.value[i]);
+/** what was typed on the row being added and goes with the hike it turned out to be: its time and
+ *  note, and with that a name that says more than "Hike", since a hike's is where it starts */
+function carried(e: DayEntry): Partial<DayEntry> {
+  const note = [/^hike$/i.test(e.label) ? "" : rowName(e), e.note].filter(Boolean).join(", ");
+  return { ...(e.time ? { time: e.time, ...(e.until ? { until: e.until } : {}) } : {}), ...(note ? { note } : {}) };
+}
+/** The row being added turns out to be a hike, whose two rows take its place, growing from its
+ *  height, with the distance ready to type. */
+function becomeHike() {
+  const d = draft.value;
+  if (!d) return;
+  const dayEl = () => document.querySelector<HTMLElement>(`[data-plan-day="${d.day}"]`);
+  const figures = () => dayEl()?.querySelector<HTMLElement>(".plan__data");
+  const [from, apart, hadFigures] = [draftRow()?.offsetHeight, listsNothing(dayEl()), !!figures()];
+  // taken before its field is left, or leaving would add it as a stop
+  draft.value = null;
   leaveField();
   dropFold();
-  if (draft.value && isBlank(draft.value.entry)) draft.value = null;
-  const dayEl = () => document.querySelector<HTMLElement>(`[data-plan-day="${i}"]`);
-  const figures = () => dayEl()?.querySelector<HTMLElement>(".plan__data");
-  const [apart, hadFigures] = [listsNothing(dayEl()), !!figures()];
-  const id = addHike(i);
+  const id = addHike(d.day, carried(d.entry));
   void nextTick(() => {
     const rows = [...(dayEl()?.querySelectorAll<HTMLElement>(`[data-entry="${id}"], [data-entry-end="${id}"]`) ?? [])];
-    if (rows[0]) revealRows(rows, linksUnder(rows[0]), { apart, figures: hadFigures ? null : figures() });
+    if (rows[0]) revealRows(rows, linksUnder(rows[0]), { apart, from, figures: hadFigures ? null : figures() });
     rows[0]?.querySelector<HTMLElement>('input[aria-label^="Distance on day"]')?.focus({ preventScroll: true });
   });
 }
-const isBlank = (e: DayEntry) => !e.label && !e.time && !e.note;
-/** Into the day, unless it's blank. Given a time or a note and no name, it's named by its
+/** What the row being added is, by its icon. One with no name yet is ready to be given it. */
+function kindDraft(kind: DayRowKind) {
+  if (kind === DAY_WALK) return becomeHike();
+  const d = draft.value;
+  if (!d) return;
+  editDraft({ ...d.entry, kind }, { by: "icon" });
+  if (!d.entry.label) draftRow()?.querySelector<HTMLElement>(".wprow__name textarea")?.focus({ preventScroll: true });
+}
+const isBlank = (e: DayEntry) => !e.label && !e.place && !e.time && !e.note;
+/** Into the day, unless it's blank. Given a place, a time or a note and no name, it's named by its
  *  kind ("Ride"), so what was typed isn't lost. */
 function addDraft() {
   const d = draft.value;
@@ -547,29 +603,26 @@ function addDraft() {
   if (!pinStop(d.day, entry, d.category)) addEntry(d.day, entry);
 }
 /**
- * A stop near its day's route goes ON it, at its mile (Ryan, 2026-12-23: "Stop on the trail"): the
- * nearest point of the day's own stretch, within END_OFF_ROUTE_M. One at either end of the hike is
- * before or after it instead (AT_END_M), except water, which counts toward the dry carry wherever
- * it is. What was typed for what it is ("Lunch") leads the pin's note, since a pin has no line for
- * it. False for any other row, which joins the day's list.
+ * A stop near its day's route goes ON it, at its mile (shared/stopOnHike). False for any other row,
+ * which joins the day's list.
  */
 function pinStop(i: number, e: DayEntry, category: string | undefined): boolean {
   if (e.kind !== "stop" || e.lat == null || e.lon == null || walksNowhere(i)) return false;
-  const hit = snapOnDay(i, { lat: e.lat, lon: e.lon });
   const pin = stopKind(category);
-  if (!hit || hit.offM > END_OFF_ROUTE_M || (pin !== "water" && hit.inM < AT_END_M)) return false;
-  const what = rowWhat(e);
-  const note = [what === (category ?? PLACE_KIND_META.stop.label) ? "" : what, e.note].filter(Boolean).join(". ");
-  c.addWaypoint(hit.alongM, pin, rowName(e), { time: e.time, until: e.until, note: note || undefined });
+  const others = timelines.value[i]!.filter((r) => r.id !== e.id);
+  const alongM = stopOnDay(i, { lat: e.lat, lon: e.lon, time: e.time, water: pin === "water" }, others, hoursByHike.value[i]);
+  if (alongM == null) return false;
+  const { label, ...said } = pinSays(e, category);
+  c.addWaypoint(alongM, pin, label, said);
   return true;
 }
-/** Enter: the row is added and the next of its sort opens, as in a gear list; on a blank one,
- *  done. A day has one bed, so that one is gone back to. */
+/** Enter: the row is added and the next one opens, as in a gear list; on a blank one, done. A bed
+ *  asked for by "Sleep somewhere else" is all that was, so that one is gone back to. */
 function onDraftEnter() {
   const d = draft.value;
   addDraft();
   if (!d?.entry.label) return;
-  if (d.adds !== "sleep") return openDraft(d.day, d.adds);
+  if (d.by !== "bed") return openDraft(d.day);
   void nextTick(() => document.querySelector<HTMLElement>(`[data-entry="${d.entry.id}"] .wprow__name textarea`)?.focus({ preventScroll: true }));
 }
 function onDraftFocusOut(e: FocusEvent) {
@@ -853,9 +906,12 @@ function onRowGripKey(i: number, id: string, e: KeyboardEvent) {
 // the grip's drag, and where it would land (useDayRowDrag)
 const { liftedRowId, startRowDrag, dropsBefore, dropsLast } = useDayRowDrag(moveRow);
 const lastRowId = (i: number) => timelines.value[i]?.at(-1)?.id;
-/** Which kind of place to sleep a bed is, as picked. */
-function kindEntry(i: number, id: string, night: NightKind) {
-  editEntry(i, id, (x) => ({ ...x, kind: BED_OF_NIGHT[night] }));
+/** What a row is, as picked. One made a stop goes on the route where it's near it, as any does. */
+function kindEntry(i: number, id: string, kind: DayRowKind) {
+  const row = rowFor(i, id);
+  if (!row || kind === DAY_WALK || kind === row.kind) return;
+  if (pinStop(i, { ...row, kind }, undefined)) removeEntry(i, id);
+  else editEntry(i, id, (x) => ({ ...x, kind }));
 }
 /** A place's note, "" to clear it; on the walk, the trailhead's, or the trail end's
  *  (`endNote`, its row of its own) */
@@ -999,6 +1055,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :colors="dayColors"
       :distances-m="dayDistancesM"
       :walks-nowhere="walksNowhere"
+      :hidden="inGap"
       :unit="distanceUnit"
       :format="(m) => `${distanceValue(m)} ${distanceUnit}`"
       :selected="focusDay"
@@ -1014,7 +1071,18 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
          place and the fold's own spring all stay theirs: the others fold away on the
          spring a removed day leaves on, and unfold on it coming back. -->
     <TransitionGroup v-if="days.length" name="dayin" tag="ol" class="plan__days tripday__days">
-      <li v-for="(d, i) in days" v-show="focusDay == null || focusDay === i" :key="dayKey(d, i)" class="plan__day tripday__day" :data-spot="`day ${i}`" :data-plan-day="i" :class="{ 'is-drop-into': dropsLast(i) && !!collapsed[d?.id ?? ''] }">
+      <template v-for="(d, i) in days" :key="dayKey(d, i)">
+      <!-- a run of empty days, as one line over the first of them: a day's date in its ink, and
+           the chevron every fold has. No day's, so not while one is picked. -->
+      <li v-if="gapOf(i)?.from === i" v-show="focusDay == null" class="plan__gap">
+        <div>
+          <button type="button" class="plan__gapline foreground-quiet" :aria-expanded="!isFolded(i)" @click="toggleGap(gapOf(i)!)">
+            {{ gapLabel(gapOf(i)!, snapshot.startDate!) }}
+            <SvgIcon :icon="IconChevronDownMedium" class="folder__chev" :class="{ 'is-collapsed': isFolded(i) }" aria-hidden="true" />
+          </button>
+        </div>
+      </li>
+      <li v-show="focusDay == null ? !isFolded(i) : focusDay === i" class="plan__day tripday__day" :data-spot="`day ${i}`" :data-plan-day="i" :class="{ 'is-drop-into': dropsLast(i) && !!collapsed[d?.id ?? ''] }">
         <div class="plan__dayinner">
         <!-- The heading takes the FOLDER treatment — a day groups a stretch of the walk
              the way a folder groups gear, so it reads at the same level. Its NUMBER is
@@ -1183,9 +1251,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              the walk and the pins along it, the evening's, then the night it ends in.
 
              Pins are dropped by tapping the route on the map (RouteMap); this list names
-             them, and "Add a stop" puts one on for a place near it. A stop anywhere else, a
-             ride and where you sleep join this list: the gear list's own add row, each
-             link becoming the field you type into. Anything else is the day's note's. -->
+             them, and "Add something" puts one on for a stop near it. A stop anywhere else, a ride,
+             a hike and where you sleep join this list: the gear list's own add row, the link
+             becoming the field you type into. -->
         <div class="plan__wps plan__wps--day tripday__list">
           <ol class="plan__wplist tripday__rail folder__items" data-day-rows>
             <!-- THE DAY IN THE ORDER IT HAPPENS (Ryan, 2026-12-06: "hike is after
@@ -1213,10 +1281,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               <span v-if="isWalk(e)" class="wprow__rail" role="img" aria-label="The hike, from its trailhead">
                 <SvgIcon :icon="HIKE_END_ICON.trailhead" aria-hidden="true" />
               </span>
-              <NightKindPicker v-else-if="sleepsAt(e)" :kind="nightOfBed(e.kind)" :day="i + 1" @pick="(k) => kindEntry(i, e.id, k)" />
-              <span v-else class="wprow__rail" role="img" :aria-label="PLACE_KIND_META[e.kind as PlaceKind].label">
-                <SvgIcon :icon="PLACE_KIND_META[e.kind as PlaceKind].icon" aria-hidden="true" />
-              </span>
+              <RowKindPicker v-else :kind="(e.kind as PlaceKind)" :label="rowName(e)" :bed="sleepsAt(e) || takesBed(i)" @pick="(k) => kindEntry(i, e.id, k)" />
               <!-- A STOP'S OR A BED'S PLACE LEADS (placeLeads): the hotel, then "Check in" first on the line
                    under it, as a gear row reads its product, then its type (Ryan, 2026-12-23: "I
                    think we might want to invert it"). A RIDE'S NAME DOES, "Shuttle", then where
@@ -1449,7 +1514,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                        Safari and Firefox the press blurred the field first, and the button
                        went with the edit before the click landed. -->
                   <span v-if="trailEndOf(i, e.id)?.night && !trailEndOf(i, e.id)!.finish && notingPlace === trailEndIdOf(e.id)" class="tripday__part">
-                    <button type="button" class="plan__apart foreground-quiet" @mousedown.prevent @click="openDraft(i, 'sleep')">Sleep somewhere else</button>
+                    <button type="button" class="plan__apart foreground-quiet" @mousedown.prevent @click="openDraft(i, 'bed')">Sleep somewhere else</button>
                   </span>
                   <!-- its note, as any row's (Ryan, 2026-12-06: "trailhead and trail end can
                        take notes too"): there when it holds something, offered while the
@@ -1506,19 +1571,16 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               @focusin="onDraftFocusIn"
               @focusout="onDraftFocusOut"
             >
-              <NightKindPicker v-if="draft.adds === 'sleep'" :kind="nightOfBed(draft.entry.kind)" :day="i + 1" @pick="(k) => editDraft({ ...draft!.entry, kind: BED_OF_NIGHT[k] }, { kindPicked: true })" />
-              <span v-else class="wprow__rail" role="img" :aria-label="PLACE_KIND_META[draft.adds].label">
-                <SvgIcon :icon="PLACE_KIND_META[draft.adds].icon" aria-hidden="true" />
-              </span>
+              <RowKindPicker :kind="(draft.entry.kind as PlaceKind)" :label="rowName(draft.entry) || 'the new row'" :hike="takesHike(i)" :bed="takesBed(i)" @pick="kindDraft" />
               <span class="wprow__name plan__at">
                 <DayPlaceInput
                   autofocus
                   :day="i + 1"
                   :near="placeBias[i] ?? null"
                   :value="rowName(draft.entry)"
-                  :placeholder="ADD_WORDS[draft.adds]"
+                  :placeholder="draft.by === 'name' ? 'Add something' : ROW_ASKS[draft.entry.kind as PlaceKind].name"
                   :words-only="wordsOnly(draft.entry)"
-                  :label="`${ADD_WORDS[draft.adds]} on day ${i + 1}`"
+                  :label="`What to add to day ${i + 1}`"
                   @add="nameDraft"
                   @enter="onDraftEnter"
                   @escape="addDraft"
@@ -1529,7 +1591,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 <span v-if="placeLeads(draft.entry)" class="tripday__part">
                   <RowWordField :value="rowWhat(draft.entry)" :aria-label="`What the new row is, on day ${i + 1}`" @change="(what) => underDraft((x) => tellRow(x, what))" />
                 </span>
-                <span v-else-if="draft.adds === 'ride' || draft.entry.label" class="tripday__part plan__at">
+                <span v-else-if="draft.entry.kind === 'ride' || draft.entry.label" class="tripday__part plan__at">
                   <RowPlaceField :day="i + 1" :near="placeBias[i] ?? null" :place="placeOf(draft.entry)" :prompt="wherePrompt(draft.entry)" :label="`Where the new row is, on day ${i + 1}`" @add="(p) => underDraft((x) => placeRow(x, p), pickedAs(p))" />
                 </span>
                 <span class="tripday__part">
@@ -1542,10 +1604,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             </li>
           </ol>
           <div class="plan__wpadd">
-            <button v-if="takesHike(i)" type="button" class="folder__addbtn" :aria-label="`Add a hike on day ${i + 1}`" @mousedown.prevent @click="openHike(i)">Add a hike</button>
-            <template v-for="(on, adds) in { stop: true, ride: true, sleep: takesBed(i) }" :key="adds">
-              <button v-if="on" type="button" class="folder__addbtn" :aria-label="`${ADD_WORDS[adds]} on day ${i + 1}`" @mousedown.prevent @click="openDraft(i, adds)">{{ ADD_WORDS[adds] }}</button>
-            </template>
+            <button type="button" class="folder__addbtn" :aria-label="`Add something to day ${i + 1}`" @mousedown.prevent @click="openDraft(i)">Add something</button>
           </div>
         </div>
         </div>
@@ -1553,6 +1612,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
         </Transition>
         </div>
       </li>
+      </template>
     </TransitionGroup>
 
     <!-- The ground no day has claimed: the grey tail on the chart above, which is real
@@ -1646,6 +1706,22 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
      while it is contained, so every lift and return moved some of its rows by a device
      pixel, on each Tab. */
   --day-guess: 900;
+}
+/* A run of empty days' one line, on the same track as a day, so it folds in and out as one */
+.plan__gap {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.plan__gapline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--field-h);
+}
+@media (pointer: coarse) {
+  .plan__gapline {
+    min-height: var(--touch-target);
+  }
 }
 /* …and where no reach is enough, a day gives the clip up. One holding a menu (the kinds,
    a place's suggestions, all .popover) keeps the rest of its containment: that, not the
@@ -1775,7 +1851,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    the next row in it, as .folder__add is under a folder's items. */
 .plan__wpadd {
   display: flex;
-  flex-wrap: wrap;
   column-gap: var(--space-5);
   padding-block: var(--space-2);
   border-top: 1px solid var(--border-primary);
@@ -1897,8 +1972,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__wplist > * + * {
   border-top: 0;
 }
-/* the add links stand under the names, its rule with theirs, which take no room: nor does
-   its own, so the first's words are where the row it becomes says the same ones */
+/* "Add something" stands under the names, its rule with theirs, which take no room: nor does
+   its own, so its words are where the row it becomes says the same ones */
 .plan__wps--day > .plan__wpadd {
   margin-left: var(--name-x);
   padding-top: calc(var(--space-2) - 1px);
