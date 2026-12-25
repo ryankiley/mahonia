@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-25",
+  "changed": [
+    "Empty days between two hikes fold into one line on a trip, and a shared trip says how many days later the next hike is."
+  ]
+}

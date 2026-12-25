@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconDotGrid2x3, IconExclamationTriangle, IconDrop, IconFire2, IconFootsteps, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
+import { IconChevronDownMedium, IconDotGrid2x3, IconExclamationTriangle, IconDrop, IconFire2, IconFootsteps, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
 import { clockIcon } from "~/utils/clockIcon";
 import { StairsGlyph } from "~/icons/mahonia";
 import { SvgIcon } from "~/utils/icon";
@@ -9,6 +9,8 @@ import type { PersonSelection } from "~~/shared/people";
 import { estimateHikes, hikeHours, restingKcal } from "~~/shared/tripPlan";
 import { MAX_DAYS, MAX_LABEL_LEN, type DayPatch } from "~~/shared/ops";
 import { shiftIsoDate } from "~~/shared/calendar";
+import { dayGaps, gapLabel, hasDayGaps, type DayGap } from "~~/shared/dayGaps";
+import { dayHolds } from "~~/shared/tripDates";
 import { dayLabel, dayStay, dayTimeline, isWalk, moveDayRow, nightKindOf, placeByTime, placeNewRow, shownDayCount, sleepsAt, tripDayRanges } from "~~/shared/tripDay";
 import { parseClockEnd, parseClockSpan } from "~~/shared/clockTime";
 import { formatHours, guessedTime, typedEnd, typedTime } from "~~/shared/dayTimes";
@@ -262,6 +264,35 @@ const {
   controller: c,
   keyOf: dayKey,
 });
+
+// ---- the empty days between two that hold something ----
+// Each run of them is one line, "Tuesday to Thursday", that opens them to fill (shared/dayGaps).
+// Folded as the tab is come to, and never while it's worked in: the days above a field being
+// typed in would close up from over it. A run that comes about here starts open, under a line
+// that folds it. Kept by the days' own keys, so a day added at the front moves none of it.
+const foldedDays = shallowRef<ReadonlySet<string>>(new Set());
+const keyAt = (i: number) => dayKey(days.value[i] ?? null, i);
+const gapsWith = (folded: ReadonlySet<string>) =>
+  hasDayGaps(props.snapshot) ? dayGaps(days.value.map((d, i) => (!!d && dayHolds(d)) || !walksNowhere(i)), (i) => folded.has(keyAt(i))) : [];
+const gaps = computed(() => gapsWith(foldedDays.value));
+const gapOf = (i: number) => gaps.value.find((g) => i >= g.from && i <= g.to);
+const isFolded = (i: number) => !!gapOf(i)?.folded;
+/** no chip for an empty one, open or folded: the chips would wrap to another line and push the
+ *  one pressed down from under the finger */
+const inGap = (i: number) => !!gapOf(i);
+const keysIn = (g: DayGap) => Array.from({ length: g.to - g.from + 1 }, (_, k) => keyAt(g.from + k));
+function toggleGap(g: DayGap) {
+  const next = new Set(foldedDays.value);
+  for (const key of keysIn(g)) {
+    if (g.folded) next.delete(key);
+    else next.add(key);
+  }
+  foldedDays.value = next;
+}
+const foldGaps = () => (foldedDays.value = new Set(gapsWith(new Set()).flatMap(keysIn)));
+foldGaps();
+// on the way out, so they're folded before the tab is seen again (useDayFocus lets go then too)
+watch(editorShown, (now) => now !== "plan" && foldGaps());
 
 // The route reshaped on the expanded map (RouteMap's Edit): the line, the pins and the days
 // carried onto it in one change. Not on a trip whose hikes each walk their own trail, whose
@@ -1021,6 +1052,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
       :colors="dayColors"
       :distances-m="dayDistancesM"
       :walks-nowhere="walksNowhere"
+      :hidden="inGap"
       :unit="distanceUnit"
       :format="(m) => `${distanceValue(m)} ${distanceUnit}`"
       :selected="focusDay"
@@ -1036,7 +1068,18 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
          place and the fold's own spring all stay theirs: the others fold away on the
          spring a removed day leaves on, and unfold on it coming back. -->
     <TransitionGroup v-if="days.length" name="dayin" tag="ol" class="plan__days tripday__days">
-      <li v-for="(d, i) in days" v-show="focusDay == null || focusDay === i" :key="dayKey(d, i)" class="plan__day tripday__day" :data-plan-day="i" :class="{ 'is-drop-into': dropsLast(i) && !!collapsed[d?.id ?? ''] }">
+      <template v-for="(d, i) in days" :key="dayKey(d, i)">
+      <!-- a run of empty days, as one line over the first of them: a day's date in its ink, and
+           the chevron every fold has. No day's, so not while one is picked. -->
+      <li v-if="gapOf(i)?.from === i" v-show="focusDay == null" class="plan__gap">
+        <div>
+          <button type="button" class="plan__gapline foreground-quiet" :aria-expanded="!isFolded(i)" @click="toggleGap(gapOf(i)!)">
+            {{ gapLabel(gapOf(i)!, snapshot.startDate!) }}
+            <SvgIcon :icon="IconChevronDownMedium" class="folder__chev" :class="{ 'is-collapsed': isFolded(i) }" aria-hidden="true" />
+          </button>
+        </div>
+      </li>
+      <li v-show="focusDay == null ? !isFolded(i) : focusDay === i" class="plan__day tripday__day" :data-plan-day="i" :class="{ 'is-drop-into': dropsLast(i) && !!collapsed[d?.id ?? ''] }">
         <div class="plan__dayinner">
         <!-- The heading takes the FOLDER treatment — a day groups a stretch of the walk
              the way a folder groups gear, so it reads at the same level. Its NUMBER is
@@ -1575,6 +1618,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
         </Transition>
         </div>
       </li>
+      </template>
     </TransitionGroup>
 
     <!-- The ground no day has claimed: the grey tail on the chart above, which is real
@@ -1668,6 +1712,22 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
      while it is contained, so every lift and return moved some of its rows by a device
      pixel, on each Tab. */
   --day-guess: 900;
+}
+/* A run of empty days' one line, on the same track as a day, so it folds in and out as one */
+.plan__gap {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.plan__gapline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--field-h);
+}
+@media (pointer: coarse) {
+  .plan__gapline {
+    min-height: var(--touch-target);
+  }
 }
 /* …and where no reach is enough, a day gives the clip up. One holding a menu (the kinds,
    a place's suggestions, all .popover) keeps the rest of its containment: that, not the

@@ -23,6 +23,8 @@ const props = defineProps<{
   days: readonly (Pick<TripDay, "id"> | null)[];
   /** whether day i has no hike */
   walksNowhere: (i: number) => boolean;
+  /** whether day i is left out: an empty one between two that hold something (shared/dayGaps) */
+  hidden?: (i: number) => boolean;
   colors: readonly string[];
   distancesM: readonly number[];
   unit: string;
@@ -36,13 +38,17 @@ const emit = defineEmits<{ pick: [day: number | null] }>();
 const chips = computed(() => [
   // All days carries no figure, as Everyone carries none: the headline above is that figure
   { key: null as number | null, id: "all", label: "All days", color: undefined as string | undefined, dist: "" },
-  ...props.days.map((d, i) => ({
-    key: i as number | null,
-    id: d?.id ?? String(i),
-    label: `Day ${i + 1}`,
-    color: props.colors[i],
-    dist: props.distancesM[i] ? props.format(props.distancesM[i]!) : props.walksNowhere(i) ? `0 ${props.unit}` : "—",
-  })),
+  ...props.days.flatMap((d, i) =>
+    props.hidden?.(i) && props.selected !== i
+      ? []
+      : {
+          key: i as number | null,
+          id: d?.id ?? String(i),
+          label: `Day ${i + 1}`,
+          color: props.colors[i],
+          dist: props.distancesM[i] ? props.format(props.distancesM[i]!) : props.walksNowhere(i) ? `0 ${props.unit}` : "—",
+        },
+  ),
 ]);
 
 const pick = (key: number | null) => emit("pick", key === props.selected ? null : key);
