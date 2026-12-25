@@ -2,8 +2,8 @@
 import { NIGHT_KIND_OPTIONS, nightKindMeta } from "~/utils/nightKinds";
 import type { NightKind } from "~~/shared/types";
 
-// What kind of night a day ends in, picked on the night's own row or its bed's: its glyph (a tent, a
-// hut, a bed) IS the control, on the day's rail as every row's is.
+// What kind of night a day ends in, picked on the row that says it, the night's own or the trail
+// end's: its glyph (a tent, a hut, a bed) IS the control, on the day's rail as every row's is.
 const props = defineProps<{
   /** the stored kind; absent is a camp */
   kind: NightKind | undefined;
