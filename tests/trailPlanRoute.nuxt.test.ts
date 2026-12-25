@@ -139,8 +139,8 @@ describe("useTrailPlanRoute across an edit that moves no ground", () => {
   // a line about 3 km long, due north, and a chart of it that climbs and drops
   const line = encodePolyline(Array.from({ length: 31 }, (_, k) => ({ lat: 45 + k * 0.0009, lon: 6.8 })));
   const days = (): TripDay[] => [
-    { id: "d1", sortOrder: 0, distanceM: 1_000, entries: [{ id: "b1", label: "Breakfast" }] },
-    { id: "d2", sortOrder: 1, distanceM: 2_000, entries: [{ id: "b2", label: "Lunch" }] },
+    { id: "d1", sortOrder: 0, distanceM: 1_000, entries: [{ id: "b1", label: "Bus", kind: "ride" }] },
+    { id: "d2", sortOrder: 1, distanceM: 2_000, entries: [{ id: "b2", label: "Taxi", kind: "ride" }] },
   ];
   function openOnLine() {
     const opened = open(days());
@@ -165,10 +165,10 @@ describe("useTrailPlanRoute across an edit that moves no ground", () => {
     const { live, plan } = openOnLine();
     const before = read(plan);
     expect(before.dayProfiles.every(Boolean)).toBe(true);
-    applyOps(live.value, [{ t: "updateDay", id: "d2", patch: { entries: [{ id: "b2", label: "Lunch at the hut", note: "cash only" }] } }]);
+    applyOps(live.value, [{ t: "updateDay", id: "d2", patch: { entries: [{ id: "b2", label: "Taxi from the hut", kind: "ride", note: "cash only" }] } }]);
     const after = read(plan);
     // the edit was read: the day's rows are the new ones
-    expect(live.value.days[1]!.entries![0]!.label).toBe("Lunch at the hut");
+    expect(live.value.days[1]!.entries![0]!.label).toBe("Taxi from the hut");
     for (const k of Object.keys(before) as (keyof typeof before)[]) expect(after[k], k).toBe(before[k]);
   });
 
@@ -236,10 +236,10 @@ describe("the map's trail ends", () => {
     entries: [{ id: `w${n}`, label: "", kind: "walk", to: { label: `Place ${n}`, lat: 45 + n / 100, lon: 7 } }],
     ...extra,
   });
-  const endsOf = (days: TripDay[], apart?: (i: number) => boolean) => {
+  const endsOf = (days: TripDay[]) => {
     const { plan } = open(days);
     const rows = computed(() => days.map((d) => dayTimeline(d.entries, d.id, true)));
-    return plan.foldDays(rows, apart).mapPlaces.value.map((p) => p.end);
+    return plan.foldDays(rows).mapPlaces.value.map((p) => p.end);
   };
 
   it("say what their rows do: the night, its kind, and the finish", () => {
@@ -248,6 +248,5 @@ describe("the map's trail ends", () => {
 
   it("are the trail end alone where the night is somewhere else", () => {
     expect(endsOf([day(1, { label: "Refuge" }), day(2), day(3)])).toEqual([undefined, "camp", "finish"]);
-    expect(endsOf([day(1), day(2), day(3)], (i) => i === 1)).toEqual(["camp", undefined, "finish"]);
   });
 });

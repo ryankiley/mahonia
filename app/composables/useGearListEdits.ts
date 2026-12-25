@@ -106,10 +106,10 @@ export function createEdits({
     return id;
   }
   const updateDay = (id: string, patch: DayPatch) => dispatch({ t: "updateDay", id, patch });
-  /** A pin at a distance along the route, named where it's known. No sortOrder — route
-   *  order is the only order. */
-  function addWaypoint(alongM: number, kind: WaypointKind = "landmark", label?: string) {
-    dispatch({ t: "addWaypoint", waypoint: { id: uid(), kind, alongM, label } });
+  /** A pin at a distance along the route, named where it's known, with the time and note a stop
+   *  was given. No sortOrder — route order is the only order. */
+  function addWaypoint(alongM: number, kind: WaypointKind = "landmark", label?: string, said: Pick<Waypoint, "time" | "until" | "note"> = {}) {
+    dispatch({ t: "addWaypoint", waypoint: { id: uid(), kind, alongM, label, ...said } });
   }
   const updateWaypoint = (id: string, patch: Partial<Waypoint>) =>
     dispatch({ t: "updateWaypoint", id, patch });

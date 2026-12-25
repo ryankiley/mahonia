@@ -138,7 +138,7 @@
    to it */
 .tripday__list {
   margin-top: var(--space-5);
-  /* WHERE A ROW'S GLYPH AND ITS NAME STAND, on both pages, and the "Add something" under them.
+  /* WHERE A ROW'S GLYPH AND ITS NAME STAND, on both pages, and the add links under them.
      The glyph's track is the editor's button there: --icon-btn under a mouse, --touch-target
      under a thumb, since a track narrower than its button lets it paint over the neighbour. */
   --wprow-btn: var(--icon-btn);

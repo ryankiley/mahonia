@@ -25,7 +25,7 @@ const plan = (): ListSnapshot =>
         sortOrder: 0,
         distanceM: 12_000,
         entries: [
-          { id: "a", label: "Taxi" },
+          { id: "a", label: "Taxi", kind: "ride" },
           { id: "b", label: "Hotel", kind: "stay" },
         ],
       },
@@ -66,8 +66,8 @@ describe("a day's place, dragged", () => {
   const twoDays = (): ListSnapshot =>
     blankList({
       days: [
-        { id: "d1", sortOrder: 0, distanceM: 12_000, entries: [{ id: "a", label: "Taxi" }] },
-        { id: "d2", sortOrder: 1, distanceM: 9_000, entries: [{ id: "c", label: "Lake hut" }] },
+        { id: "d1", sortOrder: 0, distanceM: 12_000, entries: [{ id: "a", label: "Taxi", kind: "ride" }] },
+        { id: "d2", sortOrder: 1, distanceM: 9_000, entries: [{ id: "c", label: "Lake hut", kind: "hut" }] },
       ],
     });
   const realHit = document.elementFromPoint;

@@ -11,11 +11,11 @@ import { tidyProse, tidyText } from "./tidyText";
 import { boundedRound, normalizeDistanceUnit, normalizeTrailAscentM, normalizeTrailDistanceM } from "./trailDistance";
 import { MAX_URL_LEN, normalizeTrailLabel, normalizeTrailUrl, safeUrl } from "./trailLink";
 import type { Classification, DayEntry, Folder, HikeEnd, Item, ListMeta, ListMetaKey, ListSnapshot, ListState, NightKind, Person, Route, TripDay, Unit, Waypoint } from "./types";
-import { CLASSIFICATIONS, DAY_WALK, NIGHT_KINDS, PLACE_KINDS, UNITS, WAYPOINT_KINDS } from "./types";
+import { CLASSIFICATIONS, DAY_WALK, NIGHT_KINDS, UNITS, WAYPOINT_KINDS } from "./types";
 import { MAX_PERSON_NAME_LEN, personNameTaken, UNASSIGNED } from "./people";
 import { isLatLon, storedCoord } from "./coord";
 import { isClock } from "./clockTime";
-import { keepsRow, tidyDay, wasOnBoard } from "./tripRow";
+import { rowKind, tidyDay, wasOnBoard } from "./tripRow";
 import { isWaterName } from "./water";
 import { cumulativeM, decodePolyline, isLoop, MAX_HIKE_GEOMETRY_LEN, MAX_ROUTE_PIECES, normalizeRouteGeometry } from "./routeCodec";
 
@@ -782,8 +782,8 @@ export function normalizeDay(raw: TripDay): TripDay {
   return d;
 }
 
-/** A day's entries as stored: each a string id and a named label (a blank one is
- *  dropped, as a blank name is nothing to list), with a place, a note, a known kind and a
+/** A day's entries as stored: each a string id and a named label (a blank one is dropped, as a
+ *  blank name is nothing to list), of a kind a day lists (tripRow), with a place, a note and a
  *  time if it has them, no repeated id, capped, and absent rather than an empty list. */
 function cleanEntries(raw: unknown): DayEntry[] | undefined {
   if (!Array.isArray(raw)) return undefined;
@@ -793,9 +793,11 @@ function cleanEntries(raw: unknown): DayEntry[] | undefined {
     if (out.length >= MAX_DAY_ENTRIES) break;
     const id = refId((e as DayEntry | null)?.id);
     const label = cleanLabel((e as DayEntry | null)?.label);
-    if (!id || !label || seen.has(id) || !keepsRow(e as DayEntry)) continue;
+    if (!id || !label || seen.has(id)) continue;
+    const kind = rowKind(e as DayEntry);
+    if (!kind) continue;
     seen.add(id);
-    const { place: rawPlace, lat, lon, note: rawNote, kind, time, until, from: rawFrom, to: rawTo, endNote: rawEndNote } = (e ?? {}) as DayEntry;
+    const { place: rawPlace, lat, lon, note: rawNote, time, until, from: rawFrom, to: rawTo, endNote: rawEndNote } = (e ?? {}) as DayEntry;
     // a few walks a day at most: a park day's two hikes, not a list of them
     const walk = kind === DAY_WALK;
     if (walk && out.filter((x) => x.kind === DAY_WALK).length >= MAX_HIKES_A_DAY) continue;
@@ -810,7 +812,7 @@ function cleanEntries(raw: unknown): DayEntry[] | undefined {
       ...(!walk && place ? { place } : {}),
       ...(!walk ? storedLatLon(lat, lon) : {}),
       ...(note ? { note } : {}),
-      ...(walk || (PLACE_KINDS as readonly unknown[]).includes(kind) ? { kind } : {}),
+      kind,
       ...cleanTimes({ time, until }),
       ...(from ? { from } : {}),
       ...(to ? { to } : {}),

@@ -11,17 +11,19 @@ import { dayTimeline, isWalk, placeByTime, placeNewRow, WALK_LABEL, walkIdOf } f
 import { DAY_WALK, PLACE_KINDS, type DayEntry, type HikeEnd } from "../../shared/types";
 import { refuse } from "./mcpRefusal";
 
-// A TRIP DAY'S ROWS, as the connector reads and writes them: the hike and the places
-// around it, each in one shape that get_list answers with and edit_list takes back, so
+// A TRIP DAY'S ROWS, as the connector reads and writes them: the hike, the stops, the rides and
+// where you sleep, each in one shape that get_list answers with and edit_list takes back, so
 // an assistant can build the day the Trip tab shows and change it by sending back what
 // it read (Ryan, 2026-12-06: "test that all new edits to the mcp could make a list like
 // the one we've been working on"). The connector's word for the day's walk is the app's,
 // a hike, and its two ends are the Trailhead and Trail end rows.
 
 const HIKE = "hike";
-/** a row's kinds as the connector names them: the hike, then the kinds of place */
+const kindWord = (e: DayEntry) => (isWalk(e) ? HIKE : e.kind);
+/** a row's kinds as the connector names them: the hike, a stop, a ride, then where you sleep */
 export const DAY_ROW_KINDS = [HIKE, ...PLACE_KINDS] as const;
-const ROW_FIELDS = ["name", "kind", "place", "lat", "lon", "time", "until", "note", "trailhead", "trail_end", "trail_end_note", "trail_url", "trail_label"];
+/** what a call hears for a row a day doesn't list (Ryan, 2026-12-23: "Put it in the note") */
+const NOT_LISTED = "a day lists its hike (kind hike), stops (stop: anywhere else you go, such as a shop, a temple or a restaurant), rides (ride: a bus, shuttle, train, ferry, taxi or cable car) and where you sleep (stay, hut or camp). Put anything else, such as a flight or where the luggage goes, in the day’s note, and tell the person that’s where it went";
 /** on the hike only, and the three a hike can't take */
 const HIKE_ONLY = ["trailhead", "trail_end", "trail_end_note", "trail_url", "trail_label"];
 const NOT_ON_HIKE = ["place", "lat", "lon"];
@@ -35,14 +37,14 @@ const ESTIMATES = ["estimated_time", "estimated_end"];
 export const DAY_ROWS_SCHEMA = {
   type: "array",
   maxItems: MAX_DAY_ENTRIES,
-  description: "The day’s rows in order, as get_list gives them, in place of the ones it has; [] clears. Kept in the order sent.",
+  description: "The day’s rows in order, as get_list gives them, in place of the ones it has; [] clears. Kept in the order sent. Only the hike, stops, rides and where you sleep: anything else, such as a flight, goes in the day’s note; tell the person so.",
   items: {
     type: "object",
     properties: {
       id: { type: "string", description: "get_list’s, on a row the day already has." },
-      name: { type: "string", description: "What it is: Breakfast, Check in, Bus to Courmayeur." },
-      kind: { type: "string", enum: DAY_ROW_KINDS, description: "hike for the day’s walk, one a day; else the place’s kind, for its icon. Left out, read off the name." },
-      place: { type: "string", description: "Where it is, by the map’s name; for transport, where you board." },
+      name: { type: "string", description: "What it is: Check in, Bus to Courmayeur." },
+      kind: { type: "string", enum: DAY_ROW_KINDS, description: "hike for the day’s walk, one a day; stop for anywhere else you go, a shop, a temple, a restaurant (only the app puts one at its mile on the trail); ride for any bus, shuttle, train, ferry, taxi or cable car; stay, hut or camp for where you sleep. Needed on a new row." },
+      place: { type: "string", description: "Where it is, by the map’s name; for a ride, where you board." },
       lat: { type: "number", description: "Where place is, with lon." },
       lon: { type: "number", description: "With lat." },
       time: { type: "string", description: "24-hour, 07:30." },
@@ -56,6 +58,9 @@ export const DAY_ROWS_SCHEMA = {
     },
   },
 };
+
+/** the fields a row takes, apart from its id */
+const ROW_FIELDS = Object.keys(DAY_ROWS_SCHEMA.items.properties).filter((k) => k !== "id");
 
 /** edit_list's schema for changes to single rows. The fields are DAY_ROWS_SCHEMA's, said in
  *  words: a second copy of them would be in every conversation too */
@@ -71,15 +76,14 @@ const compact = (o: Record<string, unknown>) => Object.fromEntries(Object.entrie
 
 const endOut = (p: HikeEnd | undefined) => p && { name: p.label, ...(p.lat != null ? { lat: p.lat, lon: p.lon } : {}) };
 
-/** One row of a day as the connector answers with it: its id, only what it has, the kind only
- *  when one was picked (left out, the app reads it off the name, and so does a write), and,
+/** One row of a day as the connector answers with it: its id, only what it has, and,
  *  from `guesses`, the times the page shows behind a "~" where none was typed: when it
  *  happens, and when a hike reaches its trail end. */
 export function describeDayRow(e: DayEntry, guesses?: ReadonlyMap<string, TimeGuess>): Record<string, unknown> {
   return compact({
     id: e.id,
     name: e.label,
-    kind: isWalk(e) ? HIKE : e.kind,
+    kind: kindWord(e),
     place: e.place,
     lat: e.lat,
     lon: e.lon,
@@ -119,7 +123,9 @@ export function dayRowsFrom(raw: unknown, stored: readonly DayEntry[] | undefine
   };
   const parsed = raw.map((r, j) => {
     const { id, ...fields } = objectOf(r, `Day ${day}'s row ${j + 1}`);
-    const row = parseRow(fields, `Day ${day}'s row ${j + 1}`);
+    // a row it already has needn't say again what it is
+    const known = fields.kind == null && stored?.find((e) => e.id === id);
+    const row = parseRow(known ? { ...fields, kind: kindWord(known) } : fields, `Day ${day}'s row ${j + 1}`);
     return { row, was: take((e) => e.id === id && isWalk(e) === isWalk(row)) };
   });
   const hikes = parsed.filter((p) => isWalk(p.row));
@@ -170,7 +176,7 @@ export function editDayRows(raw: unknown, stored: readonly DayEntry[] | undefine
       continue;
     }
     if (!Object.keys(fields).length) refuse(`${at}: nothing to change on "${was.label}": give the fields to change, or remove: true.`);
-    if (fields.kind != null && (fields.kind === HIKE) !== isWalk(was)) refuse(`${at}: "${was.label}" is ${isWalk(was) ? "the hike and can’t become a place" : "a place and can’t become the hike"}; remove it and add the other.`);
+    if (fields.kind != null && (fields.kind === HIKE) !== isWalk(was)) refuse(`${at}: "${was.label}" is ${isWalk(was) ? "the hike and can’t become another row" : "not the hike and can’t become it"}; remove it and add the other.`);
     const { id: _id, ...now } = describeDayRow(was);
     const changes = (key: string) => key in fields && !sameText(String(fields[key] ?? ""), String(now[key] ?? ""));
     if (changes("place")) {
@@ -205,10 +211,10 @@ function objectOf(raw: unknown, at: string): Record<string, unknown> {
 function parseRow(r: Record<string, unknown>, at: string): Omit<DayEntry, "id"> {
   const stray = Object.keys(r).filter((k) => !ROW_FIELDS.includes(k));
   if (stray.length) refuse(`${at}: a row takes ${ROW_FIELDS.join(", ")}; ${stray.map((k) => `"${k}"`).join(", ")} isn’t one of them.`);
-  if (r.kind !== undefined && !(DAY_ROW_KINDS as readonly unknown[]).includes(r.kind)) refuse(`${at}: kind is one of ${DAY_ROW_KINDS.join(", ")}, or left out to read it off the name.`);
+  if (!(DAY_ROW_KINDS as readonly unknown[]).includes(r.kind)) refuse(`${at} ${r.kind == null ? "needs a kind" : `can’t be of kind "${String(r.kind)}"`}: ${NOT_LISTED}.`);
   const hike = r.kind === HIKE;
   const misplaced = Object.keys(r).filter((k) => r[k] != null && (hike ? NOT_ON_HIKE : HIKE_ONLY).includes(k));
-  if (misplaced.length) refuse(`${at}: ${misplaced.join(", ")} ${hike ? "goes on a place, not the hike; the hike’s ends are trailhead and trail_end" : "goes on the hike only (kind: hike)"}.`);
+  if (misplaced.length) refuse(`${at}: ${misplaced.join(", ")} ${hike ? "goes on a stop, a ride or where you sleep, not the hike; the hike’s ends are trailhead and trail_end" : "goes on the hike only (kind: hike)"}.`);
 
   const text = (key: string, max: number): string | undefined => {
     const v = r[key];
@@ -223,7 +229,7 @@ function parseRow(r: Record<string, unknown>, at: string): Omit<DayEntry, "id"> 
   const endNote = text("trail_end_note", MAX_NOTE_LEN);
   const trailUrl = text("trail_url", MAX_TRAIL_URL_LEN);
   const trailLabel = text("trail_label", MAX_TRAIL_LABEL_LEN);
-  if (!name && !hike) refuse(`${at} needs a name: what it is on the day, such as Breakfast or Bus to Courmayeur.`);
+  if (!name && !hike) refuse(`${at} needs a name: what it is on the day, such as Check in or Bus to Courmayeur.`);
 
   const href = trailUrl ? normalizeTrailUrl(trailUrl) : undefined;
   if (href === null) refuse(`${at}: trail_url "${trailUrl}" isn’t an http(s) link.`);
@@ -239,7 +245,7 @@ function parseRow(r: Record<string, unknown>, at: string): Omit<DayEntry, "id"> 
 
   return {
     label: name ?? WALK_LABEL,
-    ...(hike ? { kind: DAY_WALK } : r.kind ? { kind: r.kind as DayEntry["kind"] } : {}),
+    kind: hike ? DAY_WALK : (r.kind as DayEntry["kind"]),
     ...(place ? { place } : {}),
     ...where,
     ...(note ? { note } : {}),

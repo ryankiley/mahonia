@@ -82,7 +82,7 @@ describe("a day's facts", () => {
     const read = nightRow.querySelector(".wprow__sub .plan__fig")!.textContent!.trim();
     expect(read).toMatch(/^[\d,]+ m$/);
 
-    const w = mount(TrailPlanPanel, { props: { snapshot: two([{ id: "h", label: "Hôtel de l’Arve" }]), personFilter: null } });
+    const w = mount(TrailPlanPanel, { props: { snapshot: two([{ id: "h", label: "Hôtel de l’Arve", kind: "stay" }]), personFilter: null } });
     const day = w.findAll(".plan__day")[0]!;
     expect(day.find('input[aria-label^="Name for the night"]').exists()).toBe(false);
     expect(day.get(".plan__entry--trailend .wprow__sub .plan__fig").text()).toBe(read);

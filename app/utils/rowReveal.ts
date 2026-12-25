@@ -39,13 +39,12 @@ const isGlyph = (el: Element) => el.classList.contains("wprow__rail");
  * `rows` have just been listed: the first where the link was, any after it (a hike's trail
  * end) unfolding with it. `links` are the add links under them, and `figures` a line of the
  * day's own that came with the row, above it. `linksStay` where the links are the same ones
- * after as before, so on a row apart they needn't fade. `from` is the height of a row the
- * first one takes over from, which it grows on from rather than from nothing.
+ * after as before, so on a row apart they needn't fade.
  */
 export function revealRows(
   rows: readonly HTMLElement[],
   links?: HTMLElement | null,
-  { figures, apart = false, linksStay = false, from = 0 }: { figures?: HTMLElement | null; apart?: boolean; linksStay?: boolean; from?: number } = {},
+  { figures, apart = false, linksStay = false }: { figures?: HTMLElement | null; apart?: boolean; linksStay?: boolean } = {},
 ) {
   const [first] = rows;
   if (!first || !canMove(first)) return;
@@ -57,11 +56,10 @@ export function revealRows(
   const ride = apart && linksStay;
   // the links ride down through where the row's words come in, so those wait for them
   const wait = ride ? { delay: step.duration / 3, fill: "backwards" as const } : {};
-  // one taking over from another row has its line already
-  const drawn = !from && drawLine(first, step);
+  const drawn = drawLine(first, step);
   rows.forEach((r, k) => {
     // the first keeps the space over its name, which is what holds the name still
-    const start = !k && from ? { height: `${from}px` } : { height: 0, paddingBottom: 0, ...(k ? { paddingTop: 0 } : {}) };
+    const start = { height: 0, paddingBottom: 0, ...(k ? { paddingTop: 0 } : {}) };
     r.animate([{ ...full[k], ...start }, full[k]!], step);
     for (const el of k ? r.children : fades(r, apart)) {
       const after = drawn && !k && isGlyph(el) ? { delay: step.duration / 3, fill: "backwards" as const } : wait;
@@ -70,7 +68,7 @@ export function revealRows(
   });
   if (ride) links?.animate([{ marginTop: pulled(first) }, { marginTop: 0 }], step);
   else {
-    if (!from) links?.animate([{ paddingTop: 0 }, {}], step);
+    links?.animate([{ paddingTop: 0 }, {}], step);
     links?.animate([{ opacity: 0 }, {}], { ...fade, delay: step.duration / 3, fill: "backwards" });
   }
   figures?.animate([{ height: 0, marginTop: 0, opacity: 0, overflow: "clip" }, { height: figuresHeight, overflow: "clip" }], step);
