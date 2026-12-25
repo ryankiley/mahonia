@@ -6,6 +6,8 @@ import { nightKindMeta } from "~/utils/nightKinds";
 import { reusableTemplate } from "~/utils/reusableTemplate";
 import { waypointKindMeta } from "~/utils/waypointKinds";
 import { parseHikeLink } from "~~/shared/trailLink";
+import { dayGaps, hasDayGaps } from "~~/shared/dayGaps";
+import { dayHolds } from "~~/shared/tripDates";
 import { dayTimeline, isWalk, shownDayCount } from "~~/shared/tripDay";
 import { formatHours, guessedTime, typedEnd, typedTime } from "~~/shared/dayTimes";
 import { hikeHoursByDay, walkerLoad } from "~~/shared/tripLoad";
@@ -93,6 +95,21 @@ const {
   walksNowhere,
   waypoints,
 } = useTrailPlanRoute({ snapshot, days });
+/** the empty days between two that hold something, which a reader has nothing to read on: left
+ *  out, the next day saying how much later it is (shared/dayGaps) */
+const leftOut = computed(() => {
+  const gaps = hasDayGaps(props.list) ? dayGaps(days.value.map((d, i) => dayHolds(d) || !walksNowhere(i))) : [];
+  return new Set(gaps.flatMap((g) => Array.from({ length: g.to - g.from + 1 }, (_, k) => g.from + k)));
+});
+const isLeftOut = (i: number) => leftOut.value.has(i);
+/** the line under a day's title: its number where the title took its place, its date, and how
+ *  long after the day above it is where days between them are left out */
+function dateLine(i: number): string {
+  let above = i - 1;
+  while (isLeftOut(above)) above--;
+  const later = i - above > 1 ? `${i - above} days later` : "";
+  return [days.value[i]?.title ? `Day ${i + 1}` : "", dayDates.value[i] ?? "", later].filter(Boolean).join(" · ");
+}
 // "Show my location", for a reader walking the trip from its share link: the phone's
 // position, on this device only (app/composables/useHere)
 const { here, toggle: toggleHere } = useHere({
@@ -301,6 +318,7 @@ const tripId = useId();
       :colors="dayColors"
       :distances-m="dayDistancesM"
       :walks-nowhere="walksNowhere"
+      :hidden="isLeftOut"
       :unit="distanceUnit"
       :format="(m) => formatDistance(m, distanceUnit)"
       :selected="focusDay"
@@ -311,7 +329,7 @@ const tripId = useId();
          (atoms/tripday.scss, the look the two views share). -->
     <ol v-if="days.length" class="trip__days tripday__days">
       <!-- a day picked in the chips above narrows the days to it, as on the editor's -->
-      <li v-for="(d, i) in days" v-show="focusDay == null || focusDay === i" :key="d.id" class="trip__day tripday__day">
+      <li v-for="(d, i) in days" v-show="focusDay == null ? !isLeftOut(i) : focusDay === i" :key="d.id" class="trip__day tripday__day">
         <!-- THE EDITOR'S DAY, group for group (atoms/tripday.scss): the heading, a
              folder's header as the editor's is, the owner's title and then the number and
              date on a quiet line under it; the note; the day's own figures; then the list.
@@ -321,7 +339,7 @@ const tripId = useId();
           <h3 v-if="d.title" class="folder__name"><span class="visually-hidden">Day {{ i + 1 }}: </span>{{ d.title }}</h3>
           <h3 v-else class="folder__name">Day {{ i + 1 }}</h3>
         </FolderHeading>
-        <p v-if="d.title || dayDates[i]" class="tripday__date">{{ [d.title ? `Day ${i + 1}` : "", dayDates[i] ?? ""].filter(Boolean).join(" · ") }}</p>
+        <p v-if="dateLine(i)" class="tripday__date">{{ dateLine(i) }}</p>
         <p v-if="d.note" class="tripday__noteline trip__note"><NoteText :text="d.note" /></p>
 
         <!-- THE DAY'S OWN FIGURES, the editor's cells (plan__data), on a day with a hike: the light there is to walk in, the sun coming up and going
