@@ -254,19 +254,6 @@ describe("a shared day's night", () => {
     expect(days[1]!.get(".trip__night svg path").attributes("d")).toBe(hut);
   });
 
-  it("leaves a night in transit to its flight's row, unless it is named or no flight says it", async () => {
-    const night = async (day: object) => {
-      const list = trip();
-      list.days![0] = { id: "d0", sortOrder: 0, night: "transit", ...day };
-      const row = (await openTrip(mountView(list)))[0]!.find(".trip__night .trip__what");
-      return row.exists() && row.text();
-    };
-    const entries = [{ id: "o", label: "Check out", kind: "stay" as const }, { id: "f", label: "Flight" }];
-    expect(await night({ entries })).toBe(false);
-    expect(await night({ entries, label: "Over the Pacific" })).toBe("In transit: Over the Pacific");
-    expect(await night({ entries: [{ id: "b", label: "Night train", kind: "train" }] })).toBe("In transit");
-  });
-
   it("gives a day with no hike no figures, and doesn't remark on it", async () => {
     const days = await openTrip(mountView(trip()));
     expect(days[0]!.find(".tripday__data").exists()).toBe(false);
@@ -319,22 +306,6 @@ describe("a shared day's night", () => {
     })));
     const ends = day!.findAll(".trip__pins .trip__row").filter((r) => /Lac Blanc|Le Tour/.test(r.text()));
     expect(ends.map((r) => r.text().includes("Height "))).toEqual([false, true]);
-  });
-
-  it("keeps it at the trail end on a day that ends in transit, whose night row has none", async () => {
-    const [day] = await openTrip(mountView(blankList({
-      startDate: "2026-07-01",
-      endDate: "2026-07-02",
-      trailDistanceM: 8000,
-      routeGeometry: encodePolyline([{ lat: 45.9, lon: 6.8 }, { lat: 45.95, lon: 6.9 }]),
-      trailProfile: "1000,1200,1400",
-      days: [
-        { id: "d1", sortOrder: 0, distanceM: 4000, night: "transit", entries: [{ id: "w", label: "Hike", kind: "walk", to: { label: "Le Tour" } }] },
-        { id: "d2", sortOrder: 1, distanceM: 4000 },
-      ],
-    })));
-    expect(day!.get(".tripday__trailend").text()).toContain("Height ");
-    expect(day!.get(".trip__night").text()).not.toMatch(/ m$| ft$/);
   });
 
   it("reads a day the route doesn't reach, with nothing in it, the same way", async () => {

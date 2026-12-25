@@ -68,8 +68,6 @@ import { catalogRowsById, modelYears, productVariants, recentChanges, searchCata
 import { sizeConflict } from "./catalogSizes";
 import { undoCatalogEdit, VERIFY_NOTES_MAX, VERIFY_QUOTE_MAX, VERIFY_SOURCES, VERIFY_URL_MAX, verifyCatalogItem, type VerifyIdentity } from "./catalogVerify";
 import { claimLists, claimedEditHash, listClaimedLists } from "./claimRepo";
-import tzLookup from "@photostructure/tz-lookup";
-import { flightClockOn, landedRows } from "../../shared/flights";
 import { DAY_ROW_EDITS_SCHEMA, DAY_ROWS_SCHEMA, dayRowsFrom, describeDayRow, editDayRows, saysSomething } from "./mcpDayRows";
 import { orRefuse, reasonOf, refuse } from "./mcpRefusal";
 import { describeSegments, planSegmentEdits, planSegments, readSegmentEdits, readSegments, SEGMENT_EDITS_ARG, SEGMENTS_ARG } from "./mcpSegments";
@@ -471,7 +469,7 @@ const MCP_TOOL_REGISTRY: RegisteredMcpTool[] = [
               day: { type: "integer", minimum: 1, maximum: MAX_DAYS, description: "1 for the first day." },
               title: { type: ["string", "null"], maxLength: MAX_LABEL_LEN, description: "The day’s own title, shown after its number (\"Day 2 · Over the Col de Voza\"); never the number or date, which the list supplies. An empty string or null clears it." },
               label: { type: ["string", "null"], maxLength: MAX_LABEL_LEN, description: "Where the day ends: a camp, hut, or town, or the finish. An empty string or null clears it." },
-              night: { type: ["string", "null"], enum: [...NIGHT_KINDS, null], description: "What the night is spent in: camp (the default), hut, hotel, or transit (an overnight flight or train). null sets it back to camp." },
+              night: { type: ["string", "null"], enum: [...NIGHT_KINDS, null], description: "What the night is spent in: camp (the default), hut, or hotel. null sets it back to camp." },
               rest: { type: ["boolean", "null"], description: "True for a day with no walking, such as arriving or a rest day; false or null clears it." },
               note: { type: ["string", "null"], maxLength: MAX_NOTE_LEN, description: "Shown under the day; an empty string or null clears it." },
               distance_km: { type: ["number", "null"], minimum: 0, maximum: MAX_DAY_DISTANCE_M / 1000, description: "Kilometres walked; 0 or null clears it." },
@@ -860,11 +858,10 @@ function describeDays(snap: ListSnapshot, { days, routes, main, stretches } = tr
   // shape edit_list takes back (mcpDayRows). A stored hike that says anything shows without
   // a distance too, on a rest day as well, or sending the rows back drops it; the times are
   // guessed as the page guesses them, which shows a rest day no hike
-  const landed = landedRows(days);
   const rowsOf = (d: (typeof days)[number], i: number) => {
     const rows = dayTimeline(d.entries, d.id, !!distances[i] || !!d.entries?.some((e) => isWalk(e) && saysSomething(e)));
-    const guesses = guessDayTimes([...landed[i]!, ...(d.rest ? rows.filter((e) => !isWalk(e)) : rows)], hours[i], hikePinsOf(ranges[i], pins[i] ?? [], onTrail));
-    return rows.map((e) => describeDayRow(e, guesses, flightClock(snap.startDate, i)));
+    const guesses = guessDayTimes(d.rest ? rows.filter((e) => !isWalk(e)) : rows, hours[i], hikePinsOf(ranges[i], pins[i] ?? [], onTrail));
+    return rows.map((e) => describeDayRow(e, guesses));
   };
   return days.map((d, i) => ({
     day: dayLabel(i, snap.startDate),
@@ -1996,9 +1993,6 @@ function planMeta(raw: unknown, { work, plan }: Work, route: RouteMeta | null): 
 
 const DAY_FIELDS = ["day", "title", "label", "night", "rest", "note", "distance_km", "ascent_m", "rows", "edit_rows", "remove"];
 
-/** what the flights of the trip's day `i` are read with (shared/flights) */
-const flightClock = (startDate: string | undefined, i: number) => flightClockOn(startDate, i, tzLookup);
-
 /**
  * The `days` part: the itinerary, edited as the Trip tab edits it.
  *
@@ -2073,10 +2067,10 @@ function planDays(entries: unknown[], { work, ops, plan }: Work): void {
       if (v !== null && (typeof v !== "number" || !(v >= 0) || v * toM > maxM)) refuse(`A day’s ${key} must be a number of ${unit}, 0 to ${(maxM / toM).toLocaleString("en-US")}, or 0 or null to clear it.`);
       patch[field] = v ? Math.round(v * toM) : "";
     }
-    if (e.rows !== undefined) patch.entries = dayRowsFrom(e.rows, stored[n - 1]?.entries, n, flightClock(work.startDate, n - 1));
+    if (e.rows !== undefined) patch.entries = dayRowsFrom(e.rows, stored[n - 1]?.entries, n);
     if (e.edit_rows !== undefined) {
       if (e.rows !== undefined) refuse(`Day ${n} has both rows and edit_rows; give all of its rows or the changes to some, not both.`);
-      patch.entries = editDayRows(e.edit_rows, stored[n - 1]?.entries, stored[n - 1]?.id, n, flightClock(work.startDate, n - 1));
+      patch.entries = editDayRows(e.edit_rows, stored[n - 1]?.entries, stored[n - 1]?.id, n);
     }
     if (!Object.keys(patch).length) refuse(`Nothing to change on day ${n}: give it a title, label, night, rest, note, distance_km, ascent_m, rows, or edit_rows, or remove: true.`);
     changes.push({ index: n - 1, patch });

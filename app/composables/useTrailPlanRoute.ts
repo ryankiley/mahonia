@@ -3,8 +3,7 @@ import type { DayPatch } from "~~/shared/ops";
 import { linksTrail } from "~~/shared/trailLink";
 import { dayColorSequence } from "~~/shared/categories";
 import { dayEnds as endsForDays, lastOwnedDayIndex, nextOwnedDay } from "~~/shared/tripPlan";
-import { landedRows } from "~~/shared/flights";
-import { dayDate, dayStay, fliesOff, isWalk, nightIsTrailEnd, nightKindOf, sameRanges, walkIdOf, type TripDayRange } from "~~/shared/tripDay";
+import { dayDate, dayStay, isWalk, nightIsTrailEnd, nightKindOf, sameRanges, walkIdOf, type TripDayRange } from "~~/shared/tripDay";
 import { locatedPlaces, trailEndIdOf, type MapPlace } from "~~/shared/places";
 import { cumulativeM, decodePolyline, intoPiece, jumpsOnTrailM, lineToTrail, pointAlong, snapAlong, type LatLon } from "~~/shared/polyline";
 import { carryHours, dryCarries, longestCarryForDay, type DryCarry } from "~~/shared/dryCarry";
@@ -320,15 +319,11 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
    * place again (Ryan, 2026-12-06: "I don't know where this came from either"). Not a day whose
    * finish an end pin marks, which had no such row to fold.
    */
-  const nightFolded = (i: number) => endsWithRow(i) && !nightAway(i) && !!dayStay(days.value[i]);
-  /** whether day `i`'s night is away from everywhere its rows name: in transit, or after a
-   *  flight out (shared/tripDay fliesOff), whose row says it unless the night says otherwise
-   *  (nightIsFlight). The last day's flight goes home */
-  const nightAway = (i: number) => days.value[i]?.night === "transit" || (i < days.value.length - 1 && fliesOff(days.value[i]));
-  /** how far into day `i` its night is; null away from the trail, and with no route, where it
-   *  would be the days' miles added up, which says nothing about where the lodge is */
+  const nightFolded = (i: number) => endsWithRow(i) && !!dayStay(days.value[i]);
+  /** how far into day `i` its night is; null with no route, where it would be the days' miles
+   *  added up, which says nothing about where the lodge is */
   const nightM = (i: number): number | null => {
-    const end = routed(i) && !nightAway(i) ? dayEnds.value[i] : null;
+    const end = routed(i) ? dayEnds.value[i] : null;
     return end ? intoDay(i, end.alongM, "end") : null;
   };
   /** whether day `i` ends the walk: its end the finish, or with no end of its own, the route's */
@@ -360,7 +355,7 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
           w && last && m != null && pins.includes(w) && Math.abs(onTrail(w.alongM) - m) <= ROUTE_END_FOLD_M ? w : undefined;
         const start = near(ownEnds.value.start, ranges.value[i]?.fromM);
         const end = near(ownEnds.value.end, ranges.value[i]?.toM);
-        const night = !!last && endsWithRow(i) && !nightAway(i) && !dayStay(d) && !apart(i) && nightIsTrailEnd(d, last);
+        const night = !!last && endsWithRow(i) && !dayStay(d) && !apart(i) && nightIsTrailEnd(d, last);
         const endM = (night && routed(i) ? dayEnds.value[i]?.alongM : undefined) ?? (end ? onTrail(end.alongM) : null);
         const finish = (night || !!end) && finishesOn(i);
         const trailEndM = endM == null ? null : intoDay(i, endM, "end");
@@ -383,10 +378,7 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
      * on time for all rows, if empty"). Never stored. `hours` is how long each day's hikes walk.
      */
     const guessTimes = (hours: Readonly<Ref<readonly HikeHours[]>>) =>
-      computed(() => {
-        const landed = landedRows(days.value);
-        return rows.value.map((r, i) => guessDayTimes([...(landed[i] ?? []), ...r], hours.value[i], hikePins(i)));
-      });
+      computed(() => rows.value.map((r, i) => guessDayTimes(r, hours.value[i], hikePins(i))));
     const trailEndOf = (i: number, walkId: string) => {
       const f = folds.value[i];
       return f && f.lastWalkId === walkId && (f.night || f.finish || f.trailEndM != null) ? f : null;
@@ -395,7 +387,7 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
      *  the trail's on a day whose night is in its hotel's row or away from the trail, whose own
      *  row says none. Read off the last hike's stretch. */
     const trailEndHeight = (i: number, walkId: string) =>
-      trailEndOf(i, walkId) || ((nightFolded(i) || nightAway(i)) && folds.value[i]?.lastWalkId === walkId) ? campHeights.value[i] : null;
+      trailEndOf(i, walkId) || (nightFolded(i) && folds.value[i]?.lastWalkId === walkId) ? campHeights.value[i] : null;
     /** each day's places that know where they are, for the map's pins, a trail end's saying
      *  what its row does: the finish, else the night, else the trail end alone */
     const mapPlaces = computed(() =>
@@ -458,7 +450,6 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
     dayPlaces,
     endsWithRow,
     finishesOn,
-    nightAway,
     nightFolded,
     foldDays,
     hikeOf,

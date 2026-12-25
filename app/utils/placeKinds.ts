@@ -1,10 +1,10 @@
-import { IconAirplaneDown, IconAirplaneUp, IconBed, IconBus, IconCarFrontView, IconFlag1, IconForkKnife, IconShoppingBag1, IconStar, IconTrainFrontView } from "../icons/central";
+import { IconBed, IconBus, IconCarFrontView, IconFlag1, IconForkKnife, IconShoppingBag1, IconStar, IconTrainFrontView } from "../icons/central";
 import { CableCarGlyph, FerryGlyph, HikingBootGlyph, SuitcaseGlyph } from "../icons/mahonia";
 import type { IconNode } from "./icon";
 import { NIGHT_KIND_META } from "./nightKinds";
 import type { PinHue } from "./pinHues";
 import { isPlainKind, placeKindOf } from "~~/shared/places";
-import { DAY_FLIGHT, DAY_WALK, type DayEntry, type PlaceKind } from "~~/shared/types";
+import { DAY_WALK, type DayEntry, type PlaceKind } from "~~/shared/types";
 
 /**
  * What each kind of place on a day is CALLED and what it LOOKS like, in one place, because
@@ -29,10 +29,6 @@ export const PLACE_KIND_META: Record<PlaceKind, { label: string; icon: IconNode;
   lift: { label: "Cable car", icon: CableCarGlyph, hue: "transit" },
   car: { label: "Car", icon: IconCarFrontView, hue: "transit" },
   ferry: { label: "Ferry", icon: FerryGlyph, hue: "transit" },
-  // a plane taking off and one landing, over the ground line (Ryan, 2026-12-06: "I like
-  // the arrival and departure airplane icons")
-  departure: { label: "Departure", icon: IconAirplaneUp, hue: "transit" },
-  arrival: { label: "Arrival", icon: IconAirplaneDown, hue: "transit" },
   luggage: { label: "Luggage", icon: SuitcaseGlyph, hue: "service" },
   shop: { label: "Shop", icon: IconShoppingBag1, hue: "shop" },
 };
@@ -41,7 +37,7 @@ export const PLACE_KIND_META: Record<PlaceKind, { label: string; icon: IconNode;
  *  place first and the three you sleep in last, then how you get around */
 const PLACE_KIND_ROWS = [
   ["place", "food", "shop", "luggage", "stay", "hut", "camp"],
-  ["car", "transport", "train", "ferry", "lift", "departure", "arrival"],
+  ["car", "transport", "train", "ferry", "lift"],
 ] as const satisfies readonly PlaceKind[][];
 export const PLACE_KIND_COLUMNS = PLACE_KIND_ROWS[0].length;
 export const PLACE_KIND_OPTIONS = PLACE_KIND_ROWS.flat().map((k) => ({ key: k, ...PLACE_KIND_META[k] }));
@@ -66,8 +62,6 @@ const KIND_WHAT: Record<PlaceKind, string> = {
   lift: "Cable car",
   car: "Car",
   ferry: "Ferry",
-  departure: "Airport",
-  arrival: "Airport",
   luggage: "Luggage transfer",
   shop: "Shop",
 };
@@ -75,15 +69,14 @@ export const placeWhat = (e: Pick<DayEntry, "label" | "kind"> & { category?: str
   // a word of the map's we don't know would read as a name of its own, and lead the row (placeLeads)
   e.category && isPlainKind(e.category) ? e.category : KIND_WHAT[placeKindOf(e)];
 
-/** The grid on the row being added, which can turn out to be a hike or a flight too (Ryan,
+/** The grid on the row being added, which can turn out to be a hike too (Ryan,
  *  2026-12-23: "collapse these into one 'add something' and then figure it out based on the icon
- *  selected"): they lead the ways you get around, in place of an airport's two. */
-export type DayRowKind = PlaceKind | typeof DAY_WALK | typeof DAY_FLIGHT;
+ *  selected"): it leads the ways you get around. */
+export type DayRowKind = PlaceKind | typeof DAY_WALK;
 const NEW_ROW_OPTIONS: { key: DayRowKind; label: string; icon: IconNode }[] = [
   ...PLACE_KIND_ROWS[0].map((k) => ({ key: k, ...PLACE_KIND_META[k] })),
   { key: DAY_WALK, label: "Hike", icon: HIKE_END_ICON.trailhead },
-  { key: DAY_FLIGHT, label: "Flight", icon: PLACE_KIND_META.departure.icon },
-  ...PLACE_KIND_ROWS[1].filter((k) => k !== "departure" && k !== "arrival").map((k) => ({ key: k, ...PLACE_KIND_META[k] })),
+  ...PLACE_KIND_ROWS[1].map((k) => ({ key: k, ...PLACE_KIND_META[k] })),
 ];
 /** …with no hike on a day that can't take one */
 export const newRowOptions = (hike: boolean) => (hike ? NEW_ROW_OPTIONS : NEW_ROW_OPTIONS.filter((o) => o.key !== DAY_WALK));

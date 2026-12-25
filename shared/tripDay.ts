@@ -8,11 +8,10 @@
 import { DAY_MS, tripDays, utcMidnight } from "./calendar";
 import { clockMinutes } from "./clockTime";
 import { naturalTime, newRowIndex, type HikeHours, type HikePins } from "./dayTimes";
-import { isFlight, placeKindOf } from "./places";
+import { placeKindOf } from "./places";
 import { cumulativeM, jumpsAlongM, type LatLon, lineToTrail, snapAlong } from "./polyline";
 import { saysPieces } from "./routeDays";
 import { dayRanges, type DayRange } from "./tripPlan";
-import { isFlightRow, landsLater } from "./flights";
 import { DAY_WALK, SLEEP_KINDS, type DayEntry, type ListMeta, type TripDay } from "./types";
 import { MAX_DAYS } from "./ops";
 import { sameText } from "./tidyText";
@@ -124,15 +123,12 @@ export function placeByTime(entries: readonly DayEntry[], id: string): DayEntry[
   const at = entries.findIndex((e) => e.id === id);
   const t = entries[at]?.time;
   if (!t) return [...entries];
-  // what follows a flight that's down the same day follows its landing, by the clock there
-  const over = (e: DayEntry) => (isFlightRow(e) && !landsLater(e) && e.landTime) || e.time;
-  const down = over(entries[at]!)!;
-  const fits = entries.every((e, j) => !e.time || j === at || (j < at ? over(e)! <= t : e.time >= down));
+  const fits = entries.every((e, j) => !e.time || j === at || (j < at ? e.time <= t : e.time >= t));
   if (fits) return [...entries];
   const rest = entries.filter((_, j) => j !== at);
   let to = 0;
   rest.forEach((e, j) => {
-    if (e.time && over(e)! <= t) to = j + 1;
+    if (e.time && e.time <= t) to = j + 1;
   });
   if (to === 0) to = rest.findIndex((e) => !!e.time && e.time > t);
   return [...rest.slice(0, to), entries[at]!, ...rest.slice(to)];
@@ -181,8 +177,7 @@ export function moveDayRow(
  */
 export function nightKindOf(d: Pick<TripDay, "night" | "entries"> | null | undefined): TripDay["night"] {
   if (d?.night) return d.night;
-  // the hotel a day flew off from isn't its night
-  const stay = fliesOff(d) ? undefined : dayStay(d);
+  const stay = dayStay(d);
   return stay ? SLEEP_KINDS[placeKindOf(stay) as keyof typeof SLEEP_KINDS] : undefined;
 }
 
@@ -198,29 +193,9 @@ const sleepsAt = (e: DayEntry) => !isWalk(e) && placeKindOf(e) in SLEEP_KINDS;
  * areas?"); the trail's end it read, its height and its air, go under the hike instead.
  * The finish isn't a night, so the last walking day keeps its flag.
  */
-export function dayStay(d: Pick<TripDay, "night" | "entries"> | null | undefined): DayEntry | undefined {
-  // a night in transit is spent at none of them: the hotel is the one checked out of
-  return d?.night === "transit" ? undefined : d?.entries?.findLast(sleepsAt);
+export function dayStay(d: Pick<TripDay, "entries"> | null | undefined): DayEntry | undefined {
+  return d?.entries?.findLast(sleepsAt);
 }
-
-/**
- * Whether a day flies off and says nothing after: no landing, nowhere to stay. Its night isn't
- * the hotel it left that morning or its trail end. A flight with a landing says for itself:
- * the night is on board where it lands on a later day.
- */
-export function fliesOff(d: Pick<TripDay, "entries"> | null | undefined): boolean {
-  const last = d?.entries?.findLast((e) => sleepsAt(e) || isFlight(e));
-  if (last && isFlightRow(last)) return landsLater(last) > 0;
-  return !!last && placeKindOf(last) === "departure";
-}
-
-/**
- * Whether a day's night is the flight it leaves on, whose own row says so: "Overnight flight"
- * under it said the same thing twice (Ryan, 2026-12-22: "feels like redundant info in a way").
- * A night named, or picked as anywhere on the ground, is somewhere else, and keeps its row.
- */
-export const nightIsFlight = (d: Pick<TripDay, "night" | "label" | "entries"> | null | undefined): boolean =>
-  fliesOff(d) && !d?.label?.trim() && (!d?.night || d.night === "transit");
 
 /**
  * CAMP JOINS TRAIL END (Ryan, 2026-12-20, from the first-use walkthrough: "Trail end" and

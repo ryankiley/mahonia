@@ -207,9 +207,9 @@ describe("the endpoint's transport", () => {
     // without the second copy, 33,323 once edit_list took the itinerary's days, 35,160
     // once it took each day's rows, 35,560 once both list tools took gpx_url, 36,478 once
     // edit_list took a route's segments, 37,752 once it changed them one at a time, 38,474
-    // once it changed a day's rows one at a time, 39,086 once a row could be a flight; the
-    // copy (about 1,100) would still put it past this
-    expect(JSON.stringify(MCP_TOOLS).length).toBeLessThan(39_500);
+    // once it changed a day's rows one at a time; the copy (about 1,100) would still put it
+    // past this
+    expect(JSON.stringify(MCP_TOOLS).length).toBeLessThan(38_900);
   });
 
   // The registry listing (server.json) is what directories read before they connect.
