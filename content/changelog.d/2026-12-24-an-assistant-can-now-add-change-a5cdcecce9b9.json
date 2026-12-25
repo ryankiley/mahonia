@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-24",
+  "added": [
+    "An assistant can now add, change and remove stops on a day’s hike, each at its distance along the route."
+  ],
+  "fixed": [
+    "A stop with a time goes on the right leg when the hike passes the same place twice.",
+    "A stop at the very end of a day stays on that day."
+  ]
+}

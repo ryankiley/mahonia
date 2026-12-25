@@ -221,8 +221,8 @@ export function hikeEnds(d: Pick<TripDay, "entries"> | null | undefined): { from
 
 /** How far off the route a walk's end may be and still say where on it the day is: a
  *  village's centre, or the bus stop the trail leaves from, is rarely on the line. As far
- *  as a sight or water picked for a day may be and still be one the hike passes (the
- *  editor's pinStop): a lighthouse down a short spur, a summit a little off the path. */
+ *  as a stop picked for a day may be and still be one the hike passes
+ *  (shared/stopOnHike): a lighthouse down a short spur, a summit a little off the path. */
 export const END_OFF_ROUTE_M = 2000;
 /** How near a hike's start or end a stop is AT it, and not on the way: dinner in the town a hike
  *  ends in comes after it, and as a pause on it would put the finish at dinner time. */
