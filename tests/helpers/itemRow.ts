@@ -86,7 +86,7 @@ export function mountRowOver(
 export function showChecklistFace(): void {
   const em = useEditorMode();
   em.mode.value = "pack";
-  em.everPacked.value = true;
+  em.everText.value = true;
 }
 
 /** A row lays out its actions by width: the inline buttons on a wide screen, one ⋯ menu

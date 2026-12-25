@@ -6,7 +6,6 @@ import { SvgIcon } from "~/utils/icon";
 import { DAY_WALK, isSleepKind, type DayEntry, type HikeEnd, type ListSnapshot, type NightKind, type PlaceKind, type TripDay, type Waypoint } from "~~/shared/types";
 import { uid as newId } from "~~/shared/id";
 import type { PersonSelection } from "~~/shared/people";
-import { estimateHikes, hikeHours, restingKcal } from "~~/shared/tripPlan";
 import { MAX_DAYS, MAX_LABEL_LEN, type DayPatch } from "~~/shared/ops";
 import { shiftIsoDate } from "~~/shared/calendar";
 import { dayGaps, gapLabel, hasDayGaps, type DayGap } from "~~/shared/dayGaps";
@@ -24,7 +23,6 @@ import { bySortOrder, formatKcal } from "~~/shared/weights";
 import {
   distanceAsTyped,
   distanceFieldValue,
-  formatBodyWeight,
   rowDistance,
   heightStepFor,
   heightValue,
@@ -83,7 +81,7 @@ const days = computed(() =>
   Array.from({ length: shownDayCount(props.snapshot, stored.value.length) }, (_, i) => stored.value[i] ?? null),
 );
 // the day picked under the map, for the map, the profile and the days below (DayKey). The
-// panel stays mounted behind Gear and Packing (GearEditor's everPlan), so it's let go of
+// panel stays mounted behind Gear and Packing (GearEditor's sides), so it's let go of
 // once the plan is off screen: read from the editor's mode, not a prop, which would
 // re-render the hidden panel on every switch.
 const { shown: editorShown } = useEditorMode();
@@ -195,28 +193,7 @@ const {
   days,
 });
 
-// ---- per-day estimates ----
-// Everything here is MODELLED, and the `~` in the template says so on every figure. The
-// mark isn't decoration: it survives copy-paste and the text exporters, where a colour or
-// a tooltip would not, and a number that loses its mark gets quoted back as a fact.
-// A day of several hikes walks each on its own ground and rests once (estimateHikes).
-const estimates = computed(() =>
-  dayHikes.value.map((hs, i) => estimateHikes(hs, { bodyKg: bodyG.value / 1000, loadKg: (packMg.value[i] ?? 0) / 1e6 })),
-);
-// Rounded to the nearest 100. The model admits ±20%; a figure ending in 7 would claim a
-// precision it does not have.
-const roundKcal = (k: number) => Math.round(k / 100) * 100;
-// The (?) beside a day's calories. While the weight is the default it says where to
-// change it: the ⋯ menu's "Your weight…" (BodyWeightModal), and from a day's row nothing
-// else says it exists.
-const burnTip = computed(() => {
-  const at = formatBodyWeight(bodyG.value, bodyUnit.value);
-  return `What walking and resting burn at ${at}${bodyIsDefault.value ? ", a guess until you set your weight in the ⋯ menu" : ""}. Could be 20% either way.`;
-});
-/** the trip's burn: each day's walking and resting, and a day with no hike a day at rest */
-const tripKcal = computed(() =>
-  estimates.value.reduce((s, e) => s + (e?.totalKcal ?? restingKcal(bodyG.value / 1000, 24)), 0),
-);
+const { burnTip, dayKcal, estimates, hoursByHike, tripKcal } = useTripBurn({ dayHikes: () => dayHikes.value, packMg, bodyG, bodyUnit, bodyIsDefault });
 const tripHours = computed(() => estimates.value.reduce((s, e) => s + (e?.hours ?? 0), 0));
 
 // Route allocation has a separate lifecycle from this visual panel: it drives the
@@ -367,8 +344,6 @@ const { here, toggle: toggleHere } = useHere({
 });
 
 const dayHours = computed(() => estimates.value.map((e) => e?.hours));
-/** each of its hikes' own, which the times are guessed by */
-const hoursByHike = computed(() => dayHikes.value.map((hs, i) => hikeHours(hs, (packMg.value[i] ?? 0) / 1e6)));
 /** what each day's hike says of itself: its ground and its longest carry */
 const dayFactLines = factLines(dayHours);
 
@@ -997,7 +972,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
          row of small figures changing under it — not like two different pages. So this is
          the first thing under the headline in both, and what differs (rows here, a chart
          and a map there) starts below it. -->
-    <TripFigures :list="snapshot" :days="days" :load="load" :hours="tripHours" :burn-kcal="roundKcal(tripKcal)" pickable />
+    <TripFigures :list="snapshot" :days="days" :load="load" :hours="tripHours" :burn-kcal="tripKcal" pickable />
     <!-- Whose walk: the person chips, under the figures they choose, where the gear
          view has them under its own. The editor fills it; a list naming nobody leaves
          it empty. -->
@@ -1107,7 +1082,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
           </button>
         </div>
       </li>
-      <li v-show="focusDay == null ? !isFolded(i) : focusDay === i" class="plan__day tripday__day" :data-plan-day="i" :class="{ 'is-drop-into': dropsLast(i) && !!collapsed[d?.id ?? ''] }">
+      <li v-show="focusDay == null ? !isFolded(i) : focusDay === i" class="plan__day tripday__day" :data-spot="`day ${i}`" :data-plan-day="i" :class="{ 'is-drop-into': dropsLast(i) && !!collapsed[d?.id ?? ''] }">
         <div class="plan__dayinner">
         <!-- The heading takes the FOLDER treatment — a day groups a stretch of the walk
              the way a folder groups gear, so it reads at the same level. Its NUMBER is
@@ -1180,7 +1155,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             <Tooltip :text="lightTip(i)" preferred-placement="top">
               <button
                 type="button"
-                class="plan__est"
+                class="tripday__est"
                 :aria-label="daySunTimes[i]!.rise ? `Sunrise ${daySunTimes[i]!.rise}, sunset ${daySunTimes[i]!.set}` : daySunTimes[i]!.text"
               >
                 <!-- the climb's pair, read the same way: the sun coming up, then going down,
@@ -1204,9 +1179,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 
           <span v-if="estimates[i]" class="plan__cell tripday__cell">
             <Tooltip :text="burnTip" preferred-placement="top">
-              <button type="button" class="plan__est" :aria-label="`About ${formatKcal(roundKcal(estimates[i]!.totalKcal))} kcal burned`">
+              <button type="button" class="tripday__est" :aria-label="`About ${formatKcal(dayKcal(i)!)} kcal burned`">
                 <SvgIcon :icon="IconFire2" class="tripday__gl" aria-hidden="true" />
-                <span class="t-num">~{{ formatKcal(roundKcal(estimates[i]!.totalKcal)) }} <span class="t-muted">kcal</span></span>
+                <span class="t-num">~{{ formatKcal(dayKcal(i)!) }} <span class="t-muted">kcal</span></span>
               </button>
             </Tooltip>
           </span>
@@ -1246,7 +1221,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               <span class="t-num prose-link">{{ dayWeather[i]!.line }}</span>
             </a>
             <Tooltip v-else-if="dayWeather[i]!.tip" :text="dayWeather[i]!.tip!" preferred-placement="top">
-              <button type="button" class="plan__est" :aria-label="dayWeather[i]!.label">
+              <button type="button" class="tripday__est" :aria-label="dayWeather[i]!.label">
                 <SvgIcon :icon="dayWeather[i]!.icon!" class="tripday__gl" aria-hidden="true" />
                 <span class="t-num">{{ dayWeather[i]!.line }}</span>
               </button>
@@ -1440,7 +1415,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                     <!-- no `~` on this one: the RANGE is the hedge -->
                     <span class="tripday__hikepart plan__hikepart">
                       <Tooltip v-if="estimates[i]" text="Includes about 10 minutes of breaks an hour. The slope and your pack’s weight set the pace." preferred-placement="top">
-                        <button type="button" class="plan__est" :aria-label="`Walking time ${formatHours(estimates[i]!.hours)}`">
+                        <button type="button" class="tripday__est" :aria-label="`Walking time ${formatHours(estimates[i]!.hours)}`">
                           <SvgIcon :icon="clockIcon(estimates[i]!.hours)" class="tripday__gl" aria-hidden="true" />
                           <span class="plan__fig tripday__fig">{{ formatHours(estimates[i]!.hours) }}</span>
                         </button>
@@ -1829,16 +1804,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    MEANT to hang outside it: the night's kind menu, which opened behind its own clip. */
 .reveal:not(.reveal-enter-active, .reveal-leave-active) > .plan__body {
   overflow: visible;
-}
-/* An estimate that explains itself on hover or focus (the walking time, the light, the
-   burn): the glyph and the figure are one control, laid out as the cell lays them out,
-   in the cell's own foreground. `help`, as the (?) it replaces had. */
-.plan__est {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  color: inherit;
-  cursor: help;
 }
 /* The light, when the walk runs past it: the figure and its sun step FORWARD to full
    foreground, from the row's figure ink. Not --danger: that token is spent on destruction

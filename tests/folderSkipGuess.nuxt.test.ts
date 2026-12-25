@@ -21,7 +21,7 @@ registerEditorEndpoints();
 enableAutoUnmount(afterEach);
 afterEach(() => useGearList().dispose());
 
-const row = (id: string) => ({ id }) as Item;
+const row = (id: string) => ({ id, name: id }) as Item;
 
 describe("a folder's skipped height guess", () => {
   it("hands its row count, nested rows included, to the body as --rows", async () => {

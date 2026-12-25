@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { enableAutoUnmount } from "@vue/test-utils";
 import { mountRowOver, rowProvides } from "./helpers/itemRow";
+import { useEditorMode } from "~/composables/useEditorMode";
 import type { Item, ListSnapshot } from "~~/shared/types";
 import { blankList, item } from "./helpers/list";
 import { gearListStub, quietVaultAccess } from "./helpers/gearList";
@@ -102,5 +103,16 @@ describe("a group row's weight unit", () => {
     expect(snapshot.value.items[0]!.entryUnit).toBe("oz");
     expect(weightField(w)).toBe("35.3"); // 1 L, in ounces
     expect(snapshot.value.items[0]!.unitWeightMg).toBe(1_000_000);
+  });
+
+  it("carries it on the row as it's read, where a pick changes the unit and nothing else", async () => {
+    useEditorMode().everText.value = true;
+    const w = mountRow(item({ id: "tent", name: "Tent", unitWeightMg: 900_000 }));
+    const text = w.find(".item--check");
+    await text.find(".item__unitwrap .optmenu__btn").trigger("click");
+    await text.findAll(".menu__item").find((b) => b.text() === "oz")!.trigger("click");
+    expect(text.find(".item__cweight").text()).toBe("31.7oz");
+    expect(snapshot.value.items[0]).toMatchObject({ entryUnit: "oz", unitWeightMg: 900_000 });
+    expect((text.find(".check__box").element as HTMLInputElement).checked).toBe(false);
   });
 });

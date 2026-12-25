@@ -126,7 +126,7 @@ describe("the editor's row", () => {
     const em = useEditorMode();
     em.mode.value = "edit";
     em.everEdit.value = true;
-    em.everPacked.value = true;
+    em.everText.value = true;
   });
 
   it("keeps the variant out of the name field", () => {

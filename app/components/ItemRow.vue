@@ -1,6 +1,8 @@
 <script lang="ts">
 import { IconArrowsRepeatCircle, IconCodeTree, IconCheckmark1Medium, IconChevronDownMedium, IconCircleDotsCenter1, IconDotGrid2x3, IconFashion, IconFormSquare, IconSlideAdd, IconListAdd, IconMinusMedium, IconPencil2, IconPlusMedium, IconSquareCheck, IconSquareMinus, IconTextIndentLeft, IconTextIndentRight, IconTrashCan, IconUserEdit, IconSafeSimple } from "~/icons/central";
-import type { InjectionKey, Ref } from "vue";
+import type { FunctionalComponent, InjectionKey, Ref } from "vue";
+import ItemName from "./ItemName.vue";
+import { hasNameOrWeight } from "~~/shared/localList";
 import type { Item as ItemT, Person, Unit } from "~~/shared/types";
 
 // What GearEditor derives ONCE per snapshot for every row, reached by inject rather
@@ -28,6 +30,16 @@ export const PEOPLE_CTX: InjectionKey<{
 const NO_ITEMS: ItemT[] = [];
 // Per-item nest-collapse, remembered on this device under gear.nest.<id>
 const nestCollapse = usePersistedCollapse("gear.nest.");
+/** Whether a group of rows has nothing to read. Asked here and not in CSS: a :has() over
+ *  every row is matched again on every switch. */
+export const isBlankGroup = (rows: readonly ItemT[], childrenByParent?: ReadonlyMap<string, readonly ItemT[]>) =>
+  rows.every((it) => !hasNameOrWeight(it) && !childrenByParent?.get(it.id)?.length);
+// The text face's name: the link it is on the share page, and plain words while packing,
+// where the whole row is the tick. A component of its own so that Packing draws the names
+// again and not the rows; Edit and Done draw neither, so it asks only whether you're packing.
+const RowName: FunctionalComponent<{ item: ItemT; group: boolean }> = (props) =>
+  h(ItemName, { ...props, search: !inject(ROW_FACES, useEditorMode()).packing.value });
+RowName.props = ["item", "group"];
 </script>
 
 <script setup lang="ts">
@@ -52,7 +64,8 @@ import { consumableIcon } from "~/utils/itemMarks";
 import { isKitWorthy, isVaultWorthy, vaultNormKey, vaultRowFields } from "~~/shared/vault";
 import { motionIsInstant } from "~/plugins/inputModality.client";
 
-// The editor's row — editable by default, a checklist row in packing mode. A nested item
+// The editor's row, in two faces: its fields, and its text, which is read, or packed with a
+// checkbox in front. A nested item
 // renders the SAME row with `nested` set (indented, one level only). The share view
 // (/s) renders ReadonlyItemRow instead, so this component (and the editor graph it
 // pulls in) never ships to a read-only page.
@@ -67,7 +80,7 @@ const props = withDefaults(
     // name/weight-sorted folder indents under the row you actually see above
     prevId?: string | null;
     // NO `packed` prop — deliberately. Which face of the row shows (checklist vs
-    // editable) is decided by CSS off the editor body's data-face (atoms/item.scss);
+    // editable) is decided by CSS off its folder's data-rowface (atoms/item.scss);
     // as a prop, every mode switch re-rendered every row on the page. Handlers that
     // need the mode read useEditorMode at CALL time, which registers no reactive
     // dependency — see that composable's header.
@@ -98,7 +111,10 @@ const { vaultGear, vaultGearAsked, vaultGearSettled } = c;
 // The two mount latches (each row face mounts the first time its mode is entered and
 // then stays, CSS-hidden elsewhere) and the mode itself, for event handlers only —
 // neither `mode` nor anything else here changes per switch in a way this row renders.
-const { mode: editorMode, everEdit, everPacked } = useEditorMode();
+const editorMode = useEditorMode();
+const { rowFace } = editorMode;
+// its folder's, where it has one (useStagedFace)
+const { everEdit, everText } = inject(ROW_FACES, editorMode);
 
 // ---- nesting: children render as the SAME row, indented under this one ----
 // A row with children is a "group": its weight column shows the group total (own +
@@ -169,6 +185,13 @@ function onTick(e: Event) {
   el.checked = tick.value === "checked";
   el.indeterminate = tick.value === "mixed";
 }
+// To read, the row is a <label> with no box showing, and a press on it must not tick one.
+// Its links and its chevron keep their own press.
+function onTextPress(e: MouseEvent) {
+  if (rowFace.value === "read" && !(e.target as Element).closest("a, button")) e.preventDefault();
+}
+// a row nobody has filled in yet: nothing on it to read (atoms/item.scss)
+const blank = computed(() => !isParent.value && !hasNameOrWeight(props.item));
 // Indent (nest under the row above): only a top-level, childless row with a row
 // above it in DISPLAY order can (keeps nesting one level deep; prevId comes from
 // the parent's v-for, so a sorted folder nests under the row you see, not the
@@ -243,10 +266,10 @@ function onGripKey(e: KeyboardEvent) {
 const wrapRef = useTemplateRef<HTMLElement>("wrapRef");
 const isPendingBlank = computed(() => c.pendingBlankId.value === props.item.id);
 function onRowBlur(e: FocusEvent) {
-  // packing mode shares the row wrapper but has no editable fields — a checkbox
+  // the text face shares the row wrapper but has no editable fields — a checkbox
   // blur must never discard a (still-unnamed) row. Read at call time: a handler
-  // read of the mode ref registers no reactive dependency (see useEditorMode).
-  if (editorMode.value === "pack") return;
+  // read of the ref registers no reactive dependency (see useEditorMode).
+  if (rowFace.value !== "edit") return;
   const next = e.relatedTarget as Node | null;
   if (wrapRef.value?.contains(next)) return; // focus moved within the row — keep
   // focus left the window entirely (alt-tab / app switch) rather than moving
@@ -1003,6 +1026,18 @@ const showFix = computed(
     props.item.unitWeightMg > 0 &&
     formatWeight(props.item.unitWeightMg, rowUnit.value) !== formatWeight(props.item.catalogWeightMgAtLink, rowUnit.value),
 );
+/** The unit's menu, one on each face. */
+const unitMenu = computed(() => {
+  const who = props.item.name || (isParent.value ? "this group" : "this item");
+  return {
+    class: "item__unitwrap",
+    options: WEIGHT_UNIT_OPTIONS,
+    current: rowUnit.value,
+    label: `Weight unit for ${who}`,
+    title: `Unit for ${who}`,
+    onPick: (u: string) => onRowUnit(u as Unit),
+  };
+});
 /** the catalog's figure as this row reads, for the mark's tooltip and its first entry */
 const catalogShown = computed(() => formatWeight(props.item.catalogWeightMgAtLink ?? 0, rowUnit.value));
 function openFix() {
@@ -1045,23 +1080,24 @@ function dismissFix() {
     :data-item-id="item.id"
     :data-parent="item.parentId || null"
     :data-person="personSlotAttr"
+    :data-blank="blank || null"
     :class="{ 'is-dragging': isDragging, 'is-drop-before': isDropBefore, 'is-nest-parent': isNestParent, 'is-leaving': leaving }"
     @focusout="onRowBlur"
     @focusin="onRowFocusIn"
     @click.capture="flushPendingEdit"
   >
-    <!-- editing↔packing swap, decided by CSS rather than by this component. Which face
-         shows follows the editor body's data-rowface (atoms/item.scss), and so does
+    <!-- which face shows is decided by CSS rather than by this component. It
+         follows its folder's data-rowface (atoms/item.scss), and so does
          what a switch animates: the marks one face has and the other doesn't, and the
          name sliding the checkbox's width. (A row whose faces differ in height eases
-         to the new one: GearEditor's row fold.) What this template decides is only
-         whether each face has ever been NEEDED (the useEditorMode latches): a face
-         mounts the first time its mode is entered and then stays for the page's life,
-         display:none'd in the other modes. So a mode switch mounts nothing, unmounts
-         nothing, and re-renders nothing here — flipping one body attribute is the
-         entire act. The checklist face never mounts for a list that never enters
-         packing mode, and a list OPENED in packing builds no edit faces either. -->
-      <label v-if="everPacked" class="item-row item item--check" :class="{ 'item--done': tick === 'checked' }">
+         to the new one: foldRows, utils/keepPlace.ts.) What this template decides is only
+         whether each face has ever been NEEDED (the useStagedFace latches): a face
+         mounts the first time it's needed and then stays for the page's life,
+         display:none'd under the other. So a switch mounts nothing, unmounts
+         nothing, and re-renders nothing here — flipping one attribute is the
+         entire act. The text face never mounts for a list that is only ever edited,
+         and a list opened to be read builds no edit faces until Edit is pressed. -->
+      <label v-if="everText" class="item-row item item--check" :class="{ 'item--done': tick === 'checked' }" @click="onTextPress">
       <!-- checkbox visuals come from the icon set (Square empty / SquareCheck checked —
            the same glyph as the header's packing toggle, and the two share an identical
            outer square so the swap reads as the tick appearing); the real <input> stays
@@ -1092,7 +1128,7 @@ function dismissFix() {
         <SvgIcon v-if="isParent" :icon="IconSquareMinus" class="check__icon check__icon--mixed" aria-hidden="true" />
         <SvgIcon :icon="IconSquareCheck" class="check__icon check__icon--check" aria-hidden="true" />
       </span>
-      <span class="item__cname" :class="{ 'item__cname--group': isParent }"><ItemName :item="item" :group="isParent" /><span v-if="isParent && rowKcal > 0" class="t-muted item__gkcalinline"> · {{ formatKcal(rowKcal) }} kcal</span><NestChevron
+      <span class="item__cname" :class="{ 'item__cname--group': isParent }"><RowName :item="item" :group="isParent" /><span v-if="rowKcal > 0" class="t-muted" :class="isParent ? 'item__gkcalinline' : 'item__ckcal'"> · {{ formatKcal(rowKcal) }} kcal</span><NestChevron
           v-if="isParent"
           :collapsed="nestCollapsed"
           :label="item.name || 'group'"
@@ -1100,7 +1136,8 @@ function dismissFix() {
           @mousedown.prevent
           @toggle="toggleNest"
         /></span>
-      <!-- FROM HERE ON THIS FACE IS THE EDIT ROW, READ. Packing is Gear with a checkbox
+      <!-- FROM HERE ON THIS FACE IS THE EDIT ROW, READ: what a list opens as, and what
+           packing puts a checkbox in front of. Packing is Gear with a checkbox
            in front (Ryan, 2026-12-15: "I just want packing to feel like gear mode but
            with a checkmark"), so every cell below says what the edit face's cell says,
            in its place and its voice, with the controls taken out: the count, the
@@ -1113,10 +1150,11 @@ function dismissFix() {
            edit row's is. -->
       <span v-if="isWater || !bareGroup" class="t-num item__cqty" :class="{ 'item__cqty--one': !isWater && item.qty === 1, 'item__cqty--water': isWater }"><span class="item__cqtynum">{{ isWater ? litersDisplay : item.qty }}</span><span class="t-muted item__cqtyunit">{{ isWater ? "L" : "×" }}</span></span>
       <!-- the weight the edit row's field holds (one of the thing, a group's total,
-           water's from its litres), its unit, and an empty box the width of the edit
-           row's unit chevron, so the figure ends where the field's does whatever the
-           unit. A dash for no weight, the field's placeholder. -->
-      <span class="t-num item__cweight" :class="{ 'item__cweight--derived': isWater || isParent, 'item__cweight--alone': !isWater && bareGroup }"><span class="item__cweightnum">{{ (isParent ? groupWeight : weightDisplay) || "—" }}</span><span class="t-muted item__cwunit">{{ rowUnit }}</span><span class="item__cwchev" aria-hidden="true" /></span>
+           water's from its litres), and the edit row's own unit menu: which unit a figure
+           reads in is yours to pick without unlocking the list, as the total's is (Ryan,
+           2026-12-23). Packing shows the unit alone (atoms/item.scss), since a press there
+           ticks the row. A dash for no weight, the field's placeholder. -->
+      <span class="t-num item__cweight" :class="{ 'item__cweight--derived': isWater || isParent, 'item__cweight--alone': !isWater && bareGroup }"><span class="item__cweightnum">{{ (isParent ? groupWeight : weightDisplay) || "—" }}</span><OptionMenu v-bind="unitMenu"><template #trigger="{ open }"><span class="t-muted item__unit">{{ rowUnit }}</span><SvgIcon :icon="IconChevronDownMedium" class="chev item__unitchev" :class="{ 'is-open': open }" size="xs" aria-hidden="true" /></template></OptionMenu></span>
       <!-- the edit row's trailing places, read: the mark where its class cell is lit (the
            shared static chip, atoms/item.scss, for worn and consumable; water's fixed
            droplet), and on a list that names people the carrier's dot where its person
@@ -1494,14 +1532,7 @@ function dismissFix() {
                is exactly the number you want to see in ounces. Water carries it too, on
                the same grounds: its weight is derived from the litres beside it, but
                which unit that derived figure reads in is still yours to pick. -->
-          <OptionMenu
-            class="item__unitwrap"
-            :options="WEIGHT_UNIT_OPTIONS"
-            :current="rowUnit"
-            :label="`Weight unit for ${item.name || (isParent ? 'this group' : 'this item')}`"
-            :title="`Unit for ${item.name || (isParent ? 'this group' : 'this item')}`"
-            @pick="(u) => onRowUnit(u as Unit)"
-          >
+          <OptionMenu v-bind="unitMenu">
             <template #trigger="{ open }">
               <span class="t-muted item__unit">{{ rowUnit }}</span>
               <!-- The mark that says "this is a control". Without it the unit was text
@@ -1962,7 +1993,8 @@ function dismissFix() {
      difference to keep its own --space-3 to the name. The whole row is the tap target,
      so the --field-h line (+ padding) is already a comfortable hit area. */
   @media not all and (max-width: $bp-stack) {
-    --row-gap: 0 var(--item-gap);
+    --check-gap: var(--item-gap);
+    --row-gap: 0 var(--check-gap);
     grid-template-rows: minmax(var(--field-h), auto);
     min-height: var(--field-h);
     > .check {
@@ -2073,19 +2105,13 @@ function dismissFix() {
 .item__cqty--one .item__cqtynum {
   color: var(--foreground-tertiary);
 }
-/* THE WEIGHT: the figure, its unit, and the chevron's box. Laid out as the edit row's
-   cell is (the field, --space-1, then the unit menu's word, --icon-gap and its --icon-xs
-   chevron), so the figure ends where the field's does for every unit. */
+/* THE WEIGHT: the figure and the unit menu, laid out as the edit row's cell is, so the
+   figure ends where the field's does for every unit. */
 .item__cweight {
   display: flex;
   justify-content: flex-end;
   align-items: baseline;
   gap: var(--space-1);
-}
-.item__cwchev {
-  flex: none;
-  width: calc(var(--chev-w) * var(--icon-xs));
-  margin-left: calc(var(--icon-gap) - var(--space-1));
 }
 /* a group's total and water's weight are read, not typed, and the edit row sets them
    in its derived voice (.item__weight .field:read-only): the same here */
@@ -2183,6 +2209,10 @@ function dismissFix() {
     text-align: center;
     font-style: normal;
   }
+}
+/* a row's calories, which only reading says (atoms/item.scss) */
+.item__ckcal {
+  white-space: nowrap;
 }
 /* packed = "in the bag", so it reads as done (dimmed), NOT excluded — the check
    mark carries the state; a strikethrough would say "removed/crossed off". */
@@ -3203,7 +3233,8 @@ function dismissFix() {
   .item--check {
     --meta-gap: clamp(var(--space-3), 2vw, var(--space-4));
     --row-cols: auto auto auto 1fr;
-    --row-gap: var(--space-1) var(--meta-gap); /* row-gap · column-gap */
+    --check-gap: var(--meta-gap);
+    --row-gap: var(--space-1) var(--check-gap); /* row-gap · column-gap */
   }
   /* checkbox in the left column, centred on the name's line, its own --space-3 from
      the name whatever the line's gap */

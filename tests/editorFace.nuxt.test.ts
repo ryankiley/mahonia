@@ -1,5 +1,5 @@
-// The gear's face (useEditorMode): how the gear looks, edit or pack. It is the mode, held
-// through Trip, and the rows' faces, the pack bar and the folders' headings are keyed on
+// The gear's face (useEditorMode): how the gear looks, read, edit or pack. It is the mode
+// and the lock, held through Trip, and the rows' faces, the pack bar and the folders' headings are keyed on
 // it rather than on the mode, so a switch to or from Trip changes none of them. Keyed on
 // the mode, leaving Packing for Trip turned every row on screen to its edit face inside
 // the view that was fading out, and a list opened in Packing, which has built no edit
@@ -164,6 +164,41 @@ describe("the rows' face", () => {
     vi.advanceTimersByTime(h);
     expect(em.shown.value).toBe("gear");
     expect(em.rowFace.value).toBe("pack");
-    expect(em.everPacked.value).toBe(true);
+    expect(em.everText.value).toBe(true);
+  });
+
+  it("turns to be read on Done, and back on Edit, with the lock", async () => {
+    const em = await openedIn(null);
+    const h = await half();
+    em.editing.value = false;
+    await nextTick();
+    expect(em.face.value).toBe("read");
+    expect(em.rowFace.value).toBe("edit");
+    expect(em.unlocked.value).toBe(true);
+    vi.advanceTimersByTime(h);
+    expect(em.rowFace.value).toBe("read");
+    expect(em.unlocked.value).toBe(false);
+    expect(em.everText.value).toBe(true);
+    em.editing.value = true;
+    await nextTick();
+    vi.advanceTimersByTime(h);
+    expect(em.rowFace.value).toBe("edit");
+    expect(em.unlocked.value).toBe(true);
+  });
+
+  it("turns at once behind a trip, and leaves a gear left in Packing alone", async () => {
+    const em = await openedIn("plan");
+    em.editing.value = false;
+    await nextTick();
+    expect(em.unlocked.value).toBe(false);
+    expect(em.rowFace.value).toBe("read");
+    em.mode.value = "pack";
+    await nextTick();
+    vi.advanceTimersByTime(1000);
+    em.mode.value = "plan";
+    await nextTick();
+    em.editing.value = true;
+    await nextTick();
+    expect(em.face.value).toBe("pack");
   });
 });

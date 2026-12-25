@@ -27,11 +27,7 @@ export function useGearEditorView({
   const controller = useGearList();
   const snapshot = controller.snapshot;
   const totals = controller.totals;
-  const { mode, face, rowFace, shown, everPlan, switching: modeSwitching } = useEditorMode();
-  // the rows' face, not the mode: a folder's heading keeps its packing form through Trip
-  // and changes when its rows do (useEditorMode), and no folder re-renders for a switch
-  // to or from Trip
-  const packed = computed(() => rowFace.value === "pack");
+  const { mode } = useEditorMode();
 
   // The three row tables a structural edit rebuilds. Each keeps last time's array for any
   // group whose rows didn't change (keepUnchangedGroups, shared/weights), so an add, a
@@ -153,24 +149,17 @@ export function useGearEditorView({
     chipWeights,
     clearChecks,
     emptyFilterName,
-    everPlan,
-    face,
     filteredItems,
     filterCaption,
     hasUnassigned,
     headline,
     itemsByFolder,
-    mode,
-    modeSwitching,
-    packed,
     packProgress,
     people,
     peopleOpen,
     personFilter,
     personFilterAttr,
     personSlotById,
-    rowFace,
-    shown,
     sortedFolders,
     tripLengthM,
     ungrouped,

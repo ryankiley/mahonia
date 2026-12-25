@@ -5,7 +5,8 @@
 // render none of it.
 //
 // FOUR ATTRIBUTES. data-mode is the mode picked: edit, pack or plan. data-face is how
-// the gear looks, edit or pack: the mode, held through Trip (useEditorMode). Everything
+// the gear looks, to read, to edit or to pack: the mode and the lock, held through Trip
+// (useEditorMode). Edit and Done are one more switch of it, on the same sequence. Everything
 // Gear ↔ Packing swaps is keyed on the face, so a switch to or from Trip changes none of
 // it: the view that leaves fades as it stood, and comes back as it left. data-rowface is
 // the face the rows wear: data-face half a fade late, when the slots start to move,
@@ -17,18 +18,17 @@
 //   --t-out   what leaves fades at once, over half the fade's beat
 //   --t-slot  every slot that changes size moves together, half a fade after the switch,
 //             so the page reflows once and nothing rides a slot still moving. On the
-//             MOVE spring: the header's swap carries the whole list 130px or more, which
-//             is travel (tokens.scss names the pack bar under it), and on the step
-//             spring it was at full speed by its third frame
+//             MOVE spring: the add rows carry the list between them, which is travel, and
+//             on the step spring it was at full speed by its third frame
 //   --t-in    what arrives fades in half a move after that, when the slots have all but
 //             settled, and from REST (the step spring): on the fade spring, which is
-//             launched, the breakdown was half there one frame after it began (Ryan,
+//             launched, what arrived was half there one frame after it began (Ryan,
 //             2026-11-25: "there should be more ease", "a hair too quick")
 //   --mode-end hidden things flip visibility once the slots have settled
 // The destination state's transition list is the one that runs: arriving lands on a
 // rule's base state, leaving on its mode state, which is why each state carries its own.
-// Gear ↔ Packing is a swap of slots (the totals breakdown for the pack bar, the rows'
-// heights and add rows folding); Gear ↔ Trip is a crossfade through the page, a cover
+// Gear ↔ Packing swaps the totals' figures in place, the rows' heights and the add rows
+// folding; Gear ↔ Trip is a crossfade through the page, a cover
 // over the views while they change places.
 // A switch made from the keyboard runs none of it: atoms/modality.scss zeroes the
 // springs' lengths, which is every duration and delay here, and useEditorMode raises
@@ -51,84 +51,24 @@
   --t-out: var(--mode-slot) var(--spring-fade);
 }
 
-// ── Gear ↔ Packing: the pack bar ─────────────────────────────────────────────
-/* the bar's slide (its layout is GearEditor's). To and from Trip it is one more block
-   of the gear view: its slot is the face's and doesn't move, and it goes under the
-   cover with the rest. */
-.packbar-reveal {
-  transition:
-    grid-template-rows var(--t-slot),
-    margin-top var(--t-slot),
-    visibility 0s linear 0s;
+// ── Gear ↔ Packing: the totals' figures ──────────────────────────────────────
+/* What's packed takes the chips' place, in one cell (TotalsBar), and the rest of the
+   breakdown stands: nothing above the list changes height, so in the switch the rows only
+   move sideways, for the checkbox. The breakdown used to fold away for a bar under it, and
+   carried the list up 132px on a phone and back (Ryan, 2026-12-23: "The text moves up and
+   down rather than just left to right"). There is no slot to wait out, so one fades into the
+   other with no gap: a wait left the spot empty for 300ms, and it flickered. */
+.editor__body :is(.packbar, .totals__chips) {
+  transition: opacity var(--spring-fade-dur) var(--spring-fade), visibility 0s;
 }
-/* Collapsed, the bar pulls the body's own gap back in as well: it mounts the moment
-   the list has its first item (v-if on the data), and a 0-height flex child still
-   brings the body's --space-5 gap with it — which is what shoved the folders down
-   24px on the first "Add an item" (measured 2026-10-17). margin-top rides the
-   transition, so on entering packing the gap opens on the same spring as the bar. */
-.editor__body:not([data-face="pack"]) .packbar-reveal {
-  grid-template-rows: 0fr;
-  margin-top: calc(-1 * var(--space-5));
-  visibility: hidden;
-  /* leaving: visibility flips at the very end, once the slot has closed */
-  transition:
-    grid-template-rows var(--t-slot),
-    margin-top var(--t-slot),
-    visibility 0s linear var(--mode-end);
-}
-/* the bar's text: in at --t-in with a 4px settle, out at once */
-.packbar {
-  transition:
-    opacity var(--t-in),
-    translate var(--spring-step-dur) var(--spring-step) var(--mode-in);
-}
-.editor__body:not([data-face="pack"]) .packbar {
+.editor__body:not([data-face="pack"]) .packbar,
+.editor__body[data-face="pack"] .totals__chips {
   opacity: 0;
-  translate: 0 var(--space-1);
-  transition:
-    opacity var(--spring-fade-dur) var(--spring-fade),
-    translate var(--spring-step-dur) var(--spring-step);
+  visibility: hidden;
+  transition: opacity var(--spring-fade-dur) var(--spring-fade), visibility 0s linear var(--spring-fade-dur);
 }
 
-// ── Gear ↔ Packing: the totals breakdown ────────────────────────────────────
-.totals__breakdown {
-  /* folds on the mode switch's one sequence (--t-slot / --t-in / --t-out above)
-     instead of taking 22–108px out of the page in one frame; the clip exists only
-     when folded and folding, since the chips hold tooltips */
-  transition:
-    grid-template-rows var(--t-slot),
-    margin-top var(--t-slot),
-    visibility 0s linear 0s;
-}
-.editor__body[data-face="pack"] .totals__breakdown {
-  grid-template-rows: 0fr;
-  margin-top: 0;
-  visibility: hidden;
-  transition:
-    grid-template-rows var(--t-slot),
-    margin-top var(--t-slot),
-    visibility 0s linear var(--mode-end);
-}
-/* the chips: in at --t-in once the slots have settled, out at once */
-.totals__breakdowninner {
-  transition: opacity var(--t-in);
-}
-.editor__body[data-face="pack"] .totals__breakdowninner {
-  opacity: 0;
-  transition: opacity var(--spring-fade-dur) var(--spring-fade);
-  overflow: hidden;
-}
-/* Opening, nothing clips it. Its parts stand at rest from the first frame (TotalsBar:
-   nothing in the box shrinks), so it hangs below a track that is still opening — unseen
-   until --t-in, and by then by the track's last 6px, which fall in the gap above the
-   list. Clipped to the track, the last line of the legend faded in with its feet cut
-   off. What the clip also did was keep an unseen breakdown from taking the pointer over
-   the list's first rows while it waits, and that is all that is kept. */
-.editor__body.is-rowswitching:not([data-face="pack"]) .totals__breakdowninner {
-  pointer-events: none;
-}
-
-// ── Gear ↔ Packing: each folder's add row ────────────────────────────────────
+// ── Editing ↔ the rest: each folder's add row ────────────────────────────────────
 /* The add row FOLDS on a mode switch (--t-slot / --t-in / --t-out above), rather
    than vanishing 45px per folder in one frame: a one-track grid whose track, top
    padding and divider close with the other slots (the button's own padding too,
@@ -158,7 +98,7 @@
   min-height: 0;
   overflow: hidden;
 }
-.editor__body[data-face="pack"] .folder__add {
+.editor__body:not([data-face="edit"]) .folder__add {
   grid-template-rows: 0fr;
   padding-top: 0;
   border-top-width: 0;
@@ -171,23 +111,27 @@
     opacity var(--spring-fade-dur) var(--spring-fade),
     visibility 0s linear var(--mode-end);
 }
-.editor__body[data-face="pack"] .folder__add > :where(.folder__addbtn) {
+.editor__body:not([data-face="edit"]) .folder__add > :where(.folder__addbtn) {
   padding-block: 0; /* the button's own 12px, or the fold stops there */
 }
 
 // ── Gear ↔ Packing: each row's height ────────────────────────────────────────
-/* A row swaps faces in one frame (atoms/item.scss), and its two faces are not always
-   one height. The edit face carries the note on a line of its own, and on a row whose
-   weight has drifted from its catalog link the suggest-a-fix line under the row
-   (.item-wrap > .reveal, which leaves with the edit face); the checklist face shows
-   the gear type and nothing else. So a row's HEIGHT is one of this switch's slots:
-   GearEditor's row fold (a script on the rows' face, nothing in this file) reads every
-   on-screen row's height before the swap and after it, and eases each one that
-   changed from the old to the new on the move spring, with the other slots. The rows
-   swap at --mode-slot (data-rowface), so the face that arrives starts in a box that
-   starts to move: swapped at the press, it stood a half fade in the old row's box,
-   over the gap a note had left or with the note cut through. The rows below it move
-   with it rather than jumping a line in one frame. */
+/* A slot too, and nothing in this file: foldRows, utils/keepPlace.ts. */
+
+// ── Reading ↔ editing: the list's head, and the trip ─────────────────────────
+/* The gear is one set of rows that turns its face (atoms/item.scss). These two are drawn
+   twice, a side to read and a side to edit, one shown (GearEditor's reading and editing
+   notes). They change places with the rows' faces, and the head's height is one more slot:
+   it folds as a row does (foldRows). */
+/* what only the editing head has, a line to add a trail or dates on, leaves and arrives as
+   a row's own marks do. The dates it already holds are on both. */
+.head[data-leaving="read"] .head__add:not([data-set]) {
+  opacity: 0;
+  transition: opacity var(--t-out);
+}
+.head[data-entering] .head__add:not([data-set]) {
+  animation: fade-in var(--t-row-in) backwards;
+}
 
 // ── Gear ↔ Trip: a crossfade ─────────────────────────────────────────────────
 /* THE VIEW THAT ISN'T ON SCREEN is display: none, keyed on the body's data-shown: out
@@ -245,7 +189,7 @@
   transition: opacity var(--t-out);
 }
 
-// ── Gear ↔ Packing: the add-folder row ───────────────────────────────────────
+// ── Editing ↔ the rest: the add-folder row ───────────────────────────────────────
 /* Edit-face furniture with no slot of its own, so it fades where it stands and its
    display rides the fade: one button, nothing under it to restyle. Keyed on the face,
    so to and from Trip it is one more block of the gear view, under the cover with the
@@ -253,7 +197,7 @@
 .editor__addfolder {
   transition: opacity var(--t-view-in);
 }
-.editor__body[data-face="pack"] .editor__addfolder {
+.editor__body:not([data-face="edit"]) .editor__addfolder {
   opacity: 0;
   transition:
     opacity var(--t-out),

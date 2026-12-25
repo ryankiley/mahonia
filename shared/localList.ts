@@ -12,7 +12,7 @@
 // the share views, none of which edit anything.
 
 import type { Op } from "./ops";
-import type { ListMeta, ListSnapshot, TripDay } from "./types";
+import type { Item, ListMeta, ListSnapshot, TripDay } from "./types";
 
 /** A list persisted to this browser's IndexedDB so its edits survive a reload. */
 export interface LocalListRecord {
@@ -25,6 +25,9 @@ export interface LocalListRecord {
   account?: string;
 }
 
+/** Whether a row has anything on it to save, or to read. */
+export const hasNameOrWeight = (i: Pick<Item, "name" | "unitWeightMg">): boolean => i.name.trim() !== "" || i.unitWeightMg > 0;
+
 /**
  * A list "has content" once any ITEM carries a name or a weight, or once it holds a
  * trip (holdsTrip). The editor doesn't save a draft to the server, links and all,
@@ -33,7 +36,7 @@ export interface LocalListRecord {
  * Asking for a link saves a list whatever it holds (useGearList's saveDraft).
  */
 export function hasRealContent(s: ListSnapshot): boolean {
-  return s.items.some((i) => i.name.trim() !== "" || i.unitWeightMg > 0) || holdsTrip(s);
+  return s.items.some(hasNameOrWeight) || holdsTrip(s);
 }
 
 /** The list's fields that are each a trip on their own: a typed distance, a route's line,

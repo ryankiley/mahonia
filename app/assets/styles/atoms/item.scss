@@ -33,16 +33,17 @@
   gap: var(--row-gap, var(--item-gap));
 }
 
-/* ---- which row face the editor's mode shows -----------------------------------
-   The gear↔packing swap, decided HERE and not in ItemRow. Each item renders up to
-   two faces — the editable row and the checklist row (.item--check) — and both stay
-   mounted once seen (ItemRow's useEditorMode latches); the editor body's data-rowface
-   picks the visible one (the mode, held through Trip, so the rows a switch to Trip
-   fades out keep the face they are fading in, and half a fade late, so a row swaps
-   when its height starts to move). CSS rather than a prop on purpose: as a prop, a mode
+/* ---- which face the editor's rows show -----------------------------------------
+   Reading, editing and packing, decided HERE and not in ItemRow. Each item renders up to
+   two faces — its fields, and its text (.item--check), which is read as it is and packed
+   with a checkbox in front — and both stay mounted once seen (ItemRow's useEditorMode
+   latches); its folder's data-rowface picks the visible one (read, edit or pack,
+   held through Trip, so the rows a switch to Trip fades out keep the face they are
+   fading in, and half a fade late, so a row swaps when its height starts to move). CSS
+   rather than a prop on purpose: as a prop, a mode
    switch re-rendered every row on the page just to flip which face displayed —
    ~150 × an ~80-node subtree, a half-second stall on a long list. Flipping one
-   attribute up on the body costs a style recalc and nothing else.
+   attribute on each folder costs a style recalc and nothing else.
    Editor-only by scope (.editor__body): the share views render one face and no
    editor body, the vault pane sits outside it, so neither is touched. display:none
    keeps the hidden face out of layout, paint and the accessibility tree exactly as
@@ -50,8 +51,9 @@
    hidden the same way (the gear type / note sub-line and the catalog's mark live
    inside the edit face and go with it) — it used to be a v-if on the same prop,
    unmounted for the same cost. The two faces stand the same height; where they
-   don't (a long note that wraps one line sooner beside the checkbox) the row eases to
-   its new height on the switch's slot beat: GearEditor's row fold, see modeswitch.scss. */
+   don't (a name too long for its field, a note that wraps one line sooner beside the
+   checkbox) the row eases to
+   its new height on the switch's slot beat: the row fold, see modeswitch.scss. */
 /* !important, like print.scss's chrome-off rule and for the same reason: this is a
    STATE gate, not layout, and it has to beat whatever layout the faces carry. It
    already lost once — ItemRow's mobile stack (`.item-wrap .item:not(.item--check)`,
@@ -59,23 +61,56 @@
    the atoms, so a phone in packing mode showed every row twice: the checklist face
    with the edit face still standing under it. Specificity arithmetic can't hold
    this line (the next scoped face rule re-runs the race); importance ends it. */
-.editor__body:not([data-rowface="pack"]) .item--check {
+.editor__body [data-rowface="edit"] .item--check,
+.editor__body [data-rowface]:not([data-rowface="edit"]) .item-row:not(.item--check),
+.editor__body [data-rowface]:not([data-rowface="edit"]) .item-nest__add {
   display: none !important;
 }
-.editor__body[data-rowface="pack"] .item-row:not(.item--check),
-.editor__body[data-rowface="pack"] .item-nest__add {
+/* To read, a row has no box, and one nobody has filled in has nothing on it at all: it goes,
+   and so does a folder of only those, as an empty one does on the share page. A row's
+   calories are for reading; packing keeps to what the edit row says. */
+.editor__body [data-rowface="read"] :is(.item--check > .check, .item-wrap[data-blank]),
+.editor__body [data-rowface="read"][data-blank],
+.editor__body [data-rowface]:not([data-rowface="read"]) .item__ckcal {
   display: none !important;
+}
+.editor__body [data-rowface="read"] {
+  .item--check {
+    /* the box's column goes, and the gap after it */
+    margin-inline-start: calc(-1 * var(--check-gap));
+    cursor: auto;
+  }
+  .item--done {
+    opacity: 1; /* packed or not is packing's to say */
+  }
+}
+/* packing: a press on the row ticks it, so the unit is a word there and not a menu */
+.editor__body [data-rowface="pack"] .item--check .item__unitwrap {
+  pointer-events: none;
+  .optmenu__btn {
+    visibility: hidden; /* out of the tab order */
+  }
+  .item__unit {
+    visibility: visible;
+  }
+}
+/* a name breaks where its field does (the root's `pretty` leaves no word alone on a last
+   line, which a field can't), as the sub-line under it does (ItemRow) */
+.editor__body :is(.item__cname, .folder__name) {
+  text-wrap: stable;
 }
 
-/* THE SWITCH, ROW BY ROW. The two faces are one design (the checklist face is the edit
-   row read, with a checkbox in front: ItemRow), so a switch changes only what one face
+/* THE SWITCH, ROW BY ROW. The two faces are one design (the text is the edit row read,
+   and packing puts a checkbox in front of it: ItemRow), so a switch changes only what one
    has and the other doesn't, on the mode switch's one sequence (modeswitch.scss):
-   OUT, at the press (data-face has flipped, data-rowface not yet): the leaving face's own
-   marks fade over --t-out. The edit row's unit chevron, empty class ring, trailing
-   cluster (all but a carrier's dot), catalog mark and stepper buttons; the checklist's
-   box.
-   SLOT, at the swap: the name and its sub-line slide the checkbox's width from where the
-   other face had them, on the move spring the rest of the page moves on. On a phone the
+   OUT, at the press (data-face has flipped, data-rowface not yet), on the rows on screen
+   (data-leaving, keepPlace.ts): the leaving face's own marks fade over --t-out. Keyed on the
+   body, it started 767 animations on a list of 149, on rows nobody could see. The edit row's
+   empty class ring, trailing cluster (all but a carrier's dot), catalog mark and stepper buttons; the checklist's
+   box; the calories a row says to be read; and the unit's chevron, which packing alone
+   goes without.
+   SLOT, at the swap: to and from packing, the name and its sub-line slide the checkbox's
+   width from where the other face had them, on the move spring the rest of the page moves on. On a phone the
    count · weight line too, which starts at the name's edge on the checklist and at the
    row's on the edit face.
    IN, half a move later: the arriving face's own marks fade in, on the step spring from
@@ -84,44 +119,53 @@
    carrier's dot are the same in the same place on both faces; the whole face fading in
    made all of it blink out at the swap and back (Ryan, 2026-12-15: packing should "feel like gear mode
    but with a checkmark").
-   The SLOT and IN halves are animations on the rows GearEditor marks for the length of a
-   switch (data-entering: the ones on screen), because display:none→grid restarts an
+   The SLOT and IN halves are animations on the rows foldRows
+   (utils/keepPlace.ts) marks for the length of a
+   switch (data-entering: the ones on screen, each saying the face it leaves), because display:none→grid restarts an
    animation where a transition has nothing to start from. Not on load, not when a latch
    first mounts a face, not on a row nobody can see, not to or from Trip (the view goes
-   under the crossfade's cover whole). The keyboard zeroes the springs and GearEditor
+   under the crossfade's cover whole). The keyboard zeroes the springs and foldRows
    marks no row. The frames are the shared `fade-in` (main.scss) and `row-scoot` below. */
 .editor__body {
   /* what the name column gives up to the checkbox: its glyph and its gap */
   --check-scoot: calc(var(--icon) + var(--space-3));
 }
-/* the face that arrives on a marked row, and what the edit row has that the checklist
+/* the face that arrives on a marked row, and what the edit row has that its text
    doesn't (its stepper buttons too, which rest hidden and so only ever leave) */
-$to-pack: '.editor__body[data-rowface="pack"] .item-wrap[data-entering] > .item--check';
-$to-edit: '.editor__body[data-rowface="edit"] .item-wrap[data-entering] > .item-row:not(.item--check)';
-$edit-only: ".item__unitchev, .item__clsbtn:not(.item__mark), .item__actions > :not(:has(.swatch)), .item__catnote";
+$to-pack: '.editor__body [data-rowface="pack"] .item-wrap[data-entering] > .item--check';
+$to-read: '.editor__body [data-rowface="read"] .item-wrap[data-entering] > .item--check';
+$to-edit: '.editor__body [data-rowface="edit"] .item-wrap[data-entering] > .item-row:not(.item--check)';
+/* out of packing, to either (the face that doesn't show has no box to animate) */
+$unpack: '.editor__body [data-rowface]:not([data-rowface="pack"]) .item-wrap[data-entering="pack"] > .item-row';
+$edit-only: ".item__clsbtn:not(.item__mark), .item__actions > :not(:has(.swatch)), .item__catnote";
 
-.editor__body[data-face="pack"][data-rowface="edit"] .item-row:not(.item--check) :is(#{$edit-only}, .item__qtybtn),
-.editor__body[data-face="edit"][data-rowface="pack"] .item--check > .check {
+[data-rowface="edit"] .item-wrap[data-leaving] > .item-row:not(.item--check) :is(#{$edit-only}, .item__qtybtn),
+[data-rowface="pack"] .item-wrap[data-leaving] > .item--check > .check,
+[data-rowface="read"] .item-wrap[data-leaving] > .item--check .item__ckcal,
+.item-wrap[data-leaving="pack"] > .item-row .item__unitchev {
   opacity: 0;
   transition: opacity var(--t-out);
 }
 #{$to-pack} > .check,
-#{$to-edit} :is(#{$edit-only}) {
+#{$to-read} .item__ckcal,
+#{$to-edit} :is(#{$edit-only}),
+#{$unpack} .item__unitchev {
   animation: fade-in var(--t-row-in) backwards;
 }
 #{$to-pack} {
   --scoot-from: calc(-1 * var(--check-scoot));
 }
-#{$to-edit} {
+#{$unpack} {
   --scoot-from: var(--check-scoot);
 }
 #{$to-pack} > :is(.item__cname, .item__csub),
-#{$to-edit} > .item__name {
+#{$unpack} > :is(.item__cname, .item__csub, .item__name) {
   animation: row-scoot var(--spring-move-dur) var(--spring-move);
 }
 @media (max-width: t.$bp-stack) {
   #{$to-pack} > :is(.item__cqty, .item__cweight),
-  #{$to-edit} > .item__meta > :is(.item__qty, .item__weight) {
+  #{$unpack} > :is(.item__cqty, .item__cweight),
+  #{$unpack} > .item__meta > :is(.item__qty, .item__weight) {
     animation: row-scoot var(--spring-move-dur) var(--spring-move);
   }
 }
@@ -131,12 +175,13 @@ $edit-only: ".item__unitchev, .item__clsbtn:not(.item__mark), .item__actions > :
   }
 }
 /* A PACKED row steps back on the checklist (.item--done, ItemRow) and stands at full
-   strength on the edit face, the row after it. It eases between the two with the name's
+   strength everywhere else (on the edit face, the row after it). It eases between the two with the name's
    slide; at the swap it snapped, the one row of a half-packed list that still blinked. */
 #{$to-pack}.item--done {
   animation: row-dim var(--spring-move-dur) var(--spring-move);
 }
-.editor__body[data-rowface="edit"] .item-wrap[data-entering] > .item--done + .item-row {
+#{$unpack}.item--done,
+#{$unpack}.item--done + .item-row {
   animation: row-undim var(--spring-move-dur) var(--spring-move);
 }
 @keyframes row-dim {

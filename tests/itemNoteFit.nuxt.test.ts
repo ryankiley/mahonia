@@ -68,7 +68,7 @@ describe("a note's height, measured by hand", () => {
     const em = useEditorMode();
     em.mode.value = "pack";
     em.everEdit.value = false;
-    em.everPacked.value = true;
+    em.everText.value = true;
     const w = mountRowOver(snapshot, noted());
     await flushPromises();
     expect(w.find("textarea.item__note").exists()).toBe(false);
