@@ -230,7 +230,7 @@ function keepMaskAround(points: readonly LatLon[], fixed: Uint8Array, tNew: numb
  * computed keyed on that and threads it through. Nothing about the answer changes —
  * tests/polyline.test.ts pins that the two paths agree.
  */
-type Cum = readonly number[];
+export type Cum = readonly number[];
 
 /**
  * A distance along the route → the point there, interpolated between samples.
@@ -364,14 +364,16 @@ export function lineToTrail(lineM: number, trailM: number | undefined): number {
  * `untilM` closes the stretch at the other end, for a search inside one day's ground: where
  * a phone says you are, on the day the date or the picked chip says you're walking.
  */
-export function snapAlong(
-  points: readonly LatLon[],
-  at: LatLon,
-  cum?: Cum,
-  afterM = 0,
-  untilM = Infinity,
-): { alongM: number; offM: number } | null {
-  if (points.length < 2) return null;
+export const snapAlong = (points: readonly LatLon[], at: LatLon, cum?: Cum, afterM = 0, untilM = Infinity): Pass | null =>
+  passesAlong(points, at, cum, afterM, untilM)[0] ?? null;
+
+/** where a route passes a place: the distance along it, and how far off the line the place is */
+export type Pass = { alongM: number; offM: number };
+
+/** Every time the route passes a place, in order (snapAlong, which is the first): each run of it
+ *  that comes within SAME_PASS_M of the nearest, at that run's nearest point. */
+export function passesAlong(points: readonly LatLon[], at: LatLon, cum?: Cum, afterM = 0, untilM = Infinity): Pass[] {
+  if (points.length < 2) return [];
   cum ??= cumulativeM(points);
   const seg: { alongM: number; distM: number }[] = [];
   let nearest = Infinity;
@@ -381,19 +383,31 @@ export function snapAlong(
       seg.push({ alongM: -1, distM: Infinity });
       continue;
     }
-    const { distM, t } = perpM(at, points[i]!, points[i + 1]!);
-    seg.push({ alongM: Math.min(untilM, Math.max(afterM, cum[i]! + (cum[i + 1]! - cum[i]!) * t)), distM });
+    const [a, b, length] = [points[i]!, points[i + 1]!, cum[i + 1]! - cum[i]!];
+    const perp = perpM(at, a, b);
+    const metre = cum[i]! + length * perp.t;
+    const alongM = Math.min(untilM, Math.max(afterM, metre));
+    // held to the stretch asked for, it's as far off as that point of the segment is
+    const f = (alongM - cum[i]!) / length;
+    const distM = alongM === metre ? perp.distM : approxM(at, { lat: a.lat + (b.lat - a.lat) * f, lon: a.lon + (b.lon - a.lon) * f });
+    seg.push({ alongM, distM });
     nearest = Math.min(nearest, distM);
   }
-  if (!Number.isFinite(nearest)) return null;
-  // the first run of segments that come within reach of the nearest, and its nearest
-  let best: { alongM: number; distM: number } | null = null;
-  for (const s of seg) {
-    if (s.distM <= nearest + SAME_PASS_M) {
-      if (!best || s.distM < best.distM) best = s;
-    } else if (best) break;
+  if (!Number.isFinite(nearest)) return [];
+  // each run of segments that come within reach of the nearest, by its own nearest. Two long
+  // legs either side of a turnaround out of reach are two passes, though nothing comes between
+  const reach = nearest + SAME_PASS_M;
+  const passes: Pass[] = [];
+  let best = -1;
+  for (let i = 0; i <= seg.length; i++) {
+    const near = i < seg.length && seg[i]!.distM <= reach;
+    if (best >= 0 && (!near || approxM(at, points[i]!) > reach)) {
+      passes.push({ alongM: roundOnPiece(points, cum, best, seg[best]!.alongM), offM: Math.round(seg[best]!.distM) });
+      best = -1;
+    }
+    if (near && (best < 0 || seg[i]!.distM < seg[best]!.distM)) best = i;
   }
-  return { alongM: roundOnPiece(points, cum, seg.indexOf(best!), best!.alongM), offM: Math.round(best!.distM) };
+  return passes;
 }
 
 /**

@@ -161,6 +161,14 @@ export const rowName = (e: DayEntry): string => (placeLeads(e) && placeOf(e)?.la
 /** What a row called by its place is, said under that: "" where nothing says */
 export const rowWhat = (e: DayEntry): string => (rowName(e) === e.label ? "" : e.label);
 
+/** What a stop put on the route says there. What was typed for what it is ("Lunch") leads the
+ *  pin's note, since a pin has no line for it; not what the map calls it, or just "Stop". */
+export function pinSays(e: DayEntry, category = "Stop"): Pick<Waypoint, "label" | "time" | "until" | "note"> {
+  const what = rowWhat(e);
+  const note = [what === category ? "" : what, e.note].filter(Boolean).join(". ");
+  return { label: rowName(e), time: e.time, until: e.until, note: note || undefined };
+}
+
 /** A place with a position, as the route map draws it: which day it's on, by number,
  *  and what kind it is, for its glyph. */
 export interface MapPlace extends LatLon {

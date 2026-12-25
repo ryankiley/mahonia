@@ -36,7 +36,7 @@ import { colorKeyForName, usedColorKeys } from "../../shared/categories";
 import { uid } from "../../shared/id";
 import { daysUpTo } from "../../shared/routeDays";
 import { editLinkPath, normalizeShareCode } from "../../shared/links";
-import { applyOps, type DayPatch, isCatalogId, isSerialId, type ItemPatch, KCAL_MAX, MAX_BRAND_LEN, MAX_CATALOG_ID, MAX_DAY_ASCENT_M, MAX_DAY_DISTANCE_M, MAX_DAYS, MAX_FOLDER_NAME_LEN, MAX_FOLDERS, MAX_GEAR_TYPE_LEN, MAX_ITEM_NAME_LEN, MAX_ITEM_NOTE_LEN, MAX_ITEMS, MAX_LABEL_LEN, MAX_NOTE_LEN, MAX_PERSON_NAME_LEN, MAX_QTY, MAX_TITLE_LEN, MAX_VARIANT_LEN, normalizeCalendarDate, type Op, seedRouteEnds, UNIT_WEIGHT_MAX_MG } from "../../shared/ops";
+import { applyOps, type DayPatch, isCatalogId, isRouteEnd, isSerialId, type ItemPatch, KCAL_MAX, MAX_BRAND_LEN, MAX_CATALOG_ID, MAX_DAY_ASCENT_M, MAX_DAY_DISTANCE_M, MAX_DAYS, MAX_FOLDER_NAME_LEN, MAX_FOLDERS, MAX_GEAR_TYPE_LEN, MAX_ITEM_NAME_LEN, MAX_ITEM_NOTE_LEN, MAX_ITEMS, MAX_LABEL_LEN, MAX_NOTE_LEN, MAX_PERSON_NAME_LEN, MAX_QTY, MAX_TITLE_LEN, MAX_VARIANT_LEN, MAX_WAYPOINTS, normalizeCalendarDate, type Op, seedRouteEnds, UNIT_WEIGHT_MAX_MG } from "../../shared/ops";
 import { shiftIsoDate, tripDays } from "../../shared/calendar";
 import { PRICE_MAX_CENTS } from "../../shared/money";
 import { carrierName } from "../../shared/people";
@@ -48,14 +48,17 @@ import { enoughToSearch, SEARCH_QUERY_MAX } from "../../shared/searchText";
 import { dropHidden, sameText, tidyText } from "../../shared/tidyText";
 import { CLEARS_WITH_LINK, MAX_TRAIL_LABEL_LEN, MAX_TRAIL_URL_LEN, normalizeTrailUrl } from "../../shared/trailLink";
 import { dayLabel, dayTimeline, isWalk, nightKindOf, shownDayCount } from "../../shared/tripDay";
+import { clockMinutes } from "../../shared/clockTime";
 import { guessDayTimes } from "../../shared/dayTimes";
-import { cumulativeM, lineToTrail } from "../../shared/polyline";
+import { cumulativeM, intoPiece, lineToTrail, pointAlong } from "../../shared/polyline";
+import { pinSays } from "../../shared/places";
+import { stopOnHike } from "../../shared/stopOnHike";
 import { hikeHoursByDay } from "../../shared/tripLoad";
 import { dayRangesOf, hikePinsOf, hikeStretches, mainLine, ownPins, pinsByDay, trailLines } from "../../shared/hikes";
 import { daySum, hikeReadings, type HikeReading } from "../../shared/hikeReadings";
 import { parseAttributeCell } from "../../shared/catalogSpecs";
 import { variantYear } from "../../shared/modelYear";
-import { UNITS, type AccessScope, type Classification, type Folder, type Item, type ListData, type ListSnapshot, type ListState, type NightKind, CLASSIFICATIONS, NIGHT_KINDS } from "../../shared/types";
+import { UNITS, type AccessScope, type Classification, type Folder, type Item, type ListData, type ListSnapshot, type ListState, type NightKind, type Waypoint, CLASSIFICATIONS, NIGHT_KINDS } from "../../shared/types";
 import { OWNED_MAX, VAULT_NAME_MAX, VAULT_SHORT_MAX, VAULT_URL_MAX, type VaultEntry, type VaultItemOp } from "../../shared/vault";
 import { VAULT_KIT_PARTS_MAX, VAULT_KIT_QTY_MAX } from "../../shared/vaultKit";
 import { vaultFamilyOf } from "../../shared/vaultView";
@@ -68,7 +71,7 @@ import { catalogRowsById, modelYears, productVariants, recentChanges, searchCata
 import { sizeConflict } from "./catalogSizes";
 import { undoCatalogEdit, VERIFY_NOTES_MAX, VERIFY_QUOTE_MAX, VERIFY_SOURCES, VERIFY_URL_MAX, verifyCatalogItem, type VerifyIdentity } from "./catalogVerify";
 import { claimLists, claimedEditHash, listClaimedLists } from "./claimRepo";
-import { DAY_ROW_EDITS_SCHEMA, DAY_ROWS_SCHEMA, dayRowsFrom, describeDayRow, editDayRows, saysSomething } from "./mcpDayRows";
+import { DAY_ROW_EDITS_SCHEMA, DAY_ROWS_SCHEMA, dayRowsFrom, describeDayRow, describePin, editDayRows, routeStops, saysSomething, type RouteStops } from "./mcpDayRows";
 import { orRefuse, reasonOf, refuse } from "./mcpRefusal";
 import { describeSegments, planSegmentEdits, planSegments, readSegmentEdits, readSegments, SEGMENT_EDITS_ARG, SEGMENTS_ARG } from "./mcpSegments";
 import { useDb, type Db } from "./db";
@@ -357,7 +360,7 @@ const MCP_TOOL_REGISTRY: RegisteredMcpTool[] = [
   {
     name: "get_list",
     title: "Read a list",
-    description: `A shared list by its share code or link, as data or as Markdown; or, with no share_code, the lists filed under the connector’s account. Data, the default: title, unit, dates, trail (a mapped route’s segments each with its own distance, climb and days), the itinerary’s days and their rows (estimated_time and estimated_end are the page’s guesses where no time is set), totals in grams, and every folder with its rows (brand, name, variant, quantity, weight of one unit in grams, classification, note, calories, who carries it; a row with items is a group, and a nested row without carried_by is carried by its parent’s carrier); every row and folder carries the id edit_list takes. Markdown (format: "markdown"): one table per folder and a totals block, the text the site’s own Markdown export produces. An edit link’s address carries the share code too. A list too large to return whole comes back cut and says so: as data, in a truncated field (notes go first, then rows off the end, nested rows one by one); as Markdown, rows off the end of the tables and a line saying how many. The totals still count every row. With no share_code, which asks for a sign-in: each filed list’s title, share code and share link, display unit, total weight in grams, and when it last changed, most recently changed first. A list is filed when it was made while signed in to Mahonia, added to the account from its sharing panel, or made by create_list with read-and-change access; one its owner only ever opened by its link isn’t, and still reads from that link. ${PROVENANCE}`,
+    description: `A shared list by its share code or link, as data or as Markdown; or, with no share_code, the lists filed under the connector’s account. Data, the default: title, unit, dates, trail (a mapped route’s segments each with its own distance, climb and days), the itinerary’s days and their rows (estimated_time and estimated_end are the page’s guesses where no time is set; into_day_m is how far into the day’s hike a stop on the route is), totals in grams, and every folder with its rows (brand, name, variant, quantity, weight of one unit in grams, classification, note, calories, who carries it; a row with items is a group, and a nested row without carried_by is carried by its parent’s carrier); every row and folder carries the id edit_list takes. Markdown (format: "markdown"): one table per folder and a totals block, the text the site’s own Markdown export produces. An edit link’s address carries the share code too. A list too large to return whole comes back cut and says so: as data, in a truncated field (notes go first, then rows off the end, nested rows one by one); as Markdown, rows off the end of the tables and a line saying how many. The totals still count every row. With no share_code, which asks for a sign-in: each filed list’s title, share code and share link, display unit, total weight in grams, and when it last changed, most recently changed first. A list is filed when it was made while signed in to Mahonia, added to the account from its sharing panel, or made by create_list with read-and-change access; one its owner only ever opened by its link isn’t, and still reads from that link. ${PROVENANCE}`,
     inputSchema: {
       type: "object",
       properties: {
@@ -830,10 +833,9 @@ function trailOf(snap: ListSnapshot, trip: ReturnType<typeof tripOf>) {
   };
 }
 
-/** The itinerary as the tools answer it: every stored day in order, named as the Trip
- *  tab names it. get_list and edit_list's answer both read it here. */
-function describeDays(snap: ListSnapshot, { days, routes, main, stretches } = tripOf(snap)): Record<string, unknown>[] {
-  if (!days.length) return [];
+/** What each day walks and what's on it, for the days' rows as they're answered and for a stop
+ *  put on a hike: its figures, its hikes' hours, its stretch of the route and the pins there. */
+function groundOf(snap: ListSnapshot, { days, routes, main, stretches }: ReturnType<typeof tripOf>) {
   // each hike's stretch and figures, as the Trip tab and the share page read them
   // (shared/hikes, shared/hikeReadings): on a list that follows one trail, between its two
   // ends where both were picked, else on from the one before by its distance; on a trip of
@@ -851,17 +853,40 @@ function describeDays(snap: ListSnapshot, { days, routes, main, stretches } = tr
   const hours = hikeHoursByDay(snap, Array.from({ length: shownDayCount(snap, days.length) }, (_, i) => byDay[i] ?? []));
   // the pins on the route, since one with a time moves when the hike ends
   const ranges = dayRangesOf(stretches, days.length);
-  const scale = lineToTrail(main ? cumulativeM(main.points).at(-1)! : 0, ownTrailM(snap));
+  const points = main?.points ?? [];
+  const cum = cumulativeM(points);
+  const scale = lineToTrail(cum.at(-1) ?? 0, ownTrailM(snap));
   const onTrail = (alongM: number) => alongM * scale;
   const pins = pinsByDay(ownPins(snap), ranges, distances.map((d) => d ?? 0), onTrail).byDay;
+  const hikePins = (i: number) => hikePinsOf(ranges[i], pins[i] ?? [], onTrail);
+  /** the day's stops on its hike as rows: the route's own ends are the hike's, and no stops */
+  const stops = (i: number, guesses?: Parameters<typeof describePin>[3]) =>
+    (pins[i] ?? [])
+      .filter((w) => !isRouteEnd(w))
+      .map((w) => {
+        const alongM = onTrail(w.alongM);
+        return describePin(w, pointAlong(points, w.alongM, cum), Math.min(intoPiece(main?.jumpsM ?? [], alongM), alongM - ranges[i]!.fromM), guesses);
+      });
+  return { figure, distances, hours, points, cum, scale, onTrail, hikePins, stops };
+}
+
+/** The itinerary as the tools answer it: every stored day in order, named as the Trip
+ *  tab names it. get_list and edit_list's answer both read it here. */
+function describeDays(snap: ListSnapshot, trip = tripOf(snap)): Record<string, unknown>[] {
+  const { days } = trip;
+  if (!days.length) return [];
+  const { figure, distances, hours, hikePins, stops } = groundOf(snap, trip);
   // the day's rows, the hike among them where the day has it (shared/tripDay), in the
   // shape edit_list takes back (mcpDayRows). A stored hike that says anything shows without
   // a distance too, on a rest day as well, or sending the rows back drops it; the times are
-  // guessed as the page guesses them, which shows a rest day no hike
+  // guessed as the page guesses them, which shows a rest day no hike. The stops on the hike
+  // come after it, in the order it passes them
   const rowsOf = (d: (typeof days)[number], i: number) => {
     const rows = dayTimeline(d.entries, d.id, !!distances[i] || !!d.entries?.some((e) => isWalk(e) && saysSomething(e)));
-    const guesses = guessDayTimes(d.rest ? rows.filter((e) => !isWalk(e)) : rows, hours[i], hikePinsOf(ranges[i], pins[i] ?? [], onTrail));
-    return rows.map((e) => describeDayRow(e, guesses));
+    const guesses = guessDayTimes(d.rest ? rows.filter((e) => !isWalk(e)) : rows, hours[i], hikePins(i));
+    const at = rows.findIndex(isWalk) + 1 || rows.length;
+    const out = rows.map((e) => describeDayRow(e, guesses));
+    return [...out.slice(0, at), ...stops(i, guesses), ...out.slice(at)];
   };
   return days.map((d, i) => ({
     day: dayLabel(i, snap.startDate),
@@ -873,7 +898,7 @@ function describeDays(snap: ListSnapshot, { days, routes, main, stretches } = tr
     ...(d.rest ? { rest: true } : {}),
     ...(d.note ? { note: d.note } : {}),
     // none on a day with nothing but its hike
-    ...(d.entries?.some(saysSomething) ? { rows: rowsOf(d, i) } : {}),
+    ...(d.entries?.some(saysSomething) || stops(i).length ? { rows: rowsOf(d, i) } : {}),
     distance_m: distances[i],
     ascent_m: figure(i, "ascentM"),
   }));
@@ -2009,19 +2034,23 @@ const DAY_FIELDS = ["day", "title", "label", "night", "rest", "note", "distance_
  * A field it doesn't take is refused by name rather than dropped: `distance_mi: 10` beside
  * a label would otherwise land the label and lose the distance without a word.
  */
-function planDays(entries: unknown[], { work, ops, plan }: Work): void {
+function planDays(entries: unknown[], { work, ops, plan }: Work): StopsToPlace[] {
   // what the list's days and dates are before, so a part that leaves them as they were
   // sends nothing: a retry of a call that landed shouldn't write the list again, or
   // tell its recent changes that an assistant edited the days
   // (key order aside: the store hands a day's rows back with their keys in its own order)
-  const before = stableJson([work.days, work.startDate, work.endDate]);
+  const state = () => stableJson([work.days, work.waypoints, work.startDate, work.endDate]);
+  const before = state();
   const planned = ops.length;
   const stored = [...(work.days ?? [])].sort(bySortOrder);
   // the days there are to name: the dates' (and a day past them waits for the date), or with none the list's
   const dated = tripDays(work.startDate, work.endDate) != null;
   const count = shownDayCount(work, stored.length);
   // a null patch removes the day
-  const changes: { index: number; patch: DayPatch | null }[] = [];
+  const changes: { index: number; patch: DayPatch | null; stops?: RouteStops }[] = [];
+  // the stops on each day's hike, worked out for the first day that gives its rows
+  let ground: ReturnType<typeof groundOf> | undefined;
+  const stopsOn = (i: number) => routeStops((ground ??= groundOf(work as ListSnapshot, tripOf(work as ListSnapshot))).stops(i));
   for (const raw of entries) {
     const e = argsOf(raw);
     const stray = Object.keys(e).filter((k) => !DAY_FIELDS.includes(k));
@@ -2067,18 +2096,23 @@ function planDays(entries: unknown[], { work, ops, plan }: Work): void {
       if (v !== null && (typeof v !== "number" || !(v >= 0) || v * toM > maxM)) refuse(`A day’s ${key} must be a number of ${unit}, 0 to ${(maxM / toM).toLocaleString("en-US")}, or 0 or null to clear it.`);
       patch[field] = v ? Math.round(v * toM) : "";
     }
-    if (e.rows !== undefined) patch.entries = dayRowsFrom(e.rows, stored[n - 1]?.entries, n);
+    const stops = e.rows !== undefined || e.edit_rows !== undefined ? stopsOn(n - 1) : undefined;
+    if (e.rows !== undefined) patch.entries = dayRowsFrom(e.rows, stored[n - 1]?.entries, n, stops!);
     if (e.edit_rows !== undefined) {
       if (e.rows !== undefined) refuse(`Day ${n} has both rows and edit_rows; give all of its rows or the changes to some, not both.`);
-      patch.entries = editDayRows(e.edit_rows, stored[n - 1]?.entries, stored[n - 1]?.id, n);
+      patch.entries = editDayRows(e.edit_rows, stored[n - 1]?.entries, stored[n - 1]?.id, n, stops!);
     }
     if (!Object.keys(patch).length) refuse(`Nothing to change on day ${n}: give it a title, label, night, rest, note, distance_km, ascent_m, rows, or edit_rows, or remove: true.`);
-    changes.push({ index: n - 1, patch });
+    changes.push({ index: n - 1, patch, stops });
   }
 
   const { ids, ops: made } = daysUpTo(work, Math.max(-1, ...changes.filter((c) => c.patch).map((c) => c.index)));
   made.forEach(plan);
-  for (const c of changes) if (c.patch) plan({ t: "updateDay", id: ids[c.index]!, patch: c.patch });
+  for (const c of changes) {
+    if (c.patch) plan({ t: "updateDay", id: ids[c.index]!, patch: c.patch });
+    c.stops?.gone.forEach((id) => plan({ t: "removeWaypoint", id }));
+    c.stops?.patches.forEach((patch, id) => plan({ t: "updateWaypoint", id, patch }));
+  }
   // a blank row the dates show has nothing stored to take out; the end date still moves
   const removed = changes.filter((c) => !c.patch);
   for (const c of removed) if (ids[c.index]) plan({ t: "removeDay", id: ids[c.index]! });
@@ -2092,7 +2126,44 @@ function planDays(entries: unknown[], { work, ops, plan }: Work): void {
     const end = shiftIsoDate(work.endDate, -removed.length);
     plan({ t: "setMeta", patch: end < work.startDate ? { startDate: "", endDate: "" } : { endDate: end } });
   }
-  if (stableJson([work.days, work.startDate, work.endDate]) === before) ops.splice(planned);
+  if (state() === before) ops.splice(planned);
+  return changes.flatMap(({ index, stops }) => (stops?.toPlace.size ? [{ dayId: ids[index]!, toPlace: stops.toPlace }] : []));
+}
+
+/** the stops a day's rows want on its hike (RouteStops) */
+type StopsToPlace = { dayId: string } & Pick<RouteStops, "toPlace">;
+
+/**
+ * The stops a call's days gave a place, put on the hike where the Trip tab would put them
+ * (shared/stopOnHike), each off its day's rows and onto the route. Last of the days' parts, so a
+ * distance, an end or a segment changed in the same call is the ground they're put on. One that
+ * isn't on the way stays the row it is, which the answer shows.
+ */
+function planStops(days: readonly StopsToPlace[], { work, plan }: Work): void {
+  if (!days.length) return;
+  const snap = work as ListSnapshot;
+  const trip = tripOf(snap);
+  const { hours, points, cum, scale, onTrail, hikePins } = groundOf(snap, trip);
+  for (const { dayId, toPlace } of days) {
+    const i = trip.days.findIndex((d) => d.id === dayId);
+    if (i < 0) continue;
+    const entries = trip.days[i]!.entries ?? [];
+    const rows = dayTimeline(entries.filter((e) => !toPlace.has(e.id)), dayId, true);
+    const hike = hikePins(i);
+    const placed = new Set<string>();
+    // in the order of their times, so each is put by the ones before it
+    for (const e of entries.filter((x) => toPlace.has(x.id)).sort((a, b) => clockMinutes(a.time ?? "24:00") - clockMinutes(b.time ?? "24:00"))) {
+      const kind = toPlace.get(e.id)!;
+      const alongM = stopOnHike({ lat: e.lat!, lon: e.lon!, time: e.time, water: kind === "water" }, { points, cum, scale, hike, rows, hours: hours[i] });
+      if (alongM == null) continue;
+      if ((work.waypoints?.length ?? 0) >= MAX_WAYPOINTS) refuse(`A route holds at most ${MAX_WAYPOINTS} stops, and this one is full; take some off first.`);
+      const waypoint: Waypoint = { id: e.id, kind, alongM, ...pinSays(e) };
+      plan({ t: "addWaypoint", waypoint });
+      hike.pins = [...hike.pins, { id: e.id, atM: onTrail(alongM), time: e.time, until: e.until }].sort((a, b) => a.atM - b.atM);
+      placed.add(e.id);
+    }
+    if (placed.size) plan({ t: "updateDay", id: dayId, patch: { entries: entries.filter((e) => !placed.has(e.id)) } });
+  }
 }
 
 /** the `folders` part: renames, reorders, reclassifications and removals of folders that
@@ -2315,13 +2386,14 @@ async function applyEdit(
     for (const op of made?.after(w.work) ?? []) w.plan(op);
   }
   // after the list's own fields, so a new end date makes room for the days it adds
-  if (days.length) planDays(days, w);
+  const toPlace = days.length ? planDays(days, w) : [];
   // and after the days, so a segment can be walked on a day this call makes
   if (edits) {
     const changed = planSegmentEdits(edits, w.work);
     if (changed.route) w.plan({ t: "setMeta", patch: changed.route });
     for (const op of changed.after(w.work)) w.plan(op);
   }
+  planStops(toPlace, w);
   const foldersChanged = planFolders(folders, w);
   // folders named by a new or moved row and missing from the list are made, in the
   // editor's way (FolderBook), and on the working copy before anything is put in them;

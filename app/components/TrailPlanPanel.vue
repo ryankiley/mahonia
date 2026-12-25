@@ -9,11 +9,11 @@ import type { PersonSelection } from "~~/shared/people";
 import { estimateHikes, hikeHours, restingKcal } from "~~/shared/tripPlan";
 import { MAX_DAYS, MAX_LABEL_LEN, type DayPatch } from "~~/shared/ops";
 import { shiftIsoDate } from "~~/shared/calendar";
-import { AT_END_M, dayLabel, dayStay, dayTimeline, END_OFF_ROUTE_M, isWalk, moveDayRow, nightKindOf, placeByTime, placeNewRow, shownDayCount, sleepsAt, tripDayRanges } from "~~/shared/tripDay";
+import { dayLabel, dayStay, dayTimeline, isWalk, moveDayRow, nightKindOf, placeByTime, placeNewRow, shownDayCount, sleepsAt, tripDayRanges } from "~~/shared/tripDay";
 import { parseClockEnd, parseClockSpan } from "~~/shared/clockTime";
 import { formatHours, guessedTime, typedEnd, typedTime } from "~~/shared/dayTimes";
 import { parseHikeLink, parseTrailLink, trailCount } from "~~/shared/trailLink";
-import { locatedPlaces, placeLeads, placeOf, rowName, rowWhat, stopKind, TRAIL_END, trailEndIdOf, TRAILHEAD, type PickedPlace } from "~~/shared/places";
+import { locatedPlaces, pinSays, placeLeads, placeOf, rowName, rowWhat, stopKind, TRAIL_END, trailEndIdOf, TRAILHEAD, type PickedPlace } from "~~/shared/places";
 import { BED_OF_NIGHT, HIKE_END_ICON, nightOfBed, PLACE_KIND_META } from "~/utils/placeKinds";
 import { nameRow, placeRow, tellRow, unplaced } from "~/utils/rowPlace";
 import { sameText } from "~~/shared/tidyText";
@@ -251,7 +251,7 @@ const {
   restFromM,
   routeFinishM,
   routePoints,
-  snapOnDay,
+  stopOnDay,
   traceAt,
   traceM,
   walksNowhere,
@@ -572,20 +572,17 @@ function addDraft() {
   if (!pinStop(d.day, entry, d.category)) addEntry(d.day, entry);
 }
 /**
- * A stop near its day's route goes ON it, at its mile (Ryan, 2026-12-23: "Stop on the trail"): the
- * nearest point of the day's own stretch, within END_OFF_ROUTE_M. One at either end of the hike is
- * before or after it instead (AT_END_M), except water, which counts toward the dry carry wherever
- * it is. What was typed for what it is ("Lunch") leads the pin's note, since a pin has no line for
- * it. False for any other row, which joins the day's list.
+ * A stop near its day's route goes ON it, at its mile (shared/stopOnHike). False for any other row,
+ * which joins the day's list.
  */
 function pinStop(i: number, e: DayEntry, category: string | undefined): boolean {
   if (e.kind !== "stop" || e.lat == null || e.lon == null || walksNowhere(i)) return false;
-  const hit = snapOnDay(i, { lat: e.lat, lon: e.lon });
   const pin = stopKind(category);
-  if (!hit || hit.offM > END_OFF_ROUTE_M || (pin !== "water" && hit.inM < AT_END_M)) return false;
-  const what = rowWhat(e);
-  const note = [what === (category ?? PLACE_KIND_META.stop.label) ? "" : what, e.note].filter(Boolean).join(". ");
-  c.addWaypoint(hit.alongM, pin, rowName(e), { time: e.time, until: e.until, note: note || undefined });
+  const others = timelines.value[i]!.filter((r) => r.id !== e.id);
+  const alongM = stopOnDay(i, { lat: e.lat, lon: e.lon, time: e.time, water: pin === "water" }, others, hoursByHike.value[i]);
+  if (alongM == null) return false;
+  const { label, ...said } = pinSays(e, category);
+  c.addWaypoint(alongM, pin, label, said);
   return true;
 }
 /** Enter: the row is added and the next of its sort opens, as in a gear list; on a blank one,
