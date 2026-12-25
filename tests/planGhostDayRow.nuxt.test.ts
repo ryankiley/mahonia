@@ -704,6 +704,7 @@ describe("a day's rides and beds", () => {
     ["Camping Les Arolles", "camp"],
     ["Hôtel de l'Arve", "stay"],
     ["Lunch at Rifugio Bonatti", "stop"],
+    ["Hut for lunch", "stop"],
     ["Montbell", "stop"],
   ])("reads what a row is off its name: %s", async (name, kind) => {
     mountPlan();

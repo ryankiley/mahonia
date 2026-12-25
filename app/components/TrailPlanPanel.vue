@@ -39,7 +39,7 @@ import { editDays } from "~~/shared/routeDaysEdit";
 import { routeSegments } from "~~/shared/routeSegments";
 import { trailSearchName } from "~/utils/mapOpening";
 import { foldRow, revealRows } from "~/utils/rowReveal";
-import { bedSaid, kindSaid } from "~~/shared/tripRow";
+import { bedSaid, newRowSaid } from "~~/shared/tripRow";
 import { useTripLoadModel } from "~/composables/useTripLoadModel";
 
 // Planning mode's body: the trip broken into days, and what the pack weighs on each.
@@ -509,9 +509,9 @@ const dayEndRows = computed(() =>
  * already there and the add link still under it, as a blank gear row stands over "Add an
  * item" (Ryan, 2026-12-22: "on packing we don't hide content areas and we show the next
  * thing underneath immediately"). One link adds any row, and its name or its icon says what
- * it is (Ryan, 2026-12-23: "collapse these into one 'add something'"). It's the screen's alone until Enter or the focus leaving it adds it to the day (addDraft), which is when it
- * goes where its time puts it: put there as it was typed, the row would leave from under the
- * field.
+ * it is (Ryan, 2026-12-23: "collapse these into one 'add something'"). It's the screen's alone
+ * until Enter or the focus leaving it adds it to the day (addDraft), which is when it goes where
+ * its time puts it: put there as it was typed, the row would leave from under the field.
  */
 interface Draft {
   day: number;
@@ -563,8 +563,7 @@ function kindNamed({ day, by, entry }: Draft, p: PickedPlace): PlaceKind {
   const was = entry.kind as PlaceKind;
   if (by === "icon") return was;
   if (by === "bed") return p.kind ?? bedSaid(p.label) ?? was;
-  if (p.lat == null && placeOf(entry) && kindSaid(p.label) === "stop") return was;
-  const said = p.kind ?? kindSaid(p.label) ?? "stop";
+  const said = p.kind ?? newRowSaid(p.label) ?? (p.lat == null && placeOf(entry) ? was : "stop");
   return isSleepKind(said) && !takesBed(day) ? "stop" : said;
 }
 /** Its name, typed or picked, as any row's is (nameRow), which says what it is until its icon does.
