@@ -101,16 +101,10 @@ export type ListRow = typeof lists.$inferSelect;
 // Every seeded row carries a real citation (`source_url`) and a provenance
 // (`weight_source`) — provenance is the product's trust moat, so it's required.
 //
-// Fuzzy search uses pg_trgm's word_similarity(). pg_trgm is available on Neon
-// but NOT on local PGlite (its WASM build doesn't ship the extension unless
-// loaded into the constructor, which we don't touch), so the extension is
-// created at runtime ONLY on Neon (CATALOG_NEON_DDL in server/utils/catalog.ts,
-// run by useDb()); on PGlite the search endpoint falls back to the
-// shared JS trigram ranker `rankCandidates` (shared/catalogSearch.ts) — the
-// same ranking the offline client uses, so recall can't drift. The Neon query
-// filters + orders on the word_similarity() function directly, deliberately
-// forgoing gin_trgm_ops (the catalog is small + bounded, so the seq scan is
-// cheap).
+// Fuzzy search is the shared trigram ranker (shared/catalogSearch.ts). On Neon its gate
+// is asked in SQL (recallCatalog in server/utils/catalog.ts), a scan of a small, bounded
+// table; local PGlite ranks the whole table in JS, which the offline client does too, so
+// the three can't drift.
 // ---------------------------------------------------------------------------
 export const catalogItems = pgTable(
   "catalog_items",
