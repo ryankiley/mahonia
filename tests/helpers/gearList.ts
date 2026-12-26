@@ -91,6 +91,15 @@ export const vaultWithHits = (results: unknown[]) => ({
   vaultFetch: () => Promise.resolve({ results }),
 });
 
+/** The real vaultFetch's passthrough, for a suite whose My Gear requests have to resolve
+ *  against its own registered routes. It casts for the reason useVaultAccess does: `$fetch`
+ *  is generic over the app's routes, so typing the call drags Nuxt's route matcher in and
+ *  blows TypeScript's depth limit from a mock. */
+export const passVaultFetch = <T,>(url: string, opts?: Record<string, unknown>): Promise<T> => {
+  const call = $fetch as unknown as (u: string, o: unknown) => Promise<unknown>;
+  return call(url, { ...opts, credentials: "same-origin" }) as Promise<T>;
+};
+
 /**
  * useLocalListStore's IndexedDB, in memory. With a Map it RECORDS: writes deep-copy
  * exactly as the real store does (it JSON round-trips to strip Vue's reactive proxy),

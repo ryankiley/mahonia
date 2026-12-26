@@ -266,39 +266,34 @@ describe("a row's click after a drag that didn't add it", () => {
     document.body.innerHTML = "";
   });
 
-  it("adds the row on the next click, once the drag is over", async () => {
+  const pointer = (type: string, x: number) =>
+    new PointerEvent(type, { pointerId: 1, pointerType: "mouse", button: 0, clientX: x, clientY: 100, bubbles: true });
+  /** a row after a mouse drag off it, let go over nothing: no drop, and no click on the row */
+  async function draggedOff() {
     const { list } = await openPane();
-    const add = addVaultItem;
-    add.mockClear();
+    addVaultItem.mockClear();
     const row = list!.querySelector<HTMLElement>(".vp__add")!;
-    const pointer = (type: string, x: number) =>
-      new PointerEvent(type, { pointerId: 1, pointerType: "mouse", button: 0, clientX: x, clientY: 100, bubbles: true });
-
-    // a mouse drag off the row, let go over nothing: no drop, and no click on the row
     row.dispatchEvent(pointer("pointerdown", 40));
     window.dispatchEvent(pointer("pointermove", 80));
     expect(startInsert).toHaveBeenCalledTimes(1);
     window.dispatchEvent(pointer("pointerup", 80));
+    return row;
+  }
+
+  it("adds the row on the next click, once the drag is over", async () => {
+    const row = await draggedOff();
 
     // then an ordinary click on the same row
     row.dispatchEvent(pointer("pointerdown", 40));
     window.dispatchEvent(pointer("pointerup", 40));
     row.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
-    expect(add).toHaveBeenCalledTimes(1);
+    expect(addVaultItem).toHaveBeenCalledTimes(1);
   });
 
   it("still swallows the click that trails the drag itself", async () => {
-    const { list } = await openPane();
-    const add = addVaultItem;
-    add.mockClear();
-    const row = list!.querySelector<HTMLElement>(".vp__add")!;
-    const pointer = (type: string, x: number) =>
-      new PointerEvent(type, { pointerId: 1, pointerType: "mouse", button: 0, clientX: x, clientY: 100, bubbles: true });
-    row.dispatchEvent(pointer("pointerdown", 40));
-    window.dispatchEvent(pointer("pointermove", 80));
-    window.dispatchEvent(pointer("pointerup", 80));
+    const row = await draggedOff();
     row.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
-    expect(add).not.toHaveBeenCalled();
+    expect(addVaultItem).not.toHaveBeenCalled();
   });
 });
 

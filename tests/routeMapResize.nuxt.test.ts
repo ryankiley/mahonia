@@ -1,4 +1,6 @@
-// The route map's camera through an expand and a close (Ryan, 2026-12-08: "make sure the map fully
+// The route map as its box changes size: opened, closed, and put away with its tab.
+//
+// The camera through an expand and a close (Ryan, 2026-12-08: "make sure the map fully
 // resizes smoothly. Especially when settling from expanded state back").
 //
 // Opening and closing move the camera themselves: the picture starts where it stood in the page
@@ -44,7 +46,7 @@ function letFramesGo() {
   for (const cb of frames.splice(0)) cb(performance.now());
 }
 
-async function mountMap() {
+async function mountMap(props: { waypoints?: { id: string; kind: string; alongM: number }[] } = {}) {
   box = { width: 990, height: 318 };
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => box.width);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => box.height);
@@ -61,7 +63,7 @@ async function mountMap() {
   );
   stubFrames();
   const wrapper = mount(RouteMap, {
-    props: { geometry: encodePolyline(WALK), dayDistancesM: [] },
+    props: { geometry: encodePolyline(WALK), dayDistancesM: [], ...props },
     attachTo: document.body,
   });
   const root = wrapper.element as HTMLElement;
@@ -74,6 +76,8 @@ async function mountMap() {
     clipStarting: () => root.querySelector(".routemap__frame.is-clip-start") != null,
     /** how many times the map has been painted at once (MapLibre's redraw) */
     painted: () => mapIn(root)!.redraws,
+    pins: () => root.querySelectorAll(".routemap__pin").length,
+    dots: () => root.querySelectorAll(".routemap__pin.is-dot").length,
     // the map's camera, which a new framing moves
     view: () => {
       const m = mapIn(root)!;
@@ -134,5 +138,35 @@ describe("the route map's camera through an expand and a close", () => {
     box = { width: 700, height: 318 };
     report!();
     expect(map.view()).not.toBe(landed);
+  });
+});
+
+// Put away is not resized (Ryan, 2026-12-07: "I've noticed some lag" switching tabs). The
+// editor keeps its Trip tab mounted and hides it, and a hidden map's box is 0×0. The map
+// framed the route to that box, then framed it back at the next look at the tab: the zoom
+// and the tiles redone, and every pin that had given way to a neighbour standing up while
+// hidden, then shrinking to its dot again in front of you, on every switch to Trip.
+describe("a route map put away with its tab", () => {
+  it("keeps its view and its dots while hidden, so showing it again changes nothing", async () => {
+    // two waypoints twenty metres apart: at the route's framing the second gives way to a dot
+    const map = await mountMap({
+      waypoints: [
+        { id: "a", kind: "water", alongM: 600 },
+        { id: "b", kind: "water", alongM: 620 },
+      ],
+    });
+    await vi.waitFor(() => expect(map.pins()).toBe(2), { interval: 25 });
+    expect(map.dots()).toBe(1);
+    const shown = map.view();
+
+    box = { width: 0, height: 0 };
+    report!();
+    expect(map.dots()).toBe(1);
+    expect(map.view()).toBe(shown);
+
+    box = { width: 990, height: 318 };
+    report!();
+    expect(map.dots()).toBe(1);
+    expect(map.view()).toBe(shown);
   });
 });

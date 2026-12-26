@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
+import { passVaultFetch } from "./helpers/gearList";
 import { stubLocalStorage } from "./helpers/storage";
 import { vaultRow } from "./helpers/vault";
 import GearPage from "~/pages/gear.vue";
@@ -18,11 +19,7 @@ vi.mock("~/components/VaultSharePanel.vue", async (importOriginal) => {
 
 mockNuxtImport("useVaultAccess", () => () => ({
   hasVault: ref(true),
-  // the real vaultFetch's cast, for the reason gearPage.nuxt.test.ts gives
-  vaultFetch: <T,>(url: string, opts?: Record<string, unknown>) => {
-    const call = $fetch as unknown as (u: string, o: unknown) => Promise<unknown>;
-    return call(url, { ...opts, credentials: "same-origin" }) as Promise<T>;
-  },
+  vaultFetch: passVaultFetch,
 }));
 registerEndpoint("/api/vault/list", () => ({ items: [vaultRow({ name: "Tent" })], removed: [] }));
 registerEndpoint("/api/vault/share", () => ({ code: null }));

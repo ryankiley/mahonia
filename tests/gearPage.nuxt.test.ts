@@ -13,6 +13,7 @@ import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { createError, readBody } from "h3";
 import type { VaultEntry } from "~~/shared/vault";
+import { passVaultFetch } from "./helpers/gearList";
 import { vaultRow } from "./helpers/vault";
 import GearPage from "~/pages/gear.vue";
 
@@ -20,13 +21,7 @@ import GearPage from "~/pages/gear.vue";
 // resolve against the routes below — the same passthrough gearList.nuxt.test.ts uses.
 mockNuxtImport("useVaultAccess", () => () => ({
   hasVault: ref(true),
-  // Mirrors the real vaultFetch, including WHY it casts: `$fetch` is generic over
-  // the app's routes, so typing the call drags Nuxt's route matcher in and blows
-  // TypeScript's depth limit from a mock (see useVaultAccess).
-  vaultFetch: <T,>(url: string, opts?: Record<string, unknown>) => {
-    const call = $fetch as unknown as (u: string, o: unknown) => Promise<unknown>;
-    return call(url, { ...opts, credentials: "same-origin" }) as Promise<T>;
-  },
+  vaultFetch: passVaultFetch,
 }));
 
 const storage = stubLocalStorage();
@@ -316,6 +311,13 @@ describe("the /gear page's vault calls", () => {
       expect(rows(w).some((r) => r.text().includes("Stove"))).toBe(true);
     });
 
+    const pickNanoPuff = async () => {
+      await type(search(), "nano puff");
+      await vi.waitFor(() => expect(document.querySelectorAll('.vault__catalog [role="option"]').length).toBe(1), { timeout: 2_000 });
+      document.querySelector('.vault__catalog [role="option"]')!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      await vi.waitFor(() => expect(field("Product").value).toBe("Nano Puff Jacket"));
+    };
+
     // A catalog pick fills the form AS that product: the gear type gives a hand-added
     // piece its icon and its kind, and the link goes with it.
     it("fills the form from a catalog pick, and adds it as that product", async () => {
@@ -323,10 +325,7 @@ describe("the /gear page's vault calls", () => {
       listRows = [filed];
       const w = await openPage();
       await openForm(w);
-      await type(search(), "nano puff");
-      await vi.waitFor(() => expect(document.querySelectorAll('.vault__catalog [role="option"]').length).toBe(1), { timeout: 2_000 });
-      document.querySelector('.vault__catalog [role="option"]')!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-      await vi.waitFor(() => expect(field("Product").value).toBe("Nano Puff Jacket"));
+      await pickNanoPuff();
       expect(field("Brand").value).toBe("Patagonia");
       expect(field("Gear type").value).toBe("Insulated jacket");
       addButton().click();
@@ -351,10 +350,7 @@ describe("the /gear page's vault calls", () => {
       const w = await openPage();
       await openForm(w);
       await type(field("Weight"), "352");
-      await type(search(), "nano puff");
-      await vi.waitFor(() => expect(document.querySelectorAll('.vault__catalog [role="option"]').length).toBe(1), { timeout: 2_000 });
-      document.querySelector('.vault__catalog [role="option"]')!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-      await vi.waitFor(() => expect(field("Product").value).toBe("Nano Puff Jacket"));
+      await pickNanoPuff();
       addButton().click();
       await vi.waitFor(() => expect(addedOps).toEqual([expect.objectContaining({ catalogItemId: 2106, weightMg: 352_000 })]));
     });
@@ -364,10 +360,7 @@ describe("the /gear page's vault calls", () => {
       listRows = [filed];
       const w = await openPage();
       await openForm(w);
-      await type(search(), "nano puff");
-      await vi.waitFor(() => expect(document.querySelectorAll('.vault__catalog [role="option"]').length).toBe(1), { timeout: 2_000 });
-      document.querySelector('.vault__catalog [role="option"]')!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-      await vi.waitFor(() => expect(field("Product").value).toBe("Nano Puff Jacket"));
+      await pickNanoPuff();
       await type(field("Product"), "My old puffy");
       addButton().click();
       await vi.waitFor(() => expect(addedOps).toHaveLength(1));

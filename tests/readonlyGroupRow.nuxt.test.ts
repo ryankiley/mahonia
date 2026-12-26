@@ -1,3 +1,5 @@
+// A row with children on the share view: what it says of itself, and how it folds.
+//
 // THE SHARE VIEW'S half of the bare-group rule — the amount label and the class mark on
 // a row with children that holds nothing of its own.
 //
@@ -6,24 +8,21 @@
 // editor, because this is the view that can't heal anything it renders — whatever the
 // row stores is what a reader sees — and the rule these two faces share is written on the
 // promise that they "can't drift". A promise no test holds is a comment.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { ref } from "vue";
 import ReadonlyItemRow, { READ_ROWS } from "~/components/ReadonlyItemRow.vue";
-import type { Item, ListSnapshot } from "~~/shared/types";
+import type { Item } from "~~/shared/types";
 import { blankList, item } from "./helpers/list";
 
 enableAutoUnmount(afterEach);
 
 const CHILD = item({ id: "pot", name: "Pot", parentId: "kit", unitWeightMg: 100_000 });
 
-let list: ListSnapshot;
-
 function mountRow(row: Item, children: Item[] = [], contextOnly?: Set<string>) {
-  list = blankList({ items: [row, ...children] });
   // what the view provides its rows (READ_ROWS): the list and its one-pass tables
   const rows = {
-    list: ref(list),
+    list: ref(blankList({ items: [row, ...children] })),
     childrenByParent: ref(new Map([[row.id, children]])),
     contextOnlyIds: ref(contextOnly),
     variantShownIds: ref(new Set<string>()),
@@ -41,10 +40,6 @@ const amount = (w: ReturnType<typeof mountRow>) => own(w).find(".item__roqty").t
 const hasMark = (w: ReturnType<typeof mountRow>) => own(w).find(".item__romark").exists();
 
 describe("a bare group in the share view", () => {
-  beforeEach(() => {
-    list = blankList();
-  });
-
   it("prints no count beside the group total", () => {
     const w = mountRow(item({ id: "kit", name: "Cook kit", qty: 4 }), [CHILD]);
     expect(amount(w)).toBe("");
@@ -94,5 +89,34 @@ describe("a bare group in the share view", () => {
   it("leaves a leaf alone", () => {
     const w = mountRow(item({ id: "pot", name: "Pot", qty: 3, unitWeightMg: 100_000 }));
     expect(amount(w)).toBe("×3");
+  });
+});
+
+// A nested group opens EXPANDED, the way its folder does: a reader sees the stakes under
+// the tent without having to find the chevron first (Ryan, 2026-12-15). The chevron still
+// folds it, and the count beside it says how many rows went away — only while they're away.
+const TENT = item({ id: "tent", name: "Tent", unitWeightMg: 900_000 });
+const STAKES = item({ id: "stakes", name: "Stakes", parentId: "tent", qty: 6, unitWeightMg: 10_000 });
+const BAG = item({ id: "bag", name: "Stuff sack", parentId: "tent", unitWeightMg: 20_000 });
+
+describe("a nested group in the share view", () => {
+  it("opens expanded, with no count beside the chevron", () => {
+    const w = mountRow(TENT, [STAKES, BAG]);
+    // the group's own nest (the first one; a child group would carry another)
+    expect(w.find(".nestcollapse").attributes("data-collapsed")).toBeUndefined();
+    expect(w.find(".item__nestcollapse").attributes("aria-expanded")).toBe("true");
+    expect(w.find(".item__rocount").exists()).toBe(false);
+  });
+
+  it("folds on the chevron, and counts the rows it folded away", async () => {
+    const w = mountRow(TENT, [STAKES, BAG]);
+    await w.find(".item__nestcollapse").trigger("click");
+    expect(w.find(".nestcollapse").attributes("data-collapsed")).toBe("true");
+    expect(w.find(".item__nestcollapse").attributes("aria-expanded")).toBe("false");
+    expect(w.find(".item__rocount").text()).toBe("2");
+
+    await w.find(".item__nestcollapse").trigger("click");
+    expect(w.find(".nestcollapse").attributes("data-collapsed")).toBeUndefined();
+    expect(w.find(".item__rocount").exists()).toBe(false);
   });
 });

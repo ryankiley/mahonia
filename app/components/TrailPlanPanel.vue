@@ -427,7 +427,7 @@ const typed = (e: Event) => (e.target as HTMLInputElement | HTMLTextAreaElement)
  * A typed length or height in metres, a bare number read in `unit`; "" where the field
  * holds neither. "" and NOT undefined: the patch goes through JSON — on its way to the
  * server, and in dispatch before it applies here — and JSON drops an undefined key, so the
- * clear would happen nowhere. See DayPatch; tests/planGhostDayRow.nuxt.test.ts clears each
+ * clear would happen nowhere. See DayPatch; tests/planDays.nuxt.test.ts clears each
  * field and expects the "".
  */
 const typedMetres = (e: Event, unit: DistanceUnit) => parseDistanceM(typed(e), unit) ?? "";

@@ -14,7 +14,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubLocalStorage } from "./helpers/storage";
 import { gear, snapshotFor as baseSnapshot } from "./helpers/list";
-import { memoryListStore } from "./helpers/gearList";
+import { memoryListStore, passVaultFetch } from "./helpers/gearList";
 import { vaultRow } from "./helpers/vault";
 import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { createError, readBody } from "h3";
@@ -42,17 +42,7 @@ const hasVault = ref(true);
 mockNuxtImport("useVaultAccess", () => () => ({
   hasVault,
   vaultKnown: ref(true),
-  // Options spelled out rather than `Parameters<typeof $fetch>[1]`: taking
-  // Parameters of a generic instantiates it, which drags Nuxt's typed-route
-  // matcher into every file that mocks this and blows TypeScript's depth limit
-  // (see the same note in useVaultAccess itself).
-  // Mirrors the real vaultFetch, including WHY it casts: `$fetch` is generic over
-  // the app's routes, so typing the call drags Nuxt's route matcher in and blows
-  // TypeScript's depth limit from a mock (see useVaultAccess).
-  vaultFetch: <T,>(url: string, opts?: Record<string, unknown>) => {
-    const call = $fetch as unknown as (u: string, o: unknown) => Promise<unknown>;
-    return call(url, { ...opts, credentials: "same-origin" }) as Promise<T>;
-  },
+  vaultFetch: passVaultFetch,
 }));
 
 mockNuxtImport("useLocalListStore", () => () => memoryListStore(records));
