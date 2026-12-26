@@ -16,6 +16,9 @@ export function useMapWarm(hasRoute: () => boolean): () => void {
   return () => {
     if (warmed || !hasRoute() || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
     warmed = true;
+    // never on the server, said so the build can see it: without this MapLibre ships in the
+    // server bundle, 3.6 MB nothing there can run
+    if (import.meta.server) return;
     import("~/utils/mapKit")
       .then((m) => m.warmMap({ style: config.mapStyleOrigin, elevation: config.mapElevationOrigin }))
       .catch(() => {});

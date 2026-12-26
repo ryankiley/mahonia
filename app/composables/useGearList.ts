@@ -601,6 +601,7 @@ function create() {
   async function load(cap: { token?: string; code?: string }, again = false) {
     const myEpoch = again ? epochRef.value : bumpEpoch();
     const token = cap.token ?? "";
+    const started = takeListHeadStart(cap); // the page's own request, if it sent one
     // normalized so a hand-typed /e/{code} URL and the canonical code the server
     // returns key the same IndexedDB record and claimed-lists row
     const code = normalizeShareCode(cap.code);
@@ -635,9 +636,16 @@ function create() {
     }
 
     try {
-      const res = await $fetch<{ snapshot: ListSnapshot }>("/api/edit/list", {
-        headers: authHeaders(),
-      });
+      // The request the page sent from its <head> while the app was loading
+      // (utils/listHeadStart), unless it failed or it answers with a list from before this
+      // device's copy: it went out ahead of the read above, so another tab's save can have
+      // landed between the two.
+      const early = await started;
+      if (myEpoch !== epochRef.value) return;
+      const res =
+        early?.snapshot && early.snapshot.version >= (local?.snapshot.version ?? 0)
+          ? early
+          : await $fetch<{ snapshot: ListSnapshot }>("/api/edit/list", { headers: authHeaders() });
       if (myEpoch !== epochRef.value) return;
       // server is authoritative; replay any un-acked local ops on top of it
       const merged = rebaseOnto(res.snapshot, pending);
