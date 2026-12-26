@@ -1,10 +1,7 @@
 // The account marker, server side: which account a browser's unsent edits are filed
-// under. It was a hash of the account's id and address, which anyone holding the
-// marker and the address could search for the id. It is now random and stored with
-// the account. A browser may still hold edits filed under the old one, so
-// /api/auth/me answers both for a while (formerAccountMarker says until when).
+// under. Random and stored with the account, so it says nothing about the account and
+// outlives a change of address.
 
-import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import meGet from "../server/api/auth/me.get";
@@ -42,13 +39,10 @@ const unmark = (id: number) => db.update(schema.users).set({ accountMarker: null
 async function me(id: number) {
   const { cookie } = await signInCookie(db, id);
   const answer = (await meGet(makeEvent("/api/auth/me", { headers: { cookie } }))) as {
-    user: { account: string; accountNow: string } | null;
+    user: { account: string } | null;
   };
   return answer.user!;
 }
-/** What the marker used to be, worked out the way anyone holding it and the address could. */
-const derived = (id: number, email: string) =>
-  createHash("sha256").update(`account:${id}:${email}`).digest("hex").slice(0, 16);
 
 describe("an account's marker", () => {
   it("is made with the account, at random, by either way of making one", async () => {
@@ -58,31 +52,27 @@ describe("an account's marker", () => {
     expect(byLink).toMatch(MARKER);
     expect(bySignup).toMatch(MARKER);
     expect(bySignup).not.toBe(byLink);
-    // nothing about the account is in it
-    expect(byLink).not.toBe(derived(userId, EMAIL));
-    expect((await me(userId)).accountNow).toBe(byLink);
+    expect((await me(userId)).account).toBe(byLink);
   });
 
   it("is the same on every device, and through a change of address", async () => {
     const first = await me(userId);
     const second = await me(userId);
-    expect(first.accountNow).toMatch(MARKER);
-    expect(second.accountNow).toBe(first.accountNow);
+    expect(first.account).toMatch(MARKER);
+    expect(second.account).toBe(first.account);
 
     await db.update(schema.users).set({ email: "new@example.com" }).where(eq(schema.users.id, userId));
     const moved = await me(userId);
-    expect(moved.accountNow).toBe(first.accountNow);
-    // which the one it replaces was not
-    expect(moved.account).not.toBe(first.account);
+    expect(moved.account).toBe(first.account);
   });
 
   it("is given to an account from before there was one the first time it signs in, and kept", async () => {
     await unmark(userId);
 
     const first = await me(userId);
-    expect(first.accountNow).toMatch(MARKER);
-    expect(await stored(userId)).toBe(first.accountNow);
-    expect((await me(userId)).accountNow).toBe(first.accountNow);
+    expect(first.account).toMatch(MARKER);
+    expect(await stored(userId)).toBe(first.account);
+    expect((await me(userId)).account).toBe(first.account);
   });
 
   it("is one marker when two requests find an account without one together", async () => {
@@ -96,8 +86,8 @@ describe("an account's marker", () => {
     // and as two browsers asking at once
     await unmark(userId);
     const [here, there] = await Promise.all([me(userId), me(userId)]);
-    expect(there.accountNow).toBe(here.accountNow);
-    expect(await stored(userId)).toBe(here.accountNow);
+    expect(there.account).toBe(here.account);
+    expect(await stored(userId)).toBe(here.account);
   });
 
   it("leaves an account that has one alone", async () => {
@@ -112,14 +102,5 @@ describe("an account's marker", () => {
     await expect(
       db.update(schema.users).set({ accountMarker: taken }).where(eq(schema.users.id, other.id)),
     ).rejects.toThrow();
-  });
-
-  // An app shell from before reads `account` and nothing else, and has filed edits
-  // under what it said. It goes on being told the same thing.
-  it("still answers the marker browsers filed under before, as `account`", async () => {
-    const answer = await me(userId);
-    expect(answer.account).toBe(derived(userId, EMAIL));
-    expect(answer.accountNow).toBe(await stored(userId));
-    expect(answer.accountNow).not.toBe(answer.account);
   });
 });

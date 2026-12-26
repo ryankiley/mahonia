@@ -310,7 +310,6 @@ describe("a list opened through an account, when the same person comes and goes"
       snapshot: { ...fresh(), title: RENAME.title },
       pending: [typedThere],
       updatedAt: Date.now(),
-      account: "aaaa",
     };
     records.set(accountSlot(claimedLocalKey(CODE), "aaaa"), structuredClone(kept));
 

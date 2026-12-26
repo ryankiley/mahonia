@@ -19,10 +19,6 @@ export interface LocalListRecord {
   snapshot: ListSnapshot;
   pending: Op[]; // ops applied locally but not yet acknowledged by the server
   updatedAt: number;
-  /** For a claimed open only: the account this copy was written for, as its
-   *  account marker. The copy is that account's view of the list, so no other
-   *  account's session reads it. */
-  account?: string;
 }
 
 /**
@@ -93,12 +89,3 @@ export const isClaimedKey = (key: string): boolean => key.startsWith(CLAIMED_KEY
  *  the same record. Still under the claimed prefix, and never another list's slot
  *  (a share code contains no ":"). */
 export const accountSlot = (claimedKey: string, account: string): string => `${claimedKey}:${account}`;
-
-/** Whether a session of the account `account` (its marker, or null with nobody
- *  signed in) may read the copy stored under the list's own key `key`, which is
- *  where a claimed open's was kept before each account had a slot. Every copy but
- *  a claimed open's belongs to the device; a claimed open's belongs to the account
- *  that wrote it. One from before the stamp existed has nothing to compare and is
- *  still read (useLocalListStore says why). */
-export const copyReadableBy = (key: string, record: Pick<LocalListRecord, "account">, account: string | null): boolean =>
-  !isClaimedKey(key) || record.account === undefined || record.account === account;

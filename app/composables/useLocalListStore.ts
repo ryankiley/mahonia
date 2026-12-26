@@ -1,6 +1,6 @@
-import { CLAIMED_KEY_PREFIX, accountSlot, copyReadableBy, isClaimedKey, type LocalListRecord } from "~~/shared/localList";
+import { CLAIMED_KEY_PREFIX, accountSlot, isClaimedKey, type LocalListRecord } from "~~/shared/localList";
 import { idbRequest } from "~~/shared/idb";
-import { sessionAccount, sessionAccountNames } from "../utils/sessionOwner";
+import { sessionAccount } from "../utils/sessionOwner";
 import { toRaw } from "vue";
 
 // Thin promise wrapper over IndexedDB — the on-device backing for the editor's op
@@ -37,18 +37,6 @@ const unproxied = (_key: string, value: unknown) => toRaw(value);
 // A slot each, rather than one record per list that the wrong account is refused:
 // two accounts can hold the same list, and with one record between them the second
 // to open it here would write its copy over the first's unsent edits.
-//
-// A copy from before the slots sits under the list's own key, stamped with its
-// account or, older still, with nothing. It is read by the account it is stamped
-// for (by anyone, with no stamp to compare) and moves to the reader's slot as it
-// is read, so nothing typed offline is lost to the upgrade.
-//
-// The same move takes over a copy filed under the marker the account went by before
-// markers were stored (sessionAccountNames' `was`): from its slot under that marker,
-// or from the list's own key with that marker's stamp. An app shell from before
-// still writes there, so that slot can hold a copy while the account's own does too.
-// The one with unsent edits is then the one to have: it replaces a copy with nothing
-// unsent, and waits where it is, for a later read, behind one that has some.
 
 // ONE READ HELD FOR THE LOAD THAT ASKED FOR IT. The editor page reads the list it is
 // opening before the editor mounts (readAhead, useGearList), and the load that follows
@@ -87,39 +75,16 @@ export function useLocalListStore() {
    *  claimed open with no account to file it under (the session not yet answered):
    *  nothing is read and nothing written, rather than a copy anyone could read or
    *  one nobody could. */
-  function slotFor(key: string, account = sessionAccount()): { slot: string; account?: string } | null {
-    if (!isClaimedKey(key)) return { slot: key };
-    return account ? { slot: accountSlot(key, account), account } : null;
+  function slotFor(key: string, account = sessionAccount()): string | null {
+    if (!isClaimedKey(key)) return key;
+    return account ? accountSlot(key, account) : null;
   }
 
   async function get(key: string): Promise<LocalListRecord | undefined> {
     if (!enabled) return undefined;
     try {
-      if (!isClaimedKey(key)) return await read(key);
-      const who = sessionAccountNames();
-      if (!who) return undefined;
-      const slot = accountSlot(key, who.account);
-      const record = await read(slot);
-      // Best-effort, and written before the old one is dropped: a move cut short
-      // leaves the old copy to be read again, never neither.
-      const moveFrom = async (from: string, old: LocalListRecord) => {
-        const moved: LocalListRecord = { ...old, account: who.account };
-        await tx("readwrite", (s) => s.put(moved, slot))
-          .then(() => tx("readwrite", (s) => s.delete(from)))
-          .catch(() => {});
-        return moved;
-      };
-      if (who.was && !record?.pending?.length) {
-        const from = accountSlot(key, who.was);
-        const old = await read(from);
-        if (old && (!record || old.pending?.length)) return await moveFrom(from, old);
-      }
-      if (record) return record;
-      // A copy from before the slots. Another account's is left where it is, for
-      // the account it belongs to.
-      const old = await read(key);
-      const theirs = old && (copyReadableBy(key, old, who.account) || (!!who.was && copyReadableBy(key, old, who.was)));
-      return old && theirs ? await moveFrom(key, old) : undefined;
+      const slot = slotFor(key);
+      return slot ? await read(slot) : undefined;
     } catch {
       return undefined;
     }
@@ -129,9 +94,8 @@ export function useLocalListStore() {
     if (held?.key === key) held = undefined;
     if (!enabled) return;
     try {
-      const at = slotFor(key, account);
-      if (!at) return;
-      const stamped = at.account ? { ...record, account: at.account } : record;
+      const slot = slotFor(key, account);
+      if (!slot) return;
       // The snapshot is a Vue reactive proxy, which IndexedDB's structured clone
       // rejects (DataCloneError). A JSON round-trip yields the plain, serialisable
       // data we actually want to persist — the record is JSON-safe by construction.
@@ -142,8 +106,8 @@ export function useLocalListStore() {
       // traps were most of the cost. Measured on a 220-row list after one row was
       // removed (a removal leaves the rows array holding proxies), 1.3 ms a write came
       // down to 0.43 ms in node, with byte-identical output.
-      const plain: LocalListRecord = JSON.parse(JSON.stringify(stamped, unproxied));
-      await tx("readwrite", (s) => s.put(plain, at.slot));
+      const plain: LocalListRecord = JSON.parse(JSON.stringify(record, unproxied));
+      await tx("readwrite", (s) => s.put(plain, slot));
     } catch {
       /* best-effort */
     }
@@ -158,10 +122,10 @@ export function useLocalListStore() {
     if (held?.key === key) held = undefined;
     if (!enabled) return;
     try {
-      const at = slotFor(key, account);
-      if (!at) return;
-      if (keepUnsent && (await read(at.slot))?.pending?.length) return;
-      await tx("readwrite", (s) => s.delete(at.slot));
+      const slot = slotFor(key, account);
+      if (!slot) return;
+      if (keepUnsent && (await read(slot))?.pending?.length) return;
+      await tx("readwrite", (s) => s.delete(slot));
     } catch {
       /* best-effort */
     }

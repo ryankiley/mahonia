@@ -251,16 +251,7 @@ const versionLabel = (r: CatalogResult) => tidyText(r.variant || nameAfterBrand(
 //
 // Not the fit you picked last: a remembered Men's or Women's is a fact about the person,
 // it saved one arrow key, and a list built for someone else flipped it anyway. Nothing
-// about who you are is remembered to choose a version. The value the one build that
-// kept it (#650, live for minutes on 2026-11-27) left in a browser is cleared here, as
-// #664 promised; a missing key costs nothing to clear. Take this out after 2026-12-31.
-if (import.meta.client) {
-  try {
-    localStorage.removeItem("gear.fit.v1");
-  } catch {
-    /* storage blocked: there is nothing stored to clear */
-  }
-}
+// about who you are is remembered to choose a version.
 function pointAtVersion() {
   const p = sizing.value;
   if (!p) return;

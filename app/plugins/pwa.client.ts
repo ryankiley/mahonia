@@ -23,14 +23,6 @@
 export default defineNuxtPlugin(() => {
   if (useOfflineEnabled()) {
     if (!("serviceWorker" in navigator)) return;
-    // The worker used to queue failed edits here for replay (config/pwa.ts says why it
-    // stopped). Each entry is a whole request, edit key included, and nothing reads
-    // them now; the edits themselves are still in the editor's own on-device copy.
-    try {
-      indexedDB.deleteDatabase("workbox-background-sync");
-    } catch {
-      // no IndexedDB here (some private modes): nothing was ever queued either
-    }
     // After the page is up and the browser idle, not during boot: a first visit's
     // install precaches every chunk in the app, and that shouldn't compete with the
     // page's own chunks and its hydration (nor a return visit's update check).

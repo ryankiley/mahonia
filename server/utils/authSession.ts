@@ -79,8 +79,6 @@ interface ResolvedUser extends SessionUser {
   /** Which ACCOUNT this is, as an opaque marker that is the same across its
    *  sessions (users.accountMarker), where `owner` is new with each one. */
   account: string;
-  /** What that marker was before it was stored (formerAccountMarker). */
-  accountWas: string;
   /** The account's vault, or null before its first capture. Read in the same query as
    *  the session, so a vault endpoint (vaultFor) costs one round trip to Neon, not two.
    *  Server-side only, like the id: /api/auth/me names the fields it sends. */
@@ -457,37 +455,6 @@ export async function ensureAccountMarker(db: Db, userId: number): Promise<strin
   return rows[0]?.marker ?? null;
 }
 
-/**
- * What the account marker was before it was stored: a hash of the id and the address,
- * with no secret in it, so anyone holding the marker and the address could search for
- * the id, and a change of address would have orphaned everything filed under it.
- *
- * Browsers hold unsent edits filed under it, so /api/auth/me goes on answering it: as
- * `account`, which is all an app shell from before reads, so that shell sees no
- * change, with the stored marker beside it as `accountNow`. A current shell files
- * under `accountNow` and knows this one as the account's `was` (sessionAccountNames,
- * app/utils/sessionOwner.ts): a copy filed under it is moved as it is read
- * (useLocalListStore's get), and a list opened under it stays open (useGearList's
- * openedThrough).
- *
- * DELETE ON OR AFTER 2027-02-25, in one change: `account` answers the stored marker,
- * and this function, `accountWas`, `accountNow`, the client's `was` with those two
- * readers of it, and its memo (OWNED.accountNow) go. A shell from this change reads
- * that answer as it should. One from before it sees its account change that day.
- *
- * Why then. Nothing makes a copy expire: one holding unsent edits waits on its device
- * for its account for as long as it takes. So the date is a judgement, and it is the
- * 90 days a session lasts unused (SESSION_TTL_MS): a browser not opened for that long
- * is asked to sign in again anyway. What a copy needs before then is its list opened
- * once on that device with its account signed in: this shell moves it, and the one
- * before sends what it holds. A copy still filed under this marker after the date is
- * never read again. It stays on the device, shown to nobody and sent as nobody, as
- * one whose account never came back does today.
- */
-export function formerAccountMarker(user: SessionUser): string {
-  return sha256Hex(`account:${user.id}:${user.email}`).slice(0, 16);
-}
-
 /** The session's three cookies share one recipe — lax, secure where the request is,
  *  site-wide, one expiry — and differ only in whether the browser may read them. */
 const cookieOpts = (event: H3Event, expires: Date, httpOnly: boolean) => ({
@@ -648,7 +615,6 @@ export async function resolveSession(event: H3Event): Promise<ResolvedUser | nul
     sweep: row.sweepOk,
     unproven: !row.emailVerified,
     account,
-    accountWas: formerAccountMarker(row),
     vaultId: row.vaultId ?? null,
   };
 }
