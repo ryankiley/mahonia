@@ -15,7 +15,7 @@ import { CLASSIFICATIONS, DAY_WALK, NIGHT_KINDS, UNITS, WAYPOINT_KINDS } from ".
 import { MAX_PERSON_NAME_LEN, personNameTaken, UNASSIGNED } from "./people";
 import { isLatLon, storedCoord } from "./coord";
 import { isClock } from "./clockTime";
-import { rowKind, tidyDay, wasOnBoard } from "./tripRow";
+import { isRowKind, tidyDay } from "./tripRow";
 import { isWaterName } from "./water";
 import { cumulativeM, decodePolyline, isLoop, MAX_HIKE_GEOMETRY_LEN, MAX_ROUTE_PIECES, normalizeRouteGeometry } from "./routeCodec";
 
@@ -767,7 +767,7 @@ export function normalizeDay(raw: TripDay): TripDay {
   const d: TripDay = {
     id: String(raw.id).slice(0, MAX_ID_LEN),
     sortOrder: Number(raw.sortOrder) || 0,
-    label: wasOnBoard(raw) ? undefined : cleanLabel(raw.label),
+    label: cleanLabel(raw.label),
     title: cleanLabel(raw.title),
     note: cleanNote(raw.note),
     distanceM: boundedRound(raw.distanceM, 1, MAX_DAY_DISTANCE_M),
@@ -794,8 +794,8 @@ function cleanEntries(raw: unknown): DayEntry[] | undefined {
     const id = refId((e as DayEntry | null)?.id);
     const label = cleanLabel((e as DayEntry | null)?.label);
     if (!id || !label || seen.has(id)) continue;
-    const kind = rowKind(e as DayEntry);
-    if (!kind) continue;
+    const kind = (e as DayEntry).kind;
+    if (!isRowKind(kind)) continue;
     seen.add(id);
     const { place: rawPlace, lat, lon, note: rawNote, time, until, from: rawFrom, to: rawTo, endNote: rawEndNote } = (e ?? {}) as DayEntry;
     // a few walks a day at most: a park day's two hikes, not a list of them
