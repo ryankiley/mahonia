@@ -565,14 +565,33 @@
     {
       "brand": "Alpenglow Gear",
       "name": "Alpenflow Fuel Transfer Valve",
+      "variant": "2025",
+      "year_source_url": "https://cdn.shopify.com/s/files/1/0688/9517/8950/files/AlpenflowOverTime.png",
+      "year_quote": "The Alpenflow Over Time: Launch Version 2025",
       "category_hint": "cook",
       "common_name": "fuel transfer valve",
       "weight_value": 2.4,
       "weight_unit": "g",
-      "weight_secondary": "0.09oz",
+      "weight_secondary": "0.09 oz",
       "weight_source": "manufacturer",
-      "source_url": "https://www.garagegrowngear.com/products/alpenflow-fuel-transfer-device-by-alpenglow-gear",
-      "quote": "Weight: 0.09oz | 2.4g"
+      "source_url": "https://web.archive.org/web/20260830141609/https://alpenglowgear.co/products/alpenflow-fuel-transfer-valve",
+      "quote": "The Alpenflow weighs 2.4 grams (0.09 oz)"
+    },
+    {
+      "brand": "Alpenglow Gear",
+      "name": "Alpenflow Fuel Transfer Valve",
+      "variant": "2026",
+      "year_source_url": "https://cdn.shopify.com/s/files/1/0688/9517/8950/files/AlpenflowOverTime.png",
+      "year_quote": "The Alpenflow Over Time: “Saturn” Revision 2026",
+      "revision": "Saturn Revision: instructions, a lanyard loop, and a wider outline",
+      "category_hint": "cook",
+      "common_name": "fuel transfer valve",
+      "weight_value": 3.1,
+      "weight_unit": "g",
+      "weight_secondary": "0.11 oz",
+      "weight_source": "manufacturer",
+      "source_url": "https://alpenglowgear.co/products/alpenflow-fuel-transfer-valve",
+      "quote": "all for 3.1 grams (0.11 oz)"
     },
     {
       "brand": "Alpha Pak",
