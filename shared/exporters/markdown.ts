@@ -33,7 +33,7 @@ const nameCell = (it: Item, carrier?: string) => {
   const common = gearTypeBeside(name, it.commonName);
   const said = note?.trim() ? `*${cell(note.trim()).replace(/\*/g, "\\*")}*` : "";
   const sub = [common && cell(common), said].filter(Boolean).join(" · ");
-  return `${cell(name)}${sub ? ` — ${sub}` : ""}${carrier ? ` *(${cell(carrier)})*` : ""}`;
+  return (sub ? `${cell(name)} — ${sub}` : cell(name)) + (carrier ? ` *(${cell(carrier)})*` : "");
 };
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
