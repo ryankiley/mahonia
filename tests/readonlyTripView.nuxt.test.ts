@@ -576,7 +576,7 @@ describe("a shared day's times", () => {
 });
 
 // A day picked in the chips under the map narrows the days below to it, as on the editor's
-// Trip tab (planDayFocus) and as the people chips narrow the gear (Ryan, 2026-12-07:
+// Trip tab (planDaysShown) and as the people chips narrow the gear (Ryan, 2026-12-07:
 // "Should the date chips also filter out the days in the list below?").
 // (Ryan, 2026-12-21: a stray "10.5 mi" under the lodge, on a trip with no route)
 describe("how far along a night is", () => {
