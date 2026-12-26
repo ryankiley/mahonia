@@ -63,7 +63,7 @@ function create() {
   const everPlan = ref(mode.value === "plan");
 
   // WHICH FACE THE GEAR WEARS: the mode, except in Trip, where it stays what it last
-  // was. The pack bar, the totals' fold and the folders' add rows are all keyed on this
+  // was. The totals' figures and the folders' add rows are all keyed on this
   // one (the body's data-face), and the rows' faces on it half a fade late (rowFace,
   // below), not on the mode, because Trip shows
   // none of them: keyed on the mode, leaving Packing for Trip turned every row on
@@ -80,7 +80,7 @@ function create() {
   // old row's box for that half fade: a checklist row over the gap its note had left,
   // or a note cut through and pressed onto the rule under it (Ryan, 2026-12-15: "when a
   // gear list has notes and I switch to packing, the animation is poor"). The folders'
-  // edit chrome goes with the rows. The header's slots, the pack bar and the add rows
+  // edit chrome goes with the rows. The totals' figures and the add rows
   // stay on `face`: what leaves them fades at the press.
   const rowFace = ref(face.value);
 
