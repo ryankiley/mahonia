@@ -359,11 +359,10 @@ export function runCatalogChecks(rows: CatalogCsvRow[]): Finding[] {
     const ciNorm = (x: string | null) => (x || "").toLowerCase().replace(/\s+/g, " ").trim();
     // preserve punctuation so "Lone Peak 9" vs "Lone Peak 9+" stay distinct
     const ci = ciNorm(r.brand) + "|" + ciNorm(r.name) + "|" + ciNorm(r.variant);
-    const exact = identity(r.brand, r.name, r.variant);
     const prev = byCI.get(ci);
     if (prev) {
-      if (identity(prev.brand, prev.name, prev.variant) !== exact) {
-        err("case-collision", [rowKey(r), rowKey(prev)].sort().join("|"), `${gearLabel(r)} collides case-insensitively with ${gearLabel(prev)} (normalize casing)`);
+      if (rowKey(prev) !== rowKey(r)) {
+        err("case-collision", pairKey(r, prev), `${gearLabel(r)} collides case-insensitively with ${gearLabel(prev)} (normalize casing)`);
       }
     } else {
       byCI.set(ci, r);

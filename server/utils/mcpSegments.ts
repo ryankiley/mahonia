@@ -12,19 +12,18 @@ import { isLatLon } from "../../shared/coord";
 import { dayRangesOf, hikeStretches, mainLine, trailLines, type TrailLine } from "../../shared/hikes";
 import { isRouteEnd, MAX_DAYS, type Op } from "../../shared/ops";
 import { cumulativeM, type LatLon } from "../../shared/routeCodec";
-import { daysOrder, pieceDays, pieceOps, saysPieces, type PieceDays } from "../../shared/routeDays";
+import { daysOrder, inOrder, pieceDays, pieceOps, saysPieces, type PieceDays } from "../../shared/routeDays";
 import { shownDayCount } from "../../shared/tripDay";
 import { tripDays } from "../../shared/calendar";
 import { TOO_LONG } from "../../shared/trails/limits";
 import { Terrain } from "../../shared/trails/terrain";
-import { bySortOrder } from "../../shared/weights";
 import { MAX_ROUTE_PIECES } from "../../shared/polyline";
 import { isRecord } from "../../shared/record";
 import { pinsOnKept, routeFromSegments, routeSegments, segmentOf, type RouteSegment } from "../../shared/routeSegments";
 import { MAX_TRAIL_URL_LEN } from "../../shared/trailLink";
 import type { DayRange } from "../../shared/tripPlan";
 import type { ListState, TripDay } from "../../shared/types";
-import { orRefuse, refuse } from "./mcpRefusal";
+import { orRefuse, refuse, strayFields } from "./mcpRefusal";
 import { routeFromLink, type RouteMeta } from "./routeLink";
 import { decodeWebpLossless } from "./webpLossless";
 
@@ -171,11 +170,9 @@ function routeOf(segments: readonly RouteSegment[], work: ListState, of: readonl
   };
 }
 
-const storedDays = (work: ListState) => [...(work.days ?? [])].sort(bySortOrder);
-
 /** the days that walk each segment as the list stands, the blank days its dates show among them */
 function daysNow(work: ListState, segments: readonly RouteSegment[]): number[][] {
-  const stored = storedDays(work);
+  const stored = inOrder(work);
   const days = Array.from({ length: shownDayCount(work, stored.length) }, (_, i) => stored[i] ?? null);
   const line = mainLine(work);
   const stretches = hikeStretches(days, { main: line?.points ?? [], trailM: work.trailDistanceM, routes: trailLines(work.routes) });
@@ -198,8 +195,8 @@ export async function readSegmentEdits(raw: readonly unknown[]): Promise<Segment
   for (const [i, entry] of raw.entries()) {
     const e = isRecord(entry) ? entry : {};
     const which = `segments entry ${i + 1}`;
-    const stray = Object.keys(e).filter((k) => !EDIT_FIELDS.includes(k));
-    if (stray.length) refuse(`A segment takes ${EDIT_FIELDS.join(", ")}; ${stray.map((k) => `"${k}"`).join(", ")} isn’t one of them. A map file goes in list.segments.`);
+    const stray = strayFields(e, EDIT_FIELDS);
+    if (stray) refuse(`A segment takes ${EDIT_FIELDS.join(", ")}; ${stray} isn’t one of them. A map file goes in list.segments.`);
     const edit: (typeof edits)[number] = {};
     if (e.segment != null) {
       if (!Number.isInteger(e.segment) || (e.segment as number) < 1) refuse(`${which}: segment is a segment’s number, 1 for the first.`);
@@ -265,7 +262,7 @@ export function planSegmentEdits(edits: readonly SegmentEdit[], work: ListState)
   const now = routeSegments(mainLine(work));
   const count = shownDayCount(work, work.days?.length ?? 0);
   const dated = tripDays(work.startDate, work.endDate) != null;
-  const stored = storedDays(work);
+  const stored = inOrder(work);
   for (const e of edits) {
     if (e.at != null && !now[e.at]) refuse(now.length ? `This route has ${now.length} segment${now.length > 1 ? "s" : ""}; there is no segment ${e.at + 1}.` : "This list has no route yet, so there is no segment to change; leave segment out to add one.");
     if (e.days?.length && work.routes?.length) refuse("This trip’s days each follow a trail of their own, so its route’s segments take no days.");

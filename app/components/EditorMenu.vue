@@ -154,26 +154,13 @@ function act(event: MenuEvent | FootEvent) {
     <MenuList v-if="open" class="editor__actions" aria-label="More actions">
       <!-- Close BEFORE the action runs, matching the old dispatch order. -->
       <li v-for="a in menuActions" :key="a.label" role="none">
-        <button type="button" role="menuitem" class="menu__item" @click="act(a.event)">
-          <SvgIcon :icon="a.icon" aria-hidden="true" />
-          {{ a.label }}
-        </button>
+        <MenuButton :icon="a.icon" @click="act(a.event)">{{ a.label }}</MenuButton>
       </li>
       <!-- The site foot: help, then the two pages the editor's footer used to carry
            before it had none (main #376). Ruled off from the list operations above
            by the shared .menu__foot, and from the destructive pair below by the next. -->
       <li role="none" class="menu__foot">
-        <button
-          v-for="a in siteActions"
-          :key="a.label"
-          type="button"
-          role="menuitem"
-          class="menu__item"
-          @click="act(a.event)"
-        >
-          <SvgIcon :icon="a.icon" aria-hidden="true" />
-          {{ a.label }}
-        </button>
+        <MenuButton v-for="a in siteActions" :key="a.label" :icon="a.icon" @click="act(a.event)">{{ a.label }}</MenuButton>
         <NuxtLink v-for="l in SITE_LINKS" :key="l.to" :to="l.to" role="menuitem" class="menu__item" @click="emit('close')">
           <SvgIcon :icon="l.icon" aria-hidden="true" />
           {{ l.label }}
@@ -195,25 +182,8 @@ function act(event: MenuEvent | FootEvent) {
              Forget is a device act — it drops this browser's registry row
              and copy — so a claimed open (which has neither) doesn't offer
              it; Delete works either way in (session or token). -->
-        <button
-          v-if="!openedByCode"
-          type="button"
-          role="menuitem"
-          class="menu__item"
-          @click="act('forget')"
-        >
-          <SvgIcon :icon="IconCircleMinus" aria-hidden="true" />
-          Forget this list
-        </button>
-        <button
-          type="button"
-          role="menuitem"
-          class="menu__item editor__delete"
-          @click="act('delete')"
-        >
-          <SvgIcon :icon="IconTrashCan" aria-hidden="true" />
-          Delete this list
-        </button>
+        <MenuButton v-if="!openedByCode" :icon="IconCircleMinus" @click="act('forget')">Forget this list</MenuButton>
+        <MenuButton class="editor__delete" :icon="IconTrashCan" @click="act('delete')">Delete this list</MenuButton>
       </li>
     </MenuList>
   </Transition>

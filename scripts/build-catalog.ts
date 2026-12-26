@@ -7,7 +7,8 @@
 // (jiti ships with Nuxt and resolves the project's extensionless TS imports.)
 
 import { writeFileSync } from "node:fs";
-import { buildCatalog, catalogCsvText, CATEGORY_ORDER } from "./catalogBuild";
+import { CATALOG_CATEGORIES } from "../shared/catalogQuality";
+import { buildCatalog, catalogCsvText } from "./catalogBuild";
 import { findingText } from "./catalogChecks";
 import { CATALOG_CSV, RESEARCH_DIR } from "./paths";
 import { readResearchFiles } from "./research";
@@ -31,7 +32,7 @@ function main() {
   console.log(`  with kcal:   ${built.filter((r) => r.kcal != null).length}`);
   console.log(`  with attributes: ${built.filter((r) => r.attributes).length} (${handWritten} rows carry hand-written ones; ${built.filter((r) => r.attributes_unpublished).length} record an axis the maker doesn't publish)`);
   console.log("  by category:");
-  for (const cat of CATEGORY_ORDER) {
+  for (const cat of CATALOG_CATEGORIES) {
     if (byCat.has(cat)) console.log(`    ${cat.padEnd(12)} ${byCat.get(cat)}`);
   }
 }

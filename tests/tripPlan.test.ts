@@ -6,7 +6,7 @@ import {
   shownHeightM,
   burnDownMg,
   dayLegs,
-  estimateDay,
+  estimateHikes,
   nextOwnedDay,
   restingKcal,
   toblerSpeedMs,
@@ -170,9 +170,9 @@ describe("dayLegs — a climb is not a grade", () => {
   });
 });
 
-describe("estimateDay", () => {
+describe("estimateHikes, a day of one hike", () => {
   it("estimates a real day at a believable time and cost", () => {
-    const day = estimateDay({ distanceM: 14_200, ascentM: 840, bodyKg: 70, loadKg: 14 })!;
+    const day = estimateHikes([{ distanceM: 14_200, ascentM: 840 }], { bodyKg: 70, loadKg: 14 })!;
     expect(day).not.toBeNull();
     // 14 km with 840 m of climb, carrying 14 kg — a solid but ordinary day
     expect(day.hours).toBeGreaterThan(3.5);
@@ -183,23 +183,23 @@ describe("estimateDay", () => {
   });
 
   it("a heavier pack costs more time and more energy", () => {
-    const base = { distanceM: 14_200, ascentM: 840, bodyKg: 70 } as const;
-    const light = estimateDay({ ...base, loadKg: 6 })!;
-    const heavy = estimateDay({ ...base, loadKg: 20 })!;
+    const hikes = [{ distanceM: 14_200, ascentM: 840 }];
+    const light = estimateHikes(hikes, { bodyKg: 70, loadKg: 6 })!;
+    const heavy = estimateHikes(hikes, { bodyKg: 70, loadKg: 20 })!;
     expect(heavy.hours).toBeGreaterThan(light.hours);
     expect(heavy.walkingKcal).toBeGreaterThan(light.walkingKcal);
   });
 
   it("a climb costs more than the same distance flat", () => {
-    const flat = estimateDay({ distanceM: 14_000, ascentM: 0, bodyKg: 70, loadKg: 12 })!;
-    const climb = estimateDay({ distanceM: 14_000, ascentM: 1000, bodyKg: 70, loadKg: 12 })!;
+    const flat = estimateHikes([{ distanceM: 14_000, ascentM: 0 }], { bodyKg: 70, loadKg: 12 })!;
+    const climb = estimateHikes([{ distanceM: 14_000, ascentM: 1000 }], { bodyKg: 70, loadKg: 12 })!;
     expect(climb.hours).toBeGreaterThan(flat.hours);
     expect(climb.walkingKcal).toBeGreaterThan(flat.walkingKcal);
   });
 
   it("adds ten minutes of breaks to each hour walked, and burns no more for them", () => {
     // 5 km/h on the flat, so two hours on the move
-    const day = estimateDay({ distanceM: 2 * toblerSpeedMs(0) * 3600, ascentM: 0, bodyKg: 70 })!;
+    const day = estimateHikes([{ distanceM: 2 * toblerSpeedMs(0) * 3600, ascentM: 0 }], { bodyKg: 70 })!;
     expect(day.movingHours).toBeCloseTo(2, 9);
     expect(day.hours).toBeCloseTo(2 + 20 / 60, 9);
     // a break is rest, billed with the rest of the day
@@ -207,8 +207,8 @@ describe("estimateDay", () => {
   });
 
   it("declines a day nobody described, rather than calling it zero", () => {
-    expect(estimateDay({ distanceM: 0, ascentM: 0, bodyKg: 70 })).toBeNull();
-    expect(estimateDay({ distanceM: 14_000, ascentM: 0, bodyKg: 0 })).toBeNull();
+    expect(estimateHikes([{ distanceM: 0, ascentM: 0 }], { bodyKg: 70 })).toBeNull();
+    expect(estimateHikes([{ distanceM: 14_000, ascentM: 0 }], { bodyKg: 0 })).toBeNull();
   });
 });
 
@@ -425,10 +425,10 @@ describe("dayEnds", () => {
 
 describe("walkingHours", () => {
   // the share page's walking time, which mustn't need the owner's body weight
-  it("is estimateDay's hours, whatever the walker weighs", () => {
-    const day = { distanceM: 14_200, ascentM: 840, descentM: 600, loadKg: 14 };
-    expect(walkingHours(day)).toBeCloseTo(estimateDay({ ...day, bodyKg: 70 })!.hours, 9);
-    expect(walkingHours(day)).toBeCloseTo(estimateDay({ ...day, bodyKg: 95 })!.hours, 9);
+  it("is estimateHikes's hours, whatever the walker weighs", () => {
+    const day = { distanceM: 14_200, ascentM: 840, descentM: 600 };
+    expect(walkingHours({ ...day, loadKg: 14 })).toBeCloseTo(estimateHikes([day], { bodyKg: 70, loadKg: 14 })!.hours, 9);
+    expect(walkingHours({ ...day, loadKg: 14 })).toBeCloseTo(estimateHikes([day], { bodyKg: 95, loadKg: 14 })!.hours, 9);
   });
 
   it("declines a day nobody described", () => {

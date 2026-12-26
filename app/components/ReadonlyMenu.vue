@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { IconBug, IconFileArrowRightOut, IconFlag1, IconSquareBehindSquare1, IconSquareDottedBehindSquare } from "~/icons/central";
-import { SvgIcon } from "~/utils/icon";
 import type { ListSnapshot } from "~~/shared/types";
 
 // The read-only share views' ⋯ actions menu — the quiet counterpart to the editor's
@@ -111,10 +110,7 @@ const MENU_ACTIONS = [
            row-specific state: Duplicate is a navigation, and a second press mid-copy
            would mint a second list. -->
       <li v-for="a in MENU_ACTIONS" :key="a.label" role="none">
-        <button type="button" role="menuitem" class="menu__item" :disabled="a.busy?.value" @click="close(); a.run()">
-          <SvgIcon :icon="a.icon" aria-hidden="true" />
-          {{ a.label }}
-        </button>
+        <MenuButton :icon="a.icon" :disabled="a.busy?.value" @click="close(); a.run()">{{ a.label }}</MenuButton>
       </li>
       <!-- Export folds into a disclosure: four formats you'd otherwise scan past to
            reach the thing you came for, and only one of them is ever the one you
@@ -140,10 +136,7 @@ const MENU_ACTIONS = [
              more here than anywhere else in the menu: reporting is the one row a reader
              should recognise without reading, and the one they should never hit by
              mistake reaching for the row above. -->
-        <button type="button" role="menuitem" class="menu__item" @click="close(); reportThis()">
-          <SvgIcon :icon="IconFlag1" aria-hidden="true" />
-          Report this list
-        </button>
+        <MenuButton :icon="IconFlag1" @click="close(); reportThis()">Report this list</MenuButton>
       </li>
     </template>
   </KebabMenu>

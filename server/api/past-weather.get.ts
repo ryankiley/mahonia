@@ -2,7 +2,7 @@ import { createError, defineEventHandler, getQuery, setHeader } from "h3";
 import { shiftIsoDate } from "../../shared/calendar";
 import { readPastAsk } from "../../shared/pastWeather";
 import { pastWeather } from "../utils/conditions";
-import { setNoIndex } from "../utils/http";
+import { orUnavailable, setNoIndex } from "../utils/http";
 import { rateLimit } from "../utils/rateLimit";
 
 // `?lat=&lon=&date=YYYY-MM-DD&height=`: what a trip day that's over had where it ended
@@ -26,12 +26,7 @@ export default defineEventHandler(async (event) => {
   const ask = readPastAsk(getQuery(event));
   if (!ask) throw createError({ statusCode: 400, statusMessage: "A point and a date are needed" });
 
-  let day;
-  try {
-    day = await pastWeather(ask);
-  } catch {
-    throw createError({ statusCode: 502, statusMessage: "Past weather is unavailable" });
-  }
+  const day = await orUnavailable(pastWeather(ask), "Past weather is unavailable");
   // today in Greenwich: a few hours either way don't matter over a week
   const settled = shiftIsoDate(ask.date, SETTLING_DAYS) < new Date().toISOString().slice(0, 10);
   setHeader(event, "Cache-Control", !day ? MISSING : settled ? SETTLED : SETTLING);

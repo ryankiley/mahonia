@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { IconChevronDownMedium } from "~/icons/central";
-import { SvgIcon } from "~/utils/icon";
 import { DEFAULT_BODY_G, bodyWeightFieldValue, parseBodyWeightG, type BodyWeightUnit } from "~~/shared/trailDistance";
 
 // YOUR WEIGHT, for the Trip tab's calories, set from the editor's ⋯ menu (Ryan,
@@ -55,7 +53,7 @@ function done() {
       >
         <template #trigger="{ open: menuOpen }">
           <span class="bw__unit">{{ unit }}</span>
-          <SvgIcon :icon="IconChevronDownMedium" class="chev" :class="{ 'is-open': menuOpen }" size="xs" aria-hidden="true" />
+          <MenuChevron :open="menuOpen" size="xs" />
         </template>
       </OptionMenu>
       <span v-if="body.isDefault.value" class="bw__unit">assumed</span>

@@ -3,7 +3,7 @@ import { computed, ref, shallowRef } from "vue";
 import { carriedM, LineGauge, RouteEditor, reshape, typedAfter, type SaveRoute } from "~~/shared/routeEdit";
 import { decodePolyline, lineToTrail, nearestAlongM, piecesOnTrail, pointAlong, sliceAlong } from "~~/shared/polyline";
 import { MAX_DAYS } from "~~/shared/ops";
-import { piecesOfDays, type PieceDays } from "~~/shared/routeDays";
+import { piecesOfDays } from "~~/shared/routeDays";
 import { dayRows, daysAsBegan, daysName, tripEdited, walkingDays, type EditDay, type EditDays } from "~~/shared/routeDaysEdit";
 import { dayHolds } from "~~/shared/tripDates";
 import { tripDayRanges } from "~~/shared/tripDay";
@@ -238,14 +238,14 @@ export function useRouteMapEdit(d: EditDeps) {
   const canUndo = computed(() => (version.value, editor.value?.canUndo ?? false));
   const canRedo = computed(() => (version.value, editor.value?.canRedo ?? false));
   const edited = computed(() => (version.value, editor.value?.edited ?? false));
-  /** a press of a tool is down on the map */
-  const pressing = ref(false);
+  /** a press of a tool down on the map */
+  const gesture = shallowRef<(Press & Act) | null>(null);
   /** Where the last line ends, while the pen is out and its way back could be added: the place
    *  the map offers Double back, and whether that line comes to it from above. */
   const backAt = computed(() => {
     void version.value;
     const ed = editor.value;
-    if (!ed?.canDoubleBack || !isPen(tool.value) || picked.value != null || pressing.value) return null;
+    if (!ed?.canDoubleBack || !isPen(tool.value) || picked.value != null || gesture.value) return null;
     const s = ed.segments().at(-1)!;
     const pts = ed.legs.slice(s.from, s.to).flatMap((l) => l.points);
     const end = pts.at(-1)!;
@@ -604,7 +604,7 @@ export function useRouteMapEdit(d: EditDeps) {
   /** Out of the edit, once what was drawn is in the list: a gesture still under way is dropped,
    *  and one just lifted has its last route waited for. Stays where the line can't be saved. */
   async function leave() {
-    if (gesture && !lifting) endGesture();
+    if (gesture.value && !lifting) endGesture();
     await lifting;
     const ed = editor.value;
     if (!ed) return;
@@ -616,7 +616,7 @@ export function useRouteMapEdit(d: EditDeps) {
   // that came back, or one that went
   function step(way: "undo" | "redo") {
     const ed = editor.value;
-    if (gesture || !ed || !(way === "undo" ? ed.canUndo : ed.canRedo)) return;
+    if (gesture.value || !ed || !(way === "undo" ? ed.canUndo : ed.canRedo)) return;
     ed[way]();
     note.value = hint();
     settle();
@@ -690,7 +690,7 @@ export function useRouteMapEdit(d: EditDeps) {
   }
   /** Segment k selected, or, null, none. */
   function select(k: number | null) {
-    if (gesture && k != null && !lifting) return;
+    if (gesture.value && k != null && !lifting) return;
     if (k != null && tool.value !== "drag") setTool("drag");
     choose(k);
     lit = [];
@@ -706,7 +706,7 @@ export function useRouteMapEdit(d: EditDeps) {
   function split(n: number) {
     const ed = editor.value;
     const p = path.value;
-    if (gesture || !ed || !p || n < 1 || n > p.most) return;
+    if (gesture.value || !ed || !p || n < 1 || n > p.most) return;
     const walked = new Set(began.of.flat());
     // a day right after it that's empty, or that walked a line before, is taken before one is added
     const free = (day: EditDay) => {
@@ -725,14 +725,14 @@ export function useRouteMapEdit(d: EditDeps) {
   function removePath() {
     const ed = editor.value;
     const k = selected.value;
-    if (gesture || busy.value || !ed || k == null) return;
+    if (gesture.value || busy.value || !ed || k == null) return;
     // the path it was is gone from the line, so nothing is selected (settle)
     change(ed, () => ed.removeSegment(k), hint);
   }
   /** The last segment walked back the way it came, as one step to undo. */
   function doubleBack() {
     const ed = editor.value;
-    if (gesture || busy.value || !ed) return;
+    if (gesture.value || busy.value || !ed) return;
     change(ed, () => ed.doubleBack(), hint);
   }
   /** These segments marked out on the map, or none. */
@@ -780,7 +780,7 @@ export function useRouteMapEdit(d: EditDeps) {
    * stroke had to say stays until then.
    */
   function onZoomEnd() {
-    if (!editing.value || gesture || !isPen(tool.value) || drawable() === hintedDrawable) return;
+    if (!editing.value || gesture.value || !isPen(tool.value) || drawable() === hintedDrawable) return;
     note.value = hint();
     hover(null);
   }
@@ -806,7 +806,6 @@ export function useRouteMapEdit(d: EditDeps) {
   }
   /** Where a press landed: on a dot, or on the line that far along it. */
   type Hit = { anchor: number } | { along: number };
-  let gesture: (Press & Act) | null = null;
   let unlisten: (() => void) | null = null;
   /** the gesture just lifted, until what its end waits on (a last route, a match) has come */
   let lifting: Promise<void> | null = null;
@@ -840,7 +839,7 @@ export function useRouteMapEdit(d: EditDeps) {
   function hover(e: MapMouseEvent | null): boolean {
     const m = d.map();
     if (!editing.value || !m) return false;
-    if (gesture) return true;
+    if (gesture.value) return true;
     const canvas = m.getCanvas();
     const over = () => {
       if (!e) return "";
@@ -859,7 +858,7 @@ export function useRouteMapEdit(d: EditDeps) {
   function onDown(e: MapMouseEvent | MapTouchEvent) {
     const m = d.map();
     const ed = editor.value;
-    if (!editing.value || !m || !ed || gesture || busy.value) return;
+    if (!editing.value || !m || !ed || gesture.value || busy.value) return;
     const oe = e.originalEvent as MouseEvent & TouchEvent;
     if (oe.touches ? oe.touches.length !== 1 : oe.button !== 0) return;
     const at = oe.touches ? oe.touches[0]! : oe;
@@ -885,8 +884,7 @@ export function useRouteMapEdit(d: EditDeps) {
       act = cut != null ? sliding(ed, cut) : hit && dragging(press, ed, hit);
     }
     if (!act) return;
-    gesture = Object.assign(press, act);
-    pressing.value = true;
+    gesture.value = Object.assign(press, act);
     e.preventDefault();
     if (tool.value !== "drag") m.getCanvas().style.cursor = "crosshair";
     holdPan(m, oe, (ev) => {
@@ -922,7 +920,7 @@ export function useRouteMapEdit(d: EditDeps) {
   }
 
   function onMove(ev: PointerEvent) {
-    const g = gesture;
+    const g = gesture.value;
     if (!g) return;
     if (!g.moved && Math.hypot(ev.clientX - g.x0, ev.clientY - g.y0) < DRAG_SLOP_PX) return;
     if (!g.moved && tool.value === "drag") d.map()!.getCanvas().style.cursor = "grabbing";
@@ -934,7 +932,7 @@ export function useRouteMapEdit(d: EditDeps) {
   }
 
   async function onUp(ev: PointerEvent) {
-    const g = gesture;
+    const g = gesture.value;
     if (!g) return;
     letGo();
     unreached = false;
@@ -942,9 +940,8 @@ export function useRouteMapEdit(d: EditDeps) {
     const [x, y] = d.mapPoint(ev.clientX, ev.clientY);
     const said = await g.lift(x, y);
     // the edit left while the lift waited on its route: nothing more to say
-    if (gesture !== g) return;
-    gesture = null;
-    pressing.value = false;
+    if (gesture.value !== g) return;
+    gesture.value = null;
     note.value = said ?? (unreached ? "Couldn’t reach the map’s trails, so that stretch is drawn straight." : hint());
     hover(null);
     settle();
@@ -955,9 +952,8 @@ export function useRouteMapEdit(d: EditDeps) {
   /** a gesture left mid-way (shrink, Escape, the map going): nothing it did stays */
   function endGesture() {
     letGo();
-    gesture?.drop();
-    gesture = null;
-    pressing.value = false;
+    gesture.value?.drop();
+    gesture.value = null;
   }
 
   // ---- the three tools ----
@@ -1127,7 +1123,7 @@ export function useRouteMapEdit(d: EditDeps) {
       const routed = await routeThrough(q.loop ? [a[loop!.to]!, a[loop!.from]!] : ed.through(k, q.p), q.free);
       // the edit left while the router was out, or the dot onto the loop's other end or off it:
       // the answer is nobody's
-      if (gesture !== press || q.loop !== !!closing) return;
+      if (gesture.value !== press || q.loop !== !!closing) return;
       if (q.loop) return closeLoop(routed);
       ed.move(k, routed);
       answered = true;
@@ -1442,7 +1438,6 @@ export function useRouteMapEdit(d: EditDeps) {
     doubleBack,
     light,
     addLayers,
-    render,
     start,
     leave,
     undo: () => step("undo"),

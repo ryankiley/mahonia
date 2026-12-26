@@ -291,7 +291,7 @@ export const isSleepKind = (kind: string): kind is SleepKind => kind in SLEEP_KI
  * A day's row is one of those, or THE WALK: the day's walking as a row of
  * the list, so it stands among the rest in the order they happen, after the morning's bus
  * and before the 4:30 shuttle (Ryan, 2026-12-06: "put some of the hike info per day
- * as a list item? eg hike is after breakfast or hotel"). One a day; it reads its distance
+ * as a list item? eg hike is after breakfast or hotel"). It reads its distance
  * and time off the day's figures, so it stores only its name, time and note.
  */
 export const DAY_WALK = "walk";
@@ -622,7 +622,6 @@ export interface ClaimedList {
  *  can anything not in it be called gone (see useClaimedLists' opens ledger). */
 export const CLAIMED_LIST_CAP = 200;
 
-/** One recovery point, as the sharing menu's recent changes list them. */
 /**
  * Who made a change in a list's recent changes: an assistant (an edit through the
  * connector), the reader themself, or another signed-in editor by the name they chose.
@@ -631,6 +630,7 @@ export const CLAIMED_LIST_CAP = 200;
  */
 export type ChangeAuthor = { kind: "assistant" } | { kind: "you" } | { kind: "named"; name: string };
 
+/** One recovery point, as the sharing menu's recent changes list them. */
 export interface SnapshotMeta {
   id: number;
   version: number;

@@ -1,7 +1,4 @@
 <script setup lang="ts">
-import { IconChevronDownMedium } from "~/icons/central";
-import { SvgIcon } from "~/utils/icon";
-
 // The page's one big number, and the same ELEMENT in every view.
 //
 // It used to be two: the weight lived inside TotalsBar and the distance inside
@@ -68,11 +65,7 @@ const captionParts = computed(() =>
           <!-- md's flat 1.5px line (a crisp 3 device px at 2x) is the weight this chevron
                was tuned to, so it holds beside a display-size figure instead of thinning
                out against it. -->
-          <SvgIcon
-            :icon="IconChevronDownMedium"
-            class="chev"
-            :class="{ 'is-open': open }"
-          />
+          <MenuChevron :open="open" size="md" />
         </span>
       </template>
     </OptionMenu>

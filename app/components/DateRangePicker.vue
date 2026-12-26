@@ -18,14 +18,10 @@ const props = defineProps<{ start?: string; end?: string }>();
 const emit = defineEmits<{ update: [{ start?: string; end?: string }] }>();
 
 // ---- calendar-date helpers (all local, all part-based) ----
-/** A calendar day from its parts — the month zero-based, as the grid counts it. */
-const iso = (y: number, m: number, d: number) => isoDate(new Date(y, m, d));
 function parts(s?: string): { y: number; m: number; d: number } | null {
   const x = parseIsoDate(s);
   return x ? { y: x.getFullYear(), m: x.getMonth(), d: x.getDate() } : null;
 }
-/** Sortable because the format is zero-padded and big-endian — no Date needed. */
-const before = (a: string, b: string) => a < b;
 
 const today = isoDate(new Date());
 
@@ -35,17 +31,17 @@ const viewY = computed(() => cursor.value.y);
 const viewM = computed(() => cursor.value.m);
 
 function step(by: number) {
-  const m = viewM.value + by;
-  const y = viewY.value + Math.floor(m / 12);
-  const mm = ((m % 12) + 12) % 12;
-  cursor.value = { ...cursor.value, y, m: mm };
+  const first = new Date(viewY.value, viewM.value + by, 1);
+  const y = first.getFullYear();
+  const m = first.getMonth();
+  cursor.value = { ...cursor.value, y, m };
   // Carry the tab stop into the month now on screen. `focused` is what gives ONE cell
   // tabindex="0"; leave it pointing at a day the grid no longer renders and every cell
   // gets -1, which drops the whole grid out of the tab order. Clamp the day so
   // 31 January → February lands on the 28th/29th rather than nowhere.
-  const days = new Date(y, mm + 1, 0).getDate();
+  const days = new Date(y, m + 1, 0).getDate();
   const p = parts(focused.value);
-  focused.value = iso(y, mm, Math.min(p ? p.d : 1, days));
+  focused.value = isoDate(new Date(y, m, Math.min(p ? p.d : 1, days)));
 }
 
 // Sunday-first, which is both what JS weeks already are (getDay() 0 = Sunday, so the
@@ -75,8 +71,8 @@ const cells = computed(() => {
   return out;
 });
 
-const inRange = (v: string) =>
-  !!props.start && !!props.end && !before(v, props.start) && !before(props.end, v);
+// `YYYY-MM-DD` sorts as text: zero-padded and big-endian, so no Date is needed
+const inRange = (v: string) => !!props.start && !!props.end && v >= props.start && v <= props.end;
 
 /**
  * One click at a time, and it always does something predictable:
@@ -87,9 +83,7 @@ const inRange = (v: string) =>
  */
 function pick(v: string) {
   const { start, end } = props;
-  if (!start || end) return emit("update", { start: v, end: undefined });
-  if (before(v, start)) return emit("update", { start: v, end: undefined });
-  emit("update", { start, end: v });
+  emit("update", !start || end || v < start ? { start: v, end: undefined } : { start, end: v });
 }
 
 // ---- keyboard ----

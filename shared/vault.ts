@@ -402,8 +402,7 @@ export function captureFromList(
   items: Item[],
   folders: { id: string; name: string }[] = [],
 ): VaultCapture[] {
-  const parents = new Set<string>();
-  for (const i of items) if (i.parentId) parents.add(i.parentId);
+  const parents = new Set(items.map((i) => i.parentId));
   // folder id → name, so each row can carry the name of the group it sat in
   const folderName = new Map(folders.map((f) => [f.id, f.name]));
   const byKey = new Map<string, VaultCapture>();
@@ -440,19 +439,8 @@ export function isKitWorthy(parent: Item, children: readonly Item[]): boolean {
 /** What a piece of My Gear brings to a list row: the fields a name-field pick
  *  (ItemRow's onNameCommit) and the gear pane's add (useGearList's addVaultItem, a kit's
  *  items included) both put on the row. */
-export interface VaultPick {
-  name: string;
-  brand?: string;
-  variant?: string;
-  commonName?: string;
-  weightMg?: number;
-  catalogItemId?: number;
-  kcal?: number;
-  priceCents?: number;
-  currency?: string;
-  productUrl?: string;
-  entryUnit?: Unit;
-}
+export type VaultPick = Pick<VaultEntry, "name"> &
+  Partial<Pick<VaultEntry, "brand" | "variant" | "commonName" | "weightMg" | "catalogItemId" | "kcal" | "priceCents" | "currency" | "productUrl" | "entryUnit">>;
 
 /**
  * A piece of My Gear as list-row fields, the ONE rule both ways onto a list take. They
@@ -487,28 +475,9 @@ export function vaultRowFields(v: VaultPick): Partial<Item> {
  *  Here rather than beside the repo that applies it, so the page's calls are typed
  *  by the same union the endpoint reads. */
 export type VaultItemOp =
-  | {
-      t: "add";
-      brand?: string;
-      name: string;
-      variant?: string;
-      commonName?: string;
-      /** Absent or 0 = not weighed yet, a normal state for gear you've just
-       *  remembered you own. A zero pins nothing — see cleanVaultPatch. */
-      weightMg?: number;
-      classification?: Classification;
-      kcal?: number;
-      /** The catalog row the piece is a pick of, when it is one: what a captured pick
-       *  carries, stated by hand. Bounded by sanitize() like a capture's. */
-      catalogItemId?: number;
-      productUrl?: string;
-      priceCents?: number;
-      currency?: string;
-      /** The unit its weight was typed in ("3.8 oz"), so it reads back the same way. */
-      entryUnit?: Unit;
-      /** How many you own; absent is one. */
-      owned?: number;
-    }
+  // a weight absent or 0 = not weighed yet, a normal state for gear you've just
+  // remembered you own. A zero pins nothing — see cleanVaultPatch
+  | ({ t: "add" } & VaultPick & Partial<Pick<VaultEntry, "classification" | "owned">>)
   | {
       t: "edit";
       id: number;

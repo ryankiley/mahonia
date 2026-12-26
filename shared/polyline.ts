@@ -423,3 +423,11 @@ export function segmentAt(cum: ArrayLike<number>, target: number, from = 0): { i
   const span = cum[i + 1]! - cum[i]!;
   return { i, f: span > 0 ? (target - cum[i]!) / span : 0 };
 }
+
+/** segmentAt every `stepM` along the array, from its start to short of its end. */
+export function stepsAlong(cum: ArrayLike<number>, stepM: number): { i: number; f: number }[] {
+  const steps: { i: number; f: number }[] = [];
+  const total = cum[cum.length - 1] ?? 0;
+  for (let target = 0; target < total; target += stepM) steps.push(segmentAt(cum, target, steps.at(-1)?.i));
+  return steps;
+}

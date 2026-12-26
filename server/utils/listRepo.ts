@@ -401,23 +401,22 @@ export async function findByEditHash(editHash: string, db: Db): Promise<ListRow 
 }
 
 /**
- * findByEditHash narrowed to the id — same gate, one column.
+ * findByEditHash narrowed to the id and the version: same gate, two integers.
  *
  * `lists` carries the whole gear list in its `data` JSONB, up to a thousand items,
  * and several callers of findByEditHash want nothing from the row but proof the
- * capability resolves and the id to act on. They were paying for the payload to
- * learn an integer. Same idiom versionByEditHash already uses for `version`.
+ * capability resolves and the id to act on, or the version it stands at.
  *
  * Shares `liveOnly`, so the gate itself is still written once and can't drift from
  * the full-row read.
  */
-async function findIdByEditHash(editHash: string, db: Db): Promise<number | null> {
+async function headByEditHash(editHash: string, db: Db): Promise<{ id: number; version: number } | null> {
   const rows = await db
-    .select({ id: lists.id })
+    .select({ id: lists.id, version: lists.version })
     .from(lists)
     .where(liveOnly(lists.editTokenHash, editHash))
     .limit(1);
-  return rows[0]?.id ?? null;
+  return rows[0] ?? null;
 }
 
 /**
@@ -611,7 +610,6 @@ async function reconstructSnapshotState(
   );
 }
 
-
 /** List a list's recovery points (newest first), capability-gated (see editAuth). */
 export async function listSnapshotsByEditHash(
   editHash: string,
@@ -620,8 +618,8 @@ export async function listSnapshotsByEditHash(
   viewerUserId: number | null = null,
 ): Promise<SnapshotMeta[] | null> {
   const d = db ?? (await useDb());
-  const listId = await findIdByEditHash(editHash, d);
-  if (listId === null) return null;
+  const head = await headByEditHash(editHash, d);
+  if (!head) return null;
   // partial select: this listing never reads the `snapshot` JSONB (the largest
   // column — a full list payload per row), so don't pull it over the wire
   const rows = await d
@@ -635,7 +633,7 @@ export async function listSnapshotsByEditHash(
       itemCount: listSnapshots.itemCount,
     })
     .from(listSnapshots)
-    .where(eq(listSnapshots.listId, listId))
+    .where(eq(listSnapshots.listId, head.id))
     .orderBy(...NEWEST_FIRST)
     .limit(SNAPSHOT_CAP);
   // Other editors by the name they CHOSE, never their email, and nothing for an
@@ -675,11 +673,11 @@ export async function restoreSnapshotByEditHash(
   const d = db ?? (await useDb());
   // id only: the CAS loop below re-reads the full row anyway, and it must, since
   // the version it writes against has to be read inside the retry.
-  const ownerId = await findIdByEditHash(editHash, d);
-  if (ownerId === null) return null;
+  const owned = await headByEditHash(editHash, d);
+  if (!owned) return null;
   // reconstruct its full state from the reverse-delta chain — which is also what
   // verifies the snapshot is THIS caller's list (see reconstructSnapshotState)
-  const s = await reconstructSnapshotState(d, ownerId, snapshotId);
+  const s = await reconstructSnapshotState(d, owned.id, snapshotId);
   if (!s) return null; // unknown id, or not this caller's list
 
   // re-normalize through the SAME reducer helpers (defensive — a snapshot must not
@@ -976,13 +974,7 @@ export async function exportClaimedLists(db: Db, userId: number): Promise<ListSn
 }
 
 export async function versionByEditHash(editHash: string): Promise<number | null> {
-  const db = await useDb();
-  const rows = await db
-    .select({ version: lists.version })
-    .from(lists)
-    .where(liveOnly(lists.editTokenHash, editHash))
-    .limit(1);
-  return rows[0]?.version ?? null;
+  return (await headByEditHash(editHash, await useDb()))?.version ?? null;
 }
 
 export async function createList(
@@ -1127,7 +1119,6 @@ export async function applyOpsByEditHash(
     // list of entities, the same one a full snapshot stores.
     const data = stateData(state);
     const totals = computeTotals(data);
-
 
     // Throttle off the in-hand row (no extra query). Stamping lastSnapshotAt in
     // the SAME CAS update serializes the decision by the version guard, so two

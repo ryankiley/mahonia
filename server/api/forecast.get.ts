@@ -2,7 +2,7 @@ import { createError, defineEventHandler, getQuery, setHeader } from "h3";
 import { readPointAsk, type PointAsk } from "../../shared/conditions";
 import { inNwsCoverage } from "../../shared/forecast";
 import type { Forecast } from "../../shared/forecastDays";
-import { setNoIndex } from "../utils/http";
+import { orUnavailable, setNoIndex } from "../utils/http";
 import { metForecast } from "../utils/metForecast";
 import { nwsForecast } from "../utils/nwsForecast";
 import { rateLimit } from "../utils/rateLimit";
@@ -47,12 +47,7 @@ export default defineEventHandler(async (event) => {
   const ask = readPointAsk(getQuery(event));
   if (!ask) throw createError({ statusCode: 400, statusMessage: "A point is needed" });
 
-  let answer;
-  try {
-    answer = await forecastAt(ask);
-  } catch {
-    throw createError({ statusCode: 502, statusMessage: "The forecast is unavailable" });
-  }
+  const answer = await orUnavailable(forecastAt(ask), "The forecast is unavailable");
   const untilExpires = answer.expires == null ? 0 : Math.ceil((answer.expires - Date.now()) / 1000);
   const edge = Math.min(MAX_EDGE_S, Math.max(MIN_EDGE_S, untilExpires));
   setHeader(event, "Cache-Control", `public, max-age=600, s-maxage=${edge}`);

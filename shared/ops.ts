@@ -585,19 +585,23 @@ function cleanItemPatch(patch: ItemPatch): Partial<Item> {
   return out as Partial<Item>;
 }
 
-function cleanFolderPatch(patch: Partial<Folder>): Partial<Folder> {
-  const out: Partial<Folder> = {};
-  // A rename to nothing is IGNORED, as a person's is (cleanPersonPatch): a folder keeps
-  // a name. Stored blank, normalizeFolder and the read-time tidy would call it "Folder",
-  // and the name it had would be gone.
-  if (typeof patch.name === "string") {
-    const name = cleanText(patch.name, MAX_FOLDER_NAME_LEN);
-    if (name) out.name = name;
-  }
+/** What a folder's patch and a person's share. A rename to nothing is IGNORED rather than
+ *  stored — unlike brand ("" clears), both must keep a name; blurring an emptied field
+ *  leaves the old one standing. Stored blank, the normalizers and the read-time tidy would
+ *  call it "Folder" or "Person", and the name it had would be gone. */
+function cleanNamedPatch(patch: Partial<Folder | Person>, maxNameLen: number): Partial<Person> {
+  const out: Partial<Person> = {};
+  const name = typeof patch.name === "string" && cleanText(patch.name, maxNameLen);
+  if (name) out.name = name;
   if (typeof patch.colorKey === "string" && SAFE_COLOR_KEY.test(patch.colorKey)) out.colorKey = patch.colorKey;
+  if (typeof patch.sortOrder === "number" && isFinite(patch.sortOrder)) out.sortOrder = patch.sortOrder;
+  return out;
+}
+
+function cleanFolderPatch(patch: Partial<Folder>): Partial<Folder> {
+  const out: Partial<Folder> = cleanNamedPatch(patch, MAX_FOLDER_NAME_LEN);
   if (typeof patch.defaultClassification === "string" && CLASSIFICATIONS.includes(patch.defaultClassification))
     out.defaultClassification = patch.defaultClassification;
-  if (typeof patch.sortOrder === "number" && isFinite(patch.sortOrder)) out.sortOrder = patch.sortOrder;
   return out;
 }
 
@@ -617,19 +621,6 @@ export function normalizePerson(raw: Person): Person {
     colorKey: raw.colorKey && SAFE_COLOR_KEY.test(String(raw.colorKey)) ? String(raw.colorKey) : "other",
     sortOrder: Number(raw.sortOrder) || 0,
   };
-}
-
-function cleanPersonPatch(patch: Partial<Person>): Partial<Person> {
-  const out: Partial<Person> = {};
-  // a rename to nothing is IGNORED rather than stored — unlike brand ("" clears),
-  // a person must keep a name; blurring an emptied field leaves the old one standing
-  if (typeof patch.name === "string") {
-    const name = cleanText(patch.name, MAX_PERSON_NAME_LEN);
-    if (name) out.name = name;
-  }
-  if (typeof patch.colorKey === "string" && SAFE_COLOR_KEY.test(patch.colorKey)) out.colorKey = patch.colorKey;
-  if (typeof patch.sortOrder === "number" && isFinite(patch.sortOrder)) out.sortOrder = patch.sortOrder;
-  return out;
 }
 
 // An assignee this list doesn't have — removed by a concurrent editor, an offline
@@ -1152,7 +1143,7 @@ function applyOp(state: ListState, op: Op): void {
     case "updatePerson": {
       const p = state.people?.find((x) => x.id === op.id);
       if (p) {
-        const patch = cleanPersonPatch(op.patch || {});
+        const patch = cleanNamedPatch(op.patch || {}, MAX_PERSON_NAME_LEN);
         // a rename onto someone else's name is dropped the way an empty one is —
         // the colour and order in the same patch still land
         if (patch.name && personNameTaken(state.people, patch.name, op.id)) delete patch.name;

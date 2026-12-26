@@ -21,3 +21,7 @@ export function reasonOf(e: unknown): string {
   if (e instanceof Refusal) return e.message;
   throw e;
 }
+
+/** the fields a call sent that aren't among those a thing takes, quoted for the refusal; "" when all are */
+export const strayFields = (sent: object, takes: readonly string[]): string =>
+  Object.keys(sent).filter((k) => !takes.includes(k)).map((k) => `"${k}"`).join(", ");

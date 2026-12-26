@@ -16,10 +16,6 @@ import { runResearchChecks } from "./researchChecks";
 import { CATALOG_CATEGORIES, normalizeVariant } from "../shared/catalogQuality";
 import type { Unit } from "../shared/types";
 
-// Canonical category order for a tidy, browsable CSV: the order the categories are
-// declared in (RANGE_G, shared/catalogQuality.ts), so that order is the CSV's.
-export const CATEGORY_ORDER = CATALOG_CATEGORIES;
-
 // A `type`, not an `interface`: serializeCsv takes
 // Record<string, string | number | null | undefined>, and only a type alias gets the
 // implicit index signature that assignment needs.
@@ -80,9 +76,11 @@ export function buildCatalog(files: readonly ResearchFile[]): CatalogBuild {
     }
   }
 
+  // A tidy, browsable CSV: by category in the order they're declared in (RANGE_G,
+  // shared/catalogQuality.ts), so that order is the CSV's.
   built.sort(
     (a, b) =>
-      CATEGORY_ORDER.indexOf(a.category_hint) - CATEGORY_ORDER.indexOf(b.category_hint) ||
+      CATALOG_CATEGORIES.indexOf(a.category_hint) - CATALOG_CATEGORIES.indexOf(b.category_hint) ||
       a.brand.localeCompare(b.brand) ||
       a.name.localeCompare(b.name) ||
       a.variant.localeCompare(b.variant),

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconChevronDownMedium, IconCrossMedium, IconFolder1, IconSquarePlaceholderDashed, IconToolbox } from "~/icons/central";
+import { IconCrossMedium, IconFolder1, IconSquarePlaceholderDashed, IconToolbox } from "~/icons/central";
 import { SvgIcon } from "~/utils/icon";
 import { gearIcon } from "~/utils/gearIcons";
 import { typeScale } from "~/utils/typeScale";
@@ -581,7 +581,7 @@ const targetOptions = computed(() => folders.value.map((f) => ({ key: f.id, labe
           <template #trigger="{ active, open }">
             <span class="t-muted vp__targetlabel">Add to</span>
             <span class="t-clip">{{ active?.label }}</span>
-            <SvgIcon :icon="IconChevronDownMedium" class="chev" :class="{ 'is-open': open }" size="sm" aria-hidden="true" />
+            <MenuChevron :open="open" />
           </template>
         </OptionMenu>
       </div>
@@ -673,22 +673,14 @@ const targetOptions = computed(() => folders.value.map((f) => ({ key: f.id, labe
       />
       <!-- the tabs fail differently: an empty vault has no gear yet, an empty Kits tab
            has gear that hasn't been made into a set, an empty Food tab no food packed -->
-      <div v-else-if="tab === 'kits'" class="vp__empty">
-        <p class="t-muted">
+      <div v-else class="vp__empty">
+        <p v-if="tab === 'kits'" class="t-muted">
           No kits yet. Make one on
           <NuxtLink to="/gear" class="link vp__pagelink">the My Gear page</NuxtLink>, or save a group from
           a list as a kit.
         </p>
-      </div>
-      <div v-else-if="tab === 'food'" class="vp__empty">
-        <p class="t-muted">
-          No food yet. Food you add to a list is saved here, with its calories.
-        </p>
-      </div>
-      <div v-else class="vp__empty">
-        <p class="t-muted">
-          No gear yet. Gear you add to a list is saved here.
-        </p>
+        <p v-else-if="tab === 'food'" class="t-muted">No food yet. Food you add to a list is saved here, with its calories.</p>
+        <p v-else class="t-muted">No gear yet. Gear you add to a list is saved here.</p>
       </div>
       </template>
       <!-- under results, the other tabs the search also matched: below the scroller
@@ -706,9 +698,6 @@ const targetOptions = computed(() => folders.value.map((f) => ({ key: f.id, labe
 </template>
 
 <style scoped lang="scss">
-/* Desktop: a floating column pinned to the right, clear of the sticky topbar and
-   never taller than the viewport. Its own scroller, so the page behind keeps its
-   own scroll position while you work through the vault. */
 /* The SURFACE (lifted background, radius, soft shadow, forced-colors edge) comes
    from the shared .popover atom — the same one the autocomplete and kebab menus
    wear, so this panel can't drift from them. The rows below take the menus' row wash

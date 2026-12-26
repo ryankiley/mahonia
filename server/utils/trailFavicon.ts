@@ -147,15 +147,19 @@ export async function fetchFaviconDataUrl(host: string): Promise<string | null> 
   }
 }
 
-/** The cached data: URL for a host, or null (unknown host, or a known-bad one). */
-export async function getFavicon(db: Db, host: string): Promise<string | null> {
+/** What is stored for a host: a data: URL, null for a known-bad one, undefined for one
+ *  never fetched. */
+async function storedFavicon(db: Db, host: string): Promise<string | null | undefined> {
   const rows = await db
     .select({ dataUrl: trailFavicons.dataUrl })
     .from(trailFavicons)
     .where(eq(trailFavicons.host, host))
     .limit(1);
-  return rows[0]?.dataUrl ?? null;
+  return rows[0]?.dataUrl;
 }
+
+/** The cached data: URL for a host, or null (unknown host, or a known-bad one). */
+export const getFavicon = async (db: Db, host: string): Promise<string | null> => (await storedFavicon(db, host)) ?? null;
 
 /** A trail URL → its host's favicon, fetching and caching it if the host is new.
  *  Returns what a caller should render, so nobody re-selects the row we just touched. */
@@ -183,14 +187,9 @@ export function warmFavicon(db: Db, trailUrl: string | null | undefined): void {
  */
 export async function cacheFaviconForHost(db: Db, host: string): Promise<string | null> {
   try {
-    // select the VALUE, not just the key: on the common (cached) path this is the only
-    // query the whole request needs
-    const existing = await db
-      .select({ dataUrl: trailFavicons.dataUrl })
-      .from(trailFavicons)
-      .where(eq(trailFavicons.host, host))
-      .limit(1);
-    if (existing.length) return existing[0]!.dataUrl ?? null; // known, positive OR negative
+    // on the common (cached) path this is the only query the whole request needs
+    const stored = await storedFavicon(db, host);
+    if (stored !== undefined) return stored; // known, positive OR negative
 
     if ((await countRows(db, trailFavicons)) >= MAX_HOSTS) return null; // ceiling reached — link renders, just unmarked
 

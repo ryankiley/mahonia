@@ -190,7 +190,7 @@ export function applyListDiff(base: ListState, diff: ListDiff): ListState {
 /**
  * One list of entities, diffed: what to upsert, and which ids went away.
  *
- * All five lists take the identical treatment — the rule at the top of this file is about
+ * All the lists take the identical treatment — the rule at the top of this file is about
  * ENTITIES, not about folders — and mergeEntities below is already one function for all
  * five on the way back in. This is that symmetry on the way out; five hand-copied versions
  * of it is five places for the next list to arrive with a subtly different one.

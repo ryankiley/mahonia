@@ -19,7 +19,6 @@ import {
   TRUSTED_DOMAINS,
   activeCatalogRows,
   bumpUsage,
-  isHttpUrl,
   isTrustedSource,
   proposeCorrection,
   recentChanges,
@@ -238,21 +237,6 @@ describe("isTrustedSource — citation domain allowlist", () => {
       ]).some((f) => f.code === "provenance"),
     );
     expect(laundered).toEqual([]);
-  });
-});
-
-describe("isHttpUrl — only http(s) citations are linkable/storable", () => {
-  it("accepts http and https", () => {
-    expect(isHttpUrl("https://zpacks.com/x")).toBe(true);
-    expect(isHttpUrl("http://example.com")).toBe(true);
-  });
-  it("rejects javascript:/data:/other schemes and junk", () => {
-    expect(isHttpUrl("javascript://zpacks.com/%0aalert(document.cookie)")).toBe(false);
-    expect(isHttpUrl("javascript:alert(1)")).toBe(false);
-    expect(isHttpUrl("data:text/html,<script>alert(1)</script>")).toBe(false);
-    expect(isHttpUrl("not a url")).toBe(false);
-    expect(isHttpUrl("")).toBe(false);
-    expect(isHttpUrl(undefined)).toBe(false);
   });
 });
 

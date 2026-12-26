@@ -51,7 +51,7 @@ export default defineEventHandler(async (event) => {
   if (!isFeedbackRepo(repo))
     throw createError({ statusCode: 500, statusMessage: "Feedback isn’t configured." });
 
-  // the fixed title + fenced body rule lives in server/utils/feedback (and is tested
+  // the fixed title + fenced body rule lives in shared/feedback (and is tested
   // there) — it is the part of this endpoint most worth pinning down
   const payload = buildFeedbackIssue(message);
 

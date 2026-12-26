@@ -1,9 +1,11 @@
+import { dayGaps, hasDayGaps } from "~~/shared/dayGaps";
 import { guessDayTimes, type HikeHours } from "~~/shared/dayTimes";
+import { dayHolds } from "~~/shared/tripDates";
 import type { DayPatch } from "~~/shared/ops";
 import { linksTrail } from "~~/shared/trailLink";
 import { dayColorSequence } from "~~/shared/categories";
 import { dayEnds as endsForDays, lastOwnedDayIndex, nextOwnedDay } from "~~/shared/tripPlan";
-import { dayDate, dayStay, isWalk, nightIsTrailEnd, nightKindOf, sameRanges, walkIdOf, type TripDayRange } from "~~/shared/tripDay";
+import { dayDate, dayStay, dayTimeline, isWalk, nightIsTrailEnd, nightKindOf, sameRanges, walkIdOf, type TripDayRange } from "~~/shared/tripDay";
 import { locatedPlaces, trailEndIdOf, type MapPlace } from "~~/shared/places";
 import { cumulativeM, decodePolyline, intoPiece, jumpsOnTrailM, lineToTrail, pointAlong, type LatLon } from "~~/shared/polyline";
 import { stopOnHike } from "~~/shared/stopOnHike";
@@ -21,7 +23,7 @@ import type { ComputedRef, Ref } from "vue";
  *  day's row to say it: a readout's step, the precision a row's distance reads to. */
 const ROUTE_END_FOLD_M = 100;
 
-/** A day's rows as its Trailhead and Trail end read them (useTrailPlanRoute's foldDays). */
+/** A day's rows as its Trailhead and Trail end read them (useTrailPlanRoute's folds). */
 export interface DayFold {
   /** the pins its rows list: the route's own ends, where its Trailhead and Trail end say them, left out */
   pins: Waypoint[];
@@ -191,11 +193,6 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
     stretches.value.forEach((s, k) => out[s.day]!.push(hikes.value[k]!));
     return steady(was, out, (a, b) => a.length === b.length && a.every((r, k) => r === b[k]));
   });
-  /** a hike's reading, by its walk's id as the day's rows give it */
-  const hikeOf = (walkId: string): HikeReading | undefined => {
-    const k = stretches.value.findIndex((s) => s.walkId === walkId);
-    return k < 0 ? undefined : hikes.value[k];
-  };
   /** how far each day walks, its hikes together: a stretch's length where its ends placed
    *  it, else the distance typed */
   const dayDistancesM = computed<number[]>((was) => steady(was, dayHikes.value.map((hs) => daySum(hs, "distanceM") ?? 0)));
@@ -344,6 +341,16 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
     end: waypoints.value.findLast((w) => w.kind === "end"),
   }));
 
+  /** Each day's rows in the order they happen (shared/tripDay's dayTimeline): the list the day
+   *  shows. The walk is there on any day that has a hike (walksNowhere). The walk nobody has
+   *  touched takes its id from the day's row key, not the day's id, so a blank day made real by
+   *  its first distance keeps the row, and the field, that distance was typed into (keyOf). */
+  const timelines = computed(() =>
+    days.value.map((d, i) => dayTimeline(d?.entries, keyOf ? keyOf(d, i) : (d?.id ?? String(i)), !walksNowhere(i))),
+  );
+  /** the runs of empty days between two that hold something (shared/dayGaps) */
+  const gapsWith = (folded?: (i: number) => boolean) =>
+    hasDayGaps(snapshot.value) ? dayGaps(days.value.map((d, i) => (!!d && dayHolds(d)) || !walksNowhere(i)), folded) : [];
   /**
    * THE DAY'S ENDS IN THE ROWS THAT ALREADY SAY THEM (DayFold), for each day's timeline. The
    * route's own trailhead and end, within ROUTE_END_FOLD_M of a day's start or stop, are said by
@@ -352,71 +359,62 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
    * night with no name of its own, where no hotel's row says it (shared/tripDay nightIsTrailEnd).
    * The editor and the share page both lay their days out from this.
    */
-  function foldDays(rows: Readonly<Ref<readonly DayEntry[][]>>) {
-    const folds = computed<DayFold[]>(() =>
-      days.value.map((d, i) => {
-        const pins = grouped.value.byDay[i] ?? [];
-        const walks = (rows.value[i] ?? []).filter(isWalk);
-        const last = walks.at(-1);
-        // a pin is only folded into a hike's row, on a day with one
-        const near = (w: Waypoint | undefined, m: number | undefined) =>
-          w && last && m != null && pins.includes(w) && Math.abs(onTrail(w.alongM) - m) <= ROUTE_END_FOLD_M ? w : undefined;
-        const start = near(ownEnds.value.start, ranges.value[i]?.fromM);
-        const end = near(ownEnds.value.end, ranges.value[i]?.toM);
-        const night = !!last && endsWithRow(i) && !dayStay(d) && nightIsTrailEnd(d, last);
-        const endM = (night && routed(i) ? dayEnds.value[i]?.alongM : undefined) ?? (end ? onTrail(end.alongM) : null);
-        const finish = (night || !!end) && finishesOn(i);
-        const trailEndM = endM == null ? null : intoDay(i, endM, "end");
-        return {
-          pins: start || end ? pins.filter((w) => w !== start && w !== end) : pins,
-          lastWalkId: last?.id,
-          // the finish of a day that walks the whole route is the trip's distance, which the
-          // page opens with
-          trailEndM: finish && trailEndM != null && profileM.value - trailEndM <= ROUTE_END_FOLD_M ? null : trailEndM,
-          night,
-          finish,
-        };
-      }),
-    );
-    /** a day's hike and the pins its rows list, as its times are guessed */
-    const hikePins = (i: number) => hikePinsOf(ranges.value[i], folds.value[i]?.pins ?? [], onTrail);
-    /**
-     * A guess at each untimed row's time, day by day, by its id: the rows', their trail ends'
-     * and their pins' (shared/dayTimes guessDayTimes; Ryan, 2026-12-06: "make a proactive guess
-     * on time for all rows, if empty"). Never stored. `hours` is how long each day's hikes walk.
-     */
-    const guessTimes = (hours: Readonly<Ref<readonly HikeHours[]>>) =>
-      computed(() => rows.value.map((r, i) => guessDayTimes(r, hours.value[i], hikePins(i))));
-    const trailEndOf = (i: number, walkId: string) => {
-      const f = folds.value[i];
-      return f && f.lastWalkId === walkId && (f.night || f.finish || f.trailEndM != null) ? f : null;
-    };
-    /** the height a hike's Trail end says: the day's last hike's, where that is the day's end, or
-     *  the trail's on a day whose night is in its hotel's row, which says none. Read off the last
-     *  hike's stretch. */
-    const trailEndHeight = (i: number, walkId: string) =>
-      trailEndOf(i, walkId) || (nightFolded(i) && folds.value[i]?.lastWalkId === walkId) ? campHeights.value[i] : null;
-    /** each day's places that know where they are, for the map's pins, a trail end's saying
-     *  what its row does: the finish, else the night, else the trail end alone */
-    const mapPlaces = computed(() =>
-      locatedPlaces(days.value).map((p): MapPlace => {
-        if (p.kind !== "trailend") return p;
-        const i = p.day - 1;
-        const walk = walksOf(days.value[i]).find((w) => trailEndIdOf(w.id) === p.id);
-        const f = walk && trailEndOf(i, walk.id);
-        if (f?.finish) return { ...p, end: "finish" };
-        return f?.night ? { ...p, end: nightKindOf(days.value[i]) ?? "camp" } : p;
-      }),
-    );
-    return {
-      guessTimes,
-      folds,
-      mapPlaces,
-      /** a hike's Trail end where it says more than that: the day's night, or the route's end */
-      trailEndOf,
-      trailEndHeight,
-    };
-  }
+  const folds = computed<DayFold[]>(() =>
+    days.value.map((d, i) => {
+      const pins = grouped.value.byDay[i] ?? [];
+      const walks = (timelines.value[i] ?? []).filter(isWalk);
+      const last = walks.at(-1);
+      // a pin is only folded into a hike's row, on a day with one
+      const near = (w: Waypoint | undefined, m: number | undefined) =>
+        w && last && m != null && pins.includes(w) && Math.abs(onTrail(w.alongM) - m) <= ROUTE_END_FOLD_M ? w : undefined;
+      const start = near(ownEnds.value.start, ranges.value[i]?.fromM);
+      const end = near(ownEnds.value.end, ranges.value[i]?.toM);
+      const night = !!last && endsWithRow(i) && !dayStay(d) && nightIsTrailEnd(d, last);
+      const endM = (night && routed(i) ? dayEnds.value[i]?.alongM : undefined) ?? (end ? onTrail(end.alongM) : null);
+      const finish = (night || !!end) && finishesOn(i);
+      const trailEndM = endM == null ? null : intoDay(i, endM, "end");
+      return {
+        pins: start || end ? pins.filter((w) => w !== start && w !== end) : pins,
+        lastWalkId: last?.id,
+        // the finish of a day that walks the whole route is the trip's distance, which the
+        // page opens with
+        trailEndM: finish && trailEndM != null && profileM.value - trailEndM <= ROUTE_END_FOLD_M ? null : trailEndM,
+        night,
+        finish,
+      };
+    }),
+  );
+  /** a day's hike and the pins its rows list, as its times are guessed */
+  const hikePins = (i: number) => hikePinsOf(ranges.value[i], folds.value[i]?.pins ?? [], onTrail);
+  /**
+   * A guess at each untimed row's time, day by day, by its id: the rows', their trail ends'
+   * and their pins' (shared/dayTimes guessDayTimes; Ryan, 2026-12-06: "make a proactive guess
+   * on time for all rows, if empty"). Never stored. `hours` is how long each day's hikes walk.
+   */
+  const guessTimes = (hours: Readonly<Ref<readonly HikeHours[]>>) =>
+    computed(() => timelines.value.map((r, i) => guessDayTimes(r, hours.value[i], hikePins(i))));
+  /** a hike's Trail end where it says more than that: the day's night, or the route's end */
+  const trailEndOf = (i: number, walkId: string) => {
+    const f = folds.value[i];
+    return f && f.lastWalkId === walkId && (f.night || f.finish || f.trailEndM != null) ? f : null;
+  };
+  /** the height a hike's Trail end says: the day's last hike's, where that is the day's end, or
+   *  the trail's on a day whose night is in its hotel's row, which says none. Read off the last
+   *  hike's stretch. */
+  const trailEndHeight = (i: number, walkId: string) =>
+    trailEndOf(i, walkId) || (nightFolded(i) && folds.value[i]?.lastWalkId === walkId) ? campHeights.value[i] : null;
+  /** each day's places that know where they are, for the map's pins, a trail end's saying
+   *  what its row does: the finish, else the night, else the trail end alone */
+  const mapPlaces = computed(() =>
+    locatedPlaces(days.value).map((p): MapPlace => {
+      if (p.kind !== "trailend") return p;
+      const i = p.day - 1;
+      const walk = walksOf(days.value[i]).find((w) => trailEndIdOf(w.id) === p.id);
+      const f = walk && trailEndOf(i, walk.id);
+      if (f?.finish) return { ...p, end: "finish" };
+      return f?.night ? { ...p, end: nightKindOf(days.value[i]) ?? "camp" } : p;
+    }),
+  );
   /** where a day's carry starts, as its rows count: how far into the day, or on the day before */
   const carryStart = (carry: DryCarry, i: number): string => {
     if (carry.fromM >= ranges.value[i]!.fromM) {
@@ -458,8 +456,13 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
     endsWithRow,
     finishesOn,
     nightFolded,
-    foldDays,
-    hikeOf,
+    folds,
+    gapsWith,
+    guessTimes,
+    mapPlaces,
+    timelines,
+    trailEndHeight,
+    trailEndOf,
     perHike,
     descentFor,
     facts,
@@ -467,6 +470,7 @@ export function useTrailPlanRoute({ snapshot, days, controller, keyOf }: TrailPl
     campHeights,
     factLines,
     dayDates,
+    distanceUnit,
     nightKinds,
     walksNowhere,
     distanceOnChart,

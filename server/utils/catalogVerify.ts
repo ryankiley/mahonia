@@ -49,7 +49,7 @@ import { itemDisplayName } from "../../shared/weights";
 import { variantYear, withoutYear } from "../../shared/modelYear";
 import { validateAttributes } from "../../scripts/catalogAttributes";
 import { cellYear } from "../../scripts/graduate";
-import { catalogBrands, catalogGearTypes, isHttpUrl } from "./catalog";
+import { catalogBrands, catalogGearTypes } from "./catalog";
 import { houseRuleProblems, type RuleRow } from "./catalogHouseRules";
 import { catalogMatches } from "./candidates";
 import { namesSize } from "./catalogSizes";
@@ -156,7 +156,7 @@ export async function verifyCatalogItem(
   if (!VERIFY_SOURCES.includes(source as (typeof VERIFY_SOURCES)[number])) return `weight_source is manufacturer (the maker’s published weight) or measured (weighed on the person’s own scale).`;
   const sourceUrl = typeof args.source_url === "string" && args.source_url.trim() ? args.source_url.trim() : null;
   if (sourceUrl && sourceUrl.length > VERIFY_URL_MAX) return `source_url is at most ${VERIFY_URL_MAX} characters; give the page’s own address.`;
-  if (sourceUrl && !isHttpUrl(sourceUrl)) return "source_url must be an http or https address.";
+  if (sourceUrl && !safeUrl(sourceUrl)) return "source_url must be an http or https address.";
   const quote = typeof args.quote === "string" ? tidyQuote(args.quote) : "";
   if (quote.length > VERIFY_QUOTE_MAX) return `quote is at most ${VERIFY_QUOTE_MAX} characters; quote only the line that states the weight.`;
   if (source === "manufacturer") {
@@ -179,7 +179,7 @@ export async function verifyCatalogItem(
   }
   const yearUrl = typeof args.year_source_url === "string" && args.year_source_url.trim() ? args.year_source_url.trim() : null;
   const yearQuote = typeof args.year_quote === "string" ? tidyQuote(args.year_quote) : "";
-  if (yearUrl && (yearUrl.length > VERIFY_URL_MAX || !isHttpUrl(yearUrl))) return `year_source_url is the http or https address of the page that dates the model, at most ${VERIFY_URL_MAX} characters.`;
+  if (yearUrl && (yearUrl.length > VERIFY_URL_MAX || !safeUrl(yearUrl))) return `year_source_url is the http or https address of the page that dates the model, at most ${VERIFY_URL_MAX} characters.`;
   if (yearQuote.length > VERIFY_QUOTE_MAX) return `year_quote is at most ${VERIFY_QUOTE_MAX} characters; quote only the line that names the year.`;
   if (!yearUrl !== !yearQuote) return "year_source_url and year_quote go together: the page that dates the model and its line naming the year.";
   // the gear type in its canonical case and alias ("tent" → "Tent"), which the audit holds

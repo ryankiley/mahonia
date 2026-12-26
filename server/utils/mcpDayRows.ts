@@ -9,7 +9,7 @@ import { isRecord } from "../../shared/record";
 import { sameText } from "../../shared/tidyText";
 import { dayTimeline, isWalk, placeByTime, placeNewRow, WALK_LABEL, walkIdOf } from "../../shared/tripDay";
 import { DAY_WALK, PLACE_KINDS, type DayEntry, type HikeEnd, type Waypoint, type WaypointKind } from "../../shared/types";
-import { refuse } from "./mcpRefusal";
+import { refuse, strayFields } from "./mcpRefusal";
 
 // A TRIP DAY'S ROWS, as the connector reads and writes them: the hike, the stops, the rides and
 // where you sleep, each in one shape that get_list answers with and edit_list takes back, so
@@ -17,7 +17,6 @@ import { refuse } from "./mcpRefusal";
 // it read (Ryan, 2026-12-06: "test that all new edits to the mcp could make a list like
 // the one we've been working on"). The connector's word for the day's walk is the app's,
 // a hike, and its two ends are the Trailhead and Trail end rows.
-
 //
 // A stop on the hike is stored as a pin on the route and not as a row (Waypoint), and an
 // assistant sees one list of stops all the same (Ryan, 2026-12-24): a pin is listed under the
@@ -323,8 +322,8 @@ function objectOf(raw: unknown, at: string): Record<string, unknown> {
 
 /** one row of a call, without its id */
 function parseRow(r: Record<string, unknown>, at: string): Omit<DayEntry, "id"> {
-  const stray = Object.keys(r).filter((k) => !ROW_FIELDS.includes(k));
-  if (stray.length) refuse(`${at}: a row takes ${ROW_FIELDS.join(", ")}; ${stray.map((k) => `"${k}"`).join(", ")} isn’t one of them.`);
+  const stray = strayFields(r, ROW_FIELDS);
+  if (stray) refuse(`${at}: a row takes ${ROW_FIELDS.join(", ")}; ${stray} isn’t one of them.`);
   if (!(DAY_ROW_KINDS as readonly unknown[]).includes(r.kind)) refuse(`${at} ${r.kind == null ? "needs a kind" : `can’t be of kind "${String(r.kind)}"`}: ${NOT_LISTED}.`);
   const hike = r.kind === HIKE;
   const misplaced = Object.keys(r).filter((k) => r[k] != null && (hike ? NOT_ON_HIKE : HIKE_ONLY).includes(k));
@@ -389,11 +388,11 @@ function coords(lat: unknown, lon: unknown, at: string): { lat?: number; lon?: n
 
 function hikeEnd(raw: unknown, at: string): HikeEnd | undefined {
   if (raw == null) return undefined;
-  if (typeof raw !== "object" || Array.isArray(raw)) refuse(`${at} must be an object with a name, and lat and lon when known.`);
-  const e = raw as Record<string, unknown>;
-  const stray = Object.keys(e).filter((k) => !["name", "lat", "lon"].includes(k));
-  if (stray.length) refuse(`${at} takes name, lat and lon; ${stray.map((k) => `"${k}"`).join(", ")} isn’t one of them.`);
-  if (typeof e.name !== "string" || !e.name.trim()) refuse(`${at} needs a name.`);
-  if (e.name.length > MAX_LABEL_LEN) refuse(`${at}'s name holds at most ${MAX_LABEL_LEN} characters.`);
-  return { label: e.name, ...coords(e.lat, e.lon, at) };
+  if (!isRecord(raw)) refuse(`${at} must be an object with a name, and lat and lon when known.`);
+  const { name, lat, lon } = raw;
+  const stray = strayFields(raw, ["name", "lat", "lon"]);
+  if (stray) refuse(`${at} takes name, lat and lon; ${stray} isn’t one of them.`);
+  if (typeof name !== "string" || !name.trim()) refuse(`${at} needs a name.`);
+  if (name.length > MAX_LABEL_LEN) refuse(`${at}'s name holds at most ${MAX_LABEL_LEN} characters.`);
+  return { label: name, ...coords(lat, lon, at) };
 }
