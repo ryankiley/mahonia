@@ -70,9 +70,10 @@
 /* THE SWITCH, ROW BY ROW. The two faces are one design (the checklist face is the edit
    row read, with a checkbox in front: ItemRow), so a switch changes only what one face
    has and the other doesn't, on the mode switch's one sequence (modeswitch.scss):
-   OUT, at the press (data-face has flipped, data-rowface not yet): the leaving face's own
-   marks fade over --t-out. The edit row's unit chevron, empty class ring, trailing
-   cluster (all but a carrier's dot), catalog mark and stepper buttons; the checklist's
+   OUT, at the press (data-face has flipped, data-rowface not yet), on the rows on screen
+   (data-leaving, GearEditor): the leaving face's own marks fade over --t-out. Keyed on the
+   body, it ran hundreds of fades on a long list, on rows nobody could see. The edit row's unit
+   chevron, empty class ring, trailing cluster (all but a carrier's dot), catalog mark and stepper buttons; the checklist's
    box.
    SLOT, at the swap: the name and its sub-line slide the checkbox's width from where the
    other face had them, on the move spring the rest of the page moves on. On a phone the
@@ -100,8 +101,8 @@ $to-pack: '.editor__body[data-rowface="pack"] .item-wrap[data-entering] > .item-
 $to-edit: '.editor__body[data-rowface="edit"] .item-wrap[data-entering] > .item-row:not(.item--check)';
 $edit-only: ".item__unitchev, .item__clsbtn:not(.item__mark), .item__actions > :not(:has(.swatch)), .item__catnote";
 
-.editor__body[data-face="pack"][data-rowface="edit"] .item-row:not(.item--check) :is(#{$edit-only}, .item__qtybtn),
-.editor__body[data-face="edit"][data-rowface="pack"] .item--check > .check {
+.editor__body[data-rowface="edit"] .item-wrap[data-leaving] > .item-row:not(.item--check) :is(#{$edit-only}, .item__qtybtn),
+.editor__body[data-rowface="pack"] .item-wrap[data-leaving] > .item--check > .check {
   opacity: 0;
   transition: opacity var(--t-out);
 }
