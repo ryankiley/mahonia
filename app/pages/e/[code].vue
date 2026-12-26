@@ -68,6 +68,9 @@ useHead({
   meta: [{ name: "robots", content: "noindex" }],
 });
 useEditorSeoMeta(seo);
+// Ask for the list from the <head>, beside the app's own scripts (utils/listHeadStart).
+// Written by the server only: on an in-app navigation the editor is about to ask itself.
+if (import.meta.server) useHead({ script: [{ innerHTML: LIST_HEAD_START_SCRIPT, tagPriority: "critical" }] });
 
 // Keep the list you're leaving on screen until this one can paint — see readAhead. Not
 // while the page hydrates: there is nothing on screen to keep, and holding hydration for

@@ -214,6 +214,9 @@ export default defineNuxtConfig({
     // It merged toward the wrong neighbours — the editor lost 4 files while /about
     // and /account gained ~13 KB of editor-only code. What remains split is shared
     // between routes with different needs, and the automatic cut is the right one.
+    // The same group with no threshold looks better and is worse: the budget reads 7 KB
+    // lighter with every route even, but all of it is the editor's own stylesheets, whose
+    // links drop out of the page's HTML. The script comes to the same bytes.
     // Pages and layouts must never be captured by a group: a captured page loses
     // its manifest identity and its chunk drops out of the HTML's preload hints.
     $client: {
