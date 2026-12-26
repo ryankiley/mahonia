@@ -638,33 +638,21 @@ describe("useGearList — a claimed open (share code + session, no token held)",
       await vi.waitFor(() => expect(records.size).toBe(0));
     });
 
-    it("finds a copy kept before each account had its own, for its account and no other", async () => {
-      // as the device held it then: under the list's own key, stamped for A, a rename unsent
-      records.set(claimedLocalKey(CODE), {
-        snapshot: snapshotFor(RENAME.title),
-        pending: [{ t: "setMeta", patch: RENAME }],
-        updatedAt: 1,
-        account: "aaaa",
-      });
-
-      await signIn("2", "bbbb");
-      let c = await open();
-      expect(c.snapshot.value?.title).toBe("Alpine Loop");
-      c.setMeta(NOTE);
-      await vi.waitFor(() => expect(sent()).toEqual([NOTE]));
-      await settled(c);
-      await signOut(c);
-      await vi.waitFor(() => expect(records.size).toBe(1)); // B's copy gone, A's still waiting
-
-      mutateAuth = [];
-      await signIn("3", "aaaa");
-      c = await open();
-      await vi.waitFor(() => expect(sent()).toEqual([RENAME]));
-      await settled(c);
-      expect(c.snapshot.value).toMatchObject({ ...RENAME, ...NOTE });
-      // moved to A's own, not copied: nothing is left to be sent a second time
-      await signOut(c);
-      await vi.waitFor(() => expect(records.size).toBe(0));
+    // An installed app can start on a new version with no network: which account the
+    // cookie means is then only what the device was told, under this very key. Renamed,
+    // it would leave edits typed offline unread until the network came back.
+    it("finds the account's copy before the session has answered", async () => {
+      signedInAs = { owner: "1", account: "aaaa" };
+      document.cookie = "mh_signed_in=1; path=/";
+      document.cookie = "mh_session_owner=1; path=/";
+      const kept = { snapshot: snapshotFor(RENAME.title), pending: [{ t: "setMeta" as const, patch: RENAME }], updatedAt: 1 };
+      records.set(`${claimedLocalKey(CODE)}:aaaa`, kept);
+      expect(await onDevice()).toBeUndefined();
+      localStorage.setItem("gear.account.now.v1.1", "aaaa");
+      expect(await onDevice()).toEqual(kept);
+      // and only that account's
+      localStorage.setItem("gear.account.now.v1.1", "bbbb");
+      expect(await onDevice()).toBeUndefined();
     });
   });
 });

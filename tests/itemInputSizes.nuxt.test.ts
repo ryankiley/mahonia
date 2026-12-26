@@ -327,12 +327,4 @@ describe("which version is lit", () => {
     // and nothing was written to the device to choose it by
     expect(Object.keys(localStorage)).toEqual([]);
   });
-
-  it("clears the fit an earlier version of the menu left on the device, and chooses nothing by it", async () => {
-    localStorage.setItem("gear.fit.v1", "womens");
-    const m = await menuFor(PAIR, "ghost whisperer");
-    expect(localStorage.getItem("gear.fit.v1")).toBeNull();
-    await openVersions(m);
-    expect(options(m.w).filter((o) => o.classes("is-active")).map((o) => o.find(".ac__size").text())).toEqual(["Men’s Medium"]);
-  });
 });

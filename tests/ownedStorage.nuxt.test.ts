@@ -16,12 +16,9 @@ const everyKeyFor = (owner: string) => Object.values(OWNED).map((base) => ownedK
 // the owned ones first: a base that grows a sibling later should fail HERE.
 const UNOWNED = [
   "gear.mylists.v1",
-  "gear.account.initial.v1", // beside gear.account.v1.<owner>
+  "gear.account.initial.v1", // beside gear.account.now.v1.<owner>
   "gear.vault.width.v1",
   "gear.vault.tab.v1",
-  "gear.claimed.v1", // the legacy, unowned generation of the three claimed keys
-  "gear.claimed.rows.v1",
-  "gear.claimed.opens.v1",
   "gear.mode.v1",
   "gear.intro.dismissed.v1",
 ];

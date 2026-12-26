@@ -26,21 +26,16 @@ export interface SwitcherRow {
 /**
  * One row per list, device rows first claim on identity.
  *
- * A claimed list is matched to a device row by SHARE CODE, falling back to SLUG
- * for registry entries from before pretty links (#54) whose shareCode is "" —
- * without the fallback those legacy rows would stand beside their own claimed
- * twin, which is exactly the duplicate-row bug the registry's upsert exists to
- * prevent. Slugs are minted once at create and never re-cut, so the match is safe.
+ * A claimed list is matched to a device row by SHARE CODE.
  *
  * No sorting here: the switcher owns display order (it sorts by title with its
  * own collator), and a second sort rule in a second file is how the two drift.
  */
 export function mergeSwitcherRows(
-  device: Pick<MyListEntry, "editToken" | "shareCode" | "slug" | "title">[],
-  claimed: Pick<ClaimedList, "shareCode" | "slug" | "title">[],
+  device: Pick<MyListEntry, "editToken" | "shareCode" | "title">[],
+  claimed: Pick<ClaimedList, "shareCode" | "title">[],
 ): SwitcherRow[] {
-  const heldCodes = new Set(device.map((e) => e.shareCode).filter(Boolean));
-  const heldSlugs = new Set(device.map((e) => e.slug).filter(Boolean));
+  const heldCodes = new Set(device.map((e) => e.shareCode));
   const rows: SwitcherRow[] = device.map((e) => ({
     key: e.editToken,
     title: e.title,
@@ -48,7 +43,7 @@ export function mergeSwitcherRows(
     shareCode: e.shareCode,
   }));
   for (const l of claimed) {
-    if (heldCodes.has(l.shareCode) || (l.slug && heldSlugs.has(l.slug))) continue;
+    if (heldCodes.has(l.shareCode)) continue;
     rows.push({
       key: `code:${l.shareCode}`,
       title: l.title,

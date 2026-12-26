@@ -22,7 +22,6 @@ import {
   endAllSessions,
   endSession,
   findOrCreateUser,
-  formerAccountMarker,
   issueMagicToken,
   markAskingBrowser,
   redeemMagicLink,
@@ -81,8 +80,7 @@ describe("startSession → resolveSession", () => {
     const resolved = visit(`${SESSION_COOKIE}=${token}`);
     const user = await resolveSession(resolved);
     const account = (await db.select({ marker: schema.users.accountMarker }).from(schema.users))[0]!.marker;
-    const accountWas = formerAccountMarker({ id: userId, email: "ryan@example.com" });
-    expect(user).toEqual({ id: userId, email: "ryan@example.com", displayName: null, owner, sweep: true, unproven: false, account, accountWas, vaultId: null });
+    expect(user).toEqual({ id: userId, email: "ryan@example.com", displayName: null, owner, sweep: true, unproven: false, account, vaultId: null });
     // Sessions from before the marker existed acquire it without reissuing their
     // credential or writing the database.
     expect(setCookieValue(resolved, SESSION_OWNER_COOKIE)).toBe(owner);

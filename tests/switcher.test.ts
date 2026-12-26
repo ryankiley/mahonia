@@ -35,19 +35,6 @@ describe("mergeSwitcherRows", () => {
     expect(rows[0]!.to).toContain("#tok-a");
   });
 
-  it("matches a legacy device row (no share code) to its claimed twin by slug", () => {
-    // registry entries from before pretty links carry shareCode "" — without the
-    // slug fallback the same pack would stand twice in the switcher
-    const rows = mergeSwitcherRows(
-      [device("tok-old", "", "sierra-x9y8z7", "Sierra")],
-      [claimed("CCCC0000CCCC", "sierra-x9y8z7", "Sierra")],
-    );
-    expect(rows).toHaveLength(1);
-    expect(rows[0]!.key).toBe("tok-old");
-    // the legacy row keeps its bare /e#{token} form until its next open heals it
-    expect(rows[0]!.to).toBe("/e#tok-old");
-  });
-
   it("never lets two codeless legacy rows shadow distinct claimed lists", () => {
     // "" shareCodes must not enter the held set — "" === "" would swallow every
     // claimed row at once
