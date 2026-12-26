@@ -74,13 +74,12 @@ describe("useDb() on Neon", () => {
     vi.unstubAllEnvs();
   });
 
-  it("makes every table schema.ts declares, in one statement, with Neon's extensions", async () => {
+  it("makes every table schema.ts declares, in one statement, with Neon's extension", async () => {
     const useDb = await coldUseDb();
     await useDb();
 
     expect(wire.blocks).toHaveLength(1);
     expect(await tablesOf(db)).toEqual(declared);
-    expect(wire.blocks[0]).toContain("CREATE EXTENSION IF NOT EXISTS pg_trgm;");
     expect(wire.blocks[0]).toContain("CREATE EXTENSION IF NOT EXISTS unaccent;");
   });
 

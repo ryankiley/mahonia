@@ -22,8 +22,8 @@ import { foldApostrophes } from "./tidyText";
  *  its owner's language has an identity (shared/vault.ts) and can be searched for.
  *  Width folds first (foldWidth). trigrams() and the tier/prefix helpers in
  *  shared/catalogSearch.ts all fold through this ONE function so they can never drift
- *  apart; the Neon query folds its width through foldWidth before the SQL, since
- *  unaccent() knows nothing of width.
+ *  apart; the Neon search takes its query's trigrams from here too, and folds only the
+ *  rows' text itself.
  *  My Gear stores this fold's output as each piece's key (vaultNormKey), and nothing
  *  re-derives a stored key: a change to what this returns must ship with a one-off
  *  re-key of My Gear, or the next capture of a piece misses its row and adds a twin. */
@@ -68,12 +68,10 @@ function foldLetters(input: string): string {
  * "ＭＳＲ" and "２" for MSR and 2, and a Japanese one may type half-width kana ("ｶﾒﾗ"),
  * so the full-width ASCII block maps onto ASCII and half-width kana onto the ordinary
  * kana (NFKC, applied to that block alone: whole-string NFKC would also spell "™" as
- * "tm" and split an identity on a trademark sign). Its own function because the
- * server's catalog query needs exactly this much and no more before the SQL: Postgres
- * does its own case fold and unaccent, but reads "ＭＳＲ" as three letters it has
- * never seen.
+ * "tm" and split an identity on a trademark sign). Its own function because
+ * foldKeepingPlus needs it before it spells a minus.
  */
-export function foldWidth(input: string): string {
+function foldWidth(input: string): string {
   return input
     .replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
     .replace(/[\uff61-\uff9f]+/g, (run) => run.normalize("NFKC"));

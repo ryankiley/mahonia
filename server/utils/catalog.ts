@@ -3,31 +3,31 @@
 // The catalog table DDL is single-sourced here (CATALOG_DDL) and spread into
 // db.ts's one schema list, which useDb() ensures.
 //
-// FUZZY SEARCH — pg_trgm vs ILIKE/JS, decided empirically:
-//   • Neon (prod): pg_trgm is available → word_similarity gives typo-tolerant
-//     matching ("zpacks duplx" → Zpacks Duplex) in SQL.
-//   • PGlite (local dev): `CREATE EXTENSION pg_trgm` FAILS ("extension not
-//     available") because PGlite only exposes contrib extensions loaded into its
-//     constructor, which we don't touch (it's the shared lists DB path). So we
-//     load the (small, bounded) active catalog and rank it in JS with a trigram
-//     coverage score — same typo tolerance, zero extension. The set of gear
-//     people actually carry is small by design, so this stays cheap locally.
+// FUZZY SEARCH — one ranker (shared/catalogSearch.ts), fed two ways:
+//   • Neon (prod): the ranker's own gate, trigram coverage, asked in SQL (recallCatalog),
+//     so only the rows that could rank cross the wire.
+//   • PGlite (local dev): the whole active catalog, gated and ranked in JS. The gate's
+//     SQL needs unaccent, a contrib extension PGlite only has when its constructor is
+//     handed it, and that constructor is the shared lists DB path.
 // Engine is detected via DATABASE_URL, the same signal db.ts uses.
 
 import { MAX_URL_LEN, safeUrl } from "../../shared/trailLink";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { catalogEdits, catalogItems } from "../db/schema";
 import { itemDisplayName } from "../../shared/weights";
-import { enoughToSearch, foldForSearch, foldWidth } from "../../shared/searchText";
+import { enoughToSearch, foldForSearch } from "../../shared/searchText";
 import { UNIT_WEIGHT_MAX_MG, isCatalogId } from "../../shared/ops";
 import { toIso } from "./time";
 import type { Db } from "./db";
 import {
   SEARCH_LIMIT,
   SIM_THRESHOLD,
-  rankCandidates, type CatalogSearchResult,
+  rankCandidates,
+  searchQuery,
+  type CatalogSearchResult,
   type LocalCatalogRow,
-toCatalogResult } from "../../shared/catalogSearch";
+  toCatalogResult,
+} from "../../shared/catalogSearch";
 import { WEIGHT_SOURCES, type RecentChange } from "../../shared/types";
 import { catalogCategories } from "../../shared/catalogQuality";
 import { compareVersions } from "../../shared/catalogProducts";
@@ -74,8 +74,7 @@ export async function catalogGearTypeCategories(db: Db): Promise<Map<string, str
 
 const isNeon = () => Boolean(process.env.DATABASE_URL);
 
-// Safe on BOTH PGlite and Neon. The pg_trgm and unaccent extensions are created
-// separately (Neon only).
+// Safe on BOTH PGlite and Neon. The unaccent extension is created separately (Neon only).
 export const CATALOG_DDL: string[] = [
   // search_terms — derived noun + locale/synonym aliases (scripts/searchTerms.ts),
   // folded into the fuzzy match.
@@ -144,28 +143,65 @@ export const CATALOG_DDL: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_catalog_edits_recent ON catalog_edits (created_at DESC)`,
 ];
 
-// Neon ships pg_trgm and unaccent; PGlite doesn't (see the file header), so the
-// extensions that power fuzzy autocomplete are Neon-only.
-// unaccent folds diacritics (ä→a) at query time so an accented brand ("Fjällräven")
-// matches its plain spelling — mirrors the fold in shared/catalogSearch.ts's
-// trigrams(). It is used in WHERE/ORDER expressions, not an index, so its STABLE
-// volatility is fine.
-export const CATALOG_NEON_DDL: string[] = [
-  `CREATE EXTENSION IF NOT EXISTS pg_trgm`,
-  `CREATE EXTENSION IF NOT EXISTS unaccent`,
-  // No trigram index: the search's word_similarity() call is a function over a
-  // different expression, which a GIN trigram index cannot serve.
-];
+// Neon ships unaccent; PGlite has it only when asked (see the file header), so it is
+// Neon-only. It folds diacritics (ä→a) at query time so an accented brand ("Fjällräven")
+// matches its plain spelling, as the fold in shared/searchText.ts does. It is used in an
+// expression, not an index, so its STABLE volatility is fine.
+export const CATALOG_NEON_DDL: string[] = [`CREATE EXTENSION IF NOT EXISTS unaccent`];
 
 function normalizeQuery(q: unknown): string {
   return typeof q === "string" ? q.trim() : "";
+}
+
+/** The marks catalog names carry that the search fold reads as a space
+ *  (tests/catalogRecall.test.ts holds the seed to this list). A mark missing here costs
+ *  the word beside it two trigrams of recall, no more. */
+export const FOLDED_MARKS = [..."-'._+()&/%•#:!,\"*"];
+
+/**
+ * STAGE 1 of searchCatalog on Neon, recall only: every active row whose words cover
+ * enough of the query's trigrams, which is rankCandidates' own gate (`coverage`) asked
+ * in SQL. The words are laid out as `coverage` lays them, two spaces before each and one
+ * after, so a trigram is in the row exactly when it is a substring.
+ *
+ * Not pg_trgm's word_similarity(), which this was: it scores every extent of every row,
+ * about 85 of the 90 ms a search of 4,358 rows took, and no index can serve it. The
+ * substring tests take a third of that, and being the ranker's own rule they never drop a
+ * row it would have kept, where word_similarity did for about one query in fifty.
+ *
+ * EVERY gated row comes back, with no ORDER BY or LIMIT: common words ("pro", "tent") tie
+ * hundreds of rows, so a cut here would be arbitrary among the ties and could drop a
+ * verified or well-used row the ranker would have put first.
+ *
+ * MATERIALIZED, or Postgres folds the row's text again for every trigram.
+ */
+export async function recallCatalog(db: Db, q: string): Promise<LocalCatalogRow[]> {
+  const { grams } = searchQuery(q);
+  if (!grams.length) return [];
+  let text = sql`lower(unaccent(' ' || coalesce(brand,'') || ' ' || name || ' ' || coalesce(search_terms,'') || ' '))`;
+  for (const mark of FOLDED_MARKS) text = sql`replace(${text}, ${sql.raw(`'${mark.replace("'", "''")}'`)}, ' ')`;
+  const hits = sql.join(grams.map((g) => sql`(strpos(words, ${g}) > 0)::int`), sql` + `);
+  // the nudge keeps a product like 0.3 × 10 from landing a hair over the whole number
+  const enough = Math.ceil(grams.length * SIM_THRESHOLD - 1e-9);
+  const res = await db.execute(sql`
+    with folded as materialized (
+      select id, brand, name, variant, weight_mg, weight_source, verified, usage_count, search_terms, common_name, category_hint, kcal,
+        replace(${text}, ' ', '  ') as words
+      from catalog_items
+      where status = 'active'
+    )
+    select id, brand, name, variant, weight_mg, weight_source, verified, usage_count, search_terms, common_name, category_hint, kcal
+    from folded
+    where ${hits} >= ${sql.raw(String(enough))}
+  `);
+  return normalizeRows(res);
 }
 
 /**
  * Fuzzy autocomplete. Two stages that share ONE ranking (shared/catalogSearch.ts):
  * SQL/scan does coarse recall, then rankCandidates() does the fine ordering
  * (relevance-tier cascade: tier → verified → usage_count → similarity → id, then the kind-of-gear diversity cap) and
- * caps to `limit`. pg_trgm recall on Neon; whole-table JS on PGlite (see file
+ * caps to `limit`. SQL recall on Neon; whole-table JS on PGlite (see file
  * header). Keeping the order in rankCandidates() — not in SQL — is what makes the
  * "prod and offline must never diverge" invariant real instead of hand-mirrored.
  */
@@ -181,42 +217,7 @@ export async function searchCatalog(
   const q = normalizeQuery(rawQuery);
   if (!enoughToSearch(q)) return []; // 1 char is too noisy for trigrams, unless it is a word
 
-  if (isNeon()) {
-    // The width fold the JS ranker applies, done here too: unaccent() and pg_trgm's
-    // case fold cover accents and case, but "ＭＳＲ" is three letters Postgres has
-    // never seen. STAGE 2 folds the raw query itself, so only the recall needs this.
-    const wide = foldWidth(q);
-    // STAGE 1 — recall only. word_similarity matches a short query against the best
-    // extent of a longer name — the right metric for autocomplete fragments. We
-    // DON'T use the `<%` operator: its threshold is the GUC
-    // pg_trgm.word_similarity_threshold, which defaults to 0.6 — ~2x stricter than
-    // SIM_THRESHOLD (0.3), so typo'd/partial queries ("kawa 55", "palante") that
-    // match locally returned nothing in prod. Filtering on the function with our own
-    // threshold makes prod recall match local. The catalog is small + bounded, so
-    // the seq scan is cheap. Bound params are injection-safe.
-    // Match target includes search_terms (derived noun + locale/synonym aliases)
-    // so a category word ("tent") or a regional variant ("rucksack") hits a row
-    // whose brand+name never contains it. Mirrors shared/catalogSearch.ts.
-    // Both query and target are unaccent()'d so a plain-typed brand finds its
-    // accented spelling and vice versa (mirrors trigrams()' diacritic fold).
-    // We fetch EVERY gated row (no ORDER BY / LIMIT here) and carry usage_count
-    // through, so STAGE 2's rankCandidates() reorders + caps in JS. Truncating the
-    // recall to a top-N-by-similarity pool is NOT safe: common-token queries ("pro",
-    // "tent") tie hundreds of rows at similarity 1.0, so a similarity+id cut is
-    // arbitrary among the ties and can drop a verified/high-usage row the tier
-    // re-rank would have surfaced — diverging from the offline path. The gate bounds
-    // the row count on the small, bounded catalog (same bet the offline path makes
-    // by loading the whole active table), so fetching all gated rows is cheap and
-    // makes Neon ≡ PGlite ≡ offline by construction.
-    const res = await db.execute(sql`
-      select id, brand, name, variant, weight_mg, weight_source, verified, usage_count, search_terms, common_name, category_hint, kcal
-      from catalog_items
-      where status = 'active'
-        and word_similarity(unaccent(${wide}), unaccent(coalesce(brand,'') || ' ' || name || ' ' || coalesce(search_terms,''))) >= ${SIM_THRESHOLD}
-    `);
-    // STAGE 2 — the same JS re-ranker the offline path uses.
-    return rank(normalizeRows(res), q, limit);
-  }
+  if (isNeon()) return rank(await recallCatalog(db, q), q, limit);
 
   // PGlite: load the bounded active catalog and rank in JS — the SAME ranking the
   // offline client uses (rankCandidates is the shared source of truth).
