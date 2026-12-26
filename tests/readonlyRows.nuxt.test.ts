@@ -1,3 +1,26 @@
+// The share page's rows: a folder's heading, and a row with others under it.
+import { afterEach, describe, expect, it } from "vitest";
+import { enableAutoUnmount, mount } from "@vue/test-utils";
+import ReadonlyFolderSection from "~/components/ReadonlyFolderSection.vue";
+import { blankList, folder, item } from "./helpers/list";
+import { ref } from "vue";
+import ReadonlyItemRow, { READ_ROWS } from "~/components/ReadonlyItemRow.vue";
+import type { Item } from "~~/shared/types";
+
+enableAutoUnmount(afterEach);
+
+// The share page's folder names are the page's outline: an h2 each, under the list's
+// h1 and beside "The trip". They were bare spans, so a screen reader's heading list
+// for a shared list held its title and nothing else.
+describe("the share page's folder", () => {
+  it("names itself in an h2 that keeps the name's class", () => {
+    const w = mount(ReadonlyFolderSection, { props: { folder: folder({ name: "Shelter" }), items: [] } });
+    const heading = w.get("h2");
+    expect(heading.text()).toBe("Shelter");
+    expect(heading.classes()).toContain("folder__name");
+  });
+});
+
 // A row with children on the share view: what it says of itself, and how it folds.
 //
 // THE SHARE VIEW'S half of the bare-group rule — the amount label and the class mark on
@@ -8,15 +31,6 @@
 // editor, because this is the view that can't heal anything it renders — whatever the
 // row stores is what a reader sees — and the rule these two faces share is written on the
 // promise that they "can't drift". A promise no test holds is a comment.
-import { afterEach, describe, expect, it } from "vitest";
-import { enableAutoUnmount, mount } from "@vue/test-utils";
-import { ref } from "vue";
-import ReadonlyItemRow, { READ_ROWS } from "~/components/ReadonlyItemRow.vue";
-import type { Item } from "~~/shared/types";
-import { blankList, item } from "./helpers/list";
-
-enableAutoUnmount(afterEach);
-
 const CHILD = item({ id: "pot", name: "Pot", parentId: "kit", unitWeightMg: 100_000 });
 
 function mountRow(row: Item, children: Item[] = [], contextOnly?: Set<string>) {
