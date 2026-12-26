@@ -13,6 +13,7 @@ import { encodePolyline } from "~~/shared/polyline";
 import type { MapPlace } from "~~/shared/places";
 import type { SaveRoute } from "~~/shared/routeEdit";
 import type { Here } from "~/composables/useHere";
+import { stubResizeObserver } from "./dom";
 import { mapIn } from "./fakeMapKit";
 
 type Point = { lat: number; lon: number };
@@ -50,14 +51,7 @@ export async function mountRouteMap(
   }: { points?: Point[]; ready?: (root: HTMLElement) => boolean } = {},
 ): Promise<{ wrapper: VueWrapper; root: HTMLElement }> {
   // draw() watches the host's box; happy-dom has no ResizeObserver to hand it
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    },
-  );
+  stubResizeObserver();
   const wrapper: VueWrapper = mount(RouteMap, {
     props: { geometry: encodePolyline(points), dayDistancesM: [], ...props },
     attachTo: document.body,

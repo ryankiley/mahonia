@@ -8,6 +8,7 @@ import RouteStart from "~/components/RouteStart.vue";
 import TrailPlanPanel from "~/components/TrailPlanPanel.vue";
 import { encodePolyline } from "~~/shared/polyline";
 import type { ListSnapshot, TripDay } from "~~/shared/types";
+import { stubResizeObserver } from "./helpers/dom";
 import { blankList } from "./helpers/list";
 import { fake } from "./helpers/fakeMapKit";
 
@@ -35,7 +36,7 @@ const shown = (over: Partial<ListSnapshot>) => {
 describe("a trail link with no route", () => {
   it("leaves the trip's own to the map's pen, which says how a route goes in", async () => {
     fake.kitFails = false;
-    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    stubResizeObserver();
     const { w, days } = shown({ trailUrl: LINK, days: [hiked("d1", 0, LINK)] });
     await vi.waitFor(() => expect(w.find(".routemap__draw").exists()).toBe(true), { timeout: 5_000, interval: 25 });
     expect(w.get(".routemap__draw").text()).toBe("Draw route or add a map file");

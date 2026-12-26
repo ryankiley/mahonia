@@ -386,27 +386,29 @@ describe("a shared day's night", () => {
     expect(rows[2]!.text()).not.toMatch(/\d mi/);
   });
 
+  /** two days' walk by Chamonix, the first on `start` */
+  const twoDaysFrom = (start: string) =>
+    blankList({
+      startDate: start,
+      endDate: shiftIsoDate(start, 1),
+      trailDistanceM: 16_000,
+      routeGeometry: encodePolyline([{ lat: 45.9, lon: 6.8 }, { lat: 45.95, lon: 6.9 }]),
+      days: [
+        { id: "d1", sortOrder: 0, distanceM: 8000 },
+        { id: "d2", sortOrder: 1, distanceM: 8000 },
+      ],
+    });
+
   // Ryan, 2026-12-20, yes to keeping it only on a day close enough to have a forecast:
   // further out, the page it opens is this week's weather, for dates that aren't the trip's
   it("links the forecast where a day ends only on a day close enough to have one", async () => {
-    const from = (start: string) =>
-      blankList({
-        startDate: start,
-        endDate: shiftIsoDate(start, 1),
-        trailDistanceM: 16_000,
-        routeGeometry: encodePolyline([{ lat: 45.9, lon: 6.8 }, { lat: 45.95, lon: 6.9 }]),
-        days: [
-          { id: "d1", sortOrder: 0, distanceM: 8000 },
-          { id: "d2", sortOrder: 1, distanceM: 8000 },
-        ],
-      });
     const today = isoDate(new Date());
     // Chamonix's forecast runs nine days: the ninth and tenth days from today straddle its end
     const links = async (start: string) =>
-      (await openTrip(mountView(from(start)))).map((d) => d.find(".tripday__forecast").exists());
+      (await openTrip(mountView(twoDaysFrom(start)))).map((d) => d.find(".tripday__forecast").exists());
     expect(await links(today)).toEqual([true, true]);
     // before its weather has come back, the link is the word, and says where it goes
-    const [first] = await openTrip(mountView(from(today)));
+    const [first] = await openTrip(mountView(twoDaysFrom(today)));
     expect(first!.get(".tripday__forecast").text()).toBe("Forecast");
     expect(first!.get(".tripday__forecast").attributes("aria-label")).toBe("Forecast, on yr.no");
     expect(await links(shiftIsoDate(today, 9))).toEqual([true, false]);
@@ -458,18 +460,7 @@ describe("a shared day's night", () => {
 
   // Ryan, 2026-12-20: "I'd like to keep that weather listed on a trip after the fact"
   it("shows what a day that's over had where it ended, plain, with its words in full for a screen reader", async () => {
-    const start = shiftIsoDate(TODAY, -3);
-    const list = blankList({
-      startDate: start,
-      endDate: shiftIsoDate(start, 1),
-      trailDistanceM: 16_000,
-      routeGeometry: encodePolyline([{ lat: 45.9, lon: 6.8 }, { lat: 45.95, lon: 6.9 }]),
-      days: [
-        { id: "d1", sortOrder: 0, distanceM: 8000 },
-        { id: "d2", sortOrder: 1, distanceM: 8000 },
-      ],
-    });
-    const days = await openTrip(mountView(list));
+    const days = await openTrip(mountView(twoDaysFrom(shiftIsoDate(TODAY, -3))));
     const weather = (d: DOMWrapper<Element>) => d.findAll(".tripday__data .tripday__cell").find((c) => c.text().includes("Was "));
     await vi.waitFor(async () => {
       await flushPromises();

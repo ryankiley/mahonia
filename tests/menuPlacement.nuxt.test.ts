@@ -25,6 +25,22 @@ function viewport(height: number, width = 1000) {
   Object.defineProperty(document.documentElement, "clientWidth", { value: width, configurable: true });
 }
 
+/** A menu 100 tall and `width` wide, hung in a trigger that says it's at `at()`. */
+function menuOn(at: () => DOMRect, width = 120) {
+  const anchor = document.createElement("div");
+  anchor.getBoundingClientRect = at;
+  const list = document.createElement("ul");
+  Object.defineProperties(list, {
+    offsetParent: { get: () => anchor },
+    offsetWidth: { get: () => width },
+    offsetHeight: { get: () => 100 },
+    scrollHeight: { get: () => 100 },
+  });
+  anchor.append(list);
+  document.body.append(anchor);
+  return { anchor, list };
+}
+
 /** A menu `h` tall hanging off a trigger at `top`..`bottom`, optionally inside a card
  *  that clips at `clip`. Answers the placement after one place(). */
 function placed(o: {
@@ -133,17 +149,7 @@ describe("at the base type size", () => {
 describe("a menu set on its trigger's middle", () => {
   function centredAt(left: number, width = 1000) {
     viewport(800, width);
-    const anchor = document.createElement("div");
-    anchor.getBoundingClientRect = () => rect(100, 120, left, left + 40);
-    const list = document.createElement("ul");
-    Object.defineProperties(list, {
-      offsetParent: { get: () => anchor },
-      offsetWidth: { get: () => 120 },
-      offsetHeight: { get: () => 100 },
-      scrollHeight: { get: () => 100 },
-    });
-    anchor.append(list);
-    document.body.append(anchor);
+    const { list } = menuOn(() => rect(100, 120, left, left + 40));
     const p = useMenuPlacement(ref(list), { fit: "center" });
     p.place();
     return { centered: p.centered.value, shift: p.shift.value, atStart: p.atStart.value };
@@ -175,17 +181,7 @@ describe("a menu set on its trigger's middle", () => {
 describe("a menu that prefers the leading edge", () => {
   function fromStartAt(left: number, width = 1000) {
     viewport(800, width);
-    const anchor = document.createElement("div");
-    anchor.getBoundingClientRect = () => rect(100, 120, left, left + 40);
-    const list = document.createElement("ul");
-    Object.defineProperties(list, {
-      offsetParent: { get: () => anchor },
-      offsetWidth: { get: () => 120 },
-      offsetHeight: { get: () => 100 },
-      scrollHeight: { get: () => 100 },
-    });
-    anchor.append(list);
-    document.body.append(anchor);
+    const { list } = menuOn(() => rect(100, 120, left, left + 40));
     const p = useMenuPlacement(ref(list), { side: "start" });
     p.place();
     return p.atStart.value;
@@ -214,17 +210,7 @@ describe("a menu left open while the window resizes", () => {
   it("is placed again for the new window and the trigger's new place", () => {
     viewport(800, 1024);
     let left = 669;
-    const anchor = document.createElement("div");
-    anchor.getBoundingClientRect = () => rect(100, 120, left, left + 20);
-    const list = document.createElement("ul");
-    Object.defineProperties(list, {
-      offsetParent: { get: () => anchor },
-      offsetWidth: { get: () => 260 },
-      offsetHeight: { get: () => 100 },
-      scrollHeight: { get: () => 100 },
-    });
-    anchor.append(list);
-    document.body.append(anchor);
+    const { list } = menuOn(() => rect(100, 120, left, left + 20), 260);
     const p = useMenuPlacement(ref(list), { fit: "center" });
     p.place();
     expect(p.shift.value).toBe(0);
@@ -239,12 +225,7 @@ describe("a menu left open while the window resizes", () => {
 
   it("stops listening once its list is gone", () => {
     viewport(800, 1024);
-    const anchor = document.createElement("div");
-    anchor.getBoundingClientRect = () => rect(100, 120, 500, 520);
-    const list = document.createElement("ul");
-    Object.defineProperties(list, { offsetParent: { get: () => anchor }, offsetWidth: { get: () => 120 }, offsetHeight: { get: () => 100 } });
-    anchor.append(list);
-    document.body.append(anchor);
+    const { anchor, list } = menuOn(() => rect(100, 120, 500, 520));
     const held = ref<HTMLElement | null>(list);
     const p = useMenuPlacement(held, { fit: "center" });
     p.place();

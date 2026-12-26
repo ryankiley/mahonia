@@ -1,4 +1,5 @@
-// The editor's grouped rows keep their arrays across an edit that leaves them alone.
+// What the editor's view works out keeps its objects across an edit that leaves them saying
+// the same thing: its grouped rows, and the person chips' weights.
 //
 // useGearEditorView groups the list three ways: the rows of each folder, the children
 // of each group, and the rows in no folder. Each is regrouped on every edit, and a
@@ -14,6 +15,7 @@ import { computed, effectScope, nextTick, ref } from "vue";
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { useGearEditorView } from "~/composables/useGearEditorView";
 import { applyOps, type Op } from "~~/shared/ops";
+import { chipWeightLabels } from "~~/shared/people";
 import { computeTotals, groupItemsByFolder, groupItemsByParent, ungroupedTopLevel } from "~~/shared/weights";
 import type { Item, ListSnapshot } from "~~/shared/types";
 import { blankList, item } from "./helpers/list";
@@ -45,8 +47,8 @@ function list(): ListSnapshot {
   return blankList({ folders, items: rows });
 }
 
-function open() {
-  snapshot.value = list();
+function open(over: Partial<ListSnapshot> = {}) {
+  snapshot.value = { ...list(), ...over };
   return scope.run(() => useGearEditorView({ flash: vi.fn(), askConfirm: async () => true }))!;
 }
 type View = ReturnType<typeof open>;
@@ -121,5 +123,41 @@ describe("the editor's grouped rows across an edit", () => {
     expect(v.ungrouped.value).not.toBe(loose);
     expect(v.ungrouped.value).toEqual([]);
     expectFresh(v);
+  });
+});
+
+// The person chips' weight labels are worked out again on every edit, and a fresh object is
+// a changed prop to every PeopleBar showing them, one of which sits in the Trip panel's
+// slot: read there, it re-rendered the hidden panel on each edit of a list naming people.
+describe("the person chips' weight labels", () => {
+  const carried = () =>
+    open({
+      people: [
+        { id: "sam", name: "Sam", sortOrder: 0 },
+        { id: "alex", name: "Alex", sortOrder: 1 },
+      ],
+      items: [
+        item({ id: "tent", folderId: "shelter", name: "Tent", unitWeightMg: 900_000, personId: "sam" }),
+        item({ id: "stove", folderId: "kitchen", name: "Stove", unitWeightMg: 80_000, personId: "alex" }),
+      ],
+    });
+
+  it("stay the same object across an edit that moves nobody's weight", async () => {
+    const v = carried();
+    const before = v.chipWeights.value;
+    expect(before).toBeDefined();
+
+    await edit({ t: "updateItem", id: "tent", patch: { name: "Shelter" } });
+    expect(v.chipWeights.value).toBe(before);
+    expect(v.chipWeights.value).toEqual(chipWeightLabels(snapshot.value, snapshot.value.displayUnit));
+  });
+
+  it("are new when someone's weight changes, and say what a fresh working-out does", async () => {
+    const v = carried();
+    const before = v.chipWeights.value;
+
+    await edit({ t: "updateItem", id: "stove", patch: { unitWeightMg: 120_000 } });
+    expect(v.chipWeights.value).not.toBe(before);
+    expect(v.chipWeights.value).toEqual(chipWeightLabels(snapshot.value, snapshot.value.displayUnit));
   });
 });

@@ -13,7 +13,7 @@ import type { ListState } from "~~/shared/types";
  *
  * So every case here round-trips the op through JSON first. A test that skips that step
  * passes against the broken code. The defect itself was on the client, which sent
- * undefined; tests/planGhostDayRow.nuxt.test.ts pins what the planning panel sends.
+ * undefined; tests/planDays.nuxt.test.ts pins what the planning panel sends.
  */
 const wire = (op: Op): Op => JSON.parse(JSON.stringify(op)) as Op;
 

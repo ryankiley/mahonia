@@ -10,6 +10,7 @@ import { encodePolyline } from "~~/shared/polyline";
 import type { RouteFileState } from "~/composables/useRouteFile";
 import type { ListSnapshot } from "~~/shared/types";
 import { resetFake } from "./helpers/fakeMapKit";
+import { stubResizeObserver } from "./helpers/dom";
 import { blankList } from "./helpers/list";
 import { mountRouteMap, WALK } from "./helpers/routeMap";
 
@@ -72,7 +73,7 @@ describe("a file dragged over the map", () => {
 
 describe("a file given to a trip's map", () => {
   const panel = async (over: Partial<ListSnapshot>) => {
-    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    stubResizeObserver();
     const w = mount(TrailPlanPanel, { props: { snapshot: blankList(over), personFilter: null }, attachTo: document.body });
     await vi.waitFor(() => expect(w.find(".routemap__canvas").exists()).toBe(true), { timeout: 5_000, interval: 25 });
     return w;

@@ -10,6 +10,7 @@ import { useEditorMode } from "~/composables/useEditorMode";
 import TrailPlanPanel from "~/components/TrailPlanPanel.vue";
 import { encodePolyline } from "~~/shared/polyline";
 import type { ListSnapshot } from "~~/shared/types";
+import { stubResizeObserver } from "./helpers/dom";
 import { blankList } from "./helpers/list";
 
 const removeDay = vi.fn();
@@ -20,14 +21,7 @@ enableAutoUnmount(afterEach);
 beforeEach(() => {
   removeDay.mockClear();
   // the route map under the chips watches its box; happy-dom has no ResizeObserver
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    },
-  );
+  stubResizeObserver();
 });
 
 // three days over the first 6 km of an 8 km route, and a spring on the 2 km no day walks

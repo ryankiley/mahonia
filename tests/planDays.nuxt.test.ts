@@ -1,9 +1,5 @@
-// A GHOST DAY KEEPS ITS ROW WHEN IT BECOMES REAL. A day the dates imply and nobody has
-// typed into is a row with no entity behind it; the first figure committed to it adds
-// the day. The rows were keyed by the day's id, or by position while there was none, so
-// that commit changed the row's key and Vue rebuilt it: the field just typed into was
-// replaced by a copy, and a Tab out of it left focus on <body>. The row is the same
-// row before and after, and so is every field in it.
+// The days on the editor's Trip tab: a blank day made real, a day's hike and its two ends,
+// its nights, and the rides, beds and stops added to it.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { getQuery } from "h3";
@@ -84,12 +80,14 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+/** day 1, walked, with these rows on it */
+const day1 = (entries?: DayEntry[]): TripDay => ({ id: "d1", sortOrder: 0, distanceM: 8000, ...(entries && { entries }) });
 /** three days by the calendar, the first of them stored */
-const mountPlan = () => mountWith([{ id: "d1", sortOrder: 0, distanceM: 8000 }]);
+const mountPlan = (entries?: DayEntry[]) => mountWith([day1(entries)]);
 /** a day with a hike added to it and nothing said of it */
 const hiked = (id: string, sortOrder: number): TripDay => ({ id, sortOrder, entries: [{ id: `${id}-hike`, label: "Hike", kind: "walk" }] });
 /** …and all three days with one */
-const mountHikes = () => mountWith([{ id: "d1", sortOrder: 0, distanceM: 8000 }, hiked("d2", 1), hiked("d3", 2)]);
+const mountHikes = () => mountWith([day1(), hiked("d2", 1), hiked("d3", 2)]);
 /** a day's one add link */
 const adder = (i: number) => row(i).get(".plan__wpadd button");
 /** the row that adds, opened, and its icon's grid with it: what the row can be */
@@ -115,13 +113,43 @@ const newNote = (i = 0) => row(i).get<HTMLTextAreaElement>(`textarea[aria-label=
 /** press an icon in the picker open in `within`, by its name */
 const pickIcon = (within: VueWrapper | Pick<DOMWrapper<Element>, "get">, name: string) =>
   (within as DOMWrapper<Element>).get(`[role="dialog"] button[aria-label="${name}"]`).trigger("click");
+const options = (i = 0) => row(i).findAll('[role="option"]');
+type Field = Pick<DOMWrapper<HTMLTextAreaElement>, "trigger" | "setValue">;
+/** type a name into a field that searches places, until the one place it finds is up */
+const search = async (field: Field, q: string, i = 0) => {
+  await field.trigger("focus");
+  await field.setValue(q);
+  await vi.waitFor(() => expect(options(i)).toHaveLength(1));
+};
+/** …and take it, by the keyboard */
+const pickPlace = async (field: Field, q: string) => {
+  await search(field, q);
+  await field.trigger("keydown", { key: "ArrowDown" });
+  await field.trigger("keydown", { key: "Enter" });
+  await flushPromises();
+};
 const distance = (i: number) => row(i).get<HTMLInputElement>('input[aria-label^="Distance on day"]');
 const climb = (i: number) => row(i).get<HTMLInputElement>('input[aria-label^="Climb on day"]');
 
 const title = (i: number) => row(i).get<HTMLInputElement>('[aria-label^="Title for day"]');
 const note = (i: number) => row(i).get<HTMLElement>('[aria-label^="Note for day"]');
 
-describe("a blank day's first field", () => {
+// A GHOST DAY KEEPS ITS ROW WHEN IT BECOMES REAL. A day the dates imply and nobody has
+// typed into is a row with no entity behind it; the first figure committed to it adds
+// the day. The rows were keyed by the day's id, or by position while there was none, so
+// that commit changed the row's key and Vue rebuilt it: the field just typed into was
+// replaced by a copy, and a Tab out of it left focus on <body>. The row is the same
+// row before and after, and so is every field in it.
+describe("a blank day", () => {
+  // a collapse is remembered against a day's id, so a ghost's chevron had nothing to write
+  // to: it drew, took the press and did nothing
+  it("has no chevron, and keeps the rest of its header", () => {
+    mountPlan();
+    expect([0, 1, 2].map((i) => row(i).find(".folder__collapse").exists())).toEqual([true, false, false]);
+    expect(row(1).find('[aria-label="Title for day 2"]').exists()).toBe(true);
+    expect(row(1).find('button[aria-label="Remove day 2"]').exists()).toBe(true);
+  });
+
   it("keeps the row, and the field it was typed into, when the day becomes real", async () => {
     mountPlan();
     const li = row(1).element;
@@ -291,7 +319,7 @@ describe("a day's end without a route", () => {
   it("finishes on the day the facts call the finish, and asks no night of the last day after it", () => {
     mountWith(
       [
-        { id: "d1", sortOrder: 0, distanceM: 8000 },
+        day1(),
         { id: "d2", sortOrder: 1, distanceM: 8000 },
         hiked("d3", 2),
       ],
@@ -309,7 +337,7 @@ describe("a day's end without a route", () => {
   // don't know where this came from either"), so it folds into the hotel as any night does
   it("lists no finish row on a finish day whose hotel has a row of its own", () => {
     mountWith([
-      { id: "d1", sortOrder: 0, distanceM: 8000 },
+      day1(),
       { id: "d2", sortOrder: 1, distanceM: 8000 },
       { id: "d3", sortOrder: 2, distanceM: 8000, label: "Chamonix", entries: [{ id: "e1", label: "Hotel", place: "Chamonix", kind: "stay" }] },
     ]);
@@ -320,7 +348,7 @@ describe("a day's end without a route", () => {
   it("keeps a night already named on the last day after the finish", () => {
     mountWith(
       [
-        { id: "d1", sortOrder: 0, distanceM: 8000 },
+        day1(),
         { id: "d2", sortOrder: 1, distanceM: 8000 },
         { id: "d3", sortOrder: 2, label: "Hôtel de l’Arve" },
       ],
@@ -371,7 +399,7 @@ describe("a day's hike", () => {
   const line = (m: number, lat = 45) => [{ lat, lon: 6 }, { lat: lat + m / 111_195, lon: 6 }];
   const ROUTE = encodePolyline([{ lat: 45.33, lon: -121.71 }, { lat: 45.4, lon: -121.6 }]);
   const mountRoute = (more: TripDay[] = []) =>
-    mountWith([{ id: "d1", sortOrder: 0, distanceM: 8000 }, ...more], { trailDistanceM: 8000, routeGeometry: ROUTE });
+    mountWith([day1(), ...more], { trailDistanceM: 8000, routeGeometry: ROUTE });
 
   it("isn't there on a blank day, with a route or without, whose new row can be one", async () => {
     for (const mountIt of [mountPlan, mountRoute]) {
@@ -485,8 +513,6 @@ describe("a day's hike", () => {
 // The title is the owner's and is the heading; "Day #" and the date are the calendar's,
 // on one line under it (Ryan, 2026-12-06)
 describe("a day's title", () => {
-  const title = (i: number) => row(i).get<HTMLInputElement>('[aria-label^="Title for day"]');
-
   it("is the heading, with the day's number and date on a line under it", () => {
     mountPlan();
     // the folder header's title cell, holding the field the way a folder's holds its name
@@ -516,7 +542,6 @@ describe("a day's rides and beds", () => {
   const named = (i: number) => row(i).findAll<HTMLTextAreaElement>('textarea[aria-label^="Name for "]');
   const what = (i: number) => row(i).findAll<HTMLInputElement>('input[aria-label^="What "][aria-label*=" is, on day"]');
   const where = (i: number) => row(i).findAll<HTMLTextAreaElement>('textarea[aria-label^="Where "][aria-label*=" is, on day"]');
-  const options = (i: number) => row(i).findAll('[role="option"]');
   const retype = async (f: ReturnType<typeof named>[number], text: string) => {
     await f.setValue(text);
     await f.trigger("blur");
@@ -561,8 +586,7 @@ describe("a day's rides and beds", () => {
   });
 
   it("holds the row open while its time and note are filled in, then adds it whole where its time goes", async () => {
-    mountPlan();
-    await setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "a", label: "Shuttle", kind: "ride", time: "19:00" }] }]);
+    mountPlan([{ id: "a", label: "Shuttle", kind: "ride", time: "19:00" }]);
     await adder(0).trigger("click");
     await blank(0).setValue("Bus");
     const time = newTime();
@@ -649,8 +673,7 @@ describe("a day's rides and beds", () => {
   });
 
   it("renames a row, and removes one cleared of its name or deleted", async () => {
-    mountPlan();
-    await setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "a", label: "Bus", kind: "ride" }, { id: "b", label: "Ferry", kind: "ride" }] }]);
+    mountPlan([{ id: "a", label: "Bus", kind: "ride" }, { id: "b", label: "Ferry", kind: "ride" }]);
     await retype(named(0)[0]!, "Bus to Champex");
     expect(saved()).toEqual([{ id: "a", label: "Bus to Champex", kind: "ride" }, { id: "b", label: "Ferry", kind: "ride" }]);
     await flushPromises();
@@ -666,9 +689,7 @@ describe("a day's rides and beds", () => {
   it("suggests places for a bed as you type, and one picked names it, over what it is", async () => {
     mountPlan();
     await adder(1).trigger("click");
-    await blank(1).trigger("focus");
-    await blank(1).setValue("bouton");
-    await vi.waitFor(() => expect(options(1)).toHaveLength(1));
+    await search(blank(1), "bouton", 1);
     expect(asked).toEqual(["bouton"]);
     expect(options(1)[0]!.text()).toContain("Hotel · Courmayeur, Italy");
     // nothing is lit until an arrow lights it
@@ -723,9 +744,7 @@ describe("a day's rides and beds", () => {
   it("keeps what a place picked is when it's renamed in words that say nothing", async () => {
     mountPlan();
     await adder(1).trigger("click");
-    await blank(1).trigger("focus");
-    await blank(1).setValue("bouton");
-    await vi.waitFor(() => expect(options(1)).toHaveLength(1));
+    await search(blank(1), "bouton", 1);
     await options(1)[0]!.trigger("mousedown");
     await flushPromises();
     await entered(1, "Our place");
@@ -755,9 +774,8 @@ describe("a day's rides and beds", () => {
     const board = row(0).get<HTMLTextAreaElement>("[data-draft] .wprow__sub textarea");
     board.element.focus();
     await flushPromises();
-    await board.setValue("bouton");
-    await vi.waitFor(() => expect(options(0)).toHaveLength(1));
-    await options(0)[0]!.trigger("mousedown");
+    await search(board, "bouton");
+    await options()[0]!.trigger("mousedown");
     await flushPromises();
     board.element.blur();
     await flushPromises();
@@ -765,18 +783,10 @@ describe("a day's rides and beds", () => {
   });
 
   it("reads a bed by its place and a ride by its name, out to Google Maps where one was picked", async () => {
-    mountPlan();
-    await setDays([
-      {
-        id: "d1",
-        sortOrder: 0,
-        distanceM: 8000,
-        entries: [
-          { id: "a", label: "Bus", kind: "ride", place: "Chamonix", lat: 45.92375, lon: 6.86933 },
-          { id: "b", label: "Taxi", kind: "ride" },
-          { id: "c", label: "Check in", kind: "stay", place: "Hôtel de l'Arve", lat: 45.92, lon: 6.87 },
-        ],
-      },
+    mountPlan([
+      { id: "a", label: "Bus", kind: "ride", place: "Chamonix", lat: 45.92375, lon: 6.86933 },
+      { id: "b", label: "Taxi", kind: "ride" },
+      { id: "c", label: "Check in", kind: "stay", place: "Hôtel de l'Arve", lat: 45.92, lon: 6.87 },
     ]);
     expect(named(0).map((f) => f.element.value)).toEqual(["Bus", "Taxi", "Hôtel de l'Arve"]);
     expect(where(0).map((f) => f.element.value)).toEqual(["Chamonix"]);
@@ -792,8 +802,7 @@ describe("a day's rides and beds", () => {
   });
 
   it("asks a bed for its place while it's edited, and keeps the cursor on the row once that leads", async () => {
-    mountPlan();
-    await setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "a", label: "Check in", kind: "stay" }] }]);
+    mountPlan([{ id: "a", label: "Check in", kind: "stay" }]);
     expect(where(0)).toHaveLength(0);
     named(0)[0]!.element.focus();
     await flushPromises();
@@ -814,19 +823,11 @@ describe("a day's rides and beds", () => {
 describe("a hike's trailhead and trail end", () => {
   const ROUTE = encodePolyline([{ lat: 45.33, lon: -121.71 }, { lat: 45.4, lon: -121.6 }]);
   const routeM = cumulativeM(decodePolyline(ROUTE)).at(-1)!;
-  function mountRoute() {
+  function mountRoute(entries?: DayEntry[]) {
     // the trail's length the line's own, so a stretch reads in the line's metres
-    mountWith([{ id: "d1", sortOrder: 0, distanceM: 8000 }], { endDate: "2026-07-02", trailDistanceM: Math.round(routeM), routeGeometry: ROUTE });
+    mountWith([day1(entries)], { endDate: "2026-07-02", trailDistanceM: Math.round(routeM), routeGeometry: ROUTE });
   }
   const field = (end: "starts" | "ends") => row(0).get<HTMLTextAreaElement>(`textarea[aria-label="Where the hike on day 1 ${end}"]`);
-  async function pick(end: "starts" | "ends", q: string) {
-    await field(end).trigger("focus");
-    await field(end).setValue(q);
-    await vi.waitFor(() => expect(row(0).findAll('[role="option"]')).toHaveLength(1));
-    await field(end).trigger("keydown", { key: "ArrowDown" });
-    await field(end).trigger("keydown", { key: "Enter" });
-    await flushPromises();
-  }
 
   it("is two rows, the hike's own asking for its trailhead and one after it for its trail end", () => {
     mountRoute();
@@ -844,13 +845,13 @@ describe("a hike's trailhead and trail end", () => {
 
   it("places the day between the two picked", async () => {
     mountRoute();
-    await pick("starts", "timber");
+    await pickPlace(field("starts"), "timber");
     // one end is a name, not yet a stretch: the typed distance stands
     expect(controller.updateDay).toHaveBeenLastCalledWith("d1", {
       entries: [expect.objectContaining({ kind: "walk", from: { label: "Timberline trailhead", lat: 45.3302, lon: -121.7097 } })],
     });
     expect(field("starts").element.value).toBe("Timberline trailhead");
-    await pick("ends", "cloud");
+    await pickPlace(field("ends"), "cloud");
     const [, patch] = controller.updateDay.mock.lastCall!;
     expect(patch.entries).toEqual([
       expect.objectContaining({
@@ -869,8 +870,7 @@ describe("a hike's trailhead and trail end", () => {
 
   // (Ryan, 2026-12-06: "trailhead and trail end can take notes too")
   it("takes a note on the trail end, offered while its row is edited", async () => {
-    mountRoute();
-    await setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "w", label: "Hike", kind: "walk", to: { label: "Cloud Cap" } }] }]);
+    mountRoute([{ id: "w", label: "Hike", kind: "walk", to: { label: "Cloud Cap" } }]);
     const end = row(0).get(".plan__entry--trailend");
     expect(end.find('textarea[aria-label^="Note for"]').exists()).toBe(false);
     await field("ends").trigger("focusin");
@@ -885,8 +885,7 @@ describe("a hike's trailhead and trail end", () => {
   // (Ryan, 2026-12-06: "trail head and trail ends need note fields"): editing either's
   // name opens the row's note
   it("opens the trailhead's and the trail end's notes from their names", async () => {
-    mountRoute();
-    await setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "w", label: "Hike", kind: "walk" }] }]);
+    mountRoute([{ id: "w", label: "Hike", kind: "walk" }]);
     expect(row(0).find('textarea[aria-label="Note for the trailhead on day 1"]').exists()).toBe(false);
     await row(0).get(".plan__entry--walk .wprow__name textarea").trigger("focusin");
     await flushPromises();
@@ -898,13 +897,12 @@ describe("a hike's trailhead and trail end", () => {
 
   // (Ryan, 2026-12-06: "can we estimate trail end time per day by adding a trailhead time")
   it("says when the trail end is reached, from the trailhead's time and the walking time", async () => {
-    mountRoute();
-    await setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "w", label: "Hike", kind: "walk" }] }]);
+    mountRoute([{ id: "w", label: "Hike", kind: "walk" }]);
     const end = () => row(0).get(".plan__entry--trailend");
     // a guess, from the trailhead's guessed eight o'clock
     const ends = () => end().get<HTMLInputElement>('input[aria-label="Time the hike on day 1 ends"]').element;
     expect(ends().placeholder).toMatch(/^~\d{1,2}:\d\d( [AP]M)?$/);
-    await setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "w", label: "Hike", kind: "walk", time: "08:30" }] }]);
+    await setDays([day1([{ id: "w", label: "Hike", kind: "walk", time: "08:30" }])]);
     // worked out still, so a guess: one time, not the walking time's band
     expect(ends().value).toBe("");
     expect(ends().placeholder).toMatch(/^~\d{1,2}:\d\d( [AP]M)?$/);
@@ -912,7 +910,7 @@ describe("a hike's trailhead and trail end", () => {
 
   it("keeps the hike's start at the trailhead and its end at the trail end, each its own field", async () => {
     mountRoute();
-    const hike = (more: Partial<DayEntry>) => setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "w", label: "Hike", kind: "walk", ...more }] }]);
+    const hike = (more: Partial<DayEntry>) => setDays([day1([{ id: "w", label: "Hike", kind: "walk", ...more }])]);
     const starts = () => row(0).get<HTMLInputElement>('input[aria-label="Time for Hike on day 1"]');
     const ends = () => row(0).get<HTMLInputElement>('input[aria-label="Time the hike on day 1 ends"]');
     const saved = () => controller.updateDay.mock.lastCall![1].entries![0];
@@ -936,15 +934,7 @@ describe("a hike's trailhead and trail end", () => {
 
   // (Ryan, 2026-12-06: "make a proactive guess on time for all rows, if empty")
   it("guesses a time in each untimed row's field, and stores none", async () => {
-    mountRoute();
-    await setDays([
-      {
-        id: "d1",
-        sortOrder: 0,
-        distanceM: 8000,
-        entries: [{ id: "b", label: "Taxi", kind: "ride" }, { id: "w", label: "Hike", kind: "walk" }, { id: "x", label: "Shuttle", kind: "ride", time: "16:00" }],
-      },
-    ]);
+    mountRoute([{ id: "b", label: "Taxi", kind: "ride" }, { id: "w", label: "Hike", kind: "walk" }, { id: "x", label: "Shuttle", kind: "ride", time: "16:00" }]);
     const time = (label: string) => row(0).get<HTMLInputElement>(`input[aria-label="Time for ${label} on day 1"]`).element;
     expect(time("Taxi").value).toBe("");
     expect(time("Taxi").placeholder).toMatch(/^~(7|07):30( AM)?$/);
@@ -959,12 +949,7 @@ describe("a hike's trailhead and trail end", () => {
   describe("a stop", () => {
     const find = async (q: string) => {
       if (!blank().exists()) await adder(0).trigger("click");
-      await blank().trigger("focus");
-      await blank().setValue(q);
-      await vi.waitFor(() => expect(row(0).findAll('[role="option"]')).toHaveLength(1));
-      await blank().trigger("keydown", { key: "ArrowDown" });
-      await blank().trigger("keydown", { key: "Enter" });
-      await flushPromises();
+      await pickPlace(blank(), q);
     };
 
     it("goes on the route at its distance, a sight, a spring or a campground alike", async () => {
@@ -985,10 +970,8 @@ describe("a hike's trailhead and trail end", () => {
     it("takes its time and note along, and a name typed over the map's", async () => {
       mountRoute();
       await adder(0).trigger("click");
-      await blank().trigger("focus");
-      await blank().setValue("cloud");
-      await vi.waitFor(() => expect(row(0).findAll('[role="option"]')).toHaveLength(1));
-      await row(0).get('[role="option"]').trigger("mousedown");
+      await search(blank(), "cloud");
+      await options()[0]!.trigger("mousedown");
       await blank().setValue("Lunch at Cloud Cap");
       const time = newTime();
       time.element.focus();
@@ -1005,10 +988,8 @@ describe("a hike's trailhead and trail end", () => {
     it("away from the route is a row of the day's, with its place, its time and its pin", async () => {
       mountRoute();
       await addAs(0, "Stop");
-      await blank().trigger("focus");
-      await blank().setValue("bouton");
-      await vi.waitFor(() => expect(row(0).findAll('[role="option"]')).toHaveLength(1));
-      await row(0).get('[role="option"]').trigger("mousedown");
+      await search(blank(), "bouton");
+      await options()[0]!.trigger("mousedown");
       const time = newTime();
       time.element.focus();
       await time.setValue("12 to 1 pm");
@@ -1041,9 +1022,8 @@ describe("a hike's trailhead and trail end", () => {
       await flushPromises();
       const where = row(0).get<HTMLTextAreaElement>('textarea[aria-label="Where Lunch is, on day 1"]');
       where.element.focus();
-      await where.setValue("cloud");
-      await vi.waitFor(() => expect(row(0).findAll('[role="option"]')).toHaveLength(1));
-      await row(0).get('[role="option"]').trigger("mousedown");
+      await search(where, "cloud");
+      await options()[0]!.trigger("mousedown");
       await flushPromises();
       // what it is has no line of its own on a pin, so its note says it
       expect(controller.addWaypoint.mock.lastCall!.slice(1)).toEqual(["landmark", "Cloud Cap", expect.objectContaining({ note: "Lunch" })]);
@@ -1051,8 +1031,7 @@ describe("a hike's trailhead and trail end", () => {
     });
 
     it("goes on the route when a row near it is made one", async () => {
-      mountRoute();
-      await setDays([{ id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "c", label: "Campground", place: "Cloud Cap", lat: 45.365, lon: -121.655, kind: "camp" }] }]);
+      mountRoute([{ id: "c", label: "Campground", place: "Cloud Cap", lat: 45.365, lon: -121.655, kind: "camp" }]);
       await row(0).get('[data-entry="c"] button[aria-label$="change kind"]').trigger("click");
       await pickIcon(row(0).get('[data-entry="c"]'), "Stop");
       await flushPromises();
@@ -1064,19 +1043,19 @@ describe("a hike's trailhead and trail end", () => {
   it("starts the next day where this one ends, unless it starts somewhere already", async () => {
     mountRoute();
     await setDays([
-      { id: "d1", sortOrder: 0, distanceM: 8000 },
+      day1(),
       { id: "d2", sortOrder: 1, distanceM: 8000 },
     ]);
-    await pick("ends", "cloud");
+    await pickPlace(field("ends"), "cloud");
     expect(controller.updateDay).toHaveBeenCalledWith("d2", {
       entries: [expect.objectContaining({ kind: "walk", from: { label: "Cloud Cap", lat: 45.365, lon: -121.655 } })],
     });
     controller.updateDay.mockClear();
     await setDays([
-      { id: "d1", sortOrder: 0, distanceM: 8000 },
+      day1(),
       { id: "d2", sortOrder: 1, distanceM: 8000, entries: [{ id: "w2", label: "Hike", kind: "walk", from: { label: "Timberline trailhead" } }] },
     ]);
-    await pick("ends", "cloud");
+    await pickPlace(field("ends"), "cloud");
     expect(controller.updateDay).not.toHaveBeenCalledWith("d2", expect.anything());
   });
 
@@ -1147,10 +1126,7 @@ describe("a hike's trailhead and trail end", () => {
   });
 
   it("clears an end whose field is emptied, and leaves one left as it was alone", async () => {
-    mountRoute();
-    await setDays([
-      { id: "d1", sortOrder: 0, distanceM: 8000, entries: [{ id: "w", label: "Hike", kind: "walk", from: { label: "Timberline trailhead" }, to: { label: "Cloud Cap" } }] },
-    ]);
+    mountRoute([{ id: "w", label: "Hike", kind: "walk", from: { label: "Timberline trailhead" }, to: { label: "Cloud Cap" } }]);
     expect(field("ends").element.value).toBe("Cloud Cap");
     await field("starts").trigger("blur");
     expect(controller.updateDay).not.toHaveBeenCalled();
