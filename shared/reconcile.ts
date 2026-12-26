@@ -39,12 +39,6 @@ function assignFields(target: Fields, source: Fields): void {
   for (const key of Object.keys(source)) if (!same(target[key], source[key])) target[key] = source[key];
 }
 
-/** Position of the row with `id` in `arr` at or after `from`, or -1. */
-function indexFrom(arr: readonly Row[], id: string, from: number): number {
-  for (let i = from; i < arr.length; i++) if (arr[i]!.id === id) return i;
-  return -1;
-}
-
 /**
  * Bring one entity array to `next` in place. Rows the source dropped go first (walking
  * backwards, so each splice leaves the indices ahead of it intact); then a single pass
@@ -57,7 +51,7 @@ function reconcileRows(arr: Row[], next: readonly Row[]): void {
   for (let i = 0; i < next.length; i++) {
     const src = next[i]!;
     if (arr[i]?.id !== src.id) {
-      const j = indexFrom(arr, src.id, i + 1);
+      const j = arr.findIndex((e, k) => k > i && e.id === src.id);
       if (j < 0) {
         arr.splice(i, 0, src); // new here; the source's own object is the row now
         continue;

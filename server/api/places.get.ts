@@ -1,6 +1,6 @@
-import { createError, defineEventHandler, getQuery, setHeader } from "h3";
+import { defineEventHandler, getQuery, setHeader } from "h3";
 import { biasPoint, isLatLon, PLACE_QUERY_MAX, PLACE_QUERY_MIN } from "../../shared/places";
-import { queryString, setNoIndex } from "../utils/http";
+import { orUnavailable, queryString, setNoIndex } from "../utils/http";
 import { searchPlaces } from "../utils/placeSearch";
 import { rateLimit } from "../utils/rateLimit";
 
@@ -27,12 +27,7 @@ export default defineEventHandler(async (event) => {
   const lon = num(query.lon);
   const near = isLatLon(lat, lon) ? biasPoint({ lat, lon }) : null;
 
-  let places;
-  try {
-    places = await searchPlaces(q, near, query.wide === "1");
-  } catch {
-    throw createError({ statusCode: 502, statusMessage: "Place search is unavailable" });
-  }
+  const places = await orUnavailable(searchPlaces(q, near, query.wide === "1"), "Place search is unavailable");
   setHeader(event, "Cache-Control", "public, max-age=300, s-maxage=86400, stale-while-revalidate=604800");
   return { places };
 });

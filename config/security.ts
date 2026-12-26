@@ -57,8 +57,8 @@ export const MAP_ELEVATION_ORIGIN = "https://tiles.mapterhorn.com";
 // fonts and elevation (from its worker and the contour worker, which take the page's
 // policy), so the map costs exactly its two hosts in `connect-src` and nothing else;
 // `img-src` stays our own (MapLibre decodes what it fetches into blob: images). Every
-// other `connect-src` stays `'self'`, which is why place search (if it ever lands) must be
-// proxied through our own server rather than called from the browser.
+// other `connect-src` stays `'self'`, which is why place search and the weather are
+// asked by our own server rather than called from the browser.
 //
 // `script-src` stays same-origin too, and that is not a style preference: the edit
 // capability for a list lives in the URL fragment, and any third-party script in the

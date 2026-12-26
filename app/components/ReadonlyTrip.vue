@@ -6,9 +6,7 @@ import { nightKindMeta } from "~/utils/nightKinds";
 import { reusableTemplate } from "~/utils/reusableTemplate";
 import { waypointKindMeta } from "~/utils/waypointKinds";
 import { parseHikeLink } from "~~/shared/trailLink";
-import { dayGaps, hasDayGaps } from "~~/shared/dayGaps";
-import { dayHolds } from "~~/shared/tripDates";
-import { dayTimeline, isWalk, shownDayCount } from "~~/shared/tripDay";
+import { isWalk, shownDayCount } from "~~/shared/tripDay";
 import { formatHours, guessedTime, typedEnd, typedTime } from "~~/shared/dayTimes";
 import { hikeHoursByDay, walkerLoad } from "~~/shared/tripLoad";
 import { sumHours } from "~~/shared/tripPlan";
@@ -22,7 +20,6 @@ import {
   heightStepFor,
   heightUnitFor,
   heightValue,
-  resolveDistanceUnit,
 } from "~~/shared/trailDistance";
 import { DAY_WALK, type DayEntry, type Item, type ListSnapshot, type TripDay, type Waypoint } from "~~/shared/types";
 import { bySortOrder } from "~~/shared/weights";
@@ -59,7 +56,6 @@ const focusDay = useDayFocus(
   () => props.onScreen,
 );
 const snapshot = toRef(props, "list");
-const distanceUnit = computed(() => resolveDistanceUnit(props.list.trailDistanceUnit));
 
 const {
   campHeights,
@@ -75,10 +71,14 @@ const {
   dayProfiles,
   descentFor,
   distanceOnChart,
+  distanceUnit,
   endsWithRow,
   finishesOn,
-  foldDays,
+  folds,
+  gapsWith,
   grouped,
+  guessTimes,
+  mapPlaces,
   nightFolded,
   nightKinds,
   pinAt,
@@ -90,18 +90,18 @@ const {
   ranges,
   routeFinishM,
   routePoints,
+  timelines,
   traceAt,
   traceM,
+  trailEndHeight,
+  trailEndOf,
   walksNowhere,
   waypoints,
 } = useTrailPlanRoute({ snapshot, days });
 /** the empty days between two that hold something, which a reader has nothing to read on: left
  *  out, the next day saying how much later it is (shared/dayGaps) */
-const leftOut = computed(() => {
-  const gaps = hasDayGaps(props.list) ? dayGaps(days.value.map((d, i) => dayHolds(d) || !walksNowhere(i))) : [];
-  return new Set(gaps.flatMap((g) => Array.from({ length: g.to - g.from + 1 }, (_, k) => g.from + k)));
-});
-const isLeftOut = (i: number) => leftOut.value.has(i);
+const gaps = computed(() => gapsWith());
+const isLeftOut = (i: number) => gaps.value.some((g) => i >= g.from && i <= g.to);
 /** the line under a day's title: its number where the title took its place, its date, and how
  *  long after the day above it is where days between them are left out */
 function dateLine(i: number): string {
@@ -146,11 +146,6 @@ const hoursByHike = computed(() => hikeHoursByDay(everyone.value, dayHikes.value
 const dayHours = computed(() => hoursByHike.value.map(sumHours));
 const tripHours = computed(() => dayHours.value.reduce<number>((sum, h) => sum + (h ?? 0), 0));
 
-/** each day's rows in the order they happen, the walk among them, as the editor lists
- *  them (shared/tripDay dayTimeline) */
-const timelines = computed(() => days.value.map((d, i) => dayTimeline(d.entries, d.id, !walksNowhere(i))));
-/** each day's ends in the rows that say them, as the editor lays them out (useTrailPlanRoute foldDays) */
-const { folds, guessTimes, mapPlaces, trailEndOf, trailEndHeight } = foldDays(timelines);
 /** a day whose night has a row, the list's last: one that ends anywhere its rows say
  *  (endsWithRow), names its night or has a place on the route, and whose hotel or trail end
  *  doesn't already say where you sleep */

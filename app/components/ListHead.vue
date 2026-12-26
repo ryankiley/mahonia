@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconChevronDownMedium, IconGlobe2, IconMapPin, IconPencil2 } from "~/icons/central";
+import { IconGlobe2, IconMapPin, IconPencil2 } from "~/icons/central";
 import { datesIcon } from "~/utils/datesIcon";
 import { SvgIcon } from "~/utils/icon";
 import { MAX_TITLE_LEN } from "~~/shared/ops";
@@ -568,13 +568,7 @@ function openFields(next: "add" | "edit") {
                 <span class="t-muted">{{ distanceUnit }}</span>
                 <!-- 12/2 = an exact 1px stroke, the small-size counterpart to the
                      total's 16/2.25 — matching ItemRow's per-row unit chevron. -->
-                <SvgIcon
-                  :icon="IconChevronDownMedium"
-                  class="chev"
-                  :class="{ 'is-open': open }"
-                  size="xs"
-                  aria-hidden="true"
-                />
+                <MenuChevron :open="open" size="xs" />
               </template>
             </OptionMenu>
           </span>

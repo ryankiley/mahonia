@@ -34,7 +34,7 @@ import { listToMarkdown, MD_HEADER, MD_RULE } from "../../shared/exporters/markd
 import { exportSections } from "../../shared/exporters/rows";
 import { colorKeyForName, usedColorKeys } from "../../shared/categories";
 import { uid } from "../../shared/id";
-import { daysUpTo } from "../../shared/routeDays";
+import { daysUpTo, inOrder, renumbered } from "../../shared/routeDays";
 import { editLinkPath, normalizeShareCode } from "../../shared/links";
 import { applyOps, type DayPatch, isCatalogId, isRouteEnd, isSerialId, type ItemPatch, KCAL_MAX, MAX_BRAND_LEN, MAX_CATALOG_ID, MAX_DAY_ASCENT_M, MAX_DAY_DISTANCE_M, MAX_DAYS, MAX_FOLDER_NAME_LEN, MAX_FOLDERS, MAX_GEAR_TYPE_LEN, MAX_ITEM_NAME_LEN, MAX_ITEM_NOTE_LEN, MAX_ITEMS, MAX_LABEL_LEN, MAX_NOTE_LEN, MAX_PERSON_NAME_LEN, MAX_QTY, MAX_TITLE_LEN, MAX_VARIANT_LEN, MAX_WAYPOINTS, normalizeCalendarDate, type Op, seedRouteEnds, UNIT_WEIGHT_MAX_MG } from "../../shared/ops";
 import { shiftIsoDate, tripDays } from "../../shared/calendar";
@@ -72,7 +72,7 @@ import { sizeConflict } from "./catalogSizes";
 import { undoCatalogEdit, VERIFY_NOTES_MAX, VERIFY_QUOTE_MAX, VERIFY_SOURCES, VERIFY_URL_MAX, verifyCatalogItem, type VerifyIdentity } from "./catalogVerify";
 import { claimLists, claimedEditHash, listClaimedLists } from "./claimRepo";
 import { DAY_ROW_EDITS_SCHEMA, DAY_ROWS_SCHEMA, dayRowsFrom, describeDayRow, describePin, editDayRows, routeStops, saysSomething, type RouteStops } from "./mcpDayRows";
-import { orRefuse, reasonOf, refuse } from "./mcpRefusal";
+import { orRefuse, reasonOf, refuse, strayFields } from "./mcpRefusal";
 import { describeSegments, planSegmentEdits, planSegments, readSegmentEdits, readSegments, SEGMENT_EDITS_ARG, SEGMENTS_ARG } from "./mcpSegments";
 import { useDb, type Db } from "./db";
 import { applyOpsByEditHash, createList, getByEditHash, getByShareCode, getTextByShareCode } from "./listRepo";
@@ -668,6 +668,8 @@ interface ToolResult {
 export const toolFailure = (text: string): ToolResult => ({ content: [{ type: "text", text }], isError: true });
 /** the sentence for a classification argument that isn't one of the three */
 const notClassification = (v: unknown) => `"${String(v)}" isn’t a classification; use base, worn, or consumable.`;
+/** a class as a call gives it: undefined when left out or null, refused when it isn't one */
+const classIn = (v: unknown) => (v == null ? undefined : (classificationOf(v) ?? refuse(notClassification(v))));
 /** the sentences for a catalog_id on a list row that can't be an id, and for an id that
  *  names no live catalog row (a list row's or a piece's) */
 const notCatalogId = (label: string) => `catalog_id on ${label} must be a catalog id, a whole number from search_catalog.`;
@@ -806,7 +808,7 @@ const datesOf = (snap: ListSnapshot) => (snap.startDate || snap.endDate ? { star
 function tripOf(snap: ListSnapshot) {
   // the days the dates span, as the Trip tab shows them: one stored past the end date
   // stays stored and comes back with the date, but edit_list can't name it meanwhile
-  const stored = [...(snap.days ?? [])].sort(bySortOrder);
+  const stored = inOrder(snap);
   const days = stored.slice(0, shownDayCount(snap, stored.length));
   const routes = trailLines(snap.routes);
   const main = mainLine(snap);
@@ -1259,12 +1261,14 @@ const ROW_FIELD = {
 } as const;
 const ROW_FIELDS_CHECKED = Object.keys(ROW_FIELD) as (keyof typeof ROW_FIELD)[];
 
+/** A row's text fields, by the connector's name and the item's own. */
+const ROW_TEXT = [["brand", "brand"], ["variant", "variant"], ["gear_type", "commonName"], ["note", "description"]] as const;
+
 /** One row as the reducer stores it. */
-function toItem(raw: object, folderId: string | null, sortOrder: number): Item {
-  const r = raw as Record<string, unknown>;
+function toItem(r: Record<string, unknown>, folderId: string | null, sortOrder: number): Item {
   const name = typeof r.name === "string" ? r.name.trim() : "";
   if (!name) refuse("Every row needs a name.");
-  if (r.classification != null && !classificationOf(r.classification)) refuse(notClassification(r.classification));
+  const classification = classIn(r.classification) ?? null;
   // a value sent for one of these that it can't take is refused, as an update refuses
   // it; one left out, or null, takes the default below
   for (const field of ROW_FIELDS_CHECKED) if (r[field] != null) ROW_FIELD[field](r[field], `"${name}"`);
@@ -1276,16 +1280,14 @@ function toItem(raw: object, folderId: string | null, sortOrder: number): Item {
     name,
     unitWeightMg: waterMg ?? (typeof r.weight_g === "number" ? Math.round(r.weight_g * 1000) : 0),
     qty,
-    classification: classificationOf(r.classification) ?? null,
+    classification,
     sortOrder,
   };
-  if (typeof r.brand === "string" && r.brand.trim()) item.brand = r.brand.trim();
-  if (typeof r.variant === "string" && r.variant.trim()) item.variant = r.variant.trim();
-  if (typeof r.gear_type === "string" && r.gear_type.trim()) {
-    item.commonName = r.gear_type.trim();
-    item.commonNameOverridden = true;
+  for (const [key, field] of ROW_TEXT) {
+    const v = r[key];
+    if (typeof v === "string" && v.trim()) item[field] = v.trim();
   }
-  if (typeof r.note === "string" && r.note.trim()) item.description = r.note.trim();
+  if (item.commonName) item.commonNameOverridden = true;
   if (typeof r.worn_qty === "number") {
     // a row that is entirely worn is a worn row, not a base row with a split the size
     // of itself, which the reducer reads as no split at all
@@ -1353,12 +1355,15 @@ class FolderBook {
   ) {
     this.folders = [...existing];
   }
-  find(name: string): Folder | undefined {
-    return folderNamed(this.folders, name);
-  }
-  resolve(name: string, classification: Classification = "base"): Folder {
-    const found = this.find(name);
+  /** The folder a ROW names: one of the list's, a new one, or null for "Unfiled", the
+   *  name get_list gives the rows in no folder. A model that read it there passes it
+   *  back, and making a folder of that name put the rows in a folder called Unfiled
+   *  above the real ones. A list that does have a folder called Unfiled keeps it.
+   *  create_list's folders go through here too, each with the class it states. */
+  forRow(name: string, classification: Classification = "base"): Folder | null {
+    const found = folderNamed(this.folders, name);
     if (found) return found;
+    if (sameText(name, UNFILED)) return null;
     if (this.folders.length >= MAX_FOLDERS) refuse(`A list holds at most ${MAX_FOLDERS} folders.`);
     const used = usedColorKeys(this.folders);
     const folder: Folder = {
@@ -1372,15 +1377,6 @@ class FolderBook {
     this.made.push(folder);
     this.onMade?.(folder);
     return folder;
-  }
-  /** The folder a ROW names: one of the list's, a new one, or null for "Unfiled", the
-   *  name get_list gives the rows in no folder. A model that read it there passes it
-   *  back, and making a folder of that name put the rows in a folder called Unfiled
-   *  above the real ones. A list that does have a folder called Unfiled keeps it.
-   *  create_list's folders go through here too, each with the class it states. */
-  forRow(name: string, classification?: Classification): Folder | null {
-    if (!this.find(name) && sameText(name, UNFILED)) return null;
-    return this.resolve(name, classification);
   }
 }
 
@@ -1439,7 +1435,7 @@ class ItemPlan {
       folder = resolved;
     }
     const folderId = parent ? parent.folderId : (folder?.id ?? null);
-    const item = toItem(raw, folderId, this.nextSortOrder(folderId, parent?.id ?? null));
+    const item = toItem(r, folderId, this.nextSortOrder(folderId, parent?.id ?? null));
     if (parent) item.parentId = parent.id;
     this.items.push(item);
     for (const child of Array.isArray(nested) ? nested : []) {
@@ -1448,7 +1444,7 @@ class ItemPlan {
       if ((Array.isArray(c.items) ? c.items.length : c.items != null) || given(c.group)) {
         refuse(`A row nested under "${item.name}" can’t nest rows of its own; groups are one level deep, so leave group and items off it.`);
       }
-      const kid = toItem(child, folderId, this.nextSortOrder(folderId, item.id));
+      const kid = toItem(c, folderId, this.nextSortOrder(folderId, item.id));
       kid.parentId = item.id;
       this.items.push(kid);
     }
@@ -1481,13 +1477,11 @@ async function create(event: H3Event, args: Record<string, unknown>): Promise<To
   if (args.folders != null) {
     if (!Array.isArray(args.folders)) refuse("folders must be an array.");
     for (const f of args.folders) {
-      if (!f || typeof f !== "object") refuse("Each folder needs a name.");
-      const fr = f as Record<string, unknown>;
+      const fr = argsOf(f);
       if (typeof fr.name !== "string" || !fr.name.trim()) refuse("Each folder needs a name.");
-      if (fr.classification != null && !classificationOf(fr.classification)) refuse(notClassification(fr.classification));
       // get_list's folders end with Unfiled, the rows in no folder: copied across, it
       // is those rows' place, not a folder to make (forRow, as for a row)
-      const folder = plan.folders.forRow(fr.name as string, classificationOf(fr.classification));
+      const folder = plan.folders.forRow(fr.name, classIn(fr.classification));
       if (fr.items != null) {
         if (!Array.isArray(fr.items)) refuse("A folder’s items must be an array.");
         plan.placeAll(fr.items, folder);
@@ -1874,9 +1868,7 @@ function placeRow(work: ListState, plan: (op: Op) => void, id: string, folderId:
   const others = siblingItems(work.items, folderId, parentId)
     .filter((i) => i.id !== id)
     .sort(bySortOrder);
-  const idx = position == null ? others.length : Math.min(position, others.length);
-  const ordered = [...others.slice(0, idx), row, ...others.slice(idx)];
-  ordered.forEach((it, i) => {
+  others.toSpliced(position ?? others.length, 0, row).forEach((it, i) => {
     if (it.id === id) {
       if (it.folderId !== folderId || (it.parentId ?? null) !== parentId || it.sortOrder !== i)
         plan({ t: "moveItem", id, folderId, parentId, sortOrder: i, ...(changedFolder ? {} : { quiet: true as const }) });
@@ -1909,7 +1901,7 @@ function rowPatch(r: Record<string, unknown>, it: Item, people: ListState["peopl
     if (typeof r.name !== "string" || !r.name.trim()) refuse(`A row keeps a name; give ${label} a new one or leave name out.`);
     patch.name = r.name.trim();
   }
-  for (const [key, field] of [["brand", "brand"], ["variant", "variant"], ["gear_type", "commonName"], ["note", "description"]] as const) {
+  for (const [key, field] of ROW_TEXT) {
     const v = r[key];
     if (v === undefined) continue;
     if (v !== null && typeof v !== "string") refuse(`${key} on ${label} must be text, or null to clear it.`);
@@ -2042,7 +2034,7 @@ function planDays(entries: unknown[], { work, ops, plan }: Work): StopsToPlace[]
   const state = () => stableJson([work.days, work.waypoints, work.startDate, work.endDate]);
   const before = state();
   const planned = ops.length;
-  const stored = [...(work.days ?? [])].sort(bySortOrder);
+  const stored = inOrder(work);
   // the days there are to name: the dates' (and a day past them waits for the date), or with none the list's
   const dated = tripDays(work.startDate, work.endDate) != null;
   const count = shownDayCount(work, stored.length);
@@ -2053,8 +2045,8 @@ function planDays(entries: unknown[], { work, ops, plan }: Work): StopsToPlace[]
   const stopsOn = (i: number) => routeStops((ground ??= groundOf(work as ListSnapshot, tripOf(work as ListSnapshot))).stops(i));
   for (const raw of entries) {
     const e = argsOf(raw);
-    const stray = Object.keys(e).filter((k) => !DAY_FIELDS.includes(k));
-    if (stray.length) refuse(`A day takes ${DAY_FIELDS.join(", ")}; ${stray.map((k) => `"${k}"`).join(", ")} isn’t one of them. Distances are in kilometres, climbs in metres.`);
+    const stray = strayFields(e, DAY_FIELDS);
+    if (stray) refuse(`A day takes ${DAY_FIELDS.join(", ")}; ${stray} isn’t one of them. Distances are in kilometres, climbs in metres.`);
     const n = e.day;
     if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > MAX_DAYS) refuse(`Each day names its number, a whole number from 1 to ${MAX_DAYS}: 1 for the trip’s first day.`);
     if (changes.some((c) => c.index === n - 1)) refuse(`Day ${n} is named twice; give each day’s changes in one entry.`);
@@ -2117,9 +2109,7 @@ function planDays(entries: unknown[], { work, ops, plan }: Work): StopsToPlace[]
   const removed = changes.filter((c) => !c.patch);
   for (const c of removed) if (ids[c.index]) plan({ t: "removeDay", id: ids[c.index]! });
   // gapless, so a day's place in the order stays its number (the editor's renumber)
-  [...(work.days ?? [])].sort(bySortOrder).forEach((d, i) => {
-    if (d.sortOrder !== i) plan({ t: "updateDay", id: d.id, patch: { sortOrder: i } });
-  });
+  renumbered(inOrder(work)).forEach(plan);
   if (removed.length && work.startDate && work.endDate) {
     // the END comes in, never the start, as on the Trip tab: the first day is the one
     // thing about the dates a person is sure of
@@ -2202,9 +2192,8 @@ function planFolders(entries: unknown[], { work, ops, plan }: Work): number {
     if (c.position !== undefined) {
       if (typeof c.position !== "number" || !(c.position >= 0)) refuse("position must be a whole number, 0 for first.");
       // the editor's folder reorder: place it, renumber the rest gapless
-      const others = [...work.folders].filter((f) => f.id !== folder.id).sort(bySortOrder);
-      const idx = Math.min(Math.round(c.position), others.length);
-      [...others.slice(0, idx), folder, ...others.slice(idx)].forEach((f, i) => {
+      const others = work.folders.filter((f) => f.id !== folder.id).sort(bySortOrder);
+      others.toSpliced(Math.round(c.position), 0, folder).forEach((f, i) => {
         if (f.sortOrder !== i) plan({ t: "updateFolder", id: f.id, patch: { sortOrder: i } });
       });
     }
@@ -2253,8 +2242,7 @@ async function planUpdates(entries: unknown[], book: FolderBook, { work, ops, pl
       let parentId = it.parentId ?? null;
       if (typeof r.folder === "string") {
         const named = r.folder.trim();
-        if (!named) folderId = null;
-        else folderId = book.forRow(named)?.id ?? null;
+        folderId = named ? (book.forRow(named)?.id ?? null) : null;
         // a row moved to another folder leaves its group; a group keeps its rows
         if (folderId !== it.folderId) parentId = null;
       }
@@ -2314,6 +2302,8 @@ function arrayParts<K extends string>(args: Record<string, unknown>, keys: reado
   return out;
 }
 
+const noneGiven = (parts: Record<string, unknown[]>) => Object.values(parts).every((p) => !p.length);
+
 /** Whether the list still stands as a remembered call left it, so that call's answer is
  *  the answer to its retry: the same totals and, when it answered with the itinerary, the
  *  same itinerary and trail, read the same way. A day renamed on the page since is a list the
@@ -2324,10 +2314,8 @@ const leftAsAnswered = (now: ListSnapshot, hit: Record<string, unknown>) =>
 
 async function editList(event: H3Event, args: Record<string, unknown>): Promise<ToolResult> {
   const parts = arrayParts(args, ["days", "segments", "folders", "add", "update", "remove"]);
-  const { days, segments, folders, add, update, remove } = parts;
-  if (args.list == null && !days.length && !segments.length && !folders.length && !add.length && !update.length && !remove.length) {
-    refuse("Nothing to change: give list, days, segments, folders, add, update, or remove.");
-  }
+  const { days, segments, add } = parts;
+  if (args.list == null && noneGiven(parts)) refuse("Nothing to change: give list, days, segments, folders, add, update, or remove.");
   if (days.length > MAX_DAYS) refuse(`At most ${MAX_DAYS} days in one call.`);
   if (args.again != null && typeof args.again !== "boolean") refuse("again must be true or false.");
   const hash = await writeHashFrom(event, args);
@@ -2505,7 +2493,9 @@ async function verifyCatalog(event: H3Event, args: Record<string, unknown>): Pro
   const precheck =
     piece &&
     ((identity: VerifyIdentity) => {
-      const mismatch = gearMismatch(piece, identity);
+      const mismatch =
+        productMismatch(piece, identity) ??
+        (sizeConflict(piece.variant, identity) ? `${itemDisplayName(piece.brand, piece.name, piece.variant)} is ${piece.variant}, and the row is ${identity.variant}.` : undefined);
       return mismatch && `gear_id ${piece.id}: ${mismatch} Nothing was written. Check the id; if it really is this product, put the piece’s name or size right with edit_my_gear first, then send gear_id again.`;
     });
   const done = orRefuse(await verifyCatalogItem(await useDb(), userId, args, precheck));
@@ -2537,15 +2527,6 @@ function productMismatch(piece: PieceIdentity, row: VerifyIdentity): string | un
   const words = (s: string) => new Set(normKey(s).split(" ").filter((w) => w.length > 1));
   const pieceWords = words(`${piece.brand ?? ""} ${piece.name}`);
   if (![...words(row.name)].some((w) => pieceWords.has(w))) return `${name} doesn’t look like ${rowName}.`;
-  return undefined;
-}
-
-/** productMismatch, then the size (sizeConflict): what verify_catalog_item's gear_id
- *  holds a piece to before anything is written. */
-function gearMismatch(piece: PieceIdentity, row: VerifyIdentity): string | undefined {
-  const product = productMismatch(piece, row);
-  if (product) return product;
-  if (sizeConflict(piece.variant, row)) return `${itemDisplayName(piece.brand, piece.name, piece.variant)} is ${piece.variant}, and the row is ${row.variant}.`;
   return undefined;
 }
 
@@ -2660,21 +2641,16 @@ function gearPatchFrom(raw: unknown): Record<string, unknown> {
   // a value sent that the patch below would quietly skip: named instead, so the piece
   // isn't reported done without it (edit_list refuses the same values in words)
   const amount = (v: unknown, least: number) => typeof v === "number" && Number.isFinite(v) && v >= least;
-  if (r.classification != null && !classificationOf(r.classification)) refuse(notClassification(r.classification));
+  classIn(r.classification);
   if (r.weight_g !== undefined && !amount(r.weight_g, 0)) refuse("weight_g is grams for one, a number, 0 when it has never been weighed.");
   // owned 0 would be stored as no count, which reads as one: refused, not quietly made 1
   for (const field of ["price", "kcal", "owned"] as const) {
     const least = field === "owned" ? 1 : 0;
     if (r[field] != null && !amount(r[field], least)) refuse(`${field} must be a number, ${least} or more, or null to clear it.`);
   }
-  const take = (field: string, column: string) => {
-    if (typeof r[field] === "string" || r[field] === null) patch[column] = r[field];
-  };
-  take("name", "name");
-  take("brand", "brand");
-  take("variant", "variant");
-  take("gear_type", "commonName");
-  take("product_url", "productUrl");
+  for (const [key, field] of [["name", "name"], ["brand", "brand"], ["variant", "variant"], ["gear_type", "commonName"], ["product_url", "productUrl"]] as const) {
+    if (typeof r[key] === "string" || r[key] === null) patch[field] = r[key];
+  }
   if (typeof r.weight_g === "number") patch.weightMg = Math.round(r.weight_g * 1000);
   if (r.classification !== undefined) patch.classification = r.classification;
   if (r.kcal !== undefined) patch.kcal = r.kcal;
@@ -2876,7 +2852,7 @@ async function editGear(event: H3Event, args: Record<string, unknown>): Promise<
   const gear = await openGear(event, "write");
   const parts = arrayParts(args, ["add", "update", "remove", "restore"], GEAR_EDIT_MAX);
   const { add, update, remove, restore } = parts;
-  if (!add.length && !update.length && !remove.length && !restore.length) refuse("Nothing to change: give add, update, remove, or restore.");
+  if (noneGiven(parts)) refuse("Nothing to change: give add, update, remove, or restore.");
   const updates = update.map(argsOf);
   if (!updates.every((e) => isSerialId(e.id))) refuse("Every entry in update needs the piece’s id, a whole number from get_my_gear (not text).");
   if (![...remove, ...restore].every(isSerialId)) refuse("remove and restore take pieces' ids, whole numbers from get_my_gear (not text).");
@@ -3024,17 +3000,12 @@ async function editGear(event: H3Event, args: Record<string, unknown>): Promise<
     updated.push({ id, ...(await updatePiece(id, e, updateKits[n])) });
   }
 
+  // one statement for each, however many ids; an id named twice in one is a miss the
+  // second time, as it was when each id was its own statement
   const removed: { id: number; status: string }[] = [];
-  // one statement for each, however many ids; an id named twice in remove is a miss
-  // the second time, as it was when each id was its own statement
-  const gone = vaultId != null ? await removeVaultItems(db, vaultId, remove as number[]) : new Set<number>();
-  for (const id of remove as number[]) {
-    removed.push({ id, status: gone.delete(id) ? "removed" : "not_found" });
-  }
-  const back = vaultId != null ? await restoreVaultItems(db, vaultId, restore as number[]) : new Set<number>();
-  for (const id of restore as number[]) {
-    // like remove above: an id named twice is a miss the second time
-    removed.push({ id, status: back.delete(id) ? "restored" : "not_found" });
+  for (const [ids, write, done] of [[remove, removeVaultItems, "removed"], [restore, restoreVaultItems, "restored"]] as const) {
+    const landed = vaultId != null ? await write(db, vaultId, ids as number[]) : new Set<number>();
+    for (const id of ids as number[]) removed.push({ id, status: landed.delete(id) ? done : "not_found" });
   }
   return ok({ added, results, updated, removed });
 }

@@ -7,6 +7,7 @@ import { and, eq, isNotNull } from "drizzle-orm";
 import { catalogItems } from "../server/db/schema";
 import type { Db } from "../server/utils/db";
 import { normalizeVariant, tidyQuote } from "../shared/catalogQuality";
+import { isRecord } from "../shared/record";
 import { identity, specToMg } from "./catalogCsv";
 import type { Unit } from "../shared/types";
 import { formatResearchFile, GRADUATED_FILE_NAME, type ResearchRow } from "./research";
@@ -128,7 +129,7 @@ export function rewriteResearchRows(
   // with one identity, the first in the file is the one `before` is left holding
   for (let i = rows.length - 1; i >= 0; i--) {
     const row = rows[i];
-    if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+    if (!isRecord(row)) continue;
     const key = researchIdentity(row);
     const graduated = incoming.get(key);
     if (!graduated) continue;
@@ -145,8 +146,7 @@ export function rewriteResearchRows(
     delete next.quote_unchecked;
     out[i] = next;
     replaced.add(key);
-    const r = row as Record<string, unknown>;
-    before.set(key, { weightMg: researchMg(r), sourceUrl: typeof r.source_url === "string" ? r.source_url.trim() || null : null });
+    before.set(key, { weightMg: researchMg(row), sourceUrl: typeof row.source_url === "string" ? row.source_url.trim() || null : null });
   }
   return { rows: out, replaced, before };
 }

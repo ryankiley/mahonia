@@ -58,32 +58,20 @@ const emit = defineEmits<{ pick: [action: string]; open: [] }>();
            deliberate act — the downloads below it are the ones you reach for without
            thinking. -->
       <li v-if="signedIn" role="none" class="menu__foot">
-        <button type="button" role="menuitem" class="menu__item" @click="close(); emit('pick', 'import')">
-          <!-- the marks the editor's Import row and the list exports wear, so one act
-               keeps one picture wherever you meet it -->
-          <SvgIcon :icon="IconFileArrowLeftIn" aria-hidden="true" />
-          Import gear…
-        </button>
+        <!-- the marks the editor's Import row and the list exports wear, so one act
+             keeps one picture wherever you meet it -->
+        <MenuButton :icon="IconFileArrowLeftIn" @click="close(); emit('pick', 'import')">Import gear…</MenuButton>
         <!-- the same two words the editor's and the read views' export rows use, so
              one action keeps one name wherever you meet it -->
         <template v-if="canExport">
-          <button type="button" role="menuitem" class="menu__item" @click="close(); emit('pick', 'csv')">
-            <SvgIcon :icon="IconFileExcel" aria-hidden="true" />
-            Download CSV
-          </button>
-          <button type="button" role="menuitem" class="menu__item" @click="close(); emit('pick', 'json')">
-            <SvgIcon :icon="IconBrackets1" aria-hidden="true" />
-            Download JSON
-          </button>
+          <MenuButton :icon="IconFileExcel" @click="close(); emit('pick', 'csv')">Download CSV</MenuButton>
+          <MenuButton :icon="IconBrackets1" @click="close(); emit('pick', 'json')">Download JSON</MenuButton>
         </template>
       </li>
       <!-- the site foot, ruled off from this page's own rows: for everyone, signed in or
            not, since it is now the only way from here to these three -->
       <li role="none" class="menu__foot">
-        <button type="button" role="menuitem" class="menu__item" @click="close(); emit('pick', 'feedback')">
-          <SvgIcon :icon="IconBug" aria-hidden="true" />
-          Send feedback…
-        </button>
+        <MenuButton :icon="IconBug" @click="close(); emit('pick', 'feedback')">Send feedback…</MenuButton>
         <NuxtLink v-for="l in SITE_LINKS" :key="l.to" :to="l.to" role="menuitem" class="menu__item" @click="close()">
           <SvgIcon :icon="l.icon" aria-hidden="true" />
           {{ l.label }}

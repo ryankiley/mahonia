@@ -114,9 +114,12 @@ function toggle(key: string) {
         :aria-expanded="open"
         @click="open = !open"
       >
-        <!-- the caller draws its own trigger; `active` is the option it should show and
-             `open` lets it turn a chevron over -->
-        <slot name="trigger" :active="active" :open="open" />
+        <!-- the choice as a word and its chevron, unless the caller draws its own trigger;
+             `active` is the option it should show and `open` lets it turn a chevron over -->
+        <slot name="trigger" :active="active" :open="open">
+          <span>{{ active?.label }}</span>
+          <MenuChevron :open="open" />
+        </slot>
       </button>
     </component>
     <Transition v-if="firstOpen.on" name="menu" :appear="firstOpen.appear">

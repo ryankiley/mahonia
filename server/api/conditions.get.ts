@@ -1,6 +1,6 @@
 import { createError, defineEventHandler, getQuery, setHeader } from "h3";
 import { readConditionsAsk } from "../../shared/conditions";
-import { setNoIndex } from "../utils/http";
+import { orUnavailable, setNoIndex } from "../utils/http";
 import { typicalConditions } from "../utils/conditions";
 import { rateLimit } from "../utils/rateLimit";
 
@@ -20,12 +20,7 @@ export default defineEventHandler(async (event) => {
   const ask = readConditionsAsk(getQuery(event));
   if (!ask) throw createError({ statusCode: 400, statusMessage: "A point and a date are needed" });
 
-  let conditions;
-  try {
-    conditions = await typicalConditions(ask);
-  } catch {
-    throw createError({ statusCode: 502, statusMessage: "Past weather is unavailable" });
-  }
+  const conditions = await orUnavailable(typicalConditions(ask), "Past weather is unavailable");
   setHeader(event, "Cache-Control", "public, max-age=604800, s-maxage=2592000, stale-while-revalidate=2592000");
   return { conditions };
 });

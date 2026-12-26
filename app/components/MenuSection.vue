@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { IconChevronDownMedium } from "~/icons/central";
 import { SvgIcon, type IconNode } from "~/utils/icon";
 
 // A GROUP OF ROWS INSIDE A ⋯ MENU, folded behind a header that turns over.
@@ -86,13 +85,7 @@ function run(item: SectionItem) {
       <!-- the label takes the slack, so the chevron keeps the trailing edge now that a
            glyph holds the leading one -->
       <span class="menu__sectlabel">{{ label }}</span>
-      <SvgIcon
-        :icon="IconChevronDownMedium"
-        class="chev"
-        :class="{ 'is-open': open }"
-        size="sm"
-        aria-hidden="true"
-      />
+      <MenuChevron :open="open" />
     </button>
     <!-- ALWAYS IN THE CARD, folded to no height while closed (.menu__sectbody,
          controls.scss), and NOT behind a v-if. The card is as wide as its widest row,
@@ -105,15 +98,7 @@ function run(item: SectionItem) {
       <slot>
         <ul class="menu__sectlist" role="group" :aria-label="label">
           <li v-for="item in items ?? []" :key="item.key ?? item.label" role="none">
-            <button
-              type="button"
-              role="menuitem"
-              class="menu__item menu__sectitem"
-              @click="run(item)"
-            >
-              <SvgIcon :icon="item.icon" aria-hidden="true" />
-              {{ item.label }}
-            </button>
+            <MenuButton class="menu__sectitem" :icon="item.icon" @click="run(item)">{{ item.label }}</MenuButton>
           </li>
         </ul>
       </slot>

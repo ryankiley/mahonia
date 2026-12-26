@@ -101,37 +101,27 @@ export function jsonToListImport(text: string): JsonImport | null {
   const personIdMap = new Map<string, string>();
   const people = remintOrdered<Person>(raw.people, MAX_PEOPLE, normalizePerson, personIdMap);
 
-  const normalized = raw.items
-    .filter(isRecord)
-    .slice(0, MAX_ITEMS)
-    .map((it) => normalizeItem(it as unknown as Item))
-    .sort(bySortOrder);
-  // Every item gets its OWN fresh id (duplicate source ids must NOT collide). A separate
-  // source->new map (first occurrence wins, like folderIdMap) lets a child re-point its
-  // parentId even when the parent appears later in the file.
+  // Every item gets its OWN fresh id (duplicate source ids must NOT collide) before any
+  // link is read, so a child can re-point its parentId even when the parent appears later
+  // in the file.
   const itemIdMap = new Map<string, string>();
-  const newIds = normalized.map((it) => {
-    const id = uid();
-    if (!itemIdMap.has(it.id)) itemIdMap.set(it.id, id);
-    return id;
-  });
+  const reminted = remintOrdered<Item>(raw.items, MAX_ITEMS, normalizeItem, itemIdMap);
   // sortOrder renumbers per CONTAINER (folder + parent), like the reducer
   const perContainer = new Map<string, number>();
-  const items = normalized.map((it, k) => {
-    const id = newIds[k]!;
+  const items = reminted.map((it) => {
     const folderId = (it.folderId && folderIdMap.get(it.folderId)) || null;
     // re-point parentId through the id map; a dangling parent → top-level. A self parent
     // is cleared HERE although the server clears it too, because the container it is
     // numbered in below has to be the one it ends up in. Deeper nesting is left for the
     // server's normalizeListData to flatten: that happens after the numbering either way.
     let parentId = (it.parentId && itemIdMap.get(it.parentId)) || null;
-    if (parentId === id) parentId = null;
+    if (parentId === it.id) parentId = null;
     const key = `${folderId}\u0000${parentId}`;
     const sortOrder = perContainer.get(key) ?? 0;
     perContainer.set(key, sortOrder + 1);
     // dangling assignee → unassigned, the same degradation as a dangling folderId
     const personId = (it.personId && personIdMap.get(it.personId)) || undefined;
-    return { ...it, id, folderId, parentId, personId, sortOrder };
+    return { ...it, folderId, parentId, personId, sortOrder };
   });
 
   // A trip's trails, re-minted and re-validated like the rest, and the one reference map the

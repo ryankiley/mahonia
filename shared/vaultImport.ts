@@ -176,8 +176,7 @@ export function vaultImportFromCsv(text: string): VaultImport {
  */
 function gearFromList(list: ListData): VaultImportRow[] {
   const name = new Map(list.folders.map((f) => [f.id, f.name]));
-  const parents = new Set<string>();
-  for (const item of list.items) if (item.parentId) parents.add(item.parentId);
+  const parents = new Set(list.items.map((item) => item.parentId));
   const rows: VaultImportRow[] = [];
   for (const item of list.items as Item[]) {
     if (isBareGroup(item, parents.has(item.id)) || isWaterName(item.name)) continue;

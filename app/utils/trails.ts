@@ -68,18 +68,18 @@ function ask<T>(q: Ask, timeoutMs: number): Promise<T> {
 
 /** A line onto the map's trails. Rejects when the tiles can't be had in time. A line drawn by
  *  hand says how far out the map was, `mPerPx` metres a pixel, which is how far off it may be. */
-export function snapToMapTrails(origin: string, points: readonly LatLon[], preset: Preset, mPerPx?: number, timeoutMs = 20_000): Promise<Matched> {
-  return ask<Matched>({ t: "snap", origin, points: [...points], preset, mPerPx }, timeoutMs);
+export function snapToMapTrails(origin: string, points: readonly LatLon[], preset: Preset, mPerPx?: number): Promise<Matched> {
+  return ask<Matched>({ t: "snap", origin, points: [...points], preset, mPerPx }, 20_000);
 }
 
 /** One leg per pair of consecutive points, along the map's trails. `mPerPx`, the map's metres
  *  a pixel where they were placed, is how far off a trail they may be. */
-export function routeOnMapTrails(origin: string, anchors: readonly LatLon[], mPerPx?: number, timeoutMs = 15_000): Promise<Stretch[]> {
-  return ask<Stretch[]>({ t: "route", origin, anchors: [...anchors], mPerPx }, timeoutMs);
+export function routeOnMapTrails(origin: string, anchors: readonly LatLon[], mPerPx?: number): Promise<Stretch[]> {
+  return ask<Stretch[]>({ t: "route", origin, anchors: [...anchors], mPerPx }, 15_000);
 }
 
 /** The ground's height every CLIMB_SAMPLE_M along a line and at its end, from the map's own
  *  elevation tiles (shared/trails/terrain.ts); `origin` is the elevation host. */
-export function heightsOnMapTerrain(origin: string, points: readonly LatLon[], timeoutMs = 20_000): Promise<number[]> {
-  return ask<number[]>({ t: "heights", origin, points: [...points] }, timeoutMs);
+export function heightsOnMapTerrain(origin: string, points: readonly LatLon[]): Promise<number[]> {
+  return ask<number[]>({ t: "heights", origin, points: [...points] }, 20_000);
 }

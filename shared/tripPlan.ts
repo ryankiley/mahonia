@@ -273,7 +273,7 @@ export interface DayEstimate {
 }
 
 /**
- * One day's walking time alone, breaks included, the hours estimateDay gives, which ask nothing of the
+ * One day's walking time alone, breaks included, the hours estimateHikes gives, which ask nothing of the
  * walker's body: the pace is the gradient's and the pack's. So a share link can say how
  * long a day walks without the body weight its calories would give away (Ryan,
  * 2026-12-07: "time is omitted from the read only view of trip... add it back").
@@ -294,74 +294,40 @@ export const sumHours = (hours: readonly (number | null)[]): number | null =>
   hours.reduce((sum, h) => (h == null ? sum : (sum ?? 0) + h), null);
 
 /**
- * Estimate one day. `loadKg` is the pack at the MIDDLE of the day (see burnDownMg) — the
+ * Estimate a day of one or several hikes (shared/hikes): each hike's walking hours and
+ * calories on its own ground, added up, and the day's rest counted once, over the hours none
+ * of them is walked. `loadKg` is the pack at the MIDDLE of the day (see burnDownMg) — the
  * caller works that out from the burn-down, because only it knows what has been eaten.
  * The start-of-day figure is the over-read burnDownMg's midpoint exists to avoid.
  *
- * Returns null when there's nothing to estimate. A day with no distance is not a
- * zero-calorie day; it's a day nobody described, and saying "0" about it would be a
- * claim. Same rule the rest of the app follows: decline rather than invent.
- */
-export function estimateDay(opts: {
-  distanceM: number;
-  ascentM: number;
-  descentM?: number;
-  bodyKg: number;
-  loadKg?: number;
-}): DayEstimate | null {
-  const legs = dayLegs(opts.distanceM, opts.ascentM, opts.descentM);
-  if (!legs.length || !(opts.bodyKg > 0)) return null;
-
-  const loadKg = Math.max(0, opts.loadKg ?? 0);
-  let movingHours = 0;
-  let walking = 0;
-  for (const leg of legs) {
-    const speedMs = toblerSpeedMs(leg.slope, loadKg);
-    const legHours = leg.distanceM / speedMs / 3600;
-    movingHours += legHours;
-    walking += walkingKcal({
-      speedMs,
-      gradePct: leg.slope * 100,
-      bodyKg: opts.bodyKg,
-      loadKg,
-      hours: legHours,
-    });
-  }
-
-  const resting = restingKcal(opts.bodyKg, 24 - movingHours);
-  return {
-    hours: withBreaks(movingHours),
-    movingHours,
-    walkingKcal: walking,
-    restingKcal: resting,
-    totalKcal: walking + resting,
-  };
-}
-
-/**
- * Estimate a day of several hikes (shared/hikes): each hike's walking hours and calories
- * on its own ground, added up, and the day's rest counted once, over the hours none of
- * them is walked. Summing each hike's estimateDay would rest the day once per hike. A day
- * of one hike is estimateDay's exactly; null when no hike has a distance.
+ * Returns null when there's nothing to estimate: no hike has a distance. A day with no
+ * distance is not a zero-calorie day; it's a day nobody described, and saying "0" about it
+ * would be a claim. Same rule the rest of the app follows: decline rather than invent.
  */
 export function estimateHikes(
   hikes: readonly { distanceM?: number; ascentM?: number; descentM?: number }[],
   opts: { bodyKg: number; loadKg?: number },
 ): DayEstimate | null {
+  const { bodyKg } = opts;
+  const loadKg = Math.max(0, opts.loadKg ?? 0);
   let hours = 0;
   let movingHours = 0;
   let walking = 0;
-  let any = false;
   for (const h of hikes) {
-    const e = h.distanceM ? estimateDay({ distanceM: h.distanceM, ascentM: h.ascentM ?? 0, descentM: h.descentM, ...opts }) : null;
-    if (!e) continue;
-    any = true;
-    hours += e.hours;
-    movingHours += e.movingHours;
-    walking += e.walkingKcal;
+    let moving = 0;
+    let kcal = 0;
+    for (const leg of dayLegs(h.distanceM ?? 0, h.ascentM ?? 0, h.descentM)) {
+      const speedMs = toblerSpeedMs(leg.slope, loadKg);
+      const legHours = leg.distanceM / speedMs / 3600;
+      moving += legHours;
+      kcal += walkingKcal({ speedMs, gradePct: leg.slope * 100, bodyKg, loadKg, hours: legHours });
+    }
+    hours += withBreaks(moving);
+    movingHours += moving;
+    walking += kcal;
   }
-  if (!any) return null;
-  const resting = restingKcal(opts.bodyKg, 24 - movingHours);
+  if (!(movingHours > 0) || !(bodyKg > 0)) return null;
+  const resting = restingKcal(bodyKg, 24 - movingHours);
   return { hours, movingHours, walkingKcal: walking, restingKcal: resting, totalKcal: walking + resting };
 }
 
@@ -464,8 +430,7 @@ export interface DayEnd {
 
 /** The last itinerary row that owns ground, or -1 when none do. */
 export function lastOwnedDayIndex(dayDistancesM: readonly number[]): number {
-  for (let i = dayDistancesM.length - 1; i >= 0; i--) if (dayDistancesM[i]! > 0) return i;
-  return -1;
+  return dayDistancesM.findLastIndex((d) => d > 0);
 }
 
 function endAt(

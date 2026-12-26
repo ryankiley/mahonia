@@ -14,7 +14,7 @@
  */
 import type { LatLon } from "../routeCodec";
 import { cumulativeM } from "../routeCodec";
-import { segmentAt } from "../polyline";
+import { stepsAlong } from "../polyline";
 import { CLIMB_SAMPLE_M } from "../profile";
 import { DEM_MAXZOOM, demTilesUrl } from "../demTiles";
 import { TOO_LONG } from "./limits";
@@ -49,17 +49,11 @@ function worldPx(p: LatLon, z: number): [number, number] {
 /** A line's points every `stepM` along it, and its last. */
 function every(points: readonly LatLon[], stepM: number): LatLon[] {
   if (points.length < 2) return [...points];
-  const cum = cumulativeM(points);
-  const total = cum.at(-1)!;
-  const out: LatLon[] = [];
-  let j = 0;
-  for (let target = 0; target < total; target += stepM) {
-    const { i, f } = segmentAt(cum, target, j);
-    j = i;
+  const out: LatLon[] = stepsAlong(cumulativeM(points), stepM).map(({ i, f }) => {
     const a = points[i]!;
     const b = points[i + 1]!;
-    out.push({ lat: a.lat + (b.lat - a.lat) * f, lon: a.lon + (b.lon - a.lon) * f });
-  }
+    return { lat: a.lat + (b.lat - a.lat) * f, lon: a.lon + (b.lon - a.lon) * f };
+  });
   out.push(points.at(-1)!);
   return out;
 }

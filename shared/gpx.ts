@@ -21,7 +21,7 @@
 // climbs per day, grade bands — lives in profile.ts precisely so this file can stay off
 // that path. Import FROM profile.ts freely; never make profile.ts import from here.
 import { bpmOf, fitRoute, isFit } from "./fit";
-import { cutAt, haversineM, joinPieces, MAX_ROUTE_PIECES, pieceStarts, routePieces, segmentAt, validLatLon } from "./polyline";
+import { cutAt, haversineM, joinPieces, MAX_ROUTE_PIECES, pieceStarts, routePieces, stepsAlong, validLatLon } from "./polyline";
 import { CLIMB_SAMPLE_M, filledElevations, resampleByDistance, totalClimb } from "./profile";
 import type { WaypointKind } from "./types";
 
@@ -295,13 +295,7 @@ function byLocalName(doc: Document, name: string): Element[] {
 const elementsByName = new WeakMap<Document, Map<string, Element[]>>();
 
 /** The text of the first descendant with this local name. */
-function localText(el: Element, name: string): string | null {
-  const want = name.toLowerCase();
-  for (const child of el.getElementsByTagName("*")) {
-    if (child.localName.toLowerCase() === want) return child.textContent;
-  }
-  return null;
-}
+const localText = (el: Element, name: string) => localTexts(el, [name])[name.toLowerCase()];
 
 /** The text of the first descendant of each name (lower-cased, local), in one walk of the
  *  element: a track point's readings (its height, its heart rate) are read together, not with
@@ -634,18 +628,10 @@ export function geoJsonName(raw: unknown): string | undefined {
  * spacing rather than a count, and unrounded, because this series is measured and never
  * stored.
  */
-function resampleEvery(cumulative: number[], elevations: number[], stepM: number): number[] {
-  const total = cumulative[cumulative.length - 1] ?? 0;
-  const out: number[] = [];
-  let j = 0;
-  for (let target = 0; target < total; target += stepM) {
-    const { i: k, f } = segmentAt(cumulative, target, j);
-    j = k;
-    out.push(elevations[j]! + (elevations[j + 1]! - elevations[j]!) * f);
-  }
-  out.push(elevations[elevations.length - 1]!);
-  return out;
-}
+const resampleEvery = (cumulative: number[], elevations: number[], stepM: number): number[] => [
+  ...stepsAlong(cumulative, stepM).map(({ i, f }) => elevations[i]! + (elevations[i + 1]! - elevations[i]!) * f),
+  elevations.at(-1)!,
+];
 
 /**
  * Distance, climb and a profile from a track. Null when there isn't enough to say

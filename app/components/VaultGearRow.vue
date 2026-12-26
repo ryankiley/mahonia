@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconChevronDownMedium, IconFashion, IconPencil2, IconSquarePlaceholderDashed, IconTrashCan } from "~/icons/central";
+import { IconFashion, IconPencil2, IconSquarePlaceholderDashed, IconTrashCan } from "~/icons/central";
 import { SvgIcon } from "~/utils/icon";
 import { WEIGHT_UNIT_OPTIONS } from "~/utils/unitOptions";
 import type { Unit } from "~~/shared/types";
@@ -184,13 +184,7 @@ const meta = computed(() => {
       >
         <template #trigger="{ open }">
           <span class="t-muted">{{ rowUnit }}</span>
-          <SvgIcon
-            :icon="IconChevronDownMedium"
-            class="chev vault__unitchev"
-            :class="{ 'is-open': open }"
-            size="xs"
-            aria-hidden="true"
-          />
+          <MenuChevron class="vault__unitchev" :open="open" size="xs" />
         </template>
       </OptionMenu>
     </span>
@@ -218,31 +212,18 @@ const meta = computed(() => {
              arrival. -->
         <!-- the tooltip says the verb, the accessible name the whole thing: the row it
              hangs off already names the piece (ItemRow's split, WCAG 2.5.3 either way) -->
-        <Tooltip text="Edit">
-          <button
-            type="button"
-            class="btn btn--icon btn--ghost vault__act foreground-quiet"
-            :aria-label="`Edit ${displayName}`"
-            @click="emit('edit')"
-          >
-            <SvgIcon :icon="IconPencil2" aria-hidden="true" />
-          </button>
-        </Tooltip>
+        <TipButton :icon="IconPencil2" tip="Edit" :label="`Edit ${displayName}`" @click="emit('edit')" />
         <!-- glyph only, like every other row action on the site: the word was the
              widest thing in the row and said what the bin already says. The label
              lives on aria-label + title. -->
         <slot name="remove">
-          <Tooltip text="Remove">
-            <button
-              type="button"
-              class="btn btn--icon btn--ghost vault__act foreground-quiet"
-              :disabled="busy"
-              :aria-label="`Remove ${displayName} from My Gear`"
-              @click="emit('remove')"
-            >
-              <SvgIcon :icon="IconTrashCan" aria-hidden="true" />
-            </button>
-          </Tooltip>
+          <TipButton
+            :icon="IconTrashCan"
+            tip="Remove"
+            :label="`Remove ${displayName} from My Gear`"
+            :disabled="busy"
+            @click="emit('remove')"
+          />
         </slot>
       </div>
     </div>
@@ -374,11 +355,6 @@ const meta = computed(() => {
 .vault__actions {
   align-self: flex-start;
   margin-block: var(--icon-pull);
-}
-/* sizing + hover come from .btn--icon .btn--ghost; only the quiet resting foreground is
-   ours, matching the folder header's delete beside it */
-.vault__act {
-  flex: none;
 }
 /* touch: the row's controls take --touch-target-pull, whose layout box is exactly the
    1.45rem text line — so enlarging the hit area for a thumb no longer stands a phone row

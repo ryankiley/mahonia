@@ -11,6 +11,7 @@ import { dayClimbsForRanges, profileStretch } from "./profile";
 import { shownHeightM } from "./tripPlan";
 import { hikeDistances } from "./tripLength";
 import type { TripDay } from "./types";
+import { groupBy } from "./weights";
 
 /** a hike's stretch of its trail's profile, for the chart on its row (DayProfile): the
  *  heights, where along the trail it starts, its length, as the one cut the chart takes, and
@@ -56,11 +57,7 @@ export function hikeReadings(
   const typed = (s: HikeStretch, k: "distanceM" | "ascentM" | "descentM") => typedOf(days[s.day], s.walk, k);
   const distances = hikeDistances(days, stretches, !!lines.main);
   // the hikes on each line, read together: a profile is smoothed and calibrated once
-  const groups = new Map<string, number[]>();
-  stretches.forEach((s, k) => {
-    const key = lines.main ? "" : s.routeId;
-    if (key != null) groups.set(key, [...(groups.get(key) ?? []), k]);
-  });
+  const groups = groupBy([...stretches.keys()], (k) => (lines.main ? "" : stretches[k]!.routeId));
 
   const out: HikeReading[] = stretches.map((s, k) => ({ distanceM: distances[k] ?? undefined, ascentM: typed(s, "ascentM"), descentM: typed(s, "descentM"), facts: null, profile: null }));
   for (const [key, ks] of groups) {

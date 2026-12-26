@@ -7,7 +7,7 @@ import { dayRangesOf, hikeStretches, trailLines, typedOf, type TrailLine } from 
 import { cumulativeM, encodePolyline, type LatLon } from "../shared/polyline";
 import { dayClimbsForRanges, profileStretch } from "../shared/profile";
 import { tripDayRanges, walkIdOf } from "../shared/tripDay";
-import { estimateDay, estimateHikes, hikeHours, shownHeightM, sumHours, walkingHours } from "../shared/tripPlan";
+import { estimateHikes, hikeHours, shownHeightM, sumHours, walkingHours } from "../shared/tripPlan";
 import type { DayEntry, Route, TripDay } from "../shared/types";
 
 // A trip's hikes, each walking a stretch of the trail it's on (shared/hikes), and what
@@ -81,11 +81,8 @@ describe("on a list that follows one trail", () => {
     expect(readings[4]!.ascentM).toBeUndefined();
   });
 
-  it("estimates a day of one hike exactly as before", () => {
-    const body = { bodyKg: 75, loadKg: 9 };
+  it("walks a day of one hike for the hours its figures give", () => {
     readings.forEach((r, i) => {
-      const before = distances[i] ? estimateDay({ distanceM: distances[i]!, ascentM: r.ascentM ?? 0, descentM: r.descentM, ...body }) : null;
-      expect(estimateHikes([r], body)).toEqual(before);
       expect(hikeHours([r], 9)).toEqual([distances[i] ? walkingHours({ distanceM: distances[i]!, ascentM: r.ascentM ?? 0, descentM: r.descentM, loadKg: 9 }) : null]);
     });
   });
@@ -241,8 +238,8 @@ describe("a day of several hikes' estimate", () => {
   const b = { distanceM: 9_000, ascentM: 150, descentM: 150 };
 
   it("adds the walking up and rests the day once", () => {
-    const one = estimateDay({ ...a, ...body })!;
-    const other = estimateDay({ ...b, ...body })!;
+    const one = estimateHikes([a], body)!;
+    const other = estimateHikes([b], body)!;
     const both = estimateHikes([a, b], body)!;
     expect(both.hours).toBeCloseTo(one.hours + other.hours, 9);
     expect(both.walkingKcal).toBeCloseTo(one.walkingKcal + other.walkingKcal, 9);

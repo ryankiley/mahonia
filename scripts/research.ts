@@ -5,6 +5,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AttributeKey, RowAttributes } from "../shared/catalogAxes";
+import { isRecord } from "../shared/record";
 import { normalizeGearType } from "./gearTypes";
 
 /** One row of cited research exactly as authored. Superset shape — each script
@@ -182,7 +183,7 @@ const OPTIONAL_KEYS = new Set([
 /** JSON on one line with a space after every colon and comma, nested values too. */
 function inlineJson(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(inlineJson).join(", ")}]`;
-  if (v && typeof v === "object") return `{${Object.entries(v).map(([k, x]) => `${JSON.stringify(k)}: ${inlineJson(x)}`).join(", ")}}`;
+  if (isRecord(v)) return `{${Object.entries(v).map(([k, x]) => `${JSON.stringify(k)}: ${inlineJson(x)}`).join(", ")}}`;
   return JSON.stringify(v);
 }
 
@@ -209,49 +210,27 @@ export interface ResearchFile {
   parseError?: string;
 }
 
-const RESEARCH_TEXT_FIELDS = [
-  "brand",
-  "name",
-  "variant",
-  "attributes_source_url",
-  "attributes_quote",
-  "year_source_url",
-  "year_quote",
-  "revision",
-  "category_hint",
-  "common_name",
-  "weight_unit",
-  "weight_secondary",
-  "weight_source",
-  "source_url",
-  "quote",
-  "quote_unchecked",
-  "kcal_source_url",
-  "kcal_quote",
-] as const;
+const NOT_TEXT = new Set(["attributes", "attributes_unpublished", "weight_value", "kcal"]);
+const RESEARCH_TEXT_FIELDS = RESEARCH_KEY_ORDER.filter((k) => !NOT_TEXT.has(k));
 
 /** The reader owns basic JSON shape, so downstream per-row checks can report bad
  * values instead of crashing on an untyped scalar's `.trim()` / `.toLowerCase()`.
  * It deliberately leaves semantic checks (required fields, units, attribute forms)
  * to researchChecks, where their specific diagnostics belong. */
 function researchRowProblem(raw: unknown, position: number): string | null {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return `row ${position} must be an object`;
-  const row = raw as Record<string, unknown>;
+  if (!isRecord(raw)) return `row ${position} must be an object`;
   for (const field of RESEARCH_TEXT_FIELDS) {
-    const value = row[field];
+    const value = raw[field];
     if (value != null && typeof value !== "string") return `row ${position} has a non-text ${field}`;
   }
-  for (const field of ["weight_value", "kcal"] as const) {
-    const value = row[field];
+  for (const field of ["weight_value", "kcal"]) {
+    const value = raw[field];
     if (value != null && typeof value !== "number") return `row ${position} has a non-numeric ${field}`;
   }
-  if (row.attributes != null && (typeof row.attributes !== "object" || Array.isArray(row.attributes))) {
-    return `row ${position} has non-object attributes`;
-  }
-  if (row.attributes_unpublished != null) {
-    if (!Array.isArray(row.attributes_unpublished) || row.attributes_unpublished.some((key) => typeof key !== "string")) {
-      return `row ${position} has a non-text attributes_unpublished entry`;
-    }
+  if (raw.attributes != null && !isRecord(raw.attributes)) return `row ${position} has non-object attributes`;
+  const unpublished = raw.attributes_unpublished ?? [];
+  if (!Array.isArray(unpublished) || unpublished.some((key) => typeof key !== "string")) {
+    return `row ${position} has a non-text attributes_unpublished entry`;
   }
   return null;
 }
@@ -279,11 +258,8 @@ export function readResearchFiles(researchDir: string): ResearchFile[] {
         // and a well-formed file with one mistyped field must not read as a syntax error
         throw new Error(`invalid JSON: ${(e as Error).message}`);
       }
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        throw new Error('expected an object with a "rows" array');
-      }
-      if (!("rows" in parsed)) throw new Error('expected an object with a "rows" array');
-      const rows = (parsed as { rows?: unknown }).rows;
+      if (!isRecord(parsed) || !("rows" in parsed)) throw new Error('expected an object with a "rows" array');
+      const { rows } = parsed;
       if (!Array.isArray(rows)) throw new Error('expected "rows" to be an array');
       // every bad row, not the first: the whole file is held back until they are all
       // fixed, so one run should name them all

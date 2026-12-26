@@ -56,10 +56,7 @@ export const identity = (brand: string | null, name: string, variant: string | n
   `${brand ?? ""}${SEP}${name}${SEP}${variant ?? ""}`;
 
 /** "" (after trimming) → null, for the CSV's optional columns. */
-const blankToNull = (v: string | undefined) => {
-  const t = (v ?? "").trim();
-  return t === "" ? null : t;
-};
+const blankToNull = (v: string) => v.trim() || null;
 
 /**
  * Convert a manufacturer's cited spec weight to integer milligrams.
@@ -185,63 +182,52 @@ export function csvToCatalogRows(text: string): CatalogCsvRow[] {
   const header = grid[0]!.map((h) => h.trim());
   const missing = CATALOG_CSV_HEADERS.filter((h) => !header.includes(h));
   if (missing.length) throw new Error(`catalog.csv is missing columns: ${missing.join(", ")}`);
-  const idx = (col: (typeof CATALOG_CSV_HEADERS)[number]) => header.indexOf(col);
-  const iBrand = idx("brand");
-  const iName = idx("name");
-  const iCommon = idx("common_name");
-  const iVariant = idx("variant");
-  const iCat = idx("category_hint");
-  const iMg = idx("weight_mg");
-  const iSrc = idx("weight_source");
-  const iUrl = idx("source_url");
-  const iKcal = idx("kcal");
-  const iAttr = idx("attributes");
-  const iUnpub = idx("attributes_unpublished");
 
   const out: CatalogCsvRow[] = [];
   for (let r = 1; r < grid.length; r++) {
     const cells = grid[r]!;
     if (cells.length === 1 && cells[0]!.trim() === "") continue; // blank line
-    const name = (cells[iName] ?? "").trim();
+    const cell = (col: (typeof CATALOG_CSV_HEADERS)[number]) => cells[header.indexOf(col)] ?? "";
+    const name = cell("name").trim();
     if (!name) continue;
-    const weightMg = Number((cells[iMg] ?? "").trim());
+    const weightMg = Number(cell("weight_mg").trim());
     if (!Number.isInteger(weightMg) || weightMg <= 0) {
       throw new Error(`row ${r + 1} (${name}): weight_mg must be a positive integer`);
     }
-    const weightSource = (cells[iSrc] ?? "").trim();
+    const weightSource = cell("weight_source").trim();
     if (!isWeightSource(weightSource)) {
       throw new Error(`row ${r + 1} (${name}): invalid weight_source "${weightSource}"`);
     }
-    const categoryHint = blankToNull(cells[iCat]);
-    const kcalRaw = blankToNull(cells[iKcal]);
+    const categoryHint = blankToNull(cell("category_hint"));
+    const kcalRaw = blankToNull(cell("kcal"));
     const kcal = kcalRaw === null ? null : Number(kcalRaw);
     if (kcal !== null && (!Number.isInteger(kcal) || kcal <= 0)) {
       throw new Error(`row ${r + 1} (${name}): kcal must be a positive integer when present`);
     }
-    const commonName = blankToNull(cells[iCommon]);
+    const commonName = blankToNull(cell("common_name"));
     let attributes: RowAttributes | null;
     try {
-      attributes = parseAttributes(cells[iAttr]);
+      attributes = parseAttributes(cell("attributes"));
     } catch (e) {
       throw new Error(`row ${r + 1} (${name}): ${(e as Error).message}`);
     }
     const attributesUnpublished: AttributeKey[] = [];
-    for (const k of (cells[iUnpub] ?? "").split(/;\s*/).filter(Boolean)) {
+    for (const k of cell("attributes_unpublished").split(/;\s*/).filter(Boolean)) {
       if (!isAttributeKey(k)) throw new Error(`row ${r + 1} (${name}): attributes_unpublished "${k}" is not an axis`);
       attributesUnpublished.push(k);
     }
     out.push({
-      brand: blankToNull(cells[iBrand]),
+      brand: blankToNull(cell("brand")),
       name,
       commonName,
-      variant: blankToNull(cells[iVariant]),
+      variant: blankToNull(cell("variant")),
       attributes,
       attributesUnpublished,
       categoryHint,
       weightMg,
       kcal,
       weightSource,
-      sourceUrl: blankToNull(cells[iUrl]),
+      sourceUrl: blankToNull(cell("source_url")),
       searchTerms: buildSearchTerms(name, categoryHint, commonName),
     });
   }

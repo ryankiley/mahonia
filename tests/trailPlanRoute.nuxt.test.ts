@@ -7,7 +7,6 @@ import { describe, expect, it, vi } from "vitest";
 import { createEdits } from "~/composables/useGearListEdits";
 import { useTrailPlanRoute } from "~/composables/useTrailPlanRoute";
 import { cloneListData } from "~~/shared/clone";
-import { dayTimeline } from "~~/shared/tripDay";
 import { applyOps, type DayPatch } from "~~/shared/ops";
 import { encodePolyline } from "~~/shared/polyline";
 import { pickListMeta, type ListSnapshot, type TripDay } from "~~/shared/types";
@@ -206,8 +205,7 @@ describe("useTrailPlanRoute on a trip of several trails", () => {
   it("reads each hike off its own trail, and the day as both", () => {
     const { live, plan } = open(days);
     live.value = { ...live.value, routes: [{ id: "r1", geometry: zion, distanceM: 8_700, ascentM: 450 }] };
-    expect(plan.hikeOf("angels")?.distanceM).toBe(8_700);
-    expect(plan.hikeOf("riverside")?.distanceM).toBe(3_500);
+    expect(plan.dayHikes.value[0]!.map((h) => h.distanceM)).toEqual([8_700, 3_500]);
     expect(plan.dayDistancesM.value).toEqual([12_200]);
     // the list's own trail, its pins and its tail are set aside
     expect(plan.routePoints.value).toEqual([]);
@@ -236,11 +234,7 @@ describe("the map's trail ends", () => {
     entries: [{ id: `w${n}`, label: "", kind: "walk", to: { label: `Place ${n}`, lat: 45 + n / 100, lon: 7 } }],
     ...extra,
   });
-  const endsOf = (days: TripDay[]) => {
-    const { plan } = open(days);
-    const rows = computed(() => days.map((d) => dayTimeline(d.entries, d.id, true)));
-    return plan.foldDays(rows).mapPlaces.value.map((p) => p.end);
-  };
+  const endsOf = (days: TripDay[]) => open(days).plan.mapPlaces.value.map((p) => p.end);
 
   it("say what their rows do: the night, its kind, and the finish", () => {
     expect(endsOf([day(1), day(2, { night: "hut" }), day(3)])).toEqual(["camp", "hut", "finish"]);

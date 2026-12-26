@@ -33,9 +33,8 @@ import { inDayOrder } from "~~/shared/routeSegments";
 import type { SaveRoute } from "~~/shared/routeEdit";
 import { useRouteMapEdit } from "~/composables/useRouteMapEdit";
 import { HIKE_END_ICON, PLACE_KIND_META } from "~/utils/placeKinds";
-import { mapStops, type MapPlace } from "~~/shared/places";
+import { mapStops, type MapPlace, type PlaceHit } from "~~/shared/places";
 import { FLY_MS, trailHit, TRAILS_ZOOM } from "~/utils/mapOpening";
-import type { PlaceHit } from "~~/shared/places";
 import { findPlaces } from "~/utils/findPlaces";
 import { isLoneRouteEnd, isRouteEnd } from "~~/shared/ops";
 import { cumulativeM, intoPiece, nearestAlongM, pointAlong } from "~~/shared/polyline";
@@ -1219,7 +1218,6 @@ function renderPlaces() {
   });
   applyFocus();
 }
-/** the places a night is spent at */
 
 /** every mark on the map but the chart's cursor, which follows the chart and no day */
 const allMarks = () => [...bounds, ...(finish ? [finish] : []), ...pins.values(), ...placeMarks];
@@ -1491,8 +1489,8 @@ function renderLegs() {
   legDays = legs.map((l) => l.day - 1);
   // under the circle round you, over the ground
   const ink = legs.map((l) => strokesOf(l.color));
-  legs.forEach((l, i) => m.addLayer(stroke(casingId(l.day - 1), LEGS, ink[i]!.edge, 7, l.day - 1), "here-halo"));
-  legs.forEach((l, i) => m.addLayer(stroke(legId(l.day - 1), LEGS, ink[i]!.line, 4, l.day - 1), "here-halo"));
+  legs.forEach((l, i) => m.addLayer(stroke(casingId(l.day - 1), LEGS, ink[i]!.edge, 7, l.day - 1), HALO));
+  legs.forEach((l, i) => m.addLayer(stroke(legId(l.day - 1), LEGS, ink[i]!.line, 4, l.day - 1), HALO));
   renderArrows();
   applyFocus();
 }
@@ -1622,10 +1620,10 @@ const expanded = ref(false);
  *  the page. The expand button follows this, so its arrows turn as the map does, not after. */
 const headedOpen = ref(false);
 watch(headedOpen, renderArrows);
-/** How many expands or closes are carrying the map between the page and the window. While one
- *  is, the camera is its own, and the resizes it causes are no reader's to re-frame for (the
- *  ResizeObserver in draw). */
-let reshaping = 0;
+/** The last open or close, until the map has landed. While there is one, the camera is its own, and
+ *  the resizes it causes are no reader's to re-frame for (the ResizeObserver in draw); an edit
+ *  pressed during a close waits for it (startEdit). */
+let moving: Promise<void> | undefined;
 /** The frame's element, so the animation can measure where the map actually is. */
 const frameEl = useTemplateRef<HTMLElement>("frameEl");
 /** The hole the frame leaves in the page while it is fixed, so nothing below it jumps. */
@@ -1712,14 +1710,11 @@ function onEditKey(e: KeyboardEvent) {
   const mod = e.metaKey || e.ctrlKey;
   // out of the path selected first, and then of the edit
   if (e.key === "Escape") return edit.selected.value != null ? edit.select(null) : void edit.leave();
-  if (mod && e.key.toLowerCase() === "z") {
-    e.preventDefault();
-    if (e.shiftKey) edit.redo();
-    else edit.undo();
-  } else if (mod && e.key.toLowerCase() === "y") {
-    e.preventDefault();
-    edit.redo();
-  }
+  const key = e.key.toLowerCase();
+  if (!mod || (key !== "z" && key !== "y")) return;
+  e.preventDefault();
+  if (key === "y" || e.shiftKey) edit.redo();
+  else edit.undo();
 }
 
 /** Two frames, so the browser paints the starting value before the transition begins. */
@@ -1816,20 +1811,12 @@ async function setExpanded(on: boolean) {
   // an edit is left first, which shrinks the map in its turn (stopped)
   if (!on && editing.value) return;
   headedOpen.value = on;
-  await (moving = move(on, frameEl.value));
-}
-/** the last open or close, until it lands, for an edit pressed during a close (startEdit) */
-let moving: Promise<void> | undefined;
-async function move(on: boolean, frameBox: HTMLElement) {
-  reshaping++;
-  try {
-    await reshape(on, frameBox);
-    // the observer reports the size this left the map at in the frame after, and that report
-    // is still this move's
-    await twoFrames();
-  } finally {
-    reshaping--;
-  }
+  // the observer reports the size this left the map at in the frame after, and that report is
+  // still this move's
+  const move: Promise<void> = reshape(on, frameEl.value).then(twoFrames).finally(() => {
+    if (moving === move) moving = undefined;
+  });
+  await (moving = move);
 }
 async function reshape(on: boolean, frameBox: HTMLElement) {
   const from = frameBox.getBoundingClientRect();
@@ -2121,7 +2108,7 @@ async function draw() {
     // camera is going (setExpanded), and a re-frame here jumped the picture to its end on the
     // first frame of an open and snapped it again once a close had landed (Ryan, 2026-12-08:
     // "make sure the map fully resizes smoothly. Especially when settling from expanded").
-    if (!touched && !reshaping) frame();
+    if (!touched && !moving) frame();
     paintNow();
   });
   ro.observe(mapHost);
@@ -2448,7 +2435,7 @@ onBeforeUnmount(() => {
              the map back, and it reads 2D while it leans. It trades sides with the pencil, so
              neither column is the longer (Ryan, 2026-12-09: "the right side of icons is a little
              long vs the left"). Away while the route is being edited. -->
-        <div v-if="drawn && shown === 'ground' && !editing" class="routemap__bar routemap__tilt">
+        <div v-if="shown === 'ground' && !editing" class="routemap__bar routemap__tilt">
           <button
             type="button"
             :aria-pressed="tilted"

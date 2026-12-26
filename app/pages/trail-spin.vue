@@ -23,7 +23,7 @@ import { formatDistance, heightWithUnit, resolveDistanceUnit } from "~~/shared/t
 import { barInks, hexOfRgb, rgbOf, schemeOn } from "~~/shared/contrast";
 import RouteSpin from "~/components/RouteSpin.vue";
 import { spinExampleTrack } from "~/data/spinExample";
-import { IconChevronDownMedium, IconCircleInfo, IconHeart, IconMap, IconWave, IconWriting } from "~/icons/central";
+import { IconCircleInfo, IconHeart, IconMap, IconWave, IconWriting } from "~/icons/central";
 import { FrameSquareGlyph, FrameVerticalGlyph, FrameWideGlyph, MountainGlyph, SaveGlyph, VideoGlyph } from "~/icons/mahonia";
 import { SvgIcon } from "~/utils/icon";
 import { SAVE_PROGRESS_MS } from "~/utils/spinVideo";
@@ -562,7 +562,7 @@ const saveLabel = computed(() => {
           >
             <template #trigger="{ active, open }">
               <SvgIcon v-if="active?.icon" :icon="active.icon" aria-hidden="true" />
-              <SvgIcon :icon="IconChevronDownMedium" class="chev" :class="{ 'is-open': open }" size="sm" aria-hidden="true" />
+              <MenuChevron :open="open" />
             </template>
           </OptionMenu>
           <OptionMenu
@@ -576,7 +576,7 @@ const saveLabel = computed(() => {
           >
             <template #trigger="{ open }">
               <span class="t-num">{{ videoSeconds(turns) }} s</span>
-              <SvgIcon :icon="IconChevronDownMedium" class="chev" :class="{ 'is-open': open }" size="sm" aria-hidden="true" />
+              <MenuChevron :open="open" />
             </template>
           </OptionMenu>
           <OptionMenu
@@ -592,7 +592,7 @@ const saveLabel = computed(() => {
           >
             <template #trigger="{ active, open }">
               <SvgIcon v-if="active?.icon" :icon="active.icon" aria-hidden="true" />
-              <SvgIcon :icon="IconChevronDownMedium" class="chev" :class="{ 'is-open': open }" size="sm" aria-hidden="true" />
+              <MenuChevron :open="open" />
             </template>
           </OptionMenu>
           <span class="spin-dock__rule" aria-hidden="true" />
@@ -873,7 +873,6 @@ const saveLabel = computed(() => {
   min-height: var(--dock-control);
   padding-inline: var(--space-3) var(--space-4);
   font-size: var(--text-chrome);
-  font-weight: var(--font-weight-semibold);
   background: var(--spin-wash, var(--background-dock));
 }
 /* the button stays enabled-looking while it saves: the ring is the state, not a grey-out */

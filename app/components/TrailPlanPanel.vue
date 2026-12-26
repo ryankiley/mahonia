@@ -1,16 +1,15 @@
 <script setup lang="ts">
-import { IconChevronDownMedium, IconDotGrid2x3, IconExclamationTriangle, IconDrop, IconFire2, IconFootsteps, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
+import { IconChevronDownMedium, IconDotGrid2x3, IconExclamationTriangle, IconFire2, IconFootsteps, IconSun, IconSunriseArrowUp, IconSunsetArrowDown, IconTrashCan } from "~/icons/central";
 import { clockIcon } from "~/utils/clockIcon";
 import { StairsGlyph } from "~/icons/mahonia";
 import { SvgIcon } from "~/utils/icon";
-import { DAY_WALK, isSleepKind, type DayEntry, type HikeEnd, type ListSnapshot, type NightKind, type PlaceKind, type TripDay, type Waypoint } from "~~/shared/types";
+import { DAY_WALK, isSleepKind, type DayEntry, type HikeEnd, type ListSnapshot, type NightKind, type PlaceKind, type TripDay } from "~~/shared/types";
 import { uid as newId } from "~~/shared/id";
 import type { PersonSelection } from "~~/shared/people";
 import { estimateHikes, hikeHours, restingKcal } from "~~/shared/tripPlan";
 import { MAX_DAYS, MAX_LABEL_LEN, type DayPatch } from "~~/shared/ops";
 import { shiftIsoDate } from "~~/shared/calendar";
-import { dayGaps, gapLabel, hasDayGaps, type DayGap } from "~~/shared/dayGaps";
-import { dayHolds } from "~~/shared/tripDates";
+import { gapLabel, type DayGap } from "~~/shared/dayGaps";
 import { dayLabel, dayStay, dayTimeline, isWalk, moveDayRow, nightKindOf, placeByTime, placeNewRow, shownDayCount, sleepsAt, tripDayRanges } from "~~/shared/tripDay";
 import { parseClockEnd, parseClockSpan } from "~~/shared/clockTime";
 import { formatHours, guessedTime, typedEnd, typedTime } from "~~/shared/dayTimes";
@@ -237,8 +236,11 @@ const {
   distanceOnChart,
   endsWithRow,
   finishesOn,
-  foldDays,
+  folds,
+  gapsWith,
   grouped,
+  guessTimes,
+  mapPlaces,
   nightFolded,
   nightKinds,
   onBoundary,
@@ -254,8 +256,11 @@ const {
   routeFinishM,
   routePoints,
   stopOnDay,
+  timelines,
   traceAt,
   traceM,
+  trailEndHeight,
+  trailEndOf,
   walksNowhere,
   waypoints,
 } = useTrailPlanRoute({
@@ -272,9 +277,7 @@ const {
 // that folds it. Kept by the days' own keys, so a day added at the front moves none of it.
 const foldedDays = shallowRef<ReadonlySet<string>>(new Set());
 const keyAt = (i: number) => dayKey(days.value[i] ?? null, i);
-const gapsWith = (folded: ReadonlySet<string>) =>
-  hasDayGaps(props.snapshot) ? dayGaps(days.value.map((d, i) => (!!d && dayHolds(d)) || !walksNowhere(i)), (i) => folded.has(keyAt(i))) : [];
-const gaps = computed(() => gapsWith(foldedDays.value));
+const gaps = computed(() => gapsWith((i) => foldedDays.value.has(keyAt(i))));
 const gapOf = (i: number) => gaps.value.find((g) => i >= g.from && i <= g.to);
 const isFolded = (i: number) => !!gapOf(i)?.folded;
 /** no chip for an empty one, open or folded: the chips would wrap to another line and push the
@@ -289,7 +292,7 @@ function toggleGap(g: DayGap) {
   }
   foldedDays.value = next;
 }
-const foldGaps = () => (foldedDays.value = new Set(gapsWith(new Set()).flatMap(keysIn)));
+const foldGaps = () => (foldedDays.value = new Set(gapsWith().flatMap(keysIn)));
 foldGaps();
 // on the way out, so they're folded before the tab is seen again (useDayFocus lets go then too)
 watch(editorShown, (now) => now !== "plan" && foldGaps());
@@ -431,10 +434,11 @@ const typed = (e: Event) => (e.target as HTMLInputElement | HTMLTextAreaElement)
  * field and expects the "".
  */
 const typedMetres = (e: Event, unit: DistanceUnit) => parseDistanceM(typed(e), unit) ?? "";
-// A day's night, named.
-function commitNightName(d: TripDay | null, i: number, e: Event) {
-  const label = typed(e);
-  patchDay(d, i, { label }, !label);
+// A day's title, its note and its night's name commit on change like the figures do. "" is the
+// clear: a string survives the JSON trip whole, so it needs no sentinel (see DayPatch).
+function commitDayText(d: TripDay | null, i: number, key: "title" | "note" | "label", e: Event) {
+  const text = typed(e);
+  patchDay(d, i, { [key]: text }, !text);
 }
 /**
  * A hike added to a day that has none: stored, so it's there until it's taken off, and its
@@ -696,14 +700,6 @@ function onDraftPress(e: MouseEvent) {
 function setEntries(i: number, entries: DayEntry[]) {
   patchDay(days.value[i] ?? null, i, { entries });
 }
-/** Each day's rows in the order they happen, the walk among them (shared/tripDay's
- *  dayTimeline): the list the day shows. The walk is there on any day that has a
- *  hike (walksNowhere). The walk nobody has touched takes its id from the day's row key, not the
- *  day's id, so a blank day made real by its first distance keeps the row, and the field,
- *  that distance was typed into (dayKey says why). */
-const timelines = computed(() => days.value.map((d, i) => dayTimeline(d?.entries, dayKey(d, i), !walksNowhere(i))));
-/** each day's ends in the rows that say them (useTrailPlanRoute foldDays) */
-const { folds, guessTimes, mapPlaces, trailEndOf, trailEndHeight } = foldDays(timelines);
 /**
  * The rows an edit to row `id` of day `i` starts from: what's stored, a walk hidden on a
  * day that walks nowhere included, so the edit keeps it. The walk nobody has touched isn't
@@ -959,16 +955,6 @@ function onPlaceFocusOut(id: string, e: FocusEvent) {
   if ((e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) return;
   if (notingPlace.value === id) notingPlace.value = null;
 }
-// The day's title and note commit on change like the figures do. "" is the clear: a
-// string survives the JSON trip whole, so it needs no sentinel (see DayPatch).
-function commitDayTitle(d: TripDay | null, i: number, e: Event) {
-  const title = typed(e);
-  patchDay(d, i, { title }, !title);
-}
-function commitDayNote(d: TripDay | null, i: number, e: Event) {
-  const note = typed(e);
-  patchDay(d, i, { note }, !note);
-}
 
 // A height, typed or read, grouped ("3,930") like every other number on the panel, feet
 // to the nearest 10 (heightValue at heightStepFor). The climb's field showed it bare so
@@ -1130,7 +1116,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             :maxlength="MAX_LABEL_LEN"
             :aria-label="`Title for day ${i + 1}`"
             spellcheck="true"
-            @change="commitDayTitle(d, i, $event)"
+            @change="commitDayText(d, i, 'title', $event)"
           />
           <template #actions>
             <button
@@ -1157,7 +1143,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              Enter commits rather than opening a line, like every field in the editor. A
              ghost day becomes real on its first note, as on its first distance. -->
         <div class="plan__daynoteline tripday__noteline">
-          <NoteField :value="d?.note" voice="plan__daynote" :label="`Note for day ${i + 1}`" @change="commitDayNote(d, i, $event)" />
+          <NoteField :value="d?.note" voice="plan__daynote" :label="`Note for day ${i + 1}`" @change="commitDayText(d, i, 'note', $event)" />
         </div>
         <!-- THE DAY'S OWN FIGURES, what isn't the hike's: the light there is to walk in, and
              what the whole day burns, walking and resting. How far, how long, the climb and
@@ -1470,7 +1456,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                   </span>
                 </div>
                 <p v-if="dayDistancesM[i] && dayFactLines[i]?.length" class="plan__facts tripday__hikeline">
-                  <span v-for="line in dayFactLines[i]" :key="line.key" class="tripday__hikepart plan__hikepart plan__fact">
+                  <span v-for="line in dayFactLines[i]" :key="line.key" class="tripday__hikepart plan__hikepart">
                     <SvgIcon :icon="line.icon" class="tripday__gl" :class="{ 'tripday__gl--down': line.down }" aria-hidden="true" />
                     <span><template v-for="(part, pi) in line.parts" :key="pi"><span v-if="part.fig" class="plan__fig tripday__fig">{{ part.t }}</span><template v-else>{{ part.t }}</template></template></span>
                   </span>
@@ -1571,7 +1557,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
                 :placeholder="dayEndRows[i]!.finish ? 'Where you end up' : 'Where you sleep'"
                 :maxlength="MAX_LABEL_LEN"
                 :aria-label="`Name for the ${dayEndRows[i]!.finish ? 'finish' : 'night'} at the end of day ${i + 1}`"
-                @change="commitNightName(d, i, $event)"
+                @change="commitDayText(d, i, 'label', $event)"
               />
               <span v-if="dayEndRows[i]!.finish" class="wprow__rail" role="img" aria-label="The finish">
                 <SvgIcon :icon="HIKE_END_ICON.trailend" aria-hidden="true" />

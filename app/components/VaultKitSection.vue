@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { IconCircleMinus, IconMinusMedium, IconPlusMedium, IconTrashCan } from "~/icons/central";
-import { SvgIcon } from "~/utils/icon";
 import type { Unit } from "~~/shared/types";
 import { VAULT_NAME_MAX, type VaultEntry, type VaultKitPart } from "~~/shared/vault";
 import type { GearGlyph } from "~~/shared/gearGlyph";
@@ -174,16 +173,13 @@ watch(
       <span class="t-num t-muted kitsec__total">{{ formatWeight(kit.weightMg, unit) }}</span>
       <!-- the site's tooltip on every icon-only button here, as on a list row: the verb
            shown, the whole name on aria-label -->
-      <Tooltip v-if="isKit && !readonly" text="Remove">
-        <button
-          type="button"
-          class="btn btn--icon btn--ghost foreground-quiet"
-          :aria-label="`Remove ${name} from My Gear`"
-          @click="emit('remove')"
-        >
-          <SvgIcon :icon="IconTrashCan" aria-hidden="true" />
-        </button>
-      </Tooltip>
+      <TipButton
+        v-if="isKit && !readonly"
+        :icon="IconTrashCan"
+        tip="Remove"
+        :label="`Remove ${name} from My Gear`"
+        @click="emit('remove')"
+      />
     </template>
 
     <template #default>
@@ -201,77 +197,61 @@ watch(
             <!-- how many the kit holds: held out of sight, not dropped, on a row
                  that can't change, so the columns stay put down the kit -->
             <span v-if="counts" class="kitsec__step" :class="{ 'is-idle': part.qty <= 1 && partMax(part.id) <= 1 }">
-              <Tooltip text="One fewer">
-                <button
-                  type="button"
-                  class="btn btn--icon btn--ghost foreground-quiet"
-                  :disabled="busy || part.qty <= 1"
-                  :aria-label="`One fewer ${part.name} in ${name}`"
-                  @click="step(part.id, -1)"
-                >
-                  <SvgIcon :icon="IconMinusMedium" size="sm" aria-hidden="true" />
-                </button>
-              </Tooltip>
+              <TipButton
+                :icon="IconMinusMedium"
+                size="sm"
+                tip="One fewer"
+                :label="`One fewer ${part.name} in ${name}`"
+                :disabled="busy || part.qty <= 1"
+                @click="step(part.id, -1)"
+              />
               <span class="t-num kitsec__count" :aria-label="`${part.qty} in the kit`">{{ part.qty }}</span>
               <!-- at the cap it says why: a kit holds no more than you own -->
-              <Tooltip :text="part.qty >= ownedOf(part.id) ? `You own ${ownedOf(part.id)}. To add another, edit this piece and raise “Number owned”.` : 'One more'">
-                <button
-                  type="button"
-                  class="btn btn--icon btn--ghost foreground-quiet"
-                  :disabled="busy || part.qty >= partMax(part.id)"
-                  :aria-label="`One more ${part.name} in ${name}`"
-                  @click="step(part.id, 1)"
-                >
-                  <SvgIcon :icon="IconPlusMedium" size="sm" aria-hidden="true" />
-                </button>
-              </Tooltip>
+              <TipButton
+                :icon="IconPlusMedium"
+                size="sm"
+                :tip="part.qty >= ownedOf(part.id) ? `You own ${ownedOf(part.id)}. To add another, edit this piece and raise “Number owned”.` : 'One more'"
+                :label="`One more ${part.name} in ${name}`"
+                :disabled="busy || part.qty >= partMax(part.id)"
+                @click="step(part.id, 1)"
+              />
             </span>
           </template>
           <template #remove>
-            <Tooltip :text="canDrop(part) ? 'Take out of kit' : 'A kit holds at least one item'">
-              <button
-                type="button"
-                class="btn btn--icon btn--ghost foreground-quiet"
-                :disabled="busy || !canDrop(part)"
-                :aria-label="`Take ${part.name} out of ${name}`"
-                @click="drop(part.id)"
-              >
-                <SvgIcon :icon="IconCircleMinus" aria-hidden="true" />
-              </button>
-            </Tooltip>
+            <TipButton
+              :icon="IconCircleMinus"
+              :tip="canDrop(part) ? 'Take out of kit' : 'A kit holds at least one item'"
+              :label="`Take ${part.name} out of ${name}`"
+              :disabled="busy || !canDrop(part)"
+              @click="drop(part.id)"
+            />
           </template>
         </VaultGearRow>
         <!-- put away from My Gear: listed by name, it stops counting and can only come out -->
         <li v-else class="kitsec__line kitsec__line--gone iconrow">
           <span class="kitsec__name t-clip">{{ itemDisplayName(part.brand, part.name, part.variant) }} <span class="kitsec__gone">· removed</span></span>
-          <Tooltip v-if="!readonly" :text="canDrop(part) ? 'Take out of kit' : 'A kit holds at least one item'">
-            <button
-              type="button"
-              class="btn btn--icon btn--ghost foreground-quiet"
-              :disabled="busy || !canDrop(part)"
-              :aria-label="`Take ${part.name} out of ${name}`"
-              @click="drop(part.id)"
-            >
-              <SvgIcon :icon="IconCircleMinus" aria-hidden="true" />
-            </button>
-          </Tooltip>
+          <TipButton
+            v-if="!readonly"
+            :icon="IconCircleMinus"
+            :tip="canDrop(part) ? 'Take out of kit' : 'A kit holds at least one item'"
+            :label="`Take ${part.name} out of ${name}`"
+            :disabled="busy || !canDrop(part)"
+            @click="drop(part.id)"
+          />
         </li>
       </template>
       <!-- a weight of the kit's own (a group saved off a list whose heading had one) -->
       <li v-if="kit.ownWeightMg" class="kitsec__line iconrow">
         <span class="kitsec__name">The kit’s own weight</span>
         <span class="t-num">{{ formatWeight(kit.ownWeightMg, unit) }}</span>
-        <Tooltip v-if="!readonly" text="Remove its own weight">
-          <button
-            type="button"
-            class="btn btn--icon btn--ghost foreground-quiet"
-            :disabled="busy"
-            :aria-label="`Remove ${name}’s own weight`"
-            @click="send(kitPartRefs(parts), 0)"
-          >
-            <SvgIcon :icon="IconCircleMinus" aria-hidden="true" />
-          </button>
-        </Tooltip>
+        <TipButton
+          v-if="!readonly"
+          :icon="IconCircleMinus"
+          tip="Remove its own weight"
+          :label="`Remove ${name}’s own weight`"
+          :disabled="busy"
+          @click="send(kitPartRefs(parts), 0)"
+        />
       </li>
     </template>
 

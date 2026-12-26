@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconBackpack, IconBlockSortAscending, IconBlockSortDescending, IconChevronDownMedium, IconClock, IconFilterAscending, IconFire2, IconForkKnife, IconLightningBolt, IconPlusMedium, IconSafeSimple, IconShareAndroid, IconShapesPlusXSquareCircle, IconStar, IconToolbox } from "~/icons/central";
+import { IconBackpack, IconBlockSortAscending, IconBlockSortDescending, IconClock, IconFilterAscending, IconFire2, IconForkKnife, IconLightningBolt, IconPlusMedium, IconSafeSimple, IconShareAndroid, IconShapesPlusXSquareCircle, IconStar, IconToolbox } from "~/icons/central";
 import { counted, formatCount, pluralNoun } from "~~/shared/tidyText";
 import { SvgIcon } from "~/utils/icon";
 import type { Unit } from "~~/shared/types";
@@ -771,7 +771,7 @@ async function exportGear(kind: string) {
               <template #trigger="{ open }">
                 <SvgIcon :icon="viewOption.icon" class="vault__viewmark" aria-hidden="true" />
                 <span class="vault__viewword">{{ viewOption.label }}</span>
-                <SvgIcon :icon="IconChevronDownMedium" class="chev" :class="{ 'is-open': open }" size="sm" aria-hidden="true" />
+                <MenuChevron :open="open" />
               </template>
             </OptionMenu>
 
@@ -1051,9 +1051,6 @@ async function exportGear(kind: string) {
   color: var(--foreground-secondary);
 }
 .vault__view:focus-within {
-  color: var(--foreground-primary);
-}
-.vault__add {
   color: var(--foreground-primary);
 }
 /* a step quieter than the value beside it, as the word it replaced was */

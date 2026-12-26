@@ -18,6 +18,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isCalendarDate } from "../shared/calendar";
+import { isRecord } from "../shared/record";
 import { ROOT } from "./paths";
 
 export const FRAGMENT_DIR = join(ROOT, "content", "changelog.d");
@@ -43,17 +44,14 @@ export type ChangelogGroup = (typeof CHANGELOG_GROUPS)[number];
  * turns an impossible date into a neighboring day when its release title renders.
  */
 export function parseChangelogRelease(value: unknown, source: string): ChangelogRelease {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error(`${source} must be an object.`);
-  }
-  const release = value as Record<string, unknown>;
-  if (!isCalendarDate(release.date)) {
+  if (!isRecord(value)) throw new Error(`${source} must be an object.`);
+  if (!isCalendarDate(value.date)) {
     throw new Error(`${source} has no valid "date" (expected a real YYYY-MM-DD calendar date).`);
   }
 
   let entries = 0;
   for (const group of CHANGELOG_GROUPS) {
-    const values = release[group];
+    const values = value[group];
     if (values == null) continue;
     if (!Array.isArray(values) || values.some((entry) => typeof entry !== "string" || !entry.trim())) {
       throw new Error(`${source} has a non-text or blank entry in "${group}".`);
@@ -63,7 +61,7 @@ export function parseChangelogRelease(value: unknown, source: string): Changelog
   if (!entries) throw new Error(`${source} needs at least one added, changed, or fixed entry.`);
   // The checks above establish the runtime shape; TypeScript cannot retain that
   // fact across Record's dynamic keys, so bridge through unknown at this boundary.
-  return release as unknown as ChangelogRelease;
+  return value as unknown as ChangelogRelease;
 }
 
 interface Fragment {

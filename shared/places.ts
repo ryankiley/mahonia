@@ -1,4 +1,4 @@
-import type { LatLon } from "./polyline";
+import { approxM, type LatLon } from "./routeCodec";
 import { DAY_WALK, type SleepKind, type DayEntry, type HikeEnd, type NightKind, type PlaceKind, type Waypoint, type WaypointKind } from "./types";
 
 // the coordinate checks live apart, in ./coord, so the ops that every editor loads can
@@ -181,7 +181,7 @@ export interface MapPlace extends LatLon {
   /** a place's kind, or which end of the day's walk it is */
   kind: PlaceKind | "trailhead" | "trailend";
   /** what a trail end's row says it is as well, for its glyph: the night spent there, or the
-   *  walk's finish (useTrailPlanRoute's foldDays). Absent on a trail end that is only that. */
+   *  walk's finish (useTrailPlanRoute's folds). Absent on a trail end that is only that. */
   end?: NightKind | "finish";
 }
 
@@ -219,13 +219,6 @@ const STOP_RANK: Record<MapPlace["kind"], number> = {
   ride: 3,
 };
 
-/** metres between two points this close, flat-earth: plenty at the scale of a street */
-function metresApart(a: LatLon, b: LatLon): number {
-  const y = (b.lat - a.lat) * 111_320;
-  const x = (b.lon - a.lon) * 111_320 * Math.cos((a.lat * Math.PI) / 180);
-  return Math.hypot(x, y);
-}
-
 /**
  * The map's place pins: every located place gathered into the spot it stands at (Ryan,
  * 2026-12-07: "hotel is only one map pin not 7"). A hotel used on five days was five
@@ -236,7 +229,7 @@ function metresApart(a: LatLon, b: LatLon): number {
 export function mapStops(places: readonly MapPlace[]): MapStop[] {
   const stops: MapStop[] = [];
   for (const p of places) {
-    const near = stops.find((s) => metresApart(s.visits[0]!, p) <= SAME_SPOT_M);
+    const near = stops.find((s) => approxM(s.visits[0]!, p) <= SAME_SPOT_M);
     if (near) near.visits.push(p);
     else stops.push({ id: p.id, label: p.label, kind: p.kind, lat: p.lat, lon: p.lon, visits: [p] });
   }

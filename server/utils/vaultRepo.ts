@@ -59,7 +59,7 @@ const PIN_COLUMN = [
   ["price", "pricePinned"],
 ] as const satisfies readonly (readonly [VaultPinField, keyof Row])[];
 
-/** Six booleans in, one small array out — absent when nothing is pinned, the same
+/** The pin booleans in, one small array out — absent when nothing is pinned, the same
  *  "SQL nulls become absent fields" shape the rest of toEntry produces. */
 function pinsOf(row: Row): VaultPinField[] | undefined {
   const out = PIN_COLUMN.filter(([, col]) => row[col]).map(([token]) => token);
@@ -89,10 +89,10 @@ function toEntry(row: Row): VaultEntry {
   return {
     id: row.id,
     normKey: row.normKey,
-    brand: row.brand ? tidyText(row.brand) || undefined : undefined,
+    brand: str(row.brand),
     name: tidyText(row.name),
-    variant: row.variant ? tidyText(row.variant) || undefined : undefined,
-    commonName: row.commonName ? tidyText(row.commonName) || undefined : undefined,
+    variant: str(row.variant),
+    commonName: str(row.commonName),
     // a pick whose icon has left the set reads as no pick, so the type's icon shows
     icon: isGearGlyph(row.icon) ? row.icon : undefined,
     entryUnit: unitOf(row.entryUnit),
@@ -165,34 +165,23 @@ function vaultKitLinks(db: Db, vaultId: number) {
 function applyKits(entries: VaultEntry[], links: Awaited<ReturnType<typeof vaultKitLinks>>): VaultEntry[] {
   if (!links.length) return entries;
 
-  const partsOf = new Map<number, VaultKitPart[]>();
-  const kitsOf = new Map<number, number[]>();
-  for (const l of links) {
-    const p: VaultKitPart = {
-      id: l.partId,
-      qty: l.qty,
-      brand: l.brand ? tidyText(l.brand) || undefined : undefined,
-      name: tidyText(l.name),
-      variant: l.variant ? tidyText(l.variant) || undefined : undefined,
-      weightMg: Number(l.weightMg),
-      ...(l.partRemovedAt ? { removed: true } : {}),
-    };
-    const list = partsOf.get(l.kitId);
-    if (list) list.push(p);
-    else partsOf.set(l.kitId, [p]);
-    // a piece is "in" the kits you can see: one that's put away doesn't claim it
-    if (!l.kitRemovedAt) {
-      const kits = kitsOf.get(l.partId);
-      if (kits) kits.push(l.kitId);
-      else kitsOf.set(l.partId, [l.kitId]);
-    }
-  }
+  const byKit = Map.groupBy(links, (l) => l.kitId);
+  // a piece is "in" the kits you can see: one that's put away doesn't claim it
+  const byPart = Map.groupBy(links.filter((l) => !l.kitRemovedAt), (l) => l.partId);
   return entries.map((e) => {
     if (e.kind === "kit") {
-      const parts = partsOf.get(e.id) ?? [];
+      const parts = (byKit.get(e.id) ?? []).map((l): VaultKitPart => ({
+        id: l.partId,
+        qty: l.qty,
+        brand: str(l.brand),
+        name: tidyText(l.name),
+        variant: str(l.variant),
+        weightMg: Number(l.weightMg),
+        ...(l.partRemovedAt ? { removed: true } : {}),
+      }));
       return { ...e, parts, weightMg: kitWeightMg(e.ownWeightMg ?? 0, parts) };
     }
-    const kits = kitsOf.get(e.id);
+    const kits = byPart.get(e.id)?.map((l) => l.kitId);
     return kits ? { ...e, inKits: [...new Set(kits)].sort((a, b) => a - b) } : e;
   });
 }
@@ -207,8 +196,9 @@ async function shownRow(db: Db, vaultId: number, row: Row): Promise<VaultEntry> 
 /** A string field off the wire: typed, capped, tidied — or dropped. The shipped
  *  client already sends clean values; this is for the direct POST that doesn't.
  *  tidyText rather than a bare trim, so a hand-rolled POST can't seed the vault with
- *  text the editor would never have stored (and toEntry would only re-tidy on read). */
-function str(v: unknown, max: number): string | undefined {
+ *  text the editor would never have stored (and toEntry would only re-tidy on read).
+ *  A stored column is read the same way, with no cap. */
+function str(v: unknown, max = Infinity): string | undefined {
   if (typeof v !== "string") return undefined;
   return tidyText(v.slice(0, max)) || undefined;
 }
@@ -217,7 +207,7 @@ function str(v: unknown, max: number): string | undefined {
  *  letter-flanked apostrophe, and a path can legitimately carry one
  *  (…/mens-jacket vs …/men's-jacket) — curling it rewrites the address to a page
  *  that isn't there. shared/ops.ts exempts productUrl from cleanText for exactly
- *  this reason; str() below does not, so the gear was curling them. */
+ *  this reason; str() above does not, so the gear was curling them. */
 function url(v: unknown): string | undefined {
   if (typeof v !== "string") return undefined;
   return v.trim().slice(0, VAULT_URL_MAX) || undefined;
@@ -668,7 +658,7 @@ function liveIn(vaultId: number) {
 /**
  * Wrap a merge rule so a PINNED field keeps whatever the gear already holds.
  *
- * One helper rather than six hand-written CASEs, so a field cannot be made pinnable
+ * One helper rather than a hand-written CASE for each, so a field cannot be made pinnable
  * with its guard accidentally left off.
  */
 function keepIfPinned(flag: PgColumn, keep: PgColumn, rule: SQL): SQL {
@@ -745,10 +735,9 @@ export async function vaultGearAmong(
 }
 
 /**
- * One row of the vault by id, live or put away, or null. The MCP gear tools read a
- * piece back after an edit that answered with a boolean
- * and no row. vaultId sits in the WHERE as on every other read here, so an id from
- * some other vault is null, indistinguishable from an id that never existed.
+ * One row of the vault by id, live or put away, or null. vaultId sits in the WHERE as on
+ * every other read here, so an id from some other vault is null, indistinguishable from
+ * an id that never existed.
  */
 export async function vaultItemById(db: Db, vaultId: number, id: number): Promise<VaultEntry | null> {
   if (!isSerialId(id)) return null;
@@ -946,12 +935,9 @@ function cleanVaultPatch(patch: unknown): ItemWrite | null {
     out.name = name;
     spelled = true;
   }
-  if (typeof p.brand === "string" || p.brand === null) {
-    out.brand = str(p.brand, VAULT_SHORT_MAX) ?? null;
-    spelled = true;
-  }
-  if (typeof p.variant === "string" || p.variant === null) {
-    out.variant = str(p.variant, VAULT_SHORT_MAX) ?? null;
+  for (const key of ["brand", "variant"] as const) {
+    if (typeof p[key] !== "string" && p[key] !== null) continue;
+    out[key] = str(p[key], VAULT_SHORT_MAX) ?? null;
     spelled = true;
   }
   if (spelled) out.namePinned = true;
@@ -1327,7 +1313,7 @@ export async function setKitParts(
 /**
  * Turn a kit back into a piece. Its weight becomes the total it showed a moment ago
  * (its own plus its live parts), so the row reads the same number before and after;
- * the parts stay where they are, as the pieces they always were. False when the row
+ * the parts stay where they are, as the pieces they always were. Null when the row
  * isn't a kit of this vault.
  */
 async function clearKit(db: Db, vaultId: number, kitId: number): Promise<Row | null> {

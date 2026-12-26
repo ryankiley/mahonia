@@ -179,10 +179,7 @@ watch(offline, (off) => {
             </div>
           </li>
           <li v-if="!known && unreachable" role="none">
-            <button type="button" role="menuitem" class="menu__item" @click="open = false; openAccount()">
-              <SvgIcon :icon="IconUserKey" aria-hidden="true" />
-              Sign in
-            </button>
+            <MenuButton :icon="IconUserKey" @click="open = false; openAccount()">Sign in</MenuButton>
           </li>
           <li v-if="known && showGear" role="none">
             <NuxtLink to="/gear" role="menuitem" class="menu__item" @click="open = false">
@@ -198,16 +195,10 @@ watch(offline, (off) => {
                what the cloud means. `online`, not `offline`: when it is only Mahonia that
                can't be reached, either may well work, and they stay. -->
           <li v-if="known && online" role="none">
-            <button type="button" role="menuitem" class="menu__item" @click="open = false; openAccount()">
-              <SvgIcon :icon="IconUser" aria-hidden="true" />
-              Your account
-            </button>
+            <MenuButton :icon="IconUser" @click="open = false; openAccount()">Your account</MenuButton>
           </li>
           <li v-if="known && online" role="none">
-            <button type="button" role="menuitem" class="menu__item" @click="onSignOut">
-              <SvgIcon :icon="IconArrowBoxLeft" aria-hidden="true" />
-              Sign out
-            </button>
+            <MenuButton :icon="IconArrowBoxLeft" @click="onSignOut">Sign out</MenuButton>
           </li>
         </MenuList>
       </Transition>

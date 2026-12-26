@@ -1,7 +1,7 @@
 // CSV export + import — hand-rolled (no deps). Round-trips with our own export
 // and ingests LighterPack's "Export to CSV" output (flexible header detection).
 
-import type { ListData, ListSnapshot, Unit } from "../types";
+import type { Folder, ListData, ListSnapshot, Unit } from "../types";
 import { colorKeyForName, nextFolderColor, usedColorKeys } from "../categories";
 import { MAX_FOLDERS, MAX_ITEMS, MAX_PEOPLE } from "../ops";
 import { carrierName } from "../people";
@@ -314,46 +314,41 @@ export function csvToListData(
   if (rows.length < 2) return { folders: [], items: [] };
   const nameCol = iName >= 0 ? iName : 0;
 
+  /** The id of the folder or person of a name as written, made the first time it's named:
+   *  undefined for a blank name, and for a new one past `max`, createList's hard limit. Held
+   *  to it before the import reaches catalog matching or the create request: a large CSV
+   *  built an over-limit client payload, then the server silently changed its shape under
+   *  the user. */
+  const byName = <T>(made: T[], max: number, make: (id: string, name: string) => T) => {
+    const ids = new Map<string, string>();
+    return (name = ""): string | undefined => {
+      const key = name.trim();
+      if (key && !ids.has(key) && made.length < max) {
+        const id = uid();
+        ids.set(key, id);
+        made.push(make(id, key));
+      }
+      return ids.get(key);
+    };
+  };
   const folders: ListData["folders"] = [];
-  const folderId = new Map<string, string>();
-  const ensureFolder = (name: string): string | null => {
-    const key = name.trim();
-    if (!key) return null;
-    if (!folderId.has(key)) {
-      // Match createList's hard limit before the import reaches catalog matching or
-      // the create request. Without this, a large CSV built an over-limit client
-      // payload, then the server silently changed its shape under the user.
-      if (folders.length >= maxFolders) return null;
-      const id = uid();
-      folderId.set(key, id);
-      // name-match first (Water→blue, First Aid→red), palette walk as the fallback:
-      // the same rule addFolder applies, so an imported list and a hand-built one
-      // with the same folder names wear the same colours
-      const colorKey = colorKeyForName(key, usedColorKeys(folders));
-      folders.push({ id, name: key, colorKey, defaultClassification: "base", sortOrder: folders.length });
-    }
-    return folderId.get(key)!;
-  };
+  const ensureFolder = byName<Folder>(folders, maxFolders, (id, name) => {
+    // name-match first (Water→blue, First Aid→red), palette walk as the fallback:
+    // the same rule addFolder applies, so an imported list and a hand-built one
+    // with the same folder names wear the same colours
+    const colorKey = colorKeyForName(name, usedColorKeys(folders));
+    return { id, name, colorKey, defaultClassification: "base", sortOrder: folders.length };
+  });
 
-  // People mirror folders: dedupe by the name as written, colors from the same
-  // palette walk. Rows past the cap import fine, just unassigned — losing an
-  // assignment beats losing the gear.
+  // People mirror folders, with colors from the same palette walk. Rows past the cap
+  // import fine, just unassigned — losing an assignment beats losing the gear.
   const people: NonNullable<ListData["people"]> = [];
-  const personId = new Map<string, string>();
-  const ensurePerson = (name: string | undefined): string | undefined => {
-    const key = (name ?? "").trim();
-    if (!key) return undefined;
-    if (!personId.has(key)) {
-      if (people.length >= MAX_PEOPLE) return undefined;
-      const id = uid();
-      personId.set(key, id);
-      // seeded with the folders' hues too, like the editor's addPerson — one
-      // color, one meaning, even when both sets render side by side
-      const colorKey = nextFolderColor(usedColorKeys([...folders, ...people]));
-      people.push({ id, name: key, colorKey, sortOrder: people.length });
-    }
-    return personId.get(key)!;
-  };
+  const ensurePerson = byName(people, MAX_PEOPLE, (id, name) => {
+    // seeded with the folders' hues too, like the editor's addPerson — one
+    // color, one meaning, even when both sets render side by side
+    const colorKey = nextFolderColor(usedColorKeys([...folders, ...people]));
+    return { id, name, colorKey, sortOrder: people.length };
+  });
 
   const items: ListData["items"] = [];
   // per-folder running count → O(1) sortOrder instead of rescanning all prior
@@ -397,7 +392,7 @@ export function csvToListData(
     // A blank Category is a row in no folder, as our own export writes one; only a file
     // with no Category column at all is filed under "Imported", for want of anything
     // better. Unfiled rows used to come back in an "Imported" folder of their own.
-    const fId = ensureFolder(iCat >= 0 ? stripFormulaGuard(row[iCat] ?? "") : "Imported");
+    const fId = ensureFolder(iCat >= 0 ? stripFormulaGuard(row[iCat] ?? "") : "Imported") ?? null;
     // A written 0 stays 0: the default is only for a cell that is absent or unreadable.
     const qtyNum = parseDecimal(raw(iQty));
     const qty = Math.max(0, Math.round(Number.isFinite(qtyNum) ? qtyNum : 1));

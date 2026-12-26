@@ -16,7 +16,7 @@
  *      resolve hostnames to private addresses.
  *
  * Callers walk redirects themselves, re-running (1) and (2) at every hop —
- * see safeGet in server/utils/trailFavicon.ts. That is not optional: both
+ * see safeGet below. That is not optional: both
  * `$fetch` and native fetch default to `redirect: "follow"`, which would let
  * a 302 from a vetted public host land on an internal IP unchecked.
  *

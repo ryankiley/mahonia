@@ -149,10 +149,6 @@ export const CATALOG_DDL: string[] = [
 // expression, not an index, so its STABLE volatility is fine.
 export const CATALOG_NEON_DDL: string[] = [`CREATE EXTENSION IF NOT EXISTS unaccent`];
 
-function normalizeQuery(q: unknown): string {
-  return typeof q === "string" ? q.trim() : "";
-}
-
 /** The marks catalog names carry that the search fold reads as a space
  *  (tests/catalogRecall.test.ts holds the seed to this list). A mark missing here costs
  *  the word beside it two trigrams of recall, no more. */
@@ -214,7 +210,7 @@ export async function searchCatalog(
   // the editor's menu asks for). Recall is the same either way.
   rank: typeof rankCandidates = rankCandidates,
 ): Promise<CatalogSearchResult[]> {
-  const q = normalizeQuery(rawQuery);
+  const q = typeof rawQuery === "string" ? rawQuery.trim() : "";
   if (!enoughToSearch(q)) return []; // 1 char is too noisy for trigrams, unless it is a word
 
   if (isNeon()) return rank(await recallCatalog(db, q), q, limit);
@@ -479,12 +475,6 @@ export const TRUSTED_DOMAINS = new Set([
   "palantepacks.com", "swdbackpacks.com", "litesmith.com",
 ]);
 
-/** True only for http(s) URLs — keeps non-fetchable schemes (javascript:, data:)
- * out of stored citations, which get_catalog_edits hands on as links. */
-export function isHttpUrl(url: string | undefined | null): boolean {
-  return safeUrl(url) !== null;
-}
-
 /** True if `url` cites a trusted manufacturer/retailer domain (host or subdomain).
  *  Scheme-guarded by safeUrl first: javascript://zpacks.com/… parses a trusted hostname. */
 export function isTrustedSource(url: string | undefined | null): boolean {
@@ -494,7 +484,6 @@ export function isTrustedSource(url: string | undefined | null): boolean {
   for (const d of TRUSTED_DOMAINS) if (host === d || host.endsWith(`.${d}`)) return true;
   return false;
 }
-
 
 type CorrectionStatus = "applied" | "proposed" | "noop" | "rejected" | "notfound";
 interface CorrectionOutcome {
@@ -524,7 +513,7 @@ export async function proposeCorrection(
   // Drop non-http(s) schemes before the value is stored or rendered as a link
   // (javascript:/data: citations are an XSS vector wherever one is shown as a link, and a
   // `javascript://trusted-domain/` URL would otherwise pass isTrustedSource).
-  const safeSource = isHttpUrl(input.sourceUrl) ? input.sourceUrl!.slice(0, MAX_URL_LEN) : undefined;
+  const safeSource = safeUrl(input.sourceUrl) ? input.sourceUrl!.slice(0, MAX_URL_LEN) : undefined;
   const cited = isTrustedSource(safeSource);
   // uncited/community values are wiki-open; a verified value needs a trusted citation.
   // An admin's in-app verification never moves on its own: applied here, the weight would
@@ -562,7 +551,6 @@ export async function proposeCorrection(
     .where(eq(catalogItems.id, id));
   return { status, weightMg: newW, itemName };
 }
-
 
 /** Recent catalog edits (newest first), all of them or one row's: the admin patrol feed
  *  (get_catalog_edits) that names the ids revert_catalog_edit takes. */

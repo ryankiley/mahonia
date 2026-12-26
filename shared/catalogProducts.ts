@@ -4,13 +4,14 @@
 // "same product" is asked in three places: the ranker groups by it (shared/catalogSearch),
 // the menu draws one row per product, and the version step lists and narrows its rows.
 //
-// Its own module, importing only the text folds: the menu runs this on the editor's first
+// Its own module, importing only the text folds and groupBy: the menu runs this on the editor's first
 // load, and the ranker it would otherwise sit beside is behind a dynamic import (see the
 // header of shared/searchText.ts for what one static import of that file once cost).
 
 import type { CatalogSearchResult } from "./catalogSearch";
 import { variantYear, withoutYear } from "./modelYear";
 import { foldForSearch, foldKeepingPlus } from "./searchText";
+import { groupBy } from "./weights";
 
 /** One fold for "the same product", exact matching's (foldKeepingPlus): "Lone Peak 9"
  *  and "Lone Peak 9+" are two products, and so are a -15F bag and a 15F one. */
@@ -62,14 +63,7 @@ export interface CatalogProduct<T extends CatalogSearchResult = CatalogSearchRes
  *  answers with a product's rows together, so this is a walk; rows that arrive apart
  *  (an older response, the two halves of a merge) still land in one product. */
 export function groupProducts<T extends CatalogSearchResult>(rows: readonly T[]): CatalogProduct<T>[] {
-  const byKey = new Map<string, CatalogProduct<T>>();
-  for (const row of rows) {
-    const key = productKey(row.brand, row.name);
-    const product = byKey.get(key);
-    if (product) product.rows.push(row);
-    else byKey.set(key, { key, rows: [row] });
-  }
-  return [...byKey.values()];
+  return [...groupBy(rows, (r) => productKey(r.brand, r.name))].map(([key, rows]) => ({ key, rows }));
 }
 
 /**

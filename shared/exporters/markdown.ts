@@ -24,11 +24,16 @@ import { CANONICAL_ORIGIN } from "../site";
 // Each part is escaped on its own (cell, below) and the result is the cell as written:
 // escaping the whole would double the backslash of a note's escaped "*", which is the
 // one character a note can hold that would end its italics early.
-const withSubline = (name: string, commonName?: string, note?: string) => {
-  const common = gearTypeBeside(name, commonName);
+//
+// Then the carrier in trailing italics, when there is one — a peopleless list (every
+// list before the feature) produces byte-identical output to what it always did.
+const nameCell = (it: Item, carrier?: string) => {
+  const name = itemDisplayName(it.brand, it.name, it.variant);
+  const note = it.description;
+  const common = gearTypeBeside(name, it.commonName);
   const said = note?.trim() ? `*${cell(note.trim()).replace(/\*/g, "\\*")}*` : "";
   const sub = [common && cell(common), said].filter(Boolean).join(" · ");
-  return sub ? `${cell(name)} — ${sub}` : cell(name);
+  return (sub ? `${cell(name)} — ${sub}` : cell(name)) + (carrier ? ` *(${cell(carrier)})*` : "");
 };
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -47,11 +52,6 @@ function tripDates(start?: string, end?: string): string {
   if (a.getMonth() !== b.getMonth()) return `${day(a, false)} – ${day(b, true)}`;
   return a.getDate() === b.getDate() ? day(a, true) : `${MONTHS[a.getMonth()]} ${a.getDate()}–${b.getDate()}, ${a.getFullYear()}`;
 }
-
-// the carrier in trailing italics, when there is one — a peopleless list (every
-// list before the feature) produces byte-identical output to what it always did
-const withCarrier = (escaped: string, carrier?: string) =>
-  carrier ? `${escaped} *(${cell(carrier)})*` : escaped;
 
 // The Item cell, with the three characters a name can carry that a renderer would
 // not show as written escaped the way GFM reads them (a backslash). A pipe BREAKS the
@@ -119,10 +119,7 @@ export function listToMarkdown(list: ListSnapshot): string {
       const w = rowMg > 0 ? formatWeight(rowMg, it.entryUnit ?? u) : "—";
       // the product name, with the common name trailing it after an em dash when set
       // ("Altra Lone Peak 9+ — Trail runners") so a pasted list still says what each item is
-      const name = withCarrier(
-        withSubline(itemDisplayName(it.brand, it.name, it.variant), it.commonName, it.description),
-        carrierName(list, it),
-      );
+      const name = nameCell(it, carrierName(list, it));
       // a bare group's Qty cell is empty, matching the three on-screen faces: the weight
       // beside it is the GROUP total, so a count there multiplies a figure it is already
       // inside — and on a row whose own line is zero, it multiplies zero
@@ -136,10 +133,7 @@ export function listToMarkdown(list: ListSnapshot): string {
         // Compared by ID: names are unique per list now, but a list written before
         // that rule can still hold two, and comparing the strings would silently
         // un-name a child carried by the OTHER one.
-        const cn = withCarrier(
-          withSubline(itemDisplayName(child.brand, child.name, child.variant), child.commonName, child.description),
-          effectivePersonId(child, it) === effectivePersonId(it) ? undefined : carrierName(list, child, it),
-        );
+        const cn = nameCell(child, effectivePersonId(child, it) === effectivePersonId(it) ? undefined : carrierName(list, child, it));
         out.push(`| ↳ ${cn} | ${quantityLabel(child, list.folders)} | ${cw} |`);
       }
     }

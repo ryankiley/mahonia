@@ -163,6 +163,13 @@ export async function readServiceJson(res: Response, service: string, maxBytes: 
   return { json: JSON.parse(read.body.toString("utf8")), expires: Number.isNaN(expires) ? null : expires };
 }
 
+/** What a service we ask answered, or a 502 saying what is unavailable: awaited before the
+ *  route sets a cache header, so a failure is never cached. */
+export const orUnavailable = <T>(answer: Promise<T>, statusMessage: string): Promise<T> =>
+  answer.catch(() => {
+    throw createError({ statusCode: 502, statusMessage });
+  });
+
 /** A body field that should be an array: the elements `guard` admits, capped.
  *  Anything else — absent, a string, an object — reads as empty, and the handler's
  *  own "nothing to do" early-out answers it. Eight handlers wrote this filter. */

@@ -10,7 +10,7 @@
 // and has two — VaultPane and /gear, ~470 lines of template between them, with a
 // comment in the page admitting its prompt is copied "WORD FOR WORD" from the pane.
 // Signing in and deleting an account are worse things to keep in sync by hand.
-import { IconChevronDownMedium, IconClaudeai, IconCursor, IconEyeOpen, IconKey1, IconOpenai, IconPencil2, IconSquareBehindSquare1 } from "~/icons/central";
+import { IconClaudeai, IconCursor, IconEyeOpen, IconKey1, IconOpenai, IconPencil2, IconSquareBehindSquare1 } from "~/icons/central";
 import type { AccountNotice } from "~/composables/useAccountModal";
 import { normalizeEmail } from "~~/shared/email";
 import { counted } from "~~/shared/tidyText";
@@ -693,7 +693,7 @@ async function onSignOut() {
                 @click="connectOpen = !connectOpen"
               >
                 Connect
-                <SvgIcon :icon="IconChevronDownMedium" class="chev" :class="{ 'is-open': connectOpen }" size="sm" aria-hidden="true" />
+                <MenuChevron :open="connectOpen" />
               </button>
             </div>
             <!-- Transition + v-if: .reveal is the house disclosure slide (controls.scss), and
@@ -736,12 +736,7 @@ async function onSignOut() {
                       label="What the token can do"
                       trigger-class="btn btn--ghost acct__btn acct__scope"
                       @pick="(k) => (tokenScope = k as AccessScope)"
-                    >
-                      <template #trigger="{ active, open }">
-                        <span>{{ active?.label }}</span>
-                        <SvgIcon :icon="IconChevronDownMedium" class="chev" :class="{ 'is-open': open }" size="sm" aria-hidden="true" />
-                      </template>
-                    </OptionMenu>
+                    />
                     <button type="submit" class="btn btn--ghost acct__btn" :disabled="tokenBusy">
                       {{ tokenBusy ? "Making…" : "Make token" }}
                     </button>

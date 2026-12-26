@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconBackpack, IconChevronDownMedium, IconCookies, IconFashion, IconSquarePlaceholderDashed } from "~/icons/central";
+import { IconBackpack, IconCookies, IconFashion, IconSquarePlaceholderDashed } from "~/icons/central";
 import { SvgIcon } from "~/utils/icon";
 import type { Classification, Unit } from "~~/shared/types";
 import { ownedOf, VAULT_NAME_MAX, VAULT_SHORT_MAX, VAULT_URL_MAX, type VaultEntry, type VaultItemOp, type VaultItemPatch } from "~~/shared/vault";
@@ -491,7 +491,7 @@ async function add(p: VaultItemPatch) {
               >
                 <SvgIcon v-if="shownIcon" :icon="shownIcon" aria-hidden="true" />
                 <SvgIcon v-else :icon="IconSquarePlaceholderDashed" class="vitem__noicon" aria-hidden="true" />
-                <SvgIcon :icon="IconChevronDownMedium" class="chev" :class="{ 'is-open': open }" size="sm" aria-hidden="true" />
+                <MenuChevron :open="open" />
               </button>
             </template>
           </GearIconPicker>
@@ -523,12 +523,7 @@ async function add(p: VaultItemPatch) {
             :current="form.classification"
             label="Gear classification"
             @pick="(k) => (form.classification = k as Classification)"
-          >
-            <template #trigger="{ active, open }">
-              <span>{{ active?.label }}</span>
-              <SvgIcon :icon="IconChevronDownMedium" class="chev" :class="{ 'is-open': open }" size="sm" aria-hidden="true" />
-            </template>
-          </OptionMenu>
+          />
         </div>
       </div>
 

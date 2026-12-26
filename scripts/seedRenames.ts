@@ -120,7 +120,7 @@ async function renameByProduct(db: Db, rows: readonly CatalogCsvRow[]): Promise<
   for (const r of rows) {
     if (heldIdentities.has(identity(r.brand, r.name, r.variant))) continue;
     const key = product(r.brand, r.name, r.weightMg, r.sourceUrl);
-    newcomers.set(key, [...(newcomers.get(key) ?? []), r]);
+    newcomers.getOrInsertComputed(key, () => []).push(r);
   }
 
   let catalog = 0;

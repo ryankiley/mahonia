@@ -359,12 +359,14 @@ export function slugYear(url: string | null | undefined, year: number): boolean 
 export function runYearChecks(files: readonly ResearchFile[]): Finding[] {
   const out: Finding[] = [];
   type Row = { r: ResearchRow; file: string; where: string; year: number | null; vYear: number | null; mg: number | null };
+  const errAt = ({ r, file }: Pick<Row, "r" | "file">, code: string, message: string) =>
+    out.push({ level: "error", code, message, key: `${code}|${file}|${identityKey(r.brand ?? "", r.name ?? "", r.variant ?? "")}`, file });
   const groups = new Map<string, Row[]>();
   for (const { file, rows, parseError } of files) {
     if (parseError) continue;
     for (const r of rows) {
       const where = gearLabel(r);
-      const err = (code: string, message: string) => out.push({ level: "error", code, message, key: `${code}|${file}|${identityKey(r.brand ?? "", r.name ?? "", r.variant ?? "")}`, file });
+      const err = (code: string, message: string) => errAt({ r, file }, code, message);
       const vYear = variantYear(r.variant);
       const aYear = typeof r.attributes?.year === "number" ? r.attributes.year : null;
       const year = aYear ?? vYear;
@@ -398,8 +400,6 @@ export function runYearChecks(files: readonly ResearchFile[]): Finding[] {
 
   for (const rows of groups.values()) {
     const dated = rows.filter((x) => x.vYear != null);
-    const errAt = (x: Row, code: string, message: string) =>
-      out.push({ level: "error", code, message, key: `${code}|${x.file}|${identityKey(x.r.brand ?? "", x.r.name ?? "", x.r.variant ?? "")}`, file: x.file });
     // one year in the variant means every row of that variant states one
     if (dated.length) for (const x of rows) if (x.vYear == null) errAt(x, "year-sibling", `${x.where}: another row of this variant states its model year (${dated.map((d) => d.vYear).join(", ")}) — state this one's too`);
     // two years at one weight are one product listed twice, unless the newer names a change

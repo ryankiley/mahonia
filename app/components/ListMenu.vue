@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { IconChevronDownMedium } from "~/icons/central";
-import { SvgIcon } from "~/utils/icon";
 import { mergeSwitcherRows } from "~~/shared/switcher";
 
 // The editor's list switcher: a word in the toolbar that opens a filterable menu
@@ -157,13 +155,7 @@ watch(open, (o) => {
       <!-- "Your", because a bare count here read as a fact about the list you're on
            ("1 pack") rather than the lists you have -->
       Your packs
-      <SvgIcon
-        :icon="IconChevronDownMedium"
-        class="chev"
-        :class="{ 'is-open': open }"
-        size="sm"
-        aria-hidden="true"
-      />
+      <MenuChevron :open="open" />
     </button>
 
     <!-- The pointer, tethered to the trigger. Opening the menu takes it down: it
