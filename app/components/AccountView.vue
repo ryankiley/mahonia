@@ -313,7 +313,9 @@ async function removePasskey(id: number) {
     message: "You can still sign in with an emailed link, and add another any time.",
     confirmLabel: "Remove",
   }))) return;
+  pkNote.value = "";
   if (await pk.remove(id)) await loadPasskeys();
+  else pkNote.value = "Couldn’t remove that passkey. Check your connection and try again.";
 }
 
 // A rough, honest name for the device being enrolled, so the list means something
@@ -491,7 +493,9 @@ async function deleteAccount() {
     !(await askConfirm({
       title: "Delete your account?",
       message:
-        "Your email, name, passkeys, and My Gear are deleted. This can’t be undone.",
+        // the lists too: one this person only ever opened through the account has no
+        // other way in once it's gone (Sharing makes an edit link for it until then)
+        "Your email, name, passkeys, and My Gear are deleted. This can’t be undone. Your lists stay, but you’ll need their edit links to edit them.",
       confirmLabel: "Delete account",
       checkbox: {
         label: "Delete my lists too",

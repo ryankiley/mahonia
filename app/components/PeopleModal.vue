@@ -87,6 +87,11 @@ const carriedCount = (id: string) => carriedCounts.value.get(id) ?? 0;
 // palette membership, for the strip below — an 11th person walks off the ten
 // named hues onto a procedural one, and the strip must still show a selection
 const inPalette = (key?: string) => !!key && (FOLDER_PALETTE as readonly string[]).includes(key);
+/** the armed button, said whole: its text is only "Remove? · 3 items" */
+function removeLabel(p: Person) {
+  const n = carriedCount(p.id);
+  return `Really remove ${p.name}?${n ? ` ${counted(n, "item")} ${n === 1 ? "becomes" : "become"} unassigned` : ""}`;
+}
 function remove(p: Person) {
   if (arming.value !== p.id) {
     arming.value = p.id;
@@ -131,7 +136,7 @@ function remove(p: Person) {
             type="button"
             class="btn btn--quiet ppl__remove"
             :class="{ 'is-arming': arming === p.id }"
-            :aria-label="arming === p.id ? `Really remove ${p.name}? ${counted(carriedCount(p.id), 'item')} become unassigned` : `Remove ${p.name}`"
+            :aria-label="arming === p.id ? removeLabel(p) : `Remove ${p.name}`"
             @click="remove(p)"
           >
             <template v-if="arming === p.id">Remove?{{ carriedCount(p.id) ? ` · ${counted(carriedCount(p.id), "item")}` : "" }}</template>

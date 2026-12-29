@@ -176,6 +176,20 @@ const panel = useLinkPanel({
 
 // The other way in, a map file, whose reader loads on the click that needs it (useRouteFile)
 const routeFile = useRouteFile();
+/** A new file's line takes the place of the one here, and the waypoints placed on that one go
+ *  with it, so with any there it asks first. The dialog takes the focus, and the panel closes
+ *  as focus leaves it: it's put back, since what became of the file is said in it. */
+async function mapFile(file: File) {
+  if (placedWaypoints(props.snapshot)) {
+    const list = c.epochRef.value;
+    const was = surface.value;
+    const ok = await askConfirm(replaceRouteAsk(props.snapshot, file.name));
+    if (c.epochRef.value !== list) return;
+    surface.value = was;
+    if (!ok) return;
+  }
+  await routeFile.open(file);
+}
 
 // ---- distance ----
 // The route's length, typed. It can't be read off the linked page — see the note atop
@@ -294,7 +308,7 @@ async function carryDays({ startDate, endDate }: TripDates, next: TripDates) {
     const { removed, loses } = change;
     const ok = await askConfirm({
       title: removed === 1 ? "Remove the first day?" : `Remove the first ${removed} days?`,
-      message: `${loses.length === 1 ? `Day ${loses[0]} has` : `Days ${loses.join(", ")} have`} plans, and the trip would start after ${loses.length === 1 ? "it" : "them"}.`,
+      message: `${loses.length === 1 ? `Day ${loses[0]} has` : `Days ${loses.join(", ")} have`} plans, and they’re removed with ${loses.length === 1 ? "it" : "them"}.`,
       confirmLabel: removed === 1 ? "Remove day" : "Remove days",
     });
     if (c.epochRef.value !== list) return;
@@ -524,7 +538,7 @@ function openFields(next: "add" | "edit") {
            something already saved. -->
       <component :is="trailPanel.Panel" v-if="trailPanel && trails < 2" :state="panel" :open="open" :edit="mode === 'edit'" :name="link?.name" @remove="remove">
         <template #file>
-          <component :is="trailPanel.File" :state="routeFile" :has-route="!!snapshot.trailProfile" :unit="distanceUnit" class="head__file" />
+          <component :is="trailPanel.File" :state="routeFile" :has-route="!!snapshot.trailProfile" :unit="distanceUnit" class="head__file" @file="mapFile" />
         </template>
           <!-- The distance is in BOTH modes: it's the trip's length, and a trip has one
                whether or not it has a link (Ryan, 2026-11-10: "we shouldn't hide distance

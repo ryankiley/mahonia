@@ -15,6 +15,12 @@ const props = defineProps<{
   card?: boolean;
   unit: DisplayDistanceUnit;
 }>();
+const emit = defineEmits<{ file: [File] }>();
+/** handed up, as the trip's map hands one: whether it may take a route's place is asked there */
+function choose(e: Event) {
+  const file = pickedFile(e);
+  if (file) emit("file", file);
+}
 // a figure in the notice, as the distance field writes it
 const asTyped = (m: number) => distanceAsTyped(m, props.unit);
 
@@ -66,7 +72,7 @@ const note = computed<Note | null>(() => {
   <div class="routefile">
     <p v-if="!notices" class="routefile__row">
       <label class="routefile__btn">
-        <input type="file" :accept="ROUTE_FILE_ACCEPT" @change="state.choose" />
+        <input type="file" :accept="ROUTE_FILE_ACCEPT" @change="choose" />
         {{ state.busy ? (state.snapping ? "Snapping to trails…" : "Reading…") : hasRoute ? "Replace map file" : "Import map file" }}
       </label>
       <span class="routefile__why">

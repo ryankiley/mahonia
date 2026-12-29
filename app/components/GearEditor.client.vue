@@ -65,6 +65,7 @@ const c = useGearList();
 const router = useRouter();
 const my = useMyLists();
 const session = useSession();
+const claimedLists = useClaimedLists();
 const accountModal = useAccountModal();
 const { names: gearTypes, load: loadGearTypes } = useGearTypes();
 // app-wide dialogs (replace native confirm()/the copy dead-end) — see useDialogs
@@ -824,6 +825,9 @@ async function rotate() {
     // keep the pretty path (rotate only swaps the token, not the share code)
     history.replaceState(null, "", editLinkPath(snapshot.value?.shareCode, next));
     flash("Edit link replaced");
+  } else {
+    // not "the old one still works": the answer can be what was lost, and the replace not
+    flash("Couldn’t replace the edit link. Check your connection and try again.");
   }
 }
 const { copyList } = useCopyList();
@@ -895,14 +899,18 @@ async function forgetThisList() {
   // beat SyncStatus says "No longer online".
   const dead = status.value === "missing";
   const title = savedListTitle(snapshot.value?.title ?? "");
+  // on the signed-in account, which keeps it in the switcher and opens it with no link
+  const onAccount = claimedLists.lists.value.some((l) => l.shareCode === snapshot.value?.shareCode);
   if (!(await askConfirm({
     title: "Forget this list?",
-    // Honest about the cost in both states: alive, the list survives and only this
-    // browser's way back into it is what's being dropped; dead, the copy being
-    // dropped is the thing itself.
+    // Honest about the cost in each state: alive, the list survives and only this
+    // browser's way back into it is what's being dropped; on the account, not even
+    // that; dead, the copy being dropped is the thing itself.
     message: dead
       ? `“${title}” no longer works online, so the copy on this device may be the last one. Forgetting it deletes that copy.`
-      : `“${title}” stays online for anyone with its link. You’ll need the edit link to open it here again.`,
+      : onAccount
+        ? `“${title}” is on your account, so it stays in Your packs. This only removes the edit link and copy saved in this browser.`
+        : `“${title}” stays online for anyone with its link. You’ll need the edit link to open it here again.`,
     confirmLabel: "Forget",
   }))) return;
   // Same ordering rule the delete below turns on, for the same reason: teardown
@@ -934,7 +942,7 @@ async function deleteThisList() {
   // were on is gone. `replace`, so Back doesn't return to it.
   const deleted = token
     ? await my.deleteList(token)
-    : await useClaimedLists().deleteClaimed(code);
+    : await claimedLists.deleteClaimed(code);
   if (deleted) return newList({ replace: true });
   // Offline, or the server refused: nothing was deleted, so put the editor back where
   // it was. The teardown above wrote the list to this device, so reopening the

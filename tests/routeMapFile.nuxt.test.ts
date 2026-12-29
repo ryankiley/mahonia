@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { nextTick, reactive, ref } from "vue";
+import ListHead from "~/components/ListHead.vue";
 import RouteFileField from "~/components/RouteFileField.vue";
 import TrailPlanPanel from "~/components/TrailPlanPanel.vue";
 import { encodePolyline } from "~~/shared/polyline";
@@ -12,10 +13,11 @@ import type { ListSnapshot } from "~~/shared/types";
 import { resetFake } from "./helpers/fakeMapKit";
 import { stubResizeObserver } from "./helpers/dom";
 import { blankList } from "./helpers/list";
+import { headIdle } from "./helpers/listHead";
 import { mountRouteMap, WALK } from "./helpers/routeMap";
 
 vi.mock("~/utils/mapKit", () => import("./helpers/fakeMapKit"));
-const controller = { snapshot: ref<ListSnapshot | undefined>(undefined), addWaypoint: vi.fn() };
+const controller = { snapshot: ref<ListSnapshot | undefined>(undefined), addWaypoint: vi.fn(), epochRef: ref(1) };
 mockNuxtImport("useGearList", () => () => controller);
 const { confirm, open } = vi.hoisted(() => ({ confirm: vi.fn(), open: vi.fn() }));
 mockNuxtImport("useDialogs", () => () => ({ confirm }));
@@ -115,6 +117,52 @@ describe("a file given to a trip's map", () => {
     expect(wrapper.emitted("file")).toEqual([[GPX]]);
     expect(await (wrapper.vm as unknown as { leave: () => Promise<boolean> }).leave()).toBe(true);
     await vi.waitFor(() => expect(root.classList.contains("is-editing")).toBe(false));
+  });
+});
+
+// The waypoints placed on a route go with its line, so a file that replaces it asks first. In the
+// header the dialog takes the focus, which closes the trail panel: it comes back, since it's
+// where the file's notices are said.
+describe("a file picked in the header's trail panel", () => {
+  const route = { trailUrl: "https://example.com/kuju", routeGeometry: encodePolyline(WALK), trailProfile: "1,2,3", trailDistanceM: 1500 };
+  const ends = [{ id: "wp-start", kind: "trailhead" as const, alongM: 0 }, { id: "wp-end", kind: "end" as const, alongM: 1500 }];
+  const water = { id: "w", kind: "water" as const, alongM: 700 };
+  async function pick(waypoints: ListSnapshot["waypoints"]) {
+    const w = mount(ListHead, { props: { snapshot: blankList({ ...route, waypoints }) }, attachTo: document.body });
+    await headIdle(w);
+    await w.get(".linkcard").findAll("button").find((b) => b.text() === "Edit")!.trigger("click");
+    await nextTick();
+    const input = w.get<HTMLInputElement>(".linkpanel input[type=file]");
+    Object.defineProperty(input.element, "files", { value: [GPX] });
+    await input.trigger("change");
+    return w;
+  }
+
+  it("goes straight in when only the route's own ends would go", async () => {
+    await pick(ends);
+    await vi.waitFor(() => expect(open).toHaveBeenCalledWith(GPX));
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("says how many waypoints go, and leaves them on a no", async () => {
+    let answer!: (yes: boolean) => void;
+    confirm.mockReturnValue(new Promise<boolean>((r) => (answer = r)));
+    const w = await pick([...ends, water]);
+    expect(confirm.mock.calls[0]![0].message).toContain("1 waypoint on the old route is removed.");
+    // the dialog takes the focus, and the panel closes
+    w.get(".linkpanel").element.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: document.body }));
+    await nextTick();
+    expect(w.find(".linkpanel").exists()).toBe(false);
+    answer(false);
+    await vi.waitFor(() => expect(w.find(".linkpanel").exists()).toBe(true));
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("takes the route's place on a yes", async () => {
+    confirm.mockResolvedValue(true);
+    await pick([...ends, water, { ...water, id: "w2", alongM: 900 }]);
+    expect(confirm.mock.calls[0]![0].message).toContain("2 waypoints on the old route are removed.");
+    await vi.waitFor(() => expect(open).toHaveBeenCalledWith(GPX));
   });
 });
 
