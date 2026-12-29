@@ -170,6 +170,7 @@ describe("discovery", () => {
       code_challenge_methods_supported: ["S256"],
       token_endpoint_auth_methods_supported: ["none"],
       client_id_metadata_document_supported: true,
+      authorization_response_iss_parameter_supported: true,
     });
     expect(r.body.scopes_supported).toContain("offline_access");
   });
@@ -254,6 +255,7 @@ describe("the authorization request", () => {
       expect(back.origin + back.pathname).toBe(CALLBACK);
       expect(back.searchParams.get("error")).toBe(error);
       expect(back.searchParams.get("state")).toBe(query.state);
+      expect(back.searchParams.get("iss")).toBe(ORIGIN);
     }
     // a loopback redirect is answered the same way
     const code = await hit(authorizeGet, `/api/oauth/authorize?${qs(request({ client_id: CODE_CLIENT, redirect_uri: "http://localhost:3118/callback", response_type: "token" }).query)}`);
@@ -277,6 +279,7 @@ describe("consent", () => {
     expect(back.searchParams.get("error")).toBe("access_denied");
     expect(back.searchParams.get("state")).toBe(query.state);
     expect(back.searchParams.get("code")).toBeNull();
+    expect(back.searchParams.get("iss")).toBe(ORIGIN);
     expect(await db.select().from(schema.oauthCodes)).toHaveLength(0);
   });
 
@@ -284,13 +287,15 @@ describe("consent", () => {
     const { query } = request({ client_id: CODE_CLIENT, redirect_uri: "http://localhost:3118/callback" });
     const { code, state, back } = await allow(cookie, query);
     expect(state).toBe(query.state);
+    // the metadata promises an issuer on every answer, so one without it is refused
+    expect(back.searchParams.get("iss")).toBe((await hit(asMetadata, "/.well-known/oauth-authorization-server")).body.issuer);
     expect(back.origin + back.pathname).toBe("http://localhost:3118/callback");
     expect(code).toMatch(/^[A-Za-z0-9_-]{40,}$/);
     const [row] = await db.select().from(schema.oauthCodes).where(eq(schema.oauthCodes.codeHash, sha256Hex(code)));
     expect(row).toMatchObject({ userId: me, clientId: CODE_CLIENT, clientName: "code.claude.test", redirectUri: "http://localhost:3118/callback", codeChallenge: query.code_challenge, scope: "read" });
     expect(row!.consumedAt).toBeNull();
     // a registered redirect that carries a query keeps it beside the code
-    expect(redirectWith("https://app.test/cb?from=mahonia", { code: "c", state: null })).toBe("https://app.test/cb?from=mahonia&code=c");
+    expect(redirectWith(ORIGIN, "https://app.test/cb?from=mahonia", { code: "c", state: null })).toBe(`https://app.test/cb?from=mahonia&code=c&iss=${encodeURIComponent(ORIGIN)}`);
   });
 });
 

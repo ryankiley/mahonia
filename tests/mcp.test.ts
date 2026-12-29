@@ -242,17 +242,19 @@ describe("the endpoint's transport", () => {
     expect(noMethod.out!.error).toMatchObject({ code: -32600, message: "A request needs a method" });
   });
 
-  it("refuses a foreign Origin with 403 and an unknown MCP-Protocol-Version with 400, never with the newer spec's codes", async () => {
+  it("refuses a foreign Origin with 403 and an unknown MCP-Protocol-Version with 400, naming the ones it speaks", async () => {
     const foreign = await post(rpc("ping"), { origin: "https://evil.example" });
     expect(foreign.status).toBe(403);
     const own = await post(rpc("ping"), { origin: "http://mahonia.test" });
     expect(own.status).toBe(200);
 
-    const modern = await post(rpc("ping"), { "mcp-protocol-version": "2026-07-28" });
-    expect(modern.status).toBe(400);
-    const code = (modern.out!.error as { code: number }).code;
-    expect(code).toBe(-32600);
-    expect(code > -32020 || code < -32099).toBe(true);
+    const unknown = await post(rpc("ping", undefined, "a7"), { "mcp-protocol-version": "2099-01-01" });
+    expect(unknown.status).toBe(400);
+    expect(unknown.out).toEqual({
+      jsonrpc: "2.0",
+      id: "a7",
+      error: { code: -32022, message: "Unsupported protocol version", data: { supported: ["2026-07-28", "2025-11-25", "2025-06-18"], requested: "2099-01-01" } },
+    });
     expect((await post(rpc("ping"), { "mcp-protocol-version": "2025-06-18" })).status).toBe(200);
     expect((await post(rpc("ping"), { "mcp-protocol-version": "2025-11-25" })).status).toBe(200);
     expect((await post(rpc("ping"), { "mcp-protocol-version": "2025-03-26" })).status).toBe(400);
@@ -401,6 +403,123 @@ describe("the endpoint's transport", () => {
     expect(head.node.res.statusCode).toBe(405);
     expect(head.node.res.getHeader("allow")).toBe("POST");
     expect(head.node.res.getHeader("x-robots-tag")).toBe("noindex");
+  });
+});
+
+// The 2026-07-28 revision: no handshake, each request naming its revision in _meta and
+// repeating it, the method and the tool in headers.
+describe("a client on the 2026-07-28 revision", () => {
+  const V = "2026-07-28";
+  const META = { "io.modelcontextprotocol/protocolVersion": V, "io.modelcontextprotocol/clientCapabilities": {} };
+  const SERVER = { "io.modelcontextprotocol/serverInfo": { name: "mahonia", title: serverListing.title, version: serverListing.version } };
+  /** a well-formed request, with whatever the case gets wrong laid over it; an undefined header is left out */
+  const send = (method: string, params: Record<string, unknown> = {}, headers: Record<string, string | undefined> = {}) => {
+    const all = { "mcp-protocol-version": V, "mcp-method": method, ...(typeof params.name === "string" ? { "mcp-name": params.name } : {}), ...headers };
+    return post(rpc(method, { _meta: META, ...params }), Object.fromEntries(Object.entries(all).filter((e): e is [string, string] => e[1] !== undefined)));
+  };
+
+  it("is told what the server is by server/discover", async () => {
+    const r = await send("server/discover");
+    expect(r.status).toBe(200);
+    expect(resultOf(r)).toEqual({
+      resultType: "complete",
+      supportedVersions: ["2026-07-28", "2025-11-25", "2025-06-18"],
+      capabilities: { tools: {} },
+      instructions: MCP_INSTRUCTIONS,
+      ttlMs: expect.any(Number),
+      cacheScope: "public",
+      _meta: SERVER,
+    });
+  });
+
+  it("lists and calls the same tools, each result marked complete and signed", async () => {
+    const list = resultOf(await send("tools/list"))!;
+    // private: an admin's list is longer than everyone else's
+    expect(list).toMatchObject({ resultType: "complete", cacheScope: "private", _meta: SERVER });
+    expect(list.ttlMs).toBeGreaterThan(0);
+    expect(list.tools).toEqual((resultOf(await post(rpc("tools/list"))) as { tools: unknown }).tools);
+
+    repo.getByShareCode.mockResolvedValue(snap());
+    const params = { name: "get_list", arguments: { share_code: "ABC123DEF456" } };
+    const r = await send("tools/call", params);
+    expect(r.status).toBe(200);
+    expect(resultOf(r)).toEqual({ resultType: "complete", ...resultOf(await post(rpc("tools/call", params))), _meta: SERVER });
+    // a tool's own failure is still a result
+    repo.getByShareCode.mockResolvedValue(null);
+    expect(resultOf(await send("tools/call", params))).toMatchObject({ resultType: "complete", isError: true });
+  });
+
+  it("is asked to sign in with the same 401", async () => {
+    const r = await send("tools/call", { name: "get_my_gear", arguments: {} });
+    expect(r.status).toBe(401);
+    expect(String(r.event.node.res.getHeader("www-authenticate"))).toContain("resource_metadata=");
+  });
+
+  it("is refused when a header is missing or disagrees with the body, before any tool runs", async () => {
+    const call = { name: "get_list", arguments: { share_code: "ABC123DEF456" } };
+    const wrong: [string, Record<string, string | undefined>][] = [
+      ["no version", { "mcp-protocol-version": undefined }],
+      ["another version", { "mcp-protocol-version": "2025-11-25" }],
+      ["no method", { "mcp-method": undefined }],
+      ["another method", { "mcp-method": "tools/list" }],
+      ["the method in another case", { "mcp-method": "Tools/Call" }],
+      ["no name", { "mcp-name": undefined }],
+      ["another tool", { "mcp-name": "search_catalog" }],
+      ["base64 of another tool", { "mcp-name": `=?base64?${Buffer.from("search_catalog").toString("base64")}?=` }],
+      ["base64 that isn't", { "mcp-name": "=?base64?get_list!?=" }],
+    ];
+    for (const [label, headers] of wrong) {
+      const r = await send("tools/call", call, headers);
+      expect(r.status, label).toBe(400);
+      expect(r.out, label).toMatchObject({ id: 1, error: { code: -32020 } });
+    }
+    expect(repo.getByShareCode).not.toHaveBeenCalled();
+
+    repo.getByShareCode.mockResolvedValue(snap());
+    const encoded = await send("tools/call", call, { "mcp-name": `=?base64?${Buffer.from("get_list").toString("base64")}?=` });
+    expect(toolText(encoded).isError).toBe(false);
+  });
+
+  it("is refused without the _meta the revision requires, and answered -32022 for a revision nobody speaks", async () => {
+    for (const _meta of [undefined, {}, { ...META, "io.modelcontextprotocol/clientCapabilities": undefined }, { "io.modelcontextprotocol/clientCapabilities": {} }]) {
+      const r = await send("tools/list", { _meta });
+      expect(r.status, JSON.stringify(_meta)).toBe(400);
+      expect(r.out!.error, JSON.stringify(_meta)).toMatchObject({ code: -32602 });
+    }
+    const later = "2027-01-01";
+    const r = await send("tools/list", { _meta: { ...META, "io.modelcontextprotocol/protocolVersion": later } }, { "mcp-protocol-version": later });
+    expect(r.status).toBe(400);
+    expect(r.out!.error).toMatchObject({ code: -32022, data: { requested: later } });
+  });
+
+  it("gets a 404 for a method the revision doesn't have, the handshake's among them", async () => {
+    for (const method of ["initialize", "ping", "resources/list"]) {
+      const r = await send(method);
+      expect(r.status, method).toBe(404);
+      expect(r.out, method).toMatchObject({ id: 1, error: { code: -32601 } });
+    }
+    expect((await send("tools/call", { name: "delete_everything" })).out!.error).toMatchObject({ code: -32602 });
+  });
+
+  it("gets no null id on an error for a request that couldn't be read, and no body for a notification", async () => {
+    const parse = await post("{not json", { "mcp-protocol-version": V });
+    expect(parse.status).toBe(400);
+    expect(parse.out).not.toHaveProperty("id");
+    const note = await post({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 1 } }, { "mcp-protocol-version": V });
+    expect(note.status).toBe(202);
+    expect(note.out).toBeUndefined();
+  });
+
+  it("changes nothing for a client that shook hands", async () => {
+    for (const headers of [undefined, { "mcp-protocol-version": "2025-11-25" }]) {
+      expect(Object.keys(resultOf(await post(rpc("tools/list"), headers))!)).toEqual(["tools"]);
+      expect(resultOf(await post(rpc("ping"), headers))).toEqual({});
+      const none = await post(rpc("server/discover"), headers);
+      expect(none.status).toBe(200);
+      expect(none.out!.error).toMatchObject({ code: -32601 });
+    }
+    // the handshake never agrees on the revision that has none
+    expect(resultOf(await post(rpc("initialize", { protocolVersion: V })))!.protocolVersion).toBe("2025-11-25");
   });
 });
 

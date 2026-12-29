@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-29",
+  "added": [
+    "Assistants on the newest version of the connector standard now connect directly; older ones work as before."
+  ]
+}

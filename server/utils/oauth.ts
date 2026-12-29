@@ -5,7 +5,7 @@
 // is configured from a file. Claude's apps are not configured from a file: a person
 // adds a URL, and the first time Claude reaches a tool that needs their account it
 // shows them a Connect card and opens a sign-in. What that card needs from us is
-// exactly the MCP authorization spec (2025-11-25), and in a few places Claude's
+// exactly the MCP authorization spec (2026-07-28), and in a few places Claude's
 // stricter reading of it, which this file follows to the letter where it matters:
 //
 //   - the refusal that starts sign-in is an HTTP 401 with a WWW-Authenticate header
@@ -105,6 +105,9 @@ export function authorizationServerMetadata(origin: string) {
     token_endpoint_auth_methods_supported: ["none"],
     revocation_endpoint_auth_methods_supported: ["none"],
     client_id_metadata_document_supported: true,
+    // a promise a client holds us to: with this set, a sign-in that comes back without
+    // `iss` is refused, so every redirect goes through redirectWith, which adds it
+    authorization_response_iss_parameter_supported: true,
   };
 }
 
@@ -158,7 +161,7 @@ export async function checkAuthorizeRequest(db: Db, origin: string, q: Record<st
   }
   const state = str("state") ?? null;
   if (state !== null && state.length > STATE_MAX) return refuse("invalid_request", "state is too long.");
-  const back = (error: string, description: string) => refuse(error, description, errorRedirect(redirectUri, error, description, state));
+  const back = (error: string, description: string) => refuse(error, description, errorRedirect(origin, redirectUri, error, description, state));
 
   if (str("response_type") !== "code") return back("unsupported_response_type", "Only response_type=code is supported.");
   const codeChallenge = str("code_challenge");
@@ -172,15 +175,18 @@ export async function checkAuthorizeRequest(db: Db, origin: string, q: Record<st
 }
 
 /** The redirect URI with the client's parameters added to its query — never to a
- *  fragment, never replacing what the URI already carried. */
-export function redirectWith(redirectUri: string, params: Record<string, string | null>): string {
+ *  fragment, never replacing what the URI already carried — and `iss` beside them: who
+ *  is answering (RFC 9207), character for character the metadata's issuer, so a client
+ *  signed in to several servers can tell a code that came from another one. */
+export function redirectWith(origin: string, redirectUri: string, params: Record<string, string | null>): string {
   const url = new URL(redirectUri);
   for (const [k, v] of Object.entries(params)) if (v !== null) url.searchParams.set(k, v);
+  url.searchParams.set("iss", origin);
   return url.href;
 }
 
-export function errorRedirect(redirectUri: string, error: string, description: string, state: string | null): string {
-  return redirectWith(redirectUri, { error, error_description: description, state });
+export function errorRedirect(origin: string, redirectUri: string, error: string, description: string, state: string | null): string {
+  return redirectWith(origin, redirectUri, { error, error_description: description, state });
 }
 
 /** Allow: mint the code the client will trade for tokens. Raw value returned, hash kept. */
