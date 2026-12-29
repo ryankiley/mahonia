@@ -338,7 +338,7 @@ describe("new dates over a trip with days", () => {
   it("asks before a day with plans goes, and puts the dates back on a no", async () => {
     await pickOver("2026-08-05", WAS.endDate);
     await vi.waitFor(() => expect(confirmState.open).toBe(true));
-    expect(confirmState.message).toBe("Day 1 has plans, and the trip would start after it.");
+    expect(confirmState.message).toBe("Day 1 has plans, and they’re removed with it.");
     expect(changeDates).not.toHaveBeenCalled();
     settleConfirm(false);
     await flushPromises();

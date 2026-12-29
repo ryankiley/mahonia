@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-29",
+  "changed": [
+    "Confirmations for clearing checks, removing days, forgetting a list, and deleting your account say more of what happens.",
+    "Longer messages at the foot of the screen stay up long enough to read."
+  ],
+  "fixed": [
+    "Replacing a map file asks first when it would remove waypoints you placed.",
+    "Replacing an edit link or removing a passkey says so when it doesn’t go through."
+  ]
+}

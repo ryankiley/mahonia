@@ -321,11 +321,7 @@ const { confirm: askConfirm } = useDialogs();
  *  first, and an edit of that line is left. */
 async function mapFile(file: File) {
   if (hasRoute.value) {
-    const ok = await askConfirm({
-      title: "Replace the route?",
-      message: `The route in “${file.name}” takes the place of the one on the map, for the whole trip.`,
-      confirmLabel: "Replace route",
-    });
+    const ok = await askConfirm(replaceRouteAsk(props.snapshot, file.name));
     if (!ok) return;
   }
   if (routeMap.value && !(await routeMap.value.leave())) return;
@@ -1015,7 +1011,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
     <!-- a file goes in at the trail's own panel in the header, or here on a trip of several,
          whose header has none; with a route in, it's replaced from the map (mapFile) -->
     <div v-if="takesFile" class="plan__file">
-      <RouteFileField :state="routeFile" :has-route="false" :unit="distanceUnit" />
+      <RouteFileField :state="routeFile" :has-route="false" :unit="distanceUnit" @file="mapFile" />
     </div>
     <LazyRouteMap
       ref="routeMap"

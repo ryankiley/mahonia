@@ -137,7 +137,8 @@ export function useGearEditorView({
     if (!snapshot.value) return;
     if (!(await askConfirm({
       title: clearChecksTitle(snapshot.value.people, personFilter.selected.value),
-      message: "Your gear stays. Only the checks go.",
+      // the checks are the list's, not this device's, and nothing puts them back
+      message: "The checks go for everyone with the edit link. Your gear stays.",
       confirmLabel: "Clear checks",
     }))) return;
     if (!snapshot.value) return;
