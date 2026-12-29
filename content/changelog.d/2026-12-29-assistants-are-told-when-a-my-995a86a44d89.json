@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-29",
+  "fixed": [
+    "Assistants are told when a My Gear weight, count, price or currency can’t be saved as sent, instead of it being changed."
+  ]
+}

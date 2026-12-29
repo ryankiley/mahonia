@@ -239,7 +239,7 @@ describe("the gear tools", () => {
     // none owned isn't a count it can store (no count reads as one): refused, not made 1
     const none = (await tool("edit_my_gear", { update: [{ id: tentId, owned: 0 }] }, aliceWrite)).data.updated as { status: string; reason: string }[];
     expect(none[0]).toMatchObject({ status: "invalid" });
-    expect(none[0]!.reason).toContain("1 or more");
+    expect(none[0]!.reason).toContain("from 1 to");
     // nor is part of one, nor a field a piece doesn't have
     const half = (await tool("edit_my_gear", { update: [{ id: tentId, owned: 2.5 }] }, aliceWrite)).data.updated as { reason: string }[];
     expect(half[0]!.reason).toContain("whole number");
@@ -607,6 +607,8 @@ describe("the gear tools", () => {
     const over = await tool("edit_my_gear", { update: [{ id: kitId, kit: { items: [{ id: potId }, { id: sporkId }, { id: lighterId, count: 9 }], own_weight_g: 12 } }] }, aliceWrite);
     expect((over.data.updated as { item: Record<string, unknown> }[])[0]!.item).toMatchObject({ weight_g: 159, kit: { items: [{ id: potId }, { id: sporkId }, { id: lighterId, count: 2 }] } });
 
+    expect((over.data.updated as { reason: string }[])[0]!.reason).toContain(`holds 2 of piece ${lighterId}, not 9`);
+
     // items REPLACE what it held; its own weight, left out, stays what it was
     const changed = await tool("edit_my_gear", { update: [{ id: kitId, kit: { items: [{ id: potId }, { id: lighterId, count: 1 }] } }] }, aliceWrite);
     const [up] = changed.data.updated as { status: string; item: Record<string, unknown> }[];
@@ -666,6 +668,14 @@ describe("the gear tools", () => {
     expect((bad.data.results as { status: string; reason: string }[])[0]).toMatchObject({ status: "invalid", reason: expect.stringContaining("isn’t a classification") });
     expect((bad.data.updated as { status: string; reason: string }[])[0]).toMatchObject({ status: "invalid", reason: expect.stringContaining("weight_g") });
     expect((await tool("get_my_gear", { query: "wind shirt" }, aliceRead)).data.gear).toEqual([]);
+    // so is one past its limit, or a currency that isn't a code: each was cut or dropped
+    for (const [sent, says] of [[{ weight_g: 250_000 }, "from 0 to 100000"], [{ owned: 1_000_000 }, "from 1 to"], [{ price: 1e12 }, "from 0 to"], [{ price: 90, currency: "US$" }, "isn’t a currency"]] as const) {
+      const over = await tool("edit_my_gear", { update: [{ id, ...sent }] }, aliceWrite);
+      expect((over.data.updated as { status: string; reason: string }[])[0]).toMatchObject({ status: "invalid", reason: expect.stringContaining(says) });
+    }
+    const after = ((await tool("get_my_gear", { query: "foray" }, aliceRead)).data.gear as Record<string, unknown>[])[0];
+    expect(after).toMatchObject({ id, weight_g: 0, owned: 1 });
+    expect(after).not.toHaveProperty("price");
     expect((await tool("edit_my_gear", { add: [{ brand: "Nameless" }] }, aliceWrite)).data.results).toMatchObject([{ status: "invalid", reason: expect.stringContaining("needs a name") }]);
   });
 

@@ -652,9 +652,10 @@ describe("answers that say what happened, and shapes that shouldn't be refused",
     ["a brand that isn't text", "edit_list", { add: [{ name: "Tent", brand: 7 }] }, "edit_list.add.brand must be text"],
     ["a note past its cap", "edit_list", { add: [{ name: "Tent", note: "x".repeat(2001) }] }, "edit_list.add.note is at most 2000 characters; this is 2001"],
     ["a title past its cap", "edit_list", { list: { title: "x".repeat(201) } }, "edit_list.list.title is at most 200"],
+    ["a folder's removal that isn't true or false", "edit_list", { folders: [{ folder: "Kitchen", name: "Cooking", remove: "yes" }] }, 'remove on "Kitchen" must be true or false'],
     ["a nested row in another folder", "edit_list", { add: [{ name: "Tent", folder: "Shelter", items: [{ name: "Pot", folder: "Kitchen" }] }] }, "is in that row’s folder"],
   ])("refuses %s, and changes nothing", async (_, tool, args, says) => {
-    const link = (await call("create_list", { title: "As it was", items: [{ name: "Stove" }] })).data.edit_link as string;
+    const link = (await call("create_list", { title: "As it was", items: [{ name: "Stove", folder: "Kitchen" }] })).data.edit_link as string;
     const lists = async () => (await db.select({ id: schema.lists.id }).from(schema.lists)).length;
     const [before, count] = [await read(link), await lists()];
     const r = await call(tool, tool === "edit_list" ? { edit_link: link, ...args } : args);
@@ -662,6 +663,15 @@ describe("answers that say what happened, and shapes that shouldn't be refused",
     expect(r.text).toContain(says);
     expect(await read(link)).toEqual(before);
     expect(await lists()).toBe(count);
+  });
+
+  it("leaves a date sent as null, and says how to clear it", async () => {
+    const link = (await call("create_list", { title: "Dated", start_date: "2027-07-01", end_date: "2027-07-03" })).data.edit_link as string;
+    const kept = (await call("edit_list", { edit_link: link, list: { title: "Still dated", start_date: null, end_date: null } })).data;
+    expect(kept).toMatchObject({ title: "Still dated", dates: { start: "2027-07-01", end: "2027-07-03" }, note: "Null left start_date, end_date as before; an empty string clears them." });
+    const cleared = (await call("edit_list", { edit_link: link, list: { start_date: "", end_date: "" } })).data;
+    expect(cleared.dates).toBeNull();
+    expect(cleared).not.toHaveProperty("note");
   });
 
   it("takes a list's folders and rows sent back as get_list gave them", async () => {
