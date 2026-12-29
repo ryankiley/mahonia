@@ -1,0 +1,52 @@
+# Opens an issue when MCP, the protocol the connector speaks (/mcp), has a version this
+# server doesn't.
+#
+# WHY: an old version keeps working, so nothing breaks to say there is a new one, and
+# 2026-07-28 was added five months late. Its preview had come out two months before it, so
+# previews count here: one is the notice to start on the version it becomes.
+#
+# One issue a version, its preview and its final release sharing the date. An issue closed
+# without the version being added is not opened again, so leave it open until it is.
+name: MCP version
+
+on:
+  schedule:
+    - cron: "40 16 * * 1" # Mondays, 08:40 Pacific
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Compare the newest release with the versions the server speaks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          SPEC=modelcontextprotocol/modelcontextprotocol
+          DATE='20[0-9]{2}-[0-9]{2}-[0-9]{2}'
+          # a version is its date, so the newest is the last in order; finding none on
+          # either side fails the run rather than passing for up to date
+          ours=$(grep -E '^export const MCP_[A-Z]+_VERSIONS? =' server/utils/mcp.ts | grep -oE "$DATE" | sort | tail -1)
+          newest=$(gh api "repos/$SPEC/releases" --jq '.[].tag_name' | grep -oE "^$DATE" | sort | tail -1)
+          echo "Mahonia speaks $ours; the newest release is $newest."
+          if [[ ! "$newest" > "$ours" ]]; then exit 0; fi
+
+          title="MCP $newest is out"
+          if gh issue list --repo "$GITHUB_REPOSITORY" --app github-actions --state all --limit 1000 --json title --jq '.[].title' | grep -qxF "$title"; then
+            echo "There is already an issue for it."
+            exit 0
+          fi
+          links=$(gh api "repos/$SPEC/releases" --jq ".[] | select(.tag_name | startswith(\"$newest\")) | \"- [\(.tag_name)](\(.html_url))\(if .prerelease then \", a preview\" else \"\" end)\"")
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label agents --assignee "$GITHUB_REPOSITORY_OWNER" --body "The connector speaks $ours and older, which keep working.
+
+          $links
+
+          The versions are listed in \`server/utils/mcp.ts\`. Leave this open until $newest is among them."
