@@ -240,6 +240,11 @@ describe("the gear tools", () => {
     const none = (await tool("edit_my_gear", { update: [{ id: tentId, owned: 0 }] }, aliceWrite)).data.updated as { status: string; reason: string }[];
     expect(none[0]).toMatchObject({ status: "invalid" });
     expect(none[0]!.reason).toContain("1 or more");
+    // nor is part of one, nor a field a piece doesn't have
+    const half = (await tool("edit_my_gear", { update: [{ id: tentId, owned: 2.5 }] }, aliceWrite)).data.updated as { reason: string }[];
+    expect(half[0]!.reason).toContain("whole number");
+    const ounces = await tool("edit_my_gear", { update: [{ id: tentId, owned: 2, weight_oz: 35 }] }, aliceWrite);
+    expect([ounces.refused, ounces.text]).toEqual([true, expect.stringContaining('edit_my_gear.update doesn’t take "weight_oz"')]);
     expect((await tool("get_my_gear", {}, aliceRead)).data.gear).toContainEqual(expect.objectContaining({ id: tentId, owned: 3 }));
     const back = (await tool("edit_my_gear", { update: [{ id: tentId, owned: null }] }, aliceWrite)).data.updated as { item: Record<string, unknown> }[];
     expect(back[0]!.item).toMatchObject({ owned: 1 });

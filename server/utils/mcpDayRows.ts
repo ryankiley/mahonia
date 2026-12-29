@@ -36,7 +36,7 @@ const NOT_ON_HIKE = ["place", "lat", "lon"];
 /** what get_list says of a row that isn't the row's to set: the page's guesses at its times, and
  *  how far into the day a stop on the hike is. Taken back without a word, so rows sent back as
  *  read aren't refused, and never stored */
-const READ_ONLY = ["estimated_time", "estimated_end", "into_day_m"];
+export const DAY_ROW_READ_ONLY = ["estimated_time", "estimated_end", "into_day_m"];
 
 /** edit_list's schema for a day's rows: a few words a field, since every byte of it is
  *  in every conversation with the connector on; the lengths are refused by name
@@ -314,10 +314,10 @@ function unsaid(e: DayEntry | undefined): Partial<DayEntry> {
   return compact({ routeId, distanceM, ascentM, descentM });
 }
 
-/** a row of a call, without what's only read (READ_ONLY) */
+/** a row of a call, without what's only read (DAY_ROW_READ_ONLY) */
 function objectOf(raw: unknown, at: string): Record<string, unknown> {
   if (!isRecord(raw)) refuse(`${at} must be an object with a name.`);
-  return Object.fromEntries(Object.entries(raw).filter(([k]) => !READ_ONLY.includes(k)));
+  return Object.fromEntries(Object.entries(raw).filter(([k]) => !DAY_ROW_READ_ONLY.includes(k)));
 }
 
 /** one row of a call, without its id */
