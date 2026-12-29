@@ -1301,6 +1301,7 @@ function waterAmount(r: Record<string, unknown>, water: boolean, label: string):
   return waterMgFromMl(r.volume_l * 1000);
 }
 
+const isUnitWeight = (v: unknown): v is number => typeof v === "number" && v >= 0 && v <= UNIT_WEIGHT_MAX_G;
 const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_QTY;
 
 /**
@@ -1315,7 +1316,7 @@ const ROW_FIELD = {
   qty: (v: unknown, label: string) => (isCount(v) ? v : refuse(`qty on ${label} must be a whole number from 0 to ${MAX_QTY}.`)),
   worn_qty: (v: unknown, label: string) => (isCount(v) ? v : refuse(`worn_qty on ${label} must be a whole number from 0 to ${MAX_QTY}.`)),
   kcal: (v: unknown, label: string) => (v === null || (typeof v === "number" && v >= 0 && v <= KCAL_MAX) ? v : refuse(`kcal on ${label} must be a number from 0 to ${KCAL_MAX}, or null for none.`)),
-  weight_g: (v: unknown, label: string) => (typeof v === "number" && v >= 0 && v <= UNIT_WEIGHT_MAX_G ? v : refuse(`weight_g on ${label} must be grams for one, from 0 to ${UNIT_WEIGHT_MAX_G}.`)),
+  weight_g: (v: unknown, label: string) => (isUnitWeight(v) ? v : refuse(`weight_g on ${label} must be grams for one, from 0 to ${UNIT_WEIGHT_MAX_G}.`)),
   needs_cooking: (v: unknown, label: string) => (typeof v === "boolean" ? v : refuse(`needs_cooking on ${label} must be true or false.`)),
 } as const;
 const ROW_FIELDS_CHECKED = Object.keys(ROW_FIELD) as (keyof typeof ROW_FIELD)[];
@@ -2225,6 +2226,7 @@ function planFolders(entries: unknown[], { work, ops, plan }: Work): number {
     const folder = work.folders.find((f) => f.id === targets[i]);
     if (!folder) continue;
     const before = ops.length;
+    if (c.remove != null && typeof c.remove !== "boolean") refuse(`remove on "${folder.name}" must be true or false.`);
     if (c.remove === true) {
       plan({ t: "removeFolder", id: folder.id });
       changed++;
@@ -2392,6 +2394,9 @@ async function editList(event: H3Event, args: Record<string, unknown>): Promise<
   });
 }
 
+/** the list's own fields an empty string clears (tripMeta) */
+const CLEARED_BY_EMPTY = ["start_date", "end_date", "trail_url", "trail_label"];
+
 /** edit_list's parts planned against the list and applied as one batch: a part that can't
  *  be planned refuses the call before anything is sent. */
 async function applyEdit(
@@ -2415,6 +2420,9 @@ async function applyEdit(
     refuse("That edit link’s code and the token after its # belong to different lists. Copy the edit link again, whole.");
   }
   const rowsBefore = w.work.items.length;
+  // null leaves these as they are, since some clients send it for every field they leave
+  // out; the answer says so, for the caller that meant to clear one
+  const untouched = Object.entries(argsOf(args.list)).filter(([key, v]) => v === null && CLEARED_BY_EMPTY.includes(key)).map(([key]) => key);
   if (days.some((d) => argsOf(d).remove === true) && argsOf(args.list).end_date !== undefined) {
     refuse("Removing a day brings the trip’s end date in by itself; send end_date or remove days, not both in one call.");
   }
@@ -2464,6 +2472,7 @@ async function applyEdit(
     // the itinerary as it now stands, when the call changed it: what it says is the
     // check that it landed where it was meant to
     ...(days.length || changes.length ? { days: describeDays(after, trip) } : {}),
+    ...(untouched.length ? { note: `Null left ${untouched.join(", ")} as before; an empty string clears ${untouched.length > 1 ? "them" : "it"}.` } : {}),
     repeated: false,
   };
 }
@@ -2692,14 +2701,16 @@ function gearPatchFrom(raw: unknown): Record<string, unknown> {
   const patch: Record<string, unknown> = {};
   // a value sent that the patch below would quietly skip: named instead, so the piece
   // isn't reported done without it (edit_list refuses the same values in words)
-  const amount = (v: unknown, least: number) => typeof v === "number" && Number.isFinite(v) && v >= least;
   classIn(r.classification);
-  if (r.weight_g !== undefined && !amount(r.weight_g, 0)) refuse("weight_g is grams for one, a number, 0 when it has never been weighed.");
+  if (r.weight_g !== undefined && !isUnitWeight(r.weight_g)) refuse(`weight_g is grams for one, from 0 to ${UNIT_WEIGHT_MAX_G}, 0 when it has never been weighed.`);
   // owned 0 would be stored as no count, which reads as one: refused, not quietly made 1
-  for (const field of ["price", "kcal", "owned"] as const) {
-    const least = field === "owned" ? 1 : 0;
-    if (r[field] != null && !(amount(r[field], least) && (field === "price" || Number.isInteger(r[field])))) refuse(`${field} must be a ${field === "price" ? "" : "whole "}number, ${least} or more, or null to clear it.`);
+  for (const [field, least, most] of [["price", 0, PRICE_MAX_CENTS / 100], ["kcal", 0, KCAL_MAX], ["owned", 1, OWNED_MAX]] as const) {
+    const v = r[field];
+    if (v == null) continue;
+    const whole = field !== "price";
+    if (typeof v !== "number" || !(v >= least && v <= most) || (whole && !Number.isInteger(v))) refuse(`${field} must be a ${whole ? "whole " : ""}number from ${least} to ${most}, or null to clear it.`);
   }
+  if (given(r.currency) && !/^\s*[a-z]{3}\s*$/i.test(String(r.currency))) refuse(`"${String(r.currency)}" isn’t a currency; use its three-letter code, such as USD.`);
   for (const [key, field] of [["name", "name"], ["brand", "brand"], ["variant", "variant"], ["gear_type", "commonName"], ["product_url", "productUrl"]] as const) {
     if (typeof r[key] === "string" || r[key] === null) patch[field] = r[key];
   }
@@ -2885,8 +2896,17 @@ function kitInput(raw: Record<string, unknown>, mode: "add" | "update"): KitInpu
     parts.push({ id: o.id, qty: count });
   }
   if (own === undefined) return { parts };
-  if (typeof own !== "number" || !Number.isFinite(own) || own < 0) refuse("kit.own_weight_g is grams, 0 or more.");
+  if (!isUnitWeight(own)) refuse(`kit.own_weight_g is grams, from 0 to ${UNIT_WEIGHT_MAX_G}.`);
   return { parts, ownWeightMg: Math.round(own * 1000) };
+}
+/** what a kit was asked to hold and holds fewer of, since it never holds more of a piece
+ *  than its owned; undefined when it holds all that was asked */
+function kitShort(kit: KitInput, made: VaultEntry): string | undefined {
+  const short = (kit?.parts ?? []).flatMap(({ id, qty }) => {
+    const held = made.parts?.find((p) => p.id === id);
+    return held && held.qty < qty ? [`${held.qty} of piece ${id}, not ${qty}`] : [];
+  });
+  return short.length ? `The kit holds ${short.join(", and ")}: never more than the piece’s owned, so raise owned first.` : undefined;
 }
 const KIT_REFUSED =
   "That kit could not be made: its items have to be pieces of My Gear by their ids, none of them a kit or the kit itself, and a piece that is already in a kit can’t hold items.";
@@ -2970,8 +2990,10 @@ async function editGear(event: H3Event, args: Record<string, unknown>): Promise<
         let reason: string | undefined;
         if (kit) {
           const made = await applyVaultItemOp(db, vaultId, { t: "kit", id: item.id, ...kit });
-          if (made && !("refused" in made)) item = made.item;
-          else reason = `Added as a single piece. ${KIT_REFUSED}`;
+          if (made && !("refused" in made)) {
+            item = made.item;
+            reason = kitShort(kit, item);
+          } else reason = `Added as a single piece. ${KIT_REFUSED}`;
         }
         results[index] = { index, status: "added", item: gearAsRow(item), ...(reason ? { reason } : {}) };
       }
@@ -3038,7 +3060,8 @@ async function editGear(event: H3Event, args: Record<string, unknown>): Promise<
         after = await write({ t: "edit", id, patch } as VaultItemOp, isKit && "weightMg" in patch ? KIT_WEIGHT : "That change would not leave a valid piece.");
       }
       // an entry that gets here changed a kit or a field, so a write has answered
-      return { status: "updated", item: gearAsRow(after!), ...(note ? { reason: note } : {}) };
+      const reason = [note, kitShort(kit, after!)].filter(Boolean).join(" ");
+      return { status: "updated", item: gearAsRow(after!), ...(reason ? { reason } : {}) };
     } catch (e) {
       const why = reasonOf(e);
       // the kit part may have landed by now, and the answer then says that much is done
