@@ -99,15 +99,21 @@ import {
 } from "./vaultRepo";
 
 /**
- * The protocol revisions this server answers, oldest first. Both are the same wire
- * for a tools-only server that never streams (2025-11-25 sharpened the Origin rule,
- * which this endpoint already follows). 2025-03-26 and earlier are NOT here: they
- * made JSON-RPC batches mandatory, and this endpoint refuses a batch, so advertising
- * them would promise what it doesn't do. A client that asks for a revision it doesn't
- * know gets the newest one here, as the spec asks.
+ * The protocol revisions a client agrees on through `initialize`, newest first. Both are
+ * the same wire for a tools-only server that never streams (2025-11-25 sharpened the
+ * Origin rule, which this endpoint already follows). 2025-03-26 and earlier are NOT
+ * here: they made JSON-RPC batches mandatory, and this endpoint refuses a batch, so
+ * advertising them would promise what it doesn't do. A client that asks `initialize` for
+ * a revision it doesn't know gets the newest of these, as the spec asks.
  */
-export const MCP_PROTOCOL_VERSIONS = ["2025-06-18", "2025-11-25"];
-export const MCP_LATEST_VERSION = MCP_PROTOCOL_VERSIONS[MCP_PROTOCOL_VERSIONS.length - 1]!;
+export const MCP_HANDSHAKE_VERSIONS = ["2025-11-25", "2025-06-18"];
+/** The revision with no handshake: every request names it, in a header and in its own
+ *  `_meta`, and `server/discover` answers what `initialize` did (mcp.post.ts). */
+export const MCP_STATELESS_VERSION = "2026-07-28";
+export const MCP_PROTOCOL_VERSIONS = [MCP_STATELESS_VERSION, ...MCP_HANDSHAKE_VERSIONS];
+/** How long a client may keep the tool list and the discovery answer. Both change only
+ *  with a deploy, so this is how long after one a client can still hold the old tools. */
+export const MCP_CACHE_TTL_MS = 300_000;
 // the title and version are the registry listing's (server.json), so the two can't disagree
 export const MCP_SERVER_INFO = { name: "mahonia", title: serverListing.title, version: serverListing.version };
 /** where the free text came from, and what it is to the model reading it: said once to

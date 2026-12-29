@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
   const check = await checkAuthorizeRequest(db, origin, body ?? {});
   if (!check.ok) return check;
   if (body.decision !== "allow") {
-    return { ok: true as const, redirect: errorRedirect(check.redirectUri, "access_denied", "The person declined.", check.state) };
+    return { ok: true as const, redirect: errorRedirect(origin, check.redirectUri, "access_denied", "The person declined.", check.state) };
   }
   const code = await mintAuthCode(db, {
     userId: user.id,
@@ -27,5 +27,5 @@ export default defineEventHandler(async (event) => {
     scope: check.scope,
     unproven: user.unproven,
   });
-  return { ok: true as const, redirect: redirectWith(check.redirectUri, { code, state: check.state }) };
+  return { ok: true as const, redirect: redirectWith(origin, check.redirectUri, { code, state: check.state }) };
 });
