@@ -18,27 +18,16 @@
 // fonts), with InterDisplay for the two display-size runs, subset into
 // server/assets/fonts (coverage rule: shared/ogCard.ts's DRAWABLE_RANGES).
 //
-// DO NOT "CLEAN UP" the `overrides.satori.fflate` pin in package.json. satori
-// (0.63.2 here) still declares fflate 0.7.3 exactly, and 0.7.3 is inside
-// GHSA-px8p-9vwx-vf98 (an infinite loop in `unzipSync` on malformed ZIP64 — a
-// function neither satori nor its font parser ever calls, but one `npm audit`
-// reports forever). 0.7.5 clears the advisory with the smallest step. Until satori
-// 0.55.1 the override also had to stay BELOW 0.8: satori called `inflateSync` the
-// 0.7 way, with an output buffer it then read, and 0.8 made that argument an
-// options object, so WOFF faces decompressed to nothing — every glyph silently
-// blank, no error thrown. 0.55.1 reads inflateSync's return value instead
-// (vercel/satori#825), so 0.8 would no longer blank a face; 0.7.5 stays because it
-// is what satori asks for, minus the advisory. The fonts here are TTF either way.
-//
-// satori is pinned EXACTLY, not a caret range, and the pin has moved once. 0.35.1
+// satori is pinned EXACTLY, not a caret range, and each move is deliberate. 0.35.1
 // held out 0.35.2–0.37.0: they bundled harfbuzz into satori's dist with a
 // `__dirname` read at import time (vercel/satori#844), and every Node ESM consumer,
 // nitro included, threw `ReferenceError: __dirname is not defined` the moment the
 // og chunk loaded. 0.37.1 fixed that (#845) and 0.63.2 took the rewrite that came
 // after it: the layout engine now sizes boxes content-box and shrinks flex items
 // like a browser, which is why `el` below pins border-box and flex-shrink 0 — the
-// Yoga defaults the card was drawn against. Both wasms are embedded in satori's
-// dist now, so nothing copies hb.wasm into the server bundle by hand any more.
+// Yoga defaults the card was drawn against. Its wasm is embedded in its dist, so
+// nothing copies one into the server bundle by hand. 0.67.2 moved the figures by a
+// pixel or two.
 // The pin stays exact because this is a 0.x package that ships a minor most days:
 // move it deliberately, re-render (tests/ogCard.test.ts, `npm run og:site`), look.
 
