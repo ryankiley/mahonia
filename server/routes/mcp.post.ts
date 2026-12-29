@@ -7,6 +7,7 @@ import { useDb } from "../utils/db";
 import { bearerChallenge } from "../utils/oauth";
 import { trustedOrigin } from "../utils/origin";
 import { rateLimit } from "../utils/rateLimit";
+import { isRecord } from "../../shared/record";
 
 // The MCP endpoint: Mahonia as a connector, served by the app itself.
 //
@@ -25,7 +26,7 @@ import { rateLimit } from "../utils/rateLimit";
 // Two kinds of client share the URL. An older one opens with `initialize` and agrees on
 // a revision there. One on 2026-07-28 never does: each request names its revision and
 // the client's capabilities in `_meta`, repeats the revision, the method and the tool's
-// name in headers, and is refused if the two disagree (statelessFault). The request says
+// name in headers, and is refused if the two disagree (envelopeFault). The request says
 // which it is, and nothing is remembered between requests. Once a client has had one of
 // that revision's own errors it won't fall back to `initialize`, so an older client must
 // never be sent one for a request that is right by its own revision.
@@ -68,26 +69,17 @@ const META_SERVER_INFO = "io.modelcontextprotocol/serverInfo";
 const HEADER_MISMATCH = -32020;
 const UNSUPPORTED_VERSION = -32022;
 
-const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-
 export default defineEventHandler(async (event) => {
   setNoIndex(event);
   setNoStore(event);
 
   const version = getHeader(event, "mcp-protocol-version");
-  // whether this request is on the revision with no handshake: known once the body is read
-  let stateless = false;
   const error = (id: Id | null, code: number, message: string, data?: unknown) => ({
     jsonrpc: "2.0" as const,
     // an error for a request whose id couldn't be read: JSON-RPC and the older revisions'
     // clients expect null there, and 2026-07-28 leaves the id out
     ...(id === null && version === MCP_STATELESS_VERSION ? {} : { id }),
     error: { code, message, ...(data === undefined ? {} : { data }) },
-  });
-  const result = (id: Id, value: object) => ({
-    jsonrpc: "2.0" as const,
-    id,
-    result: stateless ? { resultType: "complete", ...value, _meta: { [META_SERVER_INFO]: MCP_SERVER_INFO } } : value,
   });
 
   // A browser page can't be the caller: the connector is server to server, and a page
@@ -150,17 +142,14 @@ export default defineEventHandler(async (event) => {
   const msg = message as { id?: unknown; method?: unknown; params?: unknown; result?: unknown; error?: unknown };
   const params = (msg.params && typeof msg.params === "object" ? msg.params : {}) as Record<string, unknown>;
 
-  // The revision the request is on, from its own _meta or, for a client that agreed on
-  // one through `initialize`, from the header alone. With neither, it is the handshake.
-  const meta = isObject(params._meta) ? params._meta : {};
-  const declared = typeof meta[META_VERSION] === "string" ? meta[META_VERSION] : undefined;
-  const requested = declared ?? version;
-  if (requested && !MCP_PROTOCOL_VERSIONS.includes(requested)) {
-    setResponseStatus(event, 400);
-    const readable = typeof msg.id === "string" || typeof msg.id === "number" ? msg.id : null;
-    return error(readable, UNSUPPORTED_VERSION, "Unsupported protocol version", { supported: MCP_PROTOCOL_VERSIONS, requested });
-  }
-  stateless = requested === MCP_STATELESS_VERSION || version === MCP_STATELESS_VERSION;
+  // on the revision with no handshake, by its own _meta or by the header
+  const meta = isRecord(params._meta) ? params._meta : {};
+  const stateless = [version, meta[META_VERSION]].includes(MCP_STATELESS_VERSION);
+  const result = (id: Id, value: object) => ({
+    jsonrpc: "2.0" as const,
+    id,
+    result: stateless ? { resultType: "complete", ...value, _meta: { [META_SERVER_INFO]: MCP_SERVER_INFO } } : value,
+  });
 
   // a notification, or a response to a request this server never makes (a response
   // carries an id and a result or an error, and no method): accepted, no body
@@ -178,10 +167,10 @@ export default defineEventHandler(async (event) => {
     setResponseStatus(event, 400);
     return error(id, -32600, "A request needs a method");
   }
-  const fault = stateless ? statelessFault(event, msg.method, params, meta) : null;
+  const fault = versionFault(meta[META_VERSION] ?? version) ?? (stateless ? envelopeFault(event, msg.method, params, meta) : null);
   if (fault) {
     setResponseStatus(event, 400);
-    return error(id, fault.code, fault.message);
+    return error(id, fault.code, fault.message, fault.data);
   }
 
   // A tool's arguments are an object. Some clients send them JSON-encoded a second
@@ -292,15 +281,27 @@ export default defineEventHandler(async (event) => {
   return error(id, -32601, "Method not found");
 });
 
+interface Fault {
+  code: number;
+  message: string;
+  data?: unknown;
+}
+
+/** A revision this server doesn't speak. None named is the handshake's to settle. */
+const versionFault = (requested: unknown): Fault | null =>
+  typeof requested !== "string" || !requested || MCP_PROTOCOL_VERSIONS.includes(requested)
+    ? null
+    : { code: UNSUPPORTED_VERSION, message: "Unsupported protocol version", data: { supported: MCP_PROTOCOL_VERSIONS, requested } };
+
 /** What a 2026-07-28 request got wrong about its own envelope, or null. Its headers repeat
  *  what the body says so that a proxy can route on them; a server that read the body
  *  while something in front of it trusted the headers could be made to run one tool
  *  under another's name, so the two have to agree. */
-function statelessFault(event: H3Event, method: string, params: Record<string, unknown>, meta: Record<string, unknown>): { code: number; message: string } | null {
+function envelopeFault(event: H3Event, method: string, params: Record<string, unknown>, meta: Record<string, unknown>): Fault | null {
   const mismatch = (message: string) => ({ code: HEADER_MISMATCH, message: `Header mismatch: ${message}` });
   if (typeof meta[META_VERSION] !== "string") return { code: -32602, message: `params._meta needs ${META_VERSION}` };
   if (getHeader(event, "mcp-protocol-version") !== meta[META_VERSION]) return mismatch(`MCP-Protocol-Version must be the request’s ${META_VERSION}`);
-  if (!isObject(meta[META_CLIENT_CAPABILITIES])) return { code: -32602, message: `params._meta needs ${META_CLIENT_CAPABILITIES}, an object` };
+  if (!isRecord(meta[META_CLIENT_CAPABILITIES])) return { code: -32602, message: `params._meta needs ${META_CLIENT_CAPABILITIES}, an object` };
   if (getHeader(event, "mcp-method") !== method) return mismatch("Mcp-Method must be the request’s method");
   // a call with no name to repeat is answered as an unknown tool
   if (method === "tools/call" && typeof params.name === "string" && headerText(getHeader(event, "mcp-name")) !== params.name) {
@@ -312,9 +313,8 @@ function statelessFault(event: H3Event, method: string, params: Record<string, u
 /** An Mcp-Name header as the text it stands for: itself, or, for a name a header can't
  *  carry, the base64 of its UTF-8 between `=?base64?` and `?=`. */
 function headerText(raw: string | undefined): string | undefined {
-  const encoded = raw?.match(/^=\?base64\?(.*)\?=$/)?.[1];
-  if (encoded === undefined) return raw;
-  return /^[A-Za-z0-9+/]*={0,2}$/.test(encoded) ? Buffer.from(encoded, "base64").toString("utf8") : undefined;
+  const encoded = raw?.match(/^=\?base64\?([A-Za-z0-9+/]*={0,2})\?=$/)?.[1];
+  return encoded === undefined ? raw : Buffer.from(encoded, "base64").toString("utf8");
 }
 
 /** The account a tools/list is answered for, by its bearer: only an admin's list differs
@@ -351,8 +351,8 @@ function logStoreFault(e: unknown): void {
 }
 
 /** A tool that throws answers with isError rather than a 500: the model reads the
- *  sentence and tries again, and a stack trace is not a sentence. Nothing about the
- *  failure is logged with the arguments, since an edit link may be among them. */
+ *  sentence and tries again, and a stack trace is not a sentence. The log gets the tool
+ *  and the kind of fault, never its message or the arguments: an edit link may be in either. */
 async function runTool(event: H3Event, name: string, args: unknown) {
   try {
     return await callTool(event, name, args);
@@ -360,6 +360,10 @@ async function runTool(event: H3Event, name: string, args: unknown) {
     // a rate limit, a 404 from the repo layer: the status line says what happened
     // and nothing else does
     const status = (e as { statusCode?: number; statusMessage?: string })?.statusCode;
+    if (!status || status >= 500) {
+      const { name: kind, code } = ((e as Error)?.cause ?? e ?? {}) as { name?: string; code?: string };
+      console.error(`[mcp ${name}] ${[kind ?? typeof e, code].filter(Boolean).join(" ")}`);
+    }
     // a 409 is the list being saved from an open editor at the same moment, five times
     // running (listRepo): nothing was applied, and the same call again is the answer
     const text =

@@ -298,7 +298,7 @@ describe("groups and relinking, end to end", () => {
     expect((await call("edit_list", { edit_link: link, add: [{ name: "x", group: monday.id, folder: "Shelter" }] })).text).toContain("another folder");
     expect((await call("edit_list", { edit_link: link, add: [{ name: "x", group: "nope" }] })).text).toContain('No row on this list has the id "nope" to group "x" under');
     // a row under a nested row is two deep, however it is sent
-    expect((await call("edit_list", { edit_link: link, add: [{ name: "x", items: [{ name: "y", items: [{ name: "z" }] }] }] })).text).toContain("can’t nest rows of its own");
+    expect((await call("edit_list", { edit_link: link, add: [{ name: "x", items: [{ name: "y", items: [{ name: "z" }] }] }] })).text).toContain('edit_list.add.items doesn’t take "items"');
     // every one of those was refused whole
     expect(shape(await read())[0]).toEqual(["Food", [["Monday", ["Bars", "Jerky", "Gummies"]]]]);
   });
@@ -494,8 +494,11 @@ describe("what a model plausibly sends", () => {
   // same words. A field simply left out (or null) still takes its default.
   it("refuses a mistyped qty, worn_qty, kcal or needs_cooking on a new row, as an update does", async () => {
     const bad: [Record<string, unknown>, string][] = [
-      [{ qty: "3" }, 'qty on "Socks" must be a whole number.'],
-      [{ worn_qty: "1" }, 'worn_qty on "Socks" must be a whole number.'],
+      [{ qty: "3" }, 'qty on "Socks" must be a whole number from 0 to 9999.'],
+      // these two were rounded and floored, and the call answered as done
+      [{ qty: 2.5 }, 'qty on "Socks" must be a whole number from 0 to 9999.'],
+      [{ qty: -3 }, 'qty on "Socks" must be a whole number from 0 to 9999.'],
+      [{ worn_qty: "1" }, 'worn_qty on "Socks" must be a whole number from 0 to 9999.'],
       [{ kcal: "250" }, 'kcal on "Socks" must be a number from 0 to 1000000, or null for none.'],
       [{ kcal: -5 }, 'kcal on "Socks" must be a number from 0 to 1000000, or null for none.'],
       [{ needs_cooking: "yes" }, 'needs_cooking on "Socks" must be true or false.'],
@@ -529,7 +532,7 @@ describe("what a model plausibly sends", () => {
       expect(row).not.toHaveProperty("needs_cooking");
     }
     const updated = await call("edit_list", { edit_link: link, update: [{ id: rows[0]!.id, qty: "3" }] });
-    expect(updated.text).toBe('qty on "Socks" must be a whole number.');
+    expect(updated.text).toBe('qty on "Socks" must be a whole number from 0 to 9999.');
   });
 
   it("reads a blank edit link as one left out, and refuses a product id that isn't one", async () => {
@@ -635,6 +638,40 @@ describe("answers that say what happened, and shapes that shouldn't be refused",
     const heavy = await call("edit_list", { edit_link: made.data.edit_link, add: [{ name: "Anvil", weight_g: 250_000 }] });
     expect(heavy.isError).toBe(true);
     expect(heavy.text).toContain("from 0 to 100000");
+  });
+
+  // Each of these used to be dropped or cut without a word, and the call answered as done:
+  // a row sent with weight_oz was saved at no weight.
+  it.each<[string, string, Record<string, unknown>, string]>([
+    ["a weight in ounces", "create_list", { items: [{ name: "Tent", weight_oz: 20 }] }, 'create_list.items doesn’t take "weight_oz"'],
+    ["one on a nested row", "create_list", { items: [{ name: "Tent", items: [{ name: "Stakes", weight_oz: 2 }] }] }, 'create_list.items.items doesn’t take "weight_oz"'],
+    ["one under a folder", "create_list", { folders: [{ name: "Shelter", items: [{ name: "Tent", weight_oz: 20 }] }] }, 'create_list.folders.items doesn’t take "weight_oz"'],
+    ["a part that isn't one", "edit_list", { list: { title: "New" }, delete: ["x"] }, 'edit_list doesn’t take "delete"'],
+    ["rows sent as items", "edit_list", { list: { title: "New" }, items: [{ name: "Tent" }] }, 'edit_list doesn’t take "items"'],
+    ["a list field that isn't one", "edit_list", { list: { title: "New", notes: "x" } }, 'edit_list.list doesn’t take "notes"'],
+    ["a brand that isn't text", "edit_list", { add: [{ name: "Tent", brand: 7 }] }, "edit_list.add.brand must be text"],
+    ["a note past its cap", "edit_list", { add: [{ name: "Tent", note: "x".repeat(2001) }] }, "edit_list.add.note is at most 2000 characters; this is 2001"],
+    ["a title past its cap", "edit_list", { list: { title: "x".repeat(201) } }, "edit_list.list.title is at most 200"],
+    ["a nested row in another folder", "edit_list", { add: [{ name: "Tent", folder: "Shelter", items: [{ name: "Pot", folder: "Kitchen" }] }] }, "is in that row’s folder"],
+  ])("refuses %s, and changes nothing", async (_, tool, args, says) => {
+    const link = (await call("create_list", { title: "As it was", items: [{ name: "Stove" }] })).data.edit_link as string;
+    const lists = async () => (await db.select({ id: schema.lists.id }).from(schema.lists)).length;
+    const [before, count] = [await read(link), await lists()];
+    const r = await call(tool, tool === "edit_list" ? { edit_link: link, ...args } : args);
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain(says);
+    expect(await read(link)).toEqual(before);
+    expect(await lists()).toBe(count);
+  });
+
+  it("takes a list's folders and rows sent back as get_list gave them", async () => {
+    const link = (await call("create_list", { items: [{ name: "Tent", folder: "Shelter", weight_g: 900, items: [{ name: "Stakes" }] }, { name: "Water", volume_l: 1 }] })).data.edit_link as string;
+    const list = await read(link);
+    const copy = await call("create_list", { folders: list.folders });
+    expect(copy.isError, copy.text).toBe(false);
+    const { items: _items, ...tent } = list.folders[0]!.items[0]! as Section["items"][number] & { items?: unknown };
+    const same = await call("edit_list", { edit_link: link, update: [{ ...tent, qty: 2 }] });
+    expect(same.isError, same.text).toBe(false);
   });
 
   it("refuses an edit link whose code names another list than its token opens", async () => {
@@ -1254,7 +1291,7 @@ describe("a route from a link to its map file", () => {
   it.each([
     ["one the route doesn't have", [{ keep: 2 }], "there is no segment 2"],
     ["one kept twice", [{ keep: 1 }, { keep: 1 }], "twice"],
-    ["an entry that is neither", [{ distance_km: 4 }], "entry 1 must be"],
+    ["an entry that is neither", [{ distance_km: 4 }], 'doesn’t take "distance_km"'],
     ["an entry that is both", [{ keep: 1, gpx_url: `${HOST}/far.gpx` }], "entry 1 must be"],
     ["an empty list of them", [], "at least one segment"],
     ["a file that doesn't come", [{ keep: 1 }, { gpx_url: `${HOST}/missing.gpx` }], "Couldn’t fetch"],

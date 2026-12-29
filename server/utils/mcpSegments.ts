@@ -23,7 +23,7 @@ import { pinsOnKept, routeFromSegments, routeSegments, segmentOf, type RouteSegm
 import { MAX_TRAIL_URL_LEN } from "../../shared/trailLink";
 import type { DayRange } from "../../shared/tripPlan";
 import type { ListState, TripDay } from "../../shared/types";
-import { orRefuse, refuse, strayFields } from "./mcpRefusal";
+import { orRefuse, refuse } from "./mcpRefusal";
 import { routeFromLink, type RouteMeta } from "./routeLink";
 import { decodeWebpLossless } from "./webpLossless";
 
@@ -186,7 +186,6 @@ interface SegmentEdit {
   days?: number[];
   remove?: true;
 }
-const EDIT_FIELDS = ["segment", "points", "days", "remove"];
 
 /** edit_list's `segments` read, the ground's heights along each new line with it. */
 export async function readSegmentEdits(raw: readonly unknown[]): Promise<SegmentEdit[]> {
@@ -195,8 +194,6 @@ export async function readSegmentEdits(raw: readonly unknown[]): Promise<Segment
   for (const [i, entry] of raw.entries()) {
     const e = isRecord(entry) ? entry : {};
     const which = `segments entry ${i + 1}`;
-    const stray = strayFields(e, EDIT_FIELDS);
-    if (stray) refuse(`A segment takes ${EDIT_FIELDS.join(", ")}; ${stray} isn’t one of them. A map file goes in list.segments.`);
     const edit: (typeof edits)[number] = {};
     if (e.segment != null) {
       if (!Number.isInteger(e.segment) || (e.segment as number) < 1) refuse(`${which}: segment is a segment’s number, 1 for the first.`);

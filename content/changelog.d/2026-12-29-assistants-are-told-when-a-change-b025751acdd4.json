@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "fixed": [
+    "Assistants are told when a change has a field Mahonia doesn’t take or text that’s too long, instead of it being dropped.",
+    "The page for connecting an assistant says when it couldn’t load and lets you try again."
+  ]
+}

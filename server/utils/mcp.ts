@@ -42,7 +42,7 @@ import { PRICE_MAX_CENTS } from "../../shared/money";
 import { carrierName } from "../../shared/people";
 import { type CatalogPickOwn, keptGearType, pickFromCatalog, withCatalogPick } from "../../shared/catalogMatch";
 import { CATALOG_CATEGORIES, normKey } from "../../shared/catalogQuality";
-import { stableJson } from "../../shared/record";
+import { isRecord, stableJson } from "../../shared/record";
 import { MAX_DISTANCE_M, ownTrailM } from "../../shared/trailDistance";
 import { enoughToSearch, SEARCH_QUERY_MAX } from "../../shared/searchText";
 import { dropHidden, sameText, tidyText } from "../../shared/tidyText";
@@ -71,7 +71,7 @@ import { catalogRowsById, modelYears, productVariants, recentChanges, searchCata
 import { sizeConflict } from "./catalogSizes";
 import { undoCatalogEdit, VERIFY_NOTES_MAX, VERIFY_QUOTE_MAX, VERIFY_SOURCES, VERIFY_URL_MAX, verifyCatalogItem, type VerifyIdentity } from "./catalogVerify";
 import { claimLists, claimedEditHash, listClaimedLists } from "./claimRepo";
-import { DAY_ROW_EDITS_SCHEMA, DAY_ROWS_SCHEMA, dayRowsFrom, describeDayRow, describePin, editDayRows, routeStops, saysSomething, type RouteStops } from "./mcpDayRows";
+import { DAY_ROW_EDITS_SCHEMA, DAY_ROWS_SCHEMA, DAY_ROW_READ_ONLY, dayRowsFrom, describeDayRow, describePin, editDayRows, routeStops, saysSomething, type RouteStops } from "./mcpDayRows";
 import { orRefuse, reasonOf, refuse, strayFields } from "./mcpRefusal";
 import { describeSegments, planSegmentEdits, planSegments, readSegmentEdits, readSegments, SEGMENT_EDITS_ARG, SEGMENTS_ARG } from "./mcpSegments";
 import { useDb, type Db } from "./db";
@@ -137,7 +137,8 @@ export const MCP_INSTRUCTIONS = [
 ].join(" ");
 
 // The reducer's own caps on free text and counts (shared/ops, shared/trailLink) are
-// stated in the schemas below, so a model knows them before a value is quietly cut to fit.
+// stated in the schemas below, and a value past one is refused (checkArgs, ROW_FIELD)
+// rather than cut to fit without a word.
 
 /** the per-unit weight cap (shared/ops) in grams, and water's in litres at 1 kg each */
 const UNIT_WEIGHT_MAX_G = UNIT_WEIGHT_MAX_MG / 1000;
@@ -167,8 +168,13 @@ const ROW_FIELDS = {
   needs_cooking: { type: "boolean", description: "Food to cook on this trip. Each unit assumes one boil for a rough fuel estimate; no quantity or weight changes." },
   catalog_id: { type: "integer", minimum: 1, maximum: MAX_CATALOG_ID, description: "A catalog row id from search_catalog. The row takes the catalog’s cited weight unless weight_g is given (then yours is kept), its brand, variant, and gear type where you leave them out, and follows catalog corrections; give the catalog’s own product name as name to follow its name too, since a different one is kept as yours." },
 } as const;
-/** a row nested under another: the same fields, in its parent's folder */
-const NESTED_ITEM_SCHEMA = { type: "object", properties: ROW_FIELDS, required: ["name"] } as const;
+/** a row nested under another: the same fields, in its parent's folder, each described once,
+ *  on the parent, since every byte of the listing is in every conversation */
+const NESTED_ITEM_SCHEMA = {
+  type: "object",
+  properties: Object.fromEntries(Object.entries(ROW_FIELDS).map(([key, field]) => [key, { ...field, description: "As on its parent." }])),
+  required: ["name"],
+};
 /** one row as create_list takes it: its fields, its folder, and the rows nested under it */
 const ITEM_SCHEMA = {
   type: "object",
@@ -706,6 +712,49 @@ export function isKnownTool(name: unknown): name is string {
   return typeof name === "string" && mcpToolByName.has(name);
 }
 
+/** what a read says of a row, folder or piece that no write sets: taken back without a
+ *  word, so one sent as it was read isn't refused */
+const READ_BACK = ["id", "display_name", "unweighed", "kind", "last_used", "in_kits", "put_away", ...DAY_ROW_READ_ONLY];
+
+interface ArgSchema {
+  type?: string | readonly string[];
+  maxLength?: number;
+  properties?: Record<string, unknown>;
+  items?: unknown;
+}
+
+/**
+ * A call's arguments held to the schema its tool lists: a field it doesn't take, text that
+ * isn't text and text past its cap are refused by name, at any depth, before the tool runs.
+ * Each used to be dropped or cut without a word, so a row sent with `weight_oz` was saved
+ * at no weight and the call answered as done. A field sent empty says nothing and passes;
+ * numbers, choices and what goes with what are each tool's own to judge.
+ */
+function checkArgs(sent: unknown, schema: ArgSchema, at: string): void {
+  const type = [schema.type].flat();
+  const value = type.includes("array") ? arrayOf(sent) : sent;
+  if (value == null) return;
+  if (type.includes("string")) {
+    if (typeof value !== "string") refuse(`${at} must be text.`);
+    if (schema.maxLength && value.length > schema.maxLength) refuse(`${at} is at most ${schema.maxLength} characters; this is ${value.length}.`);
+  }
+  // the entries of a list of things; one of plain ids is the tool's own to read
+  const entry = schema.items as ArgSchema | undefined;
+  if (Array.isArray(value) && entry?.properties) for (const v of value) checkArgs(v, entry, at);
+  if (!isRecord(value) || !schema.properties) return;
+  const takes: Record<string, unknown> = { ...schema.properties };
+  // taken though not listed: a folder's rows under it, as an older listing had them; a
+  // copied row's carrier, since a new list names no people; and a nested row's folder,
+  // which has to be its parent's (ItemPlan)
+  if (at === "create_list.folders") takes.items = { type: "array", items: ITEM_SCHEMA };
+  if (at.startsWith("create_list.")) takes.carried_by = { type: "string" };
+  if (schema === NESTED_ITEM_SCHEMA) takes.folder = ITEM_SCHEMA.properties.folder;
+  const filled = Object.fromEntries(Object.entries(value).filter(([, v]) => given(v) && !(Array.isArray(v) && !v.length)));
+  const stray = strayFields(filled, [...Object.keys(takes), ...(at.includes(".") ? READ_BACK : [])]);
+  if (stray) refuse(`${at} doesn’t take ${stray}, so nothing was done. It takes ${Object.keys(schema.properties).join(", ")}.`);
+  for (const [key, field] of Object.entries(takes)) checkArgs(value[key], field as ArgSchema, `${at}.${key}`);
+}
+
 /**
  * Run one tool. The name is known (the route checks isKnownTool first and answers an
  * unknown one with a protocol error, as the spec wants); everything about the
@@ -718,7 +767,9 @@ export async function callTool(event: H3Event, name: string, rawArgs: unknown): 
   // this is the second lock, in case a path ever skips the first.
   if (!tool || (tool.admin && !isAdmin(event.context.connector?.userId))) return toolFailure(`Unknown tool: ${name}`);
   try {
-    return await tool.run(event, argsOf(rawArgs));
+    const args = argsOf(rawArgs);
+    checkArgs(args, tool.inputSchema, name);
+    return await tool.run(event, args);
   } catch (e) {
     return toolFailure(reasonOf(e));
   }
@@ -1250,6 +1301,8 @@ function waterAmount(r: Record<string, unknown>, water: boolean, label: string):
   return waterMgFromMl(r.volume_l * 1000);
 }
 
+const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_QTY;
+
 /**
  * A row's count-like fields, each read as what it takes or refused by name. One set for a
  * new row (toItem) and a row that exists (rowPatch), so the two can't disagree on what is
@@ -1259,8 +1312,8 @@ function waterAmount(r: Record<string, unknown>, water: boolean, label: string):
  * the field out.
  */
 const ROW_FIELD = {
-  qty: (v: unknown, label: string) => (typeof v === "number" && Number.isFinite(v) ? v : refuse(`qty on ${label} must be a whole number.`)),
-  worn_qty: (v: unknown, label: string) => (typeof v === "number" && Number.isFinite(v) ? v : refuse(`worn_qty on ${label} must be a whole number.`)),
+  qty: (v: unknown, label: string) => (isCount(v) ? v : refuse(`qty on ${label} must be a whole number from 0 to ${MAX_QTY}.`)),
+  worn_qty: (v: unknown, label: string) => (isCount(v) ? v : refuse(`worn_qty on ${label} must be a whole number from 0 to ${MAX_QTY}.`)),
   kcal: (v: unknown, label: string) => (v === null || (typeof v === "number" && v >= 0 && v <= KCAL_MAX) ? v : refuse(`kcal on ${label} must be a number from 0 to ${KCAL_MAX}, or null for none.`)),
   weight_g: (v: unknown, label: string) => (typeof v === "number" && v >= 0 && v <= UNIT_WEIGHT_MAX_G ? v : refuse(`weight_g on ${label} must be grams for one, from 0 to ${UNIT_WEIGHT_MAX_G}.`)),
   needs_cooking: (v: unknown, label: string) => (typeof v === "boolean" ? v : refuse(`needs_cooking on ${label} must be true or false.`)),
@@ -1447,8 +1500,8 @@ class ItemPlan {
     for (const child of Array.isArray(nested) ? nested : []) {
       if (!child || typeof child !== "object") refuse(`Each row nested under "${item.name}" must be an object with at least a name.`);
       const c = child as Record<string, unknown>;
-      if ((Array.isArray(c.items) ? c.items.length : c.items != null) || given(c.group)) {
-        refuse(`A row nested under "${item.name}" can’t nest rows of its own; groups are one level deep, so leave group and items off it.`);
+      if (typeof c.folder === "string" && c.folder.trim() && (this.folders.forRow(c.folder)?.id ?? null) !== folderId) {
+        refuse(`A row nested under "${item.name}" is in that row’s folder; leave folder off it, or send it as a row of its own.`);
       }
       const kid = toItem(c, folderId, this.nextSortOrder(folderId, item.id));
       kid.parentId = item.id;
@@ -1928,7 +1981,7 @@ function rowPatch(r: Record<string, unknown>, it: Item, people: ListState["peopl
     patch.unitWeightMg = Math.round(ROW_FIELD.weight_g(r.weight_g, label) * 1000);
     if (it.catalogItemId != null) patch.weightOverridden = true;
   }
-  if (r.qty !== undefined) patch.qty = clampInt(ROW_FIELD.qty(r.qty, label), 0, MAX_QTY, 1);
+  if (r.qty !== undefined) patch.qty = ROW_FIELD.qty(r.qty, label);
   // judged by the name the row will have, so a rename to Water takes its litres in the
   // same change; a weight given for water is the whole volume's, at qty 1, so a count
   // stored before the fold can't multiply it
@@ -1942,7 +1995,7 @@ function rowPatch(r: Record<string, unknown>, it: Item, people: ListState["peopl
     patch.classification = cls;
   }
   if (r.worn_qty !== undefined) {
-    const worn = clampInt(ROW_FIELD.worn_qty(r.worn_qty, label), 0, MAX_QTY, 0);
+    const worn = ROW_FIELD.worn_qty(r.worn_qty, label);
     const qty = patch.qty ?? it.qty;
     // a row that is entirely worn is a worn row, not a split the size of itself,
     // which the reducer reads as no split at all (the rule create_list follows)
@@ -2014,8 +2067,6 @@ function planMeta(raw: unknown, { work, plan }: Work, route: RouteMeta | null): 
   plan({ t: "setMeta", patch: meta as Extract<Op, { t: "setMeta" }>["patch"] });
 }
 
-const DAY_FIELDS = ["day", "title", "label", "night", "rest", "note", "distance_km", "ascent_m", "rows", "edit_rows", "remove"];
-
 /**
  * The `days` part: the itinerary, edited as the Trip tab edits it.
  *
@@ -2028,9 +2079,6 @@ const DAY_FIELDS = ["day", "title", "label", "night", "rest", "note", "distance_
  * has as many as it holds, and naming a later one grows it. Removing is the panel's
  * removeDay: the days after it move up, and a dated trip's end date comes in a day, or
  * both dates clear when there is nothing left to shorten.
- *
- * A field it doesn't take is refused by name rather than dropped: `distance_mi: 10` beside
- * a label would otherwise land the label and lose the distance without a word.
  */
 function planDays(entries: unknown[], { work, ops, plan }: Work): StopsToPlace[] {
   // what the list's days and dates are before, so a part that leaves them as they were
@@ -2051,8 +2099,6 @@ function planDays(entries: unknown[], { work, ops, plan }: Work): StopsToPlace[]
   const stopsOn = (i: number) => routeStops((ground ??= groundOf(work as ListSnapshot, tripOf(work as ListSnapshot))).stops(i));
   for (const raw of entries) {
     const e = argsOf(raw);
-    const stray = strayFields(e, DAY_FIELDS);
-    if (stray) refuse(`A day takes ${DAY_FIELDS.join(", ")}; ${stray} isn’t one of them. Distances are in kilometres, climbs in metres.`);
     const n = e.day;
     if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > MAX_DAYS) refuse(`Each day names its number, a whole number from 1 to ${MAX_DAYS}: 1 for the trip’s first day.`);
     if (changes.some((c) => c.index === n - 1)) refuse(`Day ${n} is named twice; give each day’s changes in one entry.`);
@@ -2652,7 +2698,7 @@ function gearPatchFrom(raw: unknown): Record<string, unknown> {
   // owned 0 would be stored as no count, which reads as one: refused, not quietly made 1
   for (const field of ["price", "kcal", "owned"] as const) {
     const least = field === "owned" ? 1 : 0;
-    if (r[field] != null && !amount(r[field], least)) refuse(`${field} must be a number, ${least} or more, or null to clear it.`);
+    if (r[field] != null && !(amount(r[field], least) && (field === "price" || Number.isInteger(r[field])))) refuse(`${field} must be a ${field === "price" ? "" : "whole "}number, ${least} or more, or null to clear it.`);
   }
   for (const [key, field] of [["name", "name"], ["brand", "brand"], ["variant", "variant"], ["gear_type", "commonName"], ["product_url", "productUrl"]] as const) {
     if (typeof r[key] === "string" || r[key] === null) patch[field] = r[key];

@@ -207,9 +207,9 @@ describe("the endpoint's transport", () => {
     // without the second copy, 33,323 once edit_list took the itinerary's days, 35,160
     // once it took each day's rows, 35,560 once both list tools took gpx_url, 36,478 once
     // edit_list took a route's segments, 37,752 once it changed them one at a time, 38,474
-    // once it changed a day's rows one at a time; the copy (about 1,100) would still put it
-    // past this
-    expect(JSON.stringify(MCP_TOOLS).length).toBeLessThan(38_900);
+    // once it changed a day's rows one at a time, 36,925 once a nested row's fields were
+    // described on its parent alone; the copy (about 1,100) would still put it past this
+    expect(JSON.stringify(MCP_TOOLS).length).toBeLessThan(37_000);
   });
 
   // The registry listing (server.json) is what directories read before they connect.
@@ -1046,10 +1046,14 @@ describe("writing", () => {
   });
 
   it("turns a throw inside a tool into a tool error, and says nothing else", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     repo.getByShareCode.mockRejectedValue(new Error("connection refused at 10.0.0.1"));
     const { isError, text } = toolText(await call("get_list", { share_code: "ABC123DEF456" }));
     expect(isError).toBe(true);
     expect(text).not.toContain("10.0.0.1");
+    // the log names the tool and the kind of fault, and not what it said
+    expect(logged.mock.calls).toEqual([["[mcp get_list] Error"]]);
+    logged.mockRestore();
     const limited = Object.assign(new Error("Too many requests"), { statusCode: 429 });
     limiter.rateLimit.mockImplementation(async (_e: unknown, action: string) => {
       if (action === "mcp-write") throw limited;

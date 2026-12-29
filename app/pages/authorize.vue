@@ -42,7 +42,7 @@ const { signedIn, presence, hasSessionHint, refresh } = useSession();
 type Checked =
   | { ok: true; client: AskingClient; level: AccessScope; returnTo: ReturnTo }
   | { ok: false; error: string; description: string; redirect: string | null };
-const { data: checked } = await useFetch<Checked>("/api/oauth/authorize", { query: route.query, key: `authorize:${route.fullPath}` });
+const { data: checked, error: unchecked, refresh: recheck } = await useFetch<Checked>("/api/oauth/authorize", { query: route.query, key: `authorize:${route.fullPath}` });
 
 // A request the client should hear about goes back to it as an error, by a link the
 // person clicks and never a bounce: no request proves its redirect is one this page may
@@ -215,6 +215,14 @@ async function decide(decision: "allow" | "deny") {
               <p class="t-muted">Loading…</p>
             </template>
           </ClientOnly>
+        </template>
+
+        <!-- the check itself failed (a busy minute, a dropped connection), so nothing is known
+             of the request yet -->
+        <template v-else-if="unchecked">
+          <h1 class="t-title">Couldn’t load this connection</h1>
+          <p class="t-muted">Nothing was changed on your account. Wait a minute, then try again.</p>
+          <button type="button" class="btn btn--ghost az__deny az__back" @click="recheck()">Try again</button>
         </template>
 
         <p v-else class="t-muted">Loading…</p>
