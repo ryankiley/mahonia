@@ -2484,10 +2484,14 @@ function dismissFix() {
 .reveal-field-leave-to {
   opacity: 0;
 }
-/* the common-name field is an upright quiet LABEL (--foreground-secondary), distinct from
+/* the common name and the size or version beside it are one upright quiet LABEL
+   (--foreground-secondary), the dot between them all that parts them, distinct from
    the note's italic aside voice below it — mirrors the read-only sub-line's two voices.
    .item__note (atoms/item.scss) also matches this element and sets italic; the two
    classes together outweigh it. */
+.item__note.item__variant-input {
+  color: var(--foreground-secondary);
+}
 .item__note.item__gtype-input {
   color: var(--foreground-secondary);
   font-style: normal;
