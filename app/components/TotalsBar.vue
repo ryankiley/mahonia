@@ -28,12 +28,10 @@ const props = defineProps<{
 // noise) is a judgment about the data, shared with the social-card image via
 // totalsChips so the two renderings can't drift
 const chips = computed(() => totalsChips(props.totals));
-// The row's order — Base · Consumable · Carried | Worn | Calories · Per day — is the
-// sum it draws: what's in the pack, what in it gets eaten, what the pack weighs; then
-// what's on your body; then food. The big total above is Carried + Worn. It used to be
-// the partition in one run with Carried after a rule, which read as the sum of all
-// three, Worn included, and didn't add up (Ryan, 2026-09-05). totalsChips keeps the
-// partition order for the exports and the OG card, which print no Carried.
+// THE PARTS, then what they add up to. On a phone the parts (Base · Consumable · Worn)
+// are a row and the sums (Carried, calories) one quiet line under it. On a wide page it is
+// all one row, and there Carried goes before Worn: after the three it read as the sum of all
+// of them, Worn included, and didn't add up (Ryan, 2026-09-05).
 const packChips = computed(() => chips.value.filter((c) => c.label !== "Worn"));
 const wornChip = computed(() => chips.value.find((c) => c.label === "Worn"));
 
@@ -90,8 +88,9 @@ const planTip = computed(() => {
     <!-- always rendered: the bar holds a blank rail at zero so it never reflows in.
          the chips stay per-category — they pop in as each class first gains weight. -->
     <div class="totals__breakdown">
-      <div v-if="!bare || $slots.default" class="totals__chips figures">
+      <div v-if="!bare" class="totals__chips figures">
         <!-- only the categories actually present show — no "Consumable 0 g" noise -->
+        <div v-if="chips.length" class="totals__parts">
           <FigureChip
             v-for="c in packChips"
             :key="c.label"
@@ -99,50 +98,39 @@ const planTip = computed(() => {
             :value="formatWeight(c.mg, list.displayUnit, { withUnit: false })"
             :unit="list.displayUnit"
           />
+          <FigureChip
+            v-if="wornChip"
+            class="totals__worn"
+            :label="wornChip.label"
+            :value="formatWeight(wornChip.mg, list.displayUnit, { withUnit: false })"
+            :unit="list.displayUnit"
+          />
+        </div>
+        <div v-if="showCarried || totals.hasKcal" class="totals__sums">
           <!-- the derived roll-up; the tooltip carries the definition so the label doesn't
              have to spell out the arithmetic -->
           <!-- opens DOWNWARD: the chips sit directly under the display-size total, and a
              top-anchored popup lands on top of the one number the page exists to show.
              Below it, it only crosses the category sparkline. Still flips back up near
              the viewport floor. -->
-        <Tooltip
-          v-if="showCarried"
-          preferred-placement="bottom"
-          text="Base + consumable: everything in the pack, nothing worn on your body."
-        >
-          <FigureChip label="Carried" :value="formatWeight(totals.carriedMg, list.displayUnit, { withUnit: false })" :unit="list.displayUnit" />
-        </Tooltip>
-        <!-- Worn closes the weights, apart from the run before it: the one weight that
-             isn't in the pack, so it can't read as a slice of Carried. -->
-        <FigureChip
-          v-if="wornChip"
-          class="chip--apart"
-          :label="wornChip.label"
-          :value="formatWeight(wornChip.mg, list.displayUnit, { withUnit: false })"
-          :unit="list.displayUnit"
-        />
-        <!-- calories sit APART from the chips on their left: those three partition the
-             weight, and this is a different quantity entirely — dropping it into the
-             same row would read as a fourth slice of the total. Only appears once
-             something carries a value (hasKcal), so the overwhelming majority of
-             lists, which will never use it, never see it. -->
-        <!-- Calories and Per day wrap as ONE. A "Per day" alone at the head of a line is a
-             rate cut off from the figure it's a rate of (Ryan, 2026-09-05); as a pair
-             they either fit the line or leave it together. -->
-          <span v-if="totals.hasKcal || plan" class="totals__food">
-            <Tooltip v-if="totals.hasKcal" preferred-placement="bottom" text="Calories in everything marked Consumable.">
-              <FigureChip label="Calories" :value="kcalDisplay" unit="kcal" />
-            </Tooltip>
-            <!-- Per day: the same calories divided by the trip's own dates. It sits with
-               the calorie chip rather than behind its own rule — it IS that figure, at
-               the scale that makes it mean something. Needs both halves (kcal and a date
-               range), so it stays absent on the lists that have only one. -->
-          <Tooltip v-if="plan" preferred-placement="bottom" :text="planTip">
+          <Tooltip
+            v-if="showCarried"
+            preferred-placement="bottom"
+            text="Base + consumable: everything in the pack, nothing worn on your body."
+          >
+            <FigureChip label="Carried" :value="formatWeight(totals.carriedMg, list.displayUnit, { withUnit: false })" :unit="list.displayUnit" />
+          </Tooltip>
+          <!-- ONE calorie figure. With the trip's dates it is the day's, the scale that makes
+             it mean something, and its tooltip has the total it came from; without them the
+             total is all there is. Only once something carries a value (hasKcal), so the
+             lists that never use it never see it. -->
+          <Tooltip v-if="plan" class="totals__food" preferred-placement="bottom" :text="planTip">
             <FigureChip label="Per day" :value="formatKcal(plan.kcalPerDay)" :unit="plan.people > 1 ? 'kcal a person' : 'kcal'" />
           </Tooltip>
-          </span>
-        <!-- the editor's count of what's packed -->
-        <slot />
+          <Tooltip v-else-if="totals.hasKcal" class="totals__food" preferred-placement="bottom" text="Calories in everything marked Consumable.">
+            <FigureChip class="totals__kcal" label="Calories" :value="kcalDisplay" unit="kcal" />
+          </Tooltip>
+        </div>
       </div>
       <CategoryBar :list="list" />
     </div>
@@ -163,24 +151,52 @@ const planTip = computed(() => {
   flex-direction: column;
   gap: var(--space-4);
 }
-/* THE GROUPS are told apart by room alone: what's in the pack and its sum, what's on your
-   body, what you eat, how much of it is packed. Twice the gap inside a group stands between two. The room is a margin
-   on the chip BEFORE, so a line that wraps there starts flush. */
-.totals__chips > *:has(+ .chip--apart),
-.totals__chips > *:has(+ .totals__food) {
-  @media not all and (max-width: $bp-stack) {
-    margin-inline-end: var(--space-5);
-  }
+/* One row on a wide page, the same gap between every two (.figures, atoms/chip.scss). */
+.totals__parts,
+.totals__sums {
+  display: contents;
+}
+.totals__worn {
+  order: 1;
 }
 .totals__food {
-  display: flex;
-  gap: inherit;
-  flex: none;
+  order: 2;
 }
-/* on a phone the figures are a table (.figures, atoms/chip.scss), and these two its last line */
+/* On a phone, two lines: the parts, the same gap between every two whatever their width,
+   and the sums as words, "26.38 lb carried · 2,800 kcal per day". */
 @media (max-width: $bp-stack) {
-  .totals__food {
-    display: contents;
+  .totals__chips {
+    display: flex;
+    flex-direction: column;
+  }
+  .totals__parts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4) var(--space-5);
+  }
+  .totals__sums {
+    display: flex;
+    flex-wrap: wrap;
+    color: var(--foreground-secondary);
+  }
+  .totals__sums :deep(.chip) {
+    flex-direction: row-reverse;
+    gap: 0.25em;
+  }
+  .totals__sums :deep(.t-label) {
+    text-transform: lowercase;
+  }
+  .totals__sums :deep(:is(.t-num, .t-faint)) {
+    color: inherit;
+  }
+  /* the unit already says it */
+  .totals__sums :deep(.totals__kcal .t-label) {
+    display: none;
+  }
+  .totals__sums > :not(:last-child)::after {
+    content: "·";
+    margin-inline: 0.25em;
+    color: var(--foreground-quaternary);
   }
 }
 </style>

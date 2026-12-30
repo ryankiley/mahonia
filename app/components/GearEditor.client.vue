@@ -1336,13 +1336,19 @@ function onCorrected(res: { status: string; itemName?: string }) {
       <!-- WHICH VIEW OF THIS LIST, under its name: the name, the trail and the dates are the
            same on all three, and the tabs change what is below them. Part of the page, not
            the chrome, so it scrolls away with everything else. -->
-      <ModeBar
-        :modes="MODES"
-        :current="mode"
-        label="View mode"
-        @pick="(k) => (mode = k as EditorMode)"
-        @intent="(k) => k === 'plan' && warmMap()"
-      />
+      <div class="editor__tabs">
+        <ModeBar
+          :modes="MODES"
+          :current="mode"
+          label="View mode"
+          @pick="(k) => (mode = k as EditorMode)"
+          @intent="(k) => k === 'plan' && warmMap()"
+        />
+        <!-- how far the packing has got, once it has started: "0 of 99" said nothing, and
+             the seat at the end of this row is empty either way, so nothing moves when it
+             arrives. The box stays, for aria-live to have something to watch. -->
+        <span data-view="gear" class="editor__packed" aria-live="polite">{{ packProgress.done ? `${packProgress.done} of ${packProgress.total} packed` : "" }}</span>
+      </div>
       <!-- The totals bar stands down while planning: that view has its own headline (the
            route's distance), and two display-size figures on one screen would make you
            choose which one the page is about. The pack's weight isn't lost — it rides in
@@ -1377,10 +1383,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
           :totals="view.totals ?? totals"
           :person-filter="pf.selected.value"
           :length-m="tripLengthM"
-        >
-          <!-- how far the packing has got, and what the rows' boxes are for -->
-          <FigureChip v-if="packProgress.total" class="chip--apart chip--packed" label="Packed" :value="`${packProgress.done}`" :unit="`of ${packProgress.total}`" aria-live="polite" />
-        </TotalsBar>
+        />
         <!-- The ⋯ menu's "Add to My Gear…": this list's gear that My Gear doesn't hold,
              ticked, to take out what isn't yours. Lazy AND gated: its chunk waits for the
              first open (see vaultPickerEverOpened). -->
@@ -1575,6 +1578,18 @@ function onCorrected(res: { status: string; itemName?: string }) {
      were a dozen characters of 25px type, every name cut off. This way a row holds the
      same words at 3000px that it does at 1920. */
   --vault-w: calc(var(--vault-span) * var(--px));
+}
+/* the tabs, and at the page's far edge how much is packed */
+.editor__tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.editor__packed {
+  font-size: var(--text-chrome);
+  color: var(--foreground-tertiary);
+  white-space: nowrap;
 }
 /* Split view: the vault occupies the right of the screen, so the editor's CONTENT
    gives up that width rather than sitting underneath it. Padding on the content
