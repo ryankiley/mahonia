@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-30",
+  "fixed": [
+    "On an iPhone, rows around Safari's bar glide with the rest of a list, and stay in view after an undo bar has shown."
+  ]
+}

@@ -41,7 +41,10 @@ export const gearLine = (id: number) => `gear-${id}`;
 export const kitLine = (kit: number, part: number | "own") => `kit-${kit}-${part}`;
 const px = (n: number) => `${n}px`;
 const find = (id: string) => document.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(id)}"], [data-folder="${CSS.escape(id)}"]`);
-const inView = ({ top, bottom }: Place) => bottom > 0 && top < window.innerHeight;
+/** An iPhone's window height stops above Safari's floating bar, with the page still showing
+ *  around and below it (98px on an iPhone 18 Pro), so a row there is in view too. */
+const UNDER_BAR = 120;
+const inView = ({ top, bottom }: Place) => bottom > 0 && top < window.innerHeight + UNDER_BAR;
 /** from under the rule line, which a row gains or loses with being first */
 function placeOf(el: Element): Place {
   const { top, bottom } = el.getBoundingClientRect();
