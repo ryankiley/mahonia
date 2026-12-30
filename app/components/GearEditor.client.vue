@@ -1299,7 +1299,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
           <!-- The class is on a WRAPPER, not on SyncStatus. This element is what
                splits the bar, so it has to exist even when the component inside it
                decides it has nothing to say (an untouched draft) — see the style. -->
-          <div class="topbar__status"><SyncStatus /></div>
+          <div class="topbar__status"><SyncStatus @say="flash" /></div>
           <!-- The view switcher used to sit here. It moved into the page body (see
                ModeBar): the bar had no room for words, and no seat for it at all on the
                read views. What is left in the bar is what acts ON a list rather than
