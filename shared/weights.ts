@@ -117,10 +117,12 @@ function weightGroups(raw: unknown): WeightGroup[] {
     const word = m[2];
     // a word that isn't a unit disqualifies the number it trails — "5 pretzels" is
     // a count, not a weight (this is the old loop's `continue`, kept verbatim)
-    if (word && !UNIT_ALIASES[word]) continue;
+    // (by its own key: "5 constructor" trails a word every object answers to)
+    const unit = word && Object.hasOwn(UNIT_ALIASES, word) ? UNIT_ALIASES[word]! : null;
+    if (word && !unit) continue;
     all.push({
       value,
-      unit: word ? UNIT_ALIASES[word]! : null,
+      unit,
       start: m.index,
       end: m.index + m[0].length,
     });

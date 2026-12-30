@@ -34,6 +34,7 @@ import { isObjectLike } from "./http";
 import { CLASSIFICATIONS, UNITS, type Classification, type Unit } from "../../shared/types";
 import { clampUnitWeightMg, isSerialId, kcalOf } from "../../shared/ops";
 import { PRICE_MAX_CENTS } from "../../shared/money";
+import { safeUrl } from "../../shared/trailLink";
 import { tidyText } from "../../shared/tidyText";
 import { isGearGlyph } from "../../shared/gearGlyph";
 import { enoughToSearch } from "../../shared/searchText";
@@ -212,7 +213,11 @@ function str(v: unknown, max = Infinity): string | undefined {
  *  this reason; str() above does not, so the gear was curling them. */
 function url(v: unknown): string | undefined {
   if (typeof v !== "string") return undefined;
-  return v.trim().slice(0, VAULT_URL_MAX) || undefined;
+  const link = v.trim().slice(0, VAULT_URL_MAX);
+  // an http(s) address or nothing, as a list row's link is (shared/ops httpUrl): the
+  // form refuses any other, and a request that skips the form stored "javascript:…"
+  // for the gear page, and the page a share link opens, to make a link of
+  return safeUrl(link) ? link : undefined;
 }
 
 /** A price off the wire: whole cents, floored at zero and capped so an integer

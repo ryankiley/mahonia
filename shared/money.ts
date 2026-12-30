@@ -9,12 +9,10 @@
 // parses with it, /gear and the exporters format with it, and the rules below are
 // pinned by tests/money.test.ts rather than by clicking a form.
 
+import { PRICE_MAX_CENTS } from "./ops";
 import { parseNumberToken } from "./typedNumber";
 
-/** Ceiling on a stored price. `price_cents` is a plain integer column, so an
- *  unbounded value is an overflow rather than a big number; a million of any
- *  currency is well past the point where a typo is likelier than a purchase. */
-export const PRICE_MAX_CENTS = 100_000_000;
+export { PRICE_MAX_CENTS };
 
 /** The symbols worth reading, and what each says. Deliberately short: these are the
  *  ones that appear on the gear pages this app links to. "$" is genuinely ambiguous

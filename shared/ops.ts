@@ -262,6 +262,12 @@ export const MAX_HIKES_A_DAY = 4;
 export const MAX_DAY_DISTANCE_M = 100_000;
 export const MAX_DAY_ASCENT_M = 10_000;
 export const UNIT_WEIGHT_MAX_MG = 100_000_000; // 100 kg per single unit
+/** Ceiling on a stored price, a list row's and a piece of My Gear's alike. My Gear's
+ *  `price_cents` is a plain integer column, so an unbounded value is an overflow rather
+ *  than a big number; a million of any currency is well past the point where a typo is
+ *  likelier than a purchase. (Here and not in money.ts so the reducer imports nothing
+ *  for it.) */
+export const PRICE_MAX_CENTS = 100_000_000;
 // Per single unit, so the same 2^53 argument holds for the kcal rollup. A day of
 // hard hiking runs 4–5k kcal; 1,000,000 leaves room for a whole resupply entered
 // as one row without ever approaching the bound.
@@ -384,6 +390,17 @@ interface ItemRule<T> {
 }
 
 const isNum = (v: unknown): v is number => typeof v === "number" && isFinite(v);
+/** A number off a whole row (its place among its siblings, its weight): finite, or zero. JSON
+ *  reads "1e999" as Infinity and writes Infinity back as null, so one kept here was a
+ *  different order after every save. */
+const finite = (raw: unknown): number => {
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : 0;
+};
+/** An update's patch as sent, or an empty one for anything that isn't an object: a
+ *  string or a number in its place made the "in" tests below throw, a 500 for a
+ *  request that should change nothing. */
+const patchOf = <T>(patch: T): T => (isRecord(patch) ? patch : ({} as T));
 const isUnit = (v: unknown): v is Unit => typeof v === "string" && UNITS.includes(v as Unit);
 const isClassification = (v: unknown): v is Classification =>
   typeof v === "string" && CLASSIFICATIONS.includes(v as Classification);
@@ -423,7 +440,7 @@ const bool: ItemRule<boolean> = {
 /** A number the row always has. Off a whole row anything Number() can't read, and a
  *  zero, is `missing`. */
 const reqNum = (store: (n: number) => number, missing: number): ItemRule<number> => ({
-  whole: (raw) => store(Number(raw) || missing),
+  whole: (raw) => store(finite(raw) || missing),
   patch: (raw) => (isNum(raw) ? store(raw) : SKIP),
 });
 /** An optional number: `store` answers undefined for a value it won't keep, which is
@@ -502,8 +519,8 @@ const ITEM_RULES = {
   // renders it as an href, but the CSP carries 'unsafe-inline', so the day something
   // does it is a live sink on a page strangers open. Not tidied: see cleanText.
   productUrl: optText(httpUrl),
-  // What it cost. No upper bound, and free is a price.
-  priceCents: optNum((n) => Math.max(0, Math.round(n))),
+  // What it cost. Free is a price; past the ceiling is the ceiling.
+  priceCents: optNum((n) => Math.min(PRICE_MAX_CENTS, Math.max(0, Math.round(n)))),
   // Read beside an amount and never without one: finishItem drops a currency a row has
   // no amount for, and cleanItemPatch reads this only from a patch that sets the amount.
   // So by patch every value answers, a blank one as "none", and nothing is skipped.
@@ -624,7 +641,7 @@ export function normalizePerson(raw: Person): Person {
     // chip, so it falls to a placeholder the owner can see to rename
     name: cleanText(String(raw.name ?? ""), MAX_PERSON_NAME_LEN) || "Person",
     colorKey: raw.colorKey && SAFE_COLOR_KEY.test(String(raw.colorKey)) ? String(raw.colorKey) : "other",
-    sortOrder: Number(raw.sortOrder) || 0,
+    sortOrder: finite(raw.sortOrder),
   };
 }
 
@@ -762,7 +779,7 @@ function cleanPieces(raw: unknown): number[] | undefined {
 export function normalizeDay(raw: TripDay): TripDay {
   const d: TripDay = {
     id: String(raw.id).slice(0, MAX_ID_LEN),
-    sortOrder: Number(raw.sortOrder) || 0,
+    sortOrder: finite(raw.sortOrder),
     label: cleanLabel(raw.label),
     title: cleanLabel(raw.title),
     note: cleanNote(raw.note),
@@ -1010,7 +1027,7 @@ function applyOp(state: ListState, op: Op): void {
       const it = state.items.find((i) => i.id === op.id);
       if (it) {
         const linkedTo = it.catalogItemId;
-        const patch = cleanItemPatch(op.patch || {});
+        const patch = cleanItemPatch(patchOf(op.patch));
         Object.assign(it, patch);
         // The link weight can only outlive a RE-LINK if the same patch stamps a fresh
         // one (finishItem has why the two are a pair).
@@ -1056,7 +1073,7 @@ function applyOp(state: ListState, op: Op): void {
         else if (op.folderId === null) it.folderId = null;
         else if (typeof op.folderId === "string")
           it.folderId = state.folders.some((f) => f.id === op.folderId) ? op.folderId : null;
-        if (typeof op.sortOrder === "number") it.sortOrder = op.sortOrder;
+        if (isNum(op.sortOrder)) it.sortOrder = op.sortOrder;
         // nested children carry their parent's folderId (types.ts) — cascade so a
         // parent crossing folders takes its children along. A no-op for every other
         // flavor: reorders keep the same folder, and a newly-nested item is
@@ -1070,7 +1087,7 @@ function applyOp(state: ListState, op: Op): void {
       break;
     case "updateFolder": {
       const f = state.folders.find((x) => x.id === op.id);
-      if (f) Object.assign(f, cleanFolderPatch(op.patch || {}));
+      if (f) Object.assign(f, cleanFolderPatch(patchOf(op.patch)));
       break;
     }
     case "removeFolder":
@@ -1092,7 +1109,7 @@ function applyOp(state: ListState, op: Op): void {
     case "updateDay": {
       const d = state.days?.find((x) => x.id === op.id);
       if (d) {
-        Object.assign(d, cleanDayPatch(op.patch || {}));
+        Object.assign(d, cleanDayPatch(patchOf(op.patch)));
         healDayRoutes(state, d);
         foldDayFigures(d);
       }
@@ -1116,7 +1133,7 @@ function applyOp(state: ListState, op: Op): void {
     }
     case "updateWaypoint": {
       const w = state.waypoints?.find((x) => x.id === op.id);
-      if (w) Object.assign(w, cleanWaypointPatch(op.patch || {}));
+      if (w) Object.assign(w, cleanWaypointPatch(patchOf(op.patch)));
       break;
     }
     case "removeWaypoint":
@@ -1148,7 +1165,7 @@ function applyOp(state: ListState, op: Op): void {
     case "updatePerson": {
       const p = state.people?.find((x) => x.id === op.id);
       if (p) {
-        const patch = cleanNamedPatch(op.patch || {}, MAX_PERSON_NAME_LEN);
+        const patch = cleanNamedPatch(patchOf(op.patch), MAX_PERSON_NAME_LEN);
         // a rename onto someone else's name is dropped the way an empty one is —
         // the colour and order in the same patch still land
         if (patch.name && personNameTaken(state.people, patch.name, op.id)) delete patch.name;
@@ -1167,7 +1184,7 @@ function applyOp(state: ListState, op: Op): void {
     case "updateRoute": {
       const r = state.routes?.find((x) => x.id === op.id);
       if (!r) break;
-      const p = op.patch || {};
+      const p = patchOf(op.patch);
       if ("name" in p) {
         const name = cleanLabel(p.name);
         if (name) r.name = name;
@@ -1200,7 +1217,7 @@ function applyOp(state: ListState, op: Op): void {
       for (const it of state.items) if (it.personId === op.id) it.personId = undefined;
       break;
     case "setMeta": {
-      const p = op.patch || {};
+      const p = patchOf(op.patch);
       if (typeof p.title === "string") state.title = cleanText(p.title, MAX_TITLE_LEN);
       // tidyProse, not cleanText: the LIST description is the one field that can hold
       // paragraphs (no editor anywhere — it arrives from a LighterPack import or a JSON
@@ -1335,7 +1352,7 @@ export function normalizeFolder(raw: Folder): Folder {
       : "base",
     // a `sortBy` from the days folders could be name/weight-sorted is dropped here:
     // every folder is in drag order now, and the field has no reader left
-    sortOrder: Number(raw.sortOrder) || 0,
+    sortOrder: finite(raw.sortOrder),
   };
 }
 

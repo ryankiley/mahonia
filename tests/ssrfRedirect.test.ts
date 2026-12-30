@@ -65,6 +65,15 @@ describe("safeGet re-vets every redirect hop", () => {
     expect(fetched.some((u) => u.includes("169.254.169.254"))).toBe(false);
   });
 
+  // Not private by RFC 1918, and not the public internet either: the benchmarking
+  // block and the protocol-assignment block route nowhere a stranger's link should reach.
+  it.each(["198.18.0.1", "198.19.255.254", "192.0.0.8"])("fetches nothing from a host that resolves to %s", async (address) => {
+    dns.records.set("odd.example", address);
+    const fetched = stubFetch(() => imageResponse(new Uint8Array([9]), "image/png"));
+    expect(await fetchFaviconDataUrl("odd.example")).toBeNull();
+    expect(fetched).toEqual([]);
+  });
+
   it("blocks a 302 to a hostname whose DNS resolves to a private address", async () => {
     dns.records.set("evil.example", PUBLIC_A);
     // public-looking name, rebound inside — only the per-hop DNS check can see this

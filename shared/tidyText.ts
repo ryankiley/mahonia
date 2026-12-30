@@ -87,11 +87,36 @@ const INVISIBLE =
 const TAG_CHARS =
   /(\u{1F3F4}[\u{E0030}-\u{E0039}\u{E0061}-\u{E007A}]{3,7}\u{E007F})|[\u{E0000}-\u{E007F}]/gu;
 
-/** The characters that draw nothing and mean nothing, gone: the invisible passengers
- *  and stray tag characters. Nothing else changes, so it is safe on multi-line text and
- *  on text stored before a rule here existed (the connector runs its output through it). */
+// The variation selectors (U+FE00-U+FE0F, and the 240 more at U+E0100-U+E01EF) draw
+// nothing either, and there are 256 of them: a byte each, so a run of them after any
+// character is a hidden message of any length, the tag characters' trick by another
+// alphabet. Unlike the tags they have ordinary uses, each of ONE selector after the
+// character it styles: the emoji and text forms of a symbol (a heart, a keycap's
+// digit), and the written variants of a Han character, which is how some names are
+// spelled. So one is kept where it has something to select, and the rest go: a second
+// in a row, one that opens the text or follows a space, one of the first sixteen after
+// plain ASCII other than a keycap's base, and one of the 240 after anything but a Han
+// character. The character it follows is captured and put back, not looked behind at
+// (the note on the apostrophe rule below says why).
+const SELECTOR_RUNS = /([^\uFE00-\uFE0F\u{E0100}-\u{E01EF}]?)([\uFE00-\uFE0F\u{E0100}-\u{E01EF}]+)/gu;
+const KEYCAP_BASE = /[0-9#*]/;
+const HAN = /\p{Script=Han}/u;
+const keptSelector = (base: string, run: string): string => {
+  const code = run.codePointAt(0)!;
+  if (!base || /\s/.test(base)) return base;
+  const selects = code > 0xffff ? HAN.test(base) : base.codePointAt(0)! > 0x7f || KEYCAP_BASE.test(base);
+  return selects ? base + String.fromCodePoint(code) : base;
+};
+
+/** The characters that draw nothing and mean nothing, gone: the invisible passengers,
+ *  stray tag characters and variation selectors with nothing to select. Nothing else
+ *  changes, so it is safe on multi-line text and on text stored before a rule here
+ *  existed (the connector runs its output through it). */
 export function dropHidden(raw: string): string {
-  return raw.replace(INVISIBLE, "").replace(TAG_CHARS, "$1");
+  return raw
+    .replace(INVISIBLE, "")
+    .replace(TAG_CHARS, "$1")
+    .replace(SELECTOR_RUNS, (_, base: string, run: string) => keptSelector(base, run));
 }
 
 // Characters that RENDER AS NOTHING but are not whitespace, so \s never folds them and

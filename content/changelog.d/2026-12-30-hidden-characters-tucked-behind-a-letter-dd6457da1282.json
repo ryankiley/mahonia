@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-30",
+  "fixed": [
+    "Hidden characters tucked behind a letter in a name or note are now removed when it is saved.",
+    "A gear item's product link is kept only when it is a web address.",
+    "A trail link's site icon still appears after the icon cache fills up."
+  ]
+}

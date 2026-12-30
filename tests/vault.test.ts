@@ -1057,6 +1057,18 @@ describe("sanitize — bounds a direct POST can't get past", () => {
     ]);
     expect((await only(db))!.productUrl).toBe("https://x.test/men's-jacket");
   });
+
+  // The form refuses a link that isn't http(s); a request that skips the form is held
+  // to the same, as a list row's link is.
+  it("keeps no product link that isn't a web address, captured or edited in", async () => {
+    await captureVaultItems(db, VAULT, [cap({ productUrl: "javascript:alert(document.cookie)" })]);
+    const row = (await only(db))!;
+    expect(row.productUrl).toBeUndefined();
+    await edit(db, row.id, { productUrl: "data:text/html,<script>alert(1)</script>" });
+    expect((await only(db))!.productUrl).toBeUndefined();
+    await edit(db, row.id, { productUrl: " https://x.test/tent " });
+    expect((await only(db))!.productUrl).toBe("https://x.test/tent");
+  });
 });
 
 describe("vault import — putting a file's worth of gear back", () => {
