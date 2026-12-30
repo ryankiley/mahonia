@@ -224,11 +224,8 @@ const rowPerson = computed(() =>
            the cell is empty, not absent, and an empty cell abuts the weight just the
            same in a flattened stream. -->
       <span class="visually-hidden"> · </span>
-      <!-- the zero placeholder keeps the unit slot, empty. Without it the dash hung off
-           the cell's own right edge — 20px right of where every number in the column
-           stops, since a number ends where the 2ch unit slot begins. It is standing in
-           for the number, so it belongs in the number's place. -->
-      <span class="t-num item__roweight" :class="{ 'item__roweight--alone': !qtyLabel }"><template v-if="isContextOnly" /><template v-else-if="rowWeightMg > 0">{{ formatWeight(rowWeightMg, rowUnit, { withUnit: false }) }}<span class="t-muted item__wunit">{{ rowUnit }}<span v-if="ownWeight" class="item__total"> total</span></span></template><template v-else>—<span class="item__wunit" /></template></span>
+      <!-- a weight nobody has given is 0, as the total counts it and the editor's field shows it -->
+      <span class="t-num item__roweight" :class="{ 'item__roweight--alone': !qtyLabel }"><template v-if="isContextOnly" /><template v-else>{{ formatWeight(rowWeightMg, rowUnit, { withUnit: false }) }}<span class="t-muted item__wunit">{{ rowUnit }}<span v-if="ownWeight" class="item__total"> total</span></span></template></span>
       <!-- CLASSIFICATION — a shirt for worn, a cookie for consumable (a droplet when
            the consumable is water), a backpack for a base row that has departed from a
            classed folder. See `showMark`: the mark is drawn only where the row differs
@@ -367,6 +364,7 @@ const rowPerson = computed(() =>
      (see --row-gap above), unlike the editor's note, which tucks up into its name
      field's dead space */
   color: var(--foreground-tertiary);
+  font-size: var(--text-chrome);
 }
 .item__rogtype,
 .item__roown {
@@ -422,6 +420,10 @@ const rowPerson = computed(() =>
      ×qty · weight · mark drop to the third line. Mirrors the editor's rows. */
   .item__rosub {
     grid-row: 2;
+  }
+  .item__roqty,
+  .item__roweight {
+    font-size: var(--text-chrome);
   }
   .item__roqty {
     grid-column: 1;

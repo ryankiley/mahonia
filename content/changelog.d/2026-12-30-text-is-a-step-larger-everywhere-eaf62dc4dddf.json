@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-30",
+  "changed": [
+    "Text is a step larger everywhere, with each row’s second line a size under its name.",
+    "An item without a weight shows 0 instead of a dash."
+  ],
+  "fixed": [
+    "On a phone, the gear suggestions take the list’s full width."
+  ]
+}

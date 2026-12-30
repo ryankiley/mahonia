@@ -55,8 +55,7 @@
   gap: var(--space-1);
   min-height: var(--field-h);
   color: var(--foreground-secondary);
-  /* the editor's row size: .field pins its inputs to a literal 1rem for the iOS zoom
-     rule, and the text beside them has to sit on the same line as those */
+  /* the size of the fields beside it, whose line it has to sit on */
   font-size: var(--text-base);
 }
 /* THE SECOND HALF OF A PAIR IN ONE CELL (the sunset after the sunrise): one fact read

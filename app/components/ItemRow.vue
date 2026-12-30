@@ -1492,7 +1492,7 @@ function dismissFix() {
           <input
             class="field field--num"
             :value="isParent ? groupWeight : weightDisplay"
-            placeholder="—"
+            placeholder="0"
             aria-label="Weight"
             autocomplete="off"
             autocorrect="off"
@@ -2417,6 +2417,7 @@ function dismissFix() {
 /* the two sub-line fields (common name + note) stack as one grid child so the reveal's
    1fr↔0fr slide keeps a single clipping child; a hair of gap keeps the two lines apart */
 .item__subfields {
+  font-size: var(--text-chrome);
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -2467,7 +2468,7 @@ function dismissFix() {
     width: var(--sub-sep);
     text-align: center;
     color: var(--foreground-tertiary);
-    font-size: var(--text-input);
+    font-size: var(--text-chrome);
   }
   .item__subfields > .reveal--detail > textarea.item__note {
     width: auto;
@@ -2540,6 +2541,7 @@ function dismissFix() {
 }
 /* .item outranks the phone row's own field padding, which is the name's */
 .item-wrap .item .item__product :deep(.ac__input) {
+  font-size: var(--text-chrome);
   min-height: 0;
   padding: 0;
   color: var(--foreground-secondary);
@@ -2579,7 +2581,7 @@ function dismissFix() {
   align-items: baseline;
   gap: var(--space-1);
   color: var(--foreground-secondary);
-  font-size: var(--text-input);
+  font-size: var(--text-chrome);
 }
 .item__own .item__own-input {
   width: 5ch;
@@ -2702,8 +2704,16 @@ function dismissFix() {
        like two separate rows) */
     gap: var(--space-1);
   }
+  /* the suggestions take the row's whole width, from under its box and not from the name:
+     a phone's column has none to spare. A nested row starts one more box in. */
+  .item__namebox :deep(.ac__menu) {
+    left: calc(-1 * var(--check-lead));
+  }
+  .item-nest .item__namebox :deep(.ac__menu) {
+    left: calc(-2 * var(--check-lead));
+  }
   .item__check {
-    height: calc(1rem * var(--leading-tight) + 2 * var(--space-half));
+    height: calc(var(--text-base) * var(--leading-tight) + 2 * var(--space-half));
     margin-inline-end: calc(var(--check-lead) - var(--icon) - var(--space-1));
   }
   .item__name {
@@ -2746,6 +2756,7 @@ function dismissFix() {
      at all. */
   .item__meta {
     grid-area: meta;
+    font-size: var(--text-chrome);
     display: flex;
     flex-wrap: wrap;
     /* CENTRED, not baseline — the same call .item__classcell makes on the grid and the
@@ -2885,7 +2896,7 @@ function dismissFix() {
      shrink: it holds its size beside the other controls.
      THE AUTO MARGIN LIVES HERE, not on .item__actions. The weight field is
      field-sizing: content, so anything that simply follows it starts at a different x
-     on every row: "—" vs "12,250" swung the mark ~39px down a list while the
+     on every row: "0" vs "12,250" swung the mark ~39px down a list while the
      right-anchored actions held still, so the tap targets you reach for most never
      formed a column. Pushing the cell right instead parks it against the actions —
      both clusters then ride the row's right edge, on every row, and the desktop grid's
@@ -3011,6 +3022,9 @@ function dismissFix() {
      and `.item__qty:not(.item__qty--step) .field`, and a bare `.item__qty .field` is a
      class short of those. */
   .item-wrap .item__qty .field,
+  .item__meta .field {
+    font-size: inherit;
+  }
   .item__weight .field {
     text-align: left;
   }
@@ -3045,12 +3059,11 @@ function dismissFix() {
       padding-inline: 1px;
     }
     /* `field-sizing: content` measures the VALUE, and an empty field has none — so it
-       falls back to min-width while still drawing its "—" placeholder, which then
+       falls back to min-width while still drawing its placeholder, which then
        clips. Only the empty state needs the room, so only the empty state is given it:
        a filled field keeps sizing to its own digits, which is what stops one-digit
        values sitting in an over-wide box. */
-    .item__qty .field:placeholder-shown,
-    .item__weight .field:placeholder-shown {
+    .item__qty .field:placeholder-shown {
       min-width: 2.4ch;
     }
     /* WebKit sizes a NUMBER field's height to its content 3px taller than a text

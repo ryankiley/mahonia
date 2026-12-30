@@ -37,6 +37,11 @@
   color: var(--foreground-primary);
 }
 
+/* the lines under the name: the type, the calories, the kit it is in */
+.gear__name ~ p {
+  font-size: var(--text-chrome);
+}
+
 /* The gaps are spaces in the TEXT, written as {{ " " }} against the tags in the markup
    (VaultGearRow, VaultPane), not the whitespace between them: Vue's compiler condenses a
    newline between elements away entirely, which once ran the brand into the name on

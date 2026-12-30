@@ -381,11 +381,8 @@ button svg {
   min-height: var(--field-h);
   padding: var(--space-1) 0;
   color: var(--foreground-primary);
-  /* STATIC 16px, not var(--text-base) — iOS Safari zooms the page on focus when an
-     input's font-size is < 16px, AND its zoom check mis-reads CSS math functions
-     (max()/clamp()), zooming even though --text-base computes to 16px. A plain 1rem is
-     read correctly → no zoom, and --text-input is exactly that (tokens.scss).
-     (--text-base only grows >16px on huge displays anyway, where 16px inputs are fine.) */
+  /* a plain rem and never under 16px: iOS Safari zooms the page on focus otherwise
+     (tokens.scss) */
   font-size: var(--text-input);
 }
 /* no underline (it read as a row divider) and no fill — the caret carries focus */
@@ -1255,7 +1252,7 @@ input[type="search"]::-webkit-search-decoration {
   text-underline-offset: var(--underline-offset);
 }
 // THE TARGET, drawn apart from the word — the .switch::before pattern (above). "Undo"
-// is one line of 16px type, ~19px tall, and it is the one control in the app you have a
+// is one line of type, ~21px tall, and it is the one control in the app you have a
 // few seconds to hit before it's gone. On a coarse pointer a transparent ::before grows
 // the hit area to --touch-target tall (1lh is the button's own line) and a step wider
 // each side, without moving a pixel of the toast: absolutely positioned, so it costs no
@@ -1352,8 +1349,7 @@ input[type="search"]::-webkit-search-decoration {
 // card sets only the field's corner, concentric with its own. After .well, so its padding
 // wins over the well's.
 // The compact control's height, with the leading tight so that governs.
-// 16px (--text-input) while the label drops to 12: anything under 16px makes iOS Safari
-// zoom the page on focus (.field above).
+// The field keeps --text-input while the label takes the small step.
 .well--compact {
   min-height: var(--control-h);
   padding: var(--space-1) var(--space-2);

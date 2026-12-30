@@ -394,6 +394,7 @@ const meta = computed(() => {
   }
   .vault__weight {
     min-width: 0;
+    font-size: var(--text-chrome);
     text-align: left;
     /* the second line starts under the name, not under the icon: the icon column
        holds the first line alone, as it does on a wide screen */

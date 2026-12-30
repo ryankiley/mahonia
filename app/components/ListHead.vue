@@ -659,9 +659,7 @@ function openFields(next: "add" | "edit") {
    block), which is what puts the hover pencil beside the title instead of stranded at
    the far edge of the column. */
 .head__title {
-  /* the page-title step — a document title, not a section heading. Well above the 16px
-     threshold that triggers iOS Safari's focus-zoom, so .field's literal-1rem
-     workaround (controls.scss) doesn't apply here. */
+  /* the page-title step — a document title, not a section heading */
   font-size: var(--text-page-title);
   font-weight: var(--font-weight-bold);
   line-height: var(--leading-tight);
