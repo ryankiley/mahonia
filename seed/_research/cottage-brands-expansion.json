@@ -1453,7 +1453,6 @@
     {
       "brand": "Black Diamond",
       "name": "Alpine Carbon Cork Trekking Poles",
-      "variant": "per pair",
       "category_hint": "other",
       "common_name": "trekking poles",
       "weight_value": 486,
@@ -1534,7 +1533,7 @@
     {
       "brand": "Black Diamond",
       "name": "Distance Carbon FLZ Trekking Poles",
-      "variant": "110-125cm, per pair",
+      "variant": "110-125cm",
       "category_hint": "other",
       "common_name": "trekking poles",
       "weight_value": 336,
@@ -1546,7 +1545,7 @@
     {
       "brand": "Black Diamond",
       "name": "Distance Carbon FLZ Trekking Poles",
-      "variant": "120-140cm, per pair",
+      "variant": "120-140cm",
       "category_hint": "other",
       "common_name": "trekking poles",
       "weight_value": 364,
@@ -1558,7 +1557,7 @@
     {
       "brand": "Black Diamond",
       "name": "Distance Carbon FLZ Trekking Poles",
-      "variant": "95-100cm, per pair",
+      "variant": "95-100cm",
       "category_hint": "other",
       "common_name": "trekking poles",
       "weight_value": 308,
@@ -1570,7 +1569,7 @@
     {
       "brand": "Black Diamond",
       "name": "Distance FLZ Trekking Poles",
-      "variant": "110-125cm, per pair",
+      "variant": "110-125cm",
       "category_hint": "other",
       "common_name": "trekking poles",
       "weight_value": 447,
@@ -1582,7 +1581,7 @@
     {
       "brand": "Black Diamond",
       "name": "Distance FLZ Trekking Poles",
-      "variant": "120-140cm, per pair",
+      "variant": "120-140cm",
       "category_hint": "other",
       "common_name": "trekking poles",
       "weight_value": 477,
@@ -1594,7 +1593,7 @@
     {
       "brand": "Black Diamond",
       "name": "Distance FLZ Trekking Poles",
-      "variant": "95-100cm, per pair",
+      "variant": "95-100cm",
       "category_hint": "other",
       "common_name": "trekking poles",
       "weight_value": 417,
@@ -1631,7 +1630,6 @@
     {
       "brand": "Black Diamond",
       "name": "Trail Cork Trekking Poles",
-      "variant": "per pair",
       "category_hint": "other",
       "common_name": "trekking poles",
       "weight_value": 494,
@@ -4956,7 +4954,6 @@
     {
       "brand": "Gossamer Gear",
       "name": "FT3 Carbon Fiber Folding Trekking Poles",
-      "variant": "per pair",
       "category_hint": "other",
       "common_name": "trekking poles",
       "weight_value": 356,
@@ -8811,7 +8808,6 @@
     {
       "brand": "Mountainsmith",
       "name": "Andesite Neo Trekking Poles",
-      "variant": "per pair",
       "category_hint": "other",
       "common_name": "trekking poles",
       "weight_value": 320,

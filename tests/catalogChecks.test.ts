@@ -199,8 +199,15 @@ describe("catalog conventions are errors, not warnings", () => {
       row({ brand: "Aquatabs", name: "Water Purification Tablets", variant: "sleeve of 10", categoryHint: "water", weightMg: 2_000, commonName: "Water treatment" }),
     ];
     expect(codes(tabs, "error")).not.toContain("variant-filler");
-    // trekking poles keep "per pair"
-    expect(codes([row({ name: "Distance Carbon Trekking Poles", variant: "per pair", categoryHint: "other", weightMg: 300_000, commonName: "Trekking poles" })], "error")).not.toContain("variant-filler");
+    // paired gear is stored as the pair and doesn't say so, whatever sizes it comes in
+    const poles = (variant: string | null) => row({ name: "Distance Carbon Trekking Poles", variant, categoryHint: "other", weightMg: 300_000, commonName: "Trekking poles" });
+    expect(codes([poles("per pair")], "error")).toContain("variant-filler");
+    expect(codes([poles("100-120cm, per pair"), poles("120-140cm, per pair")], "error")).toContain("variant-filler");
+    expect(codes([poles("100-120cm"), poles("120-140cm")], "error")).not.toContain("variant-filler");
+    expect(codes([row({ name: "Merino Sock", variant: "M, per pair", categoryHint: "clothing", weightMg: 60_000, commonName: "Socks" })], "error")).toContain("variant-filler");
+    // a tent pole sold singly and as a pair is two rows, so each says which
+    const tentPole = (variant: string, weightMg: number) => row({ name: "Z-Flick Tent Pole", variant, categoryHint: "other", weightMg, commonName: "Tent poles" });
+    expect(codes([tentPole("per pole", 88_000), tentPole("per pair", 176_000)], "error")).not.toContain("variant-filler");
   });
 
   it("colour-variant names the colour word, not the whole variant; variant-edition keeps an edition out of the variant", () => {
@@ -217,9 +224,8 @@ describe("catalog conventions are errors, not warnings", () => {
     expect(codes([row({ brand: "Amazon", name: "Kindle Paperwhite Signature Edition", variant: "2024", categoryHint: "electronics", weightMg: 214_000, commonName: "E-reader" })], "error")).not.toContain("variant-edition");
   });
 
-  it("footwear-size and per-pair-label", () => {
+  it("footwear-size", () => {
     expect(codes([row({ name: "Lone Peak 9", variant: "Men's 9", categoryHint: "clothing", weightMg: 600_000, commonName: "Trail runners" })], "error")).toContain("footwear-size");
-    expect(codes([row({ name: "Merino Sock", variant: "M, per pair", categoryHint: "clothing", weightMg: 60_000, commonName: "Socks" })], "error")).toContain("per-pair-label");
   });
 
   it("kcal-on-non-food: a canister's energy content is not a ration", () => {

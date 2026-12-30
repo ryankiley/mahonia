@@ -3,7 +3,7 @@
     {
       "brand": "Black Diamond",
       "name": "Distance Carbon Z Trekking Poles",
-      "variant": "120cm, per pair",
+      "variant": "120cm",
       "category_hint": "other",
       "common_name": "trekking poles",
       "weight_value": 280,
@@ -15,7 +15,6 @@
     {
       "brand": "Black Diamond",
       "name": "Distance Z Trekking Poles",
-      "variant": "per pair",
       "category_hint": "other",
       "common_name": "trekking poles",
       "weight_value": 347,
@@ -27,7 +26,6 @@
     {
       "brand": "Black Diamond",
       "name": "Trail Ergo Cork Trekking Poles",
-      "variant": "per pair",
       "category_hint": "other",
       "common_name": "trekking poles",
       "weight_value": 512,
@@ -40,7 +38,6 @@
     {
       "brand": "Gossamer Gear",
       "name": "LT5 Three Piece Carbon Trekking Poles",
-      "variant": "per pair",
       "category_hint": "other",
       "common_name": "trekking poles",
       "weight_value": 9.8,
@@ -53,7 +50,6 @@
     {
       "brand": "Leki",
       "name": "Makalu Lite Trekking Poles",
-      "variant": "per pair",
       "category_hint": "other",
       "common_name": "trekking poles",
       "weight_value": 17.3,
