@@ -12,7 +12,7 @@
 // Engine is detected via DATABASE_URL, the same signal db.ts uses.
 
 import { MAX_URL_LEN, safeUrl } from "../../shared/trailLink";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { catalogEdits, catalogItems } from "../db/schema";
 import { itemDisplayName } from "../../shared/weights";
 import { enoughToSearch, foldForSearch } from "../../shared/searchText";
@@ -490,6 +490,33 @@ interface CorrectionOutcome {
   status: CorrectionStatus;
   weightMg?: number; // the catalog's current weight after the call
   itemName?: string;
+  /** on a proposed fix, what it waits for: a source link, or somebody's check of a
+   *  change this large */
+  waitsFor?: "source" | "check";
+}
+
+/** How far a new weight may sit from the one a row has before somebody looks: 25 g or
+ *  30%, whichever is more. Past it, the likelier story is the wrong row, the wrong size
+ *  or a slipped decimal than a row that was that far off. */
+export const bigWeightChange = (fromMg: number, toMg: number) => Math.abs(toMg - fromMg) > Math.max(25_000, 0.3 * fromMg);
+/** How long back a row's fixes are added up (driftAnchor). */
+const DRIFT_WINDOW_MS = 30 * 24 * 3_600_000;
+
+/**
+ * The weight a fix is measured from: what the row weighed before the fixes anyone sent
+ * in the last thirty days, or since an admin last verified it if that is later. Not the
+ * weight it has now, or a row could be walked anywhere a third at a time.
+ */
+async function driftAnchor(db: Db, id: number, nowMg: number): Promise<number> {
+  const past = await db
+    .select({ oldWeightMg: catalogEdits.oldWeightMg, undo: catalogEdits.undo })
+    .from(catalogEdits)
+    .where(and(eq(catalogEdits.catalogItemId, id), eq(catalogEdits.status, "applied"), gt(catalogEdits.createdAt, new Date(Date.now() - DRIFT_WINDOW_MS))))
+    .orderBy(catalogEdits.id);
+  let anchor: number | null = null;
+  // a verification (the only edit with an undo) starts the count again
+  for (const edit of past) anchor = edit.undo ? null : (anchor ?? Number(edit.oldWeightMg));
+  return anchor ?? nowMg;
 }
 
 /** Submit a "fix for everyone" correction; applies or proposes per the trust tier. */
@@ -518,7 +545,13 @@ export async function proposeCorrection(
   // uncited/community values are wiki-open; a verified value needs a trusted citation.
   // An admin's in-app verification never moves on its own: applied here, the weight would
   // leave its quote and weight_source behind, describing a figure the row no longer holds.
-  const applies = item.verifiedBy == null && (!item.verified || cited);
+  const sourced = item.verifiedBy == null && (!item.verified || cited);
+  // And no fix moves a row far by itself, cited or not: the link is checked for its
+  // site, not for what the page says, and nothing puts a moved weight back (the seed
+  // leaves a corrected row alone). A large change waits for a person, as an admin's own
+  // large change waits for a second word (catalogVerify.ts).
+  const far = sourced && bigWeightChange(await driftAnchor(db, id, oldW), newW);
+  const applies = sourced && !far;
   const status: "applied" | "proposed" = applies ? "applied" : "proposed";
 
   const edit = {
@@ -532,7 +565,7 @@ export async function proposeCorrection(
   // a fix that waits moves nothing: its line in the history is the only write
   if (!applies) {
     await db.insert(catalogEdits).values(edit);
-    return { status, weightMg: oldW, itemName };
+    return { status, weightMg: oldW, itemName, waitsFor: far ? "check" : "source" };
   }
   // The history and the row are written in ONE statement (the edit as a data-modifying
   // CTE, which Postgres runs whether or not the update reads it), as a verification's are

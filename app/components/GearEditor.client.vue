@@ -1044,12 +1044,14 @@ const importEverOpened = useLatch(() => importOpen.value);
 const { target: correctionTarget } = useCatalogCorrection();
 const correctionEverOpened = useLatch(() => correctionTarget.value);
 
-function onCorrected(res: { status: string; itemName?: string }) {
+function onCorrected(res: { status: string; itemName?: string; waitsFor?: "source" | "check" }) {
   flash(
     res.status === "applied"
       ? "Catalog updated for everyone. Thank you."
       : res.status === "proposed"
-        ? "Suggested. It still needs a source link."
+        ? res.waitsFor === "check"
+          ? "Suggested. A change this large is checked first."
+          : "Suggested. It still needs a source link."
         : res.status === "noop"
           ? "That already matches the catalog"
           : "Couldn’t send that fix. Try again.",

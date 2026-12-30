@@ -34,6 +34,20 @@ describe("community intake — corroborateCatalog", () => {
     expect((await corroborateCatalog(db)).promoted).toBe(0);
   });
 
+  // A list costs nothing to make, so three of them are no proof of three people.
+  it("adds only so many new rows in a night, the widest seen first, and leaves the rest open", async () => {
+    await stageOnLists(db, 3, { name: "Frobozz Megapack 9000", weightMg: 800_000 });
+    await stageOnLists(db, 5, { name: "Frobozz Palace 9000", weightMg: 900_000 });
+    await stageOnLists(db, 4, { name: "Frobozz Hydroseal 20", weightMg: 60_000 });
+    expect(await corroborateCatalog(db, 2)).toMatchObject({ promoted: 2, skipped: 1 });
+    const names = async () => ((await db.select().from(schema.catalogItems)) as any[]).map((r) => r.name).sort();
+    // (three names under one new maker: it is split out as their brand)
+    expect(await names()).toEqual(["Hydroseal 20", "Palace 9000"]);
+    // the one left over is next night's
+    expect((await corroborateCatalog(db, 2)).promoted).toBe(1);
+    expect(await names()).toEqual(["Hydroseal 20", "Megapack 9000", "Palace 9000"]);
+  });
+
   it("does NOT promote below the distinct-list threshold (K=3)", async () => {
     await stageOnLists(db, 2, { name: "Frobozz Megapack 9000", weightMg: 800_000 });
     const r = await corroborateCatalog(db);

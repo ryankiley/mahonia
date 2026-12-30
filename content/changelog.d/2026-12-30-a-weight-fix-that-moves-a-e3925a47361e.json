@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "fixed": [
+    "A weight fix that moves a catalog item a long way now waits for a check instead of applying at once.",
+    "Picking a catalog item counts toward its ranking once an hour, so a loop can't push an item to the top of search."
+  ]
+}

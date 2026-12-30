@@ -16,6 +16,8 @@ interface CorrectionResult {
   status: "applied" | "proposed" | "noop" | "rejected" | "notfound";
   weightMg?: number;
   itemName?: string;
+  /** on a proposed fix: a source link, or a check of a change this large */
+  waitsFor?: "source" | "check";
 }
 
 // Closed, open on a target, or sending for it. One value, so nothing can be sending for

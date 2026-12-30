@@ -14,7 +14,8 @@ const ITEM_EDIT_WINDOW_MS = 60 * 60_000; // 1 hour
 
 // "Fix a weight for everyone" (wiki edit). Trust-tiered in proposeCorrection:
 // uncited/community values apply instantly; verified values need a trusted
-// citation to auto-apply, else they're recorded as `proposed`.
+// citation to auto-apply, else they're recorded as `proposed`. A large change is
+// recorded as `proposed` whatever it cites.
 export default defineEventHandler(async (event) => {
   setNoIndex(event);
   await rateLimit(event, "catalog-correct");
