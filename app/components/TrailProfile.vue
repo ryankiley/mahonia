@@ -619,8 +619,7 @@ const id = useId();
     </svg>
     <!-- The scale, in HTML rather than <text> inside the SVG: preserveAspectRatio="none"
          stretches glyphs horizontally, so any label drawn in there would distort with the
-         container. A handful of marks only — three on a phone, seven at full width (see
-         the CSS). A profile is a silhouette for recognition, and a full axis would invite
+         container. Three marks only. A profile is a silhouette for recognition, and a full axis would invite
          reading distances off the shape, which the vertical exaggeration makes untrue. -->
     <!-- The readout FOLLOWS the pointer rather than rewriting the scale below. Swapping
          those figures meant the numbers you were reading changed under you while the ones
@@ -655,9 +654,6 @@ const id = useId();
       <span :class="{ 'is-hard': isSteep(hover.grade) }">{{ readGrade(hover.grade) }}</span>
     </div>
 
-    <!-- All twenty-five ticks are always rendered and CSS chooses how many to show, so
-         there is no resize listener and no layout read — the count is a question about
-         available width, which is the one question CSS is better at than we are. -->
     <figcaption v-if="cuts.length" class="tprofile__hikes" aria-hidden="true">
       <span v-for="(h, i) in hikeScales" :key="i" class="tprofile__hike" :style="{ left: h.left, width: h.width }">
         <span>0 {{ distanceUnit }}</span>
@@ -735,40 +731,13 @@ const id = useId();
     display: none;
   }
 }
-/* Three on a phone, five from the stacking breakpoint, seven on a full-width column.
-   Each rule RESETS before selecting, because the subsets aren't cumulative — every fourth
-   of 25 doesn't contain every sixth — so letting the narrower rule survive would union the
-   two into a set that isn't evenly spaced.
-
-   Seven and not nine: the shown marks are evenly spaced by INDEX, which is what lets
-   space-between keep them evenly spaced by DISTANCE, and at the column's capped 1333px
-   nine sits ~148px apart where seven sits ~190px. Nine fits and reads as clutter — a scale
-   is a frame of reference, and one you have to scan has stopped being one. */
+/* Three at every width, the ends and the middle: a frame of reference, and the cursor reads the
+   rest. */
 .tprofile__scale span {
   display: none;
 }
 .tprofile__scale span:nth-child(12n + 1) {
   display: block;
-}
-/* `:nth-child(n)` and not a bare `span` for the reset: it matches everything just the
-   same, but at the SAME specificity as the selection rules it has to clear. A plain
-   element selector loses to them, so the breakpoints unioned instead of replacing and the
-   marks came out unevenly spaced — 0, 6.6, 10, 13.3 — which is worse than too many. */
-@media (min-width: $bp-stack) {
-  .tprofile__scale span:nth-child(n) {
-    display: none;
-  }
-  .tprofile__scale span:nth-child(6n + 1) {
-    display: block;
-  }
-}
-@media (min-width: $bp-full) {
-  .tprofile__scale span:nth-child(n) {
-    display: none;
-  }
-  .tprofile__scale span:nth-child(4n + 1) {
-    display: block;
-  }
 }
 /* Actual dots, not dashes. A zero-length dash with a ROUND cap renders as a circle whose
    diameter is the stroke width — `2 3` drew stubby rectangles instead, which read as a

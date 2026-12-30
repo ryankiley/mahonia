@@ -131,7 +131,7 @@
    the corner is this card's, concentric with it, one padding in */
 .routemap__wpname {
   width: 100%;
-  border-radius: calc(var(--radius-3) - var(--space-3));
+  border-radius: var(--radius-2);
 }
 /* A CARD TO READ: a place's, or a reader's pin. Its name is the title, at an item name's
    size and ink; what it is and when under it, a step back.
@@ -175,7 +175,7 @@
   color: var(--foreground-primary);
   display: inline-flex;
   align-items: center;
-  gap: var(--space-half);
+  gap: var(--space-1);
   align-self: flex-start;
   margin-inline-start: var(--space-2);
 }
@@ -189,7 +189,7 @@
 .routemap__wpdel {
   min-height: var(--control-h);
   padding-inline: var(--space-2);
-  border-radius: calc(var(--radius-3) - var(--space-3));
+  border-radius: var(--radius-2);
   color: var(--danger);
   text-align: start;
   transition: background var(--spring-fade-dur) var(--spring-fade);

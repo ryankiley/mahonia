@@ -121,7 +121,7 @@ const note = computed<Note | null>(() => {
    wrap beside an "OK", and two answers drop under them. */
 .routefile__note.is-card {
   align-items: center;
-  gap: var(--space-2) var(--space-3);
+  gap: var(--space-2) var(--space-4);
 }
 .is-card > .routefile__text {
   flex: 1 1 auto;

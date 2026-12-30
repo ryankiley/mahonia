@@ -154,6 +154,9 @@ describe("a blank day", () => {
     mountPlan();
     const li = row(1).element;
     const field = title(1).element;
+    expect(row(1).find('[aria-label^="Note for day"]').exists()).toBe(false);
+    field.focus(); // its heading offers the note
+    await flushPromises();
     const next = note(1).element;
     // Tab out of the field: focus is on the next one by the time the change has applied
     next.focus();
@@ -513,13 +516,13 @@ describe("a day's hike", () => {
 // The title is the owner's and is the heading; "Day #" and the date are the calendar's,
 // on one line under it (Ryan, 2026-12-06)
 describe("a day's title", () => {
-  it("is the heading, with the day's number and date on a line under it", () => {
+  it("is the heading, which is the day's number until it has one, over its date", async () => {
     mountPlan();
     // the folder header's title cell, holding the field the way a folder's holds its name
     expect(row(0).get(".folder__title").find('[aria-label="Title for day 1"]').exists()).toBe(true);
-    expect(title(0).element.placeholder).toBe("Add a title");
+    expect(title(0).element.placeholder).toBe("Day 1");
     // 2026-07-01 is a Wednesday
-    expect(row(0).get(".plan__daydate").text()).toBe("Day 1 · Wednesday, July 1");
+    expect(row(0).get(".plan__daydate").text()).toBe("Wednesday, July 1");
   });
 
   it("makes the blank day it's typed on, and an empty one clears it", async () => {
@@ -573,16 +576,20 @@ describe("a day's rides and beds", () => {
     expect(controller.updateDay.mock.calls.length).toBe(calls);
   });
 
-  // the gear list's blank row over "Add an item" (Ryan, 2026-12-22): every part of the row
-  // there from the start, last on the day, the link to add the next thing still under it
-  it("opens a whole row, last on the day, with the add link still under it", async () => {
+  // the gear list's blank row: it stands where the add link was, and the link comes back once
+  // the row is something
+  it("opens a row where the add link was, last on the day, and the link waits", async () => {
     mountPlan();
     await adder(0).trigger("click");
     const draft = row(0).get("[data-draft]");
     expect(draft.element.nextElementSibling).toBeNull();
     expect(draft.findAll("input, textarea").map((f) => f.attributes("placeholder"))).toEqual(["Add something", "Time", "Add a note"]);
     expect(document.activeElement).toBe(blank(0).element);
-    expect(adder(0).text()).toBe("Add something");
+    expect(row(0).get(".plan__wpadd").classes()).toContain("is-waiting");
+    await blank(0).setValue("Bus");
+    blank(0).element.blur();
+    await flushPromises();
+    expect(row(0).get(".plan__wpadd").classes()).not.toContain("is-waiting");
   });
 
   it("holds the row open while its time and note are filled in, then adds it whole where its time goes", async () => {
@@ -621,30 +628,6 @@ describe("a day's rides and beds", () => {
       expect(named(0).map((f) => f.element.value)).toContain("Taxi");
     } finally {
       hasFocus.mockRestore();
-    }
-  });
-
-  it("lets go of a day's add links when another day's row opens while its own is closing", async () => {
-    delete document.documentElement.dataset.input; // nothing folds for the keyboard
-    const runs: { target: Element; live: boolean }[] = [];
-    const was = Element.prototype.animate;
-    Element.prototype.animate = function (this: Element) {
-      const run = { target: this, live: true };
-      runs.push(run);
-      return { finished: new Promise(() => {}), cancel: () => (run.live = false), reverse: () => {} } as unknown as Animation;
-    };
-    try {
-      mountPlan();
-      await adder(0).trigger("click");
-      await nextTick();
-      runs.length = 0;
-      blank(0).element.blur();
-      const under = row(0).get(".plan__wpadd").element;
-      expect(runs.some((r) => r.target === under && r.live)).toBe(true);
-      await adder(1).trigger("click");
-      expect(runs.some((r) => r.target === under && r.live)).toBe(false);
-    } finally {
-      Element.prototype.animate = was;
     }
   });
 

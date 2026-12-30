@@ -116,8 +116,8 @@ const name = computed(() => (props.days > 1 && props.path.days.length ? daysName
 .pathpanel__disc {
   display: grid;
   place-items: center;
-  width: calc(28 * var(--px));
-  height: calc(28 * var(--px));
+  width: var(--space-5);
+  height: var(--space-5);
   border-radius: var(--radius-round);
   background: var(--day);
   color: var(--map-background);
