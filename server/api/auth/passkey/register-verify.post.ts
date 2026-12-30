@@ -4,6 +4,7 @@ import { cleanPasskeyLabel, existingCredentialIds, savePasskey } from "../../../
 import { canSendEmail, sendPasskeyAddedNotice } from "../../../utils/email";
 import { isUniqueViolation } from "../../../utils/db";
 import { readJsonBodyCapped } from "../../../utils/http";
+import { overSubjectLimit } from "../../../utils/rateLimit";
 import { requirePasskeyRoom, takeChallenge, verifyPasskeyRegistration } from "../../../utils/passkeys";
 
 // Step 2 of adding a passkey: verify what the authenticator produced and store
@@ -61,8 +62,14 @@ export default defineEventHandler(async (event) => {
   // Tell the owner. Best-effort and never allowed to fail the registration it rode
   // in on: a passkey that saved but whose notice didn't send is a strictly better
   // outcome than the reverse.
-  if (canSendEmail()) {
-    await sendPasskeyAddedNotice(user.email, label).catch((e) => console.error("[passkey notice]", e));
+  //
+  // Without the key's name while the address is unproven: the name is sixty characters
+  // of the signer's choosing, and on an account made by passkey signup nobody has shown
+  // the address is theirs, so this was a way to mail a stranger a line of your own from
+  // Mahonia's address. And within what one address is mailed in an hour, which adding a
+  // key and removing it again, over and over, otherwise had no ceiling on.
+  if (canSendEmail() && !(await overSubjectLimit("auth-mail-to", user.email).catch(() => true))) {
+    await sendPasskeyAddedNotice(user.email, user.unproven ? null : label).catch((e) => console.error("[passkey notice]", e));
   }
 
   return { ok: true as const };

@@ -19,7 +19,7 @@ import { ACCOUNT_DDL } from "../server/utils/accountSchema";
 import { sweepExpiredAuth } from "../server/utils/authSession";
 import { LISTS_DDL, SNAPSHOTS_DDL } from "../server/utils/db";
 import { pkceChallenge, redirectWith } from "../server/utils/oauth";
-import { REGISTERED_CLIENT_PREFIX, _forgetClientDocuments, redirectUriAllowed } from "../server/utils/oauthClients";
+import { REGISTERED_CLIENT_PREFIX, _forgetClientDocuments, reapUnusedClients, redirectUriAllowed, registerOAuthClient } from "../server/utils/oauthClients";
 import { randomSecret, sha256Hex } from "../server/utils/tokens";
 import { VAULT_DDL } from "../server/utils/vaultSchema";
 import { createTestDb, type TestDb } from "./helpers/db";
@@ -432,6 +432,44 @@ describe("a signed-in app at the gear tools", () => {
     expect((await apps(me)).map((a) => a.scope)).toEqual(["read"]);
   });
 
+  // The row keeps the current refresh hash and the one before it. A thief who refreshed
+  // twice had pushed the owner's copy out of both, so it matched nothing: the owner
+  // signed in again to a new grant and the thief's lived on.
+  it("ends the grant on a refresh token rotated away two rotations ago, however long ago", async () => {
+    const owner = await connect(cookie, "write offline_access");
+    const once = await refreshWith(owner.refresh);
+    const twice = await refreshWith(once.body.refresh_token as string);
+    expect(twice.status).toBe(200);
+    // every token the grant issues names the same grant
+    const family = (t: string) => t.slice(APP_REFRESH_PREFIX.length, t.indexOf("."));
+    expect(family(twice.body.refresh_token as string)).toBe(family(owner.refresh));
+    // inside the race window too: the owner's token is not the one the last rotation retired
+    expect((await refreshWith(owner.refresh)).body.error).toBe("invalid_grant");
+    expect((await gear(twice.body.access_token as string)).status).toBe(401);
+    expect((await refreshWith(twice.body.refresh_token as string)).body.error).toBe("invalid_grant");
+  });
+
+  it("can't be ended by a made-up token, or by another client holding a real one", async () => {
+    const owner = await connect(cookie, "write offline_access");
+    const family = owner.refresh.slice(APP_REFRESH_PREFIX.length, owner.refresh.indexOf("."));
+    expect((await refreshWith(`${APP_REFRESH_PREFIX}${"A".repeat(22)}.${"B".repeat(43)}`)).body.error).toBe("invalid_grant");
+    expect((await refreshWith(`${APP_REFRESH_PREFIX}${family}.${"B".repeat(43)}`, CODE_CLIENT)).body.error).toBe("invalid_grant");
+    expect((await gear(owner.access)).status).toBe(200);
+    const next = await refreshWith(owner.refresh);
+    expect(next.status).toBe(200);
+    expect((await hit(revoke, "/revoke", { form: { token: next.body.refresh_token as string } })).status).toBe(200);
+  });
+
+  it("moves a grant from before refresh tokens named theirs onto one that does, at its next refresh", async () => {
+    const owner = await connect(cookie, "write offline_access");
+    const legacy = `${APP_REFRESH_PREFIX}${"L".repeat(43)}`;
+    await db.update(schema.accessTokens).set({ refreshHash: sha256Hex(legacy), refreshFamily: null }).where(eq(schema.accessTokens.tokenHash, sha256Hex(owner.access)));
+    const next = await refreshWith(legacy);
+    expect(next.status).toBe(200);
+    expect(next.body.refresh_token).toContain(".");
+    expect((await hit(revoke, "/revoke", { form: { token: next.body.refresh_token as string } })).status).toBe(200);
+  });
+
   it("ends at the revocation endpoint, from the account page, or with the account", async () => {
     ({ access, refresh } = await connect(cookie, "write"));
     expect((await hit(revoke, "/revoke", { form: { token: refresh } })).status).toBe(200);
@@ -469,6 +507,29 @@ describe("a client that registers itself", () => {
     expect(tokens.status).toBe(200);
     expect((await gear(tokens.body.access_token as string)).status).toBe(200);
     expect((await apps(other)).map((a) => a.label)).toEqual(["Cursor"]);
+  });
+
+  // Registering is open to anyone and writes a row each time.
+  it("drops a registration a month old that nobody signed in through, and keeps one somebody did", async () => {
+    const monthsAgo = new Date(Date.now() - 45 * 86_400_000);
+    const make = async (name: string, createdAt?: Date) => {
+      const { clientId } = await registerOAuthClient(db, { clientName: name, redirectUris: ["https://cursor.test/oauth/callback"] });
+      if (createdAt) await db.update(schema.oauthClients).set({ createdAt }).where(eq(schema.oauthClients.clientId, clientId));
+      return clientId;
+    };
+    const unused = await make("Never used", monthsAgo);
+    const used = await make("Cursor", monthsAgo);
+    const fresh = await make("Registered today");
+    // somebody signs in through the second
+    const who = (await signInCookie(db, other)).cookie;
+    const { query, verifier } = request({ client_id: used, redirect_uri: "https://cursor.test/oauth/callback" });
+    const { code } = await allow(who, query);
+    expect((await exchange(code, verifier, { client_id: used, redirect_uri: "https://cursor.test/oauth/callback" })).status).toBe(200);
+
+    expect(await reapUnusedClients(db)).toBe(1);
+    const left = (await db.select().from(schema.oauthClients)).map((c) => c.clientId);
+    expect(left).toEqual(expect.arrayContaining([used, fresh]));
+    expect(left).not.toContain(unused);
   });
 
   it("registers Cursor as Cursor registers, keeping the callbacks it can send back to", async () => {

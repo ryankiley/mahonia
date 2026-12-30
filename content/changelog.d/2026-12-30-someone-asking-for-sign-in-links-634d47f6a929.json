@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "fixed": [
+    "Someone asking for sign-in links in your name can no longer keep your own link from working.",
+    "Sign-in emails to one address are limited by the hour, so an inbox can't be flooded with them.",
+    "Signing out everywhere also cancels any sign-in links still waiting in your inbox.",
+    "Proving an address is yours now switches off a gear share link set up before you did."
+  ]
+}

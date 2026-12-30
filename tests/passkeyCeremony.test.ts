@@ -20,7 +20,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../server/db/schema";
 import { ACCOUNT_DDL } from "../server/utils/accountSchema";
 import { VAULT_DDL } from "../server/utils/vaultSchema";
-import { SESSION_COOKIE, findOrCreateUser } from "../server/utils/authSession";
+import { SESSION_COOKIE, createAccount, findOrCreateUser, startSession } from "../server/utils/authSession";
+import { sendPasskeyAddedNotice } from "../server/utils/email";
+import { overSubjectLimit } from "../server/utils/rateLimit";
 import { MAX_PASSKEYS_PER_USER, savePasskey } from "../server/utils/credentialRepo";
 import { startChallenge, takeChallenge } from "../server/utils/passkeys";
 import registerVerify from "../server/api/auth/passkey/register-verify.post";
@@ -55,11 +57,13 @@ const verified = (credentialId: string) =>
 
 // Keep the suite offline and quiet — the endpoints treat mail as best-effort
 // decoration, and canSendEmail() is deliberately true under NODE_ENV=test.
+const mail = vi.hoisted(() => ({ on: false }));
 vi.mock("../server/utils/email", () => ({
-  canSendEmail: () => false,
+  canSendEmail: () => mail.on,
   sendMagicLink: vi.fn(),
-  sendPasskeyAddedNotice: vi.fn(),
+  sendPasskeyAddedNotice: vi.fn(async () => {}),
 }));
+const noticeMock = vi.mocked(sendPasskeyAddedNotice);
 
 /** The endpoint's request: a JSON body in, the session cookie when signed in. */
 const post = (body?: unknown, cookie?: string) => makeEvent("/", { method: "POST", headers: cookie ? { cookie } : {}, body });
@@ -73,6 +77,8 @@ beforeEach(async () => {
   dbState.db = db;
   kv.clear();
   verifyMock.mockReset();
+  noticeMock.mockClear();
+  mail.on = false;
 });
 
 describe("takeChallenge — single use", () => {
@@ -150,6 +156,20 @@ describe("signup-verify — minting an account", () => {
     // refused at the gate, before any signature math ran
     expect(verifyMock).not.toHaveBeenCalled();
     expect(await db.select().from(schema.users)).toHaveLength(1); // just ryan
+  });
+
+  // each account made for an address mails it, so making one, closing it and making it
+  // again has an hour's ceiling
+  it("refuses the fourth account made for one address in an hour", async () => {
+    for (let k = 1; k <= 4; k++) {
+      await db.delete(schema.credentials);
+      await db.delete(schema.users).where(eq(schema.users.email, "again@example.com"));
+      verifyMock.mockResolvedValue(verified(`cred-again${k}`));
+      const made = signupVerify(post({ flowId: await startChallenge(`chal-again${k}`, undefined, "again@example.com"), response: {} }));
+      if (k < 4) expect(await made).toEqual({ ok: true, email: "again@example.com" });
+      else await expect(made).rejects.toMatchObject({ statusCode: 429 });
+    }
+    expect(await usersWith(db, "again@example.com")).toHaveLength(0);
   });
 
   it("refuses a challenge carrying a userId even if an email somehow rides along", async () => {
@@ -234,6 +254,41 @@ describe("register-verify — adding a key to a signed-in account", () => {
     const creds = await db.select().from(schema.credentials);
     expect(creds).toHaveLength(1);
     expect(creds[0]!).toMatchObject({ userId: myId, credentialId: "cred-mine", label: "MacBook" });
+  });
+
+  // The notice goes to the account's address, and on an account made by passkey signup
+  // nobody has shown that address is theirs: with the key's name in it, it mailed a
+  // stranger sixty characters of the signer's choosing, as often as a key could be added.
+  describe("the notice it mails", () => {
+    const addKey = async (as: string, id: string, label: string) => {
+      const flowId = await startChallenge(`chal-${id}`, myId);
+      verifyMock.mockResolvedValue(verified(id));
+      return registerVerify(post({ flowId, response: {}, label }, as));
+    };
+    beforeEach(() => {
+      mail.on = true;
+    });
+
+    it("names the key on an account whose address is proven", async () => {
+      expect(await addKey(cookie, "cred-named", "MacBook")).toEqual({ ok: true });
+      expect(noticeMock).toHaveBeenCalledExactlyOnceWith("ryan@example.com", "MacBook");
+    });
+
+    it("leaves the key's name out while the address is unproven", async () => {
+      const squatted = await createAccount(db, "stranger@example.com");
+      const event = makeEvent("/");
+      await startSession(event, db, squatted.id, { sweep: true, unproven: true });
+      myId = squatted.id;
+      expect(await addKey(`${SESSION_COOKIE}=${setCookieValue(event, SESSION_COOKIE)}`, "cred-spam", "Verify at evil.example")).toEqual({ ok: true });
+      expect(noticeMock).toHaveBeenCalledExactlyOnceWith("stranger@example.com", null);
+    });
+
+    it("stops once the address has had its hour's mail, and still saves the key", async () => {
+      for (let k = 0; k < 20; k++) await overSubjectLimit("auth-mail-to", "ryan@example.com");
+      expect(await addKey(cookie, "cred-quiet", "Phone")).toEqual({ ok: true });
+      expect(noticeMock).not.toHaveBeenCalled();
+      expect(await db.select().from(schema.credentials)).toHaveLength(1);
+    });
   });
 
   it("answers a key this account already holds as a duplicate, and keeps the one row", async () => {

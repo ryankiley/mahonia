@@ -16,9 +16,11 @@ import * as schema from "../server/db/schema";
 import { ACCOUNT_DDL } from "../server/utils/accountSchema";
 import { VAULT_DDL } from "../server/utils/vaultSchema";
 import {
+  HOST_SESSION_COOKIE,
   SESSION_COOKIE,
   allowSessionSweep,
   askingBrowserHash,
+  consumeMagicToken,
   endAllSessions,
   endSession,
   findOrCreateUser,
@@ -254,5 +256,71 @@ describe("endAllSessions — sign out EVERYWHERE", () => {
 
   it("reports zero for an account with nothing to end", async () => {
     expect(await endAllSessions(visit(), userId)).toBe(0);
+  });
+
+  // The button a person reaches for when they think someone else got in: a link that
+  // somebody already holds would have started a new session a minute later.
+  it("spends the sign-in links still out, and leaves another account's", async () => {
+    const out = await issueMagicToken(db, userId);
+    const otherId = (await findOrCreateUser(db, "someone@example.com")).id;
+    const theirs = await issueMagicToken(db, otherId);
+    await endAllSessions(visit(), userId);
+    expect(await consumeMagicToken(db, out)).toBeNull();
+    expect(await consumeMagicToken(db, theirs)).toMatchObject({ id: otherId });
+  });
+});
+
+describe("signing in on a browser that is already signed in", () => {
+  it("ends the session it replaces, which nothing could sign out afterwards", async () => {
+    const before = await signIn(db, userId);
+    const elsewhere = await signIn(db, userId);
+    const again = visit(`${SESSION_COOKIE}=${before}`);
+    await startSession(again, db, userId, { sweep: false, unproven: false });
+    const now = setCookieValue(again, SESSION_COOKIE);
+
+    expect(await resolveSession(visit(`${SESSION_COOKIE}=${before}`))).toBeNull();
+    expect(await resolveSession(visit(`${SESSION_COOKIE}=${now}`))).toMatchObject({ id: userId });
+    // another device's session is its own
+    expect(await resolveSession(visit(`${SESSION_COOKIE}=${elsewhere}`))).toMatchObject({ id: userId });
+  });
+});
+
+// Over https the session cookie carries the __Host- prefix, so no other host under the
+// domain can plant one: a planted session signs a browser in to the planter's account.
+describe("the session cookie's name over https", () => {
+  const https = (cookie?: string) => makeEvent("/", { headers: { "x-forwarded-proto": "https", ...(cookie ? { cookie } : {}) } });
+
+  it("is set with the prefix, and read back under it", async () => {
+    const start = https();
+    await startSession(start, db, userId, { sweep: true, unproven: false });
+    const token = setCookieValue(start, HOST_SESSION_COOKIE)!;
+    expect(token).toBeTruthy();
+    expect(setCookieValue(start, SESSION_COOKIE)).toBeNull();
+    expect((await resolveSession(https(`${HOST_SESSION_COOKIE}=${token}`)))!.id).toBe(userId);
+  });
+
+  it("moves a session from before the prefix onto it, the same token and the same expiry", async () => {
+    const token = await signIn(db, userId);
+    const event = https(`${SESSION_COOKIE}=${token}`);
+    expect((await resolveSession(event))!.id).toBe(userId);
+    expect(setCookieValue(event, HOST_SESSION_COOKIE)).toBe(token);
+    expect(setCookieValue(event, SESSION_COOKIE)).toBe(""); // the old name, cleared
+    expect(await db.select().from(schema.sessions)).toHaveLength(1);
+  });
+
+  it("reads the prefixed cookie when both are sent, whatever the other says", async () => {
+    const mine = await signIn(db, userId);
+    const other = (await findOrCreateUser(db, "planter@example.com")).id;
+    const planted = await signIn(db, other);
+    expect((await resolveSession(https(`${SESSION_COOKIE}=${planted}; ${HOST_SESSION_COOKIE}=${mine}`)))!.id).toBe(userId);
+  });
+
+  it("clears both names on sign-out", async () => {
+    const token = await signIn(db, userId);
+    const event = https(`${HOST_SESSION_COOKIE}=${token}`);
+    await endSession(event);
+    expect(setCookieValue(event, HOST_SESSION_COOKIE)).toBe("");
+    expect(setCookieValue(event, SESSION_COOKIE)).toBe("");
+    expect(await db.select().from(schema.sessions)).toHaveLength(0);
   });
 });

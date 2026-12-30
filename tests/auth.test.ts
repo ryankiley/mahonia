@@ -4,19 +4,25 @@ import * as schema from "../server/db/schema";
 import { ACCOUNT_DDL } from "../server/utils/accountSchema";
 import {
   MAGIC_LINK_TTL_MS,
+  MAX_LIVE_LINKS,
   claimUnverifiedAccount,
   consumeMagicToken,
   createAccount,
   findOrCreateUser,
   issueMagicToken,
   normalizeEmail,
+  reapUnusedAccounts,
   redeemMagicLink,
   sweepExpiredAuth,
 } from "../server/utils/authSession";
 import { mintAccessToken, resolveBearer } from "../server/utils/accessTokens";
 import { existingCredentialIds, savePasskey } from "../server/utils/credentialRepo";
 import { sha256Hex } from "../server/utils/tokens";
-import { createTestDb, type TestDb } from "./helpers/db";
+import { LISTS_DDL, SNAPSHOTS_DDL } from "../server/utils/db";
+import { mintVault } from "../server/utils/vaultAuth";
+import { VAULT_DDL } from "../server/utils/vaultSchema";
+import { setVaultShare, sharedGearByCode, vaultShareCode } from "../server/utils/vaultShare";
+import { createTestDb, makeList, type TestDb } from "./helpers/db";
 import { PASSKEY } from "./helpers/session";
 
 describe("normalizeEmail — the identity rule", () => {
@@ -34,6 +40,15 @@ describe("normalizeEmail — the identity rule", () => {
     // character there dresses one address as another
     for (const bad of ["a\u202Emoc.elpmaxe@b.com", "ry\u200Ban@example.com", "ryan@exam\u2060ple.com"])
       expect(normalizeEmail(bad)).toBeNull();
+  });
+
+  it("rejects a mailbox dressed as an address", () => {
+    // a mail provider reads a display name, a list or a comment as written, so each of
+    // these was an address that mailed someone else
+    for (const bad of ["x<victim@evil.example>", "a,b@example.com", '"q"@example.com', "a(b)@example.com", "a;b@example.com", "a@[203.0.113.7].com", "a\\b@example.com"])
+      expect(normalizeEmail(bad)).toBeNull();
+    for (const good of ["first.last+tag@example.com", "o'neil@example.co.uk", "a_b-c@sub.example.com"])
+      expect(normalizeEmail(good)).toBe(good);
   });
 
   it("rejects an absurdly long address rather than storing it", () => {
@@ -97,12 +112,28 @@ describe("magic links", () => {
     expect(await consumeMagicToken(db, token)).toBeNull();
   });
 
-  it("invalidates the previous link when a new one is requested", async () => {
+  // Every new link used to spend the one before it, so anyone who knew an address could
+  // keep its owner out by asking for a link in their name every few seconds.
+  it("keeps the newest few links good, so a stranger's ask doesn't spend the owner's", async () => {
+    const mine = await issueMagicToken(db, userId);
+    for (let k = 1; k < MAX_LIVE_LINKS; k++) await issueMagicToken(db, userId);
+    expect((await consumeMagicToken(db, mine))?.id).toBe(userId);
+  });
+
+  it("spends the oldest link once more are out than are kept", async () => {
+    const oldest = await issueMagicToken(db, userId);
+    const next = await issueMagicToken(db, userId);
+    for (let k = 1; k < MAX_LIVE_LINKS; k++) await issueMagicToken(db, userId);
+    expect(await consumeMagicToken(db, oldest)).toBeNull();
+    expect((await consumeMagicToken(db, next))?.id).toBe(userId);
+  });
+
+  it("spends the other links still out when one is used", async () => {
     const first = await issueMagicToken(db, userId);
     const second = await issueMagicToken(db, userId);
-    // an inbox must never hold two simultaneously-valid keys to one account
-    expect(await consumeMagicToken(db, first)).toBeNull();
     expect((await consumeMagicToken(db, second))?.id).toBe(userId);
+    // an inbox holds no working key once its owner has signed in
+    expect(await consumeMagicToken(db, first)).toBeNull();
   });
 
   it("keeps one user's link from opening another's account", async () => {
@@ -199,7 +230,8 @@ describe("a sign-in link signs in only the browser that asked, unasked", () => {
 describe("an address is only a claim until a link comes back", () => {
   let db: TestDb;
   beforeEach(async () => {
-    db = await createTestDb(ACCOUNT_DDL);
+    // the claim also reaches the vault, the lists and their recovery points
+    db = await createTestDb(ACCOUNT_DDL, VAULT_DDL, LISTS_DDL, SNAPSHOTS_DDL);
   });
 
   const liveSession = (userId: number, tokenHash: string) =>
@@ -294,6 +326,30 @@ describe("an address is only a claim until a link comes back", () => {
     expect(await db.select().from(schema.oauthCodes)).toEqual([]);
   });
 
+  // What outlives every credential: a link INTO the account. Left on, /g/CODE went on
+  // showing whatever the owner then put in My Gear, under the name they chose; and a
+  // list the stranger still holds the edit link to went on carrying the owner's byline.
+  it("turns off the gear share link the stranger left on, and takes the account's name off their lists", async () => {
+    const seeded = await createAccount(db, "ryan@example.com");
+    const vaultId = await mintVault(db, seeded.id);
+    const code = await setVaultShare(db, vaultId, true);
+    const theirs = await makeList(db, "Planted", { authorUserId: seeded.id });
+    await db.insert(schema.listSnapshots).values({ listId: theirs.id, version: 1, snapshot: { meta: {}, data: { folders: [], items: [] } } as never, editorUserId: seeded.id });
+    expect(await sharedGearByCode(db, code!)).not.toBeNull();
+
+    await signInWithLink(await issueMagicToken(db, seeded.id));
+
+    expect(await sharedGearByCode(db, code!)).toBeNull();
+    expect(await vaultShareCode(db, vaultId)).toBeNull();
+    const [list] = await db.select().from(schema.lists).where(eq(schema.lists.id, theirs.id));
+    expect(list!.authorUserId).toBeNull();
+    expect((await db.select().from(schema.listSnapshots))[0]!.editorUserId).toBeNull();
+    // the owner's own, made once the address is proven, stay: this happens once
+    const mine = await setVaultShare(db, vaultId, true);
+    await signInWithLink(await issueMagicToken(db, seeded.id));
+    expect(await vaultShareCode(db, vaultId)).toBe(mine);
+  });
+
   it("leaves an ordinary sign-in alone — a second device doesn't sign the first one out", async () => {
     const user = await findOrCreateUser(db, "ryan@example.com");
     await liveSession(user.id, "phone");
@@ -377,5 +433,53 @@ describe("sweepExpiredAuth", () => {
     await sweepExpiredAuth(db);
     const rows = await db.select().from(schema.authTokens);
     expect(rows.map((r) => r.tokenHash)).toEqual(["fresh-consumed"]);
+  });
+});
+
+// Asking for a sign-in link makes the account's row, for any address anyone types.
+describe("reapUnusedAccounts", () => {
+  let db: TestDb;
+  const MONTHS_AGO = new Date(Date.now() - 45 * 86_400_000);
+  const aged = async (email: string) => {
+    const { id } = await findOrCreateUser(db, email);
+    await db.update(schema.users).set({ createdAt: MONTHS_AGO, lastSeenAt: MONTHS_AGO }).where(eq(schema.users.id, id));
+    return id;
+  };
+  const left = async () => (await db.select().from(schema.users)).map((u) => u.email).sort();
+  beforeEach(async () => {
+    db = await createTestDb(ACCOUNT_DDL, VAULT_DDL, LISTS_DDL, SNAPSHOTS_DDL);
+  });
+
+  it("drops an account a month old that nobody got into, and frees its address", async () => {
+    await aged("typed-by-a-script@example.com");
+    await findOrCreateUser(db, "asked-today@example.com");
+    expect(await reapUnusedAccounts(db)).toBe(1);
+    expect(await left()).toEqual(["asked-today@example.com"]);
+    // the address is an account again the next time a link is asked for
+    await findOrCreateUser(db, "typed-by-a-script@example.com");
+    expect(await left()).toHaveLength(2);
+  });
+
+  it("keeps an account that holds anything at all", async () => {
+    const signedIn = await aged("signed-in@example.com");
+    await db.insert(schema.sessions).values({ tokenHash: "s", userId: signedIn, expiresAt: new Date(Date.now() + 60_000) });
+    const passkey = await aged("passkey@example.com");
+    await savePasskey(db, { userId: passkey, credentialId: "cred-kept", ...PASSKEY, label: null, unproven: false });
+    const waiting = await aged("link-in-the-inbox@example.com");
+    await issueMagicToken(db, waiting);
+    const token = await aged("token@example.com");
+    await mintAccessToken(db, token, { label: "Claude", scope: "read", unproven: false });
+    const gear = await aged("gear@example.com");
+    await mintVault(db, gear);
+    const lists = await aged("lists@example.com");
+    const list = await makeList(db, "Theirs");
+    await db.insert(schema.listClaims).values({ userId: lists, listId: list.id });
+    const named = await aged("named@example.com");
+    await db.update(schema.users).set({ displayName: "Ryan" }).where(eq(schema.users.id, named));
+    const seen = await aged("came-back@example.com");
+    await db.update(schema.users).set({ lastSeenAt: new Date() }).where(eq(schema.users.id, seen));
+
+    expect(await reapUnusedAccounts(db)).toBe(0);
+    expect(await left()).toHaveLength(8);
   });
 });
