@@ -37,6 +37,8 @@ async function postToResend(payload: Record<string, unknown>, apiKey: string): P
       "Content-Type": "application/json",
     },
     body: JSON.stringify(payload),
+    // the mail API answers directly; the key goes nowhere a redirect says
+    redirect: "error",
     signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
   });
 

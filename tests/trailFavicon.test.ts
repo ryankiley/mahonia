@@ -170,6 +170,25 @@ describe("cacheFaviconForHost", () => {
     expect(calls).toBe(1);
   });
 
+  // A full table used to refuse every new host, so filling it with made-up domains left
+  // every trail linked afterwards without its mark.
+  it("makes room in a full table: a host with no icon goes first, then the longest unfetched", async () => {
+    const db = await createTestDb(TRAIL_FAVICONS_DDL);
+    await seed(db, "old.example", ICON, 9_000);
+    await seed(db, "dead.example", null, 1_000);
+    await seed(db, "new.example", ICON, 2_000);
+    stubFetch(() => imageResponse(new Uint8Array([1, 2, 3]), "image/x-icon"));
+    const hosts = async () => (await db.select().from(trailFavicons)).map((r) => r.host).sort();
+
+    expect(await cacheFaviconForHost(db, "fourth.example", 3)).toMatch(/^data:image/);
+    expect(await hosts()).toEqual(["fourth.example", "new.example", "old.example"]);
+    expect(await cacheFaviconForHost(db, "fifth.example", 3)).toMatch(/^data:image/);
+    expect(await hosts()).toEqual(["fifth.example", "fourth.example", "new.example"]);
+    // a host already in the table is answered from it, and nothing leaves
+    expect(await cacheFaviconForHost(db, "new.example", 3)).toBe(ICON);
+    expect(await hosts()).toEqual(["fifth.example", "fourth.example", "new.example"]);
+  });
+
   it("records a NEGATIVE result so a dead host isn't refetched on every save", async () => {
     const db = await createTestDb(TRAIL_FAVICONS_DDL);
     let calls = 0;

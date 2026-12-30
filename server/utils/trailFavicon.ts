@@ -14,7 +14,7 @@
 // pointing at alltrails.com shares one row, so a popular site costs one fetch a month
 // no matter how many lists link to it.
 
-import { eq, lt } from "drizzle-orm";
+import { eq, lt, sql } from "drizzle-orm";
 import { trailFavicons } from "../db/schema";
 import { countRows, type Db } from "./db";
 import { displayHost, safeUrl } from "../../shared/trailLink";
@@ -36,9 +36,10 @@ const MAX_REDIRECT_HOPS = 5;
 // every refresh is an outbound request on someone else's server.
 export const FAVICON_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 // Ceiling on distinct cached hosts. Any host is accepted, so without a cap a script
-// pasting unique domains grows the table without bound. Past it, new hosts simply
-// render without a mark — the LINK is never blocked.
-const MAX_HOSTS = 5_000;
+// pasting unique domains grows the table without bound. At it, a new host takes the
+// place of an old one (makeRoom): a full table that refused every new host was a
+// script's way to leave every trail linked after it without a mark, for good.
+export const MAX_HOSTS = 5_000;
 // Per sweep, so one night can't turn into a fetch storm.
 const REFRESH_BATCH = 25;
 // …and how many of those run at once. Enough to keep the sweep inside a serverless
@@ -175,6 +176,16 @@ export function warmFavicon(db: Db, trailUrl: string | null | undefined): void {
   if (trailUrl) void faviconForUrl(db, trailUrl);
 }
 
+/** One host out of a full table: a host with no icon before one with, the longest
+ *  unfetched first. One that is still linked comes back the next time its list is
+ *  opened or saved. */
+async function makeRoom(db: Db): Promise<void> {
+  await db.execute(sql`
+    DELETE FROM trail_favicons WHERE host = (
+      SELECT host FROM trail_favicons ORDER BY (data_url IS NOT NULL), fetched_at LIMIT 1
+    )`);
+}
+
 /**
  * Fetch + store a host's favicon if we've never seen it. Best-effort: called
  * fire-and-forget off the save path, and every failure is swallowed.
@@ -185,13 +196,13 @@ export function warmFavicon(db: Db, trailUrl: string | null | undefined): void {
  *
  * Returns the icon to render, so a caller that needs it doesn't re-select the row.
  */
-export async function cacheFaviconForHost(db: Db, host: string): Promise<string | null> {
+export async function cacheFaviconForHost(db: Db, host: string, maxHosts = MAX_HOSTS): Promise<string | null> {
   try {
     // on the common (cached) path this is the only query the whole request needs
     const stored = await storedFavicon(db, host);
     if (stored !== undefined) return stored; // known, positive OR negative
 
-    if ((await countRows(db, trailFavicons)) >= MAX_HOSTS) return null; // ceiling reached — link renders, just unmarked
+    if ((await countRows(db, trailFavicons)) >= maxHosts) await makeRoom(db);
 
     const dataUrl = await fetchFaviconDataUrl(host);
     await db

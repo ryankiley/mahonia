@@ -838,6 +838,38 @@ describe("productUrl — scheme-checked like every other stored link", () => {
   });
 });
 
+describe("what a wire can carry that no editor sends", () => {
+  it("changes nothing for a patch that is no object, where it used to throw", () => {
+    const s = withItem();
+    applyOps(s, [{ t: "addDay", day: { id: "d1", sortOrder: 0 } }, { t: "addWaypoint", waypoint: { id: "w1", kind: "water", alongM: 10 } }, { t: "addRoute", route: { id: "r1" } }] as unknown as Op[]);
+    const before = structuredClone(s);
+    for (const t of ["updateItem", "updateFolder", "updateDay", "updateWaypoint", "updatePerson", "updateRoute"]) {
+      for (const patch of ["a string", 5, true, null]) {
+        const id = { updateItem: "i1", updateFolder: s.folders[0]!.id, updateDay: "d1", updateWaypoint: "w1", updatePerson: "p1", updateRoute: "r1" }[t];
+        expect(() => applyOps(s, [{ t, id, patch }] as unknown as Op[])).not.toThrow();
+      }
+    }
+    expect(s).toEqual(before);
+  });
+
+  // JSON reads 1e999 as Infinity and writes it back as null
+  it("keeps a row's place a finite number", () => {
+    const s = withItem({ sortOrder: Infinity });
+    expect(s.items[0]!.sortOrder).toBe(0);
+    applyOps(s, [{ t: "moveItem", id: "i1", folderId: null, sortOrder: Infinity }]);
+    expect(s.items[0]!.sortOrder).toBe(0);
+    applyOps(s, [{ t: "moveItem", id: "i1", folderId: null, sortOrder: 4 }]);
+    expect(s.items[0]!.sortOrder).toBe(4);
+  });
+
+  it("holds a row's price to the ceiling a piece of My Gear has", () => {
+    const s = withItem({ priceCents: 1e300, currency: "USD" });
+    expect(s.items[0]!.priceCents).toBe(100_000_000);
+    applyOps(s, [{ t: "updateItem", id: "i1", patch: { priceCents: 5e12, currency: "USD" } }]);
+    expect(s.items[0]!.priceCents).toBe(100_000_000);
+  });
+});
+
 describe("isOpObject", () => {
   it("passes an op and rejects everything the reducer already ignores", () => {
     expect(isOpObject({ t: "addItem" })).toBe(true);
