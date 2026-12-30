@@ -52,11 +52,6 @@ const VARIANT_COMMENTARY =
 const COLOUR_WORDS =
   /\b(black|white|grey|gray|blue|navy|red|green|olive|khaki|tan|charcoal|sage|orange|yellow|purple|pink|brown|silver|graphite|slate|teal|maroon|burgundy|cream|beige|ivory|coyote|avalanche|habitat|stone|sand|moss|forest|clay|rust|onyx|midnight|ocean|indigo|cobalt|crimson|scarlet|plum|mocha|espresso|heather|bronze)\b/gi;
 
-// Pole-family items (trekking poles + their baskets/paws) — the ONE class of
-// paired gear that keeps a "per pair" unit label, since single-pole use is a real
-// setup. Used to exempt them from the "drop per pair" rule below.
-const POLE_ITEM = /\b(pole|poles|paw|paws|basket|baskets)\b/i;
-
 // A number and its unit split by a space, in the units normalizeVariant closes up: the
 // one list, so the check can't refuse a unit the normalizer leaves spaced, or miss one.
 const SPACED_UNIT = new RegExp(String.raw`\d\s+(?:${SPACED_UNITS})\b`);
@@ -402,31 +397,6 @@ export function runCatalogChecks(rows: CatalogCsvRow[]): Finding[] {
     }
   }
 
-  // --- ERROR: trekking poles not on the single "per pair" convention -------
-  // Poles are the ONE paired item that keeps a unit label (single-pole use is a
-  // real setup). To avoid a confusing mix of per-pole and per-pair weights, the
-  // catalog standardizes on "per pair" for every pole — so a bare pole, or one
-  // still marked "per pole", is flagged to convert.
-  // Match a name that ENDS in "trekking pole(s)" — a bare "pole" also names tent
-  // poles, pole sets, and pole bags, and a "Trekking Pole Cup" / "Trekking Pole
-  // Holsters" is an accessory FOR poles, not a pair of them.
-  for (const r of rows) {
-    if (/\btrekking\s+poles?$/i.test(r.name.trim()) && !/\bper pair\b/i.test(r.variant ?? "")) {
-      err("pole-unit", rowKey(r), `${gearLabel(r)}: trekking poles should state "per pair" (the catalog's single pole-weight convention)`);
-    }
-  }
-
-  // --- ERROR: "per pair" label on non-pole gear ---------------------------
-  // House policy: worn-as-a-pair apparel (footwear, socks, gaiters, gloves, etc.)
-  // is stored as a PAIR weight with NO label — nobody carries one boot, so the
-  // annotation is noise. Only trekking poles (above) keep a unit. A stray
-  // "per pair" on anything else is a leftover to drop.
-  for (const r of rows) {
-    if (/\bper pair\b/i.test(r.variant ?? "") && !POLE_ITEM.test(r.name)) {
-      err("per-pair-label", rowKey(r), `${gearLabel(r)}: drop "per pair" — worn-pair apparel is stored as a pair weight without the label`);
-    }
-  }
-
   // --- ERROR: variant isn't in canonical form (run normalizeVariant) -------
   for (const r of rows) {
     const v = r.variant ?? "";
@@ -469,13 +439,15 @@ export function runCatalogChecks(rows: CatalogCsvRow[]): Finding[] {
   // A variant exists to tell a row apart from a sibling, or to state a size the
   // maker sells several of. So: "One size" and "Unisex" say nothing; "Standard" on
   // a product with one row is filler; "per bar" on the only row of "Energy Bar"
-  // restates the name (a unit label earns its place only beside a multi-pack
-  // sibling, or on trekking poles).
+  // restates the name, and "per pair" on socks, shoes or trekking poles restates what
+  // the catalog always stores (a unit label earns its place only beside a sibling
+  // counted another way).
   const siblings = (r: CatalogCsvRow) => byProduct.get(`${normKey(r.brand)}|${normKey(r.name)}`)!;
   // a unit label is earned when a sibling row is counted differently: "sleeve of 10"
-  // beside "per tablet", or "per pair" beside "per pole"
-  const hasPackSibling = (r: CatalogCsvRow) =>
-    siblings(r).some((o) => o !== r && /\b(\d+-pack|of \d+|per \w+)\b/i.test(o.variant ?? ""));
+  // beside "per tablet", or "per pair" beside "per pole". Two sizes both "per pair" aren't.
+  const countOf = (r: CatalogCsvRow) => r.variant?.match(/\b(\d+-pack|of \d+|per \w+)\b/i)?.[0].toLowerCase();
+  const countedApart = (r: CatalogCsvRow) =>
+    siblings(r).some((o) => countOf(o) && countOf(o) !== countOf(r));
   for (const r of rows) {
     const v = r.variant ?? "";
     if (!v) continue;
@@ -485,8 +457,8 @@ export function runCatalogChecks(rows: CatalogCsvRow[]): Finding[] {
       err("variant-filler", rowKey(r), `${gearLabel(r)}: "${v}" — "One size" / "Unisex" / "1 serving" distinguish nothing (single-serving is the unmarked default); drop`);
     } else if (single && /^standard$/i.test(v)) {
       err("variant-filler", rowKey(r), `${gearLabel(r)}: "Standard" on a one-row product is filler; drop`);
-    } else if (dims.some((d) => /^per \w+$/i.test(d)) && !/\btrekking\s+poles?$/i.test(r.name.trim()) && !hasPackSibling(r)) {
-      err("variant-filler", rowKey(r), `${gearLabel(r)}: unit label in "${v}" restates the row — only trekking poles, or a row beside a multi-pack sibling, carry one`);
+    } else if (dims.some((d) => /^per \w+$/i.test(d)) && !countedApart(r)) {
+      err("variant-filler", rowKey(r), `${gearLabel(r)}: unit label in "${v}" restates the row — only a row beside a sibling counted another way carries one (paired gear is always stored as the pair)`);
     }
   }
 

@@ -48,12 +48,13 @@ export interface ResearchRow {
   //     maker's chart equivalent belongs in the quote, if anywhere. A second claim on an
   //     axis fails the build whatever its spelling (attr-conflict), and the reseed moves
   //     a row whose variant was tidied to its new text in place, id kept (seedRenames.ts).
-  //   • Worn-in-pairs apparel carries no unit label; only trekking poles say "per pair".
+  //   • Gear used in pairs (shoes, socks, gloves, trekking poles) is stored as the pair, with
+  //     no unit label. A maker who prints one pole's weight has it doubled, and the quote says so.
   //   • A variant exists only to tell a row apart from a sibling, or to state a size the
   //     maker sells several of. "One size", "Unisex", "Standard" on a one-row product, and
   //     "per bar" on the only "Energy Bar" row all say nothing — leave the variant empty.
-  //     A unit label ("per tablet") appears only beside a multi-pack sibling ("sleeve of
-  //     10"), or on trekking poles ("per pair").
+  //     A unit label ("per tablet") appears only beside a sibling counted another way
+  //     ("sleeve of 10", or "per pair" beside "per pole").
   //   • A food row weighs what you CARRY — contents plus pouch — whenever the maker prints a
   //     total/package weight or someone has weighed one (weight_source "measured"). A row
   //     that could only be sourced at net contents says "net" in its variant, and the audit

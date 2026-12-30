@@ -191,7 +191,7 @@ export function runResearchChecks(files: readonly ResearchFile[]): Finding[] {
       }
       const g = mg / 1000;
 
-      // plausibility (a human's list — heavy boots and per-pair poles are legit)
+      // plausibility (a human's list — heavy boots and poles weighed as the pair are legit)
       const range = RANGE_G[r.category_hint ?? "other"] ?? RANGE_G.other!;
       if (g < range[0] || g > range[1]) {
         warn("range", `${where}: ${g.toFixed(0)} g outside ${r.category_hint} range ${range[0]}–${range[1]} g | ${r.weight_value}${r.weight_unit}`);
