@@ -105,6 +105,9 @@ const isCurrent = (e: SwitcherRow) => !!currentShareCode && e.shareCode === curr
 }
 
 .lm__filter {
+  /* over the rows, which scroll up behind it */
+  position: relative;
+  z-index: 1;
   margin-bottom: var(--space-1);
 }
 /* The GROUND, its placeholder and its focus step are the .well atom (controls.scss) —
@@ -145,27 +148,45 @@ const isCurrent = (e: SwitcherRow) => !!currentShareCode && e.shareCode === curr
      clipped row now runs right up to the rule instead of stopping short of it, which
      cropped it "too early above the hairline". */
   padding-bottom: var(--space-1);
-  /* Rows fade out on their way under the search field; they were cropped flat in the open
-     air just below it. The fade grows with the first stretch of scroll, so at rest the
-     first row is whole. A browser without scroll timelines keeps the plain edge. */
+}
+/* Under a search field the scroller's box runs up behind it, so a row dissolves as it
+   slides under the field instead of stopping at a line below it. The padding is what the
+   box gained: at rest the first row sits where it always did, and a row the keyboard
+   scrolls to stops clear of the fade. The ramp is clear by the field's middle, eased so a
+   row is nearly gone before it reaches the word in it. */
+.lm__filter + .lm__rows {
+  --lm-under: calc(var(--icon-btn) + var(--space-1));
+  --lm-clear: calc(var(--icon-btn) / 2);
+  --lm-ramp: calc(var(--lm-under) + var(--lm-reach) - var(--lm-clear));
+  margin-top: calc(-1 * var(--lm-under));
+  padding-top: var(--lm-under);
+  scroll-padding-top: calc(var(--lm-under) + var(--space-5));
+  max-height: calc(5.5 * var(--lm-row) + var(--lm-under));
+  mask-image: linear-gradient(
+    to bottom,
+    transparent var(--lm-clear),
+    rgb(0 0 0 / 0.08) calc(var(--lm-clear) + 0.25 * var(--lm-ramp)),
+    rgb(0 0 0 / 0.35) calc(var(--lm-clear) + 0.5 * var(--lm-ramp)),
+    rgb(0 0 0 / 0.75) calc(var(--lm-clear) + 0.75 * var(--lm-ramp)),
+    #000 calc(var(--lm-clear) + var(--lm-ramp))
+  );
+  /* how far the ramp reaches below the first row's top. It grows with the first stretch of
+     scroll, so at rest that row is whole; without scroll timelines it stays 0. */
   @supports (animation-timeline: scroll()) {
-    mask-image: linear-gradient(to bottom, transparent, #000 var(--lm-fade));
-    animation: lm-fade linear both;
+    animation: lm-reach linear both;
     animation-timeline: scroll(self);
     animation-range: 0 var(--space-5);
-    /* a row the keyboard scrolls to stops below the fade, not in it */
-    scroll-padding-top: var(--space-5);
   }
 }
 /* registered, so the keyframes can run the length instead of flipping it */
-@property --lm-fade {
+@property --lm-reach {
   syntax: "<length>";
   inherits: false;
   initial-value: 0px;
 }
-@keyframes lm-fade {
+@keyframes lm-reach {
   to {
-    --lm-fade: var(--space-5);
+    --lm-reach: var(--space-5);
   }
 }
 .lm__panel .menu__foot {
