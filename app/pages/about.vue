@@ -109,7 +109,7 @@ const copyrightYear = new Date().getFullYear();
           <a :href="`mailto:${CONTACT_EMAIL}`">{{ CONTACT_EMAIL }}</a>. See also the
           <NuxtLink to="/legal">Legal</NuxtLink> page.
         </p>
-        <p class="t-muted">© {{ copyrightYear }} Ryan Kiley.</p>
+        <p class="t-faint">© {{ copyrightYear }} Ryan Kiley.</p>
       </div>
 
     </main>

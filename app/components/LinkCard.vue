@@ -151,11 +151,7 @@ async function copyLink() {
      never past the screen edge. The URL inside carries the shrinking (see below). */
   width: max-content;
   max-width: 100%;
-  /* --radius-2 is the small-card step; inner surfaces derive from it with calc() so a
-     nested curve can never end up rounder than the box holding it. */
   padding: var(--space-2) var(--space-3);
-  /* --radius-2 stays: --radius-3 on a card one line tall is the lozenge the token's own
-     note warns about. */
   border-radius: var(--radius-2);
   /* (no --popover-item-radius of its own: nothing in this card takes the menus' row
      corner — a mark, a link and two bare text buttons) */

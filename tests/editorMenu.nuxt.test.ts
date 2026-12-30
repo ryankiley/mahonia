@@ -56,8 +56,6 @@ describe("the editor's ⋯ menu", () => {
       "Keyboard shortcuts",
       "Send feedback…",
       "Help",
-      "About",
-      "Legal",
       "Forget this list",
       "Delete this list",
     ]);
@@ -104,7 +102,7 @@ describe("the editor's ⋯ menu", () => {
     const w = openMenu();
     expect(rows(w)).not.toContain("Keyboard shortcuts");
     // the rest of the site foot is untouched
-    expect(rows(w)).toEqual(expect.arrayContaining(["Send feedback…", "Help", "About", "Legal"]));
+    expect(rows(w)).toEqual(expect.arrayContaining(["Send feedback…", "Help"]));
   });
 
   it("emits close before the row's own event", async () => {
@@ -120,7 +118,10 @@ describe("the editor's ⋯ menu", () => {
 
   it("closes on the site links too", async () => {
     const w = openMenu();
-    await w.findAll('[role="menuitem"]').find((b) => b.text() === "About")!.trigger("click");
+    await w
+      .findAll('[role="menuitem"]')
+      .find((b) => b.text() === "Help")!
+      .trigger("click");
     expect(w.emitted().close).toHaveLength(1);
   });
 });

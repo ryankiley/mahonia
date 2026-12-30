@@ -97,8 +97,7 @@ watch(
         <span class="swatch" :style="{ background: categoryColor(s.colorKey) }" />
         <span class="catbar__name">{{ s.name }}</span>
         <span class="catbar__wt">
-          <span class="t-num catbar__num">{{ formatWeight(s.mg, list.displayUnit, { withUnit: false }) }}</span>
-          <span class="catbar__unit">{{ list.displayUnit }}</span>
+          <span class="t-num catbar__num">{{ formatWeight(s.mg, list.displayUnit, { withUnit: false }) }}<span class="t-faint">{{ ` ${list.displayUnit}` }}</span></span>
         </span>
       </li>
     </ul>
@@ -116,6 +115,7 @@ watch(
 .catbar__track {
   display: flex;
   height: var(--bar-h);
+  border-radius: var(--radius-1);
   transition: background-color var(--spring-fade-dur) var(--spring-fade);
 }
 .catbar__track.is-empty {
@@ -124,7 +124,9 @@ watch(
 .catbar__seg {
   flex-grow: var(--share);
   flex-basis: 0;
+  /* round at both ends, and never narrower than it is tall: the least of them is a dot */
   min-width: var(--bar-seg-min);
+  border-radius: var(--radius-1);
   transition:
     flex-grow var(--spring-step-dur) var(--spring-step),
     min-width var(--spring-step-dur) var(--spring-step),
@@ -197,35 +199,43 @@ watch(
      word; `max-width` keeps it inside the legend once it has. */
   max-width: 100%;
 }
-/* folder names read as labels — same treatment as the Base/Worn chips (t-label):
-   strong weight, secondary foreground. The figure beside them keeps primary foreground. */
+/* a name is a label and takes no weight; its figure is in ink, and trails the name's last
+   word. text-indent is reset because the hanging indent above belongs to the ITEM. */
 .catbar__name {
-  font-weight: var(--font-weight-semibold);
   color: var(--foreground-secondary);
 }
-/* the figure carries the data (primary foreground); its unit is secondary
-   (--foreground-secondary, the one de-emphasis level — same as every other unit), and the
-   two sit tight as one "1,300 g" pair — which trails the name's last word rather than
-   breaking from it. text-indent is reset because the hanging indent above belongs to the
-   ITEM, and a browser that applied it to this inline box would pull the figure over the
-   name. */
 .catbar__wt {
   display: inline-flex;
   align-items: baseline;
-  gap: var(--space-half);
   margin-inline-start: var(--space-2);
   text-indent: 0;
 }
 .catbar__num {
   color: var(--foreground-primary);
 }
-.catbar__unit {
-  color: var(--foreground-secondary);
-}
-/* roomier separation between folder entries when they sit on one line on a phone */
+/* on a phone, a folder to a line, its figure at the right edge as the rows' under it are. In
+   two columns a dot stood as near the figure before it as its own name (Ryan, 2026-12-29:
+   "a little hard to discern who the dot colour belongs to"). */
 @media (max-width: $bp-stack) {
   .catbar__legend {
-    column-gap: var(--space-5);
+    display: grid;
+    font-size: var(--text-chrome);
+  }
+  .catbar__item {
+    display: flex;
+    align-items: baseline;
+    padding-inline-start: 0;
+    text-indent: 0;
+  }
+  .catbar__item .swatch {
+    align-self: flex-start;
+    margin-block-start: calc((1lh - var(--swatch)) / 2);
+  }
+  .catbar__name {
+    flex: 1;
+  }
+  .catbar__wt {
+    margin-inline-start: var(--space-1);
   }
 }
 </style>

@@ -14,7 +14,7 @@
 //   --wash-hover           → --background-hover-subtle
 //   --wash-selected        → --background-selected
 //   --control-1     24px   → the same 24px
-//   --radius-2             → --radius-2 (both are the 8px step)
+//   --radius-2             → --radius-2 (both are the control's step)
 //   --t-caption-*          → --text-chrome, the app's one chrome size
 //   --duration-fast/--ease-out → --spring-fade (the beat and the curve are one token)
 //
@@ -30,14 +30,14 @@
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-half);
+  gap: var(--space-1);
   padding: var(--space-1);
-  border-radius: var(--radius-2);
+  border-radius: calc(var(--radius-2) + var(--space-1));
   color: var(--foreground-primary);
   // the row's own padding would otherwise indent it past the title beneath it
   margin-left: calc((var(--space-1) + var(--space-2)) * -1);
 }
-// the page's own tabs are its text size, as every word beside a 20px icon is; the chip worn
+// the page's own tabs are its text size; the chip worn
 // elsewhere (the people, the days, the share panel) stays --text-chrome
 .modebar .modebar__opt {
   font-size: var(--text-base);
@@ -48,13 +48,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--icon-gap);
-  // 32px, NOT the design system's 24px --control-1 — the one metric of the port that is
-  // deliberately off. Its menubar is words only; this one puts a 20px icon beside the
-  // word, and 24px leaves 2px of air above and below a mark that needs to sit in its own
-  // space rather than press against the plate's edges. 32 leaves it 6px either side
-  // (the portfolio found 28 "still snug" around 18px glyphs) without making the bar
-  // read as buttons. That 32px is --control-h, which the
-  // people chips and the map's expand control share for the same row rhythm.
+  // 32px, not the design system's 24px --control-1: --control-h, the row rhythm the
+  // people chips and the map's controls share.
   height: var(--control-h);
   padding: 0 var(--space-2);
   border-radius: var(--radius-2);
@@ -133,21 +128,6 @@
   }
 }
 
-// The icons are this app's addition, not the design system's — its menubar is words only.
-// They go first and vanish before the word does, where the bar runs out of room. The
-// bar's own options only: the chip is worn elsewhere (the share panel's tabs, the people
-// bar), and an icon added there is that surface's to hide.
-// 320px, which no current phone is under: three tabs with their icons are 230px wide and
-// the editor's column is 288 even there. The line was 380px, drawn for a row the bar
-// SHARES (My Gear's, with its add button), and it took the icons off every 375px phone
-// in the editor and on a shared list, where they fit with room to spare. A bar that
-// shares its row hides them at the width its own row needs (gear.vue).
-@media (max-width: 320px) {
-  .modebar .modebar__opt svg {
-    display: none;
-  }
-}
-
 // ── FILTER CHIPS ─────────────────────────────────────────────────────────────
 // A row of chips that narrows what the page shows to one of them: the people above a
 // list's gear (PeopleBar) and the days under a trip's map (DayKey).
@@ -170,17 +150,14 @@
    onto a second row the two rows' overhangs overlap across the 4px between them and 2px
    into each face; the lower chip, later in the tree, takes that strip. A small cost
    against a target that was 14px short.
-   What a filter chip adds: a HAIRLINE, so an OFF chip still has an edge to find, unlike
-   the bar's flat words which live inside one plate; and room for a dot and a figure
-   beside the name (a person's carry, a day's distance). */
+   What a filter chip adds: a faint GROUND, so an OFF chip still has an edge to find, unlike
+   the bar's flat words; and room for a dot and a figure beside the name (a person's
+   carry, a day's distance). */
 .filterchip {
   gap: var(--space-2);
   padding: 0 var(--space-3);
-  /* The outline IS the unselected chip — there is no fill under it — so in dark it takes
-     the stronger hairline. --border-primary there is 8% white, #141414 on a black page:
-     enough for a rule between two rows of text, not for a shape drawn in nothing else (Ryan,
-     2026-11-25: "outline states are a little dim"). Light keeps --border-primary. */
-  border: 1px solid light-dark(var(--border-primary), var(--border-strong));
+  background: var(--background-hover-subtle);
+  color: var(--foreground-secondary); /* on a ground, so not the bar's faint ink */
   /* Never wider than the row. Uncapped, a name near the 60-character limit drew a
      chip wider than a 320px screen and ran off it; capped, the chip stops at the
      row's edge and the name inside it clips (PeopleBar's .pplbar__name). */
@@ -188,16 +165,12 @@
 }
 /* The dot and the figure are flex: none (the dot by .swatch, the figure below) so a long
    name can never squeeze them out. */
-/* ON: the hairline steps aside so the plate reads as the edge, not a border around a
-   border. */
 .filterchip.is-active {
-  border-color: transparent;
+  background: var(--background-selected);
 }
 /* (the hollow "no colour yet" dot is the shared .swatch--hollow atom — controls.scss) */
-/* The figure takes the chip's OWN foreground: t-muted is --foreground-secondary, a step
-   DARKER than a resting chip's --foreground-tertiary, so the qualifier out-shouted the
-   name it qualifies on every chip but the lit one. No margin — the chip's flex gap is the
-   spacing, and a margin on top of it doubled the step. */
+/* The figure takes the chip's own foreground, so it never outshouts the name it qualifies.
+   No margin: the chip's flex gap is the spacing. */
 .filterchip__fig {
   flex: none;
   color: inherit;

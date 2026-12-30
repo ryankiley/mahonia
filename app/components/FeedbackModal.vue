@@ -90,9 +90,7 @@ async function send() {
                words, is the whole point: someone will otherwise paste an email
                address or a whole gear list into a repository anyone can read. It is a
                requirement of the feature, not a disclaimer. -->
-          <p class="t-muted t-num fb__count" :class="{ 'is-low': remaining <= 50 }">
-            {{ remaining }}
-          </p>
+          <p v-if="remaining <= 50" class="t-num fb__count">{{ remaining }} left</p>
           <p class="t-muted">
             This is posted publicly, so leave out anything private.
           </p>
@@ -114,7 +112,7 @@ async function send() {
 <style scoped>
 .fb {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 /* the title's primary foreground is .panel__title (atoms/controls.scss), as on the other
    panels */
@@ -124,7 +122,7 @@ async function send() {
 .fb__box {
   min-height: 7rem;
 }
-/* Two lines, not one: the count is a caption on the box (tight under its corner, the
+/* The count waits until it matters. Two lines, not one: it is a caption on the box (tight under its corner, the
    box's own right edge), and the notice is a sentence with a line of its own. Side by
    side, the sentence wrapped under a number that then hung off its first line. */
 .fb__meta {
@@ -134,10 +132,5 @@ async function send() {
 .fb__count {
   justify-self: end;
   margin-top: calc(-1 * var(--space-2));
-}
-/* the count is information, not an alarm — it only stops being muted once it is
-   close enough to matter */
-.fb__count.is-low {
-  color: var(--foreground-primary);
 }
 </style>

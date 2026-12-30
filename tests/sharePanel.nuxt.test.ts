@@ -338,19 +338,14 @@ describe("SharePanel — the tabs", () => {
     expect(snapshotsAsked).toBe(1);
   });
 
-  it("puts the link before the files on Export, and warms the exporters", async () => {
+  it("lists the files on Export, and warms the exporters", async () => {
     const w = mountPanel();
     expect(warmExporters).not.toHaveBeenCalled();
     await tabs(w)[1]!.trigger("click");
 
     expect(selected(w)).toBe("Export");
     expect(warmExporters).toHaveBeenCalledOnce();
-    expect(w.text()).toContain("Sending this to someone?");
     expect(rowNames(w)).toEqual(["Export text", "Export markdown", "Export csv", "Export json"]);
-    // and the card's button is the same copy as the Share tab's first row
-    await w.findAll("button").find((b) => b.text().includes("Copy read-only link"))!.trigger("click");
-    expect(w.emitted().close).toHaveLength(1);
-    expect(w.emitted().copyRead).toHaveLength(1);
   });
 
   it("moves between the tabs with the arrows", async () => {

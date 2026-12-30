@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // A slim navigation line for non-editor pages, mounted by the default layout.
 // The editor and My Gear keep these destinations in their top-right menus to leave
-// their canvas open (utils/siteLinks); My Gear hides this row with the body's `bare`.
+// their canvas open (their ⋯ menus link to Help); My Gear hides this row with the body's `bare`.
 
 // The footer reads NO session state, and that is the point of it. It used to, for
 // one link: "My Gear" is signed-in chrome, so it needed the hint cookie to know
@@ -60,10 +60,10 @@ const here = (p: string) => route.path === p;
 .foot__nav {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3) var(--space-5);
+  gap: var(--space-2) var(--space-5);
 }
 .foot__link {
-  color: var(--foreground-secondary);
+  color: var(--foreground-tertiary);
   border-bottom: 1px solid transparent;
   transition: color var(--spring-fade-dur) var(--spring-fade), border-color var(--spring-fade-dur) var(--spring-fade);
 }

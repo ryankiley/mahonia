@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-29",
+  "changed": [
+    "A list’s name now comes first, with the Gear, Packing, and Trip tabs under it.",
+    "Packing keeps the pack’s weights in view beside how much is packed.",
+    "Suggestions show whole names, with your own gear listed under My Gear.",
+    "The menus are shorter: About and Legal are at the foot of Help.",
+    "Export shows just the files; the read-only link is on the Share tab."
+  ]
+}

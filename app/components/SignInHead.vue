@@ -28,8 +28,6 @@
 .dlg:has(> .signin__head) {
   position: relative;
   max-width: var(--container-account);
-  /* rounder than the other dialogs, to sit with the pills inside it (tokens.scss) */
-  border-radius: var(--radius-4);
 }
 .signin__head {
   display: flex;
@@ -42,7 +40,7 @@
 }
 .signin__mark {
   display: block;
-  height: calc(40 * var(--px));
+  height: calc(2 * var(--icon));
   width: auto;
 }
 /* the type is .t-title's, on the element; this is only what an address in a title needs */
@@ -58,7 +56,7 @@
 .signin__body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
   text-align: center;
   /* Balanced, as the app's other centred copy is (the gear pane's empty state, the
      vault's sent line). Body text is `pretty` (reset.scss), which only keeps a lone
@@ -69,8 +67,8 @@
 .signin__actions {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  margin-block-start: var(--space-3);
+  gap: var(--space-4);
+  margin-block-start: var(--space-4);
 }
 .signin__close {
   position: absolute;

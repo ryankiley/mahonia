@@ -186,8 +186,7 @@ function onFocusOut(e: FocusEvent) {
      `1px solid transparent` was opting back IN so a focus ring could foreground it). The
      fill IS the field here; a ring on top said the same thing twice, and the site's
      own inputs carry no border at all — the caret carries focus. */
-  /* smaller than the panel's own corner — derived, so it tracks --radius-2 */
-  border-radius: calc(var(--radius-2) - var(--space-1));
+  border-radius: var(--popover-item-radius);
 }
 /* Every label after the first starts a new field and takes the step that separates one
    pair from the next. A rule about the panel's labels, not about what happens to sit
@@ -204,7 +203,7 @@ function onFocusOut(e: FocusEvent) {
   /* 12 either side, the panel's own padding: the Remove row's hover ground sits 12 off
      the panel's sides and floor (the grounds' edge), so 12 off the rule too frames it
      evenly. It was 4 below, to match a pull into the floor the row no longer makes. */
-  margin: var(--space-3) 0;
+  margin: var(--space-4) 0;
   border: 0;
   border-block-start: 1px solid var(--border-primary);
 }

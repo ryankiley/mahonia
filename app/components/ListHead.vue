@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { IconGlobe2, IconMapPin, IconPencil2 } from "~/icons/central";
-import { datesIcon } from "~/utils/datesIcon";
+import { IconGlobe2, IconPencil2 } from "~/icons/central";
 import { SvgIcon } from "~/utils/icon";
 import { MAX_TITLE_LEN } from "~~/shared/ops";
 import {
@@ -421,7 +420,6 @@ function openFields(next: "add" | "edit") {
            atoms/controls.scss. -->
       <Transition name="trailswap" mode="out-in">
       <span v-if="trails > 1" class="head__count">
-        <SvgIcon :icon="IconMapPin" aria-hidden="true" />
         {{ counted(trails, "trail") }}
       </span>
       <button
@@ -432,13 +430,6 @@ function openFields(next: "add" | "edit") {
         :aria-controls="panel.id"
         @click="openFields('add')"
       >
-        <!-- 14 = the small icon tier, the size every other inline-with-text icon uses.
-             Same glyph the link's own fallback mark uses, so the affordance and what it
-             produces read as one thing. -->
-        <!-- a PIN, not the globe: this affordance is about the place you're going.
-             The two globes below are different — they're the fallback mark for a site
-             with no favicon, standing in for "a website", which a pin would misstate. -->
-        <SvgIcon :icon="IconMapPin" aria-hidden="true" />
         <!-- No distance here, on any tab: it's the Trip tab's big number, and this row saying
              it on the others only read as two tabs disagreeing (Ryan, 2026-12-21: "I don't
              like that distance is not on trip page but on gear"). -->
@@ -490,7 +481,6 @@ function openFields(next: "add" | "edit") {
           :aria-expanded="datesOpen"
           @click="datesOpen ? closeDates() : openDates()"
         >
-          <SvgIcon :icon="datesIcon(snapshot.startDate)" aria-hidden="true" />
           {{ dateLabel || "Add dates" }}
         </button>
         <Transition name="menu">
@@ -579,7 +569,7 @@ function openFields(next: "add" | "edit") {
               @pick="pickDistanceUnit"
             >
               <template #trigger="{ open }">
-                <span class="t-muted">{{ distanceUnit }}</span>
+                <span class="t-faint">{{ distanceUnit }}</span>
                 <!-- 12/2 = an exact 1px stroke, the small-size counterpart to the
                      total's 16/2.25 — matching ItemRow's per-row unit chevron. -->
                 <MenuChevron :open="open" size="sm" />
@@ -735,9 +725,6 @@ function openFields(next: "add" | "edit") {
   display: inline-flex;
   align-items: baseline;
   gap: var(--icon-gap);
-  /* it's a <button> (see the template note) — the reset already strips the UA's chrome
-     so it reads as the line of text it looks like; only the tracking needs saying */
-  letter-spacing: inherit;
   text-align: start;
 }
 .head__anchor {

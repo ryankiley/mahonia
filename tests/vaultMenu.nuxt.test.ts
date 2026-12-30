@@ -18,7 +18,7 @@ describe("My Gear's ⋯ menu", () => {
   const rows = (w: Awaited<ReturnType<typeof openMenu>>) => w.findAll('[role="menuitem"]').map((r) => r.text());
 
   it("offers Send feedback at the head of the site foot, signed out too", async () => {
-    expect(rows(await openMenu())).toEqual(["Create a list", "Send feedback…", "Help", "About", "Legal"]);
+    expect(rows(await openMenu())).toEqual(["Create a list", "Send feedback…", "Help"]);
     expect(rows(await openMenu({ signedIn: true, canExport: true }))).toEqual([
       "Create a list",
       "Import gear…",
@@ -26,8 +26,6 @@ describe("My Gear's ⋯ menu", () => {
       "Download JSON",
       "Send feedback…",
       "Help",
-      "About",
-      "Legal",
     ]);
   });
 

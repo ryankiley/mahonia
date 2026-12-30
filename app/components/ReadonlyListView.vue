@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { IconBackpack, IconCloudOff, IconMap, IconMapPin, IconGlobe2, IconSquareChecklist } from "~/icons/central";
-import { datesIcon } from "~/utils/datesIcon";
+import { IconCloudOff, IconGlobe2, IconSquareChecklist } from "~/icons/central";
 import { SvgIcon } from "~/utils/icon";
 import { parseTrailLink, trailCount } from "~~/shared/trailLink";
 import { counted } from "~~/shared/tidyText";
@@ -77,7 +76,6 @@ const NO_ITEMS: Item[] = [];
 // words (the viewer isn't writing), just the last server write via the shared
 // timeAgo(), so a share link tells the reader how fresh the list is. Ticks silently.
 const now = useNow();
-const editedAt = computed(() => parseIsoTime(props.list?.updatedAt));
 
 // The route this list was packed for.
 const trail = computed(() => parseTrailLink(props.list?.trailUrl, props.list?.trailLabel));
@@ -125,8 +123,8 @@ watch(view, (v) => {
 // the map behind Trip, started on the press or the hover that says it's coming (useMapWarm)
 const warmMap = useMapWarm(() => !!props.list?.routeGeometry);
 const VIEW_MODES = [
-  { key: "gear", label: "Gear", icon: IconBackpack },
-  { key: "trip", label: "Trip", icon: IconMap },
+  { key: "gear", label: "Gear" },
+  { key: "trip", label: "Trip" },
 ] as const;
 
 const days = computed(() => props.list?.days ?? []);
@@ -186,41 +184,9 @@ const figure = computed(() => {
 </script>
 
 <template>
-  <main v-if="list && totals" id="main-content" tabindex="-1" class="wrap view" :class="{ 'has-modes': hasTrip }">
-    <!-- WHICH VIEW, and only when there is a choice to make. Two modes, not the editor's
-         three: packing is impossible here, because a tick is the owner's list data and a
-         viewer holds no edit token. A list with no trip keeps exactly the page it had
-         before this existed — one mode is not a choice. -->
-    <ModeBar
-      v-if="hasTrip"
-      class="view__modes"
-      :modes="VIEW_MODES"
-      :current="view"
-      label="View"
-      @pick="(k) => (view = k as 'gear' | 'trip')"
-      @intent="(k) => k === 'trip' && warmMap()"
-    />
+  <main v-if="list && totals" id="main-content" tabindex="-1" class="wrap view">
     <div class="view__header">
       <h1 class="t-title view__title">{{ list.title }}</h1>
-      <!-- Who and how fresh — one quiet line. The byline leads (shown ONLY when the
-           maker set a display name: an account is anonymous by default and nothing
-           derives a name from an email), then the last edit. The dot only ever
-           appears BETWEEN two pieces that are present. -->
-      <p v-if="list.authorName || editedAt != null" class="view__meta">
-        <span v-if="list.authorName" class="view__byline">by {{ list.authorName }}</span>
-        <!-- the relative time is a client concern (avoids an SSR/hydration time
-             mismatch on the server-rendered page); the dot only shows once it does -->
-        <ClientOnly>
-          <template v-if="editedAt != null">
-            <span v-if="list.authorName" class="view__dot" aria-hidden="true">•</span>
-            <span>Edited {{ timeAgo(editedAt, now.getTime()) }}</span>
-          </template>
-          <!-- With no byline the line is this time alone, so the server's copy of it was
-               empty and the page below jumped a line down at hydration. A blank keeps it
-               a line tall until the time arrives. -->
-          <template #fallback><span v-if="!list.authorName && editedAt != null" aria-hidden="true">&nbsp;</span></template>
-        </ClientOnly>
-      </p>
       <!-- With no connection the list is this device's copy, and the page says so once,
            here, under the line that dates the list itself, the way My Gear's offline
            line does ("Offline · last updated …"). Only ever drawn in the browser (a copy
@@ -231,9 +197,11 @@ const figure = computed(() => {
            line wherever there's room — each is icon-led, so they read as two facts side
            by side without a separator between them. A narrow phone wraps them onto two
            lines rather than squeezing the trail name down to an ellipsis. -->
-      <p v-if="trail || trails > 1 || distanceLabel || dateLabel" class="view__where">
+      <p v-if="list.authorName || trail || trails > 1 || distanceLabel || dateLabel" class="view__where">
+        <!-- the byline only when the maker set a display name: an account is anonymous by
+             default and nothing derives a name from an email -->
+        <span v-if="list.authorName">by {{ list.authorName }}</span>
         <span v-if="trails > 1" class="view__dates">
-          <SvgIcon :icon="IconMapPin" aria-hidden="true" />
           <span>{{ counted(trails, "trail") }}</span>
         </span>
         <!-- nofollow ugc: a viewer-submitted outbound link, on a page that is already
@@ -270,7 +238,6 @@ const figure = computed(() => {
              takes it without one), so it stands where the trail would, with the pin the
              editor's row wears, and reads like the dates beside it. -->
         <span v-else-if="distanceLabel" class="view__dates">
-          <SvgIcon :icon="IconMapPin" aria-hidden="true" />
           <span>{{ distanceLabel }}</span>
         </span>
 
@@ -279,11 +246,21 @@ const figure = computed(() => {
              Formatted by the SAME helper the editor's label uses, so a shared list reads
              the dates identically to the list it was shared from. -->
         <span v-if="dateLabel" class="view__dates">
-          <SvgIcon :icon="datesIcon(list.startDate)" aria-hidden="true" />
           <span>{{ dateLabel }}</span>
         </span>
       </p>
     </div>
+
+    <!-- WHICH VIEW, and only when there is a choice to make. A list with no trip keeps exactly the page it had
+         before this existed — one mode is not a choice. -->
+    <ModeBar
+      v-if="hasTrip"
+      :modes="VIEW_MODES"
+      :current="view"
+      label="View"
+      @pick="(k) => (view = k as 'gear' | 'trip')"
+      @intent="(k) => k === 'trip' && warmMap()"
+    />
 
     <!-- The big number (the weight, or on the Trip tab the trip's length), then what the
          pack is made of, which is the Gear tab's alone (Ryan, 2026-12-07: "hide the
@@ -355,7 +332,7 @@ const figure = computed(() => {
   padding-block: var(--space-5) 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-5); /* the editor's --body-gap, so a list and its share page line up */
 }
 /* the big number and the breakdown under it, at the editor's body gap (--body-gap), the
    clearance a display-size figure's optical mass needs before the chips under it stop
@@ -367,33 +344,16 @@ const figure = computed(() => {
 }
 /* the title/head block and the quiet lines under it (who + edited, the offline line
    when the list is a copy, then route + dates), kept tight (--space-1) so the name and
-   everything about it read as one unit, one --space-5 step off TotalsBar */
+   everything about it read as one unit */
 .view__header {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
 }
 /* the h1's page-title step (.view__title) is global — main.scss */
-/* by · edited — one quiet line, with a drawn middle-dot between the pieces, wrapping
-   only once a phone runs out of room. */
+/* the offline line */
 .view__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
   color: var(--foreground-tertiary);
-}
-/* One step up from the rest of the line's foreground: a name is content, where "edited 3m
-   ago" is status. Still quiet enough to sit under the title without competing with it. */
-.view__byline {
-  color: var(--foreground-secondary);
-}
-/* the separator is its own flex child (aria-hidden) so it isn't announced/copied. A
-   bullet (•) reads bigger than a middle-dot at the same size; a small negative inline
-   margin pulls the time a touch closer than the meta's flex gap. */
-.view__dot {
-  line-height: var(--leading-none);
-  margin-inline: -2px;
 }
 /* route + dates on one row. The column gap is wide enough (--space-4, the gap between a
    day and its figures below) that two icon-led facts don't need a dot between them; the
@@ -408,7 +368,10 @@ const figure = computed(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
+  align-content: center;
+  min-height: var(--space-5); /* the editor's line, so the tabs under both stand level */
   gap: var(--space-1) var(--space-4);
+  color: var(--foreground-secondary);
 }
 /* the trail link. The mark identifies the site and the full destination rides on the
    anchor's title attribute, so the hostname isn't repeated in the text. It's the piece
@@ -422,38 +385,16 @@ const figure = computed(() => {
 .view__dates {
   display: inline-flex;
   align-items: baseline;
-  gap: var(--icon-gap);
+  color: var(--foreground-tertiary);
   /* a fact, not a target — never squeezed to make room for a long trail name */
   flex: none;
-  color: var(--foreground-tertiary);
 }
 /* (the mark, .sitemark, and the distance after the name, .view__dist, are drawn with the
    editor's own, beside .link in atoms/controls.scss) */
-/* the calendar steps out of the line's baseline as a site's mark does */
-.view__dates > svg {
-  flex: none;
-  align-self: center;
-}
-/* read views are denser than the editor (no add-item row or controls per folder),
-   so the inter-folder gap is a step tighter here (space-6, vs the editor's space-7)
-   — the list scans as one block instead of drifting apart. */
-/* Under the toolbar, above the title, scrolling with the page. Matches .editor__modes,
-   including leaning on the bar's own padding and the title's leading rather than adding
-   a step of its own. */
-.view__modes {
-  margin-bottom: var(--space-1);
-}
-/* ...and matches where it SITS, which takes the page's top padding too: with a mode bar
-   the column starts .editor__body's one step under the toolbar, not the full step a
-   title wants, so flipping between an edit link and its share link leaves the bar where
-   it was (it sat 20px lower here). A list with no trip has no bar and keeps the title's. */
-.view.has-modes {
-  padding-block-start: var(--space-1);
-}
 .view__folders {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-6); /* the editor's --folder-gap */
 }
 .view__ungrouped {
   margin-bottom: var(--space-1);

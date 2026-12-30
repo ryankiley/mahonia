@@ -59,7 +59,7 @@ const captionParts = computed(() =>
       @pick="(u) => $emit('pick', u)"
     >
       <template #trigger="{ open }">
-        <AnimatedCount class="t-num t-display" :value="props.value" />
+        <AnimatedCount class="t-num t-display" :class="{ headline__one: props.value.startsWith('1') }" :value="props.value" />
         <span class="headline__uc" aria-hidden="true">
           <span class="headline__unit">{{ props.unit }}</span>
           <!-- md's flat 1.5px line (a crisp 3 device px at 2x) is the weight this chevron
@@ -89,6 +89,12 @@ const captionParts = computed(() =>
   gap: var(--space-1);
 }
 
+/* a tabular 1 stands in the middle of a figure's width, so at 64px a total that starts with
+   one began 5px in from everything under it */
+.headline__one {
+  margin-inline-start: -0.07em;
+}
+
 /* unit + chevron travel together as one object, so the mark stays tight to the word it
    belongs to rather than drifting off toward the figure */
 .headline__uc {
@@ -104,11 +110,7 @@ const captionParts = computed(() =>
 .headline__unit {
   font-size: var(--text-title);
   font-weight: var(--font-weight-regular);
-  /* half-step between the type system's two trackings: the full --tracking-tight
-     visibly pinches a bare two-letter unit ("oz"), while normal tracking reads
-     loose beside the tightly-tracked display figure */
-  letter-spacing: var(--tracking-tight);
-  color: var(--foreground-secondary);
+  color: var(--foreground-tertiary);
   transition: color var(--spring-fade-dur) var(--spring-fade);
 }
 
