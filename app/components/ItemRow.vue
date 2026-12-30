@@ -2853,11 +2853,12 @@ function dismissFix() {
 .item__gtype-line:has(.item__product) {
   position: relative;
 }
-.item__product :deep(.ac__input) {
+/* .item outranks the phone row's own field padding, which is the name's */
+.item-wrap .item .item__product :deep(.ac__input) {
   min-height: 0;
   padding: 0;
   color: var(--foreground-secondary);
-  line-height: var(--leading-normal);
+  line-height: var(--leading-tight);
 }
 @supports (field-sizing: content) {
   .item__product :deep(.ac__input) {
