@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-30",
+  "fixed": [
+    "Tapping an item on an iPhone scrolls the list once instead of up and then back down."
+  ]
+}
