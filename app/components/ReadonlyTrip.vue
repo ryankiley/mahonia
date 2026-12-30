@@ -515,7 +515,7 @@ const tripId = useId();
 
 .trip {
   /* the figures the editor's gap (.editor__views) under the headline, inside the page's wider one */
-  margin-top: calc(var(--space-5) - var(--space-6));
+  margin-top: calc(var(--space-5) - var(--space-5));
   display: flex;
   flex-direction: column;
 }
@@ -527,7 +527,7 @@ const tripId = useId();
 .trip__days {
   /* a folder's gap under the day key, the gap the days keep between them, as the
      editor's itinerary starts a --folder-gap below its legend */
-  margin: var(--folder-gap, var(--space-6)) 0 0;
+  margin: var(--folder-gap, var(--space-5)) 0 0;
   display: grid;
 }
 .trip__day,
@@ -626,7 +626,7 @@ const tripId = useId();
 /* the ground no day claims, a day's gap under the last day and no rule, its heading a
    step back of a day's, as the editor's (.plan__rest) */
 .trip__rest {
-  margin-top: var(--folder-gap, var(--space-6));
+  margin-top: var(--folder-gap, var(--space-5));
 }
 .trip__restname {
   color: var(--foreground-tertiary);

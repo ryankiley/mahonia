@@ -123,10 +123,8 @@
    hugging it. The same box as a field (FolderNameField) and as a heading. */
 .folder__name {
   margin: 0;
-  /* a heading's leading between its lines; the padding makes up the rest of one line's box
-     (--head-line), so a name on one line stands as tall as it always has */
   line-height: var(--leading-tight);
-  padding-block: calc(var(--head-pad, var(--space-1)) + (var(--leading-normal) - var(--leading-tight)) / 2 * var(--text-title));
+  padding-block: var(--space-1);
   overflow-wrap: anywhere;
   font-weight: var(--font-weight-semibold);
   font-size: var(--text-title);
@@ -184,7 +182,7 @@ textarea.folder__name {
    long one short with the row empty beside it */
 .folder__head {
   /* the name's first line, which the chevron and the buttons centre on however many it wraps to */
-  --head-line: calc(var(--text-title) * var(--leading-normal) + 2 * var(--head-pad, var(--space-1)));
+  --head-line: calc(var(--text-title) * var(--leading-tight) + 2 * var(--space-1));
   display: flex;
   align-items: flex-start;
   gap: var(--space-4);
@@ -225,6 +223,10 @@ textarea.folder__name {
   display: flex;
   align-items: center;
   height: var(--head-line);
+}
+/* an add link steps aside while the blank row it opened waits for a name */
+.plan__wpadd.is-waiting {
+  display: none !important; /* over its own display */
 }
 /* THE BIN RESTS UNSEEN under a pointer that can hover, and comes back when the heading
    is under the pointer or holds focus: what the rows do with Duplicate and Remove

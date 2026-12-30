@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "changed": [
+    "Text, spacing, buttons, and corners now follow one small set of sizes on every page.",
+    "Lines and borders are easier to see in dark mode."
+  ]
+}

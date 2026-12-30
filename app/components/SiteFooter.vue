@@ -46,8 +46,8 @@ const here = (p: string) => route.path === p;
 <style scoped>
 .foot {
   /* the single content→footer gap, site-wide — matches the inter-folder rhythm
-     (--space-7). Page containers add no bottom padding, so this isn't doubled. */
-  margin-top: var(--space-7);
+     (--space-6). Page containers add no bottom padding, so this isn't doubled. */
+  margin-top: var(--space-6);
 }
 /* The rule is on the INNER column, not the outer block: it marks where the page's
    content ends, so it should measure the content — not run the width of whatever

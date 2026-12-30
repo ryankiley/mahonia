@@ -355,7 +355,7 @@ const figure = computed(() => {
   padding-block: var(--space-5) 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-5);
 }
 /* the big number and the breakdown under it, at the editor's body gap (--body-gap), the
    clearance a display-size figure's optical mass needs before the chips under it stop
@@ -367,7 +367,7 @@ const figure = computed(() => {
 }
 /* the title/head block and the quiet lines under it (who + edited, the offline line
    when the list is a copy, then route + dates), kept tight (--space-1) so the name and
-   everything about it read as one unit, one --space-6 step off TotalsBar */
+   everything about it read as one unit, one --space-5 step off TotalsBar */
 .view__header {
   display: flex;
   flex-direction: column;
@@ -453,7 +453,7 @@ const figure = computed(() => {
 .view__folders {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-5);
 }
 .view__ungrouped {
   margin-bottom: var(--space-1);

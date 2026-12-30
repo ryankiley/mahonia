@@ -944,7 +944,7 @@ async function onSignOut() {
 .acct__section:last-child {
   padding-bottom: 0;
 }
-/* NOT a 12px --text-micro label: a small quiet label reads as attached to an input
+/* NOT a 12px --text-chrome label: a small quiet label reads as attached to an input
    directly beneath it, and these name a SECTION of prose. At 12px they came out
    smaller and fainter than the paragraph they introduce, which puts the heading below
    its own body text. The contrast this surface needs is structural rather than

@@ -53,7 +53,7 @@ function done() {
       >
         <template #trigger="{ open: menuOpen }">
           <span class="bw__unit">{{ unit }}</span>
-          <MenuChevron :open="menuOpen" size="xs" />
+          <MenuChevron :open="menuOpen" size="sm" />
         </template>
       </OptionMenu>
       <span v-if="body.isDefault.value" class="bw__unit">assumed</span>

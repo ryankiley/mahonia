@@ -290,7 +290,7 @@ function onKcal(e: Event) {
      the inner radius from its OWN padding rather than inheriting a value that would leave
      the field's corners rounder than the gap around them. */
   --pop-pad: var(--space-3);
-  --pop-inner-radius: calc(var(--radius-4) - var(--pop-pad));
+  --pop-inner-radius: var(--radius-2);
   /* The height of a control in the card. The worn stepper is as tall as the icon
      buttons at its ends, which a coarse pointer grows to --touch-target (controls.scss); the
      calorie field takes the same figure, so it is the stepper's height on every
@@ -336,7 +336,7 @@ function onKcal(e: Event) {
    use existing tab designs"). */
 .item__classes {
   display: flex;
-  gap: var(--space-half);
+  gap: var(--space-1);
 }
 .item__classopt {
   /* the three share the card's width by their words, not equally ("Consumable" is
@@ -344,10 +344,9 @@ function onKcal(e: Event) {
      edge; the word centres in what it is given */
   flex: 1 1 auto;
   justify-content: center;
-  /* the card's concentric corner, like the well and the stepper under it, and the
-     strong weight — both as the share panel's tabs take them */
+  /* the card's concentric corner, like the well and the stepper under it, as the
+     share panel's tabs take theirs */
   border-radius: var(--pop-inner-radius);
-  font-weight: var(--font-weight-semibold);
 }
 /* Every line in the popover starts on the card's padding edge — the switch row, the
    labels, the field's box and the derived line all share it. An earlier version
@@ -453,7 +452,7 @@ function onKcal(e: Event) {
   .item__wornfield {
     min-height: 0;
     padding-block: var(--space-half);
-    line-height: var(--leading-snug);
+    line-height: var(--leading-tight);
   }
 }
 </style>

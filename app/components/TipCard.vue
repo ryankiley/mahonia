@@ -163,7 +163,7 @@ onKeyStroke("Escape", (e) => {
   width: min(20rem, calc(100vw - 2 * var(--space-4)));
   padding: var(--space-3) var(--space-4) var(--space-4);
   font-size: var(--text-chrome);
-  line-height: var(--leading-normal);
+  line-height: var(--leading-tight);
   transform-origin: var(--pointer-at) top;
 }
 .tipcard.is-above {

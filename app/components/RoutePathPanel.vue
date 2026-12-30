@@ -125,7 +125,7 @@ const name = computed(() => (props.days > 1 && props.path.days.length ? daysName
 }
 .pathpanel__miles {
   color: var(--foreground-secondary);
-  font-size: var(--text-micro);
+  font-size: var(--text-chrome);
   white-space: nowrap;
 }
 </style>

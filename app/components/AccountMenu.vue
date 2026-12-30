@@ -231,7 +231,7 @@ watch(offline, (off) => {
    or two short ones, that is nothing for a sentence to go by. */
 .acct__offline {
   width: 15rem;
-  max-width: calc(100vw - var(--space-6));
+  max-width: calc(100vw - var(--space-5));
 }
 /* Alone in the card, which is every offline card with no connection, it wears no mark
    either: the cloud that opened it is right above, and with no rows there is no glyph

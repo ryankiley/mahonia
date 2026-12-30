@@ -40,7 +40,7 @@ defineEmits<{ draw: []; close: [] }>();
   max-width: min(100%, calc(320 * var(--px)));
   padding: var(--space-3) var(--space-4);
   font-size: var(--text-chrome);
-  line-height: var(--leading-normal);
+  line-height: var(--leading-tight);
 }
 .linktip__text {
   flex: 1;

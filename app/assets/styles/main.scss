@@ -13,8 +13,8 @@
 @use "atoms/tooltip";
 @use "print";
 
-// SvgIcon's glyphs (utils/icon.ts). SIZE: each named step reads its token (--icon-xs …
-// --icon-xl, tokens.scss), so a step moves in one place, and the steps grow with the type
+// SvgIcon's glyphs (utils/icon.ts). SIZE: each named step reads its token (--icon and
+// --icon-sm, tokens.scss), so a step moves in one place, and the steps grow with the type
 // past 1920px (--px) and stand still below it. SvgIcon also writes width/height attributes,
 // for the moment before this stylesheet arrives; any declaration beats a presentation
 // attribute. In :where(), at zero specificity, so every rule that
@@ -23,10 +23,8 @@
 // non-scaling-stroke keeps the parts at it however large the glyph is drawn, so a glyph
 // past 1920px is bigger but no bolder (the portfolio's lesson: a stroke that scaled with
 // its icon read heavy on an ultrawide). The map's pins are drawn by hand, not by SvgIcon.
-@each $step in xs, sm, xl {
-  :where(.svgicon--#{$step}) {
-    height: var(--icon-#{$step});
-  }
+:where(.svgicon--sm) {
+  height: var(--icon-sm);
 }
 :where(.svgicon--md) {
   height: var(--icon);
@@ -128,7 +126,7 @@
    already the class all of them put on <main>, so it belongs here beside `.wrap`.
    A page that genuinely differs still overrides it in its own block. */
 .page {
-  padding-block: var(--space-5) var(--space-8);
+  padding-block: var(--space-5) var(--space-6);
 }
 
 /* A PAGE THAT IS ONE MESSAGE AND ONE WAY ON, centred both ways between the top bar and
@@ -146,12 +144,12 @@
   display: grid;
   place-items: center;
   text-align: center;
-  /* EQUAL AIR ABOVE AND BELOW. .page pads --space-5 over its content and --space-8
+  /* EQUAL AIR ABOVE AND BELOW. .page pads --space-5 over its content and --space-6
      under it, which is right for a page that runs down to the footer and wrong for one
      centred in the window: the message sat 36px high on the padding alone. */
   padding-block: var(--space-5);
 }
-/* ...and the footer keeps its rule but gives up the --space-7 it stands off the content
+/* ...and the footer keeps its rule but gives up the --space-6 it stands off the content
    by, which was another 24px of lift. With both gone the message sits midway between
    the top bar's rule and the footer's, which is what the eye measures it against. */
 .shell:has(.page--alone) .foot {
@@ -162,9 +160,8 @@
 }
 /* THE MARK OVER A CENTRED MESSAGE: a one-message page's (MessagePage.vue) and a My Gear
    empty tab's. It says what kind of page or tab is speaking before the words do, and
-   gives a centred block of text something to hang from. In the lesser foreground. 40px,
-   the height of the button under it and off the icon scale on purpose: the scale's
-   largest step (24) is for a glyph beside text, and alone over a paragraph it read as a
+   gives a centred block of text something to hang from. In the lesser foreground. Twice
+   the glyph: at the size that stands beside text, alone over a paragraph, it read as a
    stray bullet (Ryan: "icon could be bigger"). The stroke scales with it, untouched:
    thinned back to the small icons' 1.5px it was a hairline beside them, where the same
    glyph in a tab is a solid line (Ryan: "match the weight of the other icons"). One class
@@ -173,8 +170,8 @@
 .page__mark {
   display: block;
   margin-inline: auto;
-  width: var(--control-h);
-  height: var(--control-h);
+  width: calc(2 * var(--icon));
+  height: calc(2 * var(--icon));
   color: var(--foreground-tertiary);
 }
 .shell__main:has(.page--alone),
@@ -212,12 +209,13 @@
   min-height: calc(var(--topbar-h) - 1px);
   padding-block: var(--space-2);
 }
-/* ITS ICONS ARE EVENLY SPACED, in both bars and under mouse or thumb: a button is its
-   glyph, as wide as its art (utils/icon.ts), with the same padding either side, so every
-   gap between two is 28px, or 32 under a thumb, as in the rows below (--action-lead). Touch
-   buttons sit edge to edge, and the padding brings the narrowest glyph to --touch-target.
-   The last one's is pulled back out, so the ⋯ stands on the page's edge, over the rows' grips. Not the cards that
-   open from the bar, whose buttons are their own. */
+/* ITS ICONS STEP EVENLY, in both bars and under mouse or thumb: every button is one box, a
+   glyph and --bar-pad either side, so their centres stand 44px apart, or 48 under a thumb. Not
+   the rows' rule (equal gaps between the drawn shapes): the account's disc is wider than a
+   glyph and far paler, so with equal gaps its letter stood 52px from its neighbours and the
+   next pair 48 (Ryan, 2026-12-29: "does spacing feel even here"). Touch buttons sit edge to
+   edge. The last one is pulled back out, so the ⋯ stands on the page's edge, over the rows'
+   grips. Not the cards that open from the bar, whose buttons are their own. */
 .topbar {
   --bar-pad: calc((var(--icon-btn) - 16 * var(--px)) / 2);
   --cluster-gap: calc(var(--touch-target) - var(--icon-btn));
@@ -225,10 +223,15 @@
     --bar-pad: calc(var(--action-lead) / 2);
     --cluster-gap: 0px;
   }
+  /* the five don't fit a 320px phone at 48: every step closes up to the touch target, so a
+     button is never narrower than it is tall */
+  @media (max-width: 359px) {
+    --bar-pad: calc((var(--touch-target) - 16 * var(--px)) / 2);
+  }
 }
 .topbar .btn--icon:not(.popover *) {
-  width: auto;
-  padding-inline: var(--bar-pad);
+  width: calc(16 * var(--px) + 2 * var(--bar-pad));
+  padding-inline: 0;
 }
 .topbar__inner > .menu:last-child,
 .topbar__trail > :last-child:is(.btn--icon, :has(.btn--icon)) {
@@ -250,6 +253,8 @@
 .view__title {
   font-size: var(--text-page-title);
   font-weight: var(--font-weight-bold);
+  line-height: var(--leading-tight);
+  padding-block: var(--space-1); /* the editor's title is a field, and brings its own */
 }
 
 .prose {
@@ -314,7 +319,7 @@
    16/24 it lands 12.32px down against a true cap centre of 12.36px. It was `0.72em`,
    the LINE BOX centre less a hair: 0.84px high, about a sixth of the dot's diameter,
    and visible as dots that float above their text.
-   `0.5lh`, NOT `var(--leading-normal) * 0.5em`. Both track the leading, but the second
+   `0.5lh`, NOT `var(--leading-tight) * 0.5em`. Both track the leading, but the second
    is only valid while that token stays unitless — and it is consumed elsewhere as a
    line-height, where `1.5rem` is an equally natural way to write it. The moment it took
    a unit the calc would be length × length, invalid at computed-value time, and `top`
@@ -366,13 +371,13 @@
 .prose code {
   display: inline-block;
   max-width: 100%;
-  padding: 0.1em 0.45em;
+  padding-inline: var(--space-1);
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
   font-size: var(--text-chrome);
-  line-height: 1.4;
+  line-height: var(--leading-tight);
   color: var(--foreground-primary);
   background: var(--background-field);
-  border-radius: var(--radius-2);
+  border-radius: var(--radius-1);
   overflow-wrap: anywhere;
 }
 
@@ -435,10 +440,9 @@
 }
 
 // Reduced motion: every animation and transition lands at once. The DELAYS go too, not
-// only the durations: a sequence timed off them (the mode switch brings the arriving
-// view in at --mode-in, ~0.35s) would otherwise hold its starting state, invisible,
-// for the length of a delay whose motion no longer plays, and then snap — Gear ↔ Trip
-// showed an empty editor for that long.
+// only the durations: a sequence timed off them (the mode switch lifts its cover
+// a beat late) would otherwise hold its starting state for the length of a delay whose
+// motion no longer plays, and then snap.
 // By the tokens, and by name for the few things no token reaches: the same two lists as
 // the keyboard's rule, and atoms/modality.scss says why it is no longer a rule on
 // `*, *::before, *::after`. 0.01ms where that one says zero, so a transition still

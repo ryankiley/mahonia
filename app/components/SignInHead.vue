@@ -29,7 +29,7 @@
   position: relative;
   max-width: var(--container-account);
   /* rounder than the other dialogs, to sit with the pills inside it (tokens.scss) */
-  border-radius: var(--radius-5);
+  border-radius: var(--radius-4);
 }
 .signin__head {
   display: flex;
