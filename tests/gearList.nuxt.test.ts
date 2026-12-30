@@ -27,6 +27,8 @@ import type { VaultEntry } from "~~/shared/vault";
 import { vaultNormKey } from "~~/shared/vault";
 import { addVaultKit } from "~/composables/useVaultUnfold";
 import { _setFlushBackoff, _setFlushDebounce } from "~/composables/useGearList";
+import { madeHere } from "~/composables/useMyLists";
+import { resumeTarget } from "~~/shared/switcher";
 
 // ---- the on-device store, in memory ------------------------------------------
 // Stands in for useLocalListStore's IndexedDB. Deep-copies on write exactly as the
@@ -796,12 +798,64 @@ describe("useGearList — keeping 'Your lists' in step with a rename", () => {
   it("leaves the registry alone for an edit that only moves the weight", async () => {
     listResponse = withGear([gear()]);
     const c = await opened();
+    // the first edit of a list notes on its row that it was changed here, once
+    c.updateItem("i1", { unitWeightMg: 500_000 });
     const registry = useMyLists().entries.value;
 
     c.updateItem("i1", { unitWeightMg: 600_000 });
 
     expect(c.totals.value?.totalMg).toBe(600_000);
     expect(useMyLists().entries.value).toBe(registry);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// the bare address and a list opened from someone's edit link
+// ---------------------------------------------------------------------------
+// An edit link to a blank list, opened once, used to be where the bare address landed
+// next: it looks like a fresh draft, and a trip built there is the sender's to read.
+describe("useGearList — the bare address after opening someone's edit link", () => {
+  beforeEach(() => {
+    listResponse = snapshotFor("Untitled");
+    // the registry is a module singleton: start from a browser that holds no lists
+    useMyLists().entries.value = [];
+  });
+  const resume = () => resumeTarget(useMyLists().entries.value);
+
+  it("does not resume a list that was only opened, however often", async () => {
+    const c = await opened();
+    expect(rowFor(TOKEN)).toMatchObject({ origin: "opened" });
+    expect(resume()).toBeNull();
+
+    c.dispose();
+    await opened();
+    expect(resume()).toBeNull();
+  });
+
+  it("resumes it once an edit has been made here, and after it is opened again", async () => {
+    const c = await opened();
+    c.setMeta({ title: "Our trip" });
+
+    expect(rowFor(TOKEN)?.changedHere).toBe(true);
+    expect(resume()?.to).toContain(`#${TOKEN}`);
+
+    c.dispose();
+    await opened();
+    expect(resume()?.to).toContain(`#${TOKEN}`);
+  });
+
+  it("keeps a rotated list's origin on its new row, and counts the rotate as a change", async () => {
+    const c = await opened();
+    expect(await c.rotate()).toBe(ROTATED_TOKEN);
+    expect(rowFor(ROTATED_TOKEN)).toMatchObject({ origin: "opened", changedHere: true });
+  });
+
+  it("does not call a rotated list made here when it had no row to say otherwise", async () => {
+    const c = await opened();
+    useMyLists().forget(TOKEN); // removed from this device, the link still open
+    expect(await c.rotate()).toBe(ROTATED_TOKEN);
+    expect(rowFor(ROTATED_TOKEN)?.origin).toBe("opened");
+    expect(madeHere(rowFor(ROTATED_TOKEN)!)).toBe(false);
   });
 });
 

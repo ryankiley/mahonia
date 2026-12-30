@@ -14,7 +14,7 @@ import { EVERYTHING_FORMAT } from "./exporters/everything";
 import { jsonToListImport } from "./exporters/json";
 import { isCatalogId } from "./ops";
 import { isRecord } from "./record";
-import type { Item, ListData } from "./types";
+import { CLASSIFICATIONS, type Item, type ListData } from "./types";
 import { isWaterName } from "./water";
 import { isBareGroup } from "./weights";
 import {
@@ -107,7 +107,8 @@ export function vaultImportFromJson(text: string, parsed: unknown = parseJson(te
       variant: str(item.variant),
       commonName: str(item.commonName),
       weightMg: num(item.weightMg) ?? 0,
-      classification: item.classification as VaultCapture["classification"],
+      // one of the three a row can be, or none: a file can say anything here
+      classification: CLASSIFICATIONS.find((c) => c === item.classification),
       kcal: num(item.kcal),
       // Keep the import preview truthful: the server cannot store an ID outside
       // the catalog table's Postgres integer range and will drop it as well.

@@ -914,6 +914,10 @@ function create() {
     // and mirror to the device registry, which is what the list switcher reads —
     // gated, because this runs on every keystroke (see registryStale/syncRegistry)
     if (registryStale()) syncRegistry();
+    // An edit made here is what lets the bare address come back to a list that was
+    // opened from someone's link (shared/switcher resumeTarget). Asked on every edit,
+    // written once.
+    if (access.value.kind === "token") myLists.markChanged(access.value.token);
     // Every mutation funnels through here, whatever made it — typing, a catalog pick,
     // a drag, an undo. Gear typed in after the list opened has no answer from My
     // Gear yet, so a row that IS in My Gear would offer to save it — the
@@ -1377,7 +1381,21 @@ function create() {
       store.del(claimedLocalKey(oldCode));
       forgetClaimedOpen(oldCode);
     }
-    if (base) myLists.upsert({ ...base, editToken: fresh, lastOpened: Date.now() });
+    // The origin is carried by name: the prior row's, as it stood. With no row to carry
+    // it from, the one built from the snapshot has none, and an absent origin reads as
+    // made here (madeHere), which would have signing in file under the account a list
+    // this browser never registered as its own. So that one counts as opened. Replacing
+    // a list's link is a change made here either way, which keeps the bare address
+    // coming back to it.
+    if (base) {
+      myLists.upsert({
+        ...base,
+        editToken: fresh,
+        lastOpened: Date.now(),
+        origin: prev ? prev.origin : "opened",
+        changedHere: true,
+      });
+    }
     if (ours) persistLocal(); // re-key this device's copy onto the new token
     else if (carried) store.set(localKey(fresh), carried);
     // null when the editor has moved on: the caller's address-bar write and its

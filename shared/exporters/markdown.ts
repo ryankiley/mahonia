@@ -21,7 +21,7 @@ import { CANONICAL_ORIGIN } from "../site";
 // tells two rows apart: a five-day list's "Monday" for meals and "Monday" for snacks.
 // markdownImport.ts reads these parts back in this order.
 //
-// Each part is escaped on its own (cell, below) and the result is the cell as written:
+// Each part is escaped on its own (escapeMd, below) and the result is the cell as written:
 // escaping the whole would double the backslash of a note's escaped "*", which is the
 // one character a note can hold that would end its italics early.
 //
@@ -33,9 +33,9 @@ const nameCell = (it: Item, carrier?: string) => {
   const name = it.groupName ? `${it.groupName} (${product})` : product;
   const note = it.description;
   const common = gearTypeBeside(name, it.commonName);
-  const said = note?.trim() ? `*${cell(note.trim()).replace(/\*/g, "\\*")}*` : "";
-  const sub = [common && cell(common), said].filter(Boolean).join(" · ");
-  return (sub ? `${cell(name)} — ${sub}` : cell(name)) + (carrier ? ` *(${cell(carrier)})*` : "");
+  const said = note?.trim() ? `*${escapeMd(note.trim()).replace(/\*/g, "\\*")}*` : "";
+  const sub = [common && escapeMd(common), said].filter(Boolean).join(" · ");
+  return (sub ? `${escapeMd(name)} — ${sub}` : escapeMd(name)) + (carrier ? ` *(${escapeMd(carrier)})*` : "");
 };
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -55,17 +55,44 @@ function tripDates(start?: string, end?: string): string {
   return a.getDate() === b.getDate() ? day(a, true) : `${MONTHS[a.getMonth()]} ${a.getDate()}–${b.getDate()}, ${a.getFullYear()}`;
 }
 
-// The Item cell, with the three characters a name can carry that a renderer would
-// not show as written escaped the way GFM reads them (a backslash). A pipe BREAKS the
-// table rather than styling its text: "Socks | 3 pr" would end the cell at the bar
-// and put its own weight a column to the right. A backslash is the escape itself, so
-// it is doubled first, or a name already holding "\|" would come out as an escaped
-// backslash and a live pipe. And "<" before a letter (or !, / or ?) opens an inline
-// HTML tag, the one Markdown construct that DELETES text: "Tarp <spare>" renders as
-// "Tarp" on GitHub and shows an empty unknown element everywhere else, where "<20F"
-// is no tag and stays. Other Markdown in a name (*stars*, an underscore) reads as
-// Markdown, which a reader can see. Only the Item cell needs it: the rest are numbers.
-const cell = (text: string) => text.replace(/[\\|]|<(?=[A-Za-z!/?])/g, "\\$&");
+// Every piece of the list's own text this file writes goes through here: the title, the
+// trail, a folder's name, and each part of the Item cell. The text is typed by whoever
+// holds the edit link, and the result is pasted into other sites' Markdown renderers and
+// served at /s/{code}.md, so it is written to be read as the text it is. Each of these
+// is escaped the way GFM reads it (a backslash).
+//
+// A pipe BREAKS the table rather than styling its text: "Socks | 3 pr" would end the
+// cell at the bar and put its own weight a column to the right. A backslash is the
+// escape itself, so it is doubled first, or a name already holding "\|" would come out
+// as an escaped backslash and a live pipe. "<" before a letter (or !, / or ?) opens an
+// inline HTML tag, the one Markdown construct that DELETES text: "Tarp <spare>" renders
+// as "Tarp" on GitHub and shows an empty unknown element everywhere else, where "<20F"
+// is no tag and stays. And the "(" of "](" is what makes a bracket a link or an image:
+// "[map](javascript:…)" would be a link to click and "![x](https://…)" a request sent
+// from every reader's browser, where "Tent [2P]" is no link and stays. A line break
+// has no place in any of these (stored text is one line); one that got here anyway is
+// a space, or what followed it would start a line of its own.
+//
+// Other Markdown in a name (*stars*, an underscore, a bare bracket) reads as Markdown,
+// which a reader can see.
+const escapeMd = (text: string) =>
+  text
+    .replace(/\s*[\r\n\u2028\u2029]+\s*/g, " ")
+    .replace(/[\\|]|<(?=[A-Za-z!/?])/g, "\\$&")
+    // matched with its bracket and not by a lookbehind, which old Safari can't parse
+    .replace(/\]\(/g, "]\\(");
+
+// What turns a LINE into something other than a paragraph, when the text opens it: a
+// heading, a quote, a bullet, a rule, a fence (which would swallow everything under it
+// as code), and a link reference definition, "[2P]: https://…", which would make a
+// link of every "[2P]" in the tables below.
+const BLOCK_START = /^(?:#{1,6}(?=\s|$)|>|[-+*](?=\s|$)|([-*_])[ \t]*(?:\1[ \t]*){2,}$|`{3}|~{3}|\[(?=.*\]:))/;
+const ORDERED_START = /^(\d{1,9})([.)])(?=\s|$)/;
+
+/** escapeMd, for text that starts a line of its own (the trail, which is not behind a
+ *  heading's "#" or a row's pipe). */
+const escapeMdLine = (text: string) =>
+  escapeMd(text).trimStart().replace(BLOCK_START, "\\$&").replace(ORDERED_START, "$1\\$2");
 
 /** The count cell is shared by top-level and nested rows, including a base-row worn split.
  *  Water's is its volume: it has no count (waterVolumeLabel). */
@@ -85,14 +112,15 @@ export function listToMarkdown(list: ListSnapshot): string {
   const totals = computeTotals(list);
   const out: string[] = [];
 
-  out.push(`# ${list.title || "Mahonia list"}`);
+  out.push(`# ${escapeMd(list.title || "Mahonia list")}`);
   out.push("");
   // What the share page says above the list and a pasted table didn't: the trail, the
   // dates, how far. The distance in the unit the list reads it in, as the share page
   // shows it (ReadonlyListView's distanceUnit): the owner's pick, else miles.
   const lengthM = tripLengthM(list);
   const facts = [
-    list.trailLabel?.trim(),
+    // the one piece of the list's text that opens a line, when there is one
+    escapeMdLine(list.trailLabel?.trim() ?? ""),
     tripDates(list.startDate, list.endDate),
     lengthM ? formatDistance(lengthM, resolveDistanceUnit(list.trailDistanceUnit)) : "",
   ].filter(Boolean);
@@ -107,7 +135,7 @@ export function listToMarkdown(list: ListSnapshot): string {
   // ungrouped items are in computeTotals, so they must be in the tables too.
   for (const section of exportSections(list)) {
     if (!section.rows.length) continue;
-    out.push(`## ${section.name}`);
+    out.push(`## ${escapeMd(section.name)}`);
     out.push("");
     out.push(MD_HEADER);
     out.push(MD_RULE);

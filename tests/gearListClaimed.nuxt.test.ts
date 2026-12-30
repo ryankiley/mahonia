@@ -527,6 +527,10 @@ describe("useGearList — a claimed open (share code + session, no token held)",
     const rows = useMyLists().entries.value;
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ editToken: ROTATED_TOKEN, shareCode: CODE });
+    // …which says where it came from (through the account, not made in this browser:
+    // an absent origin would read as made here), and is still where the bare address lands
+    expect(rows[0]).toMatchObject({ origin: "opened", changedHere: true });
+    expect(resumeTarget(rows, [])).toEqual({ to: `/e/${CODE}#${ROTATED_TOKEN}`, shareCode: CODE });
     // …the code-keyed record is gone, and the copy re-keys onto the token
     await vi.waitFor(() => {
       expect(records.has(claimedLocalKey(CODE))).toBe(false);

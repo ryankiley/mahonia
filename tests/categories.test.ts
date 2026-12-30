@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categoryColor, dayColorSequence } from "../shared/categories";
+import { categoryColor, colorKeyForName, dayColorSequence, FOLDER_PALETTE, nextFolderColor } from "../shared/categories";
 
 // categoryColor interpolates a folder's colorKey into a CSS value on the public
 // read/share views, so an unsafe key must never reach the output verbatim.
@@ -13,6 +13,29 @@ describe("categoryColor", () => {
     expect(categoryColor("x,url(//evil.tld)")).toBe("var(--category-other)");
     expect(categoryColor("a;b")).toBe("var(--category-other)");
     expect(categoryColor("")).toBe("var(--category-other)");
+  });
+});
+
+// A folder's name is looked up in a table of category names, and a colour key in a table
+// of hues. Both are plain objects, and every plain object answers to these names too.
+describe("a folder named for something every object inherits", () => {
+  const inherited = ["__proto__", "constructor", "toString", "hasOwnProperty", "valueOf"];
+
+  it("gets the next colour in the palette, like any name that is no category", () => {
+    for (const name of inherited) {
+      expect(colorKeyForName(name, []), name).toBe(nextFolderColor([]));
+      expect(colorKeyForName(` ${name.toUpperCase()} `, ["shelter"]), name).toBe(nextFolderColor(["shelter"]));
+    }
+    // and a name that is one still gets its own
+    expect(colorKeyForName("Sleep system", [])).toBe(colorKeyForName("sleep system", []));
+    expect(colorKeyForName("Misc", ["other"])).toBe("other");
+  });
+
+  it("is no hue when it turns up as a colour key, so the next colour is still a colour", () => {
+    for (const key of inherited) {
+      expect(nextFolderColor([...FOLDER_PALETTE, key]), key).toMatch(/^h\d{1,3}$/);
+      expect(nextFolderColor([...FOLDER_PALETTE, key]), key).toBe(nextFolderColor([...FOLDER_PALETTE]));
+    }
   });
 });
 

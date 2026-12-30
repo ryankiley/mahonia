@@ -6,11 +6,21 @@
 // after it. A view navigated away from before the page was ever idle went uncounted then too.
 //
 // The in-app tallies (utils/tally) come through the same chunk.
+//
+// Nothing is sent with a query string or a fragment on its address (beforeSend, which the
+// runtime puts in front of page views and tallies alike). A list's edit token is the
+// fragment of its address, and the sign-in callback carries its one-time token as ?t=;
+// neither is anything a count of views needs. Cut at the first of either, with no parsing
+// to fail: an address that is neither still loses everything after it.
+import type { BeforeSend } from "@vercel/analytics/nuxt/runtime";
+
+export const withoutQueryOrFragment: BeforeSend = (event) => ({ ...event, url: event.url.replace(/[?#][\s\S]*$/, "") });
+
 export default defineNuxtPlugin((nuxtApp) => {
   onNuxtReady(() => {
     import("@vercel/analytics/nuxt/runtime")
       // its injectAnalytics reads the router, which wants the app it belongs to
-      .then((m) => nuxtApp.runWithContext(() => m.injectAnalytics()))
+      .then((m) => nuxtApp.runWithContext(() => m.injectAnalytics({ beforeSend: withoutQueryOrFragment })))
       // analytics is never load-bearing
       .catch(() => {});
   });

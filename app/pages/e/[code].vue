@@ -37,8 +37,12 @@ const code = computed(() => String(route.params.code || ""));
 // that loads the list again on its own. Trimmed, that page is 9 KB. The transform runs on the server, before the
 // payload is written, so the page carries the name, the unit and the totals.
 type EditHead = Pick<ListSnapshot, "title" | "displayUnit" | "shareCode"> & { totals: Totals };
-const { data } = await useFetch(() => `/api/s/${code.value}`, {
-  immediate: import.meta.server,
+// The address asked is built from the code as the server reads it (the one fold,
+// shared/links), never from the route's own text, which can hold "../" and a slash.
+// What is no code asks nothing: the generic card, as for a code nobody holds.
+const shareCode = computed(() => normalizeShareCode(code.value));
+const { data } = await useFetch(() => `/api/s/${shareCode.value}`, {
+  immediate: import.meta.server && !!shareCode.value,
   watch: false,
   transform: ({ snapshot: s }: { snapshot: ListSnapshot }): EditHead => ({
     title: s.title,
@@ -51,7 +55,7 @@ const { data } = await useFetch(() => `/api/s/${code.value}`, {
 // only this list's while its code is still the one in the address.
 const snap = computed<EditHead | null>(() => {
   const s = data.value;
-  return s && s.shareCode === normalizeShareCode(code.value) ? s : null;
+  return s && s.shareCode === shareCode.value ? s : null;
 });
 
 // naming rule + description builder live in editorSeo (app/utils/editorSeo.ts), the

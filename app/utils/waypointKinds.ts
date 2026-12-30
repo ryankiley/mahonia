@@ -37,9 +37,12 @@ export const WAYPOINT_KIND_META: Record<WaypointKind, { label: string; prompt: s
   end: { label: "End", prompt: "Name the trail end", icon: IconFlag1, hue: "ink" },
 };
 
+/** Whether a stored kind is one of the five: by its own key, since a kind read from a
+ *  file can be "constructor", which every object answers to. */
+export const isWaypointKind = (kind: string): kind is WaypointKind => Object.hasOwn(WAYPOINT_KIND_META, kind);
+
 /** Anything unrecognised reads as a landmark, so a pin always has a glyph and a name. */
-export const waypointKindMeta = (kind: string) =>
-  WAYPOINT_KIND_META[kind as WaypointKind] ?? WAYPOINT_KIND_META.landmark;
+export const waypointKindMeta = (kind: string) => WAYPOINT_KIND_META[isWaypointKind(kind) ? kind : "landmark"];
 
 /**
  * The kinds you can PLACE. Two, not five, and not three.

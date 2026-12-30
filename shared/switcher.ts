@@ -75,6 +75,14 @@ export interface ClaimedOpen {
  * on-device copy like any other open list (the editor persists one under its share
  * code), so there was never anything missing but the pointer to it.
  *
+ * A list this browser only OPENED from someone's edit link, and never changed, is not
+ * where it left off: the row is in the switcher, and the bare address passes over it.
+ * Otherwise an edit link to a blank list, opened once, became the next launch: the
+ * list looks like a fresh draft, and a trip built there is built where the sender can
+ * read it. An edit made here (`changedHere`) is what makes it a list of this
+ * browser's, so a collaborator still comes back to the list they were working in. A
+ * list opened through the account as well keeps that open, ranked on its own stamp.
+ *
  * A row with no edit token is still skipped. A list that is in BOTH — opened through
  * the account here, and through its edit link — is one list: it is ranked by
  * whichever open was later and reached through the edit link, which works signed
@@ -88,7 +96,8 @@ export interface ClaimedOpen {
  * than a NaN, so one considered first would otherwise sit at the top for good.
  */
 export function resumeTarget(
-  device: Pick<MyListEntry, "editToken" | "shareCode" | "lastOpened">[],
+  device: (Pick<MyListEntry, "editToken" | "shareCode" | "lastOpened"> &
+    Partial<Pick<MyListEntry, "origin" | "changedHere">>)[],
   claimed: ClaimedOpen[] = [],
 ): { to: string; shareCode: string } | null {
   const finite = (n: number | undefined) => (Number.isFinite(n) ? (n as number) : 0);
@@ -101,6 +110,7 @@ export function resumeTarget(
   const held = new Set<string>();
   for (const e of device) {
     if (!e.editToken) continue;
+    if (e.origin === "opened" && !e.changedHere) continue; // someone's link, never changed here
     held.add(e.shareCode);
     consider(
       editLinkPath(e.shareCode, e.editToken),

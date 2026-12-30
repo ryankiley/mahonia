@@ -23,7 +23,7 @@
 import { IconCirclePlus, IconExclamationTriangle, IconEyeOpen, IconPencil2 } from "~/icons/central";
 import { SvgIcon } from "~/utils/icon";
 import type { IconNode } from "~/utils/icon";
-import { clientMark, type AskingClient, type ReturnTo } from "~/utils/clientMark";
+import { clientMark, isClientReturnUrl, type AskingClient, type ReturnTo } from "~/utils/clientMark";
 import type { AccessScope } from "~~/shared/types";
 
 useHead({
@@ -47,8 +47,12 @@ const { data: checked, error: unchecked, refresh: recheck } = await useFetch<Che
 // A request the client should hear about goes back to it as an error, by a link the
 // person clicks and never a bounce: no request proves its redirect is one this page may
 // follow unasked (the GET says why), so mahonia.app is never a hop to wherever a crafted
-// URL says.
-const errorBack = computed(() => (checked.value && !checked.value.ok && checked.value.redirect ? { href: checked.value.redirect, host: new URL(checked.value.redirect).host } : null));
+// URL says. And only to an address a client may have (isClientReturnUrl): the server
+// issues no other, and the page offers no other.
+const errorBack = computed(() => {
+  const back = checked.value && !checked.value.ok ? checked.value.redirect : null;
+  return isClientReturnUrl(back) ? { href: back, host: new URL(back).host } : null;
+});
 
 const writes = computed(() => checked.value?.ok && checked.value.level === "write");
 const wants = computed(() =>
@@ -112,7 +116,8 @@ async function decide(decision: "allow" | "deny") {
       method: "POST",
       body: { ...route.query, decision },
     });
-    if (res.redirect) {
+    // the same line as errorBack: an answer that isn't a client's address is not followed
+    if (isClientReturnUrl(res.redirect)) {
       note.value = `Sending you back to ${checked.value?.ok ? checked.value.returnTo.host : "the app"}…`;
       window.location.assign(res.redirect);
       return;

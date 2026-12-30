@@ -85,4 +85,19 @@ describe("the map costs exactly two tokens", () => {
   it("the map's requests carry no referrer, so no tile says which list it was drawn for", () => {
     expect(SECURITY_HEADERS["Referrer-Policy"]).toBe("no-referrer");
   });
+
+  it("switches off the device features no page uses, and keeps location for the page alone", () => {
+    const policy = new Map(
+      SECURITY_HEADERS["Permissions-Policy"].split(",").map((part) => {
+        const [feature, allow] = part.trim().split("=");
+        return [feature!, allow!] as const;
+      }),
+    );
+    // the trip map's "show my location" (app/composables/useHere)
+    expect(policy.get("geolocation")).toBe("(self)");
+    for (const off of ["camera", "microphone", "payment", "usb", "serial", "bluetooth", "hid", "midi"]) {
+      expect(policy.get(off), off).toBe("()");
+    }
+    expect(policy.size).toBe(9);
+  });
 });

@@ -24,10 +24,14 @@ import { csvCell } from "./csvCell";
 // a table's rule row: "| --- | ---: |", pipes at either end optional
 const RULE = /^\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?$/;
 
+/** What markdown.ts escapes in the text it writes (escapeMd, and the "*" of a note),
+ *  back as it was typed. */
+const unescaped = (text: string) => text.replace(/\\([\\|<*(])/g, "$1");
+
 /** A table row's cells, split at the pipes markdown.ts doesn't escape, unescaped. */
 function cells(line: string): string[] {
   const body = line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "");
-  return body.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\([\\|<*])/g, "$1"));
+  return body.split(/(?<!\\)\|/).map((c) => unescaped(c.trim()));
 }
 
 interface Row {
@@ -101,7 +105,7 @@ export function markdownTableRows(text: string): string | null {
     const heading = /^(#{1,6})\s+(.+)$/.exec(line);
     if (heading) {
       // "# Title" is the list's name, not a folder
-      if (heading[1]!.length > 1) category = heading[2]!.trim();
+      if (heading[1]!.length > 1) category = unescaped(heading[2]!.trim());
       header = null;
       continue;
     }

@@ -96,4 +96,9 @@ export const SECURITY_HEADERS = {
   "Referrer-Policy": "no-referrer",
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY", // legacy clickjacking guard (frame-ancestors covers modern browsers)
+  // The device features no page here uses, switched off for the page and for anything it
+  // could ever frame, so a script that got in can't ask for them under the site's name.
+  // Location stays, for the page alone: the trip map's "show my location" (useHere). A
+  // feature the app comes to use is taken off this list, or given (self), in that change.
+  "Permissions-Policy": "geolocation=(self), camera=(), microphone=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=()",
 };

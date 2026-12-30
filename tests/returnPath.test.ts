@@ -33,6 +33,26 @@ describe("isSafeReturnPath — the post-sign-in redirect guard", () => {
     }
   });
 
+  it("rejects whitespace and control characters, which a browser drops before reading the address", () => {
+    // "/\t/evil.com" is "//evil.com" once the tab is gone
+    for (const p of [
+      "/\t/evil.com",
+      "/\n/evil.com",
+      "/\r/evil.com",
+      "/\t\\evil.com",
+      "/ /evil.com",
+      "/gear\u0000",
+      "/gear\u001f",
+      "/gear\u007f",
+      "/gear ",
+      "/a b",
+    ]) {
+      expect(isSafeReturnPath(p), JSON.stringify(p)).toBe(false);
+    }
+    // an encoded one is a character of the path, and stays
+    expect(isSafeReturnPath("/authorize?scope=read%20write&state=a%09b")).toBe(true);
+  });
+
   it("rejects absolute URLs and non-path schemes", () => {
     for (const p of [
       "https://evil.com",

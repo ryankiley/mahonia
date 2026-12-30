@@ -7,7 +7,7 @@ import { pinHref } from "~~/shared/places";
 import type { LatLon } from "~~/shared/polyline";
 import type { Waypoint } from "~~/shared/types";
 import { formatDistance, rowDistance, type DisplayDistanceUnit } from "~~/shared/trailDistance";
-import { WAYPOINT_KIND_META, WAYPOINT_KIND_OPTIONS, waypointKindMeta } from "~/utils/waypointKinds";
+import { WAYPOINT_KIND_OPTIONS, isWaypointKind, waypointKindMeta } from "~/utils/waypointKinds";
 
 // One pin, described.
 //
@@ -54,7 +54,7 @@ const routeEnd = computed(() => isRouteEnd(waypoint));
 /** what it can be: the kinds you place, and its own where a file's pin came as another (a camp) */
 const kinds = computed(() => {
   const own = waypoint.kind;
-  if (!(own in WAYPOINT_KIND_META) || WAYPOINT_KIND_OPTIONS.some((k) => k.key === own)) return WAYPOINT_KIND_OPTIONS;
+  if (!isWaypointKind(own) || WAYPOINT_KIND_OPTIONS.some((k) => k.key === own)) return WAYPOINT_KIND_OPTIONS;
   return [...WAYPOINT_KIND_OPTIONS, { key: own, ...meta.value }];
 });
 /** Every pin but the route's only trailhead or finish (isLoneRouteEnd). */

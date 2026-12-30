@@ -150,6 +150,28 @@ describe("LighterPack CSV import", () => {
   });
 });
 
+// The unit word comes from the file and is looked up in a table of unit names, a plain
+// object: every plain object answers to "constructor" and "toString" as well.
+describe("CSV: a unit that is no unit", () => {
+  const inherited = ["__proto__", "constructor", "toString"];
+
+  it("reads a Unit cell holding one as grams, like any unknown word", () => {
+    for (const word of inherited) {
+      const data = csvToListData(`name,weight,unit\nBear can,1.2,${word}`);
+      expect(data.items[0]?.unitWeightMg, word).toBe(toMg(1.2, "g"));
+    }
+  });
+
+  it("takes no unit from a weight header naming one", () => {
+    for (const word of inherited) {
+      const data = csvToListData(`name,weight (${word})\nSpork,18`);
+      expect(data.items[0]?.name, word).toBe("Spork");
+      expect(Number.isFinite(data.items[0]?.unitWeightMg), word).toBe(true);
+      expect(["g", "oz", "lb", "kg", undefined], word).toContain(data.items[0]?.entryUnit);
+    }
+  });
+});
+
 describe("CSV: calories", () => {
   it("round-trips kcal on a consumable row", () => {
     const s = snap();

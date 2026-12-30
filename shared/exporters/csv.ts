@@ -17,9 +17,13 @@ import { markdownTableRows } from "./markdownImport";
 // import recognizes the exact same unit words as free-text weight entry. This hand-
 // rolled list had drifted — it missed the singular "kilogram" — so importing a row in
 // "kilogram" silently fell through to the fallback unit.
+//
+// Own keys only: the word comes from the file, and "constructor" names something in
+// every object that is no unit.
+const unitNamed = (word: string): Unit | undefined => (Object.hasOwn(UNIT_ALIASES, word) ? UNIT_ALIASES[word] : undefined);
+
 function normalizeUnit(raw: string | undefined): Unit {
-  const u = (raw || "").trim().toLowerCase();
-  return UNIT_ALIASES[u] ?? "g";
+  return unitNamed((raw || "").trim().toLowerCase()) ?? "g";
 }
 
 const truthy = (v: string | undefined) =>
@@ -270,7 +274,7 @@ export function csvToListData(
   if (iWeight < 0) {
     for (let i = 0; i < header.length && iWeight < 0; i++) {
       const named = /^(?:weight|wt)(?![a-z])[\s_(\[-]*([a-z.]+)[)\]]?$/.exec(header[i]!)?.[1] ?? header[i]!;
-      const u = UNIT_ALIASES[named.replace(/\.$/, "")];
+      const u = unitNamed(named.replace(/\.$/, ""));
       if (u) ((iWeight = i), (weightUnit = u));
     }
   }
