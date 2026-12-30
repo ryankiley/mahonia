@@ -144,7 +144,7 @@ async function decide(decision: "allow" | "deny") {
           <!-- the two parties, side by side: the app asking, and Mahonia -->
           <div class="az__marks" aria-hidden="true">
             <span class="az__tile">
-              <SvgIcon v-if="mark?.icon" :icon="mark.icon" size="xl" />
+              <SvgIcon v-if="mark?.icon" :icon="mark.icon" />
               <span v-else class="az__initial">{{ mark?.initial }}</span>
             </span>
             <span class="az__tie" />
@@ -241,7 +241,7 @@ async function decide(decision: "allow" | "deny") {
   margin-inline: auto;
   /* the topbar is the page's only other furniture, so the column sits a clear step
      below it on a wide window rather than tucked against it */
-  padding-top: var(--space-7);
+  padding-top: var(--space-6);
 }
 @media (max-width: $bp-stack) {
   .az {
@@ -261,7 +261,7 @@ async function decide(decision: "allow" | "deny") {
   place-items: center;
   width: calc(48 * var(--px));
   height: calc(48 * var(--px));
-  border-radius: var(--radius-3);
+  border-radius: var(--radius-2);
   background: var(--background-secondary);
   color: var(--foreground-primary);
 }
@@ -277,7 +277,7 @@ async function decide(decision: "allow" | "deny") {
 /* the tie between them: three dots of the quietest foreground, drawn as one dotted rule so
    the gap reads as a connection being made rather than a gap */
 .az__tie {
-  width: var(--space-6);
+  width: var(--space-5);
   height: 0;
   border-top: 3px dotted var(--foreground-tertiary);
 }

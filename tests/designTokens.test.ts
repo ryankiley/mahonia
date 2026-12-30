@@ -13,7 +13,7 @@ import { ROOT, stripComments as strip, walkSources } from "./helpers/sources";
 // type checker and to every other test in this suite. It was found by looking at it.
 //
 // The trap was the shape of the scale: 1-7 then 9 made --space-8 the natural thing to
-// write. The top step is --space-8 now and the scale has no hole, but a name one past
+// write. The top step is --space-6 now and the scale has no hole, but a name one past
 // either end is as easy to write as that one was.
 //
 // A reference WITH A FALLBACK is deliberate, not a typo — `var(--menu-shift, 0px)` is how

@@ -89,9 +89,9 @@ const icon = useSiteIcon(() => link.value?.href);
    the phone layout, "this wraps too soon"). The card and the panel hang from the link's own
    line then, not from under the figures: one line of text down, either way. */
 .hiketrail :deep(.linkcard:not(.is-above)) {
-  top: calc(var(--text-base) * var(--leading-normal));
+  top: calc(var(--text-base) * var(--leading-tight));
 }
 .hiketrail :deep(.linkpanel:not(.is-above)) {
-  top: calc(var(--text-base) * var(--leading-normal) + var(--space-1));
+  top: calc(var(--text-base) * var(--leading-tight) + var(--space-1));
 }
 </style>

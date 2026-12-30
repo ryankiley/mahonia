@@ -752,7 +752,7 @@ const targetOptions = computed(() => folders.value.map((f) => ({ key: f.id, labe
        search well) sits --vp-pad in from the card's edge, so each is concentric at the
        card's corner less that inset: 20 - 12 = 8px, the --radius-2 the mode bar's chips
        wear. The .popover pin (20 - 8) is for its 8px inset. */
-    --popover-item-radius: calc(var(--radius-4) - var(--vp-pad));
+    --popover-item-radius: calc(var(--radius-3) - var(--vp-pad));
     /* The grip hangs OUTSIDE the card (below), so the card can't clip: overflow:hidden
        cut the old straddling divider in half, a 1.5px sliver you could grab only on its
        inner 4.5px. The clipping the card did moves to the list, the one thing in here

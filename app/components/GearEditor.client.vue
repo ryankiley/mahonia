@@ -1299,7 +1299,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
           <!-- The class is on a WRAPPER, not on SyncStatus. This element is what
                splits the bar, so it has to exist even when the component inside it
                decides it has nothing to say (an untouched draft) — see the style. -->
-          <div class="topbar__status"><SyncStatus /></div>
+          <div class="topbar__status"><SyncStatus @say="flash" /></div>
           <!-- The view switcher used to sit here. It moved into the page body (see
                ModeBar): the bar had no room for words, and no seat for it at all on the
                read views. What is left in the bar is what acts ON a list rather than
@@ -1858,19 +1858,19 @@ function onCorrected(res: { status: string; itemName?: string }) {
      — the two are SIBLINGS, and a custom property inherits down the tree, never
      sideways, so declaring it there left the other reading an invalid value and
      collapsing its margin to 0. */
-  --folder-gap: var(--space-7);
+  --folder-gap: var(--space-6);
   /* The column's own gap, named for the same reason: .editor__addfolder subtracts it to
      land a folder-gap below the last folder, and a retune here that it did not follow
      left "Add folder" 8px too low. */
   --body-gap: var(--space-5);
   /* With ModeBar's 4px padding, the first tab sits 8px from both top and left. */
-  padding-block: var(--space-1) var(--space-7);
+  padding-block: var(--space-1) var(--space-6);
   display: flex;
   flex-direction: column;
   /* one step up from --space-4. This is the gap directly under the trail link (the last
      row ListHead owns), and it was reading tight against the page title above it now
      that the sync line no longer sits in this column. Moves the editor toward the air
-     the read views already give the same seam (.view is a --space-6 column). */
+     the read views already give the same seam (.view is a --space-5 column). */
   gap: var(--body-gap);
 }
 /* The views' box carries the body's column on: the same gap between its blocks, and the
@@ -1966,7 +1966,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
   margin-top: calc(var(--folder-gap) - var(--body-gap));
 }
 .editor__missing {
-  padding-block: var(--space-8);
+  padding-block: var(--space-6);
   display: flex;
   flex-direction: column;
   align-items: center;

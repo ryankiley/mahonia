@@ -33,7 +33,7 @@ mockNuxtImport("passkeysSupported", () => () => false);
 
 // the open list, as the status line reads it
 const status = ref("synced");
-const snapshot = ref<{ updatedAt?: string; folders: unknown[] } | null>(null);
+const snapshot = ref<{ updatedAt?: string; folders: unknown[]; items?: unknown[] } | null>(null);
 mockNuxtImport("useGearList", () => () => ({ status, snapshot }));
 
 let online: ReturnType<typeof vi.spyOn>;
@@ -207,16 +207,14 @@ describe("the status line, offline", () => {
     snapshot.value = { updatedAt: new Date().toISOString(), folders: [] };
   });
 
-  // It read "Offline · saved on device", and a phone cut that off mid-word. The glyph
-  // beside it carries "offline" and says the rest when pressed.
-  it("draws nothing, and still says it to a screen reader", async () => {
+  // It read "Offline · saved on device", and a phone cut that off mid-word. The cloud with a
+  // line through it carries "offline", and its name says the rest.
+  it("draws one struck cloud, and says it to a screen reader", async () => {
     const w = mount(SyncStatus, { attachTo: document.body });
     await nextTick();
+    expect(w.get(".syncstatus__cloud").attributes("aria-label")).toBe("Offline. Saved on this device.");
     const line = w.get('[aria-live="polite"]');
-    expect(line.get(".visually-hidden").text()).toBe("Offline. Saved on this device.");
-    // everything in the line is the hidden span: nothing is left for the eye
     expect(line.text()).toBe("Offline. Saved on this device.");
-    expect(line.element.childNodes.length).toBe(2); // the span and an empty text node
   });
 
   it("tells the account control what it knows, for as long as it is on screen", async () => {
@@ -247,22 +245,49 @@ describe("the status line, saving", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("says so only once a save is slow, and a failed one at once", async () => {
+  const cloud = (w: ReturnType<typeof mount>) => w.get(".syncstatus__cloud").attributes("aria-label");
+  const announced = (w: ReturnType<typeof mount>) => w.get('[aria-live="polite"]').text();
+
+  it("says nothing of a saved list, and speaks up for a slow save", async () => {
     const w = mount(SyncStatus);
-    const rest = w.text();
-    expect(rest).toMatch(/^Edited/);
-    status.value = "saving";
-    await nextTick();
-    expect(w.text()).toBe(rest);
-    status.value = "synced";
-    await nextTick();
+    const quiet = () => !w.find(".syncstatus__cloud").exists() && announced(w) === "";
+    expect(quiet()).toBe(true);
     status.value = "saving";
     await vi.advanceTimersByTimeAsync(900);
-    expect(w.text()).toBe(rest);
+    expect(quiet()).toBe(true);
     await vi.advanceTimersByTimeAsync(200);
-    expect(w.text()).toBe("Saving…");
-    status.value = "error";
+    expect(cloud(w)).toBe("Saving…");
+    expect(announced(w)).toBe("Saving…");
+    status.value = "synced";
     await nextTick();
-    expect(w.text()).toBe("Not saved");
+    expect(quiet()).toBe(true);
+  });
+
+  it("holds a failed save through its retries, and says it once, then that it landed", async () => {
+    const w = mount(SyncStatus);
+    for (const s of ["error", "saving", "error", "saving"]) {
+      status.value = s;
+      await nextTick();
+      expect(cloud(w)).toBe("Not saved yet. Trying again.");
+    }
+    expect(w.emitted("say")).toEqual([["Not saved yet. Trying again."]]);
+    status.value = "synced";
+    await nextTick();
+    expect(w.find(".syncstatus__cloud").exists()).toBe(false);
+    expect(w.emitted("say")).toEqual([["Not saved yet. Trying again."], ["Saved."]]);
+  });
+
+  it("says so where only this device has the list", async () => {
+    snapshot.value = { folders: [], items: [{ id: "a", name: "Tent" }] };
+    const w = mount(SyncStatus);
+    await nextTick();
+    expect(cloud(w)).toBe("Saved on this device only.");
+  });
+
+  it("says its words when pressed, for a thumb", async () => {
+    snapshot.value = { folders: [], items: [{ id: "a", name: "Tent" }] };
+    const w = mount(SyncStatus);
+    await w.get(".syncstatus__cloud").trigger("click");
+    expect(w.emitted("say")).toEqual([[cloud(w)]]);
   });
 });

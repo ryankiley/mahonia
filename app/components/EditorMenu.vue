@@ -192,7 +192,7 @@ function act(event: MenuEvent | FootEvent) {
 <style scoped lang="scss">
 /* A short phone can't show the whole menu. Keep all links and actions reachable. */
 .editor__actions {
-  max-height: calc(100svh - var(--space-8));
+  max-height: calc(100svh - var(--space-6));
   overflow-y: auto;
   overscroll-behavior: contain;
 }

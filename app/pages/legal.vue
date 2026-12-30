@@ -339,7 +339,7 @@ usePageSeo({
    mark the break — the site's headings are all one size, so the hierarchy comes
    from the rule and spacing, not a bigger font. */
 .legal__break {
-  margin-top: var(--space-7);
+  margin-top: var(--space-6);
   padding-top: var(--space-5);
   border-top: 1px solid var(--border-strong);
   scroll-margin-top: var(--space-5);

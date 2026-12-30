@@ -582,7 +582,7 @@ function openFields(next: "add" | "edit") {
                 <span class="t-muted">{{ distanceUnit }}</span>
                 <!-- 12/2 = an exact 1px stroke, the small-size counterpart to the
                      total's 16/2.25 — matching ItemRow's per-row unit chevron. -->
-                <MenuChevron :open="open" size="xs" />
+                <MenuChevron :open="open" size="sm" />
               </template>
             </OptionMenu>
           </span>

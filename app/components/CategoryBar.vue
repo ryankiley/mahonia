@@ -225,7 +225,7 @@ watch(
 /* roomier separation between folder entries when they sit on one line on a phone */
 @media (max-width: $bp-stack) {
   .catbar__legend {
-    column-gap: var(--space-6);
+    column-gap: var(--space-5);
   }
 }
 </style>

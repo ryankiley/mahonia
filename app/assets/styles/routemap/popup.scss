@@ -78,7 +78,7 @@
   padding: var(--space-3);
   color: var(--foreground-primary);
   font-size: var(--text-chrome);
-  line-height: var(--leading-normal);
+  line-height: var(--leading-tight);
 
   p {
     margin: 0;
@@ -112,7 +112,7 @@
    keeps its rounding, its point moves in off the curve, and the card shifts out by the same
    amount so the point still lands on the pin. */
 .routemap .maplibregl-popup .maplibregl-popup-content {
-  border-radius: var(--radius-4);
+  border-radius: var(--radius-3);
 }
 .routemap :is(.maplibregl-popup-anchor-top-left, .maplibregl-popup-anchor-bottom-left) .maplibregl-popup-content {
   --pointer-at: var(--pointer-inset);
@@ -131,7 +131,7 @@
    the corner is this card's, concentric with it, one padding in */
 .routemap__wpname {
   width: 100%;
-  border-radius: calc(var(--radius-4) - var(--space-3));
+  border-radius: calc(var(--radius-3) - var(--space-3));
 }
 /* A CARD TO READ: a place's, or a reader's pin. Its name is the title, at an item name's
    size and ink; what it is and when under it, a step back.
@@ -187,9 +187,9 @@
    red, the menus' amount, with the word left alone (EditorMenu says why the state is the
    wash and not a deeper red). */
 .routemap__wpdel {
-  min-height: var(--control-compact);
+  min-height: var(--control-h);
   padding-inline: var(--space-2);
-  border-radius: calc(var(--radius-4) - var(--space-3));
+  border-radius: calc(var(--radius-3) - var(--space-3));
   color: var(--danger);
   text-align: start;
   transition: background var(--spring-fade-dur) var(--spring-fade);

@@ -1,7 +1,7 @@
 body {
   font-family: var(--font);
   font-size: var(--text-base);
-  line-height: var(--leading-normal);
+  line-height: var(--leading-tight);
   color: var(--foreground-primary);
   background: var(--background-primary);
 }
@@ -9,6 +9,8 @@ body {
 // The whole type system: ONE family, 4 sizes (base / title / page-title / display),
 // 2 weights (400 regular, 600 strong), 2 trackings. Everything composes from
 // these — nothing else. (Family is inherited from body, so classes don't repeat it.)
+// WHAT TAKES THE WEIGHT: headings and buttons. Never a label standing over a value: the
+// value is what was looked for, so it takes the ink and its label steps back.
 // One sanctioned exception: the page-title role (--text-page-title — a list's own
 // name) is 700, a document title carrying more mass than a section heading.
 
@@ -38,7 +40,7 @@ body {
 // to be written down instead of enforced by the selector.
 .t-display {
   font-size: min(var(--text-display), calc(78vw / (0.58 * var(--acount-len, 6))));
-  line-height: 0.95;
+  line-height: var(--leading-none);
   letter-spacing: var(--tracking-tight);
 }
 
@@ -52,12 +54,17 @@ body {
 // Tabular figures for data — aligned columns, same family.
 .t-num {
   font-variant-numeric: tabular-nums;
-  letter-spacing: var(--tracking-tight);
 }
 
-// Secondary text color (the only de-emphasis level).
+// THREE INKS. Primary is what you came to read: a name, a figure. Muted is what you read
+// next: a label, the line under a name, a sentence of help. Faint is what you only need to
+// find: a unit, a count, a date, a mark between two things. Faint is 4.5:1 on the page and no
+// more, so it never sits on a ground of its own (a well, a filled chip).
 .t-muted {
   color: var(--foreground-secondary);
+}
+.t-faint {
+  color: var(--foreground-tertiary);
 }
 
 // One-line clip — the overflow/ellipsis/nowrap triplet, once. A flex or grid child can

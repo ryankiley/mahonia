@@ -53,8 +53,8 @@ describe("SvgIcon", () => {
   });
 
   it("passes class and aria-hidden through to the svg, beside its own", () => {
-    const out = svgOpen(html({ icon: central.IconFormSquare, size: "xl" }, { class: "item__boxicon is-on", "aria-hidden": "true" }));
-    expect(out).toMatch(/class="svgicon svgicon--xl item__boxicon is-on"/);
+    const out = svgOpen(html({ icon: central.IconFormSquare, size: "sm" }, { class: "item__boxicon is-on", "aria-hidden": "true" }));
+    expect(out).toMatch(/class="svgicon svgicon--sm item__boxicon is-on"/);
     expect(out).toMatch(/aria-hidden="true"/);
   });
 });

@@ -766,7 +766,7 @@ const saveLabel = computed(() => {
   gap: var(--space-1);
 }
 /* The two popovers (the route's, and the page's (i)): cards of type, so the menu card's row
-   padding makes way for their own, as deep as the card's corner (--radius-4) so the text sits
+   padding makes way for their own, as deep as the card's corner (--radius-3) so the text sits
    evenly inside the curve. As wide as the text: one line each on a laptop, and no wider than
    the screen less its gutters on a phone, where MenuList pulls the card in to its longest
    wrapped line. */
@@ -775,7 +775,7 @@ const saveLabel = computed(() => {
   gap: var(--space-1);
   width: max-content;
   max-width: min(28rem, calc(100vw - 2 * var(--space-4)));
-  padding: var(--radius-4);
+  padding: var(--radius-3);
 }
 /* (Its paragraphs wrap as every paragraph does, `pretty`. Balanced, a two-line sentence broke
    at half the card's width beside a full-width line under it and read as broken (Ryan,
@@ -802,7 +802,7 @@ const saveLabel = computed(() => {
 .spin-info__change {
   justify-self: start;
   margin-top: var(--space-2);
-  min-height: var(--control-compact);
+  min-height: var(--control-h);
   padding-inline: var(--space-3);
 }
 /* The round buttons up top: the page's (i) and the route's map. Each the dock's control size;

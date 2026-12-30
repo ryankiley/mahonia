@@ -311,12 +311,9 @@ const rowPerson = computed(() =>
 /* the read-only name is a web-search link (look up / buy the gear) — see ItemName.vue,
    which owns the dotted underline + search icon so the underline wraps only the product
    name, not the variant. */
-/* a group's total is a sum of the rows inside, not a weight of its own: italic, the
-   editor's voice for a derived figure (ItemRow's read-only weight), so the two views
-   agree on what a total looks like */
-.item__roweight--derived,
-.item__class--derived {
-  font-style: italic;
+/* a group's total is a sum of the rows inside, read a step back, as in the editor */
+.item__roweight--derived {
+  color: var(--foreground-secondary);
 }
 /* The classification cell — one mark wide, because a row is worn OR consumable OR a
    departed base and never two at once (one field), so there is never a second mark to
@@ -389,7 +386,6 @@ const rowPerson = computed(() =>
 .item__rovariant,
 .item__ronote {
   color: var(--foreground-tertiary);
-  font-style: italic;
 }
 /* the carrier tag is the shared .item__carrier atom (atoms/item.scss) — one
    recipe for this row and the editor's faces, per that file's header rule */

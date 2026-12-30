@@ -46,9 +46,6 @@ const collapsed = ref(false);
    .folder__chev rotate), the name's type, and the item rule-line
    rhythm are all the shared folder atom — atoms/folder.scss, one recipe with the
    editor's FolderSection so the two views can't drift */
-.folder {
-  --head-pad: 0px; /* no field in a read view's heading, so none of a field's padding */
-}
 .folder__empty {
   color: var(--foreground-tertiary);
 }
