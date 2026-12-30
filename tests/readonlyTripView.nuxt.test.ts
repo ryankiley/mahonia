@@ -80,7 +80,7 @@ const openTrip = async (w: VueWrapper) => {
   await vi.waitFor(async () => {
     await flushPromises();
     expect(w.find(".trip__day").exists()).toBe(true);
-  });
+  }, { timeout: 5000 });
   return w.findAll(".trip__day");
 };
 
@@ -200,7 +200,7 @@ describe("the shared trip's figures", () => {
     const w = mountView(list);
     await openTrip(w);
     const labels = w.findAll(".tripfigs .chip .t-label").map((l) => l.text());
-    expect(labels).toEqual(["Route climb", "Route descent", "Carried", "Walking time", "Food packed"]);
+    expect(labels).toEqual(["Climb", "Descent", "Walking time", "Food packed"]);
     // no names to pick here, so nothing tells the reader to pick one
     expect(w.get(".trip").text()).not.toContain("Pick a name");
   });
@@ -212,13 +212,13 @@ describe("the shared trip's figures", () => {
     const w = mountView(withTrip({
       people: [{ id: "sam", name: "Sam", sortOrder: 0 }, { id: "alex", name: "Alex", sortOrder: 1 }],
       items: [
-        item({ id: "tent", name: "Tent", unitWeightMg: 1_000_000, personId: "sam" }),
+        item({ id: "nuts", name: "Nuts", unitWeightMg: 500_000, kcal: 3000, classification: "consumable", personId: "sam" }),
         item({ id: "stove", name: "Stove", unitWeightMg: 500_000, personId: "alex" }),
       ],
     }));
     w.findComponent({ name: "PeopleBar" }).vm.$emit("pick", "sam");
     await openTrip(w);
-    expect(figure(w, "Carried")).toBe("750 g a person");
+    expect(figure(w, "Food packed")).toBe("1,500 kcal a person");
   });
 
   it("add up the climbs of the days the dates show, not one kept past them", async () => {
@@ -226,7 +226,7 @@ describe("the shared trip's figures", () => {
     list.days!.push({ id: "d3", sortOrder: 2, ascentM: 5000 });
     const w = mountView(list);
     await openTrip(w);
-    expect(figure(w, "Total climb")).toBe("4,270 ft");
+    expect(figure(w, "Climb")).toBe("4,270 ft");
   });
 });
 

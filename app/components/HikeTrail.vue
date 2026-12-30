@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { IconMapPin } from "~/icons/central";
 import { parseHikeLink } from "~~/shared/trailLink";
 import type { DayEntry } from "~~/shared/types";
 
@@ -47,7 +46,7 @@ const icon = useSiteIcon(() => link.value?.href);
 </script>
 
 <template>
-  <span ref="root" class="hiketrail">
+  <span ref="root" class="hiketrail" :class="{ 'is-unset': !link }">
     <button
       v-if="!link"
       type="button"
@@ -57,7 +56,7 @@ const icon = useSiteIcon(() => link.value?.href);
       :aria-label="`Add a trail link to the hike on day ${day}`"
       @click="openPanel('add')"
     >
-      <SiteName :icon="IconMapPin" name="Add a trail link" />
+      Add a trail link
     </button>
     <LinkCard v-else on-demand :link="link" :icon="icon" :pinned="surface === 'card'" :open="open" :panel-id="panel.id" @edit="openPanel('edit')">
       <template #trigger>
@@ -83,6 +82,20 @@ const icon = useSiteIcon(() => link.value?.href);
   display: inline-flex;
   min-width: 0;
   max-width: 100%;
+}
+/* no link yet: the offer closes the line, after what the day has, and is seen once the hike is
+   pointed at or being edited, as a gear row's own offers are. It keeps its room, so nothing
+   moves as it comes; on a phone it takes none until then. */
+.is-unset {
+  order: 1;
+}
+:global(.wprow:not(:hover, :focus-within) .is-unset:not(:has([aria-expanded="true"]))) {
+  opacity: 0;
+}
+@media (hover: none), (pointer: coarse) {
+  :global(.wprow:not(:focus-within) .is-unset:not(:has([aria-expanded="true"]))) {
+    display: none;
+  }
 }
 /* The figures drop under the link as one where they don't fit beside it (atoms/tripday.scss
    .tripday__hikefigsrow; Ryan, 2026-12-21: "as its own line on mobile", and of a cutoff at

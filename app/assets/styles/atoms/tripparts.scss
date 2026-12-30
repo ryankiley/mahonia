@@ -31,7 +31,5 @@
   top: 0;
   width: var(--sub-sep);
   text-align: center;
-  /* upright before a note, which is italic */
-  font-style: normal;
-  color: var(--foreground-tertiary);
+  opacity: 0.55; /* .sep's step (foundations/typography.scss) */
 }

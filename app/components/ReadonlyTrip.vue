@@ -514,8 +514,6 @@ const tripId = useId();
 @use "~/assets/styles/atoms/tripparts";
 
 .trip {
-  /* the figures the editor's gap (.editor__views) under the headline, inside the page's wider one */
-  margin-top: calc(var(--space-5) - var(--space-5));
   display: flex;
   flex-direction: column;
 }
@@ -527,7 +525,7 @@ const tripId = useId();
 .trip__days {
   /* a folder's gap under the day key, the gap the days keep between them, as the
      editor's itinerary starts a --folder-gap below its legend */
-  margin: var(--folder-gap, var(--space-5)) 0 0;
+  margin: var(--folder-gap, var(--space-6)) 0 0;
   display: grid;
 }
 .trip__day,
@@ -563,22 +561,16 @@ const tripId = useId();
    height (the editor's .wprow__sub). Set in by a margin, not padding, so a box that clips
    (.tripday__parts) clips at the name's edge. */
 .trip__sub {
-  margin-left: var(--name-x);
+  margin: var(--line-gap) 0 0 var(--name-x);
   color: var(--foreground-tertiary);
-}
-/* a place's sub-line takes a shared gear row's two voices: where it is, an upright quiet
-   label (TripPlaceAt), and the note, the italic aside */
-.trip__placenote {
-  font-style: italic;
 }
 .tripday__part {
   min-width: 0;
 }
 /* the day's note in the item note's voice, the editor's caption field's: the lightest
-   ink, italic (its size and its step from the heading: .tripday__noteline) */
+   ink (its size and its step from the heading: .tripday__noteline) */
 .trip__note {
   color: var(--foreground-tertiary);
-  font-style: italic;
 }
 /* A DAY'S TIMELINE, as the editor's (atoms/tripday.scss .tripday__rail): each row's
    glyph, at a gear row's size (Ryan, 2026-12-06: "timeline icons should match our icon
@@ -587,7 +579,7 @@ const tripId = useId();
    the editor's (.tripday__list), and so is a row's padding. */
 .trip__pins {
   /* a row's glyph's middle, down from its top: the middle of its first line */
-  --rail-mid: calc(var(--space-2) + 0.5lh);
+  --rail-mid: calc(var(--row-pad) + 0.5lh);
 }
 /* the day's own chart under the hike's ground, shorter than the route's, its sub-lines' inset */
 .trip__dayprofile {
@@ -600,7 +592,7 @@ const tripId = useId();
   margin-left: var(--name-x);
 }
 .trip__pins > .trip__row {
-  padding-block: var(--space-2);
+  padding-block: var(--row-pad);
 }
 /* what a place is, in the editor's ink for it */
 .trip__is {
@@ -626,7 +618,7 @@ const tripId = useId();
 /* the ground no day claims, a day's gap under the last day and no rule, its heading a
    step back of a day's, as the editor's (.plan__rest) */
 .trip__rest {
-  margin-top: var(--folder-gap, var(--space-5));
+  margin-top: var(--folder-gap, var(--space-6));
 }
 .trip__restname {
   color: var(--foreground-tertiary);

@@ -37,14 +37,13 @@ import { mainLine, walksOf } from "~~/shared/hikes";
 import { editDays } from "~~/shared/routeDaysEdit";
 import { routeSegments } from "~~/shared/routeSegments";
 import { trailSearchName } from "~/utils/mapOpening";
-import { foldRow, revealRows } from "~/utils/rowReveal";
+import { revealRows } from "~/utils/rowReveal";
 import { bedSaid, newRowSaid } from "~~/shared/tripRow";
 import { useTripLoadModel } from "~/composables/useTripLoadModel";
 
 // Planning mode's body: the trip broken into days, and what the pack weighs on each.
 //
-// It takes the place of the gear, the way packing mode takes the place of the editable
-// rows — planning asks a different question of the same list, and the rows would only be
+// It takes the place of the gear: planning asks a different question of the same list, and the rows would only be
 // a long scroll between you and the answer. What stays put is the identity of what you're
 // looking at: title, trail, distance, dates and the pack's weight are all above this and
 // never move when you switch view.
@@ -82,7 +81,7 @@ const days = computed(() =>
   Array.from({ length: shownDayCount(props.snapshot, stored.value.length) }, (_, i) => stored.value[i] ?? null),
 );
 // the day picked under the map, for the map, the profile and the days below (DayKey). The
-// panel stays mounted behind Gear and Packing (GearEditor's everPlan), so it's let go of
+// panel stays mounted behind Gear (GearEditor's everPlan), so it's let go of
 // once the plan is off screen: read from the editor's mode, not a prop, which would
 // re-render the hidden panel on every switch.
 const { shown: editorShown } = useEditorMode();
@@ -527,14 +526,6 @@ const draft = shallowRef<Draft | null>(null);
 /** Leaves the field being typed in, which keeps what it holds: the add buttons take no focus
  *  of their own, so a blank row isn't gone from over one before its click lands. */
 const leaveField = () => (document.activeElement as HTMLElement | null)?.blur();
-/** the blank row on its way back into the link, while it is */
-let folding: Animation[] | null = null;
-/** its row is going now, or another opening: what the fold held on the links is let go of,
- *  or it would hold them where it left them */
-function dropFold() {
-  for (const a of folding ?? []) a.cancel();
-  folding = null;
-}
 const draftRow = () => document.querySelector<HTMLElement>("[data-draft]");
 /** a day with nothing listed yet, a blank row aside: its links stand at the page's margin,
  *  not under the names (.plan__wpadd below, which asks the same) */
@@ -545,11 +536,11 @@ function openDraft(i: number, by: "name" | "bed" = "name") {
   // still there, so it's blank, and on this day the row asked for
   const open = draft.value;
   if (open?.day === i && (open.by === "bed") === (by === "bed")) return draftRow()?.querySelector<HTMLElement>("input, textarea")?.focus();
-  dropFold();
+  const link = document.querySelector<HTMLElement>(`[data-plan-day="${i}"] .plan__wpadd`)?.offsetHeight;
   draft.value = { day: i, by, entry: { id: newId(), label: "", kind: by === "bed" ? "stay" : "stop" } };
   void nextTick(() => {
     const row = draftRow();
-    if (row) revealRows([row], linksUnder(row), { apart: listsNothing(row.closest(".tripday__list")), linksStay: true });
+    if (row) revealRows([row], linksUnder(row), { apart: listsNothing(row.closest(".tripday__list")), from: link, line: true });
   });
 }
 function editDraft(entry: DayEntry, more: Partial<Draft> = {}) {
@@ -601,7 +592,6 @@ function becomeHike() {
   // taken before its field is left, or leaving would add it as a stop
   draft.value = null;
   leaveField();
-  dropFold();
   const id = addHike(d.day, carried(d.entry));
   void nextTick(() => {
     const rows = [...(dayEl()?.querySelectorAll<HTMLElement>(`[data-entry="${id}"], [data-entry-end="${id}"]`) ?? [])];
@@ -653,40 +643,15 @@ function onDraftEnter() {
 function onDraftFocusOut(e: FocusEvent) {
   const row = e.currentTarget as HTMLElement;
   const d = draft.value;
-  if (!d || folding || row.contains(e.relatedTarget as Node | null)) return;
+  if (!d || row.contains(e.relatedTarget as Node | null)) return;
   if (!isBlank(d.entry)) return addDraft();
   // the window left, not the row: a blank one waits to be come back to, as a gear row does
   if (!e.relatedTarget && !document.hasFocus()) return;
-  foldDraft(row);
+  draft.value = null;
 }
-/** The row goes unadded, back into the link: left blank, or by its own bin. */
-function foldDraft(row: HTMLElement) {
-  const runs = foldRow(row, linksUnder(row), listsNothing(row.closest(".tripday__list")));
-  if (!runs) {
-    draft.value = null;
-    return;
-  }
-  folding = runs;
-  Promise.all(runs.map((a) => a.finished)).then(
-    () => {
-      if (folding !== runs) return; // come back to, or another row opened
-      folding = null;
-      draft.value = null;
-      void nextTick(() => runs.forEach((a) => a.cancel()));
-    },
-    () => {},
-  );
-}
+/** The row goes unadded, back into the link, by its own bin. */
 function binDraft() {
-  const row = draftRow();
-  if (row && !folding) foldDraft(row);
-}
-/** Come back to while it folds: it opens again from where it is. */
-function onDraftFocusIn() {
-  const runs = folding;
-  folding = null;
-  for (const a of runs ?? []) a.reverse();
-  if (runs) void Promise.all(runs.map((a) => a.finished)).then(() => folding !== runs && runs.forEach((a) => a.cancel()), () => {});
+  draft.value = null;
 }
 /** A press on one of its buttons keeps the focus in its field, where the browser would
  *  otherwise drop it and take the row with it (ItemRow's action buttons say why). */
@@ -952,6 +917,16 @@ function onPlaceFocusOut(id: string, e: FocusEvent) {
   if (notingPlace.value === id) notingPlace.value = null;
 }
 
+/** The day whose heading is being edited, which offers its note, the same way. */
+const notingDay = ref<number | null>(null);
+function onDayFocusIn(i: number, e: FocusEvent) {
+  notingDay.value = (e.target as HTMLElement).closest(".plan__dayname, .plan__daynote") ? i : null;
+}
+function onDayFocusOut(i: number, e: FocusEvent) {
+  if ((e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) return;
+  if (notingDay.value === i) notingDay.value = null;
+}
+
 // A height, typed or read, grouped ("3,930") like every other number on the panel, feet
 // to the nearest 10 (heightValue at heightStepFor). The climb's field showed it bare so
 // it would parse back, beside a grouped drop, and the pair read as two kinds of number
@@ -979,7 +954,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
          row of small figures changing under it — not like two different pages. So this is
          the first thing under the headline in both, and what differs (rows here, a chart
          and a map there) starts below it. -->
-    <TripFigures :list="snapshot" :days="days" :load="load" :hours="tripHours" :burn-kcal="roundKcal(tripKcal)" pickable />
+    <TripFigures :list="snapshot" :days="days" :load="load" :hours="tripHours" :burn-kcal="roundKcal(tripKcal)" />
     <!-- Whose walk: the person chips, under the figures they choose, where the gear
          view has them under its own. The editor fills it; a list naming nobody leaves
          it empty. -->
@@ -1090,7 +1065,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
         </div>
       </li>
       <li v-show="focusDay == null ? !isFolded(i) : focusDay === i" class="plan__day tripday__day" :data-plan-day="i" :class="{ 'is-drop-into': dropsLast(i) && !!collapsed[d?.id ?? ''] }">
-        <div class="plan__dayinner">
+        <div class="plan__dayinner" @focusin="onDayFocusIn(i, $event)" @focusout="onDayFocusOut(i, $event)">
         <!-- The heading takes the FOLDER treatment — a day groups a stretch of the walk
              the way a folder groups gear, so it reads at the same level. Its NUMBER is
              the calendar's and can't be typed over, because it stays right when the
@@ -1105,28 +1080,32 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              and a ghost (a day the dates imply that nothing has been typed into) has none:
              its chevron took the press and did nothing. It arrives with the day's first
              figure, note or title. -->
-        <FolderHeading noun="day" :collapsed="d ? !!collapsed[d.id] : undefined" :name="dayOrdinal(i)" @toggle="d && toggleDay(d.id)">
-          <FolderNameField
-            :value="d?.title ?? ''"
-            placeholder="Add a title"
-            :maxlength="MAX_LABEL_LEN"
-            :aria-label="`Title for day ${i + 1}`"
-            spellcheck="true"
-            @change="commitDayText(d, i, 'title', $event)"
-          />
-          <template #actions>
-            <button
-              type="button"
-              class="btn btn--icon btn--ghost foreground-quiet folder__bin"
-              :title="`Remove day ${i + 1}`"
-              :aria-label="`Remove day ${i + 1}`"
-              @click="removeDay(i)"
-            >
-              <SvgIcon :icon="IconTrashCan" />
-            </button>
-          </template>
-        </FolderHeading>
-        <p class="plan__daydate tripday__date">Day {{ i + 1 }}<template v-if="dayDates[i]"> · {{ dayDates[i] }}</template></p>
+            <FolderHeading noun="day" :collapsed="d ? !!collapsed[d.id] : undefined" :name="dayOrdinal(i)" @toggle="d && toggleDay(d.id)">
+              <FolderNameField
+                :value="d?.title ?? ''"
+                class="plan__dayname"
+                :placeholder="`Day ${i + 1}`"
+                :maxlength="MAX_LABEL_LEN"
+                :aria-label="`Title for day ${i + 1}`"
+                spellcheck="true"
+                @change="commitDayText(d, i, 'title', $event)"
+              />
+              <template #actions>
+                <button
+                  type="button"
+                  class="btn btn--icon btn--ghost foreground-quiet folder__bin"
+                  :title="`Remove day ${i + 1}`"
+                  :aria-label="`Remove day ${i + 1}`"
+                  @click="removeDay(i)"
+                >
+                  <SvgIcon :icon="IconTrashCan" />
+                </button>
+              </template>
+            </FolderHeading>
+            <!-- untitled, the heading already says which day it is, as on the share page -->
+            <p v-if="d?.title || dayDates[i]" class="plan__daydate tripday__date">
+              {{ [d?.title && `Day ${i + 1}`, dayDates[i]].filter(Boolean).join(" · ") }}
+            </p>
 
         <!-- Everything under the heading folds with the chevron on the shared .reveal
              device (atoms/controls.scss), one wrapper for all of it, rather than four
@@ -1135,12 +1114,15 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
         <div v-if="!collapsed[d?.id ?? '']" class="reveal">
         <div class="plan__body">
         <!-- The owner's own words about the day, under its name the way an item's note sits
-             under the item's: the same quiet italic caption, one line until it wraps, and
+             under the item's: the same quiet caption, one line until it wraps, and
              Enter commits rather than opening a line, like every field in the editor. A
-             ghost day becomes real on its first note, as on its first distance. -->
-        <div class="plan__daynoteline tripday__noteline">
-          <NoteField :value="d?.note" voice="plan__daynote" :label="`Note for day ${i + 1}`" @change="commitDayText(d, i, 'note', $event)" />
-        </div>
+             ghost day becomes real on its first note, as on its first distance. With none, it is
+             offered while the heading is being edited, as a row's is (Ryan, 2026-12-29). -->
+        <Transition name="reveal">
+          <div v-if="d?.note || notingDay === i" class="reveal plan__daynoteline tripday__noteline">
+            <NoteField :value="d?.note" voice="plan__daynote" :label="`Note for day ${i + 1}`" @change="commitDayText(d, i, 'note', $event)" />
+          </div>
+        </Transition>
         <!-- THE DAY'S OWN FIGURES, what isn't the hike's: the light there is to walk in, and
              what the whole day burns, walking and resting. How far, how long, the climb and
              the ground are the hike's, and sit under its row in the list (Ryan, 2026-12-06:
@@ -1188,7 +1170,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             <Tooltip :text="burnTip" preferred-placement="top">
               <button type="button" class="plan__est" :aria-label="`About ${formatKcal(roundKcal(estimates[i]!.totalKcal))} kcal burned`">
                 <SvgIcon :icon="IconFire2" class="tripday__gl" aria-hidden="true" />
-                <span class="t-num">~{{ formatKcal(roundKcal(estimates[i]!.totalKcal)) }} <span class="t-muted">kcal</span></span>
+                <span class="t-num">~{{ formatKcal(roundKcal(estimates[i]!.totalKcal)) }} <span class="t-faint">kcal</span></span>
               </button>
             </Tooltip>
           </span>
@@ -1567,15 +1549,14 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
             <!-- THE ROW BEING ADDED (Draft): THE ADD LINK BECOMES THE ROW, its name where
                  the link was, as a folder's does, so it's last, under the night: opened
                  above it, the field you were about to type in jumped up over the row before
-                 it (Ryan, 2026-12-06). Its parts are a row's, all of them shown, and the
-                 links slide down under it. -->
+                 it (Ryan, 2026-12-06). It asks what it is, and the rest of a
+                 row's parts come with the first letter. -->
             <li
               v-if="draft?.day === i"
               :key="draft.entry.id"
               class="wprow plan__entry"
               data-draft
               @mousedown="onDraftPress"
-              @focusin="onDraftFocusIn"
               @focusout="onDraftFocusOut"
             >
               <RowKindPicker :kind="(draft.entry.kind as PlaceKind)" :label="rowName(draft.entry) || 'the new row'" :hike="takesHike(i)" :bed="takesBed(i)" @pick="kindDraft" />
@@ -1610,7 +1591,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
               </div>
             </li>
           </ol>
-          <div class="plan__wpadd">
+          <div class="plan__wpadd" :class="{ 'is-waiting': draft?.day === i && !rowName(draft.entry) }">
             <button type="button" class="folder__addbtn" :aria-label="`Add something to day ${i + 1}`" @mousedown.prevent @click="openDraft(i)">Add something</button>
           </div>
         </div>
@@ -1686,10 +1667,14 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
      themselves, which was already true and made the 16px above the first one look like a
      mistake. Reached from the panel's own --space-4 gap, the identical arithmetic
      .editor__addfolder does for exactly this reason. */
-  margin: calc(var(--folder-gap, var(--space-5)) - var(--space-4)) 0 0;
+  margin: calc(var(--folder-gap, var(--space-6)) - var(--space-4)) 0 0;
   display: flex;
   flex-direction: column;
   /* the gap between days is the shared one, atoms/tripday.scss .tripday__days */
+}
+/* a day nobody has titled is called by its number, which is its name and not a prompt */
+.plan__dayname::placeholder {
+  color: var(--foreground-primary);
 }
 /* A day's arrival and departure: the <li> is a one-track grid around .plan__dayinner,
    so the TransitionGroup's enter/leave can run the track 0fr↔1fr on the step spring
@@ -1775,7 +1760,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 /* (the gap, and the day's own reach above it: its padding stays while the track folds) */
 .dayin-enter-from:not(:first-child),
 .dayin-leave-to:not(:first-child) {
-  margin-top: calc(-1 * var(--folder-gap, var(--space-5)) - var(--day-bleed-block));
+  margin-top: calc(-1 * var(--folder-gap, var(--space-6)) - var(--day-bleed-block));
 }
 /* The first day has no gap above it to give up, but the one under it it still pays: that
    gap is the next day's, and the next day isn't first until this one is gone. So a day
@@ -1784,7 +1769,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    down. The first day gives up the gap under it instead. */
 .dayin-enter-from:first-child,
 .dayin-leave-to:first-child {
-  margin-bottom: calc(-1 * var(--folder-gap, var(--space-5)) - var(--day-bleed-block));
+  margin-bottom: calc(-1 * var(--folder-gap, var(--space-6)) - var(--day-bleed-block));
 }
 /* (a day is a folder-shaped thing, and its header IS the folder's: the atom's row,
    title and chevron, with its remove opposite) */
@@ -1792,16 +1777,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    list, and the steps between them, the date's line, the note's type, the figures' cells
    and the hike's two lines are the share page's too, so they live in one place:
    atoms/tripday.scss. What stays here is about editing a day. */
-/* The day's note: the item note's caption voice, at day scale — the lightest foreground,
-   italic, no box and no handle, one line until the text wraps. That is the shared caption
-   field (atoms/item.scss, one rule with ItemRow's .item__note); its box in this column and
-   its size are set here: --text-base, a step over body and under the heading (see the
-   token). Over 16px, so a phone still never zooms on focus; the snug leading because an
-   18px line at the body's 1.5 opens wide gaps between a note's lines. */
-.plan__daynoteline :deep(.plan__daynote) {
-  font-size: var(--text-base);
-  line-height: var(--leading-tight);
-}
 /* The same wrapping line at every width: the light, the burn and the forecast, the
    forecast on the burn's line wherever there is room for it (Ryan, 2026-12-06: "back into
    the row columns with kcal"). The line, its cells, a pair in one cell and how a cell
@@ -1832,16 +1807,9 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__cell--light.is-short .tripday__gl {
   color: var(--foreground-primary);
 }
-/* Units and other trailing small text take --foreground-tertiary, the lesser foreground.
- *
- * NOT `.t-muted`, which is --foreground-secondary and therefore DARKER — beside a derived
- * figure (also --foreground-tertiary) it made the unit louder than the number it
- * qualifies, which is backwards. One token for every unit on the panel, so "ft" reads the
- * same weight wherever it appears. A unit never breaks from its figure, or in two, at any
- * width. */
-.plan__cell .t-muted {
+/* a unit never breaks from its figure, or in two, at any width */
+.plan__cell .t-faint {
   white-space: nowrap;
-  color: var(--foreground-tertiary);
 }
 /* Literally the "Add folder" treatment — same type, same foregrounds, same distance from the
    run of things above it. .editor__addfolder reaches --space-6 from a --space-4 parent
@@ -1864,24 +1832,18 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   flex-direction: column;
 }
 /* THE GEAR LIST'S RHYTHM: the list wears .folder__items itself (atoms/folder.scss), the
-   --space-2 above and below each row and the hairline between siblings, and the add row is
+   --row-pad above and below each row and the hairline between siblings, and the add row is
    the next row in it, as .folder__add is under a folder's items. */
 .plan__wpadd {
   display: flex;
   column-gap: var(--space-5);
-  padding-block: var(--space-2);
+  padding-block: calc(var(--row-pad-field) - 1px) var(--row-pad-field);
   border-top: 1px solid var(--border-primary);
 }
 /* …and when the list is empty, the add row IS the first row, so it drops its rule, the same
    exception .folder__add--first makes for an empty folder */
 .plan__wplist:empty + .plan__wpadd {
   border-top: 0;
-}
-/* On a phone a row's sub-line sits right under its name, as a gear row's does. */
-@media (max-width: $bp-stack) {
-  .plan__wplist > .wprow {
-    row-gap: 0;
-  }
 }
 /* what the trail link's card and panel hang from, and as wide as they get (HikeTrail) */
 .plan__hikeline {
@@ -1894,7 +1856,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 }
 /* on more than one line, its glyph, bin and grip stay on the first: each as tall as that line */
 .plan__entry:has(> .plan__at) {
-  --called-line: var(--field-h);
+  --called-line: calc(var(--text-input) * var(--leading-tight));
 }
 .plan__entry:has(> .plan__at) > :deep(.wprow__rail),
 .plan__entry:has(> .plan__at) > :deep(.wprow__acts) {
@@ -1902,18 +1864,13 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   height: var(--called-line);
   margin-block: 0;
 }
-@media (max-width: $bp-stack) {
-  .plan__entry:has(> .plan__at) {
-    --called-line: calc(var(--text-input) * var(--leading-tight) + 2 * var(--space-half));
-  }
-}
 /* WHERE A ROW IS, the place search (DayPlaceInput) as wide as what it holds, its arrow out
    to Google Maps after it: drawn as a row's name, a name field's box and line, or on the
    sub-line, as a row's time is (wprow__time), upright and quiet */
 .plan__at {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-half);
+  gap: var(--space-1);
 }
 .plan__placesub .plan__at :deep(.field) {
   min-height: 0;
@@ -1962,7 +1919,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    first row to the last. A row's time is under its name, in its sub-line. */
 .plan__wplist {
   /* a row's glyph's middle, down from its top: the middle of its first line */
-  --rail-mid: calc(var(--space-2) + var(--field-h) / 2);
+  --rail-mid: calc(var(--row-pad) + var(--leading-tight) * 0.5rem);
   /* ONE COLUMN SET for every row in the day, at every width, declared here rather than in
      any row so none can drift from the others: the glyph, the name, then the right edge,
      where every row's bin and grip stand (Ryan, 2026-12-22: "i fear the trailing side of
@@ -1976,11 +1933,6 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   /* no gap — the rows' own padding-block is the rhythm, so the rule lines land between
      two rows rather than floating in the middle of a space */
 }
-@media (max-width: $bp-stack) {
-  .plan__wplist {
-    --rail-mid: calc(var(--space-2) + var(--space-half) + var(--leading-tight) * 0.5rem);
-  }
-}
 .plan__wplist :deep(.wprow__rail) {
   margin-left: calc((var(--icon) - var(--wprow-btn)) / 2);
 }
@@ -1989,11 +1941,15 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__wplist > * + * {
   border-top: 0;
 }
+/* A NEW ROW ASKS WHAT IT IS AND NOTHING ELSE, a gear row's rule (ItemRow's .item--new): one line,
+   where the link stood and as tall; its time, its note and its bin come with the first letter. */
+.wprow[data-draft]:has(.wprow__name :placeholder-shown) :is(.wprow__sub, .wprow__acts) {
+  display: none;
+}
 /* "Add something" stands under the names, its rule with theirs, which take no room: nor does
    its own, so its words are where the row it becomes says the same ones */
 .plan__wps--day > .plan__wpadd {
   margin-left: var(--name-x);
-  padding-top: calc(var(--space-2) - 1px);
   transition: margin-left var(--spring-step-dur) var(--spring-step);
 }
 /* …and with no names to stand under, at the page's margin with the day's title and note,
@@ -2002,7 +1958,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 .plan__wps--day > .plan__wplist:not(:has(> li:not([data-draft]))) + .plan__wpadd {
   margin-left: 0;
   border-top: 0;
-  padding-top: var(--space-2);
+  padding-top: var(--row-pad-field);
 }
 /* PICKED UP, a gear row's lift (ItemRow's .item-wrap.is-dragging): off the page, following
    the pointer, its own line and hairline left behind. */
@@ -2031,7 +1987,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    ground nobody has planned. */
 .plan__rest {
   /* over the panel's own gap, the arithmetic .plan__days does */
-  margin-top: calc(var(--folder-gap, var(--space-5)) - var(--space-4));
+  margin-top: calc(var(--folder-gap, var(--space-6)) - var(--space-4));
 }
 .plan__file {
   margin: var(--space-4) 0 0;

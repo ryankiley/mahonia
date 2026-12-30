@@ -173,7 +173,7 @@
   color: var(--pin-name);
   font-size: calc(11 * var(--px));
   font-weight: var(--font-weight-semibold);
-  line-height: calc(12 * var(--px));
+  line-height: var(--leading-tight);
   text-wrap: balance;
   pointer-events: none;
   transition: opacity var(--spring-fade-dur) var(--spring-fade);

@@ -16,10 +16,11 @@ import { blank, ROOT, stripComments, walkSources } from "./helpers/sources";
 // anything fails the run: a list of exceptions that outlives its exceptions is how a
 // check like this gets ignored.
 //
-// Deliberately NOT here: spacing, sizes and radii. Those are full of honest literals — an
-// optical nudge in em, a measure in ch, a hit area — and a rule that has to allow sixty
-// things teaches people to add the sixty-first. The token file is exempt throughout: it
-// is where the literals are supposed to be.
+// Spacing (margins, paddings, gaps) and radii joined on 2026-12-29, once what was left off
+// the 4px scale fit in two exceptions. Deliberately NOT here: widths, heights and insets.
+// Those are full of honest literals (a measure in ch, a hit area), and a rule that has to
+// allow sixty things teaches people to add the sixty-first. The token file is exempt
+// throughout: it is where the literals are supposed to be.
 
 const TOKENS = "app/assets/styles/foundations/tokens.scss";
 
@@ -128,12 +129,39 @@ describe("design literals", () => {
     expect(stale).toEqual([]);
   });
 
-  it("line-height uses the token when a token holds that value", () => {
-    const leadings = new Set(tokenValues("--leading-").values());
-    expect(leadings.size).toBeGreaterThan(0);
-    const { found, stale } = check((d) => d.prop === "line-height" && leadings.has(d.value), []);
+  it("spacing and radii come from the scale", () => {
+    const { found, stale } = check(
+      (d) =>
+        /^(?:margin|padding)(?:-|$)|^(?:row-|column-)?gap$|^border-(?:[a-z-]+-)?radius$/.test(d.prop) &&
+        // a hairline is a hairline; and room worked out from a box's own height and the
+        // line inside it is centring, not a step somebody chose
+        !/var\(--field-h\)|\b1lh\b/.test(d.value) &&
+        /(?<![\w.-])-?(?!1px\b)\d*\.?\d+(?:px|r?em|ch)\b|\d \* var\(--px\)/.test(d.value),
+      [
+        {
+          file: "app/components/Headline.vue",
+          prop: "margin-inline-start",
+          value: "-0.07em",
+          why: "a tabular 1 stands in from its figure's edge; the nudge is a fraction of the glyph",
+        },
+        {
+          file: "app/assets/styles/atoms/controls.scss",
+          prop: "border-start-start-radius",
+          value: "2px",
+          why: "the tip of an error's pointer, a 9px square turned on its corner",
+        },
+      ],
+    );
     expect(found).toEqual([]);
     expect(stale).toEqual([]);
+  });
+
+  it("line-height is one of the two", () => {
+    const { found } = check(
+      (d) => d.prop === "line-height" && !/^(?:var\(--leading-(?:none|tight)\)|inherit)$/.test(d.value),
+      [],
+    );
+    expect(found).toEqual([]);
   });
 
   it("font-weight uses the token when a token holds that value", () => {

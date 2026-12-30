@@ -45,7 +45,7 @@ const burnTips = (w: ReturnType<typeof mountPlan>) =>
 describe("the plan's read-only heights", () => {
   it("groups the climb chip, at the step the day fields round to", () => {
     const w = mountPlan();
-    const chip = w.findAll(".tripfigs .chip").find((c) => c.find(".t-label").text() === "Total climb")!;
+    const chip = w.findAll(".tripfigs .chip").find((c) => c.find(".t-label").text() === "Climb")!;
     expect(chip.find(".t-num").text()).toBe("3,200 ft");
   });
 
@@ -54,8 +54,8 @@ describe("the plan's read-only heights", () => {
   it("leaves the climb to the route's own figure once there is one", () => {
     const w = mount(TrailPlanPanel, { props: { snapshot: { ...plan(), trailAscentM: 1_200 }, personFilter: null } });
     const labels = w.findAll(".tripfigs .chip .t-label").map((l) => l.text());
-    expect(labels).toContain("Route climb");
-    expect(labels.filter((l) => /climb/i.test(l))).toEqual(["Route climb"]);
+    expect(labels).toContain("Climb");
+    expect(labels.filter((l) => /climb/i.test(l))).toEqual(["Climb"]);
   });
 
   it("groups a day's climb as it groups the drop beside it", async () => {
@@ -123,8 +123,13 @@ describe("the trip's calories", () => {
   });
 
   it("counts a day off in the trip's burn, at rest", () => {
-    const hike: TripDay = { id: "d1", sortOrder: 0, distanceM: 12_000, ascentM: 488 };
-    const burn = (days: TripDay[]) => chipOn(blankList({ days }), null, "Estimated burn");
+    const hike: TripDay = {
+      id: "d1",
+      sortOrder: 0,
+      distanceM: 12_000,
+      ascentM: 488,
+    };
+    const burn = (days: TripDay[]) => chipOn(blankList({ days }), null, "Est. burn");
     const kg = useBodyWeight().value.value / 1000;
     const walked = estimateHikes([{ distanceM: 12_000, ascentM: 488 }], { bodyKg: kg, loadKg: 0 })!.totalKcal;
     const reads = (kcal: number) => `${formatKcal(Math.round(kcal / 100) * 100)} kcal`;

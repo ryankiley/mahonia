@@ -18,7 +18,7 @@
    keeps the step tighter one its folders do (ReadonlyListView), having no add row to
    end each day. */
 .tripday__days {
-  row-gap: var(--folder-gap, var(--space-5));
+  row-gap: var(--folder-gap, var(--space-6));
 }
 
 /* A DAY IS FOUR GROUPS, each a step further from the last than its own lines are from
@@ -32,14 +32,10 @@
   margin: calc(-1 * var(--space-2)) 0 0;
   color: var(--foreground-tertiary);
 }
-/* The day's note, a step under the heading: --text-base, a step over body and under the
-   heading (see the token), in the snug leading, since an 18px line at the body's 1.5
-   opens wide gaps between a note's lines. Its voice (italic, the lightest ink) is the
-   item note's, which each view gives it its own way. */
+/* The day's note, in the body's size: it is told from the heading over it by weight and ink.
+   Its voice is the item note's, which each view gives it its own way. */
 .tripday__noteline {
-  margin-top: var(--space-3);
-  font-size: var(--text-base);
-  line-height: var(--leading-tight);
+  margin-top: var(--space-2);
 }
 
 /* THE DAY'S FIGURES, glyph-and-figure pairs, an item row's grammar at day scale: each
@@ -167,7 +163,7 @@
    clear of the trailhead's sub-line above as of the chart below. Two classes deep: the
    editor's lines are a row's sub-line too (.wprow__sub), whose own margin this outranks. */
 .tripday__list .tripday__hikefigs {
-  margin-top: var(--space-4);
+  margin-top: calc(2 * var(--row-pad));
   color: var(--foreground-tertiary);
 }
 .tripday__hikeline {
@@ -228,13 +224,18 @@
    the same margin, so it joins the glyphs without running through them and needs nothing
    painted behind them to hide it. The last row's glyph ends it. */
 .tripday__rail > li:not(:last-child)::before {
-  --rail-clear: calc(var(--icon) / 2 + 1.5 * var(--space-1));
+  --rail-clear: calc(var(--icon) / 2 + var(--space-2));
   content: "";
   position: absolute;
-  left: calc(var(--rail-x) - 1px);
+  left: calc(var(--rail-x) - 1.5px);
   top: calc(var(--rail-mid) + var(--rail-clear));
   bottom: calc(var(--rail-clear) - var(--rail-mid));
-  border-left: 2px dotted var(--border-strong);
+  width: 3px;
+  /* round dots, drawn: a browser squares off a thin dotted border. `round` fits a whole
+     number of them to the stretch, so neither end is cut */
+  background: radial-gradient(circle closest-side, var(--border-strong) 85%, transparent) 0 0 / 3px 8px;
+  background-repeat: no-repeat round;
+  print-color-adjust: exact;
   pointer-events: none;
 }
 /* the ground no day claims is a list of pins, not a day's order of things: no line */
@@ -250,7 +251,6 @@
 .tripday__rail > li.tripday__onhike:not(:last-child)::before {
   left: calc(var(--rail-x) - 0.75px);
   width: 1.5px;
-  border-left: 0;
   border-radius: var(--radius-pill);
   background: var(--border-strong);
   opacity: 0.7;
