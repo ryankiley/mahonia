@@ -2661,15 +2661,10 @@ onBeforeUnmount(() => {
    and both corners are a bar of buttons, as a phone's own map groups the controls in its
    corner. */
 .routemap {
-  // A button: 36 for a mouse, as a phone's own map sizes its controls on a desktop (Ryan,
-  // 2026-12-08: "make these [its] width, too?"), and a finger's on touch (below), its size on a
-  // phone. It was the compact 32 and then the page's 40 (Ryan, 2026-12-07: "map controls seem a
-  // little small in size").
-  --routemap-button: calc(36 * var(--px));
+  // A button: every icon button's box, and a finger's on touch (below).
+  --routemap-button: var(--icon-btn);
   // every control's distance from the map's edge
   --routemap-inset: var(--space-2);
-  // a bar's width, and one row's height: its buttons fill it, with no border of its own
-  --routemap-bar: var(--routemap-button);
   // A bar's corner, and the line's: a rounded square, not a pill (Ryan, 2026-12-07: "the
   // shape of B but filled", of the frosted-glass mockup at 14).
   --routemap-radius: var(--radius-2);
@@ -2745,7 +2740,7 @@ onBeforeUnmount(() => {
   top: var(--routemap-top);
   display: flex;
   flex-direction: column;
-  gap: calc(10 * var(--px));
+  gap: var(--space-2);
   pointer-events: none;
 
   > * {
@@ -2791,7 +2786,7 @@ onBeforeUnmount(() => {
 .routemap__toolbars {
   display: flex;
   flex-direction: column;
-  gap: calc(10 * var(--px));
+  gap: var(--space-2);
 
   // a phone on its side hasn't the height for all of them in a column
   @media (max-height: 480px) {
@@ -3189,9 +3184,8 @@ onBeforeUnmount(() => {
 /* …and it does want the smaller step — the design call #289 left open when it removed
    the dead `var(--fs-xs)` (a --fs-* scale this app has never had, so the declaration was
    invalid and the caption had always rendered at the inherited --text-base).
-   --text-chrome, not --text-chrome: this is a caption under a figure, the register a
-   popover's own text is set in (the pin popup's, routemap/popup.scss) — where --text-chrome is for a
-   label sitting above a field, as that popup's head line is. The only text it ever holds is
+   --text-chrome: this is a caption under a figure, the register a popover's own text is
+   set in (the pin popup's, routemap/popup.scss). The only text it ever holds is
    a failure line, and reporting that the map didn't load at the same size as an item name
    overstates it. */
 .routemap__note {

@@ -413,13 +413,15 @@ export function shownHeightM(
 
 /**
  * Whether the descent is its own fact rather than the climb restated: on a loop the two
- * are equal by definition, and two figures carrying one fact is one figure too many.
+ * are equal by definition, and two figures carrying one fact is one figure too many. Within
+ * one percent is a loop too: a track that starts and ends at one car park reads a few feet
+ * apart at its two ends.
  */
 export function descentIsDistinct(
   ascentM: number | null | undefined,
   descentM: number | null | undefined,
 ): boolean {
-  return descentM != null && ascentM != null && descentM !== ascentM;
+  return descentM != null && ascentM != null && Math.abs(descentM - ascentM) > ascentM * 0.01;
 }
 
 export interface DayEnd {

@@ -84,6 +84,6 @@ const { onKey } = useRovingRadio(
 <style scoped>
 /* the room the .legend it replaced kept above it, off the map */
 .daykey {
-  margin-top: var(--space-3);
+  margin-top: var(--space-4);
 }
 </style>

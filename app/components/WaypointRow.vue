@@ -170,8 +170,8 @@ function timeEntry(e: Event) {
   grid-template-columns: var(--wprow-cols);
   grid-template-areas: "rail name acts";
   align-items: center;
-  /* the list's too, for the same reason the columns are */
-  gap: var(--space-1) var(--wprow-gap, var(--space-2));
+  /* the list's too, for the same reason the columns are; its lines sit one under the other */
+  column-gap: var(--wprow-gap, var(--space-2));
 }
 /* THE BIN RESTS UNSEEN under a pointer that can hover, and comes back for the row under
    the pointer or holding focus, as a gear row's Remove does (ItemRow, and its reason: a
@@ -203,17 +203,8 @@ function timeEntry(e: Event) {
    night's height. Its own grid row, so it lands under the row on one line or two. */
 .wprow__sub {
   grid-column: name-start / -1;
-  margin: 0;
+  margin: var(--line-gap) 0 0;
   color: var(--foreground-tertiary);
-}
-/* On one line, wide, the name is a 36px field: the dead space under its text and the row
-   gap stood a caption ~10px clear of the name, where a gear row's sits flush under its
-   own (--caption-tuck, ItemRow's .reveal--note). Tucked up the same way. On a phone the
-   name is a text-tight box already. */
-@media not all and (max-width: $bp-stack) {
-  .wprow__sub {
-    margin-top: calc(var(--caption-tuck) - var(--space-1));
-  }
 }
 /* A FIGURE TYPED INTO A ROW'S CAPTION, a row's time or the hike's distance and climb: a
    figure, upright in the figures' voice, in a field as wide as what it holds (`size` says
@@ -264,7 +255,7 @@ function timeEntry(e: Event) {
 .wprow__named {
   display: flex;
   align-items: center;
-  gap: var(--space-half);
+  gap: var(--space-1);
   min-width: 0;
 }
 .wprow__named > .field {
@@ -284,26 +275,23 @@ function timeEntry(e: Event) {
   display: flex;
   align-items: center;
 }
-/* ON A PHONE, at the gear row's line height (ItemRow's stacked block): the name
-   field a text-tight box rather than a 36px one, and the icon
-   buttons pulled back onto the text line (--icon-pull, the touch-target pull under a
-   thumb), so a button grows its hit area and not the line. The 36px field over a 24px
-   line stood every pin ~10px taller than an item and read as a looser list
-   (Ryan, 2026-12-06: "should feel the same as the line height on gear rows"). On one line,
-   wide, both rows are the 36px field already. */
-@media (max-width: $bp-stack) {
-  .wprow .field.wprow__name,
-  .wprow__named > .field {
-    min-height: 0;
-    padding-block: var(--space-half);
-    line-height: var(--leading-tight);
-  }
-  .wprow__rail,
-  .wprow__acts {
-    margin-block: var(--icon-pull);
-  }
+/* A LINE OF TEXT, whatever holds it: the name's field is drawn tight to its words and the
+   icon buttons are pulled back onto the line, so a row is as tall as a gear row and what
+   grows is the place to press (Ryan, 2026-12-06: "should feel the same as the line height on
+   gear rows"). */
+.wprow .field.wprow__name,
+.wprow__named > .field,
+.wprow__name.plan__at .placein > .field:not(input) {
+  min-height: 0;
+  padding-block: var(--space-half);
+  margin-block: calc(-1 * var(--space-half));
+  line-height: var(--leading-tight);
 }
-@media (max-width: $bp-stack) and (pointer: coarse) {
+.wprow__rail,
+.wprow__acts {
+  margin-block: var(--icon-pull);
+}
+@media (pointer: coarse) {
   .wprow__rail,
   .wprow__acts {
     margin-block: var(--touch-target-pull);

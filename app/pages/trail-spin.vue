@@ -704,7 +704,7 @@ const saveLabel = computed(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-4);
   padding-block: var(--space-3) var(--space-4);
 }
 /* whose tool this is, said once and quietly under the bar, the name a link home */
