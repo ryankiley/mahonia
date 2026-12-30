@@ -137,7 +137,7 @@ async function decide(decision: "allow" | "deny") {
           <h1 class="t-title">This connection can’t be made</h1>
           <p class="t-muted">{{ checked.description }}</p>
           <p class="t-muted">Nothing was changed on your account. Try adding the connector again from the app that sent you here.</p>
-          <a v-if="errorBack" :href="errorBack.href" class="btn btn--ghost az__deny az__back">Return to {{ errorBack.host }}</a>
+          <a v-if="errorBack" :href="errorBack.href" class="btn btn--soft az__back">Return to {{ errorBack.host }}</a>
         </template>
 
         <template v-else-if="checked">
@@ -197,7 +197,7 @@ async function decide(decision: "allow" | "deny") {
               <!-- who is signed in is the topbar's account disc, and its menu signs out:
                    the page doesn't say it a second time -->
               <div class="az__actions">
-                <button type="button" class="btn az__deny" :disabled="deciding" @click="decide('deny')">Deny</button>
+                <button type="button" class="btn btn--soft" :disabled="deciding" @click="decide('deny')">Deny</button>
                 <button type="button" class="btn btn--primary" :disabled="deciding" @click="decide('allow')">Allow</button>
               </div>
 
@@ -222,7 +222,7 @@ async function decide(decision: "allow" | "deny") {
         <template v-else-if="unchecked">
           <h1 class="t-title">Couldn’t load this connection</h1>
           <p class="t-muted">Nothing was changed on your account. Wait a minute, then try again.</p>
-          <button type="button" class="btn btn--ghost az__deny az__back" @click="recheck()">Try again</button>
+          <button type="button" class="btn btn--soft az__back" @click="recheck()">Try again</button>
         </template>
 
         <p v-else class="t-muted">Loading…</p>
@@ -271,8 +271,8 @@ async function decide(decision: "allow" | "deny") {
   line-height: var(--leading-none);
 }
 .az__home {
-  width: calc(22 * var(--px));
-  height: calc(22 * var(--px));
+  width: var(--space-5);
+  height: var(--space-5);
 }
 /* the tie between them: three dots of the quietest foreground, drawn as one dotted rule so
    the gap reads as a connection being made rather than a gap */
@@ -298,7 +298,7 @@ async function decide(decision: "allow" | "deny") {
 .az__scope {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-3);
+  gap: var(--space-4);
   padding-block: var(--space-3);
   border-bottom: 1px solid var(--border-primary);
 }
@@ -313,7 +313,7 @@ async function decide(decision: "allow" | "deny") {
 /* ---- what Mahonia couldn't check ---- */
 .az__caution {
   display: flex;
-  gap: var(--space-3);
+  gap: var(--space-4);
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-2);
   background: var(--background-secondary);
@@ -330,10 +330,7 @@ async function decide(decision: "allow" | "deny") {
   display: grid;
   grid-template-columns: 1fr 1fr;
   margin-top: var(--space-2);
-  gap: var(--space-3);
-}
-.az__deny {
-  border: 1px solid var(--border-strong);
+  gap: var(--space-4);
 }
 .az__back {
   align-self: flex-start;

@@ -91,19 +91,18 @@ const planTip = computed(() => {
          the chips stay per-category — they pop in as each class first gains weight. -->
     <div class="totals__breakdown">
       <div class="totals__figures" :class="{ 'is-bare': bare }">
-      <!-- only the categories actually present show — no "Consumable 0 g" noise -->
-      <div class="totals__chips">
-        <FigureChip
-          v-for="c in packChips"
-          :key="c.label"
-          :label="c.label"
-          :value="formatWeight(c.mg, list.displayUnit, { withUnit: false })"
-          :unit="list.displayUnit"
-        />
-        <!-- the derived roll-up, set apart by a hairline because it doesn't belong to
-             the partition on its left; the tooltip carries the definition so the label
-             doesn't have to spell out the arithmetic -->
-        <!-- opens DOWNWARD: the chips sit directly under the display-size total, and a
+      <div class="totals__chips figures">
+        <!-- only the categories actually present show — no "Consumable 0 g" noise -->
+          <FigureChip
+            v-for="c in packChips"
+            :key="c.label"
+            :label="c.label"
+            :value="formatWeight(c.mg, list.displayUnit, { withUnit: false })"
+            :unit="list.displayUnit"
+          />
+          <!-- the derived roll-up; the tooltip carries the definition so the label doesn't
+             have to spell out the arithmetic -->
+          <!-- opens DOWNWARD: the chips sit directly under the display-size total, and a
              top-anchored popup lands on top of the one number the page exists to show.
              Below it, it only crosses the category sparkline. Still flips back up near
              the viewport floor. -->
@@ -131,15 +130,11 @@ const planTip = computed(() => {
         <!-- Calories and Per day wrap as ONE. A "Per day" alone at the head of a line is a
              rate cut off from the figure it's a rate of (Ryan, 2026-09-05); as a pair
              they either fit the line or leave it together. -->
-        <span class="totals__food">
-          <Tooltip
-            v-if="totals.hasKcal"
-            preferred-placement="bottom"
-            text="Calories in everything marked Consumable."
-          >
-            <FigureChip class="chip--alt" label="Calories" :value="kcalDisplay" unit="kcal" />
-          </Tooltip>
-          <!-- Per day: the same calories divided by the trip's own dates. It sits with
+          <span v-if="totals.hasKcal || plan" class="totals__food">
+            <Tooltip v-if="totals.hasKcal" preferred-placement="bottom" text="Calories in everything marked Consumable.">
+              <FigureChip label="Calories" :value="kcalDisplay" unit="kcal" />
+            </Tooltip>
+            <!-- Per day: the same calories divided by the trip's own dates. It sits with
                the calorie chip rather than behind its own rule — it IS that figure, at
                the scale that makes it mean something. Needs both halves (kcal and a date
                range), so it stays absent on the lists that have only one. -->
@@ -147,91 +142,54 @@ const planTip = computed(() => {
             <FigureChip label="Per day" :value="formatKcal(plan.kcalPerDay)" :unit="plan.people > 1 ? 'kcal a person' : 'kcal'" />
           </Tooltip>
           </span>
+        <!-- the editor's count of what's packed, which stands where the food did in Packing
+             (atoms/modeswitch.scss) -->
+        <slot />
       </div>
-      <!-- the editor's count of what's packed, which takes the chips' place in Packing -->
-      <slot />
       </div>
       <CategoryBar :list="list" />
     </div>
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 .totals {
   /* nothing on TOP: the big number sits directly above this, drawn by the page (the editor
      and the share view alike), and the page's own gap is the whole distance between them. The extra 8px here made "base" and "worn"
      sit further from the figure than the elevation chart does in planning mode — the same
      number, two spacings. */
-  padding-block: 0 var(--space-4);
+  /* with the column's own gap under it, a folder's distance above the first folder */
+  padding-block: 0 var(--space-5);
 }
 .totals__breakdown {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
 }
-/* one cell for the chips and for what takes their place, as tall as the taller */
+/* one cell, whose line folds where a list has no figures but the count (is-bare) */
 .totals__figures {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
-.totals__figures > :slotted(*),
-.totals__chips {
-  grid-area: 1 / 1;
-}
-.totals__chips {
-  display: flex;
-  flex-wrap: wrap;
-  /* per axis, because only one of them is a gap between CHIPS. Across a line, --space-5
-     is the trench the roll-up's rule sits in. Down the page it is the distance between
-     two lines of the same little table, and each chip is already a two-line stack, so
-     one flat --space-5 there set the wrapped line adrift as its own block. */
-  gap: var(--space-3) var(--space-5);
-  /* clips the hairlines below when they fall outside this box — which is exactly the
-     case where a separated chip STARTS a wrapped line. A rule there separates the
-     chip from the page edge rather than from anything, and the line break has already
-     done the separating. (Safe to clip: the chips are text, and the tooltips they
-     carry are teleported to <body>.) */
-  overflow: hidden;
-}
-/* the stacked label-over-figure shape now lives in atoms/chip.scss — what stays here is
-   only what's about THIS row: which chips are set apart, and how. */
-/* the roll-up chip reads as a different KIND of figure from the slices beside it —
-   a hairline + the row's own gap sets it apart without a heavy divider (same idiom
-   as the ⋯ menu's report row). Calories take the same hairline for a related but
-   distinct reason: --sum is a figure derived FROM the partition on its left, --alt
-   isn't in that partition at all. Either way it must not read as a fourth slice.
-   The trench the rule sits in — --space-5 either side, so it reads as centred rather
-   than crowding the label — is built ENTIRELY out of space that a line break throws
-   away: the row's own gap, plus a margin on the chip before it. A phone wraps this
-   row, and space belonging to the separated chip (padding, or a start margin) came
-   with it: the set-apart chip arrived at the head of the second line with a rule
-   against the page edge and its label indented from the "Base" above it, dividing
-   it from nothing. (--apart is Worn now, the one weight not in the pack, closing the
-   Base · Consumable · Carried run; the rule used to sit on Carried.) A gap exists only BETWEEN chips on a line, and a trailing margin at the
-   end of a line is invisible, so both halves of the trench simply vanish at the wrap
-   and the chip starts flush. */
+/* THE GROUPS are told apart by room alone: what's in the pack and its sum, what's on your
+   body, what you eat. Twice the gap inside a group stands between two. The room is a margin
+   on the chip BEFORE, so a line that wraps there starts flush. */
 .totals__chips > *:has(+ .chip--apart),
-.totals__chips > *:has(+ .totals__food) {
-  margin-inline-end: var(--space-5);
+.totals__chips > *:has(+ .totals__food),
+.totals__chips > *:has(+ .packbar) {
+  @media not all and (max-width: $bp-stack) {
+    margin-inline-end: var(--space-5);
+  }
 }
-/* the rule itself hangs OUTSIDE the chip, centred in that trench — a border on the
-   chip's own edge would ride into the page margin at a line break. Out there it is
-   past .totals__chips' content edge, which is what the clip above is for. */
 .totals__food {
   display: flex;
   gap: inherit;
   flex: none;
 }
-.chip--apart,
-.chip--alt {
-  position: relative;
-}
-.chip--apart::before,
-.chip--alt::before {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: calc(-1 * var(--space-5));
-  border-inline-start: 1px solid var(--border-primary);
+/* on a phone the figures are a table (.figures, atoms/chip.scss), and these two its last line */
+@media (max-width: $bp-stack) {
+  .totals__food {
+    display: contents;
+  }
 }
 </style>

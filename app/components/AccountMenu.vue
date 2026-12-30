@@ -84,15 +84,14 @@ const showGear = computed(() => !onVault.value && !hasGearButton);
 // returns to it.
 const { open: openAccount } = useAccountModal();
 
-// OFFLINE, THE CONTROL SAYS SO. Its glyph becomes a cloud with a line through it, in
-// both shapes, and pressing it opens a small card that says the rest: you're offline,
-// the open list is saved on this device, and signing in will have to wait. For someone
-// signed in the account's rows follow under it only while the server might answer
-// them (see the template).
-// This is where the bar says "offline" at all. The status line beside it used to
-// ("Offline · saved on device"), and a phone cut that off mid-word.
+// OFFLINE, PRESSING IT SAYS SO: a small card that you're offline, that the open list is saved
+// on this device, and that signing in will have to wait. For someone signed in the account's
+// rows follow under it only while the server might answer them (see the template).
+// On a page with no list its glyph says so too, a cloud with a line through it. The editor's
+// bar has a cloud of its own for that (SyncStatus), so there this stays you.
 const offline = useOffline();
 const sync = useSyncOffline();
+const cloudHere = computed(() => offline.value && !hasGearButton);
 // TWO KINDS OF OFFLINE, and only one of them rules out signing in. With no network at
 // all the card says so and offers nothing: the sign-in form could only say no. But the
 // list's sync also says "offline" when the browser has a connection and the server did
@@ -145,7 +144,7 @@ watch(offline, (off) => {
 
     <!-- signed in, or offline in either shape: a trigger and the card it opens -->
     <div v-else ref="menuRef" class="menu" :class="{ 'acct--offline': offline }">
-      <Tooltip :text="offline ? 'Offline' : 'Your account'" preferred-placement="bottom" :disabled="open">
+      <Tooltip :text="cloudHere ? 'Offline' : known ? 'Your account' : 'Sign in'" preferred-placement="bottom" :disabled="open">
       <button
         type="button"
         class="btn btn--icon btn--ghost menu__btn"
@@ -161,7 +160,8 @@ watch(offline, (off) => {
              reader the letter is decoration, and "R" would be a poor name for a menu.
              Empty for one beat only: before the first /api/auth/me on a browser that
              has never kept the memo (useAccountInitial). -->
-        <SvgIcon v-if="offline" :icon="IconCloudOff" aria-hidden="true" />
+        <SvgIcon v-if="cloudHere" :icon="IconCloudOff" aria-hidden="true" />
+        <SvgIcon v-else-if="!known" :icon="IconUserKey" aria-hidden="true" />
         <span v-else class="avatar" aria-hidden="true"><span class="avatar__letter">{{ initial }}</span></span>
       </button>
       </Tooltip>
@@ -207,11 +207,11 @@ watch(offline, (off) => {
          to decide (above), so the server-rendered bar had nothing here, and the glyph
          arriving at hydration grew a compact bar 8px taller (/gear pushed its whole page
          down) and slid whatever sat before it 40px left (the share page's "Create a
-         list"). An invisible box of the shape's size holds the place: a glyph's in the
-         compact bars, where every shape is one; the signed-out word in the site bar,
-         the shape nearly everyone gets. -->
+         list"). So it draws the signed-out shape, the one nearly everyone gets. In a compact
+         bar that is the glyph itself: left empty, its place read as a hole beside "Create a
+         list" (Ryan, 2026-12-29). In the site bar it is the word, unseen. -->
     <template #fallback>
-      <span v-if="compact" class="btn btn--icon acct__hold" aria-hidden="true" />
+      <span v-if="compact" class="btn btn--icon btn--ghost" aria-hidden="true"><SvgIcon :icon="IconUserKey" /></span>
       <span v-else class="btn btn--link acct__signin acct__hold" aria-hidden="true">Sign in</span>
     </template>
   </ClientOnly>
@@ -231,7 +231,7 @@ watch(offline, (off) => {
    or two short ones, that is nothing for a sentence to go by. */
 .acct__offline {
   width: 15rem;
-  max-width: calc(100vw - var(--space-5));
+  max-width: calc(100vw - 2 * var(--space-4));
 }
 /* Alone in the card, which is every offline card with no connection, it wears no mark
    either: the cloud that opened it is right above, and with no rows there is no glyph
@@ -280,7 +280,7 @@ watch(offline, (off) => {
    Sized like the glyphs beside it, in --px: they grow with the type past the 1920px
    anchor now, and a disc left at 22px shrank beside them to a dot (Ryan: "this got too
    small"). 24 beside the 20px glyphs on every pointer, the disc a phone already drew.
-   The letter is 0.64 of the disc, so the two move together past the anchor.
+   The letter is the body's size, which grows with the type as the disc does.
    The letter is trimmed to its cap so the cap itself is centred, not its rounded line
    box (which sat up to 0.4px low at some zooms). */
 .avatar {
@@ -291,10 +291,9 @@ watch(offline, (off) => {
   height: var(--avatar);
   border-radius: var(--radius-pill);
   background: var(--background-selected);
-  font-size: calc(var(--avatar) * 0.64);
+  font-size: var(--text-base);
   font-weight: 500; /* medium, on purpose: see above. The one weight outside the type scale. */
   line-height: var(--leading-none);
-  letter-spacing: 0;
   text-transform: uppercase;
   transition: background var(--spring-fade-dur) var(--spring-fade);
 }

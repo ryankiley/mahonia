@@ -50,7 +50,7 @@ defineProps<{
 .topbar__inner {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 .topbar__inner--compact {
   gap: var(--space-2);

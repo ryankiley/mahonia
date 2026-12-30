@@ -176,7 +176,7 @@ function remove(p: Person) {
         ref="draftEl"
         v-model="draft"
         @input="clash = ''"
-        class="field ppl__addfield"
+        class="field well ppl__addfield"
         :placeholder="people.length ? 'Add another person' : 'Add a person, like “Sam”'"
         aria-label="Add a person"
         autocomplete="off"
@@ -292,7 +292,6 @@ function remove(p: Person) {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-top: var(--space-3);
 }
 /* After the list, it IS that list's last row: the same leading gutter .ppl__swatches
    takes (the dot button's box plus the row gap) so the field sits in the NAME column
@@ -304,7 +303,7 @@ function remove(p: Person) {
   /* .dlg is a flex COLUMN with a --space-3 gap between its blocks; cancelling it is
      what lets this row butt straight onto the list, so its hairline falls on the same
      rhythm as the ones dividing the rows rather than 12px below it. */
-  margin-top: calc(-1 * var(--space-3));
+  margin-top: calc(-1 * var(--space-4));
   padding-block: var(--space-2);
   padding-left: var(--ppl-namecol);
   border-top: 1px solid var(--border-primary);

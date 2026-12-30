@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconArrowsRepeatCircle, IconClock, IconEyeOpen, IconPencil2, IconSquareBehindSquare1, IconUserAdd, IconUserDuo } from "~/icons/central";
+import { IconArrowsRepeatCircle, IconClock, IconEyeOpen, IconPencil2, IconUserAdd } from "~/icons/central";
 import { counted } from "~~/shared/tidyText";
 import { SvgIcon } from "~/utils/icon";
 import { ROW_FLASH } from "~/utils/rowFlash";
@@ -354,7 +354,7 @@ const showWho = computed(() => new Set(activity.value.map((s) => whoKey(s.by))).
             <ul v-else class="share__log">
               <li v-for="(s, i) in activity" :key="s.id" class="share__logrow">
                 <span>{{ changeLabel(i) }}</span>
-                <span class="t-muted share__logwhen"
+                <span class="t-faint share__logwhen"
                   >{{ timeAgo(new Date(s.createdAt).getTime(), now, { short: true })
                   }}<template v-if="showWho && whoLabel(s.by)"> · {{ whoLabel(s.by) }}</template
                   ><template v-if="online">
@@ -400,19 +400,8 @@ const showWho = computed(() => new Set(activity.value.map((s) => whoKey(s.by))).
       </ul>
     </div>
 
-    <!-- EXPORT: the link first, then the files. -->
+    <!-- EXPORT: the files. The link is the tab beside it. -->
     <div v-else :id="panelId('export')" role="tabpanel" :aria-labelledby="tabId('export')">
-      <div v-if="canLink" class="menu__callout">
-        <SvgIcon :icon="IconUserDuo" aria-hidden="true" />
-        <div class="menu__callout-body">
-          <p class="menu__callout-title">Sending this to someone?</p>
-          <p class="menu__callout-text">Send the link instead. It always shows the latest version.</p>
-          <button type="button" class="btn btn--primary share__nudgebtn" @click="act(() => emit('copyRead'))">
-            <SvgIcon :icon="IconSquareBehindSquare1" aria-hidden="true" />
-            Copy read-only link
-          </button>
-        </div>
-      </div>
       <ul class="share__rows">
         <li v-for="item in exportItems" :key="item.key">
           <ShareRow :icon="item.icon" :label="item.label" :hint="item.hint" @click="act(item.run)">
@@ -444,26 +433,15 @@ const showWho = computed(() => new Set(activity.value.map((s) => whoKey(s.by))).
 .share__tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--space-half);
+  gap: var(--space-1);
   margin-bottom: var(--space-2);
 }
 .share__tab {
   /* each tab fills half the panel, so the word centres in it (in the bar a chip hugs
      its label and there is nothing to centre) */
   justify-content: center;
-  /* the panel's concentric corner, like the rows under it, and the strong weight */
+  /* the panel's concentric corner, like the rows under it */
   border-radius: var(--popover-item-radius);
-  font-weight: var(--font-weight-semibold);
-}
-
-/* ---- the Export tab's card: should this be a link instead? ----
-   The card itself is the shared .menu__callout (atoms/controls.scss); only its button
-   is this panel's. */
-.share__nudgebtn {
-  min-height: var(--icon-btn);
-  margin-top: var(--space-2);
-  padding: 0 var(--space-3);
-  font-size: var(--text-chrome);
 }
 
 /* Prose where a row would be, inset like a row. */

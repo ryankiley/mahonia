@@ -24,7 +24,7 @@ export function playOnce(el: HTMLElement, cls: string, ms: number): () => void {
 </script>
 
 <script setup lang="ts">
-import { IconBackpack, IconDotGrid1x3Horizontal, IconMap, IconShareAndroid, IconSquareCheck, IconSafeSimple } from "~/icons/central";
+import { IconDotGrid1x3Horizontal, IconShareAndroid, IconSafeSimple } from "~/icons/central";
 import { SvgIcon, type IconNode } from "~/utils/icon";
 import type { Spring } from "~/utils/spring";
 import { motionIsInstant } from "~/plugins/inputModality.client";
@@ -341,10 +341,10 @@ const NO_ITEMS: Item[] = [];
 // is that it is a noun beside two gerunds, which was the trade taken deliberately —
 // matching the read view beats matching the suffix.
 const MODES = [
-  { key: "edit", label: "Gear", icon: IconBackpack },
-  { key: "pack", label: "Packing", icon: IconSquareCheck },
-  { key: "plan", label: "Trip", icon: IconMap },
-] as const satisfies readonly { key: EditorMode; label: string; icon: IconNode }[];
+  { key: "edit", label: "Gear" },
+  { key: "pack", label: "Packing" },
+  { key: "plan", label: "Trip" },
+] as const satisfies readonly { key: EditorMode; label: string }[];
 
 // The vault palette. Closed by default and only ever opened deliberately, so the
 // pane's chunk (and the vault read behind it) costs nothing until it's wanted.
@@ -1117,6 +1117,7 @@ const tipFacts = computed<TipFacts>(() => ({
     peopleOpen.value ||
     weightOpen.value ||
     shortcutsOpen.value ||
+    accountModal.state.open ||
     showIntro.value,
 }));
 // Live while a card could still come: started with one left, or a new visitor yet to
@@ -1453,23 +1454,20 @@ function onCorrected(res: { status: string; itemName?: string }) {
       <datalist id="gear-types" v-memo="[gearTypes]">
         <option v-for="name in gearTypes" :key="name" :value="name" />
       </datalist>
-      <!-- WHICH VIEW OF THIS LIST. First thing under the toolbar, and part of the PAGE
-           rather than the chrome: it scrolls away with everything else. A row of its own
-           rather than a seat in the bar above, because that row has no width left — it
-           measures 338px of its 343px budget on a 375px phone, and words need ~207px
-           against the 116px three icons took. -->
+      <!-- The list name is a page title, not a toolbar field: large, borderless, with a
+           ghosted placeholder, at the top of the content — matching what the two read
+           views have always done (ReadonlyListView's h1). -->
+      <ListHead :key="listKey" :snapshot="snapshot" />
+      <!-- WHICH VIEW OF THIS LIST, under its name: the name, the trail and the dates are the
+           same on all three, and the tabs change what is below them. Part of the page, not
+           the chrome, so it scrolls away with everything else. -->
       <ModeBar
-        class="editor__modes"
         :modes="MODES"
         :current="mode"
         label="View mode"
         @pick="(k) => (mode = k as EditorMode)"
         @intent="(k) => k === 'plan' && warmMap()"
       />
-      <!-- The list name is a page title, not a toolbar field: large, borderless, with a
-           ghosted placeholder, at the top of the content — matching what the two read
-           views have always done (ReadonlyListView's h1). -->
-      <ListHead :key="listKey" :snapshot="snapshot" />
       <!-- The totals bar stands down while planning: that view has its own headline (the
            route's distance), and two display-size figures on one screen would make you
            choose which one the page is about. The pack's weight isn't lost — it rides in
@@ -1505,8 +1503,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
           :person-filter="pf.selected.value"
           :length-m="tripLengthM"
         >
-          <!-- what's packed, in the chips' place while packing (atoms/modeswitch.scss): a
-               line of its own under them slid the whole list as it opened and they closed.
+          <!-- what's packed, where the food's figures were while packing (atoms/modeswitch.scss).
                v-if on the DATA only, so a switch mounts nothing. -->
           <div v-if="packProgress.total" class="packbar">
             <FigureChip label="Packed" :value="`${packProgress.done}`" :unit="`of ${packProgress.total}`" aria-live="polite" />
@@ -1805,14 +1802,9 @@ function onCorrected(res: { status: string; itemName?: string }) {
   flex: 0 1 auto;
   /* its distance from the switcher is its own, --space-2 whatever the icons' gap is */
   margin-left: calc(var(--space-2) - var(--cluster-gap));
-}
-/* Directly under the toolbar and above the list's title. Not sticky: it belongs to the
-   page, not the chrome.
-   Only the one step below it — the bar already carries 4px of its own padding, and the
-   title below brings its own leading. A full step on top of those two read as a gap
-   somebody forgot to close. */
-.editor__modes {
-  margin-bottom: var(--space-1);
+  @media (max-width: 359px) {
+    margin-left: 0;
+  }
 }
 /* The big figure sits between the switcher and whatever that switcher chose. Its own
    space, because it belongs to neither — it is the page's headline in all three views. */
@@ -1863,14 +1855,13 @@ function onCorrected(res: { status: string; itemName?: string }) {
      land a folder-gap below the last folder, and a retune here that it did not follow
      left "Add folder" 8px too low. */
   --body-gap: var(--space-5);
-  /* With ModeBar's 4px padding, the first tab sits 8px from both top and left. */
-  padding-block: var(--space-1) var(--space-6);
+  padding-block: var(--space-5) var(--space-6);
   display: flex;
   flex-direction: column;
   /* one step up from --space-4. This is the gap directly under the trail link (the last
      row ListHead owns), and it was reading tight against the page title above it now
      that the sync line no longer sits in this column. Moves the editor toward the air
-     the read views already give the same seam (.view is a --space-5 column). */
+     the read views already give the same seam (.view is a --space-6 column). */
   gap: var(--body-gap);
 }
 /* The views' box carries the body's column on: the same gap between its blocks, and the
@@ -1886,9 +1877,19 @@ function onCorrected(res: { status: string; itemName?: string }) {
 .packbar {
   display: flex;
   align-items: end;
+  gap: var(--space-4);
+}
+/* on a phone the count and its button are cells of the figures' table */
+@media (max-width: $bp-stack) {
+  .packbar {
+    display: contents;
+  }
+}
+/* taller than a figure, so it takes no height of its own from the line */
+.packbar__clear {
+  align-self: center;
   justify-self: start;
-  align-self: start;
-  gap: var(--space-5);
+  margin-block: calc(-1 * var(--space-3));
 }
 /* .packbar__clear kept as the print-hide hook (see print.scss); its button styling
    comes from the shared .btn--quiet */

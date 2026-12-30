@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { SvgIcon, type IconNode } from "~/utils/icon";
-
 // Which of a list's views you're looking at.
 //
 // Lifted out of the editor's topbar, where it had been three icons with tooltips, for
@@ -27,8 +25,6 @@ import { SvgIcon, type IconNode } from "~/utils/icon";
 interface Mode {
   key: string;
   label: string;
-  /** the label is what names the control, so this is decoration */
-  icon: IconNode;
 }
 
 const props = defineProps<{
@@ -59,10 +55,7 @@ const { onKey } = useRovingRadio(
     A RADIOGROUP, matching the design system's segmented control (.ds-seg) rather than
     inventing a pattern for the same job. Its rule: "Tabs navigate; this selects. So it is
     a radiogroup, and the value is one you would submit." That is exactly this — the modes
-    are one value with three settings, not three destinations.
-    Not a tablist for the same reason, and for a structural one besides: in the editor two
-    of these modes render the SAME subtree (editing and packing differ by one prop that
-    adds a checkbox column), so two tabs would have to point aria-controls at one panel.
+    are one value with settings, not a set of destinations. Not a tablist for the same reason.
   -->
   <div
     class="modebar"
@@ -85,8 +78,7 @@ const { onKey } = useRovingRadio(
       @pointerdown="$emit('intent', m.key)"
       @focus="$emit('intent', m.key)"
     >
-      <SvgIcon :icon="m.icon" aria-hidden="true" />
-      <span>{{ m.label }}</span>
+      {{ m.label }}
     </button>
   </div>
 </template>

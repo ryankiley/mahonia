@@ -51,24 +51,18 @@
 }
 
 // ── Gear ↔ Packing: the totals' figures ──────────────────────────────────────
-/* What's packed takes the chips' place, in one cell (TotalsBar), and the rest of the
-   breakdown stands: nothing above the list changes height. The breakdown used to fold away
-   for a bar under it, and carried the list up 132px on a phone and back (Ryan, 2026-12-23:
-   "The text moves up and down rather than just left to right"). There is no slot to wait
-   out, so one fades into the other with no gap: a wait left the spot empty for 300ms, and
-   it flickered. */
-.editor__body :is(.packbar, .totals__chips) {
-  transition: opacity var(--spring-fade-dur) var(--spring-fade), visibility 0s;
+/* The weights stay, and what's packed stands where the food did (TotalsBar): nobody counts
+   calories while packing, and nothing above the list changes height. It used to take the
+   place of every figure, and on a phone, where they wrap, it left a blank line under it. */
+.editor__body[data-face="pack"] .totals__food,
+.editor__body:not([data-face="pack"]) .totals__figures:not(.is-bare) .packbar {
+  display: none;
 }
-.editor__body:not([data-face="pack"]) .packbar,
-.editor__body[data-face="pack"] .totals__chips {
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity var(--spring-fade-dur) var(--spring-fade), visibility 0s linear var(--spring-fade-dur);
+.editor__body.is-rowswitching :is(.packbar, .totals__food > *) {
+  animation: fade-in var(--spring-fade-dur) var(--spring-fade) backwards;
 }
-/* An all-base list has no chips to stand in for, and a line kept for the count would be a
-   blank one in Gear. So there, and only there, the count's line opens and closes, with the
-   other slots. */
+/* An all-base list has no figures, and a line kept for the count would be a blank one in
+   Gear. So there, and only there, the count's line opens and closes, with the other slots. */
 .editor__body .totals__figures.is-bare {
   grid-template-rows: 1fr;
   transition: grid-template-rows var(--t-slot);
@@ -76,9 +70,14 @@
 .editor__body:not([data-face="pack"]) .totals__figures.is-bare {
   grid-template-rows: 0fr;
 }
-.totals__figures.is-bare > .packbar {
+.editor__body .totals__figures.is-bare > .totals__chips {
   min-height: 0;
   overflow: hidden;
+  transition: visibility 0s;
+}
+.editor__body:not([data-face="pack"]) .totals__figures.is-bare > .totals__chips {
+  visibility: hidden;
+  transition: visibility 0s linear var(--mode-end);
 }
 
 // ── Gear ↔ Packing: each folder's add row ────────────────────────────────────

@@ -17,6 +17,6 @@ defineProps<{
     <span class="t-label">{{ label }}</span>
     <!-- the space rides inside the muted span so Vue's whitespace condensing can't
          drop it; a space has no colour, so it reads exactly as it did outside -->
-    <span class="t-num">{{ value }}<span v-if="unit" class="t-muted">{{ ` ${unit}` }}</span></span>
+    <span class="t-num">{{ value }}<span v-if="unit" class="t-faint">{{ ` ${unit}` }}</span></span>
   </span>
 </template>

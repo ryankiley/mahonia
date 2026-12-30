@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { IconDrop, IconSafeSimple } from "~/icons/central";
-import { SvgIcon } from "~/utils/icon";
 import type { EffectScope } from "vue";
 import type { Unit } from "~~/shared/types";
 import { brandOf, formatWeight, itemDisplayName, nameAfterBrand } from "~~/shared/weights";
@@ -339,8 +337,9 @@ const options = computed<AcOption[]>(() => {
 // ("· Auto") and for provenance ("· community"): three meanings, one form, and the
 // one that mattered most was the easiest to miss.
 //
-// Labels appear only when BOTH sources are present — a single-source menu has
-// nothing to tell apart. Kept as an index→label map rather than nesting the
+// Your own gear is always headed, and the catalog under it: the heading is the one thing
+// that says whose a row is (a glyph on every row said it again, Ryan, 2026-12-29). The
+// catalog alone needs no name. Kept as an index→label map rather than nesting the
 // options, so `options` stays flat and arrow-key nav, option ids and
 // aria-activedescendant are all untouched.
 const sectionAt = computed<Map<number, string>>(() => {
@@ -358,9 +357,9 @@ const sectionAt = computed<Map<number, string>>(() => {
     if (vaultAt < 0 && "vault" in o) vaultAt = i;
     if (catalogAt < 0 && ("result" in o || "product" in o)) catalogAt = i;
   });
-  if (vaultAt < 0 || catalogAt < 0) return map;
+  if (vaultAt < 0) return map;
   map.set(vaultAt, "My Gear");
-  map.set(catalogAt, "Catalog");
+  if (catalogAt >= 0) map.set(catalogAt, "Catalog");
   return map;
 });
 
@@ -864,9 +863,7 @@ const hlVersion = (text: string) => highlightParts(text, sizingText.value);
         @mousemove="pointerMoved($event) && (active = i)"
       >
         <template v-if="'water' in opt">
-          <span class="ac__name">
-            <SvgIcon :icon="IconDrop" class="ac__watericon" size="sm" aria-hidden="true" />{{ opt.water.label }}
-          </span>
+          <span class="ac__name">{{ opt.water.label }}</span>
         </template>
         <!-- one size of the product named in the heading above it: the size leads, with
              the row's width to itself. The product's name is still in the row, hidden,
@@ -888,42 +885,37 @@ const hlVersion = (text: string) => highlightParts(text, sizingText.value);
             <span class="ac__size ac__other t-clip">Add “{{ opt.other }}”</span>
           </span>
         </template>
-        <!-- a piece of gear, yours or the catalog's: one row shape for both. Your own
-             is marked "yours" the way an unverified catalog row is marked "community"
-             — a quiet qualifier, not a section header, so the menu stays one flat list -->
+        <!-- a piece of gear, yours or the catalog's: one row shape for both. Whose
+             it is, the heading over it says (sectionAt) -->
         <template v-else-if="named">
-          <!-- brand shrinks first (its matched prefix + an ellipsis survive), so the
-               distinguishing model name + variant stay readable on a narrow phone menu -->
+          <!-- the whole name, on a second line when it needs one, as a list row sets it -->
           <span class="ac__name">
-            <template v-if="'vault' in opt">
-              <!-- the same glyph as the editor toolbar's vault button, so one mark
-                   means one thing across both surfaces and reads before the text does -->
-              <SvgIcon :icon="IconSafeSimple" class="ac__mineicon" size="sm" aria-hidden="true" />
-              <span class="visually-hidden">From My Gear: </span>
-            </template>
-            <span v-if="brandOf(named.brand, named.name)" class="ac__brand t-clip">
-              <span
-                v-for="(p, pi) in hl(brandOf(named.brand, named.name) ?? '')"
-                :key="pi"
-                :class="{ 'ac__hl': p.on }"
-              >{{ p.t }}</span>
+            <span v-if="'vault' in opt" class="visually-hidden">From My Gear: </span>
+            <span class="ac__text">
+              <span v-if="brandOf(named.brand, named.name)" class="ac__brand">
+                <span
+                  v-for="(p, pi) in hl(brandOf(named.brand, named.name) ?? '')"
+                  :key="pi"
+                  :class="{ 'ac__hl': p.on }"
+                >{{ p.t }}</span>
+              </span>{{ " " }}
+              <span class="ac__model">
+                <span
+                  v-for="(p, pi) in hl(nameAfterBrand(named.brand, named.name))"
+                  :key="pi"
+                  :class="{ 'ac__hl': p.on }"
+                >{{ p.t }}</span>
+              </span>
+              <!-- a catalog variant is tidied here, as the row it creates will spell it
+                   (see hl); a My Gear variant is shown as stored -->
+              <span v-if="named.variant" class="ac__variant">&nbsp;<span class="sep">·</span>{{ " " }}{{ "vault" in opt ? named.variant : tidyText(named.variant) }}</span>
             </span>
-            <span class="ac__model t-clip">
-              <span
-                v-for="(p, pi) in hl(nameAfterBrand(named.brand, named.name))"
-                :key="pi"
-                :class="{ 'ac__hl': p.on }"
-              >{{ p.t }}</span>
-            </span>
-            <!-- a catalog variant is tidied here, as the row it creates will spell it
-                 (see hl); a My Gear variant is shown as stored -->
-            <span v-if="named.variant" class="ac__variant t-clip"><span class="sep">·</span> {{ "vault" in opt ? named.variant : tidyText(named.variant) }}</span>
             <span v-if="'result' in opt && !opt.result.verified" class="ac__community" title="community-contributed, unverified">· community</span>
           </span>
         </template>
         <!-- the weight cell, shared by every row that is one piece of gear (it was three
              copies); a product says how many versions are behind it instead -->
-        <span v-if="optWeightMg(opt) != null" class="t-num ac__w">{{ formatWeight(optWeightMg(opt)!, optUnit(opt), { withUnit: false }) }} <span class="t-muted">{{ optUnit(opt) }}</span></span>
+        <span v-if="optWeightMg(opt) != null" class="t-num ac__w">{{ formatWeight(optWeightMg(opt)!, optUnit(opt), { withUnit: false }) }} <span class="t-faint">{{ optUnit(opt) }}</span></span>
         <span v-else-if="'product' in opt" class="ac__w ac__count">{{ opt.product.rows.length }} versions</span>
       </li>
       </template>
@@ -959,15 +951,15 @@ const hlVersion = (text: string) => highlightParts(text, sizingText.value);
 .ac__menu {
   width: min(40rem, calc(min(100vw, var(--container-page)) - 2 * var(--space-4)));
   /* the rest state of the exit's wipe, below */
-  clip-path: inset(-2px round var(--radius-3));
+  --clip-out: calc(-1 * var(--space-6)); /* far enough out to leave the shadow whole */
+  clip-path: inset(var(--clip-out));
 }
 /* The EXIT folds. The card wipes upward into the field (a clip-path inset from the
    bottom) while it fades, so the list reads as retracting into the input it grew from
    rather than dissolving in place. The rows don't move, so nothing pins or hangs — the
    reason the shared menu exit keeps off scale (controls.scss). A full step beat:
    the shared exit's 0.6× read as a blink on a card
-   this tall, and longer would lag a fast typist's next row. The rest state's clip sits 2px outside the box so the
-   .popover outline, painted outside it, keeps drawing. (Ryan, 2026-09-05: "a nicer exit
+   this tall, and longer would lag a fast typist's next row. (Ryan, 2026-09-05: "a nicer exit
    animation for the predictive menu".) */
 .ac__menu.menu-leave-active {
   transition:
@@ -977,14 +969,14 @@ const hlVersion = (text: string) => highlightParts(text, sizingText.value);
 .ac__menu.menu-leave-to {
   opacity: 0;
   transform: none;
-  clip-path: inset(-2px -2px 100% -2px round var(--radius-3));
+  clip-path: inset(var(--clip-out) var(--clip-out) 100%);
 }
 /* FLIPPED ABOVE the field (useSuggestPlacement: the keyboard left no room below, even
    after the editor lifted the field). It hangs from its anchor's top edge and pops in
    rising from below (.ac__menu--above, atoms/controls.scss), and its exit mirrors too,
    wiping DOWNWARD into the field. */
 .ac__menu--above.menu-leave-to {
-  clip-path: inset(100% -2px -2px -2px round var(--radius-3));
+  clip-path: inset(100% var(--clip-out) var(--clip-out));
 }
 @media (max-width: $bp-stack) {
   /* span the row's own edges — the content column — so the menu keeps the site's
@@ -997,29 +989,25 @@ const hlVersion = (text: string) => highlightParts(text, sizingText.value);
     width: auto;
   }
 }
+/* The card opens over the row's second line, whose tops showed above its edge. Faded and not
+   hidden, so Tab still reaches the fields in it. */
+:global(.item-row:has(.ac__menu:not(.ac__menu--above)) .item__subfields) {
+  opacity: 0;
+}
 .ac__name {
   display: flex;
   align-items: baseline;
-  gap: 0.4ch;
-  overflow: hidden;
+  gap: var(--space-1);
 }
-/* shrink order under width pressure: variant first, then brand, then the model
-   (the most distinguishing part) clings on longest. Each truncates with its own
-   ellipsis (.t-clip, on every part) so a matched prefix stays visible. */
+/* the name in full: it wraps as a list row's does, and is never cut short */
+.ac__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .ac__brand {
-  flex: 0 100 auto;
   color: var(--foreground-secondary);
 }
-.ac__model {
-  flex: 0 1 auto;
-  /* the model is the most distinguishing part — keep a readable floor so it never
-     collapses to a couple of letters ("Enig…") while a long brand keeps its width;
-     brand + variant (higher shrink factors) yield around it first. */
-  min-width: 6ch;
-}
 .ac__variant {
-  flex: 0 1000 auto;
-  font-style: italic;
   color: var(--foreground-tertiary);
 }
 /* THE VERSION STEP: the product heading names what the rows share, and each row leads
@@ -1069,29 +1057,14 @@ const hlVersion = (text: string) => highlightParts(text, sizingText.value);
 .ac__section:first-child {
   margin-top: 0;
 }
-/* the vault mark. LEADING, not trailing: it has to register before the name is
-   read, which a suffix doesn't — and it can't be mistaken for the italic
-   "· variant" / "· community" qualifiers that trail the name. */
-.ac__mineicon {
-  flex: none;
-  align-self: center;
-  margin-right: var(--icon-gap);
-  color: var(--foreground-secondary);
-}
 /* community/unverified marker — quiet; these rows already rank below the cited spine */
 .ac__community {
   flex: 0 1 auto;
   white-space: nowrap;
-  font-style: italic;
   color: var(--foreground-tertiary);
 }
 /* (the characters that overlap what you've typed read bold, .ac__hl — the emphasis is
    shared with the My Gear pane's rows: atoms/gear.scss) */
-.ac__watericon {
-  vertical-align: -2px;
-  margin-right: var(--icon-gap);
-  color: var(--foreground-secondary);
-}
 /* the weight never gives way to a long name (the name's own parts clip instead) */
 .ac__w {
   flex: none;

@@ -10,7 +10,7 @@
 // and has two — VaultPane and /gear, ~470 lines of template between them, with a
 // comment in the page admitting its prompt is copied "WORD FOR WORD" from the pane.
 // Signing in and deleting an account are worse things to keep in sync by hand.
-import { IconClaudeai, IconCursor, IconEyeOpen, IconKey1, IconOpenai, IconPencil2, IconSquareBehindSquare1 } from "~/icons/central";
+import { IconClaudeai, IconCursor, IconEyeOpen, IconOpenai, IconPencil2, IconSquareBehindSquare1 } from "~/icons/central";
 import type { AccountNotice } from "~/composables/useAccountModal";
 import { normalizeEmail } from "~~/shared/email";
 import { counted } from "~~/shared/tidyText";
@@ -609,7 +609,7 @@ async function onSignOut() {
             <input
               ref="linkField"
               v-model="linkEmail"
-              class="field acct__input"
+              class="field well acct__input"
               type="email"
               autocomplete="username webauthn"
               placeholder="you@example.com"
@@ -634,23 +634,28 @@ async function onSignOut() {
       </div>
 
         <div v-else-if="loaded && signedIn" class="acct__body">
+          <!-- ONE ROW A SETTING, ruled: what it is on the left, the one thing to do about it
+               on the right, and anything it holds on its own lines beneath. -->
           <section class="acct__section">
-            <h2 class="t-label acct__label">Email</h2>
-            <p class="acct__value">{{ user?.email }}</p>
+            <div class="acct__line">
+              <h2 class="acct__label">Email</h2>
+              <p class="acct__value">{{ user?.email }}</p>
+            </div>
           </section>
 
           <section class="acct__section">
-            <h2 class="t-label acct__label">Display name</h2>
-            <form class="acct__row" @submit.prevent="saveName">
+            <form class="acct__line" @submit.prevent="saveName">
+              <h2 class="acct__label">Display name</h2>
               <input
                 v-model="name"
-                class="field acct__input"
+                class="field well acct__namefield"
                 type="text"
                 maxlength="40"
-                placeholder="Shown on lists you share"
+                placeholder="On lists you share"
                 aria-label="Display name"
               />
-              <button type="submit" class="btn btn--ghost acct__btn" :disabled="!nameDirty || nameSaving">
+              <!-- only once there's something to save -->
+              <button v-if="nameDirty || nameSaving" type="submit" class="btn btn--soft" :disabled="nameSaving">
                 {{ nameSaving ? "Saving…" : "Save" }}
               </button>
             </form>
@@ -658,16 +663,14 @@ async function onSignOut() {
           </section>
 
           <section v-if="canPasskey" class="acct__section">
-            <div class="acct__sectionhead">
-              <h2 class="t-label acct__label">Passkeys</h2>
-              <button type="button" class="btn btn--quiet" :disabled="pkBusy" @click="addPasskey">
-                <SvgIcon :icon="IconKey1" size="sm" aria-hidden="true" /> Add
-              </button>
+            <div class="acct__line">
+              <h2 class="acct__label">Passkeys</h2>
+              <button type="button" class="btn btn--soft" :disabled="pkBusy" @click="addPasskey">Add</button>
             </div>
             <ul v-if="passkeys.length" class="acct__list">
               <li v-for="k in passkeys" :key="k.id" class="acct__item">
                 <span class="acct__name">{{ k.label || "Passkey" }}</span>
-                <span class="t-muted acct__meta">{{ usedAgo(k.lastUsedAt) }}</span>
+                <span class="t-faint acct__meta">{{ usedAgo(k.lastUsedAt) }}</span>
                 <button type="button" class="btn btn--quiet" @click="removePasskey(k.id)">Remove</button>
               </li>
             </ul>
@@ -687,11 +690,11 @@ async function onSignOut() {
                keeps its name: the consent page, Help, llms.txt and the connector's own
                instructions all send people to "Assistant access". -->
           <section class="acct__section">
-            <div class="acct__sectionhead">
-              <h2 class="t-label acct__label">Assistant access</h2>
+            <div class="acct__line">
+              <h2 class="acct__label">Assistant access</h2>
               <button
                 type="button"
-                class="btn btn--quiet"
+                class="btn btn--soft"
                 :aria-expanded="connectOpen"
                 :aria-controls="connectOpen ? connectId : undefined"
                 @click="connectOpen = !connectOpen"
@@ -711,13 +714,13 @@ async function onSignOut() {
                       <SvgIcon :icon="IconClaudeai" aria-hidden="true" /> Add to Claude
                     </a>
                     <!-- the copy runs inside the click, before the link opens the settings page -->
-                    <a :href="chatGptConnectors" target="_blank" rel="noopener noreferrer" class="btn btn--ghost acct__btn" @click="copyForChatGpt">
+                    <a :href="chatGptConnectors" target="_blank" rel="noopener noreferrer" class="btn btn--soft" @click="copyForChatGpt">
                       <SvgIcon :icon="IconOpenai" aria-hidden="true" /> ChatGPT
                     </a>
-                    <a :href="addToCursor" target="_blank" rel="noopener noreferrer" class="btn btn--ghost acct__btn">
+                    <a :href="addToCursor" target="_blank" rel="noopener noreferrer" class="btn btn--soft">
                       <SvgIcon :icon="IconCursor" aria-hidden="true" /> Cursor
                     </a>
-                    <button type="button" class="btn btn--ghost acct__btn" @click="copy(mcpUrl, 'Address copied.', ADDRESS_NOT_COPIED)">
+                    <button type="button" class="btn btn--soft" @click="copy(mcpUrl, 'Address copied.', ADDRESS_NOT_COPIED)">
                       <SvgIcon :icon="IconSquareBehindSquare1" aria-hidden="true" /> Copy address
                     </button>
                   </div>
@@ -727,7 +730,7 @@ async function onSignOut() {
                   <form v-else class="acct__row acct__tokenrow" @submit.prevent="makeToken">
                     <input
                       v-model="tokenLabel"
-                      class="field acct__input"
+                      class="field well acct__input"
                       type="text"
                       maxlength="60"
                       placeholder="Name it, e.g. Claude Code"
@@ -738,10 +741,10 @@ async function onSignOut() {
                       :options="SCOPES"
                       :current="tokenScope"
                       label="What the token can do"
-                      trigger-class="btn btn--ghost acct__btn acct__scope"
+                      trigger-class="btn btn--soft acct__scope"
                       @pick="(k) => (tokenScope = k as AccessScope)"
                     />
-                    <button type="submit" class="btn btn--ghost acct__btn" :disabled="tokenBusy">
+                    <button type="submit" class="btn btn--soft" :disabled="tokenBusy">
                       {{ tokenBusy ? "Making…" : "Make token" }}
                     </button>
                   </form>
@@ -751,8 +754,8 @@ async function onSignOut() {
                     <p class="t-muted">For Claude Code, this one line adds the connector with the token:</p>
                     <code class="acct__secret">{{ claudeCommand }}</code>
                     <div class="acct__copies">
-                      <button type="button" class="btn btn--ghost acct__btn" @click="copy(freshToken)">Copy token</button>
-                      <button type="button" class="btn btn--ghost acct__btn" @click="copy(claudeCommand)">Copy command</button>
+                      <button type="button" class="btn btn--soft" @click="copy(freshToken)">Copy token</button>
+                      <button type="button" class="btn btn--soft" @click="copy(claudeCommand)">Copy command</button>
                     </div>
                   </div>
                 </div>
@@ -761,7 +764,7 @@ async function onSignOut() {
             <ul v-if="tokens.length" class="acct__list">
               <li v-for="t in tokens" :key="t.id" class="acct__item">
                 <span class="acct__name">{{ t.label || "Token" }}</span>
-                <span class="t-muted acct__meta">
+                <span class="t-faint acct__meta">
                   {{ t.kind === "app" ? "signed in" : "token" }} · {{ scopeName(t.scope) }} · {{ usedAgo(t.lastUsedAt) }}
                 </span>
                 <button type="button" class="btn btn--quiet" @click="revokeToken(t)">{{ t.kind === "app" ? "Disconnect" : "Revoke" }}</button>
@@ -771,43 +774,35 @@ async function onSignOut() {
           </section>
 
           <section class="acct__section">
-            <h2 class="t-label acct__label">Take your data with you</h2>
-            <button type="button" class="btn btn--ghost acct__btn" :disabled="exporting" @click="exportEverything">
-              {{ exporting ? "Building the file…" : "Download everything" }}
-            </button>
+            <div class="acct__line">
+              <h2 class="acct__label">Your data</h2>
+              <button type="button" class="btn btn--soft" :disabled="exporting" @click="exportEverything">
+                {{ exporting ? "Building the file…" : "Download everything" }}
+              </button>
+            </div>
             <p v-if="exportNote" class="acct__note">{{ exportNote }}</p>
           </section>
 
-          <!-- Signing out, at the end with the account's other way out (delete, below):
-               it sat mid-dialog between two settings, as if it were one. One row, the
-               everyday action first. Its heading, like delete's below, is for the heading
-               outline alone: on screen the buttons name it, and without one a screen
-               reader's jump by heading files both under "Take your data with you". -->
-          <section class="acct__section acct__signouts">
-            <h2 class="visually-hidden">Sign out</h2>
-            <button type="button" class="btn btn--ghost acct__btn" @click="onSignOut">Sign out</button>
-            <button
-              type="button"
-              class="btn btn--ghost acct__btn"
-              :disabled="signingOutAll"
-              @click="onSignOutEverywhere"
-            >
-              {{ signingOutAll ? "Signing out…" : "Sign out everywhere" }}
-            </button>
+          <!-- Signing out, at the end with the account's other way out: it sat mid-dialog
+               between two settings, as if it were one. The everyday choice first. -->
+          <section class="acct__section">
+            <div class="acct__line">
+              <h2 class="acct__label">Sign out</h2>
+              <button type="button" class="btn btn--soft" aria-label="Sign out on this device" @click="onSignOut">This device</button>
+              <button type="button" class="btn btn--soft" aria-label="Sign out everywhere" :disabled="signingOutAll" @click="onSignOutEverywhere">
+                {{ signingOutAll ? "Signing out…" : "Everywhere" }}
+              </button>
+            </div>
           </section>
 
-          <!-- no visible heading or paragraph: the button names it, and its confirmation
-               says what goes and asks about the lists -->
+          <!-- its confirmation says what goes and asks about the lists -->
           <section class="acct__section">
-            <h2 class="visually-hidden">Delete account</h2>
-            <button
-              type="button"
-              class="btn btn--ghost acct__btn acct__danger"
-              :disabled="deleting"
-              @click="deleteAccount"
-            >
-              {{ deleting ? "Deleting…" : "Delete account" }}
-            </button>
+            <div class="acct__line">
+              <h2 class="acct__label">Delete account</h2>
+              <button type="button" class="btn btn--soft acct__danger" aria-label="Delete account" :disabled="deleting" @click="deleteAccount">
+                {{ deleting ? "Deleting…" : "Delete" }}
+              </button>
+            </div>
             <p v-if="deleteNote" class="acct__note">{{ deleteNote }}</p>
           </section>
         </div>
@@ -831,9 +826,6 @@ async function onSignOut() {
 .acct__body {
   display: flex;
   flex-direction: column;
-}
-.acct__input:focus {
-  border-color: var(--foreground-secondary);
 }
 
 /* the address in the sent line, in primary foreground and unbroken where it fits */
@@ -917,49 +909,62 @@ async function onSignOut() {
 .acct__signup {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
-/* one rhythm for every block: a hairline above, the same padding below it. The
-   sections differ in content, never in spacing. */
+/* A SETTING: a row ruled off from the next, --space-3 inside the rules. Without the rules
+   the headings, values and buttons each began somewhere of their own and nothing said
+   which belonged to which (Ryan, 2026-12-29: "floaty without structure"). */
 .acct__section {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  /* --space-4, not --space-5. A section's own rows sit 8px apart, and at --space-5 the
-     gap around each hairline measured 49px — six times the internal spacing, which
-     reads as six unrelated cards rather than one surface with parts. --space-4 puts it
-     at roughly 4:1: still unmistakably a break, without the modal running to 829px and
-     scrolling on a phone for content that nearly fits. */
-  padding-block: var(--space-4);
+  padding-block: var(--space-3);
 }
 .acct__section + .acct__section {
   border-top: 1px solid var(--border-primary);
 }
-.acct__section:first-child {
-  padding-top: 0;
-}
-/* the missing half of the rule above. The block rhythm is for the space BETWEEN
-   sections; at either end the container's own padding already provides it, and in the
-   dialog the two stacked to 44px under the last control against 24px above the first. */
 .acct__section:last-child {
   padding-bottom: 0;
 }
-/* NOT a 12px --text-chrome label: a small quiet label reads as attached to an input
-   directly beneath it, and these name a SECTION of prose. At 12px they came out
-   smaller and fainter than the paragraph they introduce, which puts the heading below
-   its own body text. The contrast this surface needs is structural rather than
-   typographic: the sections are already separated by hairlines (see .acct__section). */
-.acct__label {
-  color: var(--foreground-secondary);
+/* its line: one height whatever stands at the end of it, so the names step evenly down
+   the left edge and the controls down the right */
+.acct__line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--field-h);
 }
-.acct__value {
+.acct__line > .btn {
+  flex: none;
+  min-height: var(--field-h);
+  padding-inline: var(--space-3);
+}
+/* a finger gets --touch-target, out into the row's own padding; the row keeps its height */
+@media (pointer: coarse) {
+  .acct__line > .btn {
+    position: relative;
+  }
+  .acct__line > .btn::before {
+    content: "";
+    position: absolute;
+    inset: calc((var(--field-h) - var(--touch-target)) / 2) 0;
+  }
+}
+.acct__label {
+  flex: 1 0 auto;
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-regular);
   color: var(--foreground-primary);
 }
-.acct__sectionhead {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-3);
+.acct__value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: end;
+  color: var(--foreground-secondary);
+}
+.acct__namefield {
+  flex: 0 1 14rem;
+  margin-inline-start: var(--space-3);
 }
 /* THE FOLD UNDER CONNECT. The section's --space-2 gap would stand above the fold the
    moment it mounts and snap away when it unmounts, so the fold takes the gap back and
@@ -979,77 +984,18 @@ async function onSignOut() {
 .acct__row {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
-/* CONTAINED, and the same container for both fields on this surface. .field is
-   borderless by design — it lives in list rows, where the row's own structure says
-   where the field is. Here there is no such structure, and in the modal there is even
-   less: a floating panel has nothing around a control to imply its edges, so the
-   container IS the affordance. (The signed-out email field already looked like this;
-   the display name was a bottom rule, so the same surface had two kinds of input.)
-   On the signed-out screen the field sits over a full-width pill button, where a bare
-   underline reads as a gap rather than a control: the same height, radius and padding
-   as the button, so the two stack as one object, and the text starts on the left like
-   any other input, rather than centred with the prose. Its full width and placeholder
-   foreground are .field's (controls.scss). */
 .acct__input {
   flex: 1 1 auto;
-  min-height: var(--control-h);
-  padding: 0 var(--space-4);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-pill);
-  background: var(--background-primary);
-  text-align: left;
 }
 .acct__row .btn {
   flex: none;
 }
-/* the section is a flex COLUMN, so a bare button stretches and its label centres —
-   pull it back to the left edge every other line sits on */
-/* The one destructive control in the app, and the one coloured one — see --danger in
-   tokens.scss for why this is the single exception to monochrome chrome. It used to
-   step BACK to secondary foreground, on the reasoning that the confirm dialog carried the
-   gravity; the trouble is that a delete button rendered quieter than the Sign out
-   above it reads as the less consequential of the two, which is exactly backwards. */
-/* Compound, so it beats .acct__btn's container fill — both are single-class rules and
-   .acct__btn is declared after this one, so source order would otherwise win. */
-.acct__btn.acct__danger {
-  background: var(--danger);
-  border-color: transparent;
-  color: var(--danger-foreground);
-}
-/* pointer-gated — it paints (see the note on .btn:hover, controls.scss). Still
-   compound inside the query, so it keeps outranking .acct__btn:hover below. */
-@media (hover: hover) and (pointer: fine) {
-  .acct__btn.acct__danger:hover {
-    background: var(--danger);
-    border-color: transparent;
-    filter: brightness(1.08);
-  }
-}
-/* CONTAINED, by the same recipe as .acct__input above — one container language for
-   every control on this surface.
-   It recedes to --background-primary with a hairline rather than sitting on a raised
-   fill: darker than the surface is the fill that reads inside a dialog, and the
-   hairline carries light mode, where --surface-1 and --background-primary are both #fff.
-   flex-start because the section is a flex column: a stretched button centres its
-   label away from the line every other row starts on. The pill corner is .btn's own. */
-.acct__btn {
-  align-self: flex-start;
-  border: 1px solid var(--border-primary);
-  background: var(--background-primary);
-}
-/* The atom's own hover (.btn:hover, controls.scss), named again only because the fill
-   above is this file's: the two weigh the same and this one comes later in the
-   cascade, so without this line the atom's tint would never show. Pointer-gated, as
-   the atom's is. */
-@media (hover: hover) and (pointer: fine) {
-  .acct__btn:hover {
-    background: var(--background-hover);
-  }
-}
-.acct__btn:disabled {
-  background: transparent;
+/* red, the one coloured control in the app (--danger, tokens.scss), and as contained as the
+   rest: the solid one is in the dialog that asks first */
+.acct__danger {
+  color: var(--danger);
 }
 .acct__note {
   color: var(--foreground-primary);
@@ -1073,12 +1019,9 @@ async function onSignOut() {
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content;
   align-items: baseline;
-  column-gap: var(--space-3);
-  row-gap: var(--space-half);
-  padding-block: var(--space-3);
-}
-.acct__item + .acct__item {
-  border-top: 1px solid var(--border-primary);
+  column-gap: var(--space-4);
+  row-gap: var(--space-1);
+  padding-block: var(--space-2);
 }
 .acct__name {
   overflow-wrap: anywhere;
@@ -1101,27 +1044,8 @@ async function onSignOut() {
 .acct__tokenrow .acct__input {
   flex: 1 1 12rem;
 }
-/* The picker's trigger, as the bordered pill the field and the button beside it are.
-   Its classes arrive through triggerClass, so the global .btn and .btn--ghost land on
-   it, but nothing scoped here did: the trigger is OptionMenu's own inner button, not its
-   root, and that component's bare-trigger rule (no padding, inherited foreground) outranks
-   .btn. It drew as a bare word between two pills. So the row's recipe is carried across
-   by hand: .btn's inline padding and .btn--ghost's foreground put back, and .acct__btn's
-   hairline, ground and hover, which "Make token" takes from that class. And its longer
-   label never breaks inside the pill. */
 .acct__tokenrow :deep(.acct__scope) {
-  padding: 0 var(--space-4);
-  border: 1px solid var(--border-primary);
-  background: var(--background-primary);
-  color: var(--foreground-secondary);
   white-space: nowrap;
-}
-/* pointer-gated — it paints (see the note on .btn:hover, controls.scss) */
-@media (hover: hover) and (pointer: fine) {
-  .acct__tokenrow :deep(.acct__scope:hover) {
-    background: var(--background-hover);
-    color: var(--foreground-primary);
-  }
 }
 .acct__fresh {
   display: flex;
@@ -1135,9 +1059,8 @@ async function onSignOut() {
 .acct__secret {
   display: block;
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border-primary);
   border-radius: var(--radius-2);
-  background: var(--background-primary);
+  background: var(--background-field);
   font-size: var(--text-chrome);
   overflow-wrap: anywhere;
   user-select: all;
@@ -1151,10 +1074,5 @@ async function onSignOut() {
   flex-wrap: wrap;
   /* --space-2, a section's own row gap: at --space-3 the four pills read as loose */
   gap: var(--space-2);
-}
-/* the two ways to sign out, side by side, wrapping on a narrow phone */
-.acct__signouts {
-  flex-direction: row;
-  flex-wrap: wrap;
 }
 </style>
