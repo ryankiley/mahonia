@@ -55,8 +55,14 @@ export function useSharedList(code: Ref<string>) {
     // its type written out: it reads asyncData, the answer it may replace, which would
     // otherwise make the type circular
     async (): Promise<SharedList> => {
+      // The address asked is built from the code as the server reads it, never from the
+      // route's own text: a param can hold "../" and a slash, and that would be a request
+      // to some other address of this site, made as the visitor. What is no code is no
+      // list, said without asking.
+      const shareCode = normalizeShareCode(code.value);
+      if (!shareCode) return { snapshot: null, missing: "gone" };
       try {
-        const { snapshot } = await ask<{ snapshot: ListSnapshot }>(`/api/s/${code.value}`);
+        const { snapshot } = await ask<{ snapshot: ListSnapshot }>(`/api/s/${shareCode}`);
         answeredAt.value = Date.now();
         // An answer the same as the list on screen keeps the object already there, so
         // nothing is drawn again; a copy keeps it too, and loses only its "Offline" line.
@@ -74,7 +80,7 @@ export function useSharedList(code: Ref<string>) {
         // most often a phone unlocked before its network is up, which is no reason to call
         // the list offline or put a copy in its place. The next return asks again.
         const now = asyncData.data.value;
-        if (now?.snapshot && now.snapshot.shareCode === normalizeShareCode(code.value)) return now;
+        if (now?.snapshot && now.snapshot.shareCode === shareCode) return now;
         const copy = keeps ? await readSharedList(code.value) : null;
         if (copy) return copy;
         // no status is no answer: the request never reached the server

@@ -30,6 +30,20 @@ describe("vaultImportFromJson — our own backup, back", () => {
     ],
   };
 
+  // The file is anyone's to write. The class is one of three words, and anything else
+  // a row says there is not carried in as if it were one.
+  it("keeps a row's class only when it is one a row can have", () => {
+    const file = (classification: unknown) => JSON.stringify({ items: [{ name: "Bar", weightMg: 68_000, classification }] });
+    for (const real of ["base", "worn", "consumable"]) {
+      expect(vaultImportFromJson(file(real))!.rows[0]!.classification, real).toBe(real);
+    }
+    for (const not of ["__proto__", "constructor", "Consumable", "", 1, null, ["worn"], { toString: "worn" }]) {
+      const read = vaultImportFromJson(file(not))!.rows[0]!;
+      expect(read.name).toBe("Bar");
+      expect(read.classification, JSON.stringify(not)).toBeUndefined();
+    }
+  });
+
   it("carries every field the export wrote", () => {
     const back = vaultImportFromJson(vaultToJson(gear))!;
     expect(back.from).toBe("json");

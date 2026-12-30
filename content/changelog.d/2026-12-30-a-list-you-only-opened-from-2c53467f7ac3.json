@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-30",
+  "fixed": [
+    "A list you only opened from someone's edit link is no longer the one Mahonia reopens for you next time.",
+    "A Markdown export no longer lets a name or note turn into a link or formatting of its own.",
+    "A share link with a mangled code shows the not-found card straight away."
+  ]
+}

@@ -111,6 +111,75 @@ describe("listToMarkdown", () => {
     expect(listToMarkdown(s)).toContain("| *Rain* _shell_ | 1 | 300 g |");
   });
 
+  // The text is typed by whoever holds the edit link, and the export is pasted into
+  // other sites' renderers and served at /s/CODE.md.
+  it("writes a link or an image typed into any of the list's text as the text it is", () => {
+    const s = snap();
+    s.title = "[Trip](javascript:alert(1)) <img src=x>";
+    s.trailLabel = "![x](https://evil.example/p.png)";
+    s.folders[0]!.name = "[Shelter](https://evil.example) <b>";
+    s.people = [{ id: "p1", name: "[Sam](https://evil.example)", colorKey: "green", sortOrder: 0 }];
+    Object.assign(s.items[0]!, {
+      name: "[Tent](https://evil.example)",
+      brand: "<i>Zpacks",
+      commonName: "![t](https://evil.example/t.png)",
+      description: "[note](https://evil.example)",
+      personId: "p1",
+    });
+    const md = listToMarkdown(s);
+    const lines = md.split("\n");
+    expect(lines[0]).toBe("# [Trip]\\(javascript:alert(1)) \\<img src=x>");
+    expect(lines[2]).toBe("![x]\\(https://evil.example/p.png)");
+    expect(md).toContain("\n## [Shelter]\\(https://evil.example) \\<b>\n");
+    expect(md).toContain(
+      "| \\<i>Zpacks [Tent]\\(https://evil.example) — ![t]\\(https://evil.example/t.png) · *[note]\\(https://evil.example)* *([Sam]\\(https://evil.example))* | 1 | 538 g |",
+    );
+    // nothing typed is left as the opening of a link's address, or of a tag
+    expect(md.replace(/\\./g, "")).not.toMatch(/\]\(|<[A-Za-z!/?]/);
+  });
+
+  it("leaves a bracket that is no link as typed", () => {
+    const s = snap();
+    s.items[0]!.name = "Tent [2P] (green)";
+    s.title = "Loop [draft]";
+    const md = listToMarkdown(s);
+    expect(md).toContain("# Loop [draft]");
+    expect(md).toContain("| Tent [2P] (green) | 1 | 538 g |");
+  });
+
+  it("keeps a trail's name a line of text, whatever it opens with", () => {
+    const first = (trailLabel: string) => {
+      const s = snap();
+      Object.assign(s, { trailLabel, startDate: "2026-09-07", endDate: "2026-09-07" });
+      return listToMarkdown(s).split("\n")[2];
+    };
+    // a link reference definition would make a link of every "[2P]" in the tables
+    expect(first("[2P]: https://evil.example")).toBe("\\[2P]: https://evil.example · September 7, 2026");
+    expect(first("# Heading")).toBe("\\# Heading · September 7, 2026");
+    expect(first("> quote")).toBe("\\> quote · September 7, 2026");
+    expect(first("- bullet")).toBe("\\- bullet · September 7, 2026");
+    expect(first("1. first")).toBe("1\\. first · September 7, 2026");
+    expect(first("```")).toBe("\\``` · September 7, 2026");
+    expect(first("~~~js")).toBe("\\~~~js · September 7, 2026");
+    const bare = snap();
+    bare.trailLabel = "---";
+    expect(listToMarkdown(bare).split("\n")[2]).toBe("\\---");
+    // and one that opens with none of them is as typed
+    expect(first("[PCT] Section J")).toBe("[PCT] Section J · September 7, 2026");
+    expect(first("#600 Timberline")).toBe("#600 Timberline · September 7, 2026");
+    expect(first("2026 loop")).toBe("2026 loop · September 7, 2026");
+  });
+
+  it("never lets a line break in a name start a line of its own", () => {
+    // stored text is one line; a snapshot that reached here another way is held to it
+    const s = snap();
+    s.items[0]!.name = "Tent\n\n[x]: https://evil.example";
+    s.title = "Trip\n## Not a folder";
+    const md = listToMarkdown(s);
+    expect(md.split("\n")[0]).toBe("# Trip ## Not a folder");
+    expect(md).toContain("| Tent [x]: https://evil.example | 1 | 538 g |");
+  });
+
   it("takes out hidden tag characters, even from a name stored before tidyText did", () => {
     // the export is what a model reads at /s/CODE.md, and tag characters are text it reads
     // that the page never shows

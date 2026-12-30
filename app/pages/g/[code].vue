@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { IconSafeSimple } from "~/icons/central";
+import { normalizeShareCode } from "~~/shared/links";
 import type { Unit } from "~~/shared/types";
 import type { VaultKitPart, VaultRowView } from "~~/shared/vault";
 import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH, ogCardAlt } from "~~/shared/ogCard";
@@ -14,9 +15,19 @@ import { vaultSections } from "~~/shared/vaultView";
 // rows, bare: nothing on it can be changed, and nothing about the reader is kept (the
 // sections get no collapse key, so a section folded here is not remembered).
 const route = useRoute();
-const code = computed(() => String(route.params.code || ""));
-// computed URL, as the list share page does, so a /g/a → /g/b navigation refetches
-const { data } = await useFetch<SharedGear>(() => `/api/g/${code.value}`);
+// The code as the server reads it (the one fold, shared/links), or "" for what is no
+// code. The address asked is built from that and never from the route's own text: a
+// param can hold "../" and a slash, and that would be a request to some other address
+// of this site, made as the visitor.
+const code = computed(() => normalizeShareCode(String(route.params.code || "")));
+// keyed by the code, as the list share page is, so a /g/a → /g/b navigation refetches;
+// the request's own fetch on the server, so the read is made as the visitor. What is no
+// code is a link that is off, said without asking.
+const ask = useRequestFetch();
+const { data } = await useAsyncData<SharedGear | null>(
+  () => `shared-gear:${code.value}`,
+  async () => (code.value ? await ask<SharedGear>(`/api/g/${code.value}`) : null),
+);
 // never cached anywhere: the owner was told the link stops the moment it is off
 useResponseHeader("Cache-Control").value = "private, no-store";
 // a link that is off (or never was) answers as missing, so the page says so to anything

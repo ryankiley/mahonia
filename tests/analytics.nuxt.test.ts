@@ -5,7 +5,7 @@
 // first load is the bundle budget's to hold; that the counting still happens is what's here.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useNuxtApp } from "#app";
-import analytics from "~/plugins/analytics.client";
+import analytics, { withoutQueryOrFragment } from "~/plugins/analytics.client";
 import { tally } from "~/utils/tally";
 
 const runtime = vi.hoisted(() => ({ injectAnalytics: vi.fn(), track: vi.fn() }));
@@ -30,6 +30,25 @@ describe("the page views", () => {
     // the plugin running is the first load, and nothing of the runtime is asked for in it
     expect(started()).toBe(before);
     await vi.waitFor(() => expect(started()).toBeGreaterThan(before), { interval: 20 });
+  });
+
+  // A list's edit token is the fragment of its address, and the sign-in callback
+  // carries its one-time token as ?t=.
+  it("are sent without the query string or the fragment of the address", async () => {
+    const before = started();
+    await start();
+    await vi.waitFor(() => expect(started()).toBeGreaterThan(before), { interval: 20 });
+    const { beforeSend } = runtime.injectAnalytics.mock.calls.at(-1)![0] as { beforeSend: typeof withoutQueryOrFragment };
+    expect(beforeSend({ type: "pageview", url: "https://mahonia.app/e/P3PWAH8RMCVR#secret-edit-token" })).toEqual({
+      type: "pageview",
+      url: "https://mahonia.app/e/P3PWAH8RMCVR",
+    });
+    expect(beforeSend({ type: "pageview", url: "https://mahonia.app/auth/callback?t=one-time&next=/gear#x" })?.url).toBe(
+      "https://mahonia.app/auth/callback",
+    );
+    // a tally goes through it too, and an address with neither is as it was
+    expect(beforeSend({ type: "event", url: "/e/P3PWAH8RMCVR#secret?x=1\n#y" })).toEqual({ type: "event", url: "/e/P3PWAH8RMCVR" });
+    expect(beforeSend({ type: "pageview", url: "https://mahonia.app/gear" })?.url).toBe("https://mahonia.app/gear");
   });
 
   it("never stop the page when the counting can't start", async () => {

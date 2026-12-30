@@ -72,7 +72,8 @@ const NAME_TO_KEY: Record<string, CategoryKey> = {
 const HUE_KEY = /^h(\d{1,3})$/;
 
 function hueOf(colorKey: string): number | null {
-  if (colorKey in CATEGORY_HUE) return CATEGORY_HUE[colorKey as CategoryKey];
+  // own keys only, here and in colorKeyForName: "constructor" is in every object
+  if (Object.hasOwn(CATEGORY_HUE, colorKey)) return CATEGORY_HUE[colorKey as CategoryKey];
   const m = HUE_KEY.exec(colorKey);
   return m ? Number(m[1]) % 360 : null;
 }
@@ -91,7 +92,9 @@ export function usedColorKeys(rows: readonly { colorKey?: string | null }[]): st
 
 export function colorKeyForName(name: string, used: readonly string[]): string {
   const norm = name.trim().toLowerCase().replace(/\s+/g, " ");
-  const key = NAME_TO_KEY[norm];
+  // a folder named "constructor" or "__proto__" is a folder with no category, not
+  // whatever every object inherits under that name
+  const key = Object.hasOwn(NAME_TO_KEY, norm) ? NAME_TO_KEY[norm] : undefined;
   if (key) {
     if (key === "other") return "other";
     if (!used.includes(key)) return key;

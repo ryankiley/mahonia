@@ -81,7 +81,9 @@ export function shareCodeInText(text: string): string {
 // browser reads a protocol-relative URL as absolute, so a leading-slash test alone
 // waves it straight through to another origin. Backslashes are rejected outright
 // because some engines normalise them to forward slashes, which turns "/\evil.com"
-// into the same attack.
+// into the same attack. And nothing at or below a space, nor DEL: a browser DROPS a tab
+// or a line break from an address before reading it, so "/\t/evil.com" is "//evil.com"
+// by the time it navigates, and a real path writes a space as %20 in any case.
 //
 // Applied on the way OUT of storage, not just on the way in: the value round-trips
 // through localStorage, where anything on the device could have edited it.
@@ -90,6 +92,6 @@ export function isSafeReturnPath(p: unknown): p is string {
     typeof p === "string" &&
     p.startsWith("/") &&
     !p.startsWith("//") &&
-    !p.includes("\\")
+    !/[\u0000-\u0020\u007f\\]/.test(p)
   );
 }

@@ -63,6 +63,29 @@ describe("markdownTableRows", () => {
     expect(Math.abs(total(back) - total(trip()))).toBeLessThan(25_000);
   });
 
+  it("reads back, as typed, everything the writer escapes", () => {
+    const name = "Tent [2P] [map](https://example.com) a|b c\\d <b>bold";
+    const list = snapshotFor({
+      shareCode: "",
+      title: "Timberline",
+      folders: [folder({ id: "f1", name: "Sleep | shelter [x](y) <b> a\\b" })],
+      people: [{ id: "p1", name: "Sam [x] | <i>", colorKey: "green", sortOrder: 0 }],
+      items: [
+        item({ id: "a", name, commonName: "Shelter [1](2) | <u>", description: "seam [s](t) | <s> *twice*", unitWeightMg: 992_000, personId: "p1" }),
+        item({ id: "a1", parentId: "a", name: "Stakes ![x](y) | <b>", unitWeightMg: 10_000, qty: 8 }),
+      ],
+    });
+    const md = listToMarkdown(list);
+    // what was written holds no live link, image or tag for the reader to undo by accident
+    expect(md.replace(/\\./g, "")).not.toMatch(/\]\(|<[A-Za-z!/?]/);
+    const back = csvToListData(md);
+    expect(back.folders.map((f) => f.name)).toEqual(["Sleep | shelter [x](y) <b> a\\b"]);
+    expect(back.items.map((i) => i.name)).toEqual([name, "Stakes ![x](y) | <b>"]);
+    expect(back.items[0]!.commonName).toBe("Shelter [1](2) | <u>");
+    expect(back.items[0]!.description).toBe("seam [s](t) | <s> *twice*");
+    expect(back.people?.map((p) => p.name)).toEqual(["Sam [x] | <i>"]);
+  });
+
   it("brings the rows our table heads Unfiled back in no folder", () => {
     const list = trip();
     list.items.push(item({ id: "u", folderId: null, name: "Spoon", unitWeightMg: 14_000 }));

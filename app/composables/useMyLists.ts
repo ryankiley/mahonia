@@ -106,7 +106,24 @@ export function useMyLists() {
     const origin = prior.some((x) => x.origin === "created")
       ? "created"
       : (e.origin ?? prior.find((x) => x.origin)?.origin);
-    entries.value = [...entries.value.filter((x) => !isSameList(x)), { ...e, origin }];
+    // An edit made here stays made, the same way: every confirmed open comes through
+    // here with a row built from the snapshot, which knows nothing of it.
+    const changedHere = e.changedHere || prior.some((x) => x.changedHere);
+    const row: MyListEntry = { ...e, origin };
+    if (changedHere) row.changedHere = true;
+    entries.value = [...entries.value.filter((x) => !isSameList(x)), row];
+  }
+
+  /**
+   * Note that this browser has changed the list behind `editToken`: what makes a list
+   * opened from someone's link one the bare address resumes (shared/switcher
+   * resumeTarget). Update-only, like `touch`, and silent when the row already says so,
+   * since the editor asks on every edit.
+   */
+  function markChanged(editToken: string) {
+    const row = entries.value.find((x) => x.editToken === editToken);
+    if (!row || row.changedHere) return;
+    entries.value = entries.value.map((x) => (x === row ? { ...x, changedHere: true } : x));
   }
 
   function touch(editToken: string, patch: Partial<MyListEntry>) {
@@ -201,5 +218,5 @@ export function useMyLists() {
     entries.value.reduce<MyListEntry | undefined>((a, e) => (!a || e.lastOpened > a.lastOpened ? e : a), undefined)
       ?.displayUnit;
 
-  return { entries, upsert, touch, forget, forgetSuperseded, deleteList, registerCreated, entryFromSnapshot, tokenFor, newestUnit };
+  return { entries, upsert, touch, markChanged, forget, forgetSuperseded, deleteList, registerCreated, entryFromSnapshot, tokenFor, newestUnit };
 }

@@ -63,6 +63,26 @@ export interface ClientMark {
   checked: boolean;
 }
 
+/**
+ * Whether an address is one the /authorize page may send a person to: https, or http on
+ * this computer (localhost, 127.0.0.1, [::1]), which is where a desktop app listens for
+ * its answer. The server only ever issues such an address (oauthClients' redirect
+ * rule); this is the page holding the same line itself, so that an answer that is
+ * somehow a `javascript:` or `data:` address is neither followed nor made a link.
+ */
+export function isClientReturnUrl(address: unknown): address is string {
+  if (typeof address !== "string") return false;
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    return false; // not an absolute address at all
+  }
+  if (url.protocol === "https:") return true;
+  // IPv6 arrives bracketed, as URL writes it
+  return url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname.toLowerCase());
+}
+
 const bare = (host: string) => host.replace(/:\d+$/, "").toLowerCase();
 const under = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
 

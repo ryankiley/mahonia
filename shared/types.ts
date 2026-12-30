@@ -571,6 +571,11 @@ export interface MyListEntry {
   // which is the right guess for the overwhelming majority and is safe because
   // rotating a list's link clears other accounts' claims.
   origin?: "created" | "opened";
+  // This browser has made an edit of its own to the list. It is what lets the bare
+  // address resume an "opened" list (shared/switcher resumeTarget): a list that only
+  // arrived through someone's link and was never changed here is theirs, not where
+  // you left off. Absent on entries that predate the field, which reads as not changed.
+  changedHere?: boolean;
   shareCode: string;
   slug: string;
   title: string;

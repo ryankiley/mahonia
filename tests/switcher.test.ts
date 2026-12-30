@@ -117,6 +117,58 @@ describe("resumeTarget — where the bare address lands", () => {
     expect(t).toEqual({ to: "/e/AAAA#tokA", shareCode: "AAAA" });
   });
 
+  // An edit link to a blank list, opened once, used to be the next launch: the list
+  // looks like a fresh draft, and whatever is built there the sender can read.
+  describe("a list only opened from someone's edit link", () => {
+    const opened = (editToken: string, shareCode: string, lastOpened: number, changedHere?: boolean) => ({
+      ...row(editToken, shareCode, lastOpened),
+      origin: "opened" as const,
+      changedHere,
+    });
+
+    it("is not resumed while this browser has never changed it", () => {
+      expect(resumeTarget([opened("theirs", "THEIRS", 900)])).toBeNull();
+      // a row from before the field existed counts as not changed
+      const legacy = { ...row("theirs", "THEIRS", 900), origin: "opened" as const };
+      expect(resumeTarget([legacy])).toBeNull();
+    });
+
+    it("gives way to an older list of this browser's own", () => {
+      const t = resumeTarget([
+        { ...row("mine", "MINE", 100), origin: "created" as const },
+        opened("theirs", "THEIRS", 900),
+      ]);
+      expect(t).toEqual({ to: "/e/MINE#mine", shareCode: "MINE" });
+    });
+
+    it("is resumed once this browser has changed it, so a collaborator comes back to it", () => {
+      const t = resumeTarget([row("mine", "MINE", 100), opened("theirs", "THEIRS", 900, true)]);
+      expect(t).toEqual({ to: "/e/THEIRS#theirs", shareCode: "THEIRS" });
+    });
+
+    it("ranks made, legacy and claimed rows as before", () => {
+      const made = { ...row("made", "MADE", 300), origin: "created" as const };
+      expect(resumeTarget([made, row("legacy", "LEGACY", 200)])?.shareCode).toBe("MADE");
+      expect(resumeTarget([row("legacy", "LEGACY", 200)])?.shareCode).toBe("LEGACY");
+      expect(resumeTarget([opened("theirs", "THEIRS", 900)], [open("CCCC", 5)])?.shareCode).toBe("CCCC");
+    });
+
+    it("still resumes one opened through the account as well, on that open's own stamp", () => {
+      const t = resumeTarget(
+        [opened("theirs", "THEIRS", 900), row("mine", "MINE", 500)],
+        [open("THEIRS", 700)],
+      );
+      expect(t).toEqual({ to: "/e/THEIRS", shareCode: "THEIRS" });
+      // the unchanged row's own, later stamp counts for nothing
+      expect(resumeTarget([opened("theirs", "THEIRS", 900), row("mine", "MINE", 800)], [open("THEIRS", 700)])?.shareCode).toBe("MINE");
+    });
+
+    it("leaves the switcher's own rows as they were", () => {
+      const theirs = { ...opened("theirs", "THEIRS", 900), title: "Theirs" };
+      expect(mergeSwitcherRows([theirs], []).map((r) => r.to)).toEqual(["/e/THEIRS#theirs"]);
+    });
+  });
+
   it("never lets a NaN stamp sit at the top", () => {
     const t = resumeTarget([], [open("AAAA", Number.NaN), open("BBBB", 900)]);
     expect(t?.shareCode).toBe("BBBB");

@@ -133,6 +133,56 @@ describe("useMyLists — a list is its share code, not its edit token", () => {
   });
 });
 
+// What lets the bare address come back to a list opened from someone's link
+// (shared/switcher resumeTarget): an edit made here, kept on the row.
+describe("useMyLists — whether this browser has changed a list", () => {
+  it("notes the change once, on the row it is about", async () => {
+    const my = registry();
+    my.entries.value = [
+      entry({ editToken: "theirs", origin: "opened" }),
+      entry({ editToken: "other", shareCode: "HELENS000001", origin: "opened" }),
+    ];
+
+    my.markChanged("theirs");
+
+    expect(my.entries.value.map((e) => !!e.changedHere)).toEqual([true, false]);
+    await nextTick();
+    const stored = JSON.parse(storage.get("gear.mylists.v1")!) as MyListEntry[];
+    expect(stored.find((e) => e.editToken === "theirs")!.changedHere).toBe(true);
+
+    // asked on every edit, written once
+    const written = my.entries.value;
+    my.markChanged("theirs");
+    expect(my.entries.value).toBe(written);
+  });
+
+  it("adds no row for a list this device does not hold", () => {
+    const my = registry();
+    my.markChanged("never-heard-of-it");
+    expect(my.entries.value).toEqual([]);
+  });
+
+  it("keeps the change through the next confirmed open, and through a rotate's collapse", () => {
+    const my = registry();
+    my.entries.value = [entry({ editToken: "theirs", origin: "opened", changedHere: true })];
+
+    // every load re-registers the row from the snapshot, which knows nothing of it
+    my.registerCreated({ editToken: "theirs", snapshot: snapshotFor(SHARE) }, "opened");
+    expect(my.entries.value[0]).toMatchObject({ editToken: "theirs", origin: "opened", changedHere: true });
+
+    my.upsert(entry({ editToken: "rotated", origin: "opened" }));
+    expect(my.entries.value).toHaveLength(1);
+    expect(my.entries.value[0]).toMatchObject({ editToken: "rotated", changedHere: true });
+  });
+
+  it("leaves a list that was only opened unmarked", () => {
+    const my = registry();
+    my.registerCreated({ editToken: "theirs", snapshot: snapshotFor(SHARE) }, "opened");
+    my.registerCreated({ editToken: "theirs", snapshot: snapshotFor(SHARE) }, "opened");
+    expect(my.entries.value[0]!.changedHere).toBeUndefined();
+  });
+});
+
 // The other side. upsert heals a duplicate when you open the LIVE row; this heals it
 // when you open the dead one, which from the switcher looks identical.
 describe("useMyLists.forgetSuperseded — the dead half of a rotate", () => {
