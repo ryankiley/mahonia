@@ -15,7 +15,7 @@ import type { VaultEntry } from "~~/shared/vault";
 import { vaultRowFields } from "~~/shared/vault";
 import { bySortOrder, entryUnitFromInput, isBlankRow, nextSortOrder, parseWeightInput, siblingItems, storedClassification } from "~~/shared/weights";
 import { createNesting } from "~/composables/useGearListNesting";
-import { foldRow } from "~/composables/useRowFold";
+import { foldRow } from "~/utils/rowFold";
 import type { Ref } from "vue";
 
 /**

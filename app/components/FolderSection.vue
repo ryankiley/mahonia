@@ -22,8 +22,6 @@ const props = defineProps<{
   items: Item[];
 }>();
 const c = useGearList();
-const rootRef = useTemplateRef<HTMLElement>("rootRef");
-useRowFold(rootRef, () => props.folder.id);
 
 // while an item is being dragged, the source folder's body must let the lifted row
 // translate out of its bounds — so the collapse clip (overflow:hidden) is lifted for
@@ -86,7 +84,6 @@ function onName(e: Event) {
 
 <template>
   <section
-    ref="rootRef"
     class="folder"
     :data-folder="folder.id"
     :data-collapsed="collapsed || null"

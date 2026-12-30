@@ -186,12 +186,7 @@ const isAppendTarget = computed(
     margin-top var(--spring-step-dur) var(--spring-step),
     opacity 0s;
 }
-/* (a removed row's fold, and an undone one's, are useRowFold's. The row under a first one
-   that is going is the first already, so it gives up its rule line as the fold starts
-   rather than when it ends.) */
-.folder__items > .is-folding:first-child + * {
-  border-top: 0;
-}
+/* (a removed row going, and an undone one coming back, are utils/rowFold's.) */
 /* the add affordance is the next row in the list rhythm: the SAME top padding
    (--space-2, matching .folder__items > *) + the rule line between items, so the
    "Add an item" text lands at the same distance below its divider as an item name

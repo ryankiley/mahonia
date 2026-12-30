@@ -1,37 +1,39 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
-import { defineComponent, h, nextTick, ref, useTemplateRef } from "vue";
-import { foldRow, useRowFold } from "~/composables/useRowFold";
+import { h, nextTick, ref } from "vue";
+import { foldRow } from "~/utils/rowFold";
 
-const Row = defineComponent({
-  props: { id: { type: String, required: true } },
-  setup(props) {
-    useRowFold(useTemplateRef<HTMLElement>("root"), () => props.id);
-    return () => h("div", { ref: "root", class: "item-wrap", "data-item-id": props.id }, props.id);
-  },
-});
-
-type Run = { el: Element; frames: Keyframe[]; onfinish?: () => void; cancel: () => void };
+const TALL = 40.75;
+type Run = { el: HTMLElement; frames: Keyframe[]; finished: Promise<void>; onfinish?: () => void; cancel: () => void };
 let runs: Run[];
 const ids = ref<string[]>([]);
 let list: ReturnType<typeof mount>;
 
-const names = () => [...list.element.children].map((e) => e.textContent);
-const live = () => [...list.element.querySelectorAll("[data-item-id]")].map((e) => e.textContent);
+const rows = () => [...list.element.children] as HTMLElement[];
+/** the rows the list is laid out with: one on its way out stands over it, not in it */
+const laid = () => rows().filter((e) => e.style.position !== "absolute");
+const names = (els: HTMLElement[]) => els.map((e) => e.textContent);
 const take = (id: string) => foldRow(id, "shut", () => (ids.value = ids.value.filter((i) => i !== id)));
+const giveBack = (id: string, all: string[]) => foldRow(id, "open", () => (ids.value = all));
 const land = () => runs.forEach((r) => r.onfinish?.());
+/** what glided, and from how far off its place */
+const glides = () => runs.filter((r) => r.frames[0]!.translate).map((r) => [r.el.textContent, r.frames[0]!.translate]);
 
 beforeEach(() => {
   runs = [];
-  Element.prototype.animate = function (this: Element, frames: Keyframe[]) {
-    const run: Run = { el: this, frames, cancel: () => {} };
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[]) {
+    const run: Run = { el: this, frames, finished: new Promise(() => {}), cancel: () => {} };
     runs.push(run);
     return run as unknown as Animation;
   } as typeof Element.prototype.animate;
-  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ top: 10, bottom: 50, height: 40 } as DOMRect);
-  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(40);
+  // each row stands under the one before it, as the page would lay them out
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const at = list ? laid().indexOf(this as HTMLElement) : -1;
+    const top = at < 0 ? parseFloat((this as HTMLElement).style.top) || 0 : at * TALL;
+    return { top, bottom: top + TALL, height: TALL, left: 0, width: 300 } as DOMRect;
+  });
   ids.value = ["Tent", "Stove", "Spoon"];
-  list = mount(() => h("div", ids.value.map((id) => h(Row, { key: id, id }))), { attachTo: document.body });
+  list = mount(() => h("div", ids.value.map((id) => h("div", { key: id, "data-item-id": id }, id))), { attachTo: document.body });
 });
 afterEach(() => {
   list.unmount();
@@ -39,46 +41,48 @@ afterEach(() => {
   delete (Element.prototype as { animate?: unknown }).animate;
 });
 
-describe("a removed row's fold", () => {
-  it("keeps the row in its place while it folds, out of every lookup, then lets it go", async () => {
+describe("a removed row", () => {
+  it("is out of the list at once, and fades over its old place while the rest closes up", async () => {
     take("Stove");
     await nextTick();
-    expect(names()).toEqual(["Tent", "Stove", "Spoon"]);
-    expect(live()).toEqual(["Tent", "Spoon"]);
-    expect((list.element.children[1] as HTMLElement).inert).toBe(true);
-    expect(runs[0]!.frames.map((f) => f.height)).toEqual(["40px", "0px"]);
+    expect(names(laid())).toEqual(["Tent", "Spoon"]);
+    const gone = rows().find((e) => e.textContent === "Stove")!;
+    expect(gone.inert).toBe(true);
+    expect(gone.hasAttribute("data-item-id")).toBe(false);
+    expect(glides()).toEqual([["Spoon", "0 40.75px"]]);
     land();
-    expect(names()).toEqual(["Tent", "Spoon"]);
+    expect(names(rows())).toEqual(["Tent", "Spoon"]);
   });
 
-  it("holds each of several rows taken at once where it was", async () => {
+  it("goes with any other taken in the same moment, as one move", async () => {
     take("Tent");
     take("Stove");
     await nextTick();
-    expect(names()).toEqual(["Tent", "Stove", "Spoon"]);
+    expect(glides()).toEqual([["Spoon", "0 81.5px"]]);
     land();
-    expect(names()).toEqual(["Spoon"]);
+    expect(names(rows())).toEqual(["Spoon"]);
   });
 
-  it("opens an undone row, which takes over from one still folding", async () => {
+  it("comes back from as far as it had gone when Undo beats it", async () => {
     take("Stove");
     await nextTick();
-    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(25);
-    foldRow("Stove", "open", () => (ids.value = ["Tent", "Stove", "Spoon"]));
+    rows().find((e) => e.textContent === "Stove")!.style.clipPath = "inset(0px 0px 20px)";
+    runs = [];
+    giveBack("Stove", ["Tent", "Stove", "Spoon"]);
     await nextTick();
-    expect(names()).toEqual(["Tent", "Stove", "Spoon"]);
-    expect(live()).toEqual(["Tent", "Stove", "Spoon"]);
-    expect(runs.at(-2)!.frames[0]!.height).toBe("25px");
+    expect(names(rows())).toEqual(["Tent", "Stove", "Spoon"]);
+    expect(glides()).toEqual([["Spoon", "0 -40.75px"]]);
+    const shown = runs.find((r) => r.el.textContent === "Stove" && r.frames[0]!.clipPath)!;
+    expect(shown.frames.map((f) => f.clipPath)).toEqual(["inset(0px 0px 20px)", "inset(0px 0px 0px)"]);
   });
 
-  it("leaves a row that only moved away, or went under reduced motion, alone", async () => {
+  it("moves nothing for a row that only went elsewhere, or under reduced motion", async () => {
     ids.value = ["Tent", "Spoon"];
     await nextTick();
-    expect(names()).toEqual(["Tent", "Spoon"]);
     vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
     take("Spoon");
     await nextTick();
-    expect(names()).toEqual(["Tent"]);
+    expect(names(rows())).toEqual(["Tent"]);
     expect(runs).toEqual([]);
   });
 });

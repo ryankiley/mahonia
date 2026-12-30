@@ -15,7 +15,7 @@ import { captureFromList, listNormKeys } from "~~/shared/vault";
 import { computeTotals } from "~~/shared/weights";
 import { createEdits } from "~/composables/useGearListEdits";
 import { forgetClaimedOpen, markClaimedOpen } from "~/composables/useClaimedLists";
-import { foldRow } from "~/composables/useRowFold";
+import { foldRow } from "~/utils/rowFold";
 import { useUndo } from "~/composables/useUndo";
 import { editorCapability, type EditorCapability } from "~/utils/editorRoute";
 import { sessionAccount, sessionCacheOwner } from "~/utils/sessionOwner";
