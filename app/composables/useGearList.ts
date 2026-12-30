@@ -15,6 +15,7 @@ import { captureFromList, listNormKeys } from "~~/shared/vault";
 import { computeTotals } from "~~/shared/weights";
 import { createEdits } from "~/composables/useGearListEdits";
 import { forgetClaimedOpen, markClaimedOpen } from "~/composables/useClaimedLists";
+import { foldRow } from "~/utils/rowFold";
 import { useUndo } from "~/composables/useUndo";
 import { editorCapability, type EditorCapability } from "~/utils/editorRoute";
 import { sessionAccount, sessionCacheOwner } from "~/utils/sessionOwner";
@@ -437,7 +438,7 @@ function create() {
   // take it back off. The group's row goes and its rows with it (the reducer's
   // cascade), with no "Removed" of its own — undoing an add means it was never there.
   function offerUndoAdd(label: string, parentId: string) {
-    offerUndo(label, () => dispatch({ t: "removeItem", id: parentId }), "Added");
+    offerUndo(label, () => foldRow(parentId, "shut", () => dispatch({ t: "removeItem", id: parentId })), "Added");
   }
 
   const totals = computed(() =>

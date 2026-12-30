@@ -186,10 +186,7 @@ const isAppendTarget = computed(
     margin-top var(--spring-step-dur) var(--spring-step),
     opacity 0s;
 }
-/* (no item leave animation: removal goes through useGearList's dispatch(), which
-   splices the item out in place before the re-render, so the row is simply gone
-   from the next render — nothing holds it to fade. Deletes stay instant by design,
-   paired with the undo toast as the real "undo a delete" affordance.) */
+/* (a removed row going, and an undone one coming back, are utils/rowFold's.) */
 /* the add affordance is the next row in the list rhythm: the SAME top padding
    (--space-2, matching .folder__items > *) + the rule line between items, so the
    "Add an item" text lands at the same distance below its divider as an item name

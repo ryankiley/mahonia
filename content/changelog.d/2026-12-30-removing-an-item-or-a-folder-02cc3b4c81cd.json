@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-30",
+  "changed": [
+    "Removing an item or a folder folds it closed, and Undo opens it back up."
+  ]
+}
