@@ -1,11 +1,13 @@
 import { defineEventHandler } from "h3";
 import { requireCron } from "../../../utils/auth";
 import { useDb } from "../../../utils/db";
+import { reapUnusedAccounts } from "../../../utils/authSession";
 import { purgeDeletedLists, reapAbandonedLists } from "../../../utils/listRepo";
+import { reapUnusedClients } from "../../../utils/oauthClients";
 import { refreshStaleFavicons } from "../../../utils/trailFavicon";
 import { setNoIndex } from "../../../utils/http";
 
-// Nightly list-maintenance job (registered in vercel.json). Three stages:
+// Nightly list-maintenance job (registered in vercel.json). Four stages:
 //   1. REAP  — soft-delete abandoned lists (<= 1 item, no trip, untouched for
 //              LIST_REAP_STALE_DAYS; see reapAbandonedLists in
 //              server/utils/listRepo.ts) so the table
@@ -21,6 +23,9 @@ import { setNoIndex } from "../../../utils/http";
 //              both were spoken for. That cap was lifted in Jan 2026 — per-project
 //              limits are now 100 on every plan — so splitting this out is available
 //              if it ever earns its own entry.)
+//   4. ACCOUNTS — drop the accounts nobody ever got into and the app registrations
+//              nothing came of (reapUnusedAccounts, reapUnusedClients): rows anyone
+//              can have made by asking, with nothing behind them a month on.
 // Scheduling: what Hobby still constrains is FREQUENCY, not count — once a day, and
 // Vercel may fire the job anywhere inside the scheduled hour. So the 20-minute gap
 // from corroborate-catalog in vercel.json is a nicety, not a guarantee: both jobs can
@@ -42,7 +47,12 @@ export default defineEventHandler(async (event) => {
     console.warn("[cron] favicon refresh failed", (e as Error).message);
     return { checked: 0, updated: 0 };
   });
-  const result = { ...reaped, ...purged, favicons };
+  // each on its own: a failure here must not cost the run what the stages above did
+  const unused = {
+    accounts: await reapUnusedAccounts(db).catch(() => -1),
+    clients: await reapUnusedClients(db).catch(() => -1),
+  };
+  const result = { ...reaped, ...purged, favicons, unused };
   console.log("[cron] reap-lists", JSON.stringify(result));
   return { ok: true, ...result };
 });

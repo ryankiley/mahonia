@@ -4,8 +4,9 @@
 // lives only at this layer is that the route runs each stage and reports its count.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { lists } from "../server/db/schema";
+import { lists, oauthClients, users } from "../server/db/schema";
 import { ACCOUNT_DDL } from "../server/utils/accountSchema";
+import { VAULT_DDL } from "../server/utils/vaultSchema";
 import { LISTS_DDL, SNAPSHOTS_DDL } from "../server/utils/db";
 import { refreshStaleFavicons } from "../server/utils/trailFavicon";
 import reapListsRoute from "../server/routes/api/cron/reap-lists";
@@ -35,7 +36,7 @@ const DAY = 86_400_000;
 describe("the nightly maintenance route", () => {
   let db: TestDb;
   beforeEach(async () => {
-    db = await createTestDb(LISTS_DDL, SNAPSHOTS_DDL, ACCOUNT_DDL);
+    db = await createTestDb(LISTS_DDL, SNAPSHOTS_DDL, ACCOUNT_DDL, VAULT_DDL);
     dbState.db = db;
     kv.clear();
     vi.stubEnv("CRON_SECRET", SECRET);
@@ -44,6 +45,10 @@ describe("the nightly maintenance route", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     // one abandoned empty list, past the reap's window
     await makeList(db, "Abandoned", { updatedAt: new Date(Date.now() - 40 * DAY) });
+    // and an account and an app registration from then that nothing came of
+    const then = new Date(Date.now() - 40 * DAY);
+    await db.insert(users).values({ email: "typed@example.com", emailVerified: true, createdAt: then, lastSeenAt: then });
+    await db.insert(oauthClients).values({ clientId: "mcp_client_unused", redirectUris: "[]", createdAt: then });
   });
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -56,6 +61,7 @@ describe("the nightly maintenance route", () => {
       reaped: 1,
       purged: 0,
       favicons: { checked: 2, updated: 1 },
+      unused: { accounts: 1, clients: 1 },
     });
     expect((await db.select().from(lists))[0]!.deletedAt).toBeInstanceOf(Date);
   });
@@ -65,7 +71,7 @@ describe("the nightly maintenance route", () => {
   it("loses only the favicon stage when the refresh fails", async () => {
     vi.mocked(refreshStaleFavicons).mockRejectedValueOnce(new Error("host timed out"));
 
-    expect(await run()).toEqual({ ok: true, reaped: 1, purged: 0, favicons: { checked: 0, updated: 0 } });
+    expect(await run()).toEqual({ ok: true, reaped: 1, purged: 0, favicons: { checked: 0, updated: 0 }, unused: { accounts: 1, clients: 1 } });
     expect(console.warn).toHaveBeenCalledWith("[cron] favicon refresh failed", "host timed out");
   });
 });

@@ -553,6 +553,10 @@ export const accessTokens = pgTable(
     // the refresh hash a rotation just retired: a refresh token that comes back after
     // it was rotated away is the one sign of a stolen one, and ends the grant
     refreshPrevHash: text("refresh_prev_hash"),
+    // sha256 of the part of a refresh token that names its grant, the same through
+    // every rotation: how a token rotated away long ago is still known for this
+    // grant's (accessTokens.ts familyOf). Null on a grant not refreshed since it had one.
+    refreshFamily: text("refresh_family"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
     // see sessions.unproven

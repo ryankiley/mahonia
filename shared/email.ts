@@ -21,6 +21,11 @@ export function normalizeEmail(raw: unknown): string | null {
   const email = raw.trim().toLowerCase();
   if (email.length < 3 || email.length > 254) return null;
   if (!/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(email)) return null;
+  // The characters that make a mailbox more than an address: a display name and its
+  // angle brackets, a list's comma, a comment, a quoted local part. A mail provider
+  // reads those as written, so "x<someone@else.example>" was an address that mailed
+  // someone else, and every spelling of it a fresh budget for mailing them.
+  if (/[<>(),;:"[\]\\]/.test(email)) return null;
   // Nothing invisible: the address is shown back to whoever opens its sign-in link
   // ("Sign in as ...?"), and a zero-width or direction-override character would let
   // one address be dressed as another there. No deliverable address has one.

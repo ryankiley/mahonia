@@ -4,6 +4,7 @@ import { canSendEmail } from "../../../utils/email";
 import { savePasskey } from "../../../utils/credentialRepo";
 import { useDb } from "../../../utils/db";
 import { readJsonBodyCapped } from "../../../utils/http";
+import { rateLimitSubject } from "../../../utils/rateLimit";
 import { requirePasskeysConfigured, takeChallenge, verifyPasskeyRegistration } from "../../../utils/passkeys";
 
 // Step 2 of creating an account with nothing but a passkey: check what the
@@ -52,6 +53,11 @@ export default defineEventHandler(async (event) => {
     "[passkey signup]",
   );
   if (!verified) return { ok: false as const, reason: "invalid" as const };
+
+  // Each account made for an address mails it (below), and making one, closing it and
+  // making it again had no ceiling of its own. Counted here, on a signup that would
+  // otherwise go through, so asking for the ceremony's options spends none of it.
+  await rateLimitSubject("auth-signup-to", stored.email);
 
   const db = await useDb();
   let user;

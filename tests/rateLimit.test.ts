@@ -1,6 +1,6 @@
 import type { H3Event } from "h3";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { consumeRateLimit, rateLimitScope, getClientIp, useKv } from "../server/utils/rateLimit";
+import { consumeRateLimit, overSubjectLimit, rateLimitPair, rateLimitScope, rateLimitSubject, getClientIp, useKv } from "../server/utils/rateLimit";
 import { memoryKv, upstashKv } from "./helpers/kv";
 
 // Minimal duck-typed H3 event: getClientIp only reads request headers + the
@@ -163,5 +163,44 @@ describe("rateLimitScope", () => {
 
   it("ignores a scope id", () => {
     expect(rateLimitScope("fe80::1%eth0")).toBe(rateLimitScope("fe80::2"));
+  });
+});
+
+// Mail to one address is counted over an hour: five a minute, every minute, was 7,200
+// sign-in mails a day to anyone whose address is known.
+describe("the budgets for mail to one address", () => {
+  const over = { statusCode: 429 };
+  const start = () => {
+    const kv = memoryKv();
+    vi.stubGlobal("useStorage", () => kv);
+    return vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+  };
+
+  it("holds one address to its hour's mail, and lets it go when the hour is up", async () => {
+    const clock = start();
+    for (let k = 0; k < 20; k++) await rateLimitSubject("auth-mail-to", "sam@example.com");
+    await expect(rateLimitSubject("auth-mail-to", "sam@example.com")).rejects.toMatchObject(over);
+    clock.mockReturnValue(1_000_000 + 59 * 60_000); // a minute's window would have lapsed 58 times
+    await expect(rateLimitSubject("auth-mail-to", "sam@example.com")).rejects.toMatchObject(over);
+    clock.mockReturnValue(1_000_000 + 60 * 60_000);
+    await rateLimitSubject("auth-mail-to", "sam@example.com");
+  });
+
+  it("counts one client's asks for an address apart from another client's", async () => {
+    start();
+    const stranger = fakeEvent({}, "198.51.100.9");
+    const owner = fakeEvent({}, "203.0.113.7");
+    for (let k = 0; k < 5; k++) await rateLimitPair(stranger, "auth-mail-from", "sam@example.com");
+    await expect(rateLimitPair(stranger, "auth-mail-from", "sam@example.com")).rejects.toMatchObject(over);
+    // the stranger ran out of their own; the owner has all of theirs
+    await rateLimitPair(owner, "auth-mail-from", "sam@example.com");
+    // and the stranger's count is for that address only
+    await rateLimitPair(stranger, "auth-mail-from", "alex@example.com");
+  });
+
+  it("says a subject is over without refusing, for mail that rides on something done", async () => {
+    start();
+    for (let k = 0; k < 20; k++) expect(await overSubjectLimit("auth-mail-to", "sam@example.com")).toBe(false);
+    expect(await overSubjectLimit("auth-mail-to", "sam@example.com")).toBe(true);
   });
 });

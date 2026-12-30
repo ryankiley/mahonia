@@ -37,6 +37,7 @@ import { accessTokens, oauthCodes, users } from "../db/schema";
 import { atomically, countRows, type Db } from "./db";
 import { bearerToken } from "./http";
 import { toIso } from "./time";
+import { randomBytes } from "node:crypto";
 import { randomSecret, sha256Hex } from "./tokens";
 
 /**
@@ -115,12 +116,27 @@ export async function mintAccessToken(
   return { id: row!.id, token };
 }
 
-/** a fresh access + refresh pair: the raw values, their hashes, and the access expiry */
-function freshPair(scope: AccessScope) {
+/**
+ * The grant a refresh token belongs to, as the token itself says it: the part between
+ * the prefix and the dot, the same for every refresh token a grant ever issues. It is
+ * what lets a token rotated away long ago still be known for this grant's, when the row
+ * keeps only the current hash and the last one (refreshAppTokens). Random and stored
+ * hashed, so it can't be guessed to end someone's grant, and a database read gives no
+ * way to make one. Null for a token from before grants had one, which has no dot.
+ */
+function familyOf(rawRefresh: string): string | null {
+  const dot = rawRefresh.indexOf(".", APP_REFRESH_PREFIX.length);
+  return dot > APP_REFRESH_PREFIX.length ? rawRefresh.slice(APP_REFRESH_PREFIX.length, dot) : null;
+}
+
+/** a fresh access + refresh pair: the raw values, their hashes, and the access expiry.
+ *  `family` is the grant's (familyOf), carried on from the token being traded in; a new
+ *  grant, or one from before there were families, gets one here. */
+function freshPair(scope: AccessScope, family: string = randomBytes(16).toString("base64url")) {
   const access = APP_ACCESS_PREFIX + randomSecret();
-  const refresh = APP_REFRESH_PREFIX + randomSecret();
+  const refresh = `${APP_REFRESH_PREFIX}${family}.${randomSecret()}`;
   return {
-    set: { tokenHash: sha256Hex(access), refreshHash: sha256Hex(refresh), expiresAt: new Date(Date.now() + APP_ACCESS_TTL_S * 1000) },
+    set: { tokenHash: sha256Hex(access), refreshHash: sha256Hex(refresh), refreshFamily: sha256Hex(family), expiresAt: new Date(Date.now() + APP_ACCESS_TTL_S * 1000) },
     issued: { access_token: access, token_type: "Bearer" as const, expires_in: APP_ACCESS_TTL_S, refresh_token: refresh, scope },
   };
 }
@@ -156,6 +172,12 @@ export const notRetired = (unproven: PgColumn) => or(eq(unproven, false), eq(use
  * the client that still has a working pair finds it dead and signs the person in
  * again — the cost of a lost response on a flaky network, paid once.
  *
+ * However long ago it was rotated away. The row keeps the current hash and the one
+ * before it, and a thief who refreshed twice had pushed the owner's copy out of both:
+ * the owner's token then matched nothing, the owner signed in again to a new grant, and
+ * the thief's lived on. So a refresh token names its grant (familyOf), and any token of
+ * a grant's that isn't the current one ends it.
+ *
  * Except in the seconds after a rotation: that is the client's own refreshes racing
  * (parallel tool calls that all met the same expired token), and ending the grant
  * would kill the pair the first of them was just handed. The late one is refused and
@@ -165,20 +187,28 @@ export async function refreshAppTokens(db: Db, rawRefresh: unknown, clientId: un
   if (typeof rawRefresh !== "string" || !rawRefresh.startsWith(APP_REFRESH_PREFIX) || rawRefresh.length > RAW_TOKEN_MAX) return null;
   if (typeof clientId !== "string" || !clientId) return null;
   const hash = sha256Hex(rawRefresh);
+  const family = familyOf(rawRefresh);
   const [row] = await db
-    .select({ id: accessTokens.id, scope: accessTokens.scope, refreshHash: accessTokens.refreshHash, expiresAt: accessTokens.expiresAt })
+    .select({ id: accessTokens.id, scope: accessTokens.scope, refreshHash: accessTokens.refreshHash, refreshPrevHash: accessTokens.refreshPrevHash, expiresAt: accessTokens.expiresAt })
     .from(accessTokens)
     .innerJoin(users, eq(users.id, accessTokens.userId))
-    .where(and(or(eq(accessTokens.refreshHash, hash), eq(accessTokens.refreshPrevHash, hash)), eq(accessTokens.clientId, clientId), notRetired(accessTokens.unproven)))
+    .where(and(
+      or(eq(accessTokens.refreshHash, hash), eq(accessTokens.refreshPrevHash, hash), ...(family ? [eq(accessTokens.refreshFamily, sha256Hex(family))] : [])),
+      eq(accessTokens.clientId, clientId),
+      notRetired(accessTokens.unproven),
+    ))
     .limit(1);
   if (!row || !isAccessScope(row.scope)) return null;
   if (row.refreshHash !== hash) {
     // a rotation stamps the access token's expiry an hour out, so it dates the rotation
     const rotatedAt = row.expiresAt ? new Date(row.expiresAt).getTime() - APP_ACCESS_TTL_S * 1000 : 0;
-    if (Date.now() - rotatedAt >= REFRESH_RACE_MS) await db.delete(accessTokens).where(eq(accessTokens.id, row.id));
+    // the client's own second refresh is the token the last rotation retired, seconds
+    // after it; one retired before that was never in a race with the current one
+    const racing = row.refreshPrevHash === hash && Date.now() - rotatedAt < REFRESH_RACE_MS;
+    if (!racing) await db.delete(accessTokens).where(eq(accessTokens.id, row.id));
     return null;
   }
-  const pair = freshPair(row.scope);
+  const pair = freshPair(row.scope, family ?? undefined);
   const [rotated] = await db
     .update(accessTokens)
     .set({ ...pair.set, refreshPrevHash: hash, lastUsedAt: new Date() })

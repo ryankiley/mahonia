@@ -15,7 +15,7 @@
 // Either way a client is PUBLIC: it has no secret, and the proof that the party at
 // the token endpoint is the one that started the sign-in is PKCE, not a password.
 
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { tidyText } from "../../shared/tidyText";
 import { oauthClients } from "../db/schema";
 import type { Db } from "./db";
@@ -148,6 +148,27 @@ export async function registerOAuthClient(
     .values({ clientId, clientName: input.clientName, redirectUris: JSON.stringify(input.redirectUris) })
     .returning();
   return { clientId, createdAt: row!.createdAt };
+}
+
+/** How long a registration nobody has signed in through is kept (reapUnusedClients). */
+const UNUSED_CLIENT_DAYS = 30;
+
+/**
+ * Drop the registrations nothing came of. Registering is open to anyone, as the
+ * protocol has it, and writes a row each time, so the table grew by whatever a script
+ * sent. One goes when it is a month old and no account holds a grant made through it,
+ * nor a code waiting to become one. An app whose registration went re-registers, as it
+ * does on any client_id the server doesn't know. Nightly, with the list maintenance.
+ * Returns how many went.
+ */
+export async function reapUnusedClients(db: Db): Promise<number> {
+  const gone = await db.execute(sql`
+    DELETE FROM oauth_clients c
+    WHERE c.created_at < now() - make_interval(days => ${UNUSED_CLIENT_DAYS})
+      AND NOT EXISTS (SELECT 1 FROM access_tokens a WHERE a.client_id = c.client_id)
+      AND NOT EXISTS (SELECT 1 FROM oauth_codes o WHERE o.client_id = c.client_id)
+    RETURNING c.id`);
+  return ((Array.isArray(gone) ? gone : (gone as { rows?: unknown[] }).rows) ?? []).length;
 }
 
 /** A redirect URI as a URL, or null when it isn't one or carries a fragment or

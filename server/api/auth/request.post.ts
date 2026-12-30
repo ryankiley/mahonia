@@ -9,7 +9,7 @@ import {
 import { useDb } from "../../utils/db";
 import { canSendEmail } from "../../utils/email";
 import { readJsonBodyCapped, setNoIndex } from "../../utils/http";
-import { rateLimit, rateLimitSubject } from "../../utils/rateLimit";
+import { rateLimit, rateLimitPair, rateLimitSubject } from "../../utils/rateLimit";
 
 // Ask for a sign-in link.
 //
@@ -23,7 +23,12 @@ import { rateLimit, rateLimitSubject } from "../../utils/rateLimit";
 //
 // Two rate limits, deliberately: per-IP stops one machine spraying addresses,
 // per-EMAIL stops a distributed pool mailbombing one person's inbox. Neither
-// alone is sufficient.
+// alone is sufficient. The per-email one is counted by the minute and by the hour,
+// and a third counts one client's asks for one address (RATE_LIMITS "auth-mail-from").
+//
+// What this endpoint doesn't say, passkey signup does: it refuses an address that has
+// an account (signup-options), because it makes the account and signs the person in on
+// the spot, and no answer to that can read the same for an address that is taken.
 export default defineEventHandler(async (event) => {
   setNoIndex(event);
   await rateLimit(event, "auth-request");
@@ -45,7 +50,12 @@ export default defineEventHandler(async (event) => {
   // validity rule costs the scanner the same budget as a real request.
   if (!email) return { ok: true };
 
+  // This client's asks for this address first, by the hour: a stranger asking for
+  // someone else's link runs out here, before spending any of what the address's owner
+  // may ask for below. Then the address's own budgets, by the minute and by the hour.
+  await rateLimitPair(event, "auth-mail-from", email);
   await rateLimitSubject("auth-request", email);
+  await rateLimitSubject("auth-mail-to", email);
 
   try {
     const db = await useDb();

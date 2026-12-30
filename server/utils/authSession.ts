@@ -8,10 +8,10 @@
 // contains no usable credential.
 
 import { randomBytes } from "node:crypto";
-import { and, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
 import { createError, deleteCookie, getCookie, setCookie } from "h3";
-import { authTokens, credentials, oauthCodes, sessions, users, vaults } from "../db/schema";
+import { authTokens, credentials, listSnapshots, lists, oauthCodes, sessions, users, vaults } from "../db/schema";
 import { notRetired, revokeAllAccessTokens } from "./accessTokens";
 import { useDb, type Db } from "./db";
 import { setNoIndex, setPrivate } from "./http";
@@ -22,8 +22,25 @@ import { SESSION_HINT_COOKIE, SESSION_OWNER_COOKIE } from "../../shared/session"
 import { sendMagicLink, type MagicLinkEmail } from "./email";
 import { trustedOrigin } from "./origin";
 
-/** The session cookie's name. `mh_` prefixed so it's obviously ours in devtools. */
+/** The session cookie's name where it can't be Secure (plain-http localhost), and what
+ *  every session was called before 2026-12-30. `mh_` prefixed so it's obviously ours in
+ *  devtools. */
 export const SESSION_COOKIE = "mh_session";
+/**
+ * Its name everywhere else. `__Host-` so nothing but this exact host can set it, for the
+ * reason the sign-in nonce carries the prefix (signInNonceCookie): a page on any other
+ * host under the domain could otherwise plant a session cookie of its own account's,
+ * and the browser it planted it in would be signed in to the planter's account, its
+ * lists swept in behind it.
+ *
+ * A session under the old name is still read, and moved to this one on that read
+ * (resolveSession). Delete that fallback, sessionToken's second read, after 2027-03-30:
+ * by then every session from before the prefix has expired or been moved.
+ */
+export const HOST_SESSION_COOKIE = "__Host-mh_session";
+const sessionCookie = (event: H3Event) => (isSecureRequest(event) ? HOST_SESSION_COOKIE : SESSION_COOKIE);
+/** the raw session token this request carries, under either name, the prefixed one first */
+const sessionToken = (event: H3Event) => getCookie(event, sessionCookie(event)) || getCookie(event, SESSION_COOKIE) || undefined;
 
 /*
  * SESSION_HINT_COOKIE (shared/session): a readable companion flag set alongside the
@@ -214,15 +231,22 @@ export async function mailMagicLink(
  * Mint a magic-link token for `userId` and return the RAW value (the only moment
  * it exists in plaintext — the caller emails it and drops it).
  *
- * Any of the user's still-pending links are consumed first, so requesting a new
- * link invalidates the previous one: an inbox never accumulates several
- * simultaneously-valid keys to the same account.
+ * The newest few pending links stay good (MAX_LIVE_LINKS) and the ones before them
+ * are spent. Every new link used to spend the one before it, which let anyone who knew
+ * an address keep its owner out: ask for a link in their name every few seconds, and
+ * no link the owner asked for lived long enough to click. The links kept are all to
+ * the same inbox, each as long as the next and gone in fifteen minutes, and the one
+ * that is used spends the rest (consumeMagicToken), so an inbox holds no more working
+ * keys than it has mail from the last quarter of an hour.
  */
+export const MAX_LIVE_LINKS = 3;
 export async function issueMagicToken(db: Db, userId: number, browserHash?: string): Promise<string> {
+  const pending = and(eq(authTokens.userId, userId), isNull(authTokens.consumedAt));
+  const kept = await db.select({ id: authTokens.id }).from(authTokens).where(pending).orderBy(desc(authTokens.id)).limit(MAX_LIVE_LINKS - 1);
   await db
     .update(authTokens)
     .set({ consumedAt: new Date() })
-    .where(and(eq(authTokens.userId, userId), isNull(authTokens.consumedAt)));
+    .where(kept.length ? and(pending, notInArray(authTokens.id, kept.map((k) => k.id))) : pending);
   const token = randomSecret();
   await db.insert(authTokens).values({
     tokenHash: sha256Hex(token),
@@ -344,6 +368,8 @@ export async function consumeMagicToken(db: Db, rawToken: string): Promise<Redee
     .returning();
   const userId = claimed[0]?.userId;
   if (userId == null) return null;
+  // the other links still out for this account, which this sign-in has made spare
+  await db.update(authTokens).set({ consumedAt: now }).where(and(eq(authTokens.userId, userId), isNull(authTokens.consumedAt)));
   const row = await db
     .select({ id: users.id, email: users.email, emailVerified: users.emailVerified })
     .from(users)
@@ -403,6 +429,18 @@ export async function claimUnverifiedAccount(db: Db, userId: number): Promise<vo
   // the session the stranger's passkey signup started. Left here, it kept reading and
   // writing the real owner's gear and lists long after this ran.
   await revokeAllAccessTokens(db, userId);
+  // And what the stranger could leave pointing INTO the account, which outlives every
+  // credential above. A gear share link turned on before the owner arrived kept showing
+  // /g/CODE whatever the owner then put in My Gear, under the name they chose, for as
+  // long as the account lived, with nothing on the account to say so but a switch
+  // nobody had reason to look at. A list made from that session carried the account's
+  // byline while the stranger kept its edit link: the owner's name on words the stranger
+  // goes on writing. The same price as the passkey, for the same reason: someone who
+  // signed up with a passkey and does hold the address turns their link on again (it is
+  // a new link) and finds their name off the lists they made before this.
+  await db.update(vaults).set({ shareCode: null }).where(eq(vaults.userId, userId));
+  await db.update(lists).set({ authorUserId: null }).where(eq(lists.authorUserId, userId));
+  await db.update(listSnapshots).set({ editorUserId: null }).where(eq(listSnapshots.editorUserId, userId));
   await db.update(users).set({ emailVerified: true }).where(eq(users.id, userId));
 }
 
@@ -469,7 +507,10 @@ const cookieOpts = (event: H3Event, expires: Date, httpOnly: boolean) => ({
  *  out because sign-in and the sliding refresh both set them, and a difference
  *  between the two would be invisible until someone was logged out early. */
 function setSessionCookies(event: H3Event, token: string, expiresAt: Date): void {
-  setCookie(event, SESSION_COOKIE, token, cookieOpts(event, expiresAt, true));
+  const name = sessionCookie(event);
+  setCookie(event, name, token, cookieOpts(event, expiresAt, true));
+  // the same session under its old name, now a second copy nothing should read
+  if (name !== SESSION_COOKIE && getCookie(event, SESSION_COOKIE)) deleteCookie(event, SESSION_COOKIE, { path: "/" });
   // deliberately readable (httpOnly: false) — see SESSION_HINT_COOKIE
   setCookie(event, SESSION_HINT_COOKIE, "1", cookieOpts(event, expiresAt, false));
   // Like the hint, this carries no authority. It lets the browser choose the
@@ -510,7 +551,14 @@ function setSessionCookies(event: H3Event, token: string, expiresAt: Date): void
 export async function startSession(event: H3Event, db: Db, userId: number, opts: { sweep: boolean; unproven: boolean }): Promise<void> {
   const token = randomSecret();
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
-  await db.insert(sessions).values({ tokenHash: sha256Hex(token), userId, expiresAt, sweepOk: opts.sweep, unproven: opts.unproven });
+  // The session this browser already had ends as the new one starts. Its cookie is
+  // about to be written over, so nothing would ever sign it out, and it stayed good
+  // for its 90 days to anyone who had copied it.
+  const before = sessionHashOf(event);
+  await Promise.all([
+    db.insert(sessions).values({ tokenHash: sha256Hex(token), userId, expiresAt, sweepOk: opts.sweep, unproven: opts.unproven }),
+    before ? db.delete(sessions).where(eq(sessions.tokenHash, before)).catch(() => {}) : null,
+  ]);
   setSessionCookies(event, token, expiresAt);
 }
 
@@ -524,7 +572,7 @@ export async function allowSessionSweep(event: H3Event, db: Db): Promise<void> {
  *  carries none. Proves nothing: resolveSession is what decides whether that session
  *  is live. */
 export function sessionHashOf(event: H3Event): string | null {
-  const raw = getCookie(event, SESSION_COOKIE);
+  const raw = sessionToken(event);
   return raw ? sha256Hex(raw) : null;
 }
 
@@ -551,7 +599,7 @@ export const sessionUserId = (db: Db, tokenHash: string) =>
  * must not fail the request that carried it.
  */
 export async function resolveSession(event: H3Event): Promise<ResolvedUser | null> {
-  const raw = getCookie(event, SESSION_COOKIE);
+  const raw = sessionToken(event);
   if (!raw) return null;
   const hash = sha256Hex(raw);
   const db = await useDb();
@@ -602,6 +650,9 @@ export async function resolveSession(event: H3Event): Promise<ResolvedUser | nul
     // the server considers perfectly valid — and the hint cookie expires with it,
     // so the app doesn't even ask.
     setSessionCookies(event, raw, expiresAt);
+  } else if (!getCookie(event, sessionCookie(event))) {
+    // read under its old name: move it to the prefixed one, same token, same expiry
+    setSessionCookies(event, raw, new Date(row.expiresAt));
   } else if (getCookie(event, SESSION_OWNER_COOKIE) !== owner) {
     // Sessions created before this marker existed acquire it on their next read.
     // Do not reissue the credential or write the database for that migration.
@@ -665,6 +716,7 @@ export async function requireAccount(
  *  claiming a session that's gone. */
 function clearSessionCookies(event: H3Event): void {
   deleteCookie(event, SESSION_COOKIE, { path: "/" });
+  if (sessionCookie(event) !== SESSION_COOKIE) deleteCookie(event, HOST_SESSION_COOKIE, { path: "/", secure: true });
   deleteCookie(event, SESSION_HINT_COOKIE, { path: "/" });
   deleteCookie(event, SESSION_OWNER_COOKIE, { path: "/" });
 }
@@ -694,9 +746,43 @@ export async function endSession(event: H3Event): Promise<void> {
  */
 export async function endAllSessions(event: H3Event, userId: number): Promise<number> {
   const db = await useDb();
-  const gone = await db.delete(sessions).where(eq(sessions.userId, userId)).returning({ id: sessions.id });
+  const [gone] = await Promise.all([
+    db.delete(sessions).where(eq(sessions.userId, userId)).returning({ id: sessions.id }),
+    // and the sign-in links still out: one already sent, to whoever has it, would
+    // have started a new session a minute after every old one ended
+    db.update(authTokens).set({ consumedAt: new Date() }).where(and(eq(authTokens.userId, userId), isNull(authTokens.consumedAt))),
+  ]);
   clearSessionCookies(event);
   return gone.length;
+}
+
+/** How long an account nobody has got into is kept (reapUnusedAccounts). */
+const UNUSED_ACCOUNT_DAYS = 30;
+
+/**
+ * Drop the accounts nobody ever got into. Asking for a sign-in link makes the row
+ * (findOrCreateUser) for whatever address is typed, before anyone proves they hold it,
+ * so the table took a row for every address a script sent and kept it for good. One
+ * goes when it is a month old and holds nothing at all: no session, passkey, token or
+ * connected app, no sign-in link still good, no gear, no list, no name. The address is
+ * free again, and asking for a link makes the same account a second time. Nightly, with
+ * the list maintenance. Returns how many went.
+ */
+export async function reapUnusedAccounts(db: Db): Promise<number> {
+  const gone = await db.execute(sql`
+    DELETE FROM users u
+    WHERE u.created_at < now() - make_interval(days => ${UNUSED_ACCOUNT_DAYS})
+      AND u.last_seen_at = u.created_at
+      AND u.display_name IS NULL
+      AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = u.id)
+      AND NOT EXISTS (SELECT 1 FROM credentials c WHERE c.user_id = u.id)
+      AND NOT EXISTS (SELECT 1 FROM auth_tokens t WHERE t.user_id = u.id AND t.expires_at > now())
+      AND NOT EXISTS (SELECT 1 FROM access_tokens a WHERE a.user_id = u.id)
+      AND NOT EXISTS (SELECT 1 FROM oauth_codes o WHERE o.user_id = u.id)
+      AND NOT EXISTS (SELECT 1 FROM list_claims l WHERE l.user_id = u.id)
+      AND NOT EXISTS (SELECT 1 FROM vaults v WHERE v.user_id = u.id)
+    RETURNING u.id`);
+  return ((Array.isArray(gone) ? gone : (gone as { rows?: unknown[] }).rows) ?? []).length;
 }
 
 /**

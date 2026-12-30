@@ -111,6 +111,9 @@ export const ACCOUNT_DDL: string[] = [
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_access_tokens_hash ON access_tokens (token_hash)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_access_tokens_refresh ON access_tokens (refresh_hash)`,
   `CREATE INDEX IF NOT EXISTS idx_access_tokens_refresh_prev ON access_tokens (refresh_prev_hash)`,
+  // Fold this column into the CREATE above, and delete this statement, once it has deployed.
+  `ALTER TABLE access_tokens ADD COLUMN IF NOT EXISTS refresh_family text`,
+  `CREATE INDEX IF NOT EXISTS idx_access_tokens_refresh_family ON access_tokens (refresh_family)`,
   `CREATE INDEX IF NOT EXISTS idx_access_tokens_user ON access_tokens (user_id)`,
 
   // The connector's OAuth tables — see server/db/schema.ts for what each holds and
