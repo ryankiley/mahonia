@@ -181,7 +181,6 @@ const planTip = computed(() => {
   }
   .totals__sums :deep(.chip) {
     flex-direction: row-reverse;
-    gap: 0.25em;
   }
   .totals__sums :deep(.t-label) {
     text-transform: lowercase;
@@ -195,7 +194,7 @@ const planTip = computed(() => {
   }
   .totals__sums > :not(:last-child)::after {
     content: "·";
-    margin-inline: 0.25em;
+    margin-inline: var(--space-1);
     color: var(--foreground-quaternary);
   }
 }
