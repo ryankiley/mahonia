@@ -687,10 +687,10 @@ function openFields(next: "add" | "edit") {
 }
 /* much lighter than .field's --foreground-tertiary default: at 32px bold,
    --foreground-tertiary reads as a real title someone typed rather than as an empty
-   field. See --foreground-quaternary in tokens.scss for why going under the AA floor is
+   field. See --foreground-title-hint in tokens.scss for why going under the AA floor is
    sound here specifically. */
 .head__title::placeholder {
-  color: var(--foreground-quaternary);
+  color: var(--foreground-title-hint);
 }
 /* The trail link row. Holds the "Add a trail" button OR the resolved link, in the same
    place, and keeps its height either way so nothing below shifts as the affordance

@@ -985,7 +985,7 @@ input[type="search"]::-webkit-search-decoration {
 // The ⌄ that says a control opens something, and turns over while it's open. One rule,
 // because it was six: .menu__sectchev here, plus .totals__chev, .headline__chev,
 // .vault__chev, .vp__targetchev and .item__unitchev, each restating `flex: none` and
-// the quiet --foreground-tertiary resting foreground under its own name.
+// the quiet resting foreground under its own name.
 //
 // Six copies bought six chances to disagree, and two had already taken them:
 //   · the TOTALS chevron listed only `color` in its transition while still setting
@@ -1003,7 +1003,7 @@ input[type="search"]::-webkit-search-decoration {
 // COLLAPSED, a different motion for a different idea (a tree twisty, not a disclosure).
 .chev {
   flex: none;
-  color: var(--foreground-tertiary);
+  color: var(--foreground-quaternary);
   transition:
     color var(--spring-fade-dur) var(--spring-fade),
     rotate var(--spring-step-dur) var(--spring-step);
@@ -1463,7 +1463,7 @@ input[type="search"]::-webkit-search-decoration {
 .check__icon {
   grid-area: 1 / 1;
   pointer-events: none;
-  color: var(--foreground-tertiary);
+  color: var(--foreground-quaternary);
   transition: color var(--spring-fade-dur) var(--spring-fade);
 }
 .check__icon--check {
