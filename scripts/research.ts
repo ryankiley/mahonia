@@ -137,7 +137,8 @@ export interface ResearchRow {
   // electronics).
   category_hint?: string | null;
   // the item's gear type ("tent", "trekking poles") — REQUIRED: a row without one fails
-  // the build.
+  // the build. A roll-top is a "dry bag" only where its maker calls it one or calls the bag
+  // waterproof; one its maker says isn't a dry bag, or isn't for submerging, is a "stuff sack".
   common_name?: string | null;
   weight_value?: number;
   weight_unit?: string;
