@@ -1183,9 +1183,8 @@ input[type="search"]::-webkit-search-decoration {
 // run under it. max(), as .wrap does for the side insets: the gap stays the floor, and the
 // inset only wins where there is one (0 on a desktop, ~34px on a Face ID iPhone).
 .toasts {
-  --toast-gap: max(var(--space-5), env(safe-area-inset-bottom, 0px));
   position: fixed;
-  inset: auto var(--space-4) var(--toast-gap);
+  inset: auto var(--space-4) max(var(--space-5), env(safe-area-inset-bottom, 0px));
   z-index: var(--z-float); // above --z-topbar and --z-menu
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1208,12 +1207,13 @@ input[type="search"]::-webkit-search-decoration {
   text-wrap: pretty;
   pointer-events: auto;
 }
-// It comes up from under the screen's edge and goes back the same way, solid all the way, so
-// the travel is what you see, and a bar leaving a stack uncovers the next one's words
-// instead of mixing with them. Transform and opacity only, on a CSS transition
-// and not a keyframe: Safari animates both on the way out too, and a transition rests at
-// the VISIBLE state, so a throttled one still shows its toast. (`translate` is the lift a
-// message makes over an undo bar, below.)
+// It rises as far as a dialog does while it fades in, and goes the same way back: a passing
+// word, not an entrance. Transform and opacity only, on a CSS transition and not a keyframe:
+// Safari animates both on the way out too, and a transition rests at the VISIBLE state, so a
+// throttled one still shows its toast. (`translate` is the lift a message makes over an undo
+// bar, below.)
+// It never touches the screen's bottom edge: iOS Safari takes a box that does for a bar fixed
+// there, and paints the page out around its own floating bar long after the toast has gone.
 .toast {
   transition: translate var(--spring-pop-dur) var(--spring-pop);
 }
@@ -1234,22 +1234,8 @@ input[type="search"]::-webkit-search-decoration {
 // (under .toasts, to outrank the place a stacked undo bar holds, below)
 .toasts .toast-enter-from,
 .toasts .toast-leave-to {
-  transform: translateY(calc(100% + var(--toast-gap)));
-}
-// On an iPhone or iPad it never touches that edge: Safari takes a box that does for a bar
-// fixed there, and paints the page out around its own floating bar, long after the toast has
-// gone. So it rises a little way, and fades. (The property is one only iOS has.)
-@supports (-webkit-touch-callout: none) {
-  .toasts .toast-enter-from,
-  .toasts .toast-leave-to {
-    opacity: 0;
-    transform: translateY(var(--space-3));
-  }
-}
-// Over an undo bar that journey starts and ends on screen, behind the bar, so there a
-// message fades as well.
-.toasts :is(.toast-enter-from, .toast-leave-to):not(.undobar):has(~ .undobar) {
   opacity: 0;
+  transform: translateY(var(--space-3));
 }
 // Replaced rather than finished: the next one is rising over it, so it steps back where
 // it stands instead of sinking through it.
@@ -1327,16 +1313,31 @@ input[type="search"]::-webkit-search-decoration {
   font-size: inherit;
 }
 
-// Only a blank edge shows of a bar behind, not the top of its button. The words wait for the
-// new bar to cover them before they go, or the old one stands there empty on its way back.
+// Only a blank edge shows of a bar behind, not the top of its button.
+// Two bars are never read through each other as one fades over the next, so in a stack the
+// words change on the bars: the old ones go before the new bar's come, and a bar leaving
+// drops its own before it goes, which uncovers the next one's.
+.undobar {
+  --words-out: calc(var(--spring-step-dur) / 5);
+}
 .undobar > * {
   transition:
     opacity var(--spring-fade-dur) var(--spring-fade),
     background var(--spring-fade-dur) var(--spring-fade); // the button's own hover
 }
-.undobar[inert] > * {
+.undobar[inert] > *,
+.undobar ~ .undobar.toast-leave-active > * {
   opacity: 0;
-  transition-delay: calc(var(--spring-fade-dur) / 2);
+  transition-duration: var(--words-out);
+}
+.undobar ~ .undobar.toast-enter-from > * {
+  opacity: 0;
+}
+.undobar ~ .undobar.toast-enter-active > * {
+  transition-delay: var(--words-out);
+}
+.undobar ~ .undobar.toast-leave-active {
+  transition-delay: var(--words-out);
 }
 
 // An icon button parked at a panel's TRAILING edge — the close × on the vault pane,

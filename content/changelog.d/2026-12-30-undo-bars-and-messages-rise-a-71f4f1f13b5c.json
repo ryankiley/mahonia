@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-30",
+  "changed": [
+    "Undo bars and messages rise a short way and fade in, rather than sliding up from the bottom of the screen."
+  ]
+}
