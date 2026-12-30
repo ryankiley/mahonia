@@ -22,6 +22,7 @@ import { bigint, boolean, integer, jsonb, pgTable, primaryKey, serial, text, tim
 import type { ListData } from "../../shared/types";
 import type { FullSnap, ListDiff } from "../../shared/snapshotDiff";
 import type { AppliedThrough } from "../../shared/opStamp";
+import type { KitBag } from "../../shared/vault";
 
 // A snapshot row's JSONB: a full payload (`kind:'base'`) or a reverse-delta (`kind:'diff'`).
 type SnapshotPayload = FullSnap | ListDiff;
@@ -401,6 +402,9 @@ export const vaultItems = pgTable(
     // on every read, so re-weighing the pot re-weighs every kit it is in. A thing
     // you weigh whole and never itemize stays a piece.
     kind: text("kind").notNull().default("piece"),
+    // which bag a named kit's own weight is ("Electronics bag" is a Sea to Summit sack);
+    // null on a piece and on a kit whose name says it
+    bag: jsonb("bag").$type<KitBag>(),
   }
 );
 

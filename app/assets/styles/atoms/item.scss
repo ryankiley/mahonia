@@ -556,6 +556,21 @@ textarea.plan__daynote {
   overflow: hidden;
 }
 
+/* "186 g total": on the stacked phone row a bag's own weight sits right above its group's,
+   so the group's says which it is. In columns the two are apart and need no word. */
+.item__total {
+  display: none;
+}
+@media (max-width: t.$bp-stack) {
+  .item__total {
+    display: inline;
+  }
+  :is(.item__unit, .item__cwunit, .item__wunit):has(> .item__total) {
+    inline-size: auto;
+    white-space: nowrap;
+  }
+}
+
 /* What FOLLOWS on a caption's line, after a dot: a named bag's type and weight after the
    product it is. In a wrapping row whose box clips its left edge. On a shared line the dot
    sits in the strip between the two; when the follower starts a line, the strip and its dot
@@ -577,9 +592,6 @@ textarea.plan__daynote {
   text-align: center;
   color: var(--foreground-tertiary);
   font-style: normal;
-}
-:has(> .item__follow) {
-  column-gap: 0;
 }
 :has(+ .item__follow) {
   margin-right: calc(2 * var(--space-1) + 0.35em);

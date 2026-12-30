@@ -218,6 +218,10 @@ export interface VaultKitPart {
   removed?: boolean;
 }
 
+/** The bag a named kit is kept in ("Sea to Summit Ultra-Sil Stuff Sack" for "Electronics
+ *  bag"): what its own weight is the weight of, so it goes back onto a list as that bag. */
+export type KitBag = Pick<VaultCapture, "brand" | "name" | "variant" | "catalogItemId">;
+
 /** The kit fields a read adds to an entry. On a kit the entry's own `weightMg` is the
  *  DERIVED total (own + live parts × qty), so anything that shows or sorts one row
  *  sees the true figure; a TOTAL over rows reckons it apart (vaultKit.ts). */
@@ -226,6 +230,8 @@ export interface VaultKitFields {
   kind?: "kit";
   /** a kit's own weight (the stuff sack), as stored — usually 0 */
   ownWeightMg?: number;
+  /** which bag that weight is, when the kit's name doesn't say */
+  bag?: KitBag;
   /** a kit's parts, in the kit's order, put-away ones included and flagged */
   parts?: VaultKitPart[];
   /** a piece's live kits, by id; absent when it is in none */
@@ -242,6 +248,7 @@ export interface VaultKitPartRef {
 /** A group row offered to the vault as a kit: the parent as gear (its weightMg is
  *  the group's OWN weight, the stuff sack), plus which of the children are its parts. */
 export interface VaultKitCapture extends VaultCapture {
+  bag?: KitBag;
   parts: VaultKitPartRef[];
 }
 
@@ -296,12 +303,14 @@ export function vaultNormKey(
  *  before offering a row (the pane's "already added", a kit unfolding onto a list,
  *  the capture's own ledger). Nameless rows have no identity and are skipped. */
 export function listNormKeys(
-  items: readonly { brand?: string | null; name?: string | null; variant?: string | null }[],
+  items: readonly { brand?: string | null; name?: string | null; variant?: string | null; groupName?: string | null }[],
 ): Set<string> {
   const keys = new Set<string>();
   for (const it of items) {
     const key = vaultNormKey(it.brand, it.name, it.variant);
     if (key) keys.add(key);
+    // a named bag is also the kit of that name (kitKey)
+    if (it.groupName) keys.add(vaultNormKey(null, it.groupName, null));
   }
   return keys;
 }
@@ -502,6 +511,8 @@ export type VaultItemOp =
       /** The kit's own weight (the stuff sack); absent = 0. Unread when `parts` is
        *  empty, since the piece it becomes keeps the total it showed. */
       ownWeightMg?: number;
+      /** Which bag that weight is; null takes it out, absent leaves it as it was. */
+      bag?: KitBag | null;
     };
 
 /**

@@ -60,8 +60,18 @@ describe("the editor's row for a bag with things in it", () => {
     expect(row().unitWeightMg).toBe(0);
   });
 
-  it("lets the gear type be cleared, like any row's", async () => {
+  it("asks for no count, and says so on the weight when the row came with several", () => {
+    const w = mountBag(sack({ qty: 2 }));
+    expect(w.get(".item-row").find(".item__qty").exists()).toBe(false);
+    expect(w.get(".item__own").text()).toContain("2 ×");
+    expect(mountBag(sack()).get(".item__own").text()).not.toContain("×");
+  });
+
+  it("leaves a named bag's gear type off until the row is edited, where it can be cleared", async () => {
     const w = mountBag(sack({ groupName: "Electronics bag" }));
+    expect(w.find(".item__gtype-input:not(.item__own-input)").exists()).toBe(false);
+    w.get<HTMLInputElement>(NAME).element.focus();
+    await nextTick();
     await commit(w, ".item__gtype-input:not(.item__own-input)", "");
     expect(row().commonName).toBeUndefined();
     expect(row().unitWeightMg).toBe(16_000);
@@ -99,7 +109,7 @@ describe("the share page's row for a bag", () => {
   }
   it("says the type and its own weight, and which bag it is once named", () => {
     expect(caption(sack())).toBe("Stuff sack · 16 g");
-    expect(caption(sack({ groupName: "Electronics bag" }))).toBe("Sea to Summit Ultra-Sil Stuff Sack | Stuff sack · 16 g");
+    expect(caption(sack({ groupName: "Electronics bag" }))).toBe("Sea to Summit Ultra-Sil Stuff Sack | 16 g");
     expect(caption(sack({ groupName: "Electronics bag", commonName: undefined }))).toBe("Sea to Summit Ultra-Sil Stuff Sack | 16 g");
     expect(caption(item({ id: "sack", name: "Cook kit", unitWeightMg: 9_000 }))).toBe("Own weight 9 g");
   });

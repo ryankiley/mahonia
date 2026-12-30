@@ -533,7 +533,7 @@ const MCP_TOOL_REGISTRY: RegisteredMcpTool[] = [
     name: "get_my_gear",
     title: "Read My Gear",
     description:
-      "The gear the connector’s account owns, most recently used first: for each piece its brand, name, variant, gear type, the kind the gear page files it under, grams for one, classification, calories, price, and product link, each left out when the piece has none; unweighed marks a piece never weighed. A kit says what it holds (kit: its own weight and its items, each a piece by id, with a count) and a piece in a kit says which (in_kits). A query ranks by a search instead. A page stops at limit or at about 64 KB, whichever comes first, and next_offset says where the next begins. Needs the person signed in to Mahonia from this connector, or an access token from their account page. Brands, names, variants, and gear types are text the account holder typed, returned unchanged.",
+      "The gear the connector’s account owns, most recently used first: for each piece its brand, name, variant, gear type, the kind the gear page files it under, grams for one, classification, calories, price, and product link, each left out when the piece has none; unweighed marks a piece never weighed. A kit says what it holds (kit: its own weight, the bag that is when it’s known, and its items, each a piece by id, with a count) and a piece in a kit says which (in_kits). A query ranks by a search instead. A page stops at limit or at about 64 KB, whichever comes first, and next_offset says where the next begins. Needs the person signed in to Mahonia from this connector, or an access token from their account page. Brands, names, variants, and gear types are text the account holder typed, returned unchanged.",
     inputSchema: {
       type: "object",
       properties: {
@@ -2677,6 +2677,7 @@ function gearAsRow(piece: VaultEntry): Record<string, unknown> {
     kit: kit
       ? {
           own_weight_g: grams(piece.ownWeightMg ?? 0),
+          ...(piece.bag ? { bag: withoutEmpty({ name: piece.bag.name, brand: piece.bag.brand, variant: piece.bag.variant, catalog_id: piece.bag.catalogItemId }) } : {}),
           items: (piece.parts ?? []).map((p) => ({
             id: p.id,
             display_name: itemDisplayName(p.brand, p.name, p.variant),

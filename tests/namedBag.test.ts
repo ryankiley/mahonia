@@ -61,7 +61,7 @@ describe("a bag's own name", () => {
 
   it("names the kit it is saved as", () => {
     const made = kitFromGroup(sack(), [sack(), cable])!;
-    expect(made.kit).toMatchObject({ name: "Electronics bag", weightMg: 16_000 });
+    expect(made.kit).toMatchObject({ name: "Electronics bag", weightMg: 16_000, bag: { brand: "Sea to Summit", name: "Ultra-Sil Stuff Sack", catalogItemId: 7 } });
     expect(made.kit.brand).toBeFalsy();
   });
 });

@@ -254,6 +254,12 @@ export function groupLineMg(item: Item, items: readonly Item[]): number {
   return mg;
 }
 
+/** What a bag weighs by itself, with its count when there are several ("2 × 16 g"): the
+ *  count is the bag's alone, never its contents'. */
+export function ownWeightLabel(item: Pick<Item, "qty" | "unitWeightMg">, unit: Unit): string {
+  return `${item.qty > 1 ? `${item.qty} × ` : ""}${formatWeight(item.unitWeightMg, unit)}`;
+}
+
 /**
  * A row's calories, under the one rule computeTotals counts by: consumable rows only
  * (by EFFECTIVE class, so a folder's default counts), kcal each × qty. Anything else

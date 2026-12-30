@@ -88,6 +88,8 @@ export const VAULT_DDL: string[] = [
     owned integer,
     kind text NOT NULL DEFAULT 'piece' CONSTRAINT vault_kind_ck CHECK (kind IN ('piece','kit'))
   )`,
+  // which bag a named kit's own weight is. Fold into the CREATE above once it has deployed.
+  `ALTER TABLE vault_items ADD COLUMN IF NOT EXISTS bag jsonb`,
   // the upsert target — one row per piece of gear per vault
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_vault_identity ON vault_items (vault_id, norm_key)`,
   // /vault's browse order and the autocomplete's candidate pool: live rows,

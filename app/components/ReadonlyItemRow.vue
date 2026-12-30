@@ -36,7 +36,7 @@ const NO_ITEMS: ItemT[] = [];
 import { SvgIcon } from "~/utils/icon";
 import { personColor } from "~~/shared/people";
 import type { Classification, Item } from "~~/shared/types";
-import { effectiveClassificationInFolder, formatKcal, formatWeight, isBareGroup, groupLineMg, lineMg, productUnderName, splitWornQty, rowDisplayKcal } from "~~/shared/weights";
+import { effectiveClassificationInFolder, formatKcal, formatWeight, isBareGroup, groupLineMg, ownWeightLabel, productUnderName, splitWornQty, rowDisplayKcal } from "~~/shared/weights";
 import { itemQtyLabel } from "~~/shared/water";
 import { consumableIcon } from "~/utils/itemMarks";
 
@@ -155,11 +155,10 @@ const markTitle = computed(() =>
 );
 // A quantity of one is the default — see itemQtyLabel's `hideSingle`. A BARE GROUP
 // carries no count in this column at all (`group`): the weight beside it is the group's
-// total, which the row's own count is already inside — see itemQtyLabel. Only a bare one,
-// because these views heal nothing they render: a group that arrived carrying a real
-// count keeps it on screen rather than leaving a total no visible number accounts for.
+// total, which the row's own count is already inside — see itemQtyLabel. Nor does a bag
+// with a weight: a count of several is on that weight, under the name (ownWeight).
 const qtyLabel = computed(() =>
-  itemQtyLabel(props.item, effClass.value, { hideSingle: true, group: bareGroup.value }),
+  itemQtyLabel(props.item, effClass.value, { hideSingle: true, group: bareGroup.value || !!ownWeight.value }),
 );
 // nested groups start OPEN in a shared list, like its folders: a reader sees the stakes
 // under the tent without first having to find the chevron (Ryan, 2026-12-15; they had
@@ -169,13 +168,14 @@ const collapsed = ref(false);
 // The line under the name, in the editor's order: which bag a named one is, the gear type,
 // the variant, a bag's own weight (the weight column shows the total), the note.
 const ownWeight = computed(() =>
-  isParent.value && !isContextOnly.value && props.item.unitWeightMg > 0 ? formatWeight(lineMg(props.item), rowUnit.value) : "",
+  isParent.value && !isContextOnly.value && props.item.unitWeightMg > 0 ? ownWeightLabel(props.item, rowUnit.value) : "",
 );
 const product = computed(() => productUnderName(props.item));
 const captionParts = computed(() => {
   const own = ownWeight.value;
   return [
-    { is: "item__rogtype", text: props.item.commonName },
+    // a named bag's name and product already say what it is
+    { is: "item__rogtype", text: product.value ? "" : props.item.commonName },
     { is: "item__rovariant", text: variantOnRow.value ? props.item.variant : "" },
     // with nothing before it to say what the figure is of, it says so itself
     { is: "item__roown", text: own && !product.value && !props.item.commonName ? `Own weight ${own}` : own },
@@ -228,7 +228,7 @@ const rowPerson = computed(() =>
            the cell's own right edge — 20px right of where every number in the column
            stops, since a number ends where the 2ch unit slot begins. It is standing in
            for the number, so it belongs in the number's place. -->
-      <span class="t-num item__roweight" :class="{ 'item__roweight--derived': isParent, 'item__roweight--alone': !qtyLabel }"><template v-if="isContextOnly" /><template v-else-if="rowWeightMg > 0">{{ formatWeight(rowWeightMg, rowUnit, { withUnit: false }) }}<span class="t-muted item__wunit">{{ rowUnit }}</span></template><template v-else>—<span class="item__wunit" /></template></span>
+      <span class="t-num item__roweight" :class="{ 'item__roweight--derived': isParent, 'item__roweight--alone': !qtyLabel }"><template v-if="isContextOnly" /><template v-else-if="rowWeightMg > 0">{{ formatWeight(rowWeightMg, rowUnit, { withUnit: false }) }}<span class="t-muted item__wunit">{{ rowUnit }}<span v-if="ownWeight" class="item__total"> total</span></span></template><template v-else>—<span class="item__wunit" /></template></span>
       <!-- CLASSIFICATION — a shirt for worn, a cookie for consumable (a droplet when
            the consumable is water), a backpack for a base row that has departed from a
            classed folder. See `showMark`: the mark is drawn only where the row differs

@@ -40,7 +40,7 @@ import { effectivePersonId, personColor } from "~~/shared/people";
 import { tickRows, tickState } from "~~/shared/packing";
 import type { NameCommit } from "~/composables/useCatalogSearch";
 import { keptGearType, pickFromCatalog } from "~~/shared/catalogMatch";
-import { bySortOrder, entryUnitFromInput, formatKcal, formatWeight, isBag, isBareGroup, itemDisplayName, parseWeightInput, productUnderName, siblingItems, storedClassification } from "~~/shared/weights";
+import { bySortOrder, entryUnitFromInput, formatKcal, formatWeight, isBag, isBareGroup, itemDisplayName, ownWeightLabel, parseWeightInput, productUnderName, siblingItems, storedClassification } from "~~/shared/weights";
 import { sameText } from "~~/shared/tidyText";
 import { isWaterName } from "~~/shared/water";
 import { useItemRowFields } from "~/composables/useItemRowFields";
@@ -633,7 +633,9 @@ function onFieldFocus(e: FocusEvent) {
 // A group that is also a bag (it weighs something, or says which bag it is) is gear of its
 // own, so it opens them like any row.
 const isGear = computed(() => !isParent.value || !!props.item.groupName || props.item.unitWeightMg > 0);
-const cnameShown = computed(() => !!props.item.commonName || (nameEditing.value && isGear.value));
+// A named bag leaves its type off at rest: the name and the product under it already say
+// what it is. Editing the row brings the field back.
+const cnameShown = computed(() => (!!props.item.commonName && !product.value) || (nameEditing.value && isGear.value));
 const noteShown = computed(() => !!props.item.description || nameEditing.value);
 // The variant, as a quiet field beside the gear type: the catalog's "Long, 18F" or
 // "Men's Medium" after a pick, or whatever the person types (Ryan, 2026-09-12: keep the
@@ -658,17 +660,20 @@ const rowName = computed(() => props.item.groupName || props.item.name);
 /** what follows the product on that line, as text, for the checklist face */
 const captionParts = computed(() =>
   [
-    { is: "type", text: props.item.commonName },
+    { is: "type", text: product.value ? "" : props.item.commonName },
     { is: "variant", text: props.item.variant },
     { is: "weight", text: ownWeightText.value },
   ].filter((part) => part.text),
 );
 const ownWeightText = computed(() => {
   if (!isParent.value || isWater.value || props.item.unitWeightMg <= 0) return "";
-  const own = formatWeight(props.item.unitWeightMg, rowUnit.value);
+  const own = ownWeightLabel(props.item, rowUnit.value);
   // with nothing before it to say what the figure is of, it says so itself
   return product.value || props.item.commonName ? own : `Own weight ${own}`;
 });
+// A bag is one bag: a second holds other things, so it is a row of its own. A row that came
+// with several still says so on the bag's own weight ("2 × 16 g"), so no total hides a number.
+const noCount = computed(() => !isWater.value && (bareGroup.value || !!ownWeightText.value));
 
 // The note grows to fit its text. `field-sizing: content` (in the stylesheet) does it
 // natively; this is the fallback for the engines without it, and it runs ONLY there —
@@ -1199,12 +1204,12 @@ function dismissFix() {
            beside it is the group's total, which the count is already inside), water's
            litres with their L. The × after it is the phone line's punctuation, as the
            edit row's is. -->
-      <span v-if="isWater || !bareGroup" class="t-num item__cqty" :class="{ 'item__cqty--one': !isWater && item.qty === 1, 'item__cqty--water': isWater }"><span class="item__cqtynum">{{ isWater ? litersDisplay : item.qty }}</span><span class="t-muted item__cqtyunit">{{ isWater ? "L" : "×" }}</span></span>
+      <span v-if="!noCount" class="t-num item__cqty" :class="{ 'item__cqty--one': !isWater && item.qty === 1, 'item__cqty--water': isWater }"><span class="item__cqtynum">{{ isWater ? litersDisplay : item.qty }}</span><span class="t-muted item__cqtyunit">{{ isWater ? "L" : "×" }}</span></span>
       <!-- the weight the edit row's field holds (one of the thing, a group's total,
            water's from its litres), its unit, and an empty box the width of the edit
            row's unit chevron, so the figure ends where the field's does whatever the
            unit. A dash for no weight, the field's placeholder. -->
-      <span class="t-num item__cweight" :class="{ 'item__cweight--derived': isWater || isParent, 'item__cweight--alone': !isWater && bareGroup }"><span class="item__cweightnum">{{ (isParent ? groupWeight : weightDisplay) || "—" }}</span><span class="t-muted item__cwunit">{{ rowUnit }}</span><span class="item__cwchev" aria-hidden="true" /></span>
+      <span class="t-num item__cweight" :class="{ 'item__cweight--derived': isWater || isParent, 'item__cweight--alone': noCount }"><span class="item__cweightnum">{{ (isParent ? groupWeight : weightDisplay) || "—" }}</span><span class="t-muted item__cwunit">{{ rowUnit }}<span v-if="ownWeightText" class="item__total"> total</span></span><span class="item__cwchev" aria-hidden="true" /></span>
       <!-- the edit row's trailing places, read: the mark where its class cell is lit (the
            shared static chip, atoms/item.scss, for worn and consumable; water's fixed
            droplet), and on a list that names people the carrier's dot where its person
@@ -1363,6 +1368,7 @@ function dismissFix() {
                   <!-- what the bag weighs by itself; the weight cell is the group's total -->
                   <span v-if="ownWeightShown" class="item__own">
                     <span v-if="cnameShown || variantShown || !productShown" class="item__gtype-dot" aria-hidden="true">{{ cnameShown || variantShown ? "·" : "Own weight" }}</span>
+                    <span v-if="item.qty > 1" class="item__own-unit">{{ item.qty }} ×</span>
                     <input
                       class="item__note item__gtype-input item__own-input"
                       :value="weightDisplay"
@@ -1441,6 +1447,7 @@ function dismissFix() {
              WATER is the exception at every width and keeps the plain field: that
              cell holds LITRES — a continuous measure driving the row's weight, not a
              count — so ±1 would be both the wrong step and the wrong idea.
+             A BAG WITH A WEIGHT has none either (noCount).
              A BARE GROUP HAS NO CELL HERE AT ALL, the way its weight cell is read-only:
              the column beside it shows the group TOTAL, which the row's own count is
              already inside and which never reached the children — so a "×N" against it
@@ -1459,7 +1466,7 @@ function dismissFix() {
              its left the total read as a broken wrap (Sept 2026, prod). A row's second
              line starts at its own left edge, like every other row's. -->
         <div
-          v-if="isWater || !bareGroup"
+          v-if="!noCount"
           class="item__qty"
           :class="{ 'item__qty--step': !isWater, 'item__qty--one': !isWater && item.qty === 1 }"
         >
@@ -1625,7 +1632,7 @@ function dismissFix() {
             @pick="(u) => onRowUnit(u as Unit)"
           >
             <template #trigger="{ open }">
-              <span class="t-muted item__unit">{{ rowUnit }}</span>
+              <span class="t-muted item__unit">{{ rowUnit }}<span v-if="ownWeightText" class="item__total"> total</span></span>
               <!-- The mark that says "this is a control". Without it the unit was text
                    that looked exactly like a caption, so the picker was only ever found
                    by accident. Same chevron the total's unit carries, at row scale —
@@ -2878,6 +2885,11 @@ function dismissFix() {
 }
 .item__subfields:has(.popover) {
   overflow: visible;
+}
+/* the dot's strip is the whole gap */
+.item__gtype-line:has(> .item__follow),
+.item__cgtype-line:has(> .item__follow) {
+  column-gap: 0;
 }
 /* where a field can't size to its text the fields stack, each on its own line */
 @supports not (field-sizing: content) {

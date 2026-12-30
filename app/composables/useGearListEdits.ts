@@ -245,7 +245,7 @@ export function createEdits({
     folderId: string | null,
     // under a group's parent, at the count the kit holds it — see addVaultKit. A
     // child shares its parent's folder, which is the folderId the caller passes.
-    nest: { parentId?: string; qty?: number } = {},
+    nest: { parentId?: string; qty?: number; groupName?: string } = {},
   ): string {
     if (!snapshot.value) return "";
     const id = uid();
@@ -256,6 +256,7 @@ export function createEdits({
       name: entry.name,
       unitWeightMg: 0,
       ...vaultRowFields(entry),
+      ...(nest.groupName ? { groupName: nest.groupName } : {}),
       qty: Math.max(1, Math.round(nest.qty ?? 1)),
       // null is stored only where the gear's class AGREES with the folder's default,
       // so the row keeps following a folder it matches — and an explicit "base" stove
