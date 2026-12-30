@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { IconCircleMinus, IconMinusMedium, IconPlusMedium, IconTrashCan } from "~/icons/central";
 import type { Unit } from "~~/shared/types";
-import { VAULT_NAME_MAX, type VaultEntry, type VaultKitPart } from "~~/shared/vault";
+import { VAULT_NAME_MAX, type KitBag, type VaultEntry, type VaultKitPart } from "~~/shared/vault";
 import type { GearGlyph } from "~~/shared/gearGlyph";
 import { formatWeight, itemDisplayName } from "~~/shared/weights";
 import { VAULT_KIT_QTY_MAX, kitPartRefs } from "~~/shared/vaultKit";
@@ -34,8 +34,8 @@ const props = defineProps<{
   readonly?: boolean;
 }>();
 const emit = defineEmits<{
-  /** the kit's items as they should now be, and its own weight */
-  kit: [parts: { id: number; qty: number }[], ownWeightMg: number];
+  /** the kit's items as they should now be, its own weight, and the bag that weighs it */
+  kit: [parts: { id: number; qty: number }[], ownWeightMg: number, bag: KitBag | null];
   rename: [name: string];
   remove: [];
   /** a new kit given up on before an item went in */
@@ -48,14 +48,15 @@ const emit = defineEmits<{
 
 const isKit = computed(() => props.kit.kind === "kit");
 const name = computed(() => itemDisplayName(props.kit.brand, props.kit.name, props.kit.variant));
+const bagName = computed(() => props.kit.bag && itemDisplayName(props.kit.bag.brand, props.kit.bag.name, props.kit.bag.variant));
 const parts = computed<VaultKitPart[]>(() => props.kit.parts ?? []);
 // each item as the piece it is; one put away is no longer in your gear, so it is
 // listed by the name the kit kept for it, marked, and can only come out
 const rows = computed(() => parts.value.map((part) => ({ part, entry: part.removed ? null : props.gearById.get(part.id) ?? null })));
 const liveCount = computed(() => parts.value.filter((p) => !p.removed).length);
 
-function send(next: { id: number; qty: number }[], own = props.kit.ownWeightMg ?? 0) {
-  if (!props.busy) emit("kit", next, own);
+function send(next: { id: number; qty: number }[], own = props.kit.ownWeightMg ?? 0, bag = props.kit.bag ?? null) {
+  if (!props.busy) emit("kit", next, own, bag);
 }
 // A kit holds no more of a piece than you own (the vault holds it to that too).
 const ownedOf = (id: number) => props.gearById.get(id)?.owned ?? 1;
@@ -240,17 +241,18 @@ watch(
           />
         </li>
       </template>
-      <!-- a weight of the kit's own (a group saved off a list whose heading had one) -->
-      <li v-if="kit.ownWeightMg" class="kitsec__line iconrow">
-        <span class="kitsec__name">The kit’s own weight</span>
-        <span class="t-num">{{ formatWeight(kit.ownWeightMg, unit) }}</span>
+      <!-- a weight of the kit's own (a group saved off a list whose heading had one), by the
+           bag it is where the kit knows -->
+      <li v-if="kit.ownWeightMg || bagName" class="kitsec__line iconrow">
+        <span class="kitsec__name">{{ bagName || "The kit’s own weight" }}</span>
+        <span v-if="kit.ownWeightMg" class="t-num">{{ formatWeight(kit.ownWeightMg, unit) }}</span>
         <TipButton
           v-if="!readonly"
           :icon="IconCircleMinus"
-          tip="Remove its own weight"
-          :label="`Remove ${name}’s own weight`"
+          :tip="bagName ? 'Take out of kit' : 'Remove its own weight'"
+          :label="bagName ? `Take ${bagName} out of ${name}` : `Remove ${name}’s own weight`"
           :disabled="busy"
-          @click="send(kitPartRefs(parts), 0)"
+          @click="send(kitPartRefs(parts), 0, null)"
         />
       </li>
     </template>

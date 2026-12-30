@@ -314,6 +314,28 @@ describe("captureKit — the group row's own save", () => {
   ];
   const made = () => kitFromGroup(list[0]!, list, "Kitchen")!;
 
+  it("remembers which bag a named one is, until the bag comes out", async () => {
+    const sack = { ...list[0]!, name: "Stuff Sack", brand: "Acme", variant: "3 L", groupName: "Cook kit" };
+    const named = kitFromGroup(sack, [sack, ...list.slice(1)], "Kitchen")!;
+    await captureKit(db, vault, named.kit, named.parts, { overwriteWeight: true });
+    const kit = async () => (await listVaultItems(db, vault)).find((r) => r.name === "Cook kit")!;
+    const saved = await kit();
+    const bag = { brand: "Acme", name: "Stuff Sack", variant: "3 L" };
+    expect(saved).toMatchObject({ kind: "kit", ownWeightMg: 20_000, bag });
+    expect(saved.brand).toBeUndefined();
+
+    // a change to the items leaves it, a backup carries it, and it can be taken out
+    const parts = saved.parts!.map((p) => ({ id: p.id, qty: p.qty }));
+    await applyVaultItemOp(db, vault, { t: "kit", id: saved.id, parts: parts.slice(1), ownWeightMg: 20_000 });
+    expect((await kit()).bag).toMatchObject(bag);
+    const file = parseVaultImport(vaultToJson({ items: await listVaultItems(db, vault) }));
+    const other = await newVault();
+    await importVaultItems(db, other, file.rows);
+    expect((await listVaultItems(db, other)).find((r) => r.name === "Cook kit")).toMatchObject({ ownWeightMg: 20_000, bag });
+    await applyVaultItemOp(db, vault, { t: "kit", id: saved.id, parts, ownWeightMg: 0, bag: null });
+    expect((await kit()).bag).toBeUndefined();
+  });
+
   it("lands the parts as pieces and the group as a kit of them, with the group's own weight", async () => {
     const res = await captureKit(db, vault, made().kit, made().parts, { overwriteWeight: true });
     expect(res.kit).toBe("saved");

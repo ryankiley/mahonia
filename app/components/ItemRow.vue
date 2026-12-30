@@ -41,7 +41,8 @@ import { effectivePersonId, personColor } from "~~/shared/people";
 import { tickRows, tickState } from "~~/shared/packing";
 import type { NameCommit } from "~/composables/useCatalogSearch";
 import { keptGearType, pickFromCatalog } from "~~/shared/catalogMatch";
-import { bySortOrder, entryUnitFromInput, formatKcal, formatWeight, isBareGroup, parseWeightInput, siblingItems, storedClassification } from "~~/shared/weights";
+import { bySortOrder, entryUnitFromInput, formatKcal, formatWeight, isBag, isBareGroup, itemDisplayName, ownWeightLabel, parseWeightInput, productUnderName, siblingItems, storedClassification } from "~~/shared/weights";
+import { sameText } from "~~/shared/tidyText";
 import { isWaterName } from "~~/shared/water";
 import { useItemRowFields } from "~/composables/useItemRowFields";
 import { useItemRowClassification } from "~/composables/useItemRowClassification";
@@ -50,7 +51,7 @@ import { consumableIcon } from "~/utils/itemMarks";
 // the same worthiness + identity rules the capture path runs, so "already banked"
 // below can only ever claim what capture would actually take (statically imported
 // like useGearList's own vaultNormKey — this module is in the editor graph already)
-import { isKitWorthy, isVaultWorthy, vaultNormKey, vaultRowFields } from "~~/shared/vault";
+import { isKitWorthy, isVaultWorthy, kitKey, vaultNormKey, vaultRowFields } from "~~/shared/vault";
 import { motionIsInstant } from "~/plugins/inputModality.client";
 
 // The editor's row, with a checkbox in front for packing. A nested item
@@ -67,11 +68,6 @@ const props = withDefaults(
     // (null = first row) — drives the indent affordance + its nest target, so a
     // name/weight-sorted folder indents under the row you actually see above
     prevId?: string | null;
-    // NO `packed` prop — deliberately. Which face of the row shows (checklist vs
-    // editable) is decided by CSS off the editor body's data-face (atoms/item.scss);
-    // as a prop, every mode switch re-rendered every row on the page. Handlers that
-    // need the mode read useEditorMode at CALL time, which registers no reactive
-    // dependency — see that composable's header.
     nested?: boolean;
     // the parent row's EFFECTIVE person, for a nested row to fall back to (the
     // parent renders its own children, so the one-level inherit rule needs no
@@ -106,16 +102,15 @@ const children = computed(() =>
 );
 const isParent = computed(() => children.value.length > 0);
 // A group holding NOTHING of its own — where the row's per-unit cells stand down (the
-// count and the two class marks). One predicate in shared/weights so this row, the
-// checklist face below it and the read views can't drift on which rows are bare; and
+// count and the two class marks). One predicate in shared/weights so this row
+// and the read views can't drift on which rows are bare; and
 // the reason it isn't simply `isParent` is that a group carrying a real weight or real
 // calories still has something for those controls to act on, and this app doesn't hide
 // a number it can't also correct. See isBareGroup.
 const bareGroup = computed(() => isBareGroup(props.item, isParent.value));
 // collapse a nested group — hide/show its children, persisted per item id (pure UI
 // state, never sent to the server), mirroring the folder collapse. Only meaningful on
-// a parent row. It applies in PACKING mode too (the checklist face draws its own
-// chevron), and the group's tick rolls the folded rows up deliberately: they are your
+// a parent row. The group's tick rolls the folded rows up deliberately: they are your
 // own rows, put away by you, which is not the case the filter guards against.
 // Adopted on MOUNT rather than at setup (usePersistedCollapse.useFor), so the first
 // paint is the same expanded one the server drew.
@@ -427,7 +422,83 @@ function onAdvance() {
   advanceAfter.value = null;
   c.addBlankItemAfter(anchor);
 }
+
+// NAMING A BAG. A bag that is a known product ("Ultra-Sil Stuff Sack") and gets a typed
+// name keeps the product: the name goes on top (Item.groupName) and the product, its size
+// and its weight stay on the line under it. Retyping the product's own name, or emptying
+// the field, takes the person's name off again.
+const isTyped = (p: NameCommit) => p.catalogItemId == null && !p.fromVault && !p.own && p.weightMg == null;
+const namesTheBag = computed(
+  () =>
+    !!props.item.groupName ||
+    ((isParent.value || isBag(props.item)) && (props.item.catalogItemId != null || !!props.item.brand)),
+);
 function onNameCommit(p: NameCommit) {
+  if (namesTheBag.value && isTyped(p)) {
+    const product = itemDisplayName(props.item.brand, props.item.name);
+    c.updateItem(props.item.id, { groupName: sameText(p.name, product) ? "" : p.name });
+    if (p.weight != null && !isParent.value) c.setItemWeight(props.item.id, p.weight);
+    return;
+  }
+  const patch = rowFields(p);
+  // A GROUP TAKES NO WEIGHT FROM ITS NAME. Every branch above can carry one — a catalog
+  // pick, a vault pick, a water volume, a trailing "540 g" on free text — and a parent's
+  // weight cell is read-only and shows its children's total, so a weight landing here
+  // would be counted in every rollup, printed on no row and editable in no field: the
+  // one state the wrap exists to prevent, arriving through the name box instead of
+  // through a nest. `:suggest` below takes away the MENU, which is the affordance; this
+  // is the guard, at the single point every branch passes through, matching onWeight and
+  // onWeightStep, which have refused a parent all along. Renaming still works — only the
+  // number is dropped.
+  if (isParent.value) {
+    delete patch.unitWeightMg;
+    delete patch.weightOverridden;
+    delete patch.catalogWeightMgAtLink;
+    delete patch.entryUnit; // set only alongside a weight in the branches above
+  }
+  c.updateItem(props.item.id, patch);
+  // a size of your own has no weight yet, and it is the one thing the row still needs
+  if (p.own && !isParent.value)
+    nextTick(() => wrapRef.value?.querySelector<HTMLInputElement>(".item__weight .field")?.focus());
+}
+function onNameClear() {
+  if (props.item.groupName) c.updateItem(props.item.id, { groupName: "" });
+}
+
+// WHICH BAG IT IS, the field under a named group: a pick, or a typed product, with its
+// weight, which here is the bag's own and not the group's total. The name stays on top. A
+// weight typed alone says there is a bag and what it weighs, and no more.
+function onProductCommit(p: NameCommit) {
+  const typedMg = isTyped(p) && p.weight == null && /^[\d.,]/.test(p.name) ? parseWeightInput(p.name, rowUnit.value) : null;
+  if (typedMg != null) {
+    const patch: ItemPatch = { unitWeightMg: typedMg, weightOverridden: true };
+    if (!props.item.commonName) patch.commonName = "Bag";
+    return c.updateItem(props.item.id, patch);
+  }
+  const patch = rowFields(p);
+  // the class and the calories are the group's to say, and its unit is its total's
+  delete patch.classification;
+  delete patch.kcal;
+  delete patch.entryUnit;
+  c.updateItem(props.item.id, { ...patch, groupName: props.item.groupName || props.item.name });
+}
+/** No product any more: the group's name is the row's own again, its type and weight kept. */
+function onProductClear() {
+  if (!props.item.groupName) return;
+  c.updateItem(props.item.id, {
+    name: props.item.groupName,
+    groupName: "",
+    brand: "",
+    variant: "",
+    catalogItemId: null,
+    nameOverridden: true,
+    commonNameOverridden: true,
+    weightOverridden: true,
+  });
+}
+
+/** What a commit from a name field sets on the row. */
+function rowFields(p: NameCommit): ItemPatch {
   const patch: ItemPatch = { name: p.name };
   if (p.fromVault || p.own) {
     // Pulled from your own vault (or a size of your own on a catalog product, which
@@ -517,25 +588,7 @@ function onNameCommit(p: NameCommit) {
   // landing in a worn/consumable folder has to be pinned or it silently inherits.
   if (p.classification !== undefined)
     patch.classification = storedClassification(p.classification, props.item.folderId, props.list.folders);
-  // A GROUP TAKES NO WEIGHT FROM ITS NAME. Every branch above can carry one — a catalog
-  // pick, a vault pick, a water volume, a trailing "540 g" on free text — and a parent's
-  // weight cell is read-only and shows its children's total, so a weight landing here
-  // would be counted in every rollup, printed on no row and editable in no field: the
-  // one state the wrap exists to prevent, arriving through the name box instead of
-  // through a nest. `:suggest` below takes away the MENU, which is the affordance; this
-  // is the guard, at the single point every branch passes through, matching onWeight and
-  // onWeightStep, which have refused a parent all along. Renaming still works — only the
-  // number is dropped.
-  if (isParent.value) {
-    delete patch.unitWeightMg;
-    delete patch.weightOverridden;
-    delete patch.catalogWeightMgAtLink;
-    delete patch.entryUnit; // set only alongside a weight in the branches above
-  }
-  c.updateItem(props.item.id, patch);
-  // a size of your own has no weight yet, and it is the one thing the row still needs
-  if (p.own && !isParent.value)
-    nextTick(() => wrapRef.value?.querySelector<HTMLInputElement>(".item__weight .field")?.focus());
+  return patch;
 }
 
 // the sub-line: the gear type (common name) and the note. Each shows as an editable
@@ -563,7 +616,12 @@ function onFieldFocus(e: FocusEvent) {
 // never opens the EMPTY field. A value it already carries still shows, so a row
 // that acquired one before it became a group can still be read and cleared —
 // never a stored value with no field to edit it.
-const cnameShown = computed(() => !!props.item.commonName || (nameEditing.value && !isParent.value));
+// A group that is also a bag (it weighs something, or says which bag it is) is gear of its
+// own, so it opens them like any row.
+const isGear = computed(() => !isParent.value || !!props.item.groupName || props.item.unitWeightMg > 0);
+// A named bag leaves its type off at rest: the name and the product under it already say
+// what it is. Editing the row brings the field back.
+const cnameShown = computed(() => (!!props.item.commonName && !product.value) || (nameEditing.value && isGear.value));
 const noteShown = computed(() => !!props.item.description || nameEditing.value);
 // The variant, as a quiet field beside the gear type: the catalog's "Long, 18F" or
 // "Men's Medium" after a pick, or whatever the person types (Ryan, 2026-09-12: keep the
@@ -571,9 +629,29 @@ const noteShown = computed(() => !!props.item.description || nameEditing.value);
 // (editableName) and this is where it went, so a picked size is still one glance away.
 // Opens with the gear type on the same rule: a stored value, or a name box being edited
 // on a leaf. A group opens no empty field, as with the gear type.
-const variantShown = computed(() => !!props.item.variant || (nameEditing.value && !isParent.value));
+const variantShown = computed(() => !!props.item.variant || (nameEditing.value && isGear.value));
+// Which bag a named one is, and what a bag weighs by itself: the group's weight cell shows
+// the total, so this line is where its own weight is read and changed. A group with neither
+// offers the one empty field while its name is being edited.
+const product = computed(() => productUnderName(props.item));
+const productShown = computed(() => !!product.value || (nameEditing.value && bareGroup.value && !namesTheBag.value && !isWater.value));
+const ownWeightShown = computed(
+  () => isParent.value && !isWater.value && (props.item.unitWeightMg > 0 || (nameEditing.value && namesTheBag.value)),
+);
 // the sub-line block shows when any of the three does
-const subShown = computed(() => cnameShown.value || noteShown.value || variantShown.value);
+const restShown = computed(() => cnameShown.value || variantShown.value || ownWeightShown.value);
+const typeLineShown = computed(() => productShown.value || restShown.value);
+const subShown = computed(() => typeLineShown.value || noteShown.value);
+const rowName = computed(() => props.item.groupName || props.item.name);
+const ownWeightText = computed(() => {
+  if (!isParent.value || isWater.value || props.item.unitWeightMg <= 0) return "";
+  const own = ownWeightLabel(props.item, rowUnit.value);
+  // with nothing before it to say what the figure is of, it says so itself
+  return product.value || props.item.commonName ? own : `Own weight ${own}`;
+});
+// A bag is one bag: a second holds other things, so it is a row of its own. A row that came
+// with several still says so on the bag's own weight ("2 × 16 g"), so no total hides a number.
+const noCount = computed(() => !isWater.value && (bareGroup.value || !!ownWeightText.value));
 
 // The note grows to fit its text. `field-sizing: content` (in the stylesheet) does it
 // natively; this is the fallback for the engines without it, and it runs ONLY there —
@@ -606,6 +684,7 @@ const {
   litersDisplay,
   onCommonName,
   onNote,
+  onOwnWeight,
   onQty,
   onRowUnit,
   onVariant,
@@ -827,7 +906,7 @@ const setPerson = (personId: string | null) => c.updateItem(props.item.id, { per
 const vaultWorthy = computed(() =>
   isParent.value ? isKitWorthy(props.item, children.value) : isVaultWorthy(props.item, false),
 );
-const vaultKey = computed(() => vaultNormKey(props.item.brand, props.item.name, props.item.variant));
+const vaultKey = computed(() => (isParent.value ? kitKey(props.item) : vaultNormKey(props.item.brand, props.item.name, props.item.variant)));
 const vaultCovered = computed(() => {
   // Signed out there is no vault, so nothing can be in one and every worthy row
   // keeps its button — pressing it is how you find that out ("Sign in to keep
@@ -928,7 +1007,7 @@ async function onSaveToVault() {
 // a rename or re-weigh makes it a different piece of gear, so the tick stops
 // speaking for it and the row can be banked again
 function savedAs() {
-  return JSON.stringify([props.item.name, props.item.brand, props.item.variant, props.item.unitWeightMg]);
+  return JSON.stringify([props.item.groupName, props.item.name, props.item.brand, props.item.variant, props.item.unitWeightMg]);
 }
 watch(savedAs, () => {
   if (vaultSaved.value) vaultSave.value = "idle";
@@ -1078,9 +1157,10 @@ function dismissFix() {
             :unit="rowUnit"
             :initial="editableName"
             :placeholder="isPendingBlank ? 'Add an item' : 'Name of item'"
-            :suggest="!isParent"
+            :suggest="!isParent && !item.groupName"
             :autofocus="isPendingBlank"
             @commit="onNameCommit"
+            @clear="onNameClear"
             @advance="onAdvance"
             @paste-rows="onPasteRows"
           />
@@ -1089,7 +1169,7 @@ function dismissFix() {
           <NestChevron
             v-if="isParent"
             :collapsed="nestCollapsed"
-            :label="item.name || 'group'"
+            :label="rowName || 'group'"
             @mousedown.prevent
             @toggle="toggleNest"
           />
@@ -1120,54 +1200,88 @@ function dismissFix() {
                    fields fade independently, while the note below has its own layout reveal:
                    a saved gear type keeps this outer disclosure mounted, so the note still
                    has to slide the row when editing adds it. -->
-              <div v-if="cnameShown || variantShown" class="item__gtype-line">
-                <!-- the two placeholders are a matched pair — "Name of item" above, "Type of
-                     gear" here — so a blank row reads as one short stack. This field used to
-                     show examples only ("Tent, Backpack, Quilt…"), relying on the product name
-                     above to explain it; on a blank row there is no name above, so the examples
-                     read as a second set of name suggestions. A catalog pick fills this field
-                     with a real value anyway, which demonstrates the vocabulary better than a
-                     placeholder did. The aria-label carries the same noun for screen readers. -->
+              <div v-if="typeLineShown" class="item__gtype-line">
+                <!-- which bag a named group is, with the name field's own suggestions -->
                 <Transition name="reveal-field">
-                  <input
-                    v-if="cnameShown"
-                    class="item__note item__gtype-input"
-                    :maxlength="MAX_GEAR_TYPE_LEN"
-                    :value="item.commonName ?? ''"
-                    placeholder="Type of gear"
-                    aria-label="Gear type"
-                    list="gear-types"
-                    autocorrect="off"
-                    spellcheck="true"
-                    @change="onCommonName"
+                  <ItemInput
+                    v-if="productShown"
+                    class="item__product"
+                    :unit="rowUnit"
+                    :initial="product"
+                    placeholder="Which bag, or its weight"
+                    :water="false"
+                    @commit="onProductCommit"
+                    @clear="onProductClear"
                   />
                 </Transition>
-                <!-- the dot belongs to the pair: it draws only when both fields do, so a
-                     variant on its own line (gear type cleared) doesn't open with a
-                     stray one. Presentational: the fields carry their own labels. -->
-                <Transition name="reveal-field">
-                  <span v-if="cnameShown && variantShown" class="item__gtype-dot" aria-hidden="true">·</span>
-                </Transition>
-                <!-- the variant, a field since 2026-09-12: a pick fills it, a person can
-                     type or correct one, and a free rename of the name clears it with the
-                     catalog link (onNameCommit). "Size or version", not "Variant": the
-                     word is the catalog's, and a person filling this in has a Long, a
-                     Men's Medium or a Silpoly in mind (Ryan, 2026-09-12: "variant" is
-                     "too industry terminology"). The field's name in code stays
-                     `variant`. -->
-                <Transition name="reveal-field">
-                  <input
-                    v-if="variantShown"
-                    class="item__note item__variant-input"
-                    :maxlength="MAX_VARIANT_LEN"
-                    :value="item.variant ?? ''"
-                    placeholder="Size or version"
-                    aria-label="Size or version"
-                    autocorrect="off"
-                    spellcheck="false"
-                    @change="onVariant"
-                  />
-                </Transition>
+                <span v-if="restShown" class="item__gtype-rest" :class="{ item__follow: productShown }">
+                  <!-- the two placeholders are a matched pair — "Name of item" above, "Type of
+                       gear" here — so a blank row reads as one short stack. This field used to
+                       show examples only ("Tent, Backpack, Quilt…"), relying on the product name
+                       above to explain it; on a blank row there is no name above, so the examples
+                       read as a second set of name suggestions. A catalog pick fills this field
+                       with a real value anyway, which demonstrates the vocabulary better than a
+                       placeholder did. The aria-label carries the same noun for screen readers. -->
+                  <Transition name="reveal-field">
+                    <input
+                      v-if="cnameShown"
+                      class="item__note item__gtype-input"
+                      :maxlength="MAX_GEAR_TYPE_LEN"
+                      :value="item.commonName ?? ''"
+                      placeholder="Type of gear"
+                      aria-label="Gear type"
+                      list="gear-types"
+                      autocorrect="off"
+                      spellcheck="true"
+                      @change="onCommonName"
+                    />
+                  </Transition>
+                  <!-- the dot belongs to the pair: it draws only when both fields do, so a
+                       variant on its own line (gear type cleared) doesn't open with a
+                       stray one. Presentational: the fields carry their own labels. -->
+                  <Transition name="reveal-field">
+                    <span v-if="cnameShown && variantShown" class="item__gtype-dot" aria-hidden="true">·</span>
+                  </Transition>
+                  <!-- the variant, a field since 2026-09-12: a pick fills it, a person can
+                       type or correct one, and a free rename of the name clears it with the
+                       catalog link (onNameCommit). "Size or version", not "Variant": the
+                       word is the catalog's, and a person filling this in has a Long, a
+                       Men's Medium or a Silpoly in mind (Ryan, 2026-09-12: "variant" is
+                       "too industry terminology"). The field's name in code stays
+                       `variant`. -->
+                  <Transition name="reveal-field">
+                    <input
+                      v-if="variantShown"
+                      class="item__note item__variant-input"
+                      :maxlength="MAX_VARIANT_LEN"
+                      :value="item.variant ?? ''"
+                      placeholder="Size or version"
+                      aria-label="Size or version"
+                      autocorrect="off"
+                      spellcheck="false"
+                      @change="onVariant"
+                    />
+                  </Transition>
+                  <!-- what the bag weighs by itself; the weight cell is the group's total -->
+                  <span v-if="ownWeightShown" class="item__own">
+                    <span v-if="cnameShown || variantShown || !productShown" class="item__gtype-dot" aria-hidden="true">{{ cnameShown || variantShown ? "·" : "Own weight" }}</span>
+                    <span v-if="item.qty > 1" class="item__own-unit">{{ item.qty }} ×</span>
+                    <input
+                      class="item__note item__gtype-input item__own-input"
+                      :value="weightDisplay"
+                      :placeholder="'0'"
+                      :aria-label="`What ${rowName || 'the bag'} weighs by itself`"
+                      inputmode="decimal"
+                      autocomplete="off"
+                      autocorrect="off"
+                      spellcheck="false"
+                      @focus="onWeightFocus"
+                      @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
+                      @change="onOwnWeight"
+                    />
+                    <span class="item__own-unit">{{ rowUnit }}</span>
+                  </span>
+                </span>
               </div>
               <!-- A TEXTAREA, and the only field on the row that is one. Everything
                    else here holds a value — a name, a count, a weight — and a value
@@ -1229,6 +1343,7 @@ function dismissFix() {
              WATER is the exception at every width and keeps the plain field: that
              cell holds LITRES — a continuous measure driving the row's weight, not a
              count — so ±1 would be both the wrong step and the wrong idea.
+             A BAG WITH A WEIGHT has none either (noCount).
              A BARE GROUP HAS NO CELL HERE AT ALL, the way its weight cell is read-only:
              the column beside it shows the group TOTAL, which the row's own count is
              already inside and which never reached the children — so a "×N" against it
@@ -1247,7 +1362,7 @@ function dismissFix() {
              its left the total read as a broken wrap (Sept 2026, prod). A row's second
              line starts at its own left edge, like every other row's. -->
         <div
-          v-if="isWater || !bareGroup"
+          v-if="!noCount"
           class="item__qty"
           :class="{ 'item__qty--step': !isWater, 'item__qty--one': !isWater && item.qty === 1 }"
         >
@@ -1283,7 +1398,7 @@ function dismissFix() {
               class="btn btn--icon btn--ghost item__qtybtn foreground-quiet"
               type="button"
               :disabled="item.qty <= 1"
-              :aria-label="`One fewer ${item.name || 'item'}`"
+              :aria-label="`One fewer ${rowName || 'item'}`"
               tabindex="-1"
               @mousedown.prevent
               @click="stepQty(-1)"
@@ -1314,7 +1429,7 @@ function dismissFix() {
               class="btn btn--icon btn--ghost item__qtybtn foreground-quiet"
               type="button"
               :disabled="item.qty >= MAX_QTY"
-              :aria-label="`One more ${item.name || 'item'}`"
+              :aria-label="`One more ${rowName || 'item'}`"
               tabindex="-1"
               @mousedown.prevent
               @click="stepQty(1)"
@@ -1341,7 +1456,7 @@ function dismissFix() {
             :row-id="item.id"
             kind="catalog"
             :label="`Catalog: ${catalogShown}`"
-            :trigger-label="`Catalog: ${catalogShown}, for ${item.name || 'this item'}`"
+            :trigger-label="`Catalog: ${catalogShown}, for ${rowName || 'this item'}`"
             menu-label="The catalog’s weight"
             trigger-class="item__catnote-btn"
             tooltip
@@ -1408,12 +1523,12 @@ function dismissFix() {
             class="item__unitwrap"
             :options="WEIGHT_UNIT_OPTIONS"
             :current="rowUnit"
-            :label="`Weight unit for ${item.name || (isParent ? 'this group' : 'this item')}`"
-            :title="`Unit for ${item.name || (isParent ? 'this group' : 'this item')}`"
+            :label="`Weight unit for ${rowName || (isParent ? 'this group' : 'this item')}`"
+            :title="`Unit for ${rowName || (isParent ? 'this group' : 'this item')}`"
             @pick="(u) => onRowUnit(u as Unit)"
           >
             <template #trigger="{ open }">
-              <span class="t-muted item__unit">{{ rowUnit }}</span>
+              <span class="t-muted item__unit">{{ rowUnit }}<span v-if="ownWeightText" class="item__total"> total</span></span>
               <!-- The mark that says "this is a control". Without it the unit was text
                    that looked exactly like a caption, so the picker was only ever found
                    by accident. Same chevron the total's unit carries, at row scale —
@@ -1571,7 +1686,7 @@ function dismissFix() {
               :row-id="item.id"
               kind="nest"
               label="Group"
-              :trigger-label="`Group for ${item.name || 'item'}`"
+              :trigger-label="`Group for ${rowName || 'item'}`"
               :icon="IconCodeTree"
               trigger-class="item__nest-btn"
               tooltip
@@ -1635,7 +1750,7 @@ function dismissFix() {
               <button
                 class="btn btn--icon btn--ghost item__dup foreground-quiet"
                 type="button"
-                :aria-label="`Duplicate ${item.name || 'item'}`"
+                :aria-label="`Duplicate ${rowName || 'item'}`"
                 @mousedown.prevent
                 @click="c.duplicateItem(item.id)"
               >
@@ -1652,7 +1767,7 @@ function dismissFix() {
             <Tooltip v-if="!stacked" text="Remove" preferred-placement="top">
               <button
                 class="btn btn--icon btn--ghost item__del foreground-quiet"
-                :aria-label="`Remove ${item.name || 'item'}`"
+                :aria-label="`Remove ${rowName || 'item'}`"
                 @mousedown.prevent
                 @click="c.removeItem(item.id)"
               >
@@ -1670,7 +1785,7 @@ function dismissFix() {
               :row-id="item.id"
               kind="menu"
               label="More actions"
-              :trigger-label="`More actions for ${item.name || 'item'}`"
+              :trigger-label="`More actions for ${rowName || 'item'}`"
               menu-label="Item actions"
               :icon="IconCircleDotsCenter1"
               trigger-class="menu__btn item__morebtn"
@@ -1696,7 +1811,7 @@ function dismissFix() {
             <button
               class="btn btn--icon btn--ghost grip item__grip foreground-quiet"
               :title="`Drag to reorder · ${altLabel}-drag to duplicate`"
-              :aria-label="`Reorder ${item.name || 'item'}`"
+              :aria-label="`Reorder ${rowName || 'item'}`"
               @pointerdown="dnd.start(item.id, $event)"
               @keydown="onGripKey"
             >
@@ -2397,6 +2512,86 @@ function dismissFix() {
     max-width: 100%;
   }
 }
+/* what follows the product, together: where the line has no room for all of it, the type
+   and the bag's weight go to the next one as a pair, never the weight by itself over the
+   total */
+.item__gtype-rest {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-1);
+}
+@supports (field-sizing: content) {
+  .item__gtype-rest {
+    flex: 0 1 auto;
+  }
+  .item__gtype-rest:not(.item__follow) {
+    max-width: 100%;
+  }
+}
+/* which bag it is: the name field in the gear type's voice, as wide as its text. Its menu
+   hangs from the line, so the slide's clip lifts while the menu is open. */
+.item__product {
+  position: static;
+}
+.item__gtype-line:has(.item__product) {
+  position: relative;
+}
+/* .item outranks the phone row's own field padding, which is the name's */
+.item-wrap .item .item__product :deep(.ac__input) {
+  min-height: 0;
+  padding: 0;
+  color: var(--foreground-secondary);
+  line-height: var(--leading-tight);
+}
+@supports (field-sizing: content) {
+  .item__product :deep(.ac__input) {
+    width: auto;
+    field-sizing: content;
+    max-width: min(40ch, calc(100vw - 5rem));
+  }
+}
+.item__subfields:has(.popover) {
+  overflow: visible;
+}
+/* the dot's strip is the whole gap */
+.item__gtype-line:has(> .item__follow) {
+  column-gap: 0;
+}
+/* where a field can't size to its text the fields stack, each on its own line */
+@supports not (field-sizing: content) {
+  .item__subfields .item__follow {
+    margin-left: 0;
+    padding-left: 0;
+  }
+  .item__subfields .item__follow::before {
+    content: none;
+  }
+}
+/* the clip is what hides a dot whose text starts a line, so they go while it is lifted */
+.item__subfields:has(.popover) > .reveal--detail::before,
+.item__subfields:has(.popover) .item__follow::before {
+  content: none;
+}
+.item__own {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  color: var(--foreground-secondary);
+  font-size: var(--text-input);
+}
+.item__own .item__own-input {
+  width: 5ch;
+  font-variant-numeric: tabular-nums;
+}
+@supports (field-sizing: content) {
+  .item__own .item__own-input {
+    width: auto;
+    min-width: 1ch;
+    field-sizing: content;
+  }
+}
 /* the variant field keeps .item__note's italic aside voice (the voice the row's name
    used for it before it moved down here), and the dot between the two fields takes the
    gear type's quiet upright foreground so it reads as punctuation, not as either field's
@@ -2860,8 +3055,7 @@ function dismissFix() {
     }
     /* WebKit sizes a NUMBER field's height to its content 3px taller than a text
        field's (28 against 25: type="text" or field-sizing: fixed both give 25), so the
-       count stood its whole line taller in Safari than in Chrome, and taller than the
-       checklist's same line. Its height is its line and its padding, as the weight's is. */
+       count stood its whole line taller in Safari than in Chrome. Its height is its line and its padding, as the weight's is. */
     .item__qty .field[type="number"] {
       block-size: calc(1lh + 2 * var(--space-half));
     }

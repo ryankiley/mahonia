@@ -28,7 +28,9 @@ import { CANONICAL_ORIGIN } from "../site";
 // Then the carrier in trailing italics, when there is one — a peopleless list (every
 // list before the feature) produces byte-identical output to what it always did.
 const nameCell = (it: Item, carrier?: string) => {
-  const name = itemDisplayName(it.brand, it.name, it.variant);
+  const product = itemDisplayName(it.brand, it.name, it.variant);
+  // a named bag says which bag it is: "Electronics bag (Sea to Summit Ultra-Sil Stuff Sack)"
+  const name = it.groupName ? `${it.groupName} (${product})` : product;
   const note = it.description;
   const common = gearTypeBeside(name, it.commonName);
   const said = note?.trim() ? `*${cell(note.trim()).replace(/\*/g, "\\*")}*` : "";

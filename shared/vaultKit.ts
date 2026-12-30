@@ -87,7 +87,11 @@ export function kitFromGroup(
   folderName?: string,
 ): { kit: VaultKitCapture; parts: VaultCapture[] } | null {
   if (isWaterName(parent.name)) return null;
-  const own = captureOf(parent, folderName);
+  // a set goes by the name the person gave it, and remembers the bag under that name
+  const own = captureOf(
+    parent.groupName ? { ...parent, name: parent.groupName, brand: undefined, variant: undefined, catalogItemId: undefined } : parent,
+    folderName,
+  );
   if (!own) return null;
   const parts = new Map<string, VaultKitPartRef>();
   const captures = new Map<string, VaultCapture>();
@@ -103,7 +107,11 @@ export function kitFromGroup(
   }
   if (!parts.size) return null;
   return {
-    kit: { ...own, parts: [...parts.values()].slice(0, VAULT_KIT_PARTS_MAX) },
+    kit: {
+      ...own,
+      ...(parent.groupName ? { bag: { brand: parent.brand, name: parent.name, variant: parent.variant, catalogItemId: parent.catalogItemId } } : {}),
+      parts: [...parts.values()].slice(0, VAULT_KIT_PARTS_MAX),
+    },
     parts: [...captures.values()].slice(0, VAULT_KIT_PARTS_MAX),
   };
 }

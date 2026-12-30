@@ -37,7 +37,7 @@ export function listToCsv(list: ListSnapshot): string {
   // header name (see idx() below), but third-party tooling reading our export
   // positionally would break if an existing column shifted.
   const out = [
-    "Category,Item Name,Gear Type,Brand,Qty,Weight,Unit,Worn,Consumable,Price,URL,Description,Worn Qty,Kcal,Person,Needs Cooking,Nested Under,Weight (g)",
+    "Category,Item Name,Gear Type,Brand,Qty,Weight,Unit,Worn,Consumable,Price,URL,Description,Worn Qty,Kcal,Person,Needs Cooking,Nested Under,Weight (g),Group Name",
   ];
   // rows follow what the app shows (exportSections): folders in their order, each
   // folder's items in drag order, then any ungrouped items — so a re-import keeps
@@ -93,6 +93,8 @@ export function listToCsv(list: ListSnapshot): string {
         // list with rows in lb, oz and g summed to 376 against a real 31 lb. This column
         // is the one to sum. The importer reads Weight, never this.
         csvWeight(it.unitWeightMg, "g"),
+        // what the person calls a bag; Item Name stays the product it is
+        csvCell(it.groupName ?? ""),
       ].join(","),
     );
   }
@@ -296,6 +298,7 @@ export function csvToListData(
   // The row this one sits inside, by that row's Item Name. Our own export writes it, so a
   // group's rows come back inside it rather than as a flat run with an empty row on top.
   const iNested = idx(["nested under"]);
+  const iGroupName = idx(["group name"]);
 
   // A first row that names no column we read, and isn't split into cells the way a CSV
   // is, isn't a header: it's the first item. Text like that is a list typed one item per
@@ -418,6 +421,7 @@ export function csvToListData(
       id: uid(),
       folderId: parent ? parent.folderId : fId,
       name,
+      groupName: cell(iGroupName),
       commonName: gearType,
       // an imported gear type is the user's — mark it overridden so a catalog re-link
       // (if the name matches a catalog row) can't overwrite it

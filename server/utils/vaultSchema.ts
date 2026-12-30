@@ -55,6 +55,9 @@ export const VAULT_DDL: string[] = [
   // connector and an import, on your behalf), so it has no pin: no capture writes it.
   //
   // kind tells a piece from a kit, a row whose parts are in vault_kit_parts below.
+  //
+  // bag is which bag a named kit's own weight is; null on a piece, and on a kit that
+  // doesn't say.
   `CREATE TABLE IF NOT EXISTS vault_items (
     id serial PRIMARY KEY,
     vault_id integer NOT NULL,
@@ -86,7 +89,8 @@ export const VAULT_DDL: string[] = [
     icon text,
     entry_unit text,
     owned integer,
-    kind text NOT NULL DEFAULT 'piece' CONSTRAINT vault_kind_ck CHECK (kind IN ('piece','kit'))
+    kind text NOT NULL DEFAULT 'piece' CONSTRAINT vault_kind_ck CHECK (kind IN ('piece','kit')),
+    bag jsonb
   )`,
   // the upsert target — one row per piece of gear per vault
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_vault_identity ON vault_items (vault_id, norm_key)`,

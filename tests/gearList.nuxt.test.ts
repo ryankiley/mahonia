@@ -714,6 +714,12 @@ describe("useGearList — addVaultKit", () => {
     expect(items.filter((i) => i.parentId === id).map((i) => [i.name, i.qty])).toEqual([["Pot", 1], ["Lighter", 2]]);
   });
 
+  it("lands a kit that knows its bag as that bag, under the kit's name", async () => {
+    const c = await opened();
+    const id = addVaultKit(c, { ...kit, bag: { brand: "Acme", name: "Stuff Sack", catalogItemId: 7 } }, null, [pot, lighter, kit]);
+    expect(c.snapshot.value!.items.find((i) => i.id === id)).toMatchObject({ groupName: "Cook kit", brand: "Acme", name: "Stuff Sack", catalogItemId: 7, unitWeightMg: 20_000 });
+  });
+
   // the pane's add and a name-field pick are one rule (vaultRowFields): the pane used
   // to drop the unit the piece reads in on /gear, which the pick carried
   it("adds a piece from My Gear in its own unit, as a name-field pick does", async () => {

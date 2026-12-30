@@ -57,6 +57,10 @@ export interface Item {
   // A child always shares its parent's folderId (kept in sync on nest/move).
   parentId?: string | null;
   name: string; // product name (the model, when brand/variant are split out)
+  // What the person calls a bag ("Electronics bag"), over the product it is: the name line
+  // reads this, and the product (brand, name, variant) and its own weight go under it. The
+  // product stays the row's, so its catalog link, size and weight outlive the naming.
+  groupName?: string;
   brand?: string; // company / maker
   variant?: string; // size/config qualifier (rendered dimmed); set from a catalog pick
   // the item's GEAR TYPE (the UI's word for it): a generic label for what this is

@@ -208,8 +208,9 @@ describe("the endpoint's transport", () => {
     // once it took each day's rows, 35,560 once both list tools took gpx_url, 36,478 once
     // edit_list took a route's segments, 37,752 once it changed them one at a time, 38,474
     // once it changed a day's rows one at a time, 36,925 once a nested row's fields were
-    // described on its parent alone; the copy (about 1,100) would still put it past this
-    expect(JSON.stringify(MCP_TOOLS).length).toBeLessThan(37_000);
+    // described on its parent alone, 37,477 once a bag took its own name; the copy (about
+    // 1,100) would still put it past this
+    expect(JSON.stringify(MCP_TOOLS).length).toBeLessThan(37_600);
   });
 
   // The registry listing (server.json) is what directories read before they connect.
