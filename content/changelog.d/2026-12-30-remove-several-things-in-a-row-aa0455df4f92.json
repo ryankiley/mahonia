@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-30",
+  "added": [
+    "Remove several things in a row and their Undos stack up, so you can bring them back one at a time."
+  ],
+  "changed": [
+    "Toasts look like the app’s menus, stay on one line, and slide up from the bottom of the screen."
+  ],
+  "fixed": [
+    "A message that comes up while an Undo is showing no longer goes missing."
+  ]
+}

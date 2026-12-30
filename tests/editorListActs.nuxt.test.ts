@@ -62,5 +62,5 @@ it("says so when the edit link couldn't be replaced", async () => {
   wrapper.findComponent(SharePanel).vm.$emit("rotate");
   await vi.waitFor(() => expect(confirmState.open).toBe(true));
   settleConfirm(true);
-  await vi.waitFor(() => expect(wrapper.text()).toContain("Couldn’t replace the edit link. Check your connection and try again."));
+  await vi.waitFor(() => expect(wrapper.text()).toContain("Couldn’t replace the edit link. Try again."));
 });

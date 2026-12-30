@@ -981,26 +981,26 @@ async function onSaveToVault() {
   flash(
     result === "unworthy"
       ? isParent.value
-        ? "Name the group and weigh the items under it first"
+        ? "Name the group and weigh its items first"
         : "Give the item a name and a weight first"
       // One level deep: a piece that is already some kit's part can't hold parts of
       // its own, and the group would have made it one.
       : result === "nested"
-        ? "This is already in a kit in My Gear, so it can’t be a kit itself"
+        ? "It’s in a kit, so it can’t be one itself"
       // You removed this gear on /gear, and capture never resurrects a tombstone
       // — so "try again in a moment" would be a lie and a loop. Say where the way
       // back is: adding the piece again there lifts the tombstone (addVaultItems).
       // (It named a removed-gear list /gear no longer has.)
       : result === "removed"
-        ? "You removed this from My Gear. Add it again there to bring it back."
+        ? "You removed this. Add it again in My Gear."
         // ...and a vault with no room is NOT that: there is nothing removed to bring
         // back, so the message above would send you looking forever.
         : result === "full"
-        ? "My Gear is full. Remove something there to make room."
+        ? "My Gear is full. Remove something first."
         // the vault belongs to an account, so signed out there is nowhere to put it.
         // Naming that is the difference between a dead button and a next step.
         : hasVault.value
-          ? "Couldn’t reach My Gear. Check your connection and try again."
+          ? "Couldn’t reach My Gear. Try again."
           : "Sign in to keep your gear",
   );
 }
