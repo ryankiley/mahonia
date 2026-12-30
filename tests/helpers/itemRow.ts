@@ -18,7 +18,6 @@
 import { isRef, nextTick, ref, type Ref } from "vue";
 import { mount } from "@vue/test-utils";
 import ItemRow, { CHILDREN_BY_PARENT, PEOPLE_CTX } from "../../app/components/ItemRow.vue";
-import { useEditorMode } from "../../app/composables/useEditorMode";
 import type { Item, ListSnapshot, Person } from "../../shared/types";
 import { blankList } from "./list";
 
@@ -62,7 +61,7 @@ export const rowProvides = (
 export function mountRowOver(
   snapshot: Ref<ListSnapshot>,
   items: Item[],
-  provides: ReturnType<typeof rowProvides> = rowProvides(),
+  provides: Record<symbol, unknown> = rowProvides(),
   over: Partial<ListSnapshot> = {},
 ) {
   snapshot.value = blankList({ ...over, items });
@@ -78,15 +77,6 @@ export function mountRowOver(
     global: { provide: provides },
     attachTo: document.body,
   });
-}
-
-/** Enter packing mode and latch the checklist face in: ItemRow mounts that face only
- *  once packing has ever been entered (useEditorMode), and the mode itself is set so
- *  the row's handlers see packing too. */
-export function showChecklistFace(): void {
-  const em = useEditorMode();
-  em.mode.value = "pack";
-  em.everPacked.value = true;
 }
 
 /** A row lays out its actions by width: the inline buttons on a wide screen, one ⋯ menu

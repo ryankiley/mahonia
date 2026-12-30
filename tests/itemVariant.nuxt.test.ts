@@ -1,23 +1,21 @@
 // A row's variant, shown only where it tells the reader something, and always on the
 // sub-line under the name, never on the name line. Three faces render the answer
 // shared/variantShown gives (pinned as plain TS in variantShown.test.ts):
-//   • <ItemName>, the name on the checklist and share rows, is brand + product and
+//   • <ItemName>, the name on the share rows, is brand + product and
 //     nothing else;
 //   • the share view's row puts the variant on its sub-line only when its list says
 //     so, and passes the answer down to nested rows;
 //   • the editor's row keeps the variant OUT of the name field, gives it a field of its
 //     own in the edit sub-line beside the gear type (a pick fills it, a person can type
-//     one), and puts it on the checklist face's sub-line only where the list holds the
-//     same product in another variant.
+//     one).
 // Mounted rather than reasoned about, because each is a binding in a template, and a
 // template binding that goes missing fails no type check.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { nextTick, ref } from "vue";
 import ItemName from "~/components/ItemName.vue";
 import ReadonlyItemRow, { READ_ROWS } from "~/components/ReadonlyItemRow.vue";
-import { useEditorMode } from "~/composables/useEditorMode";
 import { mountRowOver, rowProvides } from "./helpers/itemRow";
 import type { Item, ListSnapshot } from "~~/shared/types";
 import { blankList, item } from "./helpers/list";
@@ -120,15 +118,6 @@ describe("the share view's row", () => {
 describe("the editor's row", () => {
   const mountRow = (row: Item) => mountRowOver(snapshot, [{ ...row }], rowProvides());
 
-  beforeEach(() => {
-    // both faces in the DOM: which one SHOWS is CSS off the body's data-face, and
-    // the checklist face only mounts once packing has been entered (useEditorMode)
-    const em = useEditorMode();
-    em.mode.value = "edit";
-    em.everEdit.value = true;
-    em.everPacked.value = true;
-  });
-
   it("keeps the variant out of the name field", () => {
     const w = mountRow(longQuilt());
     const field = w.find(".ac__input").element as HTMLInputElement;
@@ -169,10 +158,11 @@ describe("the editor's row", () => {
 
   // any of the row's text fields opens the sub-line, not only the name box (Ryan,
   // 2026-09-12); a button taking focus does not, since opening a menu is not editing
-  it("opens the sub-line from the weight field, and not from a button", async () => {
+  it("opens the sub-line from the weight field, and not from a button or the checkbox", async () => {
     const w = mountRow(item({ id: "t", name: "Tarp" }));
     expect(w.find(".item__gtype-input").exists()).toBe(false);
     await w.find('button[aria-label^="Reorder"]').trigger("focusin");
+    await w.find("input.item__box").trigger("focusin");
     expect(w.find(".item__gtype-input").exists()).toBe(false);
     await w.find('input[aria-label="Weight"]').trigger("focusin");
     expect(w.find(".item__gtype-input").exists()).toBe(true);
@@ -282,25 +272,5 @@ describe("the editor's row", () => {
   it("shows a typed variant on a renamed row's sub-line", () => {
     const w = mountRow(longQuilt({ name: "Summer quilt", brand: "", nameOverridden: true, commonName: undefined }));
     expect((w.find(".item__variant-input").element as HTMLInputElement).value).toBe("Long");
-  });
-
-  // Packing is the edit row with a checkbox in front, so its sub-line says what the edit
-  // face's fields say: the gear type, the variant beside it, never on the name line.
-  it("puts the variant on the checklist face's sub-line wherever the row has one, never on the name line", () => {
-    const w = mountRow(longQuilt());
-    expect(w.find("label.item--check .iname").text()).toBe("Enlightened Equipment Revelation");
-    expect(w.find("label.item--check .item__cvariant").text()).toBe("Long");
-    expect(w.find("label.item--check .item__csub").text()).toBe("Quilt · Long");
-    w.unmount();
-
-    // a variant with no gear type opens the sub-line on its own, without a stray dot
-    const bare = mountRow(longQuilt({ commonName: undefined }));
-    expect(bare.find("label.item--check .item__csub").text()).toBe("Long");
-  });
-
-  it("shows a typed variant on the checklist face of a renamed row", () => {
-    const w = mountRow(longQuilt({ name: "Summer quilt", brand: "", nameOverridden: true }));
-    expect(w.find("label.item--check .iname").text()).toBe("Summer quilt");
-    expect(w.find("label.item--check .item__cvariant").text()).toBe("Long");
   });
 });

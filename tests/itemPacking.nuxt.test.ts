@@ -1,4 +1,4 @@
-// THE GROUP TICK in packing mode: a group's box is its children's, and a tick on it
+// THE GROUP TICK: a group's box is its children's, and a tick on it
 // is theirs too (shared/packing). Driven through the real <ItemRow> because every
 // claim here is about the mounted row's contract with those rules: that the box takes
 // the native `indeterminate` property (a DOM property Vue has to bind as one, not an
@@ -11,7 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { enableAutoUnmount } from "@vue/test-utils";
-import { mountRowOver, rowProvides, showChecklistFace } from "./helpers/itemRow";
+import { mountRowOver, rowProvides } from "./helpers/itemRow";
 import { groupItemsByParent } from "~~/shared/weights";
 import { applyOps, type ItemPatch } from "~~/shared/ops";
 import { sortedPeople } from "~~/shared/people";
@@ -33,8 +33,10 @@ const snapshot = ref<ListSnapshot>(blankList());
 // that is exactly the case where the browser's own write to the element is left
 // standing — see the re-assert at the end of ItemRow's onTick.
 let dropWrites = false;
+const pendingBlankId = ref<string | null>(null);
 mockNuxtImport("useGearList", () => () => gearListStub({
   snapshot,
+  pendingBlankId,
   updateItems: (rows: readonly { id: string; patch: ItemPatch }[]) => {
     if (dropWrites) return;
     snapshot.value = applyOps(snapshot.value, rows.map((r) => ({ t: "updateItem", ...r }))) as ListSnapshot;
@@ -67,12 +69,9 @@ const mountRow = (items: Item[]) =>
   mountRowOver(snapshot, items, rowProvides(childrenByParent, peopleCtx), { people: [sam, alex] });
 
 type W = ReturnType<typeof mountRow>;
-// The checklist faces in DOM order: the group's own label first, then one per child
-// inside its nested block. Scoped by class because the edit face is mounted too; the
-// latch below decides only which faces exist, and the mode CSS (absent here) which
-// one shows.
+// The boxes in DOM order: the group's own first, then one per child in its nested block.
 const boxOf = (w: W, i: number) =>
-  w.findAll(".item--check")[i]!.get("input.item__box").element as HTMLInputElement;
+  w.findAll("input.item__box")[i]!.element as HTMLInputElement;
 const groupBox = (w: W) => boxOf(w, 0);
 const packed = (...ids: string[]) =>
   ids.map((id) => !!snapshot.value.items.find((i) => i.id === id)?.packed);
@@ -85,71 +84,65 @@ const packed = (...ids: string[]) =>
 enableAutoUnmount(afterEach);
 
 beforeEach(() => {
-  showChecklistFace(); // the latch set directly, as personAssign does
   usePersonFilter().clear();
   dropWrites = false;
 });
 
-// Packing is the edit row with a checkbox in front, so its count and weight cells say
-// what the edit row's stepper and weight field say: the number, every row, and a volume
-// for water; the weight with its unit, a dash for none.
-describe("the checklist's count and weight", () => {
-  const count = (w: W) => w.get(".item--check .item__cqtynum").text();
-
-  it("prints the count on every row, one included", () => {
-    expect(count(mountRow([item({ id: "tent", name: "Tent", unitWeightMg: 887_000 })]))).toBe("1");
-    expect(count(mountRow([item({ id: "stakes", name: "Stakes", unitWeightMg: 12_000, qty: 8 })]))).toBe("8");
-  });
-
-  it("prints water's litres, and the count alone on a split", () => {
-    expect(count(mountRow([item({ id: "socks", name: "Socks", unitWeightMg: 50_000, qty: 3, wornQty: 1 })]))).toBe("3");
-    const water = mountRow([item({ id: "water", name: "Water", unitWeightMg: 1_000_000, classification: "consumable" })]);
-    expect(count(water)).toBe("1");
-    expect(water.get(".item--check .item__cqtyunit").text()).toBe("L");
-  });
-
-  // one mark for "no weight" on both faces of the row
-  it("an unweighed row reads a dash on the checklist and in the editor's field", () => {
+describe("a row's own box", () => {
+  it("ticks and clears the row, which steps back while it's in the bag", async () => {
     const w = mountRow([item({ id: "tent", name: "Tent" })]);
-    expect(w.get(".item--check .item__cweightnum").text()).toBe("—");
-    expect(w.get('input[aria-label="Weight"]').attributes("placeholder")).toBe("—");
+    await w.get("input.item__box").setValue(true);
+    expect(packed("tent")).toEqual([true]);
+    expect(w.get(".item-row").classes()).toContain("item--done");
+    await w.get("input.item__box").setValue(false);
+    expect(packed("tent")).toEqual([false]);
+    expect(w.get(".item-row").classes()).not.toContain("item--done");
+  });
+
+  it("can't be ticked on a row still being typed", async () => {
+    const w = mountRow([item({ id: "new", name: "" })]);
+    expect(boxOf(w, 0).disabled).toBe(false);
+    pendingBlankId.value = "new";
+    await nextTick();
+    expect(boxOf(w, 0).disabled).toBe(true);
+    pendingBlankId.value = null;
   });
 });
 
-describe("a group's box in packing mode", () => {
+describe("a group's box", () => {
   it("reads its children, never its own flag: clear, then mixed, then checked", async () => {
     // the reported state: the group ticked on its own, everything under it still out
     const w = mountRow([bag({ packed: true }), paste(), brush(), towel()]);
     await nextTick();
     expect(groupBox(w).checked).toBe(false);
     expect(groupBox(w).indeterminate).toBe(false);
-    expect(w.get(".item--check").classes()).not.toContain("item--done");
+    expect(w.get(".item-row").classes()).not.toContain("item--done");
 
     snapshot.value.items[1]!.packed = true;
     await nextTick();
     expect(groupBox(w).checked).toBe(false);
     expect(groupBox(w).indeterminate).toBe(true);
-    expect(w.get(".item--check").classes()).not.toContain("item--done");
+    expect(w.get(".item-row").classes()).not.toContain("item--done");
 
     snapshot.value.items[2]!.packed = true;
     snapshot.value.items[3]!.packed = true;
     await nextTick();
     expect(groupBox(w).checked).toBe(true);
     expect(groupBox(w).indeterminate).toBe(false);
-    expect(w.get(".item--check").classes()).toContain("item--done");
+    expect(w.get(".item-row").classes()).toContain("item--done");
   });
 
   it("ticking it packs every child, and unticking it clears them", async () => {
     const w = mountRow([bag(), paste(), brush(), towel()]);
     await nextTick();
-    await w.get(".item--check input.item__box").setValue(true);
+    await w.get("input.item__box").setValue(true);
     expect(packed("paste", "brush", "towel")).toEqual([true, true, true]);
     // the children's flags, not the group's own, which nothing on screen draws
     expect(snapshot.value.items[0]!.packed).toBeUndefined();
     expect(groupBox(w).checked).toBe(true);
     expect(groupBox(w).indeterminate).toBe(false);
 
-    await w.get(".item--check input.item__box").setValue(false);
+    await w.get("input.item__box").setValue(false);
     expect(packed("paste", "brush", "towel")).toEqual([false, false, false]);
     expect(snapshot.value.items[0]!.packed).toBeUndefined();
     expect(groupBox(w).checked).toBe(false);
@@ -159,11 +152,11 @@ describe("a group's box in packing mode", () => {
     const w = mountRow([bag(), paste({ packed: true }), brush(), towel()]);
     await nextTick();
     expect(groupBox(w).indeterminate).toBe(true);
-    await w.get(".item--check input.item__box").setValue(true);
+    await w.get("input.item__box").setValue(true);
     expect(packed("paste", "brush", "towel")).toEqual([true, true, true]);
 
     // untick one child through ITS box: the group goes back to mixed, the rest stay
-    await w.findAll(".item--check")[2]!.get("input.item__box").setValue(false);
+    await w.findAll("input.item__box")[2]!.setValue(false);
     expect(packed("paste", "brush", "towel")).toEqual([true, false, true]);
     expect(groupBox(w).checked).toBe(false);
     expect(groupBox(w).indeterminate).toBe(true);
@@ -181,7 +174,7 @@ describe("under a person filter", () => {
     ]);
     usePersonFilter().selected.value = "sam";
     await nextTick();
-    await w.get(".item--check input.item__box").setValue(true);
+    await w.get("input.item__box").setValue(true);
     // Alex's brush is not on Sam's screen, so a tick on the group never reaches it
     expect(packed("paste", "brush", "towel")).toEqual([true, false, true]);
     // ...and the box reads checked: every row it stands for, in this view, is packed
@@ -232,7 +225,7 @@ describe("under a person filter", () => {
     expect(groupBox(w).indeterminate).toBe(true);
 
     dropWrites = true;
-    await w.get(".item--check input.item__box").setValue(true);
+    await w.get("input.item__box").setValue(true);
     expect(packed("paste", "brush")).toEqual([true, false]); // the write went nowhere
     expect(groupBox(w).checked).toBe(false); // ...and the box still says so
     expect(groupBox(w).indeterminate).toBe(true);
@@ -248,7 +241,7 @@ describe("under a person filter", () => {
     usePersonFilter().selected.value = "sam";
     await nextTick();
     expect(groupBox(w).disabled).toBe(false);
-    await w.get(".item--check input.item__box").setValue(true);
+    await w.get("input.item__box").setValue(true);
     expect(snapshot.value.items[0]!.packed).toBe(true);
 
     // widened, the same tick reads as a partial one rather than disappearing

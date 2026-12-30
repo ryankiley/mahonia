@@ -85,7 +85,7 @@ usePageSeo({
 
         <h3>Packing</h3>
         <p>
-          Packing turns the list into a checklist. Checks are saved for everyone with the edit link, and the read-only link doesn’t show them. “Clear checks” resets them.
+          Check things off as they go in the pack. Checks are saved for everyone with the edit link, and the read-only link doesn’t show them. “Clear checks” in the ⋯ menu resets them.
         </p>
 
         <!-- ================= Weights ================= -->

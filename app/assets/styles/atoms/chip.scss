@@ -25,9 +25,6 @@
     grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
     gap: var(--space-4);
   }
-  .figures :is(.t-label, .t-num) {
-    font-size: var(--text-chrome);
-  }
   .figures .t-num {
     white-space: nowrap;
   }

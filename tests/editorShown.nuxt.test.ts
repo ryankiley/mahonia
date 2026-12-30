@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 
 /** the editor's mode as a page builds it, opened with `stored` remembered from last time */
-async function openedIn(stored: "edit" | "pack" | "plan" | null) {
+async function openedIn(stored: string | null) {
   vi.resetModules();
   localStorage.clear();
   if (stored) localStorage.setItem("gear.mode.v1", stored);
@@ -29,8 +29,14 @@ describe("the view on screen", () => {
 
   it("is the mode's own on a page as it opens", async () => {
     expect((await openedIn(null)).em.shown.value).toBe("gear");
-    expect((await openedIn("pack")).em.shown.value).toBe("gear");
     expect((await openedIn("plan")).em.shown.value).toBe("plan");
+  });
+
+  // Packing was a mode of its own; a browser last left in it opens on the gear
+  it("is the gear where the last visit ended in Packing", async () => {
+    const { em } = await openedIn("pack");
+    expect(em.mode.value).toBe("edit");
+    expect(em.shown.value).toBe("gear");
   });
 
   it("is still the view that leaves until the cover is down, and then the one that arrives", async () => {
@@ -44,22 +50,10 @@ describe("the view on screen", () => {
     vi.advanceTimersByTime(1);
     expect(em.shown.value).toBe("plan");
 
-    em.mode.value = "pack";
+    em.mode.value = "edit";
     await nextTick();
     expect(em.shown.value).toBe("plan");
     vi.advanceTimersByTime(half);
-    expect(em.shown.value).toBe("gear");
-  });
-
-  it("doesn't change between Gear and Packing, which are one view", async () => {
-    const { em, half } = await openedIn(null);
-    em.mode.value = "pack";
-    await nextTick();
-    vi.advanceTimersByTime(half * 4);
-    expect(em.shown.value).toBe("gear");
-    em.mode.value = "edit";
-    await nextTick();
-    vi.advanceTimersByTime(half * 4);
     expect(em.shown.value).toBe("gear");
   });
 
@@ -96,7 +90,7 @@ describe("the view on screen", () => {
     em.mode.value = "plan";
     await nextTick();
     expect(em.shown.value).toBe("plan");
-    em.mode.value = "pack";
+    em.mode.value = "edit";
     await nextTick();
     expect(em.shown.value).toBe("gear");
   });

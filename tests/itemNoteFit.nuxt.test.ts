@@ -1,10 +1,5 @@
 // A row's note grows to fit its text. Where `field-sizing: content` is missing (Safari,
-// dom.ts) the height is measured by hand, and it has to be measured whenever a note's
-// field comes into being, not only when the row does. On a page opened in Packing or
-// Trip the edit face, and the note's field in it, is built on the first switch to Gear,
-// long after the row's own setup: measured only then, every note on the page stayed one
-// line high, its second line scrolled out of sight (found 2026-12-15 while fixing the
-// switch's motion for rows with notes).
+// dom.ts) the height is measured by hand as the row comes into being.
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
@@ -29,7 +24,6 @@ const css = CSS;
 // modules it reads are loaded again after it
 let mountRowOver: typeof import("./helpers/itemRow").mountRowOver;
 let needsTextareaFit: boolean;
-let useEditorMode: typeof import("~/composables/useEditorMode").useEditorMode;
 beforeAll(async () => {
   Object.defineProperty(proto, "scrollHeight", { configurable: true, get: () => TWO_LINES });
   vi.stubGlobal("CSS", {
@@ -39,7 +33,6 @@ beforeAll(async () => {
   vi.resetModules();
   ({ mountRowOver } = await import("./helpers/itemRow"));
   ({ needsTextareaFit } = await import("~/composables/dom"));
-  ({ useEditorMode } = await import("~/composables/useEditorMode"));
 });
 afterAll(() => {
   vi.unstubAllGlobals();
@@ -55,25 +48,8 @@ describe("a note's height, measured by hand", () => {
     expect(needsTextareaFit).toBe(true);
   });
 
-  it("fits a note on a row built with its edit face", async () => {
-    const em = useEditorMode();
-    em.mode.value = "edit";
-    em.everEdit.value = true;
+  it("fits a note as its row is built", async () => {
     const w = mountRowOver(snapshot, noted());
-    await flushPromises();
-    expect((w.get("textarea.item__note").element as HTMLTextAreaElement).style.height).toBe(`${TWO_LINES}px`);
-  });
-
-  it("fits a note whose edit face is built after the row, on the first switch to Gear", async () => {
-    const em = useEditorMode();
-    em.mode.value = "pack";
-    em.everEdit.value = false;
-    em.everPacked.value = true;
-    const w = mountRowOver(snapshot, noted());
-    await flushPromises();
-    expect(w.find("textarea.item__note").exists()).toBe(false);
-
-    em.everEdit.value = true;
     await flushPromises();
     expect((w.get("textarea.item__note").element as HTMLTextAreaElement).style.height).toBe(`${TWO_LINES}px`);
   });

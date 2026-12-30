@@ -9,7 +9,7 @@
 // ONE ROW-LEVEL EXCEPTION, and it is deliberate: ItemRow's packing tick (`tick`,
 // shared/packing) reads this ref, because a group's checkbox has to know which of its
 // children the page is showing before it can say how many are packed or write to any
-// of them. Every row subscribes once packing mode has been entered, but `tick` is a
+// of them. Every row subscribes, but `tick` is a
 // short string, so a flip costs ~150 cheap recomputes and re-renders only the rows
 // whose state actually changed. That is the bar for adding another: it must reduce to
 // a value that is usually unchanged. A subscriber that re-rendered its row on every

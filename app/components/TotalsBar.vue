@@ -90,8 +90,7 @@ const planTip = computed(() => {
     <!-- always rendered: the bar holds a blank rail at zero so it never reflows in.
          the chips stay per-category — they pop in as each class first gains weight. -->
     <div class="totals__breakdown">
-      <div class="totals__figures" :class="{ 'is-bare': bare }">
-      <div class="totals__chips figures">
+      <div v-if="!bare || $slots.default" class="totals__chips figures">
         <!-- only the categories actually present show — no "Consumable 0 g" noise -->
           <FigureChip
             v-for="c in packChips"
@@ -142,10 +141,8 @@ const planTip = computed(() => {
             <FigureChip label="Per day" :value="formatKcal(plan.kcalPerDay)" :unit="plan.people > 1 ? 'kcal a person' : 'kcal'" />
           </Tooltip>
           </span>
-        <!-- the editor's count of what's packed, which stands where the food did in Packing
-             (atoms/modeswitch.scss) -->
+        <!-- the editor's count of what's packed -->
         <slot />
-      </div>
       </div>
       <CategoryBar :list="list" />
     </div>
@@ -166,17 +163,11 @@ const planTip = computed(() => {
   flex-direction: column;
   gap: var(--space-4);
 }
-/* one cell, whose line folds where a list has no figures but the count (is-bare) */
-.totals__figures {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
 /* THE GROUPS are told apart by room alone: what's in the pack and its sum, what's on your
-   body, what you eat. Twice the gap inside a group stands between two. The room is a margin
+   body, what you eat, how much of it is packed. Twice the gap inside a group stands between two. The room is a margin
    on the chip BEFORE, so a line that wraps there starts flush. */
 .totals__chips > *:has(+ .chip--apart),
-.totals__chips > *:has(+ .totals__food),
-.totals__chips > *:has(+ .packbar) {
+.totals__chips > *:has(+ .totals__food) {
   @media not all and (max-width: $bp-stack) {
     margin-inline-end: var(--space-5);
   }

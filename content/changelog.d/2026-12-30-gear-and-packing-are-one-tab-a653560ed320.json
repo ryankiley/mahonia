@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-30",
+  "changed": [
+    "Gear and Packing are one tab: every item has a checkbox, with “Clear checks” in the ⋯ menu.",
+    "On a phone, a list’s totals are as large as the rows under them, and each row’s weight is a quieter gray."
+  ],
+  "fixed": [
+    "A printed list names who carries each item."
+  ]
+}

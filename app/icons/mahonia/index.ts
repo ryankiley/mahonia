@@ -15,6 +15,7 @@
 //
 // One module per glyph, like ../central, so each lands only in the chunks that draw it;
 // the pieces they're built from are in ./parts.ts.
+export { CheckEmptyGlyph, CheckMixedGlyph, CheckOnGlyph } from "./CheckGlyphs";
 export { CloudAlertGlyph } from "./CloudAlertGlyph";
 export { TrekkingPolesGlyph } from "./TrekkingPolesGlyph";
 export { JacketGlyph } from "./JacketGlyph";

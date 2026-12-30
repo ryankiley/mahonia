@@ -32,6 +32,7 @@ function openMenu(props: Partial<InstanceType<typeof EditorMenu>["$props"]> = {}
       openedByCode: false,
       gearToAdd: false,
       planning: false,
+      packed: false,
       ...props,
     },
     attachTo: document.body,
@@ -40,10 +41,15 @@ function openMenu(props: Partial<InstanceType<typeof EditorMenu>["$props"]> = {}
 }
 
 describe("the editor's ⋯ menu", () => {
+  it("offers to clear the checks only once something is checked off", () => {
+    expect(rows(openMenu())).not.toContain("Clear checks…");
+    expect(rows(openMenu({ packed: true }))).toContain("Clear checks…");
+  });
+
   it("declares every row's event, so no listener falls through as an attribute", () => {
     const emits = (EditorMenu as unknown as { emits: string[] }).emits;
     expect([...emits].sort()).toEqual(
-      ["add-gear", "close", "delete", "duplicate", "feedback", "forget", "import", "people", "shortcuts", "weight"].sort(),
+      ["add-gear", "clear-checks", "close", "delete", "duplicate", "feedback", "forget", "import", "people", "shortcuts", "weight"].sort(),
     );
   });
 

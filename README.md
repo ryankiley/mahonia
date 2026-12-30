@@ -17,7 +17,7 @@ unguessable link. **My Gear** is the one part that asks for an account, because
 - **Trip planning:** a route from a map file or drawn on the map, following its trails, split
   into days with each day's distance, climb, walking time and daylight.
 - **Two share links:** read-only, and an edit link for co-planning that can be replaced.
-- **Packing mode:** the same list as a checklist.
+- **Packing:** a checkbox on every row, and how far along you are.
 - **My Gear:** the gear you own, one pick away on the next list.
 - **Import** from LighterPack or a JSON backup; **export** as CSV, JSON or Markdown.
 - **Recovery points:** the server keeps the last few versions of every list.

@@ -219,7 +219,6 @@ watch(
 @media (max-width: $bp-stack) {
   .catbar__legend {
     display: grid;
-    font-size: var(--text-chrome);
   }
   .catbar__item {
     display: flex;

@@ -156,21 +156,17 @@ const {
   clearChecks,
   emptyFilterName,
   everPlan,
-  face,
   filterCaption,
   hasUnassigned,
   headline,
   itemsByFolder,
   mode,
-  modeSwitching,
-  packed,
   packProgress,
   people,
   peopleOpen,
   personFilter: pf,
   personFilterAttr,
   personSlotById,
-  rowFace,
   shown,
   sortedFolders,
   tripLengthM,
@@ -193,111 +189,12 @@ const anyItemDrag = computed(() => itemDnd.dragId.value != null);
 // is the entire list, top to bottom: 100ms or more to start a fade and again to end
 // one on a 190-row list, where a cover the colour of the page costs nothing.
 
-// GEAR ↔ PACKING: THE ROWS' HEIGHT. Each row swaps faces in one frame (atoms/item.scss).
-// The two faces are one design and mostly one height, but not always: the edit face
-// has the suggest-a-fix line under the row, and a long note can wrap a line sooner
-// beside the checkbox. A row that changed height in one frame shoved every row below
-// it (the checklist face once carried no note at all, and every noted row did). Here
-// the row's height is one of the switch's slots: read each on-screen row's
-// height before the render that flips data-rowface, read it again after, and ease every
-// one that changed from the old to the new on the move spring, with the
-// add rows (--t-slot, atoms/modeswitch.scss). The faces swap when the slots start to
-// move, half a fade after the press (useEditorMode's rowFace), so the fold starts with
-// the swap: swapped at the press, the face that arrived stood in the old row's box for
-// that half fade, a checklist row over the gap its note had left, or a note cut through
-// and pressed onto the rule under it (Ryan, 2026-12-15). The row clips its own overflow
-// already (its content-visibility brings paint containment), so the face that is
-// taller than the row for now is cut at the row's edge, not drawn over the next. Rows
-// off screen keep a remembered size and are skipped. A switch caught mid-fold starts
-// from the height the row is drawn at.
-// Layout, not transform — the one height animation in the switch that isn't a grid
-// track — because the thing that changes is how much room the row takes, and only a
-// height says that to the rows under it; it rides frames the slots above are already
-// laying out.
-// WHAT ARRIVES FADES IN AND THE NAME SLIDES, on the rows that are on screen and no
-// others: the checkbox or the edit row's marks, and the name the checkbox's width. Both
-// are CSS (atoms/item.scss) and the rows they play on are marked here, data-entering, for
-// as long as they run. It used to be gated on the switch's beat alone, which started an
-// animation on every row of the list, and again on a return from Trip, where the rows
-// arrive under the crossfade's cover and need no fade of their own. A browser pays for
-// an animation on a row it will never draw: in WebKit about half a millisecond each to
-// style and a layer each to start, 190ms on a 190-row list, for the dozen on screen.
-let rowFolds: Animation[] = [];
-let entering: HTMLElement[] = [];
-let enteringTimer: ReturnType<typeof setTimeout> | undefined;
-function clearEntering() {
-  clearTimeout(enteringTimer);
-  for (const el of entering) el.removeAttribute("data-entering");
-  entering = [];
-}
-// WHAT LEAVES FADES OUT on the same rows and no others, from the press to the swap
-// (data-leaving), and YOUR PLACE HOLDS: the add rows that open and close between the
-// folders above moved what you were looking at (utils/holdPlace).
-let leaving: HTMLElement[] = [];
-function clearLeaving() {
-  for (const el of leaving) el.removeAttribute("data-leaving");
-  leaving = [];
-}
-const isRow = (el: HTMLElement) => el.classList.contains("item-wrap");
-/** The folders and rows on screen. rowsOnScreen leaves the rows inside an off-screen group
- *  unasked (utils/rowsOnScreen.ts), and the sections go in ahead of their rows for the same
- *  reason: the rows of a folder skipped off screen (FolderSection) would each lay the whole
- *  folder out to answer. */
-const gearOnScreen = (body: HTMLElement) =>
-  rowsOnScreen([...body.querySelectorAll<HTMLElement>(".folder, .folder__bodyinner, .editor__ungrouped, .item-wrap")], window.innerHeight);
-let letGo: (() => void) | undefined;
-watch(face, (f) => {
-  clearLeaving();
-  letGo?.();
-  const body = editorRef.value?.querySelector<HTMLElement>(".editor__body");
-  if (!body || shown.value !== "gear" || mode.value === "plan") return;
-  const seen = gearOnScreen(body).map(({ el }) => el);
-  letGo = holdPlace(seen, visibleBand().top, () => modeSwitching.value);
-  if (f === rowFace.value || motionIsInstant()) return; // taken back, or nothing to play
-  leaving = seen.filter(isRow);
-  for (const el of leaving) el.setAttribute("data-leaving", "");
-});
 // the map behind Trip, started on the press or the hover that says it's coming, or on the
 // switch itself when a key made it (useMapWarm)
 const warmMap = useMapWarm(() => !!snapshot.value?.routeGeometry);
 watch(mode, (m) => {
   if (m === "plan") warmMap();
 });
-// on the rows' face, which changes half a fade after the press; across Trip it changes
-// with the view, under the crossfade's cover, and there is nothing to fold
-watch([rowFace, shown], ([f, s], [prevF, prevS]) => {
-  if (f === prevF) return;
-  const body = editorRef.value?.querySelector<HTMLElement>(".editor__body");
-  const swap = s === "gear" && prevS === "gear";
-  // in-flight heights are read BEFORE the cancel, so a reversal starts where it's drawn.
-  const rows = body && swap && !motionIsInstant() ? gearOnScreen(body).filter(({ el }) => isRow(el)) : [];
-  for (const a of rowFolds) a.cancel();
-  rowFolds = [];
-  clearEntering();
-  clearLeaving();
-  if (!body || !rows.length) return;
-  // marked before the render that swaps the faces, so the face is styled with its
-  // animations the moment it is displayed, which is what starts them
-  entering = rows.map(({ el }) => el);
-  for (const el of entering) el.setAttribute("data-entering", "");
-  const { duration, easing } = springCss("move");
-  // the slide runs a move; the marks' fade waits half a move and runs a step
-  enteringTimer = setTimeout(clearEntering, Math.max(duration, duration / 2 + springCss("step").duration) + 50);
-  nextTick(() => {
-    const to = rows.map(({ el }) => el.getBoundingClientRect().height); // every read, then every write
-    rows.forEach(({ el, from }, i) => {
-      if (!duration || Math.abs(to[i]! - from) < 1) return;
-      rowFolds.push(el.animate([{ height: `${from}px` }, { height: `${to[i]}px` }], { duration, easing }));
-    });
-  });
-});
-onBeforeUnmount(() => {
-  rowFolds.forEach((a) => a.cancel());
-  clearEntering();
-  clearLeaving();
-  letGo?.();
-});
-
 // THE FOLDERS' ENTRANCE, once per list opened. The container mounts fresh for every list
 // (keyed on listKey, and the body is v-if'd on the snapshot), so its mount IS the list
 // opening: .is-opening goes on before the first paint and comes off when the cascade
@@ -321,28 +218,11 @@ provide(PEOPLE_CTX, { sorted: people, slotById: personSlotById });
 provide(ROW_FLASH, flash);
 const NO_ITEMS: Item[] = [];
 
-/**
- * The three views, named the way a person would say them.
- *
- * WORDS, where these used to be three icons with tooltips. A tooltip is not an answer on
- * a phone — <Tooltip> declines to open where there is no hover — so the marks had to be
- * learned by pressing them. The icons stay as the leading glyph, which is what makes the
- * pair recognisable at a glance once the word has been read once.
- *
- * MODE_ORDER stays the source of truth for what a stored value may be; this array is what
- * the control renders, in the same order, so the sliding indicator's index matches.
- */
-// "GEAR", not "Editing". Editing names the mechanic — what the controls let you do —
-// where the other two name the job: packing the bag, planning the walk. This mode's job is
-// deciding what to bring, and the thing you are looking at while you do it is the gear.
-//
-// It also settles the vocabulary across surfaces: the read-only view's own switcher
-// already says Gear / Trip, so one word now means one thing wherever it appears. The cost
-// is that it is a noun beside two gerunds, which was the trade taken deliberately —
-// matching the read view beats matching the suffix.
+// THE LIST'S TWO VIEWS, in words, and the read view's own. Packing was a third: the same
+// rows with a checkbox in front. The box is on the gear's rows now, as on any checklist, so
+// there is nothing to switch to (Ryan, 2026-12-29).
 const MODES = [
   { key: "edit", label: "Gear" },
-  { key: "pack", label: "Packing" },
   { key: "plan", label: "Trip" },
 ] as const satisfies readonly { key: EditorMode; label: string }[];
 
@@ -1407,9 +1287,11 @@ function onCorrected(res: { status: string; itemName?: string }) {
               :opened-by-code="openedByCode"
               :gear-to-add="menuOpen && c.hasGearToAdd.value"
               :planning="mode === 'plan'"
+              :packed="anyPacked"
               @close="menuOpen = false"
               @people="peopleOpen = true"
               @add-gear="c.openVaultPicker()"
+              @clear-checks="clearChecks"
               @duplicate="cloneList"
               @import="importOpen = true"
               @weight="weightOpen = true"
@@ -1423,15 +1305,10 @@ function onCorrected(res: { status: string; itemName?: string }) {
       </div>
     </header>
 
-    <!-- data-rowface drives the gear↔packing row swap in CSS (atoms/item.scss) — the rows
-         themselves never learn the mode, which is what keeps a switch from re-rendering
-         all of them. data-face is the mode, held through Trip (useEditorMode): data-mode
-         says which view shows, data-face how the gear looks when it does, and
-         data-rowface is data-face half a fade late, when the rows' heights move. is-rowswitching
-         gates the entering face's fade to actual switches, so a row appearing for any
-         other reason (a new item, the first mount) doesn't flash the animation. -->
-    <!-- data-filter-person narrows the rows to one person the same way data-face
-         swaps their faces: one body attribute, matched in CSS against each row's
+    <!-- data-mode is the view picked, data-shown the one on screen, half a fade late
+         (useEditorMode, atoms/modeswitch.scss) -->
+    <!-- data-filter-person narrows the rows to one person with
+         one body attribute, matched in CSS against each row's
          own data-person (atoms/item.scss). Absent = everyone. -->
     <!-- has-people widens the actions track to its six-icon worst case (the person
          trigger joined the cluster) — a body class, so peopleless lists keep the
@@ -1441,10 +1318,8 @@ function onCorrected(res: { status: string; itemName?: string }) {
       id="main-content"
       tabindex="-1"
       class="wrap editor__body"
-      :class="{ 'is-rowswitching': modeSwitching, 'has-people': people.length > 0 }"
+      :class="{ 'has-people': people.length > 0 }"
       :data-mode="mode"
-      :data-face="face"
-      :data-rowface="rowFace"
       :data-shown="shown"
       :data-filter-person="personFilterAttr"
     >
@@ -1503,12 +1378,8 @@ function onCorrected(res: { status: string; itemName?: string }) {
           :person-filter="pf.selected.value"
           :length-m="tripLengthM"
         >
-          <!-- what's packed, where the food's figures were while packing (atoms/modeswitch.scss).
-               v-if on the DATA only, so a switch mounts nothing. -->
-          <div v-if="packProgress.total" class="packbar">
-            <FigureChip label="Packed" :value="`${packProgress.done}`" :unit="`of ${packProgress.total}`" aria-live="polite" />
-            <button v-if="anyPacked" type="button" class="btn btn--quiet packbar__clear" @click="clearChecks">Clear checks</button>
-          </div>
+          <!-- how far the packing has got, and what the rows' boxes are for -->
+          <FigureChip v-if="packProgress.total" class="chip--apart chip--packed" label="Packed" :value="`${packProgress.done}`" :unit="`of ${packProgress.total}`" aria-live="polite" />
         </TotalsBar>
         <!-- The ⋯ menu's "Add to My Gear…": this list's gear that My Gear doesn't hold,
              ticked, to take out what isn't yours. Lazy AND gated: its chunk waits for the
@@ -1521,8 +1392,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
           @cancel="c.cancelVaultPicker()"
         />
 
-        <!-- WHO. The chips narrow the list to one person's load — in the gear view
-             and the packing view alike. Planning has its own, under the plan's figures,
+        <!-- WHO. The chips narrow the list to one person's load — in the gear view. Planning has its own, under the plan's figures,
              sharing this selection (the panel's people slot below). Rendered only once the list names anyone (the ⋯ menu's
              "Add people", EditorMenu, is the way in before that). -->
         <PeopleBar
@@ -1557,7 +1427,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
                The v-if is INSIDE the slot, never on it: a slot passed only sometimes makes
                the slots dynamic, and Vue then re-renders the panel on every render of this
                editor, twice a tab switch (the mode, then the beat ending), while it sits
-               hidden behind Gear or Packing. Each of those had its days' TransitionGroup
+               hidden behind Gear. Each of those had its days' TransitionGroup
                measure every day and force a restyle of the page: 30-40ms of a switch
                (2026-12-07). Stable, the panel renders when what it reads changes. -->
           <LazyTrailPlanPanel :snapshot="snapshot" :person-filter="pf.selected.value">
@@ -1577,8 +1447,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
         <!-- The gear stands down while you plan. Planning asks a different question of the
              same list — how the trip breaks into days and what the pack weighs on each — and
              the answer is above; the rows underneath would just be a long scroll between you
-             and it. Same move packing mode makes, which swaps the rows rather than adding to
-             them.
+             and it.
              Hidden, not unmounted: hiding is what the design wants, and unmounting was
              what it quietly cost — coming back from planning rebuilt every row (the same
              half-second stall the row swap had, for the same reason; see ItemRow's
@@ -1592,7 +1461,6 @@ function onCorrected(res: { status: string; itemName?: string }) {
             :list="snapshot"
             :folder="f"
             :items="itemsByFolder.get(f.id) ?? NO_ITEMS"
-            :packed="packed"
           />
         </div>
         <!-- same split as the folders above: presence follows the DATA (v-if — most lists
@@ -1620,13 +1488,9 @@ function onCorrected(res: { status: string; itemName?: string }) {
 
         <!-- "Add folder" becomes an inline text field on tap and creates the folder once
              you commit — the AddFolder control My Gear shares.
-             v-show on the FACE: presence is constant, a switch mounts nothing, and it
-             is edit-face furniture, so it keeps its place through Trip with the rest of
-             the gear view rather than dropping out the frame Trip is pressed. (A
-             half-typed folder name can't leak
-             across modes — any pointer or Tab out of the input commits it via blur
-             before the mode can change.) -->
-        <AddFolder :key="listKey" v-show="face === 'edit'" data-view="gear" class="editor__addfolder" @add="(name) => c.addFolder(name)" />
+             (A half-typed folder name can't leak across views: any pointer or Tab out of
+             the input commits it before the mode can change.) -->
+        <AddFolder :key="listKey" data-view="gear" class="editor__addfolder" @add="(name) => c.addFolder(name)" />
       </div>
     </main>
 
@@ -1874,25 +1738,6 @@ function onCorrected(res: { status: string; itemName?: string }) {
 }
 /* the first-run pointer moved out of the column and onto the list switcher it
    points at — it lives in ListMenu now, tethered to that control */
-.packbar {
-  display: flex;
-  align-items: end;
-  gap: var(--space-4);
-}
-/* on a phone the count and its button are cells of the figures' table */
-@media (max-width: $bp-stack) {
-  .packbar {
-    display: contents;
-  }
-}
-/* taller than a figure, so it takes no height of its own from the line */
-.packbar__clear {
-  align-self: center;
-  justify-self: start;
-  margin-block: calc(-1 * var(--space-3));
-}
-/* .packbar__clear kept as the print-hide hook (see print.scss); its button styling
-   comes from the shared .btn--quiet */
 .editor__folders {
   display: flex;
   flex-direction: column;

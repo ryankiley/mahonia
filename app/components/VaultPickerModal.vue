@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconFormSquare, IconSquareCheck } from "~/icons/central";
+import { CheckEmptyGlyph, CheckOnGlyph } from "~/icons/mahonia";
 import { SvgIcon } from "~/utils/icon";
 import type { Unit } from "~~/shared/types";
 import type { VaultCapture } from "~~/shared/vault";
@@ -67,7 +67,7 @@ const groups = computed(() =>
           <label v-for="c in g.rows" :key="c.normKey" class="vpick__row">
             <!-- the site's checkbox: a real <input> laid invisibly over the icon
                  pair, so behaviour and focus stay native while the visuals are the
-                 same Square/SquareCheck the packing rows use. A bare checkbox here
+                 same circle and tick the list's rows use. A bare checkbox here
                  renders as the browser's blue, which is the one bit of chrome this
                  design never shows. -->
             <span class="check">
@@ -78,8 +78,8 @@ const groups = computed(() =>
                 :aria-label="`Add ${itemDisplayName(c.brand, c.name, c.variant)} to My Gear`"
                 @change="toggle(c.normKey)"
               />
-              <SvgIcon :icon="IconFormSquare" class="check__icon check__icon--empty" aria-hidden="true" />
-              <SvgIcon :icon="IconSquareCheck" class="check__icon check__icon--check" aria-hidden="true" />
+              <SvgIcon :icon="CheckEmptyGlyph" class="check__icon check__icon--empty" aria-hidden="true" />
+              <SvgIcon :icon="CheckOnGlyph" class="check__icon check__icon--check" aria-hidden="true" />
             </span>
             <span class="vpick__name">{{ itemDisplayName(c.brand, c.name, c.variant) }}</span>
             <span class="t-muted t-num vpick__weight">{{

@@ -7,8 +7,7 @@ import { tidyText } from "~~/shared/tidyText";
 import { bySortOrder, rowCount } from "~~/shared/weights";
 import { CHILDREN_BY_PARENT } from "~/components/ItemRow.vue";
 
-// The editor's folder — editable by default, a checklist in packing mode. The
-// share view (/s) renders ReadonlyFolderSection instead, so this component
+// The editor's folder. The share view (/s) renders ReadonlyFolderSection instead, so this component
 // (and the editor graph it pulls in) never ships to a read-only page.
 //
 // `items` is this folder's items, pre-grouped + sorted by the parent (one
@@ -17,15 +16,11 @@ import { CHILDREN_BY_PARENT } from "~/components/ItemRow.vue";
 // equivalent — one groupItemsByParent pass — reaches each ItemRow by inject
 // from GearEditor rather than through this header, so a structural edit
 // doesn't re-render every folder and leaf on its way down.)
-const props = withDefaults(
-  defineProps<{
-    list: ListSnapshot;
-    folder: Folder;
-    items: Item[];
-    packed?: boolean;
-  }>(),
-  { packed: false },
-);
+const props = defineProps<{
+  list: ListSnapshot;
+  folder: Folder;
+  items: Item[];
+}>();
 const c = useGearList();
 
 // while an item is being dragged, the source folder's body must let the lifted row
@@ -98,18 +93,12 @@ function onName(e: Event) {
       <FolderNameField
         :maxlength="MAX_FOLDER_NAME_LEN"
         :value="folder.name"
-        :disabled="packed"
         aria-label="Folder name"
         autocorrect="off"
         spellcheck="false"
         @change="onName"
       />
-      <!-- trailing actions read left→right: delete · reorder-grip (grip stays flush
-           at the edge, matching the item rows) -->
-      <!-- hidden in packing by the mode CSS (atoms/folder.scss), not a v-if: these
-           fourteen clusters (delete, grip, their tooltips) were the last
-           thing still MOUNTING on every packing→gear switch after the rows stopped —
-           ~240ms of the switch was rebuilding folder chrome. -->
+      <!-- the trailing actions: delete and the reorder grip, last as the item rows' is -->
       <template #actions>
         <button
           class="btn btn--icon btn--ghost foreground-quiet folder__bin"
@@ -138,12 +127,8 @@ function onName(e: Event) {
          Chromium-only. The chevron rotates in sync. -->
     <div class="folder__body">
       <div class="folder__bodyinner" :class="{ 'is-dragpass': anyItemDrag && !collapsed }" :style="{ '--rows': rows }">
-        <!-- The rows live one component down — a RENDER boundary, not a visual one
-             (FolderRows is a fragment; the DOM here is unchanged). This header
-             re-renders on every mode switch (`packed` is real: the name input's
-             disabled state, the grid), and before the split that re-render also
-             re-created every row vnode. FolderRows takes no mode-shaped props, so
-             a switch leaves its whole subtree untouched. -->
+        <!-- The rows live one component down: a RENDER boundary, not a visual one, so
+             renaming a folder leaves its rows alone. -->
         <FolderRows
           :list="list"
           :folder="folder"
@@ -181,12 +166,12 @@ function onName(e: Event) {
    the .folder__chev rotate) is the shared folder atom — atoms/folder.scss */
 .folder__bodyinner {
   /* the collapse clip (overflow:hidden, from the atom) clips BOTH axes, but a
-     phone's row grips take their tap boxes into the gutter, and a focus ring reaches
-     past the edge — so they'd be cropped. Push the clip box's right edge out into the gutter: margin +
+     phone's handles take their tap boxes into the gutter, and a focus ring reaches
+     past the edge — so they'd be cropped. Push the clip box's sides out into the gutter: margin +
      padding cancel, so content alignment is unchanged, and the collapse's vertical
      clip is untouched. */
-  margin-right: calc(-1 * var(--space-3));
-  padding-right: var(--space-3);
+  margin-inline: calc(-1 * var(--space-2)) calc(-1 * var(--space-3));
+  padding-inline: var(--space-2) var(--space-3);
 }
 /* the clip is lifted mid-drag so a lifted row can translate out of its source folder
    (a collapse animation never runs mid-drag, so dropping it is safe) */
