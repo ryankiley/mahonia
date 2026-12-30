@@ -190,8 +190,8 @@ describe("the gear link's preview", () => {
   it("names the page by the owner's chosen name, and says its counts as one line", () => {
     expect(sharedGearTitle(gear)).toBe("Sam’s gear");
     expect(sharedGearTitle({})).toBe("Shared gear");
-    expect(sharedGearSummary(gear)).toBe("5 pieces · 1 kit");
-    expect(sharedGearSummary({ items: [piece("Duplex", "Tent")] })).toBe("1 piece");
+    expect(sharedGearSummary(gear)).toBe("5 items · 1 kit");
+    expect(sharedGearSummary({ items: [piece("Duplex", "Tent")] })).toBe("1 item");
   });
 
   it("draws a card of pieces, not a weight, with the kinds it holds most of and its kits", () => {

@@ -591,7 +591,7 @@ const targetOptions = computed(() => folders.value.map((f) => ({ key: f.id, labe
         ref="searchEl"
         v-model="query"
         class="vp__search"
-        :label="`Search your ${tab}`"
+        label="Search"
       />
 
       <!-- offline: how old the copy is, or that there is none (with a failed read's own
@@ -655,9 +655,9 @@ const targetOptions = computed(() => folders.value.map((f) => ({ key: f.id, labe
               <span v-if="isInList(entry)" class="vp__inlist">Already added</span>
               <span v-else-if="isKit(entry)" class="vp__inlist">Kit · {{ counted(itemCount(entry), "item") }}</span>
               <!-- food says its calories, the number it's picked by (its weight is beside it) -->
-              <span v-else-if="tab === 'food' && entry.kcal" class="t-muted">{{ formatKcal(entry.kcal) }} kcal</span>
+              <span v-else-if="tab === 'food' && entry.kcal" class="t-faint">{{ formatKcal(entry.kcal) }} kcal</span>
             </span>
-            <span class="t-num vp__w">{{ formatWeight(entry.weightMg, entry.entryUnit ?? unit, { withUnit: false }) }}<span class="t-muted vp__unit">{{ entry.entryUnit ?? unit }}</span></span>
+            <span class="t-num vp__w">{{ formatWeight(entry.weightMg, entry.entryUnit ?? unit, { withUnit: false }) }}<span class="t-faint vp__unit">{{ entry.entryUnit ?? unit }}</span></span>
           </button>
         </li>
         </template>
@@ -748,11 +748,6 @@ const targetOptions = computed(() => folders.value.map((f) => ({ key: f.id, labe
 @media (min-width: $bp-full + 1px) {
   .vp {
     --vp-pad: var(--space-3);
-    /* ...and the corners follow it. Every ground in here (rows, the active tab, the
-       search well) sits --vp-pad in from the card's edge, so each is concentric at the
-       card's corner less that inset: 20 - 12 = 8px, the --radius-2 the mode bar's chips
-       wear. The .popover pin (20 - 8) is for its 8px inset. */
-    --popover-item-radius: calc(var(--radius-3) - var(--vp-pad));
     /* The grip hangs OUTSIDE the card (below), so the card can't clip: overflow:hidden
        cut the old straddling divider in half, a 1.5px sliver you could grab only on its
        inner 4.5px. The clipping the card did moves to the list, the one thing in here
@@ -843,7 +838,7 @@ const targetOptions = computed(() => folders.value.map((f) => ({ key: f.id, labe
 .vp__bar {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   margin-bottom: var(--space-2);
 }
 .vp__tabs {
@@ -1126,13 +1121,11 @@ const targetOptions = computed(() => folders.value.map((f) => ({ key: f.id, labe
 }
 .vp__w {
   flex: none;
-  color: var(--foreground-secondary);
 }
-/* The gap between the figure and its unit, the My Gear page row's (VaultGearRow's
-   .vault__unitwrap). A margin, because a space written before the unit in the template
+/* The gap between the figure and its unit, the My Gear page row's (.item__wunit). A margin, because a space written before the unit in the template
    is dropped by Vue's whitespace condensing and the row read "10g". */
 .vp__unit {
-  margin-left: 0.25ch;
+  margin-inline-start: var(--unit-gap);
 }
 /* CENTRED in the pane, both ways. These states have no rows to align to — they're
    a sentence about why the pane is empty — so left-aligning them at the top left
@@ -1144,7 +1137,7 @@ const targetOptions = computed(() => folders.value.map((f) => ({ key: f.id, labe
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: var(--space-3);
+  gap: var(--space-4);
   /* padding-BLOCK, not the shorthand: this block also matches the shared
      padding-inline rule above, and a `padding: x 0 y` shorthand silently zeroes the
      inline half of it — which left the empty state's text one full step to the left

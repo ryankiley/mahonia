@@ -175,7 +175,7 @@ describe("searchVaultRows — other scripts", () => {
 });
 
 describe("vaultTabOf — Gear, Kits or Food", () => {
-  it("puts a kit on Kits, food on Food, and everything else on Gear", () => {
+  it("puts a kit on Kits, food on Food, and everything else on Items", () => {
     expect(vaultTabOf(row({ name: "Cook kit", kind: "kit", parts: [] }))).toBe("kits");
     expect(vaultTabOf(row({ name: "Clif Bar", commonName: "Energy bar" }))).toBe("food");
     expect(vaultTabOf(row({ name: "Risotto", commonName: "Dinner" }))).toBe("food");

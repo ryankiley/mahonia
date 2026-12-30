@@ -210,7 +210,7 @@ watch(
               <TipButton
                 :icon="IconPlusMedium"
                 size="sm"
-                :tip="part.qty >= ownedOf(part.id) ? `You own ${ownedOf(part.id)}. To add another, edit this piece and raise “Number owned”.` : 'One more'"
+                :tip="part.qty >= ownedOf(part.id) ? `You own ${ownedOf(part.id)}. To add another, edit this item and raise “Number owned”.` : 'One more'"
                 :label="`One more ${part.name} in ${name}`"
                 :disabled="busy || part.qty >= partMax(part.id)"
                 @click="step(part.id, 1)"
@@ -326,9 +326,6 @@ watch(
 }
 .kitsec__line--gone {
   color: var(--foreground-tertiary);
-}
-.kitsec__gone {
-  font-style: italic;
 }
 .kitsec__step {
   display: inline-flex;
