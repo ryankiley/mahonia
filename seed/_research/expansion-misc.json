@@ -14,7 +14,7 @@
     {
       "brand": "Nitecore",
       "name": "NB5000",
-      "variant": "5000mAh",
+      "attributes": {"capacity_mah": 5000},
       "category_hint": "electronics",
       "common_name": "power bank",
       "weight_value": 115,
@@ -27,7 +27,7 @@
     {
       "brand": "Goal Zero",
       "name": "Flip 24 Power Bank",
-      "variant": "6700mAh",
+      "attributes": {"capacity_mah": 6700},
       "category_hint": "electronics",
       "common_name": "power bank",
       "weight_value": 4.6,
@@ -39,7 +39,6 @@
     {
       "brand": "Anker",
       "name": "511 Power Bank",
-      "variant": "PowerCore Fusion 5K, A1633",
       "attributes": {"capacity_mah": 5000},
       "category_hint": "electronics",
       "common_name": "power bank",

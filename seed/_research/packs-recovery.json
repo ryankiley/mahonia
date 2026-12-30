@@ -347,7 +347,7 @@
     {
       "brand": "Hyperlite Mountain Gear",
       "name": "Unbound 40",
-      "variant": "40L",
+      "attributes": {"volume_l": 40},
       "category_hint": "pack",
       "common_name": "backpack",
       "weight_value": 29.6,

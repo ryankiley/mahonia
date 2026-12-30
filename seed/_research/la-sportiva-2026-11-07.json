@@ -2571,7 +2571,7 @@
     {
       "brand": "La Sportiva",
       "name": "Softflask",
-      "variant": "500ml",
+      "attributes": {"volume_l": 0.5},
       "category_hint": "water",
       "common_name": "soft flask",
       "weight_value": 37,

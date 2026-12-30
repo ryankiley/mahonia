@@ -3407,7 +3407,6 @@
     {
       "brand": "Dermatone",
       "name": "Lip Balm",
-      "variant": "SPF 30",
       "category_hint": "consumable",
       "common_name": "lip balm",
       "weight_value": 4,
@@ -4374,7 +4373,7 @@
     {
       "brand": "Flextail",
       "name": "Zero Power 10000",
-      "variant": "10000mAh",
+      "attributes": {"capacity_mah": 10000},
       "category_hint": "electronics",
       "common_name": "power bank",
       "weight_value": 145,
@@ -4706,7 +4705,6 @@
     {
       "brand": "Gear Aid",
       "name": "Tenacious Tape Gear Patches",
-      "variant": "Camping, Wildlife, Outdoor",
       "category_hint": "other",
       "common_name": "repair patches",
       "weight_value": 23,

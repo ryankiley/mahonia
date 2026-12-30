@@ -192,7 +192,7 @@
     {
       "brand": "Jetboil",
       "name": "Zip Fast Boil System",
-      "variant": "0.8L",
+      "attributes": {"volume_l": 0.8},
       "category_hint": "cook",
       "common_name": "stove system",
       "weight_value": 324,
@@ -205,7 +205,7 @@
     {
       "brand": "Jetboil",
       "name": "MicroMo Cooking System",
-      "variant": "0.8L",
+      "attributes": {"volume_l": 0.8},
       "category_hint": "cook",
       "common_name": "stove system",
       "weight_value": 340,

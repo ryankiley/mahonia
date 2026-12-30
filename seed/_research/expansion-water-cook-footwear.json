@@ -26,7 +26,7 @@
     {
       "brand": "Grayl",
       "name": "GeoPress Purifier Bottle",
-      "variant": "24 fl oz",
+      "attributes": {"volume_l": 0.71},
       "category_hint": "water",
       "common_name": "water purifier",
       "weight_value": 15.9,
@@ -38,7 +38,7 @@
     {
       "brand": "Grayl",
       "name": "UltraPress Purifier Bottle",
-      "variant": "16.9 fl oz",
+      "attributes": {"volume_l": 0.5},
       "category_hint": "water",
       "common_name": "water purifier",
       "weight_value": 10.9,
@@ -102,7 +102,7 @@
     {
       "brand": "BioLite",
       "name": "Charge 80 PD",
-      "variant": "20000mAh",
+      "attributes": {"capacity_mah": 20000},
       "category_hint": "electronics",
       "common_name": "power bank",
       "weight_value": 465,

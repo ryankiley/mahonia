@@ -98,7 +98,7 @@
     {
       "brand": "Apple",
       "name": "Watch SE 3",
-      "variant": "44mm, Aluminum, GPS",
+      "variant": "44mm, GPS",
       "category_hint": "electronics",
       "common_name": "Smartwatch",
       "weight_value": 32.9,
@@ -110,7 +110,7 @@
     {
       "brand": "Apple",
       "name": "Watch SE 3",
-      "variant": "44mm, Aluminum, GPS + Cellular",
+      "variant": "44mm, GPS + Cellular",
       "category_hint": "electronics",
       "common_name": "Smartwatch",
       "weight_value": 33,
@@ -122,7 +122,7 @@
     {
       "brand": "Apple",
       "name": "Watch SE 3",
-      "variant": "40mm, Aluminum, GPS",
+      "variant": "40mm, GPS",
       "category_hint": "electronics",
       "common_name": "Smartwatch",
       "weight_value": 26.3,
@@ -134,7 +134,7 @@
     {
       "brand": "Apple",
       "name": "Watch SE 3",
-      "variant": "40mm, Aluminum, GPS + Cellular",
+      "variant": "40mm, GPS + Cellular",
       "category_hint": "electronics",
       "common_name": "Smartwatch",
       "weight_value": 26.4,

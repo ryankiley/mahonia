@@ -180,7 +180,7 @@
     {
       "brand": "Elecjet",
       "name": "PowerPie P20",
-      "variant": "20000mAh",
+      "attributes": {"capacity_mah": 20000},
       "category_hint": "electronics",
       "common_name": "power bank",
       "weight_value": 388,

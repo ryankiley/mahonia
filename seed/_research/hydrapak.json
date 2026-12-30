@@ -52,7 +52,7 @@
     {
       "brand": "HydraPak",
       "name": "SkyFlask Made For Hydrogel",
-      "variant": "350ml",
+      "attributes": {"volume_l": 0.35},
       "category_hint": "water",
       "common_name": "soft flask",
       "weight_value": 64,
@@ -64,7 +64,7 @@
     {
       "brand": "HydraPak",
       "name": "UltraFlask+",
-      "variant": "500ml",
+      "attributes": {"volume_l": 0.5},
       "category_hint": "water",
       "common_name": "water filter",
       "weight_value": 65,
@@ -100,7 +100,7 @@
     {
       "brand": "HydraPak",
       "name": "PackFlask+",
-      "variant": "750ml",
+      "attributes": {"volume_l": 0.75},
       "category_hint": "water",
       "common_name": "water filter",
       "weight_value": 116,
@@ -112,7 +112,7 @@
     {
       "brand": "HydraPak",
       "name": "SpeedCup",
-      "variant": "200ml",
+      "attributes": {"volume_l": 0.2},
       "category_hint": "cook",
       "common_name": "cup",
       "weight_value": 10,
@@ -196,7 +196,7 @@
     {
       "brand": "HydraPak",
       "name": "Contour Lumbar Reservoir",
-      "variant": "1.5L",
+      "attributes": {"volume_l": 1.5},
       "category_hint": "water",
       "common_name": "water reservoir",
       "weight_value": 128,
@@ -304,7 +304,7 @@
     {
       "brand": "HydraPak",
       "name": "HydraSleeve Reservoir",
-      "variant": "3L",
+      "attributes": {"volume_l": 3},
       "category_hint": "water",
       "common_name": "water reservoir",
       "weight_value": 308,
@@ -388,7 +388,7 @@
     {
       "brand": "HydraPak",
       "name": "Seeker+ Gravity Filter Kit",
-      "variant": "6L",
+      "attributes": {"volume_l": 6},
       "category_hint": "water",
       "common_name": "water filter",
       "weight_value": 524,
@@ -400,7 +400,7 @@
     {
       "brand": "HydraPak",
       "name": "Expedition Water Bag",
-      "variant": "8L",
+      "attributes": {"volume_l": 8},
       "category_hint": "water",
       "common_name": "water reservoir",
       "weight_value": 257,
@@ -460,7 +460,7 @@
     {
       "brand": "HydraPak",
       "name": "Flux+ Collapsible Bottle",
-      "variant": "1.5L",
+      "attributes": {"volume_l": 1.5},
       "category_hint": "water",
       "common_name": "water filter",
       "weight_value": 143,

@@ -87,7 +87,7 @@
     {
       "brand": "Jetboil",
       "name": "Stash Cooking System",
-      "variant": "0.8L",
+      "attributes": {"volume_l": 0.8},
       "category_hint": "cook",
       "common_name": "stove system",
       "weight_value": 7.1,
@@ -183,7 +183,7 @@
     {
       "brand": "Snow Peak",
       "name": "Trek 700 Titanium",
-      "variant": "700ml",
+      "attributes": {"volume_l": 0.7},
       "category_hint": "cook",
       "common_name": "pot",
       "weight_value": 4.8,
@@ -218,7 +218,7 @@
     {
       "brand": "Vargo",
       "name": "BOT 700",
-      "variant": "700ml",
+      "attributes": {"volume_l": 0.7},
       "category_hint": "cook",
       "common_name": "pot",
       "weight_value": 4.8,
@@ -241,7 +241,7 @@
     {
       "brand": "Sea to Summit",
       "name": "Frontier UL Collapsible Cup",
-      "variant": "400 ml",
+      "attributes": {"volume_l": 0.4},
       "category_hint": "cook",
       "common_name": "cup",
       "weight_value": 53,

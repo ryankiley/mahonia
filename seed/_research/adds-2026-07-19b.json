@@ -230,7 +230,7 @@
     {
       "brand": "Patagonia",
       "name": "Terravia Mini Hip Pack",
-      "variant": "1 L",
+      "attributes": {"volume_l": 1},
       "category_hint": "pack",
       "common_name": "fanny pack",
       "weight_value": 111,
@@ -242,7 +242,7 @@
     {
       "brand": "Patagonia",
       "name": "Ultralight Black Hole Tote Pack",
-      "variant": "27 L",
+      "attributes": {"volume_l": 27},
       "category_hint": "pack",
       "common_name": "tote bag",
       "weight_value": 13.05,
@@ -254,7 +254,7 @@
     {
       "brand": "REI Co-op",
       "name": "Flash 18",
-      "variant": "18 L",
+      "attributes": {"volume_l": 18},
       "category_hint": "pack",
       "common_name": "backpack",
       "weight_value": 9.5,
@@ -266,7 +266,7 @@
     {
       "brand": "Grayl",
       "name": "GeoPress Ti",
-      "variant": "24 fl oz",
+      "attributes": {"volume_l": 0.71},
       "category_hint": "water",
       "common_name": "water filter",
       "weight_value": 570,
@@ -303,7 +303,7 @@
     {
       "brand": "Fire Maple",
       "name": "Petrel Ultralight G3 HX Pot",
-      "variant": "600ml",
+      "attributes": {"volume_l": 0.6},
       "category_hint": "cook",
       "common_name": "pot",
       "weight_value": 162,
