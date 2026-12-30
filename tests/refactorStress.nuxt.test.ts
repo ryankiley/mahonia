@@ -92,7 +92,7 @@ describe("extracted models under sustained edits", () => {
       } }]);
       const selection = n % 14 === 12 ? UNASSIGNED : n % 14 === 13 ? null : `p${n % 14}`;
       editor.personFilter.selected.value = selection;
-      editor.mode.value = (["edit", "pack", "plan"] as const)[n % 3]!;
+      editor.mode.value = (["edit", "plan"] as const)[n % 2]!;
       await nextTick();
 
       const rows = expectedRows(selection);
@@ -100,8 +100,6 @@ describe("extracted models under sustained edits", () => {
       expect(editor.view.value.totals?.totalMg).toBe(totalMg(rows));
       const countable = rows.filter((row) => row.unitWeightMg > 0);
       expect(editor.packProgress.value).toEqual({ total: countable.length, done: countable.filter((row) => row.packed).length });
-      // the folders' packing form: Packing's, and held through the Trip that follows it here
-      expect(editor.packed.value).toBe(n % 3 !== 0);
       // the walker: a picked person's own rows, else every pack shared across everyone
       const own = selection && selection !== UNASSIGNED;
       const share = own ? 1 : snapshot.value.people!.length;

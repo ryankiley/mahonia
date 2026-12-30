@@ -46,8 +46,8 @@ const copyrightYear = new Date().getFullYear();
             in, and the dates of the trip it’s for.
           </li>
           <li>
-            Flip the same list into a checklist for the night before, and check things off as they
-            go in the pack.
+            Every item has a checkbox, so you check things off the same list as they go in the
+            pack.
           </li>
           <li>
             The Trip tab plans the walk itself. Add a trail as a link or a map file, or draw it on

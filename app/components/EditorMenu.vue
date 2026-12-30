@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { IconBubbleQuestion, IconBug, IconCircleMinus, IconFileArrowLeftIn, IconKeyboard, IconSafeSimple, IconSquareDottedBehindSquare, IconTrashCan, IconUserAdd, IconWeight } from "~/icons/central";
+import { CheckEmptyGlyph } from "~/icons/mahonia";
 import { SvgIcon } from "~/utils/icon";
 
 // The editor's ⋯ menu — the list of actions, NOT the button that opens it. The
@@ -39,10 +40,12 @@ const props = defineProps<{
   gearToAdd: boolean;
   /** the Trip tab is showing, whose calories your weight feeds */
   planning: boolean;
+  /** something on the list is checked off */
+  packed: boolean;
 }>();
 
 /** the rows' events — the table below names one per row, and the foot two more */
-type MenuEvent = "people" | "add-gear" | "duplicate" | "import" | "weight" | "shortcuts" | "feedback";
+type MenuEvent = "people" | "add-gear" | "clear-checks" | "duplicate" | "import" | "weight" | "shortcuts" | "feedback";
 type FootEvent = "forget" | "delete";
 // call signatures rather than the object form, so that one overload takes a row's
 // event as the UNION the table stores — `emit(a.event)` needs that; the object form
@@ -87,6 +90,9 @@ const MENU_ACTIONS: MenuAction[] = [
   // and goes nowhere, so it sits with People, above the run that makes another list.
   // Absent while there's nothing to add (all of it is in My Gear, or no account).
   { label: "Add to My Gear…", icon: IconSafeSimple, event: "add-gear", hidden: () => !props.gearToAdd },
+  // the next trip's first act, and nobody's while packing for this one: a row in here, with
+  // the empty box it leaves
+  { label: "Clear checks…", icon: CheckEmptyGlyph, event: "clear-checks", hidden: () => !props.packed },
   // …and everything below it makes ANOTHER list: a copy of this one, or one read out
   // of a file. Duplicate/Import are one run for that reason — People leads the menu
   // instead because it acts on the list you are looking at, and doesn't navigate away

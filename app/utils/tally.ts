@@ -13,7 +13,6 @@ type TallyName =
   | "list_created"
   | "import"
   | "share_link_copied"
-  | "packing_opened"
   | "trip_opened"
   | "sign_in";
 

@@ -1,4 +1,4 @@
-// Packing-mode ticks: what a row's box STANDS FOR, and what a tick on it writes.
+// Packing ticks: what a row's box STANDS FOR, and what a tick on it writes.
 //
 // ONE rule, resolved in one place: a box stands for the row's own line — unless the
 // row is a bare group, which has no line of its own — plus every child of it the page

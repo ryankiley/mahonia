@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import ItemRow from "~/components/ItemRow.vue";
-import { mountRowOver, rowProvides, showChecklistFace } from "./helpers/itemRow";
+import { mountRowOver, rowProvides } from "./helpers/itemRow";
 import { sortedPeople } from "~~/shared/people";
 import type { Item, ListSnapshot, Person } from "~~/shared/types";
 import { blankList, item as baseItem } from "./helpers/list";
@@ -168,27 +168,9 @@ describe("carried by — the row's picker + the filter attribute", () => {
     expect(w.find(".item__person-btn").exists()).toBe(false);
   });
 
-  it("the checklist face shows the row's carrier where the edit face does: a dot that says who", async () => {
-    // Mount the checklist face by setting the latch DIRECTLY. The singleton's own
-    // mode→latch watcher was created inside the first mounted row's setup scope,
-    // so it died with that row's unmount — flipping `mode` here would reach nobody.
-    showChecklistFace();
-    const w = mountRow([item({ personId: "sam" })]);
-    await w.vm.$nextTick();
-    const tag = w.get(".item--check .item__cperson");
-    expect(tag.get(".swatch").attributes("aria-label")).toBe("Carried by Sam");
-    // the name itself, for the printed sheet
-    expect(tag.text()).toBe("Sam");
-    useEditorMode().mode.value = "edit";
-  });
-
-  it("keeps the carrier's place on a checklist row nobody carries, and names nobody there", async () => {
-    showChecklistFace();
-    const w = mountRow([item()]);
-    await w.vm.$nextTick();
-    const tag = w.get(".item--check .item__cperson");
-    expect(tag.find(".swatch").exists()).toBe(false);
-    expect(tag.text()).toBe("");
-    useEditorMode().mode.value = "edit";
+  it("names a row's carrier beside the dot, for the printed sheet", () => {
+    const btn = mountRow([item({ personId: "sam" })]).get(".item__person-btn");
+    expect(btn.find(".swatch").exists()).toBe(true);
+    expect(btn.text()).toBe("Sam");
   });
 });

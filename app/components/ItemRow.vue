@@ -1,5 +1,6 @@
 <script lang="ts">
-import { IconArrowsRepeatCircle, IconCodeTree, IconCheckmark1Medium, IconChevronDownMedium, IconCircleDotsCenter1, IconDotGrid2x3, IconFashion, IconFormSquare, IconSlideAdd, IconListAdd, IconMinusMedium, IconPencil2, IconPlusMedium, IconSquareCheck, IconSquareMinus, IconTextIndentLeft, IconTextIndentRight, IconTrashCan, IconUserEdit, IconSafeSimple } from "~/icons/central";
+import { IconArrowsRepeatCircle, IconCodeTree, IconCheckmark1Medium, IconChevronDownMedium, IconCircleDotsCenter1, IconDotGrid2x3, IconFashion, IconSlideAdd, IconListAdd, IconMinusMedium, IconPencil2, IconPlusMedium, IconTextIndentLeft, IconTextIndentRight, IconTrashCan, IconUserEdit, IconSafeSimple } from "~/icons/central";
+import { CheckEmptyGlyph, CheckMixedGlyph, CheckOnGlyph } from "~/icons/mahonia";
 import type { InjectionKey, Ref } from "vue";
 import type { Item as ItemT, Person, Unit } from "~~/shared/types";
 
@@ -53,7 +54,7 @@ import { consumableIcon } from "~/utils/itemMarks";
 import { isKitWorthy, isVaultWorthy, kitKey, vaultNormKey, vaultRowFields } from "~~/shared/vault";
 import { motionIsInstant } from "~/plugins/inputModality.client";
 
-// The editor's row — editable by default, a checklist row in packing mode. A nested item
+// The editor's row, with a checkbox in front for packing. A nested item
 // renders the SAME row with `nested` set (indented, one level only). The share view
 // (/s) renders ReadonlyItemRow instead, so this component (and the editor graph it
 // pulls in) never ships to a read-only page.
@@ -67,11 +68,6 @@ const props = withDefaults(
     // (null = first row) — drives the indent affordance + its nest target, so a
     // name/weight-sorted folder indents under the row you actually see above
     prevId?: string | null;
-    // NO `packed` prop — deliberately. Which face of the row shows (checklist vs
-    // editable) is decided by CSS off the editor body's data-face (atoms/item.scss);
-    // as a prop, every mode switch re-rendered every row on the page. Handlers that
-    // need the mode read useEditorMode at CALL time, which registers no reactive
-    // dependency — see that composable's header.
     nested?: boolean;
     // the parent row's EFFECTIVE person, for a nested row to fall back to (the
     // parent renders its own children, so the one-level inherit rule needs no
@@ -96,11 +92,6 @@ const { hasVault, vaultKnown } = useVaultAccess();
 // refs rather than holding a cache of its own.
 const { vaultGear, vaultGearAsked, vaultGearSettled } = c;
 
-// The two mount latches (each row face mounts the first time its mode is entered and
-// then stays, CSS-hidden elsewhere) and the mode itself, for event handlers only —
-// neither `mode` nor anything else here changes per switch in a way this row renders.
-const { mode: editorMode, everEdit, everPacked } = useEditorMode();
-
 // ---- nesting: children render as the SAME row, indented under this one ----
 // A row with children is a "group": its weight column shows the group total (own +
 // children, read-only, like a folder subtotal); the children carry the real editable
@@ -111,16 +102,15 @@ const children = computed(() =>
 );
 const isParent = computed(() => children.value.length > 0);
 // A group holding NOTHING of its own — where the row's per-unit cells stand down (the
-// count and the two class marks). One predicate in shared/weights so this row, the
-// checklist face below it and the read views can't drift on which rows are bare; and
+// count and the two class marks). One predicate in shared/weights so this row
+// and the read views can't drift on which rows are bare; and
 // the reason it isn't simply `isParent` is that a group carrying a real weight or real
 // calories still has something for those controls to act on, and this app doesn't hide
 // a number it can't also correct. See isBareGroup.
 const bareGroup = computed(() => isBareGroup(props.item, isParent.value));
 // collapse a nested group — hide/show its children, persisted per item id (pure UI
 // state, never sent to the server), mirroring the folder collapse. Only meaningful on
-// a parent row. It applies in PACKING mode too (the checklist face draws its own
-// chevron), and the group's tick rolls the folded rows up deliberately: they are your
+// a parent row. The group's tick rolls the folded rows up deliberately: they are your
 // own rows, put away by you, which is not the case the filter guards against.
 // Adopted on MOUNT rather than at setup (usePersistedCollapse.useFor), so the first
 // paint is the same expanded one the server drew.
@@ -244,10 +234,6 @@ function onGripKey(e: KeyboardEvent) {
 const wrapRef = useTemplateRef<HTMLElement>("wrapRef");
 const isPendingBlank = computed(() => c.pendingBlankId.value === props.item.id);
 function onRowBlur(e: FocusEvent) {
-  // packing mode shares the row wrapper but has no editable fields — a checkbox
-  // blur must never discard a (still-unnamed) row. Read at call time: a handler
-  // read of the mode ref registers no reactive dependency (see useEditorMode).
-  if (editorMode.value === "pack") return;
   const next = e.relatedTarget as Node | null;
   if (wrapRef.value?.contains(next)) return; // focus moved within the row — keep
   // focus left the window entirely (alt-tab / app switch) rather than moving
@@ -282,7 +268,7 @@ function foldAway(): boolean {
   // the cluster's BOXED parts: .item__meta and the .item__trail inside it are both
   // display:contents (no box, so no opacity) — the marks and actions sit under the
   // second one. The same selector FolderRows' arrival fades.
-  const controls = [...wrap.querySelectorAll<HTMLElement>(".item__meta > :not(.item__trail), .item__meta > .item__trail > *")];
+  const controls = [...wrap.querySelectorAll<HTMLElement>(".item__check, .item__meta > :not(.item__trail), .item__meta > .item__trail > *")];
   wrap.style.display = "grid";
   wrap.style.gridTemplateRows = "1fr";
   wrap.style.contentVisibility = "visible"; // its paint containment would clip the field
@@ -620,9 +606,9 @@ const nameEditing = ref(false);
 // a person editing the weight is editing the row, and the gear type, size and note are
 // one tab away from there too (Ryan, 2026-09-12: "clicking into any text field on the
 // row should probably expose all rows"). Fields only: the row's buttons and menus take
-// focus as well, and opening the ⋯ menu is not editing.
+// focus as well, and neither opening the ⋯ menu nor ticking the box is editing.
 function onFieldFocus(e: FocusEvent) {
-  if ((e.target as HTMLElement | null)?.matches?.("input, textarea")) nameEditing.value = true;
+  if ((e.target as HTMLElement | null)?.matches?.("input:not([type=checkbox]), textarea")) nameEditing.value = true;
 }
 // A GROUP's own name is already the everyday label — that's where it comes from
 // (useGearList.containerFor lifts the wrapped product's common name up to be the
@@ -657,14 +643,6 @@ const restShown = computed(() => cnameShown.value || variantShown.value || ownWe
 const typeLineShown = computed(() => productShown.value || restShown.value);
 const subShown = computed(() => typeLineShown.value || noteShown.value);
 const rowName = computed(() => props.item.groupName || props.item.name);
-/** what follows the product on that line, as text, for the checklist face */
-const captionParts = computed(() =>
-  [
-    { is: "type", text: product.value ? "" : props.item.commonName },
-    { is: "variant", text: props.item.variant },
-    { is: "weight", text: ownWeightText.value },
-  ].filter((part) => part.text),
-);
 const ownWeightText = computed(() => {
   if (!isParent.value || isWater.value || props.item.unitWeightMg <= 0) return "";
   const own = ownWeightLabel(props.item, rowUnit.value);
@@ -692,11 +670,7 @@ const noCount = computed(() => !isWater.value && (bareGroup.value || !!ownWeight
 const fitNote = () => fitTextarea(noteRef.value);
 // Both triggers, because either can put text in front of a box that hasn't measured
 // it: a note arriving from outside (the list loading in, a collaborator's edit on the
-// poll), and the field coming into being, which is the moment the template ref gets an
-// element. That is `noteShown` turning true (it is v-if'd), and it is also the edit face
-// being built at all: on a page opened in Packing or Trip that is the first switch to
-// Gear (useEditorMode's latch), long after this row's setup, and a watch on `noteShown`
-// alone left every note on such a page one line high.
+// poll), and the field coming into being (it is v-if'd on noteShown).
 if (needsTextareaFit) {
   watch(() => props.item.description, () => nextTick(fitNote));
   watch(noteRef, fitNote, { flush: "post" });
@@ -1083,8 +1057,6 @@ const overflowActions = computed(() => {
 // "Fix for everyone": only offered once the user's weight diverges from the
 // catalog value they linked — i.e. they think the canonical spec is wrong.
 // A plain free-typed override (no catalog link) never nags.
-// (Its old `!packed` term moved to CSS with the rest of the mode gating — packing
-// hides the whole under-row reveal; atoms/item.scss.)
 // "Diverges" is judged as the row READS, in its own unit: grams print no decimals, so
 // a catalog 887,340 mg under an imported 887,000 said "Catalog: 887 g" beneath a row
 // already reading 887 g. Milligrams the row can't show are not a disagreement.
@@ -1127,8 +1099,6 @@ function dismissFix() {
 </script>
 
 <template>
-  <!-- one wrapper for BOTH modes, so a parent row's nested children render (and are
-       checkable) in packing mode too — the packed branch swaps only the row itself -->
   <!-- data-person: the row's effective carrier as a SLOT ("u" = unassigned), matched
        by the body's data-filter-person in CSS (atoms/item.scss) — the filter reaches
        this row only as an ancestor attribute, never as a prop -->
@@ -1143,99 +1113,29 @@ function dismissFix() {
     @focusin="onRowFocusIn"
     @click.capture="flushPendingEdit"
   >
-    <!-- editing↔packing swap, decided by CSS rather than by this component. Which face
-         shows follows the editor body's data-rowface (atoms/item.scss), and so does
-         what a switch animates: the marks one face has and the other doesn't, and the
-         name sliding the checkbox's width. (A row whose faces differ in height eases
-         to the new one: GearEditor's row fold.) What this template decides is only
-         whether each face has ever been NEEDED (the useEditorMode latches): a face
-         mounts the first time its mode is entered and then stays for the page's life,
-         display:none'd in the other modes. So a mode switch mounts nothing, unmounts
-         nothing, and re-renders nothing here — flipping one body attribute is the
-         entire act. The checklist face never mounts for a list that never enters
-         packing mode, and a list OPENED in packing builds no edit faces either. -->
-      <label v-if="everPacked" class="item-row item item--check" :class="{ 'item--done': tick === 'checked' }">
-      <!-- checkbox visuals come from the icon set (Square empty / SquareCheck checked —
-           the same glyph as the header's packing toggle, and the two share an identical
-           outer square so the swap reads as the tick appearing); the real <input> stays
-           on top, invisible but focusable, so behavior + focus stay native -->
-      <!-- the shared .check atom (controls.scss); .item__box stays on the input for
-           the print sheet's colour rule -->
-      <!-- The three states of `tick` (shared/packing, which holds the rule): checked,
-           MIXED — the native indeterminate property, which the atom draws as a dash and
-           the accessibility tree reads as "mixed" — and clear. Plus "none", a bare group
-           whose children a person filter has all hidden: it stands for no row, so the
-           box is disabled rather than writing a flag no view would draw. -->
-      <span class="check">
+    <div class="item-row item" :class="{ 'item--done': tick === 'checked' }" @focusin="onFieldFocus">
+      <!-- THE BOX (the shared .check atom, controls.scss), in front of every row as on any
+           checklist. The three states of `tick` (shared/packing, which holds the rule):
+           checked, MIXED (the native indeterminate property, drawn as a dash and read as
+           "mixed"), and clear. Plus "none", a bare group whose children a person filter has
+           all hidden: it stands for no row, so the box is disabled, as it is on a row still
+           waiting for its name. -->
+      <span class="check item__check">
         <input
           type="checkbox"
           class="check__box item__box"
           :checked="tick === 'checked'"
           :indeterminate="tick === 'mixed'"
-          :disabled="tick === 'none'"
+          :disabled="tick === 'none' || isPendingBlank"
           :aria-label="`Packed: ${editableName || 'item'}`"
           @change="onTick($event)"
         />
-        <!-- the row's own glyph size, drawing the same flat 1.5px line -->
-        <SvgIcon :icon="IconFormSquare" class="check__icon check__icon--empty" aria-hidden="true" />
-        <!-- the dash, on GROUP rows only: a leaf's box stands for exactly one row and
-             can never be mixed, and this is a third inline SVG on every row of a long
-             checklist. It is also what the atom's own :indeterminate rule keys on to
-             know this .check has a mixed face to swap in (controls.scss). -->
-        <SvgIcon v-if="isParent" :icon="IconSquareMinus" class="check__icon check__icon--mixed" aria-hidden="true" />
-        <SvgIcon :icon="IconSquareCheck" class="check__icon check__icon--check" aria-hidden="true" />
+        <SvgIcon :icon="CheckEmptyGlyph" class="check__icon check__icon--empty" aria-hidden="true" />
+        <!-- the dash, on GROUP rows only: a leaf's box stands for one row and is never mixed.
+             It is also what the atom's :indeterminate rule keys on (controls.scss) -->
+        <SvgIcon v-if="isParent" :icon="CheckMixedGlyph" class="check__icon check__icon--mixed" aria-hidden="true" />
+        <SvgIcon :icon="CheckOnGlyph" class="check__icon check__icon--check" aria-hidden="true" />
       </span>
-      <span class="item__cname" :class="{ 'item__cname--group': isParent }"><ItemName :item="item" :group="isParent" /><span v-if="isParent && rowKcal > 0" class="t-muted item__gkcalinline"> · {{ formatKcal(rowKcal) }} kcal</span><NestChevron
-          v-if="isParent"
-          :collapsed="nestCollapsed"
-          :label="rowName || 'group'"
-          stop
-          @mousedown.prevent
-          @toggle="toggleNest"
-        /></span>
-      <!-- FROM HERE ON THIS FACE IS THE EDIT ROW, READ. Packing is Gear with a checkbox
-           in front (Ryan, 2026-12-15: "I just want packing to feel like gear mode but
-           with a checkmark"), so every cell below says what the edit face's cell says,
-           in its place and its voice, with the controls taken out: the count, the
-           weight and its unit, the worn/consumable mark, and the gear type, variant
-           and note under the name. A switch then changes only what one face has and
-           the other doesn't (atoms/item.scss).
-           The count is the stepper's number: no cell on a bare group (the weight
-           beside it is the group's total, which the count is already inside), water's
-           litres with their L. The × after it is the phone line's punctuation, as the
-           edit row's is. -->
-      <span v-if="!noCount" class="t-num item__cqty" :class="{ 'item__cqty--one': !isWater && item.qty === 1, 'item__cqty--water': isWater }"><span class="item__cqtynum">{{ isWater ? litersDisplay : item.qty }}</span><span class="t-muted item__cqtyunit">{{ isWater ? "L" : "×" }}</span></span>
-      <!-- the weight the edit row's field holds (one of the thing, a group's total,
-           water's from its litres), its unit, and an empty box the width of the edit
-           row's unit chevron, so the figure ends where the field's does whatever the
-           unit. A dash for no weight, the field's placeholder. -->
-      <span class="t-num item__cweight" :class="{ 'item__cweight--derived': isWater || isParent, 'item__cweight--alone': noCount }"><span class="item__cweightnum">{{ (isParent ? groupWeight : weightDisplay) || "—" }}</span><span class="t-muted item__cwunit">{{ rowUnit }}<span v-if="ownWeightText" class="item__total"> total</span></span><span class="item__cwchev" aria-hidden="true" /></span>
-      <!-- the edit row's trailing places, read: the mark where its class cell is lit (the
-           shared static chip, atoms/item.scss, for worn and consumable; water's fixed
-           droplet), and on a list that names people the carrier's dot where its person
-           button is, the group's on a row that inherits it, as that button shows. The
-           dashed ring and the person-with-a-pencil of a row with nothing set are the
-           edit row's controls and only that, so nothing stands for them, but the
-           carrier's place stays: the mark in front of it holds still either way. The
-           carrier's name is for paper (print.scss), where a dot's colour may not print
-           and nothing can be hovered. -->
-      <span class="item__ctrail">
-        <span v-if="isWater || (classCellShown && rowClass !== 'base')" class="item__cclass">
-          <span v-if="isWater" class="item__clsfixed" role="img" aria-label="Consumable"><SvgIcon :icon="consumableGlyph" /></span>
-          <span v-else class="item__mark item__mark--static" role="img" :aria-label="classTitle"><SvgIcon :icon="classGlyph" /></span>
-        </span>
-        <span v-if="peopleSorted.length" class="item__cperson"><template v-if="rowPerson"><span class="swatch" role="img" :aria-label="personTitle" :title="personTitle" :style="{ background: personColor(rowPerson) }" /><span class="item__cperson-name" aria-hidden="true">{{ rowPerson.name }}</span></template></span>
-      </span>
-      <!-- the sub-line, the edit face's (.item__subfields) as text: the gear type and the
-           variant on one line, the note after them where it fits and on a line of its own
-           where it doesn't. -->
-      <span v-if="product || captionParts.length || item.description" class="item__csub">
-        <span v-if="product || captionParts.length" class="item__cgtype-line"><span v-if="product" class="item__cgtype">{{ product }}</span><span v-if="captionParts.length" class="item__gtype-rest" :class="{ item__follow: product }"><template v-for="(part, i) in captionParts" :key="part.is"><span v-if="i" class="item__cdot" aria-hidden="true"> · </span><span :class="part.is === 'variant' ? 'item__cvariant' : 'item__cgtype'">{{ part.text }}</span></template></span></span>
-        <span v-if="item.description" class="item__cnote">{{ item.description }}</span>
-      </span>
-    </label>
-
-    <div v-if="everEdit" class="item-row item" @focusin="onFieldFocus">
       <!-- editable row (default) -->
       <!-- focusin (it bubbles, unlike focus) rather than binding ItemInput's own input:
            the name cell is the whole "what is this item" affordance, so landing anywhere
@@ -1286,9 +1186,6 @@ function dismissFix() {
              has to sit directly under that name at every width — under the row it landed
              beneath the qty · weight line on a phone, describing the wrong thing. This
              is also what puts the two fields next in the tab order after the name.
-             Editing only: the checklist row shows a saved gear type and note as plain
-             text (.item__csub) — nothing there is editable; packing hides this whole face
-             (atoms/item.scss).
              The .reveal wrapper is a grid whose row animates 1fr↔0fr (Safari-safe slide);
              the two inputs share one inner child so that single-child slide stays clean. -->
         <Transition name="reveal">
@@ -1437,8 +1334,7 @@ function dismissFix() {
              two buttons it reads as the stepper's value rather than as a third
              control (see .item__qty--step).
              ON THE DESKTOP GRID ONLY. Every part of the row is rendered here and the
-             MODE picks which parts show, the same division the editing↔packing swap
-             makes: a media query can decide this, a prop would re-render every row on
+             WIDTH picks which parts show, in CSS: a prop would re-render every row on
              every resize. The mobile line is where the ± stand down and the "×" comes
              back to punctuate the count instead — nine controls already share 343px
              there, and with no columns to separate them the stepper's + landed
@@ -1820,7 +1716,11 @@ function dismissFix() {
               tooltip
             >
               <template #trigger>
-                <span v-if="rowPerson" class="swatch" :style="{ background: personColor(rowPerson) }" aria-hidden="true" />
+                <template v-if="rowPerson">
+                  <span class="swatch" :style="{ background: personColor(rowPerson) }" aria-hidden="true" />
+                  <!-- for paper (print.scss), where a dot's color may not print -->
+                  <span class="item__carriedby" aria-hidden="true">{{ rowPerson.name }}</span>
+                </template>
                 <!-- nobody yet: the person with a pencil, "set who", rather than the
                      bare person, which read as a fact about the row and not as
                      something to press (Ryan, 2026-11-25) -->
@@ -1922,7 +1822,7 @@ function dismissFix() {
       </div>
     </div>
 
-    <!-- nested items: the SAME row, one level down (checklist rows in packing mode), in a
+    <!-- nested items: the SAME row, one level down in a
          block indented behind a hairline thread line. Their real weights sum into this row's
          weight column. New children come from the ListPlus action above OR the ever-present
          "Add an item" below (mirrors the folder's, so growing a group doesn't need a hover). -->
@@ -1942,10 +1842,8 @@ function dismissFix() {
           :inherited-person-id="effPersonId"
         />
         <div v-if="isNestAppendTarget" class="item-nest__droptail" aria-hidden="true" />
-        <!-- hidden in packing by the mode CSS (atoms/item.scss), not a v-if — the row
-             must not re-render on a mode switch, and this button is part of the row -->
         <button type="button" class="item-nest__add" @mousedown.prevent @click="c.addChild(item.id)">
-          Add an item
+          <SvgIcon :icon="IconPlusMedium" aria-hidden="true" />Add an item
         </button>
       </div>
     </div>
@@ -1964,10 +1862,10 @@ function dismissFix() {
 .item {
   /* the grid scaffold (display / columns / align / gap) is the shared .item-row base
      (atoms/item.scss); this row only feeds it the edit column token and lays its cells
-     into named areas. names sit flush at the page edge; the note + remove + grip live
+     into named areas. the box sits flush at the page edge; the note + remove + grip live
      together in one trailing actions cluster (evenly spaced, same vertical centre). */
-  --row-cols: var(--item-cols);
-  grid-template-areas: "name qty weight class actions";
+  --row-cols: auto var(--item-cols);
+  grid-template-areas: "check name qty weight class actions";
   /* vertical padding comes from the row wrapper (.folder__items > *) so the rule
      lines between items sit at a consistent rhythm */
 }
@@ -2062,253 +1960,41 @@ function dismissFix() {
   display: contents;
 }
 
-/* packing / checklist — a big tap target */
-.item--check {
-  /* THE EDIT ROW'S COLUMNS behind a checkbox gutter: name · count · weight · mark ·
-     actions, the last empty here. Read from --item-cols, so whatever widens one of the
-     edit row's tracks (a list naming people, a coarse pointer) widens this one with it,
-     and the count, the weight and the mark sit exactly where the edit row's do. Only the
-     name column gives up the box's width, so a switch moves the name and nothing else
-     (Ryan, 2026-12-15). It held the share row's narrower tracks once, with the weight at
-     the row's end: 240px right of the edit row's, every switch. */
-  --row-cols: auto var(--item-cols);
-  --row-align: center;
-  --row-gap: var(--space-3);
-  /* the edit row's icon button, whose box the trailing places below are measured in:
-     --touch-target on a coarse pointer, as .btn--icon grows there (controls.scss) */
-  --check-btn: var(--icon-btn);
-  @media (pointer: coarse) {
-    --check-btn: var(--touch-target);
-  }
-  /* the cells are placed by line, below and in the stacked block: this element also
-     carries .item, whose named areas would place them in the edit row's five */
-  grid-template-areas: none;
-  cursor: pointer;
-  /* THE EDIT ROW'S LINES. The name line is a --field-h box, as the edit row's name
-     field is, and the sub-line under it tucks up by the same --caption-tuck with no row
-     gap, as the edit row's .reveal--note does: one line or three, both faces stand
-     the same height. The edit row's column gap, too; the checkbox takes back the
-     difference to keep its own --space-3 to the name. The whole row is the tap target,
-     so the --field-h line (+ padding) is already a comfortable hit area. */
+/* THE BOX (the shared .check atom, controls.scss), centred on the name's line however tall
+   the sub-line makes the row, --check-lead from the name whatever gap the row's cells keep.
+   Its ring stands on the page's edge (--check-inset), and its target takes the room to the
+   name and as much of the margin. */
+.item__check {
+  grid-area: check;
+  align-self: start;
+  translate: calc(-1 * var(--check-inset));
+  margin-inline-end: calc(var(--check-lead) - var(--icon) - var(--item-gap));
   @media not all and (max-width: $bp-stack) {
-    --row-gap: 0 var(--item-gap);
-    grid-template-rows: minmax(var(--field-h), auto);
-    min-height: var(--field-h);
-    > .check {
-      grid-column: 1;
-      grid-row: 1;
-      margin-inline-end: calc(var(--space-3) - var(--item-gap));
-    }
-    .item__cname {
-      grid-column: 2;
-      grid-row: 1;
-      /* what the name field has over and under its one line, or a name long enough to
-         wrap sits on the sub-line; a pixel under, so a group's chevron can't grow its line */
-      padding-block: calc((var(--field-h) - 1lh) / 2 - 1px);
-    }
-    .item__cqty {
-      grid-column: 3;
-      grid-row: 1;
-    }
-    .item__cweight {
-      grid-column: 4;
-      grid-row: 1;
-    }
-    .item__cclass {
-      grid-column: 5;
-      grid-row: 1;
-    }
-    /* the carrier's dot where the edit row's person button draws it: that button stands
-       in the actions cluster before duplicate, remove and the grip (.iconrow: each its
-       glyph, 2.02 of --icon between the three, after an --action-lead),
-       its dot centred where the person glyph would be */
-    .item__cperson {
-      grid-column: 6;
-      grid-row: 1;
-      justify-self: end;
-      margin-inline-end: calc(3 * var(--action-lead) + 2.02 * var(--icon) + (0.73 * var(--icon) - var(--swatch)) / 2);
-    }
-    .item__csub {
-      grid-column: 2;
-      grid-row: 2;
-      margin-top: var(--caption-tuck);
-    }
+    height: var(--field-h);
   }
 }
-/* ...and the row stops offering itself as a tap target when its box stands for no row
-   (the disabled state above): the whole label is the control, so the pointer has to go
-   with it or the row still reads as pressable. */
-.item--check:has(.check__box:disabled) {
-  cursor: default;
+.item__box {
+  inset-inline: calc(-1 * var(--space-2));
 }
-/* A press on the group's collapse chevron is a press on the LABEL too (:active climbs to
-   ancestors, and a label's control takes it with it), so the checkbox atom's press rule
-   dimmed the box for a tap that does not tick it. The chevron dims on its own; the box
-   holds still. */
-.item--check:has(button:active) .check {
-  opacity: 1;
+@media (pointer: coarse) {
+  .item__box {
+    inset: calc((100% - var(--touch-target)) / 2);
+  }
 }
-/* checkbox — the shared .check atom (controls.scss): Square (empty) under
-   SquareCheck (checked), the same glyph as the header's packing toggle, stacked in
-   one grid cell with the native control stretched invisibly over them, at the
-   row's own glyph size and line. The row's only addition: the whole box is the tap
-   target, so pointing at it darkens the glyph like the row's other quiet marks.
-   Pointer-gated — it paints (see the note on .btn:hover, controls.scss): a tap on a
-   phone would leave the glyph inked after the finger had gone. */
+/* pointing at it darkens the glyph like the row's other quiet marks. Pointer-gated: it
+   paints (see the note on .btn:hover, controls.scss). */
 @media (hover: hover) and (pointer: fine) {
   .check:hover .check__icon {
     color: var(--foreground-primary);
   }
 }
-/* a group (parent) in packing mode: name + trailing collapse chevron, like the
-   editor row + folder header */
-.item__cname--group {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-1);
-}
-/* the figures as the fields set them, untracked, or they shift by a hair on a switch */
-.item__cqty,
-.item__cweight {
-  letter-spacing: normal;
-}
-/* THE COUNT, the stepper's number in the stepper's geometry: centred between two
-   --qty-btn gutters, which is where the edit row's number sits between its − and +.
-   The second gutter is the unit's slot, as on a water row of the edit face: water's L
-   shows there, and the × of the phone line hides (the edit row's does too). */
-.item__cqty {
-  display: flex;
-  align-items: baseline;
-  @media not all and (max-width: $bp-stack) {
-    padding-left: var(--qty-btn);
-  }
-}
-.item__cqtynum {
-  flex: 1 1 auto;
-  text-align: center;
-}
-.item__cqtyunit {
-  @media not all and (max-width: $bp-stack) {
-    flex: none;
-    width: var(--qty-btn);
-  }
-}
-.item__cqty:not(.item__cqty--water) .item__cqtyunit {
-  @media not all and (max-width: $bp-stack) {
-    visibility: hidden;
-  }
-}
-/* one of a thing reads quiet, as the edit row's lone "1" does at rest */
-.item__cqty--one .item__cqtynum {
-  color: var(--foreground-tertiary);
-}
-/* THE WEIGHT: the figure, its unit, and the chevron's box. Laid out as the edit row's
-   cell is (the field, --space-1, then the unit menu's word, --icon-gap and its --icon-sm
-   chevron), so the figure ends where the field's does for every unit. */
-.item__cweight {
-  display: flex;
-  justify-content: flex-end;
-  align-items: baseline;
-  gap: var(--space-1);
-}
-.item__cwchev {
-  flex: none;
-  width: calc(var(--chev-w) * var(--icon-sm));
-  margin-left: calc(var(--icon-gap) - var(--space-1));
-}
-/* a group's total and water's weight are read, not typed, and the edit row sets them
-   in its derived voice (.item__weight .field:read-only): the same here */
-.item__cweight--derived .item__cweightnum {
-  color: var(--foreground-secondary);
-}
-/* THE MARK AND THE CARRIER, in the edit row's boxes: --field-h tall at the row's top,
-   so they centre on the name line however tall the sub-line makes the row. Their
-   wrapper is the edit row's .item__trail: no box on the grid, one on the phone line. */
-.item__ctrail {
-  display: contents;
-}
-.item__cclass,
-.item__cperson {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  @media not all and (max-width: $bp-stack) {
-    align-self: start;
-    height: var(--field-h);
-  }
-}
-/* the person button's dot, at its size (.item__person-btn .swatch) */
-.item__cperson {
-  --swatch: var(--icon-sm);
-  gap: var(--space-1);
-}
-.item__cperson-name {
-  display: none;
-}
-/* THE SUB-LINE, the edit face's .item__subfields in its own voices (the fields'
-   .item__note size, the gear type upright, the variant and the note in the italic
-   aside), one column of lines where fields can't size to their text and, where they can,
-   the wrapping line the edit face makes: the note after the type when it fits, on a line
-   of its own when it doesn't, the dot between them hanging off the left edge (and
-   clipped) when the note starts a line. The rule and its reasons are on .item__subfields. */
-.item__csub {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-  overflow-x: clip;
-  /* the fields' size and leading: the row's own text is set tighter, and the sub-line
-     stood 5px a line shorter than the edit face's */
-  font-size: var(--text-input);
-  line-height: var(--leading-tight);
-  /* and their line breaks: a field can't take the page's `pretty` (reset.scss) */
-  text-wrap: stable;
-  color: var(--foreground-tertiary);
-}
-.item__cgtype-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: var(--space-1);
-}
-.item__cgtype {
-  color: var(--foreground-secondary);
-}
-@supports (field-sizing: content) {
-  .item__csub {
-    --sub-sep: calc(2 * var(--space-1) + 0.35em);
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    column-gap: 0;
-  }
-  .item__cgtype-line {
-    flex: 0 1 auto;
-    max-width: 100%;
-  }
-  .item__cgtype-line:has(+ .item__cnote) {
-    margin-right: var(--sub-sep);
-  }
-  .item__cnote {
-    position: relative;
-    flex: 0 1 auto;
-    max-width: calc(100% + var(--sub-sep));
-    margin-left: calc(-1 * var(--sub-sep));
-    padding-left: var(--sub-sep);
-  }
-  .item__cnote::before {
-    content: "·";
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: var(--sub-sep);
-    text-align: center;
-    font-style: normal;
-  }
-}
 /* packed = "in the bag", so it reads as done (dimmed), NOT excluded — the check
    mark carries the state; a strikethrough would say "removed/crossed off". */
-.item--done {
+.item {
+  transition: opacity var(--spring-fade-dur) var(--spring-fade);
+}
+/* full strength again while it's being edited or has a menu open, which opacity would dim too */
+.item--done:not(:has(.field:focus, .item__note:focus, .popover)) {
   opacity: var(--opacity-packed);
 }
 
@@ -2322,11 +2008,10 @@ function dismissFix() {
 /* A DERIVED weight — a group's total, water's litres-to-grams — is read, not typed
    (the input is readonly, and onWeight refuses it). It kept every affordance of a
    field all the same, so the parent of a nested group read as editable (Ryan,
-   2026-09-05). Same box, so the column doesn't move; muted foreground, an arrow cursor and no
-   caret, so the number reads as a figure. The unit chevron beside it stays live: the
-   group's unit is still yours to pick. */
+   2026-09-05). Same box, so the column doesn't move; an arrow cursor and no caret,
+   so the number reads as a figure. The unit chevron beside it stays live: the group's unit is
+   still yours to pick. */
 .item__weight .field:read-only {
-  color: var(--foreground-secondary);
   cursor: default;
   caret-color: transparent;
 }
@@ -2871,8 +2556,7 @@ function dismissFix() {
   overflow: visible;
 }
 /* the dot's strip is the whole gap */
-.item__gtype-line:has(> .item__follow),
-.item__cgtype-line:has(> .item__follow) {
+.item__gtype-line:has(> .item__follow) {
   column-gap: 0;
 }
 /* where a field can't size to its text the fields stack, each on its own line */
@@ -2984,6 +2668,9 @@ function dismissFix() {
    its glyphs, the dot with them, and has no such column to meet. */
 /* (still reaches: the swatch is this component's slot content into ItemRowMenu, so
    it carries this scope id even though the button around it doesn't) */
+.item__carriedby {
+  display: none;
+}
 .item__person-btn .swatch {
   /* 14px here, not the swatch's usual 10: on this trigger the dot stands where a 20px
      glyph does, between the class mark's ring (14px across) and the ⋯, and at 10 it
@@ -3005,33 +2692,22 @@ function dismissFix() {
   /* the full-width name gets its own line so long product names never truncate;
      qty · weight · class + the controls reflow into a flex-wrap row beneath it,
      and the controls drop to a further line if that row runs out of width.
-     :not(.item--check) because the checklist rows share the wrapper now — they
-     keep their own grid below. */
-  .item-wrap .item:not(.item--check) {
-    display: flex;
-    flex-direction: column;
+     The box keeps a column of its own in front of both, so the two lines start at the
+     name's edge. */
+  .item-wrap .item {
+    grid-template-areas: "check name" ". meta";
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: stretch;
     /* the name + its meta line read as one unit — keep them close (space-2 felt
        like two separate rows) */
     gap: var(--space-1);
   }
+  .item__check {
+    height: calc(1rem * var(--leading-tight) + 2 * var(--space-half));
+    margin-inline-end: calc(var(--check-lead) - var(--icon) - var(--space-1));
+  }
   .item__name {
     width: 100%;
-  }
-  /* The nested block's own inset (--space-4 of margin + --space-4 of padding either
-     side of the thread line, .nest-block in atoms/item.scss) is most of what says
-     "one level down"; this only tunes the outer half.
-     It used to add --space-5, on the reasoning that a child should hang under the
-     parent's WEIGHT rather than mid-name — but the mobile row has no weight COLUMN to
-     hang from (the field is field-sizing: content, so it starts at a different x on
-     every row), so that was aiming at a mark which isn't there, and it left a phone
-     MORE indented than a desktop, 41px against 33px, on the screen with the least
-     width to spare. A step down to --space-3 reads as the same nesting — the thread
-     line and its padding are the signal, and the child's name still clears the
-     parent's — and hands the 12px back to the child's own row, which is the row on
-     the page that runs out of width first. */
-  .item-nest {
-    margin-left: var(--space-3);
   }
   /* tighter text boxes so the name and its meta line sit close as one unit — the
      default 36px field min-height, with vertically-centred text, left a big visual
@@ -3069,6 +2745,7 @@ function dismissFix() {
      reason. A third line is a worse row than two; an unreachable grip is not a row
      at all. */
   .item__meta {
+    grid-area: meta;
     display: flex;
     flex-wrap: wrap;
     /* CENTRED, not baseline — the same call .item__classcell makes on the grid and the
@@ -3144,11 +2821,8 @@ function dismissFix() {
      its tallest item, and this rule ran when the line was still `baseline`, where the
      numbers then held the top of it while every icon centred ~10px below them).
      So the fix has to be the BOX, not the alignment: shrink each icon's footprint back
-     to the text line's height and let the 44px target overflow it. That is what keeps
-     the editing↔packing height parity .item--check is built around — the inflated line
-     made an edit row 19px taller than the checklist row it toggles into, so the list
-     jumped on every mode switch — and it is why these margins stay load-bearing now
-     that the line centres (.item__meta above): centring aligns the icons, it does not
+     to the text line's height and let the 44px target overflow it. These margins
+     stay load-bearing now that the line centres (.item__meta above): centring aligns the icons, it does not
      stop a 44px one from setting the line's height. */
   .item__actions :deep(.btn--icon),
   .item__classcell .btn--icon,
@@ -3381,87 +3055,10 @@ function dismissFix() {
     }
     /* WebKit sizes a NUMBER field's height to its content 3px taller than a text
        field's (28 against 25: type="text" or field-sizing: fixed both give 25), so the
-       count stood its whole line taller in Safari than in Chrome, and taller than the
-       checklist's same line. Its height is its line and its padding, as the weight's is. */
+       count stood its whole line taller in Safari than in Chrome. Its height is its line and its padding, as the weight's is. */
     .item__qty .field[type="number"] {
       block-size: calc(1lh + 2 * var(--space-half));
     }
-  }
-
-  /* checklist: the edit row's stack with the checkbox in front of it. The name, the
-     sub-line under it, then the count · weight line, each starting at the name's edge,
-     each in the edit row's metrics, so toggling between editing and packing never
-     reflows the row. The edit row's --meta-gap between the count and the weight, its
-     mark at the end of that line. */
-  .item--check {
-    --meta-gap: clamp(var(--space-3), 2vw, var(--space-4));
-    --row-cols: auto auto auto 1fr;
-    --row-gap: var(--space-1) var(--meta-gap); /* row-gap · column-gap */
-  }
-  /* checkbox in the left column, centred on the name's line, its own --space-3 from
-     the name whatever the line's gap */
-  .item--check > .check {
-    grid-column: 1;
-    grid-row: 1;
-    align-self: center;
-    margin-inline-end: calc(var(--space-3) - var(--meta-gap));
-  }
-  /* same box metrics as the editing fields (padding + line-height) so a checklist
-     row is the exact same height as its editing counterpart — no shift on toggle */
-  .item__cname {
-    grid-column: 2 / -1;
-    grid-row: 1;
-    padding-block: var(--space-half);
-    line-height: var(--leading-tight);
-    display: flex;
-    align-items: center;
-  }
-  .item__csub {
-    grid-column: 2 / -1;
-    grid-row: 2;
-  }
-  .item__cqty {
-    grid-column: 2;
-    grid-row: 3;
-    gap: var(--space-1);
-  }
-  /* the edit line's fields carry a pixel each side (its field-sizing sliver), and the
-     figures stand where theirs do */
-  .item__cqtynum,
-  .item__cweightnum {
-    padding-inline: 1px;
-  }
-  .item__cweight {
-    grid-column: 3;
-    grid-row: 3;
-    justify-content: flex-start;
-  }
-  /* a bare group has no count, so its total opens the line, as on the edit row */
-  .item__cweight--alone {
-    grid-column: 2;
-  }
-  /* the mark and the carrier where the edit line's trailing cluster has them: each
-     in a --touch-target box, in front of the ⋯ and the grip's places (a box and the
-     grip's half box, .item__trail .item__grip). A mark is --icon-btn tall in a line of
-     text; with no height of its own the pair centres on the line without standing it
-     taller (the edit row's line pulls its marks in the same way). */
-  .item__ctrail {
-    grid-column: 4;
-    grid-row: 3;
-    justify-self: end;
-    align-self: center;
-    block-size: 0;
-    display: flex;
-    align-items: center;
-    margin-inline-end: calc(var(--touch-target) * 1.5 - var(--px));
-  }
-  .item__cclass,
-  .item__cperson {
-    width: var(--touch-target);
-  }
-  /* no sub-line: the count · weight line is the second, not the third */
-  .item--check:not(:has(> .item__csub)) > :is(.item__cqty, .item__cweight, .item__ctrail) {
-    grid-row: 2;
   }
 }
 </style>

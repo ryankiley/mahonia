@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-30",
+  "changed": [
+    "Gear and Packing are one tab: every item has a checkbox, with “Clear checks” in the ⋯ menu.",
+    "Each row’s weight is a quieter gray, so the item’s name stands out."
+  ],
+  "fixed": [
+    "A printed list names who carries each item."
+  ]
+}

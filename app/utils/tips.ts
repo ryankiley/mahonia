@@ -1,7 +1,7 @@
 // The first-visit tips: a welcome dialog on a new visitor's blank list, then two cards,
 // each for something clicking around won't teach you until it's too late: that your
 // lists open here without an account (Sign in), and that the address in your browser is
-// the edit link (Sharing). Packing, Trip and My Gear get no card: they're named on
+// the edit link (Sharing). Trip and My Gear get no card: they're named on
 // screen, and trying them is the tour (Ryan, 2026-12-08).
 //
 // Written on the stance that any onboarding might be annoying, so every rule is a limit:

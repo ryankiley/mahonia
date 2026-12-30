@@ -10,10 +10,6 @@ import { SvgIcon } from "~/utils/icon";
 // hand: aria-expanded, the "Expand/Collapse <name>" accessible name, the title, and the
 // rotate class on the glyph.
 //
-// `stop` is for the checklist face, where the button sits INSIDE the row's <label>
-// over the packing checkbox: a click there must neither bubble to the label (which
-// would toggle the tick) nor take the label's default.
-//
 // The editor's faces also pass `@mousedown.prevent` — a fallthrough listener onto
 // the button — so a press here can't blur a focused field and discard a pristine
 // blank row (see the actions cluster's comment in ItemRow). The read row has no
@@ -22,7 +18,6 @@ const props = defineProps<{
   collapsed: boolean;
   /** the group's name, for the accessible name — "Collapse Tent" */
   label: string;
-  stop?: boolean;
   /** the folder header's scale: a 20px glyph on the .folder__collapse box */
   folder?: boolean;
   /** what the title calls the thing folding — "group" and "folder" by default; the trip
@@ -31,13 +26,6 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ toggle: [] }>();
 const noun = computed(() => props.noun ?? (props.folder ? "folder" : "group"));
-function onClick(e: MouseEvent) {
-  if (props.stop) {
-    e.stopPropagation();
-    e.preventDefault();
-  }
-  emit("toggle");
-}
 </script>
 
 <template>
@@ -47,6 +35,6 @@ function onClick(e: MouseEvent) {
     :aria-expanded="!collapsed"
     :aria-label="`${collapsed ? 'Expand' : 'Collapse'} ${label}`"
     :title="`${collapsed ? 'Expand' : 'Collapse'} ${noun}`"
-    @click="onClick"
+    @click="emit('toggle')"
   ><SvgIcon :icon="IconChevronDownMedium" :class="[folder ? 'folder__chev' : 'item__nestchev', { 'is-collapsed': collapsed }]" /></button>
 </template>

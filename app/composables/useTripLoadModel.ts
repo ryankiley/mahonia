@@ -26,10 +26,10 @@ export function useTripLoadModel({ snapshot, selection, days }: TripLoadModelInp
   // One walker's pack, not every pack on a group list; water stays carried but uneaten.
   //
   // The old answer kept while it's the same four numbers. The load reads every row of the
-  // list, so any edit to the gear works it out again, a name, a note or a tick in Packing as
+  // list, so any edit to the gear works it out again, a name, a note or a tick as
   // much as a weight, and a new object each time was a change to everything after it: the
   // pack on each day, each day's hours and burn, and the plan drawn again, hidden behind Gear
-  // or Packing as it stays once opened. Most gear edits leave the walker's pack as it was.
+  // as it stays once opened. Most gear edits leave the walker's pack as it was.
   const load = computed<WalkerLoad>((was) => {
     const next = walkerLoad(snapshot.value, selection.value);
     const same =

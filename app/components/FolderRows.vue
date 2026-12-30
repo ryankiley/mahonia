@@ -1,16 +1,12 @@
 <script setup lang="ts">
+import { IconPlusMedium } from "~/icons/central";
+import { SvgIcon } from "~/utils/icon";
 import type { Folder, Item, ListSnapshot } from "~~/shared/types";
 
 // A folder's ROWS — the list of ItemRows, the drag droptail, and the "Add an item"
 // row — split out of FolderSection as a RENDER BOUNDARY, not as an abstraction.
-// FolderSection re-renders on every mode switch (its header genuinely changes: the
-// name input's `disabled`, the packing grid) — and while the ItemRows themselves
-// bail out of that re-render, the folder still paid for re-creating 154 child
-// vnodes, 14 folders' worth, ~50ms a switch. Nothing in HERE renders anything
-// mode-shaped (the checklist↔edit swap is CSS off the editor body's data-face;
-// atoms/item.scss), so this component's props are identical before and after a
-// switch and Vue skips its subtree entirely. A switch now re-renders fourteen
-// headers and zero rows.
+// A folder's heading re-renders on its own (a rename, a drag, a collapse), and the rows'
+// props are identical before and after, so Vue skips them.
 //
 // A plain wrapper, not a <TransitionGroup>. Only an enter fade was ever declared
 // (no move, no leave), but TransitionGroup doesn't know that: it measured
@@ -94,9 +90,6 @@ const isAppendTarget = computed(
   <div class="folder__items">
     <!-- prev-id is the DISPLAY-order predecessor (items is already in this
          folder's sort order) — it drives each row's indent affordance -->
-    <!-- No :packed — the row swap is CSS off the editor body's data-face (see
-         atoms/item.scss). As a prop it made every mode switch re-render every
-         row; without it the rows bail out of re-renders entirely. -->
     <!-- `is-new` is a STRING, not a class object: a fresh object per render would
          read as a changed attr and re-render every row on every pass here. -->
     <ItemRow
@@ -111,7 +104,6 @@ const isAppendTarget = computed(
 
   <div v-if="isAppendTarget" class="folder__droptail" aria-hidden="true" />
 
-  <!-- CSS-hidden in packing (atoms/folder.scss), so no mount per switch -->
   <!-- is-arriving while a row is fresh: the link you pressed has just BECOME that row's
        name field, so the next link fades in as the row's box pushes it down (CSS below) -->
   <div class="folder__add" :class="{ 'folder__add--first': !items.length, 'is-arriving': fresh.size > 0 }">
@@ -119,7 +111,7 @@ const isAppendTarget = computed(
          normal row has) and focuses it — you just start typing. Catalog autocomplete +
          water volumes still work in the row's own name field; an abandoned empty row
          removes itself. -->
-    <button type="button" class="folder__addbtn" @click="c.addBlankItem(folder.id)">Add an item</button>
+    <button type="button" class="folder__addbtn" @click="c.addBlankItem(folder.id)"><SvgIcon :icon="IconPlusMedium" aria-hidden="true" />Add an item</button>
   </div>
 </template>
 
@@ -155,6 +147,7 @@ const isAppendTarget = computed(
 /* the cluster's BOXED parts: .item__meta and the .item__trail inside it are both
    display:contents, which has no box for an opacity to apply to (the same selector
    ItemRow's fold uses) */
+.folder__items > .is-new :deep(.item__check),
 .folder__items > .is-new :deep(.item__meta > :not(.item__trail)),
 .folder__items > .is-new :deep(.item__meta > .item__trail > *) {
   animation: fade-in var(--spring-fade-dur) var(--spring-fade);
@@ -185,8 +178,7 @@ const isAppendTarget = computed(
    foldAway, .is-leaving while it runs). The link waits out of sight and pulls itself up
    by the row's 8px on the fold's spring, so the frame the row goes — its 8px with it,
    the pull released at once — is a net 0 and the label stands exactly where the field
-   was. A margin, not the padding: the atom transitions padding-top for the packing fold
-   and a padding would ease back over the next beat; nothing transitions margin at rest. */
+   was. */
 .folder__items:has(> .is-leaving) ~ .folder__add {
   opacity: 0;
   margin-top: calc(-1 * var(--space-2));
@@ -194,8 +186,6 @@ const isAppendTarget = computed(
     margin-top var(--spring-step-dur) var(--spring-step),
     opacity 0s;
 }
-/* (the link's own transitions — opacity on the fade spring, for the reverse of a
-   fold, and the packing fold — are the atom's: atoms/folder.scss) */
 /* (no item leave animation: removal goes through useGearList's dispatch(), which
    splices the item out in place before the re-render, so the row is simply gone
    from the next render — nothing holds it to fade. Deletes stay instant by design,

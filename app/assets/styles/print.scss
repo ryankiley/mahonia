@@ -44,7 +44,7 @@
   .acct__signin,
   .syncstatus,
   .menu,
-  // the view switcher (Gear, Packing, Trip) and the editor's My Gear button: two more
+  // the view switcher (Gear, Trip) and the editor's My Gear button: two more
   // ways to somewhere else, which were printing above the title on every sheet
   .modebar,
   .editor__vault,
@@ -54,10 +54,11 @@
   .folder__actions,
   .folder__collapse,
   .item__nestcollapse,
-  .item__actions,
+  .item__actions > :not(.item__person:has(.swatch)),
   .item__catnote,
   .ac__menu,
-  .packbar__clear,
+  // how far the packing has got on screen: on paper the boxes are ticked by hand
+  .chip--packed,
   // the person filter chips — a control for narrowing a live page; the printed
   // list already shows who carries what on the rows themselves. The read views
   // wrap theirs in a headed section, so the SECTION is the target there or the
@@ -84,6 +85,21 @@
   .vault__unitwrap {
     display: inline-flex !important;
   }
+  // …and so is who carries a row, the one fact in its trailing cluster: by name as well as
+  // by dot, whose color may print gray.
+  .item__person:has(.swatch) {
+    display: flex !important;
+  }
+  .item__person-btn {
+    width: auto !important;
+    padding: 0 !important;
+    gap: var(--space-1) !important;
+    font-weight: inherit !important;
+  }
+  .item__carriedby {
+    display: inline !important;
+    white-space: nowrap !important;
+  }
   .optmenu .chev {
     display: none !important;
   }
@@ -107,7 +123,7 @@
     overflow: visible !important;
   }
   // …and so does a collapsed nested GROUP (same 1fr↔0fr clip as the folder body).
-  // The share views default groups closed and packing collapses too, so without
+  // The share views default groups closed, so without
   // this a printed/PDF'd list would drop every nested child and show only the
   // group's summary row. Un-collapse the grid + release the child clip.
   // every row renders on paper, whether or not it was on screen (FolderSection and
@@ -132,8 +148,7 @@
 
   // keep a row (and a folder heading with its first rows) on one page
   .item-wrap,
-  .item--ro,
-  .item--check {
+  .item--ro {
     break-inside: avoid !important;
   }
   .folder__head {
@@ -152,21 +167,6 @@
   .swatch {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
-  }
-
-  // The checklist's trailing places are measured against the edit row's controls: the
-  // carrier's dot stands in from the edge by the buttons after it, and on the stacked
-  // line the pair leaves room for the ⋯ and the grip. Paper has none of those, so they
-  // go to the edge, and the carrier says its name: a dot's colour may print grey.
-  .item__ctrail,
-  .item__cperson {
-    margin-inline-end: 0 !important;
-  }
-  .item__cperson {
-    width: auto !important;
-  }
-  .item__cperson-name {
-    display: inline !important;
   }
 
   // item names are web-search links on the read views — on paper the dotted

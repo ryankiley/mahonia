@@ -876,8 +876,8 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
        the overflow would be the mark sitting under the trailing icons */
     --item-col-class: var(--touch-target);
   }
-  /* the read/share views' weight track, named so the read row, the folder header and
-     the packing row all measure it identically: the two templates share it by value,
+  /* the read/share views' weight track, named so the read row and the folder header
+     both measure it identically: the two templates share it by value,
      which keeps that no-drift guarantee while letting them differ where they genuinely
      should, below. Their amount track is shared the same way, as the one argument the
      item-cols mixin writes into both. */
@@ -891,7 +891,7 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
      type size, and max() lets the px track lead where it's already wider. */
   --item-col-weight-ro: max(#{fluid-track(80px, 96px)}, 5.4em);
   /* read/share: name · qty · weight · class. The name takes what's left, so the data
-     rides the row's right edge — same as the editing and packing rows, and flush with
+     rides the row's right edge — same as the editing rows, and flush with
      the totals bar and the folder rules above it.
      Nothing bounds how far the numbers travel from the name. It used to: a 36rem cap on
      the name track with a trailing 1fr swallowing the rest, guarding against a wide
@@ -902,9 +902,7 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
      running the full width, and it pushed a NESTED row's numbers an indent right of its
      parent's.
      The class track is ONE chip wide (a row is worn or consumable, never both) —
-     the editor reserves two because both of its toggles are always drawn.
-     PACKING has no template of its own: its rows are the editor's (--item-cols) with
-     a checkbox gutter in front, so a switch moves no count, weight or mark. */
+     the editor reserves two because both of its toggles are always drawn. */
   @include item-cols(fluid-track(36px, 44px));
   --item-gap: var(--space-4); /* column gap shared by item rows, folder headers + the add row (keeps weights aligned) — 16px so the data columns breathe */
   /* category sparkline (the one data-viz mark — CategoryBar) */

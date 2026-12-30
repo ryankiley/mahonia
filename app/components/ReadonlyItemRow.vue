@@ -74,7 +74,7 @@ const bareGroup = computed(() => isBareGroup(props.item, isParent.value));
 // a group shows its total (own + children); a leaf shows its own line weight
 // (`children` holds exactly this row's children, so the sum is O(children))
 const rowWeightMg = computed(() => groupLineMg(props.item, children.value));
-// The unit the row was TYPED in, exactly as the editor and the packing view resolve it
+// The unit the row was TYPED in, exactly as the editor resolves it
 // (ItemRow's rowUnit). Without this the same row read "32.5 oz" to the person who wrote
 // it and "920 g" to everyone they shared it with — the feature is that a row keeps the
 // unit you typed, and a shared list is still that row.
@@ -182,7 +182,7 @@ const captionParts = computed(() => {
   ].filter((part) => part.text);
 });
 // The carrier, tagged only on the row that CLAIMS it (a child of a claimed group
-// inherits silently — the editor's checklist face draws the same line), from the
+// inherits silently), from the
 // list's own people so the share reads exactly what the owner marked.
 const rowPerson = computed(() =>
   props.item.personId ? list.value.people?.find((p) => p.id === props.item.personId) : undefined,
@@ -228,7 +228,7 @@ const rowPerson = computed(() =>
            the cell's own right edge — 20px right of where every number in the column
            stops, since a number ends where the 2ch unit slot begins. It is standing in
            for the number, so it belongs in the number's place. -->
-      <span class="t-num item__roweight" :class="{ 'item__roweight--derived': isParent, 'item__roweight--alone': !qtyLabel }"><template v-if="isContextOnly" /><template v-else-if="rowWeightMg > 0">{{ formatWeight(rowWeightMg, rowUnit, { withUnit: false }) }}<span class="t-muted item__wunit">{{ rowUnit }}<span v-if="ownWeight" class="item__total"> total</span></span></template><template v-else>—<span class="item__wunit" /></template></span>
+      <span class="t-num item__roweight" :class="{ 'item__roweight--alone': !qtyLabel }"><template v-if="isContextOnly" /><template v-else-if="rowWeightMg > 0">{{ formatWeight(rowWeightMg, rowUnit, { withUnit: false }) }}<span class="t-muted item__wunit">{{ rowUnit }}<span v-if="ownWeight" class="item__total"> total</span></span></template><template v-else>—<span class="item__wunit" /></template></span>
       <!-- CLASSIFICATION — a shirt for worn, a cookie for consumable (a droplet when
            the consumable is water), a backpack for a base row that has departed from a
            classed folder. See `showMark`: the mark is drawn only where the row differs
@@ -311,10 +311,6 @@ const rowPerson = computed(() =>
 /* the read-only name is a web-search link (look up / buy the gear) — see ItemName.vue,
    which owns the dotted underline + search icon so the underline wraps only the product
    name, not the variant. */
-/* a group's total is a sum of the rows inside, read a step back, as in the editor */
-.item__roweight--derived {
-  color: var(--foreground-secondary);
-}
 /* The classification cell — one mark wide, because a row is worn OR consumable OR a
    departed base and never two at once (one field), so there is never a second mark to
    reserve for. The track is still --icon-btn, so the mark lands at one x down the

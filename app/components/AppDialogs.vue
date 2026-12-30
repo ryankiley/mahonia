@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconFormSquare, IconSquareCheck } from "~/icons/central";
+import { CheckEmptyGlyph, CheckOnGlyph } from "~/icons/mahonia";
 import { SvgIcon } from "~/utils/icon";
 // The single mount point for the app-wide confirm + copy-link-fallback dialogs
 // (state in useDialogs). Rendered once by AppOverlays so every page — including the
@@ -24,8 +24,8 @@ watch(linkInput, (el) => el?.select(), { flush: "post" });
       <label v-if="confirmState.checkboxLabel" class="dlg__opt">
         <span class="check">
           <input v-model="confirmState.checked" type="checkbox" class="check__box" />
-          <SvgIcon :icon="IconFormSquare" class="check__icon check__icon--empty" aria-hidden="true" />
-          <SvgIcon :icon="IconSquareCheck" class="check__icon check__icon--check" aria-hidden="true" />
+          <SvgIcon :icon="CheckEmptyGlyph" class="check__icon check__icon--empty" aria-hidden="true" />
+          <SvgIcon :icon="CheckOnGlyph" class="check__icon check__icon--check" aria-hidden="true" />
         </span>
         <span class="dlg__opttext">
           {{ confirmState.checkboxLabel }}

@@ -1,4 +1,4 @@
-// Item-row atoms — the rules the editor's ItemRow (editing + packing modes) and
+// Item-row atoms — the rules the editor's ItemRow and
 // the share views' ReadonlyItemRow must render identically. The two are
 // deliberately separate components (the read pages must not pull the editor JS
 // graph), so their shared LOOK lives here instead of hand-mirrored scoped copies.
@@ -8,12 +8,12 @@
 @use "../foundations/tokens" as t;
 
 /* The list-item ROW skeleton — the ONE place the row's presentation grid is drawn, so
-   the editor's ItemRow (editing + packing modes) and the share views' ReadonlyItemRow
-   can't draw it three different ways. Every mode's row element carries `.item-row` and
+   the editor's ItemRow and the share views' ReadonlyItemRow
+   can't draw it two different ways. Every mode's row element carries `.item-row` and
    supplies only what legitimately differs, as custom properties:
      --row-cols  : the grid-template-columns for that mode + breakpoint
-     --row-align : align-items — the DESKTOP grid's; packing centres on its checkbox, edit
-                   and read sit on the baseline. Both stacks centre on mobile instead (a
+     --row-align : align-items — the DESKTOP grid's; edit and read
+                   both sit on the baseline. Both stacks centre on mobile instead (a
                    line that mixes text with icon-only cells has no baseline to share), but
                    only read says so through this variable — ReadonlyItemRow sets
                    `--row-align: center`. The edit row's mobile line leaves the grid
@@ -21,8 +21,8 @@
                    with a local `align-items`, so it is invisible from here: changing this
                    default does NOT reach it.
      --row-gap   : the gap — one value, or `<row> <col>` on the mobile two-line stacks
-   plus its own chrome in its scoped block (edit's named areas, packing's checkbox +
-   min-height, read's search link). The column templates themselves are tokens
+   plus its own chrome in its scoped block (edit's named areas and checkbox,
+   read's search link). The column templates themselves are tokens
    (--item-cols / --item-cols-ro, tokens.scss), shared with the
    folder headers so weights stay aligned. Vertical padding + the divider rhythm come
    from `.folder__items > *` (atoms/folder.scss) — the shared anchor, kept there. */
@@ -33,126 +33,17 @@
   gap: var(--row-gap, var(--item-gap));
 }
 
-/* ---- which row face the editor's mode shows -----------------------------------
-   The gear↔packing swap, decided HERE and not in ItemRow. Each item renders up to
-   two faces — the editable row and the checklist row (.item--check) — and both stay
-   mounted once seen (ItemRow's useEditorMode latches); the editor body's data-rowface
-   picks the visible one (the mode, held through Trip, so the rows a switch to Trip
-   fades out keep the face they are fading in, and half a fade late, so a row swaps
-   when its height starts to move). CSS rather than a prop on purpose: as a prop, a mode
-   switch re-rendered every row on the page just to flip which face displayed —
-   ~150 × an ~80-node subtree, a half-second stall on a long list. Flipping one
-   attribute up on the body costs a style recalc and nothing else.
-   Editor-only by scope (.editor__body): the share views render one face and no
-   editor body, the vault pane sits outside it, so neither is touched. display:none
-   keeps the hidden face out of layout, paint and the accessibility tree exactly as
-   not-being-mounted did. The nested block's "Add an item" is edit-mode furniture,
-   hidden the same way (the gear type / note sub-line and the catalog's mark live
-   inside the edit face and go with it) — it used to be a v-if on the same prop,
-   unmounted for the same cost. The two faces stand the same height; where they
-   don't (a long note that wraps one line sooner beside the checkbox) the row eases to
-   its new height on the switch's slot beat: GearEditor's row fold, see modeswitch.scss. */
-/* !important, like print.scss's chrome-off rule and for the same reason: this is a
-   STATE gate, not layout, and it has to beat whatever layout the faces carry. It
-   already lost once — ItemRow's mobile stack (`.item-wrap .item:not(.item--check)`,
-   display:flex) ties this selector's specificity, and component styles load after
-   the atoms, so a phone in packing mode showed every row twice: the checklist face
-   with the edit face still standing under it. Specificity arithmetic can't hold
-   this line (the next scoped face rule re-runs the race); importance ends it. */
-.editor__body:not([data-rowface="pack"]) .item--check {
-  display: none !important;
-}
-.editor__body[data-rowface="pack"] .item-row:not(.item--check),
-.editor__body[data-rowface="pack"] .item-nest__add {
-  display: none !important;
-}
-
-/* THE SWITCH, ROW BY ROW. The two faces are one design (the checklist face is the edit
-   row read, with a checkbox in front: ItemRow), so a switch changes only what one face
-   has and the other doesn't, on the mode switch's one sequence (modeswitch.scss):
-   OUT, at the press (data-face has flipped, data-rowface not yet), on the rows on screen
-   (data-leaving, GearEditor): the leaving face's own marks fade over --t-out. Keyed on the
-   body, it ran hundreds of fades on a long list, on rows nobody could see. The edit row's unit
-   chevron, empty class ring, trailing cluster (all but a carrier's dot), catalog mark and stepper buttons; the checklist's
-   box.
-   SLOT, at the swap: the name and its sub-line slide the checkbox's width from where the
-   other face had them, on the move spring the rest of the page moves on. On a phone the
-   count · weight line too, which starts at the name's edge on the checklist and at the
-   row's on the edit face.
-   IN, half a move later: the arriving face's own marks fade in, on the step spring from
-   rest, as every arrival does (--t-row-in, which is --t-in counted from the swap).
-   Nothing else fades. The name, the note, the count, the weight, a lit mark and a
-   carrier's dot are the same in the same place on both faces; the whole face fading in
-   made all of it blink out at the swap and back (Ryan, 2026-12-15: packing should "feel like gear mode
-   but with a checkmark").
-   The SLOT and IN halves are animations on the rows GearEditor marks for the length of a
-   switch (data-entering: the ones on screen), because display:none→grid restarts an
-   animation where a transition has nothing to start from. Not on load, not when a latch
-   first mounts a face, not on a row nobody can see, not to or from Trip (the view goes
-   under the crossfade's cover whole). The keyboard zeroes the springs and GearEditor
-   marks no row. The frames are the shared `fade-in` (main.scss) and `row-scoot` below. */
+/* how far a row's name stands in from its box: the glyph and its gap. The "Add an item" under
+   the rows keeps it, its plus in the boxes' column, and so do nested rows' boxes. */
 .editor__body {
-  /* what the name column gives up to the checkbox: its glyph and its gap */
-  --check-scoot: calc(var(--icon) + var(--space-3));
-}
-/* the face that arrives on a marked row, and what the edit row has that the checklist
-   doesn't (its stepper buttons too, which rest hidden and so only ever leave) */
-$to-pack: '.editor__body[data-rowface="pack"] .item-wrap[data-entering] > .item--check';
-$to-edit: '.editor__body[data-rowface="edit"] .item-wrap[data-entering] > .item-row:not(.item--check)';
-$edit-only: ".item__unitchev, .item__clsbtn:not(.item__mark), .item__actions > :not(:has(.swatch)), .item__catnote";
-
-.editor__body[data-rowface="edit"] .item-wrap[data-leaving] > .item-row:not(.item--check) :is(#{$edit-only}, .item__qtybtn),
-.editor__body[data-rowface="pack"] .item-wrap[data-leaving] > .item--check > .check {
-  opacity: 0;
-  transition: opacity var(--t-out);
-}
-#{$to-pack} > .check,
-#{$to-edit} :is(#{$edit-only}) {
-  animation: fade-in var(--t-row-in) backwards;
-}
-#{$to-pack} {
-  --scoot-from: calc(-1 * var(--check-scoot));
-}
-#{$to-edit} {
-  --scoot-from: var(--check-scoot);
-}
-#{$to-pack} > :is(.item__cname, .item__csub),
-#{$to-edit} > .item__name {
-  animation: row-scoot var(--spring-move-dur) var(--spring-move);
-}
-@media (max-width: t.$bp-stack) {
-  #{$to-pack} > :is(.item__cqty, .item__cweight),
-  #{$to-edit} > .item__meta > :is(.item__qty, .item__weight) {
-    animation: row-scoot var(--spring-move-dur) var(--spring-move);
-  }
-}
-@keyframes row-scoot {
-  from {
-    translate: var(--scoot-from) 0;
-  }
-}
-/* A PACKED row steps back on the checklist (.item--done, ItemRow) and stands at full
-   strength on the edit face, the row after it. It eases between the two with the name's
-   slide; at the swap it snapped, the one row of a half-packed list that still blinked. */
-#{$to-pack}.item--done {
-  animation: row-dim var(--spring-move-dur) var(--spring-move);
-}
-.editor__body[data-rowface="edit"] .item-wrap[data-entering] > .item--done + .item-row {
-  animation: row-undim var(--spring-move-dur) var(--spring-move);
-}
-@keyframes row-dim {
-  from {
-    opacity: 1;
-  }
-}
-@keyframes row-undim {
-  from {
-    opacity: var(--opacity-packed);
-  }
+  --check-lead: calc(var(--icon) + var(--space-2));
+  /* the ring is drawn this far inside its glyph; the glyph is moved back by it, so the ring's
+     own edge stands on the margin, and a nested one's under its parent's first letter */
+  --check-inset: calc(var(--icon) / 8);
 }
 
 /* ---- the person filter -----------------------------------------------------------
-   Same architecture as the mode gate above, for the same measured reason: state on
+   State on
    the editor body (data-filter-person, absent = everyone), each row tagged with its
    own derived data (data-person on .item-wrap — the row's EFFECTIVE carrier as a
    slot index in display order, "u" = unassigned), and the match decided entirely in
@@ -167,9 +58,8 @@ $edit-only: ".item__unitchev, .item__clsbtn:not(.item__mark), .item__actions > :
    children are DOM-nested inside the parent's wrap, one level only — so for a
    nested wrap, which contains no wraps, the :not(:has()) term is vacuously true
    and the rule is a plain match). Inside a kept parent, the other children still
-   hide. Composes with the mode gate: a display:none wrap hides both faces, so
-   packing mode filters identically.
-   !important on the row rule for the mode gate's documented reason — ItemRow's
+   hide.
+   !important on the row rule as a STATE gate: ItemRow's
    mobile stack ties the specificity race, so importance ends it. The section rules
    need none (nothing else sets display on .folder / .editor__ungrouped). */
 @each $p in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, "u") {
@@ -201,7 +91,7 @@ $edit-only: ".item__unitchev, .item__clsbtn:not(.item__mark), .item__actions > :
        from their own filtered set (ReadonlyListView) — the two surfaces used to
        disagree here, one saying the group's whole weight and the other saying
        just the matching child's. */
-    .item-wrap:not([data-person="#{$p}"]):has(.item-wrap[data-person="#{$p}"]) > .item-row :is(.item__weight, .item__cweight, .item__gkcalinline) {
+    .item-wrap:not([data-person="#{$p}"]):has(.item-wrap[data-person="#{$p}"]) > .item-row :is(.item__weight, .item__gkcalinline) {
       visibility: hidden;
     }
     /* a folder holding nothing of theirs disappears whole — header, add row, rules —
@@ -268,6 +158,13 @@ $edit-only: ".item__unitchev, .item__clsbtn:not(.item__mark), .item__actions > :
   height: var(--space-half);
   background: var(--foreground-primary);
   margin: var(--space-1) 0;
+}
+
+/* in the editor the thread hangs from the middle of the group's own box, and the boxes on it
+   stand under the group's name */
+.item-nest.nest-block {
+  margin-left: calc(var(--icon) / 2 - var(--check-inset));
+  padding-left: calc(var(--check-lead) - var(--icon) / 2 + var(--check-inset) - 1px);
 }
 
 /* collapse a nested group — hide/show its children. Shared by the editor's ItemRow and
@@ -343,7 +240,7 @@ $edit-only: ".item__unitchev, .item__clsbtn:not(.item__mark), .item__actions > :
    with the folder's, in atoms/folder.scss. */
 
 /* Unit suffix on a weight — an explicit gap from the number so it doesn't crowd
-   ("1200g"); one gap shared by the editing, packing, and read rows.
+   ("1200g"); one gap shared by the editing and read rows.
    FIXED SLOT, left-aligned inside it. The cell is right-aligned, so with the unit
    free to size itself the NUMBER's right edge moved with the unit's width: a column
    of "539 g" rows with one "32.5 oz" in it had that one number sitting ~1ch left of
@@ -366,9 +263,7 @@ $edit-only: ".item__unitchev, .item__clsbtn:not(.item__mark), .item__actions > :
    it lives in the narrow 44px column, and a water row's volume ("1.75 L") must never
    break between the number and its "L" unit. */
 .item__roweight,
-.item__cweight,
-.item__roqty,
-.item__cqty {
+.item__roqty {
   white-space: nowrap;
 }
 /* The weight is a figure in a column: right-aligned on the desktop grid, so the numbers
@@ -376,9 +271,15 @@ $edit-only: ".item__unitchev, .item__clsbtn:not(.item__mark), .item__actions > :
    is what keeps them ending in ONE place). The two-line mobile rows turn it back to
    left from their own scoped blocks, where the weight follows the amount on a
    flush-left line. */
-.item__roweight,
-.item__cweight {
+.item__roweight {
   text-align: right;
+}
+/* …and a step back from the name, in the gear type's gray: the name is the one dark thing in
+   a row, and the figures to compare are the totals over the list. Both rows, the editor's
+   and the share views'; a weight being typed takes the full color. */
+.item__roweight,
+.item__weight .field:not(:focus) {
+  color: var(--foreground-secondary);
 }
 
 /* A row's UNIT PICKER — the unit word and its chevron after a weight, on a list row
@@ -476,9 +377,7 @@ $edit-only: ".item__unitchev, .item__clsbtn:not(.item__mark), .item__actions > :
 }
 
 /* The carrier tag — who takes this row, as a dot and a name riding the name line.
-   The share views' ReadonlyItemRow draws it; the editor's checklist face did too,
-   until it took the edit row's dot in the edit row's place (ItemRow's .item__cperson).
-   Kept here, per this file's own header rule: it existed as two hand-mirrored scoped
+   The share views' ReadonlyItemRow draws it. Kept here, per this file's own header rule: it existed as two hand-mirrored scoped
    copies for exactly one review cycle. Quiet foreground —
    the dot is the identity, the name confirms it. */
 /* BASELINE, not centre — and the dot is what steps out of it (align-self below), which
@@ -516,8 +415,7 @@ $edit-only: ".item__unitchev, .item__clsbtn:not(.item__mark), .item__actions > :
    item reading "Hy…". The row's subject crushed by an annotation on it.
    The clip is this rule's; the permission to shrink below min-content is the reset's
    min-width: 0 on every element (reset.scss).
-   Harmless on the two faces that never hit it (the read row already clips the whole
-   name line, the checklist row has room): an element that fits is untouched. */
+   An element that fits is untouched. */
 .item__carrier-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -564,7 +462,7 @@ textarea.plan__daynote {
   .item__total {
     display: inline;
   }
-  :is(.item__unit, .item__cwunit, .item__wunit):has(> .item__total) {
+  :is(.item__unit, .item__wunit):has(> .item__total) {
     inline-size: auto;
     white-space: nowrap;
   }
@@ -612,17 +510,20 @@ textarea.plan__daynote {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  /* The field's height (--field-h) as PADDING around the line, not as a min-height:
-     the same 36px box with the text on the same pixel, but one that can fold — a
-     min-height floored the add row's packing fold at 36px (measured 2026-10-17). */
+  /* The field's height (--field-h) as PADDING around the line, not as a min-height, so the
+     text is on the field's own pixel. */
   min-height: 0;
   padding: calc((var(--field-h) - var(--leading-tight) * 1em) / 2) 0;
   color: var(--foreground-tertiary);
-  /* padding-block on the step spring: the packing fold (atoms/modeswitch.scss) closes
-     it with the track, or the row would stop 12px short */
-  transition:
-    color var(--spring-fade-dur) var(--spring-fade),
-    padding-block var(--spring-step-dur) var(--spring-step);
+  transition: color var(--spring-fade-dur) var(--spring-fade);
+}
+/* its plus in the boxes' column, so the words stand under the names */
+:is(.folder__add, .item-nest) > :is(.folder__addbtn, .item-nest__add) {
+  --icon-slot: 1; /* the plus takes a ring's whole box */
+  gap: calc(var(--check-lead) - var(--icon));
+  svg {
+    translate: calc(-1 * var(--check-inset));
+  }
 }
 /* pointer-gated — it paints (see the note on .btn:hover, controls.scss) */
 @media (hover: hover) and (pointer: fine) {
@@ -634,10 +535,8 @@ textarea.plan__daynote {
 
 @media (max-width: t.$bp-stack) {
   /* the qty + weight cells of the two-line mobile rows share the editing fields'
-     box metrics (padding + line-height), so a packing/read row is the exact same
-     height as its editing counterpart — no shift when modes or views swap */
-  .item__cqty,
-  .item__cweight,
+     box metrics (padding + line-height), so a read row is the exact same
+     height as its editing counterpart */
   .item__roqty,
   .item__roweight {
     padding-block: var(--space-half);
