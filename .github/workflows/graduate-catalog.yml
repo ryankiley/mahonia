@@ -26,6 +26,12 @@
 # itself, and its `check` lands on the head commit the PR is judged by. A push made to the
 # PR by hand runs CI as usual.
 #
+# The secret and the token: the job runs from main only (a manual run on another branch
+# would run that branch's scripts with the production secret), installs with
+# `npm ci --ignore-scripts` (the scripts here need nothing a package's install script
+# does), and hands the workflow's token only to the two steps that call GitHub with it.
+# Actions are pinned to a commit, not a tag that can be moved.
+#
 # Opening the PR at all needs the repo setting "Allow GitHub Actions to create and approve
 # pull requests" (Settings → Actions → General). Without it the branch is still pushed and
 # the run fails with a link to open the PR by hand, which runs CI the ordinary way.
@@ -48,11 +54,11 @@ concurrency:
 
 jobs:
   graduate:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       BRANCH: catalog/graduate
-      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Require the prod DB secret (fail fast, before any work)
         env:
@@ -65,6 +71,8 @@ jobs:
 
       - name: Wait for an open graduate PR, if there is one
         id: open
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
           if [ -n "$pr" ]; then
@@ -73,16 +81,16 @@ jobs:
           fi
 
       - if: steps.open.outputs.skip != 'true'
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - if: steps.open.outputs.skip != 'true'
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version-file: .nvmrc
           cache: npm
 
       - if: steps.open.outputs.skip != 'true'
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Graduate (reads production, writes seed/_research)
         if: steps.open.outputs.skip != 'true'
@@ -101,6 +109,8 @@ jobs:
 
       - name: Open the PR, and start CI on it
         if: steps.open.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ -z "$(git status --porcelain -- seed)" ]; then
