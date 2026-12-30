@@ -197,7 +197,15 @@ async function setKit(entry: VaultEntry, parts: { id: number; qty: number }[], o
   const before = gear.value.find((i) => i.id === entry.id);
   if (!before) return;
   const held = new Map((before.parts ?? []).map((p) => [p.id, p]));
-  putRow({ ...before, kind: "kit", ownWeightMg, bag: bag ?? undefined, parts: parts.map((r) => ({ name: "", weightMg: 0, ...held.get(r.id), id: r.id, qty: r.qty })) });
+  // what this takes out, if anything: those lines go as a removed row does
+  const kept = new Set(parts.map((r) => r.id));
+  const gone = (before.parts ?? []).filter((p) => !kept.has(p.id));
+  const lostOwn = (!!before.ownWeightMg && !ownWeightMg) || (!!before.bag && !bag);
+  const lines = gone.map((p) => kitLine(entry.id, p.id));
+  if (lostOwn && !ownWeightMg && !bag) lines.push(kitLine(entry.id, "own"));
+  foldRows(lines, "shut", () =>
+    putRow({ ...before, kind: "kit", ownWeightMg, bag: bag ?? undefined, parts: parts.map((r) => ({ name: "", weightMg: 0, ...held.get(r.id), id: r.id, qty: r.qty })) }),
+  );
   busy.add(entry.id);
   opError.value = "";
   const res = await vault.op({ t: "kit", id: entry.id, parts, ownWeightMg, ...(bag || before.bag ? { bag } : {}) });
@@ -212,15 +220,16 @@ async function setKit(entry: VaultEntry, parts: { id: number; qty: number }[], o
   }
   putRow(res.item);
   // took something out: say what, and put it back on Undo
-  const kept = new Set(parts.map((r) => r.id));
-  const gone = (before.parts ?? []).filter((p) => !kept.has(p.id));
-  const lostOwn = (!!before.ownWeightMg && !ownWeightMg) || (!!before.bag && !bag);
   if (gone.length || lostOwn) {
     offerUndo({
       verb: "Took",
       label: gone.length === 1 ? itemDisplayName(gone[0]!.brand, gone[0]!.name, gone[0]!.variant) : gone.length ? counted(gone.length, "item") : before.bag ? itemDisplayName(before.bag.brand, before.bag.name, before.bag.variant) : "its own weight",
       tail: ` out of ${itemDisplayName(before.brand, before.name, before.variant)}`,
-      restore: () => setKit(before, kitPartRefs(before.parts ?? []), before.ownWeightMg ?? 0, before.bag ?? null),
+      restore: () => {
+        let saved: Promise<void> | undefined;
+        foldRows(lines, "open", () => (saved = setKit(before, kitPartRefs(before.parts ?? []), before.ownWeightMg ?? 0, before.bag ?? null)));
+        return saved;
+      },
     });
   }
 }
@@ -459,8 +468,12 @@ async function putAway(entry: VaultEntry): Promise<boolean> {
   opError.value = "";
   const ok = await vault.remove(entry.id);
   busy.delete(entry.id);
-  if (!ok) fail("remove that");
-  else items.value = items.value.filter((i) => i.id !== entry.id);
+  if (!ok) {
+    fail("remove that");
+    return false;
+  }
+  // the last one showing goes at once: what says there are none stands where it would fade
+  foldRows(filtered.value.length > 1 ? [gearLine(entry.id)] : [], "shut", () => (items.value = items.value.filter((i) => i.id !== entry.id)));
   return ok;
 }
 async function remove(entry: VaultEntry) {
@@ -471,7 +484,7 @@ async function remove(entry: VaultEntry) {
 // that held it.
 async function putBack(entry: VaultEntry) {
   opError.value = "";
-  if (await vault.remove(entry.id, true)) await loadVault();
+  if (await vault.remove(entry.id, true)) await loadVault((put) => foldRow(gearLine(entry.id), "open", put));
   else fail("put that back");
 }
 
@@ -771,6 +784,7 @@ async function exportGear(kind: string) {
               <VaultKitSection
                 v-for="kit in kitSections"
                 :key="kit.id"
+                :data-folder="gearLine(kit.id)"
                 :kit="kit"
                 :gear-by-id="gearById"
                 :unit="unit"
@@ -801,6 +815,7 @@ async function exportGear(kind: string) {
                 <VaultGearRow
                   v-for="entry in section.entries"
                   :key="entry.id"
+                  :data-item-id="gearLine(entry.id)"
                   :entry="entry"
                   :unit="unit"
                   :busy="busy.has(entry.id)"

@@ -170,7 +170,8 @@ export function useVaultList(
     readAt.value = null;
   }
 
-  async function load() {
+  /** `land` puts a changed answer on screen, for a caller that moves the page to suit. */
+  async function load(land: (put: () => void) => void = (put) => put()) {
     if (!hasGear.value) {
       clear();
       loadedFor = null;
@@ -219,7 +220,7 @@ export function useVaultList(
         // moved only by an answer, so a retry in flight doesn't blink the offline state
         status.value = "live";
         if (same) writeGearCopy(items.value, who);
-        else items.value = got;
+        else land(() => (items.value = got));
         readAt.value = Date.now();
         loadError.value = "";
       }
@@ -228,7 +229,7 @@ export function useVaultList(
       status.value = "offline";
     }
     fetching.value = false;
-    if (stale) await load();
+    if (stale) await load(land);
   }
   // `asking` too: the session's ask failing (or going out again) moves nothing else here.
   watch([hasGear, hasVault, () => session.user.value?.owner, asking], () => void load(), { immediate: true });

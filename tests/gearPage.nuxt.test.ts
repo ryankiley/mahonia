@@ -7,7 +7,7 @@
 // stubs vaultFetch with fixtures can never see that class of bug, so here the stub
 // passes through to $fetch and the endpoints are registered at the real paths:
 // registerEndpoint 404s anything unregistered, which is exactly what production did.
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { stubLocalStorage } from "./helpers/storage";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { mockNuxtImport, registerEndpoint } from "@nuxt/test-utils/runtime";
@@ -92,7 +92,8 @@ registerEndpoint("/api/vault/items", {
       if (!kitSaves) return { ok: false };
       // ...or taken: the piece just added, back as a kit of what it was given
       const parts = body.op.parts.map((p) => ({ ...p, brand: "Brand", name: "Stove", weightMg: 100_000 }));
-      return { ok: true, item: { ...entry(body.op.id, addedNames.at(-1)!), kind: "kit", ownWeightMg: 0, parts } };
+      const name = listRows.find((r) => r.id === body.op.id)?.name ?? addedNames.at(-1)!;
+      return { ok: true, item: { ...entry(body.op.id, name), kind: "kit", ownWeightMg: 0, parts } };
     }
     if (body.op.t === "edit") {
       editedOps.push(body.op);
@@ -566,6 +567,67 @@ describe("a kit on /gear", () => {
     // a real search still takes it away, as before
     await w.get(".sf__input").setValue("cook");
     expect(w.find(".vault__addkit").exists()).toBe(false);
+  });
+
+  // What moves and how is tests/rowFold's; here, that the page asks for it.
+  describe("what a removal moves", () => {
+    type Glide = [text: string, from: unknown];
+    let glides: Glide[];
+    const names = () => glides.map(([text]) => text);
+    beforeEach(() => {
+      glides = [];
+      // a case before may have left the keyboard in charge, which moves nothing
+      window.dispatchEvent(new Event("pointerdown"));
+      Element.prototype.animate = function (this: Element, frames: Keyframe[]) {
+        if (frames[0]!.translate) glides.push([this.textContent!, frames[0]!.translate]);
+        return { finished: new Promise(() => {}), cancel() {} } as unknown as Animation;
+      } as typeof Element.prototype.animate;
+      // a line for each row in the page, one under the other
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+        const at = [...document.querySelectorAll("main li:not([inert])")].indexOf(this);
+        const top = Math.max(at, 0) * 40;
+        return { top, bottom: top + 40, height: 40, left: 0, width: 300 } as DOMRect;
+      });
+    });
+    afterEach(() => {
+      delete (Element.prototype as { animate?: unknown }).animate;
+    });
+
+    it("closes the rows under a removed piece, and opens them for Undo", async () => {
+      listRows = [entry(1, "Alpha"), entry(2, "Bravo")];
+      const w = await openPage();
+      await w.get('button[aria-label="Remove Brand Alpha from My Gear"]').trigger("click");
+      await vi.waitFor(() => expect(glides).toHaveLength(1));
+      expect(glides[0]![0]).toContain("Bravo");
+      expect(glides[0]![1]).toBe("0 40px");
+      glides = [];
+      await w.get(".undobar__btn").trigger("click");
+      await vi.waitFor(() => expect(glides).toHaveLength(1));
+      expect(glides[0]![0]).toContain("Bravo");
+      expect(glides[0]![1]).toBe("0 -40px");
+    });
+
+    it("leaves nothing fading over the empty page when the last piece goes", async () => {
+      listRows = [entry(1, "Alpha")];
+      const w = await openPage();
+      await w.get('button[aria-label="Remove Brand Alpha from My Gear"]').trigger("click");
+      await vi.waitFor(() => expect(w.find(".page__mark").exists()).toBe(true));
+      expect(document.querySelector("main .vault__row")).toBeNull();
+    });
+
+    it("closes a kit over an item taken out of it, and opens it for Undo", async () => {
+      listRows = [stove, pot, kit];
+      kitSaves = true;
+      storage.set("gear.vault.tab.v1", "kits");
+      const w = mount(GearPage, { attachTo: document.body });
+      await vi.waitFor(() => expect(w.findAll(".kitsec .vault__row")).toHaveLength(2));
+      await w.get('button[aria-label="Take Stove out of Brand Cook kit"]').trigger("click");
+      expect(names()).toEqual([expect.stringContaining("Pot")]);
+      await vi.waitFor(() => expect(w.find(".undobar__btn").exists()).toBe(true));
+      glides = [];
+      await w.get(".undobar__btn").trigger("click");
+      await vi.waitFor(() => expect(names()).toEqual([expect.stringContaining("Pot")]));
+    });
   });
 });
 
