@@ -2114,7 +2114,7 @@ function dismissFix() {
 }
 /* Quiet by default — one of these sits on every row, and a column of hard chevrons
    would shout louder than the weights they belong to. That resting step
-   (--foreground-tertiary, and the pin that keeps it from shrinking) is the shared .chev
+   (--foreground-quaternary, and the pin that keeps it from shrinking) is the shared .chev
    now, atoms/controls.scss. Only the LIFT is the row's own: --foreground-secondary rather
    than the --foreground-primary every other chevron takes, because this one lifts on the
    ROW being hovered, not on its own trigger — a column of full-ink marks following the

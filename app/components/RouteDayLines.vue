@@ -129,6 +129,7 @@ function press({ lines }: DayRow) {
 .daylines__chevron {
   --icon-slot: 1; // a square to turn in
   flex: none;
+  color: var(--foreground-quaternary);
 
   [aria-expanded="true"] > & {
     rotate: 180deg;

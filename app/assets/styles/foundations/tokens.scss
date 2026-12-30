@@ -207,8 +207,9 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
      and 5.7:1 on the page, and keeps a visible step down from --foreground-secondary.
      Light was already fine on both (4.54:1 on white) and is left alone. */
   --foreground-tertiary: light-dark(#767676, #878787);
-  /* Quaternary is NOT a fourth text tone. It is a MARK for a place with nothing in it yet:
-     a box not ticked, a row not classed, an empty icon slot. About as light as a control's
+  /* Quaternary is NOT a fourth text tone. It is for MARKS that should sit back: a place with
+     nothing in it yet (a box not ticked, a row not classed, an empty icon slot), and the
+     chevron beside a name or a figure that says it opens. About as light as a control's
      outline may be: 3:1 on the page, and in dark on a raised surface too. Under the 4.5:1
      small text needs, so never on words. */
   --foreground-quaternary: light-dark(#949494, #6b6b6b);

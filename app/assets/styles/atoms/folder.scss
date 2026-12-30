@@ -67,7 +67,11 @@
 .folder__chev,
 .item__nestchev {
   --icon-slot: 1; /* a square to turn in */
-  transition: transform var(--spring-step-dur) var(--spring-step);
+  /* a menu's chevron's gray (.chev, atoms/controls.scss), lifting with its button */
+  color: var(--foreground-quaternary);
+  transition:
+    color var(--spring-fade-dur) var(--spring-fade),
+    transform var(--spring-step-dur) var(--spring-step);
   /* standing layer: the chevron transforms on every toggle, so keep it promoted to
      avoid WebKit re-snapping it ~1px as the compositing layer comes and goes */
   will-change: transform;
@@ -75,6 +79,14 @@
 .folder__chev.is-collapsed,
 .item__nestchev.is-collapsed {
   transform: rotate(-90deg);
+}
+:focus-visible > :is(.folder__chev, .item__nestchev) {
+  color: inherit;
+}
+@media (hover: hover) and (pointer: fine) {
+  :hover > :is(.folder__chev, .item__nestchev) {
+    color: inherit;
+  }
 }
 
 /* collapse chevron button — right after the folder name (one recipe for both folder
