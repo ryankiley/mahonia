@@ -58,7 +58,7 @@ const groups = computed(() =>
         <button type="button" class="btn btn--quiet" @click="toggleAll">
           {{ allOn ? "Uncheck all" : "Check all" }}
         </button>
-        <span class="t-muted">{{ keep.size }} of {{ caps.length }}</span>
+        <span class="t-faint">{{ keep.size }} of {{ caps.length }}</span>
       </div>
 
       <div class="vpick__scroll">
@@ -106,7 +106,7 @@ const groups = computed(() =>
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 /* the list is the one part that can outgrow the dialog — a forty-item list has to
    scroll INSIDE it, not push the actions off the bottom of the screen */
@@ -118,7 +118,7 @@ const groups = computed(() =>
   padding-inline: var(--space-2);
 }
 .vpick__group + .vpick__group {
-  margin-top: var(--space-3);
+  margin-top: var(--space-4);
 }
 .vpick__folder {
   margin-bottom: var(--space-1);

@@ -1,6 +1,6 @@
 // The gear-name cell — how a piece of gear states its identity anywhere a vault
 // entry is listed: /vault's rows (live and removed alike) and the editor's vault
-// pane. A flexible cell holding one name line — dimmed brand, model, italic
+// pane. A flexible cell holding one name line — brand, model,
 // variant behind a middot — with room for a meta line stacked under it. These
 // rules used to live as hand-mirrored scoped copies on both surfaces
 // (.vault__* / .vp__*), each commented with a pointer at the other; one copy
@@ -13,7 +13,7 @@
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  gap: var(--space-half);
+  gap: var(--line-gap);
 }
 
 /* ONE ellipsized run, not three flex items each clipping itself.
@@ -43,12 +43,8 @@
    screen ("SmartwoolHike Classic…"). They were margins after that, 0.4ch, which drew
    the gap but left none in the text, so a row selected and copied off a shared My Gear
    page read "SmartwoolHike Classic". A space is the same width to within a pixel. */
-.gear__brand {
-  color: var(--foreground-secondary);
-}
 .gear__variant {
-  font-style: italic;
-  color: var(--foreground-tertiary);
+  color: var(--foreground-secondary);
 }
 
 /* THE TYPED MATCH — wherever a gear name is listed against something you are typing,

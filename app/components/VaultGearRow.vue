@@ -5,7 +5,6 @@ import { WEIGHT_UNIT_OPTIONS } from "~/utils/unitOptions";
 import type { Unit } from "~~/shared/types";
 import type { VaultRowView } from "~~/shared/vault";
 import type { GearGlyph } from "~~/shared/gearGlyph";
-import { formatPrice } from "~~/shared/money";
 import { brandOf, formatKcal, formatWeight, itemDisplayName, nameAfterBrand } from "~~/shared/weights";
 import { formatKcalDensity, kcalPerGram, vaultTabOf } from "~~/shared/vaultView";
 import { specParts } from "~~/shared/catalogSpecs";
@@ -83,7 +82,7 @@ const density = computed(() => {
 });
 // The sub-line: the short facts about a piece of gear that aren't its weight: what it
 // is, then its specs from the catalog ("20°F · 900 fill", "R 4.5", "40 L"; only what its
-// own size doesn't already say), the calories before the price (on food they are what
+// own size doesn't already say), and food's calories (they are what
 // you came to read). The note is not here — it is free text of any length, so it gets
 // its own clamped line below.
 const meta = computed(() => {
@@ -93,7 +92,6 @@ const meta = computed(() => {
   parts.push(...specParts(e.specs, `${e.name} ${e.variant ?? ""}`, props.unit));
   if (kcal.value) parts.push(`${formatKcal(kcal.value)} kcal`);
   if (density.value) parts.push(density.value);
-  if (e.priceCents != null) parts.push(formatPrice(e.priceCents, e.currency));
   return parts;
 });
 </script>
@@ -152,7 +150,7 @@ const meta = computed(() => {
            food, then what it cost (see `meta`) -->
       <p v-if="meta.length" class="t-muted">
         <template v-for="(part, i) in meta" :key="i"
-          ><span v-if="i" class="sep"> · </span>{{ part }}</template
+          ><span v-if="i" class="sep">&nbsp;· </span>{{ part }}</template
         >
       </p>
       <!-- an item that is in a kit says which — one line, clipped. A piece in a kit is
@@ -294,7 +292,7 @@ const meta = computed(() => {
 /* the count before the weight: quieter than the figure it multiplies, with a gap that
    keeps "×2" from reading as part of the number */
 .vault__owned {
-  margin-right: 0.75ch;
+  margin-right: var(--space-2);
   color: var(--foreground-tertiary);
 }
 /* the unit picker beside the figure: content-sized, centred on its own text like the
@@ -303,7 +301,7 @@ const meta = computed(() => {
    are shared with the list row's (atoms/item.scss); only the gap and the row's hover
    are this row's. */
 .vault__unitwrap {
-  margin-left: 0.25ch;
+  margin-left: var(--unit-gap);
 }
 @media (hover: hover) and (pointer: fine) {
   .vault__row:hover .vault__unitchev {
@@ -388,17 +386,10 @@ const meta = computed(() => {
   .vault__type + .gear__main {
     flex-basis: calc(100% - var(--gear-type-indent));
   }
-  /* With a line of its own the name gets two of them before it clips. One line at
-     phone width cut long catalog names ("Sea to Summit Ether Light XT Insulated Air
-     Mat · Regular Wide") back to their shared opening, so a row couldn't say which
-     size it was, and a title has no hover to show it on a phone. Two lines, not
-     unbounded: this is a list that can run to hundreds, and a stray four-line name
-     would set the page's rhythm from its longest row (the note's reasoning, above). */
+  /* the name in full, on as many lines as it needs: cut short, a row couldn't say which
+     size it was, and there is no pointer here to hover for the rest */
   .gear__name {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    overflow: visible;
     white-space: normal;
   }
   .vault__weight {
@@ -416,7 +407,7 @@ const meta = computed(() => {
   .vault__owned {
     order: 1;
     margin-right: 0;
-    margin-left: 0.75ch;
+    margin-left: var(--space-2);
   }
   .vault__actions {
     margin-left: auto;

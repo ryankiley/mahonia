@@ -120,5 +120,5 @@ export function sharedGearCounts(gear: Pick<SharedGear, "items">): { pieces: num
 
 export function sharedGearSummary(gear: Pick<SharedGear, "items">): string {
   const { pieces, kits } = sharedGearCounts(gear);
-  return [counted(pieces, "piece"), ...(kits ? [counted(kits, "kit")] : [])].join(" · ");
+  return [counted(pieces, "item"), ...(kits ? [counted(kits, "kit")] : [])].join(" · ");
 }

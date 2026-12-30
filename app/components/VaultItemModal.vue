@@ -4,7 +4,7 @@ import { SvgIcon } from "~/utils/icon";
 import type { Classification, Unit } from "~~/shared/types";
 import { ownedOf, VAULT_NAME_MAX, VAULT_SHORT_MAX, VAULT_URL_MAX, type VaultEntry, type VaultItemOp, type VaultItemPatch } from "~~/shared/vault";
 import { formatPrice, parsePriceInput, zeroPrice } from "~~/shared/money";
-import { entryUnitFromInput, formatWeight, itemDisplayName, parseKcal, parseWeightInput } from "~~/shared/weights";
+import { entryUnitFromInput, formatWeight, parseKcal, parseWeightInput } from "~~/shared/weights";
 import { offersKcal, offersWorn } from "~~/shared/fuel";
 import { sameText } from "~~/shared/tidyText";
 import { vaultTabOf } from "~~/shared/vaultView";
@@ -416,7 +416,6 @@ async function add(p: VaultItemPatch) {
   <BaseModal :open="!!entry" :label="adding ? 'Add gear' : 'Edit gear'" @close="emit('close')">
     <template v-if="entry">
       <h2 class="t-label panel__title">{{ adding ? "Add gear" : "Edit gear" }}</h2>
-      <p v-if="!adding" class="dlg__item">{{ itemDisplayName(entry.brand, entry.name, entry.variant) }}</p>
       <!-- Adding: a catalog search over the form, given by the page (#search; /gear
            passes the list editor's own name field). A pick fills the fields below and the
            box clears; Enter on a name the catalog doesn't have puts it in Product. -->
@@ -434,7 +433,7 @@ async function add(p: VaultItemPatch) {
                which reads as data the way "399" did as a price. -->
           <input
             v-model="form.brand"
-            class="field"
+            class="field well"
             placeholder="Add a brand"
             :list="`${vocabId}-brands`"
             autocomplete="off"
@@ -448,7 +447,7 @@ async function add(p: VaultItemPatch) {
           <!-- the same words as the editor row's field for this value (ItemRow):
                "variant" is the catalog's word, not a person's -->
           <span class="t-muted">Size or version</span>
-          <input v-model="form.variant" class="field" placeholder="Add a size" autocomplete="off" autocorrect="off" spellcheck="false" @keydown.enter="onSubmit" />
+          <input v-model="form.variant" class="field well" placeholder="Add a size" autocomplete="off" autocorrect="off" spellcheck="false" @keydown.enter="onSubmit" />
         </label>
       </div>
 
@@ -456,7 +455,7 @@ async function add(p: VaultItemPatch) {
         <!-- "Product", not "Name": beside Brand, "Name" read as the whole name, and this
              is only the part after it ("Keb Hike 30", "Builders Protein Bar") -->
         <span class="t-muted">Product</span>
-        <input v-model="form.name" class="field" placeholder="Add a product" autocomplete="off" autocorrect="off" spellcheck="false" @keydown.enter="onSubmit" />
+        <input v-model="form.name" class="field well" placeholder="Add a product" autocomplete="off" autocorrect="off" spellcheck="false" @keydown.enter="onSubmit" />
       </label>
 
       <!-- The gear type, then the icon beside it, because the type decides the icon until
@@ -464,14 +463,12 @@ async function add(p: VaultItemPatch) {
            dialog's two columns like every other pair, so Gear type starts under Name and
            the icon under Size or version. -->
       <div class="vitem__typed">
-        <!-- the placeholder is ItemRow's, word for word, so the field is named the same
-             way in both places -->
         <label class="dlg__field">
           <span class="t-muted">Gear type</span>
           <input
             v-model="form.commonName"
-            class="field"
-            placeholder="Type of gear"
+            class="field well"
+            placeholder="Add a gear type"
             :list="`${vocabId}-types`"
             @focus="catalogTypes.load()"
             @keydown.enter="onSubmit"
@@ -484,7 +481,7 @@ async function add(p: VaultItemPatch) {
             <template #trigger="{ open, toggle, attrs }">
               <button
                 type="button"
-                class="field vitem__iconbtn"
+                class="field well vitem__iconbtn"
                 v-bind="attrs"
                 :aria-label="`Icon: ${shownLabel ?? 'none'}`"
                 @click="toggle"
@@ -503,8 +500,8 @@ async function add(p: VaultItemPatch) {
           <span class="t-muted">Weight</span>
           <input
             v-model="form.weight"
-            class="field"
-            :placeholder="`0 ${rowUnit}`"
+            class="field well"
+            :placeholder="rowUnit"
             inputmode="decimal"
             autocomplete="off"
             autocorrect="off"
@@ -518,7 +515,7 @@ async function add(p: VaultItemPatch) {
                saying "type" asked which was which -->
           <span class="t-muted">Counts as</span>
           <OptionMenu
-            class="vitem__cls field"
+            class="vitem__cls field well"
             :options="classOptions"
             :current="form.classification"
             label="Gear classification"
@@ -540,11 +537,11 @@ async function add(p: VaultItemPatch) {
                trip takes, which is the list row's qty (and a kit's count), never this.
                A noun, like the dialog's other labels. -->
           <span class="t-muted">Number owned</span>
-          <input v-model="form.owned" class="field" inputmode="numeric" placeholder="1" @keydown.enter="onSubmit" />
+          <input v-model="form.owned" class="field well" inputmode="numeric" placeholder="1" @keydown.enter="onSubmit" />
         </label>
         <label v-if="kcalOffered" class="dlg__field">
           <span class="t-muted">kcal each</span>
-          <input v-model="form.kcal" class="field" inputmode="numeric" placeholder="0" @keydown.enter="onSubmit" />
+          <input v-model="form.kcal" class="field well" inputmode="numeric" @keydown.enter="onSubmit" />
         </label>
         <!-- the price on the same two columns as every pair above: a narrower price track
              started the link's column 66px left of every other second column -->
@@ -558,7 +555,7 @@ async function add(p: VaultItemPatch) {
                same order onSubmit applies, so "$0" is a promise, not a guess. -->
           <input
             v-model="form.price"
-            class="field"
+            class="field well"
             :placeholder="zeroPrice(entry.currency ?? defaultCurrency)"
             autocomplete="off"
             autocorrect="off"
@@ -571,7 +568,7 @@ async function add(p: VaultItemPatch) {
             Product link
             <a v-if="urlOk" :href="form.productUrl.trim()" class="link" target="_blank" rel="noopener noreferrer">Open</a>
           </span>
-          <input v-model="form.productUrl" class="field" placeholder="https://" inputmode="url" @keydown.enter="onSubmit" />
+          <input v-model="form.productUrl" class="field well" placeholder="https://" inputmode="url" @keydown.enter="onSubmit" />
         </label>
       </div>
       </div>
@@ -613,7 +610,7 @@ async function add(p: VaultItemPatch) {
 .vitem__typed {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 /* The dialog's own width decides its columns, not the window's: a 30rem dialog has
    room for two fields side by side in a narrow pane as much as on a wide screen.
@@ -627,7 +624,7 @@ async function add(p: VaultItemPatch) {
   container-type: inline-size;
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 @container (max-width: 15rem) {
   .vitem__pair {
@@ -644,8 +641,14 @@ async function add(p: VaultItemPatch) {
 .vitem__cls {
   display: flex;
   align-items: center;
+  :deep(.optmenu__btn) {
+    flex: 1;
+  }
+}
+/* what is chosen at the field's start, the arrow at its end, as a picker is drawn anywhere */
+.vitem__cls :deep(.optmenu__btn),
+.vitem__iconbtn {
   justify-content: space-between;
-  gap: var(--space-1);
 }
 /* its chevron is the .chev atom (controls.scss), not a copy */
 /* the popover's anchor is the whole Icon column, not the small box: the card then
@@ -654,10 +657,8 @@ async function add(p: VaultItemPatch) {
 .vitem__iconpick {
   width: 100%;
 }
-/* the icon button only as wide as its glyph and chevron, at the start of its column */
+/* a field like its neighbours: the column's width, what it holds at its start */
 .vitem__iconbtn {
-  /* .field sets a field's full width; this one is a glyph and a chevron */
-  width: auto;
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -665,12 +666,5 @@ async function add(p: VaultItemPatch) {
 /* nothing to draw yet: the dashed square an empty row slot wears */
 .vitem__noicon {
   color: var(--foreground-tertiary);
-}
-/* Brand and Gear type suggest from a native datalist, and Chrome and Safari draw their
-   own triangle on such a field: a browser control in a dialog of borderless fields,
-   which read as a broken chevron. The suggestions still open as you type. */
-.dlg__field input::-webkit-calendar-picker-indicator,
-.dlg__field input::-webkit-list-button {
-  display: none !important;
 }
 </style>
