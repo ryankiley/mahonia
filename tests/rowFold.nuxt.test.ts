@@ -80,6 +80,13 @@ describe("a removed row", () => {
     expect(fade.ms).toBe(shown.ms);
   });
 
+  it("closes up the rows showing around Safari's floating bar, which its window height stops above", async () => {
+    vi.spyOn(window, "innerHeight", "get").mockReturnValue(TALL * 0.9);
+    take("Tent");
+    await nextTick();
+    expect(glides()).toEqual([["Stove", "0 40.75px"], ["Spoon", "0 40.75px"]]);
+  });
+
   it("moves nothing for a row that only went elsewhere, or under reduced motion", async () => {
     ids.value = ["Tent", "Spoon"];
     await nextTick();
