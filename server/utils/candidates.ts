@@ -30,6 +30,12 @@ import type { Db } from "./db";
 const K_DISTINCT_LISTS = 3;
 const DEDUP_THRESHOLD = 0.6; // 2x the autocomplete recall floor — bias to a new (recoverable) row
 const MIN_WEIGHTS = 2; // need at least this many corroborating weights to set a community weight
+/** The most new community rows one night adds, the widest seen first; the rest stay open
+ *  for the next. A list costs nothing to make, so three of them are no proof of three
+ *  people, and this is what keeps a script's worth of made-up products to a handful a
+ *  day that somebody can read (get_catalog_edits has no line for a new row: the search
+ *  does). A catalog this size gains a few real ones a week. */
+export const MAX_NEW_A_NIGHT = 20;
 
 export const CANDIDATES_DDL: string[] = [
   `CREATE TABLE IF NOT EXISTS catalog_candidates (
@@ -174,7 +180,7 @@ interface CorroborateResult {
 }
 
 /** The nightly job: promote corroborated typed items into community catalog rows. */
-export async function corroborateCatalog(db: Db): Promise<CorroborateResult> {
+export async function corroborateCatalog(db: Db, maxNew = MAX_NEW_A_NIGHT): Promise<CorroborateResult> {
   const res: CorroborateResult = { scanned: 0, promoted: 0, merged: 0, rejected: 0, skipped: 0, purged: 0 };
 
   // norm_keys corroborated by >= K distinct lists
@@ -245,7 +251,8 @@ export async function corroborateCatalog(db: Db): Promise<CorroborateResult> {
     await db.update(catalogCandidates).set({ promotedIntoId: id }).where(openFor(key));
   };
 
-  for (const [key, grp] of groups) {
+  const listsOf = (grp: typeof rows) => new Set(grp.map((r) => r.listId)).size;
+  for (const [key, grp] of [...groups].sort(([, a], [, b]) => listsOf(b) - listsOf(a))) {
     const typedName = mode(grp.map((r) => r.rawName))!;
     const typedBrand = mode(grp.filter((r) => r.rawBrand).map((r) => r.rawBrand!)) ?? null;
     // A typed row carries its brand inside the name ("Zpacks Duplex": no brand field
@@ -286,8 +293,9 @@ export async function corroborateCatalog(db: Db): Promise<CorroborateResult> {
       continue;
     }
 
-    // else create a new community (unverified) row
-    const lists = new Set(grp.map((r) => r.listId)).size;
+    // else create a new community (unverified) row, while tonight has room for one
+    if (res.promoted >= maxNew) { res.skipped++; continue; }
+    const lists = listsOf(grp);
     try {
       const ins = await db.insert(catalogItems).values({
         brand: rawBrand, name: rawName, variant, categoryHint: category,

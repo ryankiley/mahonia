@@ -306,6 +306,35 @@ describe("proposeCorrection — trust-tiered wiki edits", () => {
     expect(after.sourceUrl).toBe("https://zpacks.com/products/duplex-tent");
   });
 
+  // Nothing puts a moved weight back (the seed leaves a corrected row alone), and a
+  // citation is checked for its site, not for what its page says.
+  it("leaves a large change waiting for a check, on an open row and on a cited one", async () => {
+    const db = await freshCatalogDb();
+    const open = await seedCatalogRow(db);
+    expect(await proposeCorrection(db, { catalogItemId: open.id, newWeightMg: 60_000 })).toMatchObject({ status: "proposed", weightMg: 12_000, waitsFor: "check" });
+    expect(await weightOf(db, open.id)).toBe(12_000);
+    const cited = await seedCatalogRow(db, { name: "Zpacks Duplex", weightMg: 504_622, weightSource: "manufacturer", verified: true });
+    const out = await proposeCorrection(db, { catalogItemId: cited.id, newWeightMg: 50_000, sourceUrl: "https://zpacks.com/products/duplex-tent" });
+    expect(out).toMatchObject({ status: "proposed", waitsFor: "check" });
+    expect(await weightOf(db, cited.id)).toBe(504_622);
+    // an uncited fix to a verified row still waits for its source, large or not
+    expect(await proposeCorrection(db, { catalogItemId: cited.id, newWeightMg: 50_000 })).toMatchObject({ status: "proposed", waitsFor: "source" });
+  });
+
+  it("measures a fix from where the row stood before the month's fixes, not from the last one", async () => {
+    const db = await freshCatalogDb();
+    const row = await seedCatalogRow(db, { name: "Frobozz Megapack", weightMg: 100_000 });
+    // 25 g is within what one fix may move 100 g
+    expect((await proposeCorrection(db, { catalogItemId: row.id, newWeightMg: 125_000 })).status).toBe("applied");
+    // and 25 g more is within it from 125 g, but 50 g from where the row stood
+    expect(await proposeCorrection(db, { catalogItemId: row.id, newWeightMg: 150_000 })).toMatchObject({ status: "proposed", weightMg: 125_000 });
+    // a fix back toward where it stood goes through
+    expect((await proposeCorrection(db, { catalogItemId: row.id, newWeightMg: 110_000 })).status).toBe("applied");
+    // and one from before the window no longer counts
+    await db.update(schema.catalogEdits).set({ createdAt: new Date(Date.now() - 40 * 24 * 3_600_000) });
+    expect((await proposeCorrection(db, { catalogItemId: row.id, newWeightMg: 140_000 })).status).toBe("applied");
+  });
+
   it("writes an applied fix and its weight together or not at all", async () => {
     const db = await freshCatalogDb();
     const row = await seedCatalogRow(db);
@@ -381,13 +410,13 @@ describe("undoCatalogEdit — one-click undo of an applied edit", () => {
   it("refuses to revert a stale (non-latest) applied edit", async () => {
     const db = await freshCatalogDb();
     const row = await seedCatalogRow(db, { name: "Stake", weightMg: 100_000 });
-    await proposeCorrection(db, { catalogItemId: row.id, newWeightMg: 200_000 }); // edit A
-    await proposeCorrection(db, { catalogItemId: row.id, newWeightMg: 300_000 }); // edit B (newest)
+    await proposeCorrection(db, { catalogItemId: row.id, newWeightMg: 110_000 }); // edit A
+    await proposeCorrection(db, { catalogItemId: row.id, newWeightMg: 120_000 }); // edit B (newest)
     const changes = await recentChanges(db, 10); // newest first → [B, A]
     const editA = changes[1].id;
     // reverting the older edit A would silently drop B → must be rejected
     expect(await undoCatalogEdit(db, editA)).toContain("newer applied edit");
-    expect(await weightOf(db, row.id)).toBe(300_000); // unchanged
+    expect(await weightOf(db, row.id)).toBe(120_000); // unchanged
   });
 
   it("turns down a fix still waiting for review, once, without touching the row", async () => {

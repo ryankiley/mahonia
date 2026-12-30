@@ -49,7 +49,7 @@ import { itemDisplayName } from "../../shared/weights";
 import { variantYear, withoutYear } from "../../shared/modelYear";
 import { validateAttributes } from "../../scripts/catalogAttributes";
 import { cellYear } from "../../scripts/graduate";
-import { catalogBrands, catalogGearTypes } from "./catalog";
+import { bigWeightChange, catalogBrands, catalogGearTypes } from "./catalog";
 import { houseRuleProblems, type RuleRow } from "./catalogHouseRules";
 import { catalogMatches } from "./candidates";
 import { namesSize } from "./catalogSizes";
@@ -65,10 +65,9 @@ export const VERIFY_NOTES_MAX = 500;
 /** Verifications across all admins in an hour before the tool stops: a person checking a
  *  shelf of gear stays well under it, a loop that went wrong doesn't get far. */
 export const VERIFY_HOURLY_MAX = 60;
-/** How far a new weight may sit from what a row weighs now before the person confirms it:
- *  25 g or 30%, whichever is more. Past it, the likelier story is the wrong row, the wrong
- *  size or a slipped decimal than a row that was that far off. */
-const bigChange = (fromG: number, toG: number) => Math.abs(toG - fromG) > Math.max(25, 0.3 * fromG);
+/** How far a new weight may sit from what a row weighs now before the person confirms it
+ *  (bigWeightChange, in grams). */
+const bigChange = (fromG: number, toG: number) => bigWeightChange(fromG * 1000, toG * 1000);
 
 type CatalogRow = typeof catalogItems.$inferSelect;
 export interface Verified {
