@@ -2467,7 +2467,7 @@ function dismissFix() {
     top: 0;
     width: var(--sub-sep);
     text-align: center;
-    color: var(--foreground-tertiary);
+    color: var(--foreground-quaternary);
     font-size: var(--text-chrome);
   }
   .item__subfields > .reveal--detail > textarea.item__note {
@@ -2595,11 +2595,11 @@ function dismissFix() {
   }
 }
 /* the variant field keeps .item__note's italic aside voice (the voice the row's name
-   used for it before it moved down here), and the dot between the two fields takes the
-   gear type's quiet upright foreground so it reads as punctuation, not as either field's
+   used for it before it moved down here), and the dot between the two fields takes
+   every separator's gray (.sep) so it reads as punctuation, not as either field's
    text */
 .item__gtype-dot {
-  color: var(--foreground-tertiary);
+  color: var(--foreground-quaternary);
 }
 /* THE CATALOG'S MARK in the weight cell. The glyph is the row's own size (--icon, as
    the class ring and the grip are): at a step smaller it read as a different kind of

@@ -80,12 +80,8 @@ body {
 // The "·" that separates a gear name from its variant ("Rapide SL Pillow · One
 // size"). It's punctuation, not content, so it sits a step below even the faint
 // variant text beside it — otherwise the eye stops on a mid-height dot on its way
-// along the name.
-//
-// Opacity rather than a new colour token: the dot has to recede from whatever foreground
-// its neighbour carries (--foreground-tertiary in a row, --background-primary on the
-// inverted toast), and it must not reach for --foreground-quaternary, which is spoken for
-// by the list-title placeholder and sits far below the AA floor on purpose.
+// along the name. The one gray for every mark that sits back, whatever ink its neighbors
+// carry: a dot faded by opacity came out a different gray beside each of them.
 .sep {
-  opacity: 0.55;
+  color: var(--foreground-quaternary);
 }

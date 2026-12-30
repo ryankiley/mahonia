@@ -279,7 +279,7 @@ async function decide(decision: "allow" | "deny") {
 .az__tie {
   width: var(--space-5);
   height: 0;
-  border-top: 3px dotted var(--foreground-tertiary);
+  border-top: 3px dotted var(--foreground-quaternary);
 }
 
 /* ---- what it asks for ---- */

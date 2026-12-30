@@ -31,5 +31,5 @@
   top: 0;
   width: var(--sub-sep);
   text-align: center;
-  opacity: 0.55; /* .sep's step (foundations/typography.scss) */
+  color: var(--foreground-quaternary); /* .sep's gray (foundations/typography.scss) */
 }
