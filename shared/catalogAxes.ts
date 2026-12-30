@@ -152,7 +152,6 @@ export const GEAR_TRAITS: Record<string, GearTraits> = {
   "fanny pack": BY_VOLUME,
   "dry bag": BY_VOLUME,
   "stuff sack": BY_VOLUME,
-  "compression sack": BY_VOLUME,
   "food bag": BY_VOLUME,
   "bear bag": BY_VOLUME,
   "bear canister": BY_VOLUME,

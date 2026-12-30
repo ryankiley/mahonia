@@ -3,6 +3,7 @@
     {
       "brand": "Yama Mountain Gear",
       "name": "DCF Stake Bag",
+      "attributes_unpublished": ["volume_l"],
       "category_hint": "other",
       "common_name": "stake bag",
       "weight_value": 3.8,

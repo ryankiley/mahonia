@@ -1046,6 +1046,7 @@
     {
       "brand": "Zpacks",
       "name": "Rock Sack",
+      "attributes_unpublished": ["volume_l"],
       "category_hint": "other",
       "common_name": "rock sack",
       "weight_value": 4.2,
@@ -1058,6 +1059,7 @@
     {
       "brand": "Zpacks",
       "name": "Stake Sack",
+      "attributes_unpublished": ["volume_l"],
       "category_hint": "other",
       "common_name": "stake sack",
       "weight_value": 3.4,
