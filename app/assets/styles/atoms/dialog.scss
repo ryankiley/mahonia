@@ -17,9 +17,33 @@
   align-items: center;
   justify-content: center;
   padding: var(--space-4);
-  /* barely-there: the card's own shadow + lifted surface do the separating —
-     the scrim only needs to hush the page, not black it out */
+  /* the page fades back (--scrim, tokens.scss); the card's own shadow and lifted surface do
+     the separating */
   background: var(--scrim);
+}
+/* ON iOS THE PAGE WEARS THE SCRIM. Safari cuts every fixed box off at the keyboard's top,
+   however far down it is drawn, while the page still shows around and through the keys: a
+   strip of undimmed list under the card. A box that belongs to the document isn't cut, so
+   there the ground is the body's, as long as the page, under .ovl and on its springs. */
+@supports (-webkit-touch-callout: none) {
+  .ovl {
+    background: none;
+  }
+  html:has(.ovl) body {
+    position: relative;
+  }
+  html:has(.ovl) body::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: calc(var(--z-float) - 1);
+    background: var(--scrim);
+    animation: fade-in var(--spring-fade-dur) var(--spring-fade);
+  }
+  html:has(.ovl-leave-active) body::after {
+    opacity: 0;
+    transition: opacity calc(var(--spring-step-dur) * 0.6) var(--spring-step);
+  }
 }
 .dlg {
   width: 100%;

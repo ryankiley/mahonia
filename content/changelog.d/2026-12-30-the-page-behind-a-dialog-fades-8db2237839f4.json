@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "changed": [
+    "The page behind a dialog fades back instead of going gray."
+  ],
+  "fixed": [
+    "On iPhone, a dialog keeps the field you’re typing in above the keyboard, and the page stays where you left it."
+  ]
+}

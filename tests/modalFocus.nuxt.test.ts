@@ -3,7 +3,7 @@
 // the menu closed on the same press, the row was gone, and focus fell to <body>
 // (Keyboard shortcuts, People, Import and Feedback from the editor's ⋯, and the same in
 // the read view's and My Gear's menus). It goes to the menu's trigger now.
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { defineAsyncComponent, defineComponent, nextTick, ref } from "vue";
 import BaseModal from "~/components/BaseModal.vue";
@@ -208,3 +208,35 @@ describe("Tab, once focus has fallen out of an open dialog", () => {
   });
 });
 
+// The keyboard on a phone. The page is locked under a dialog, but iOS scrolls it all the
+// same to bring a field in the card above the keys, and the card shrinks to what's left.
+describe("a dialog and the phone's keyboard", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("hands the page back where it was", async () => {
+    const scrollTo = vi.fn();
+    vi.stubGlobal("scrollTo", scrollTo);
+    vi.stubGlobal("scrollY", 120);
+    const w = page();
+    await press(w, "#plain");
+    vi.stubGlobal("scrollY", 466);
+    await press(w, "#done");
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 120, behavior: "instant" });
+  });
+
+  it("keeps the field you're in above the card's edge as the card shrinks", async () => {
+    let resized = () => {};
+    vi.stubGlobal("ResizeObserver", class { constructor(cb: () => void) { resized = cb; } observe() {} disconnect() {} });
+    const w = mount(BaseModal, { props: { open: true, label: "Edit" }, slots: { default: '<input id="link">' }, attachTo: document.body });
+    await settle();
+    const card = w.get<HTMLElement>(".dlg").element;
+    const link = w.get<HTMLInputElement>("#link").element;
+    card.getBoundingClientRect = () => ({ top: 16, bottom: 368 }) as DOMRect;
+    link.getBoundingClientRect = () => ({ top: 468, bottom: 500 }) as DOMRect;
+    resized();
+    expect(card.scrollTop).toBe(0); // nothing in it has the caret
+    link.focus();
+    resized();
+    expect(card.scrollTop).toBe(500 - (368 - 12));
+  });
+});

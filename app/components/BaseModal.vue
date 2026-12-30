@@ -23,6 +23,15 @@ const FOCUSABLE =
 // first button in the menu's root, as useMenuDismiss has it for Escape.
 let restoreEl: HTMLElement | null = null;
 let menuTrigger: HTMLElement | null = null;
+/** where the page was when the dialog opened, and which page. It is locked while one is
+ *  open, but iOS scrolls it anyway to bring a field in the card above the keyboard, and
+ *  leaves it there: a gear's Product link handed the list back 346px down. */
+let pageWas: { y: number; path: string } | null = null;
+function restorePage() {
+  const was = pageWas;
+  pageWas = null;
+  if (was && was.path === location.pathname && Math.abs(window.scrollY - was.y) > 1) window.scrollTo({ top: was.y, behavior: "instant" });
+}
 function restoreFocus() {
   const to = restoreEl?.isConnected ? restoreEl : menuTrigger?.isConnected ? menuTrigger : null;
   restoreEl = menuTrigger = null;
@@ -48,7 +57,11 @@ watch(
       restoreEl = document.activeElement as HTMLElement | null;
       menuTrigger =
         restoreEl?.closest('[role="menu"]')?.closest(".menu")?.querySelector<HTMLElement>("button") ?? null;
-    } else restoreFocus();
+      pageWas = { y: window.scrollY, path: location.pathname };
+    } else {
+      restoreFocus();
+      restorePage();
+    }
   },
   { immediate: true },
 );
@@ -69,8 +82,35 @@ watch(
   },
   { flush: "post" },
 );
+// THE FIELD YOU'RE IN STAYS IN VIEW. The keyboard takes the lower half of a phone and the
+// card shrinks to what's left, but it kept its scroll, so a field low in it (a gear's
+// Product link) was under the card's own edge until you typed. Moves the least that shows it.
+function showField() {
+  const card = dlg.value;
+  const el = document.activeElement;
+  if (!card || !(el instanceof HTMLElement) || !el.matches("input, textarea") || !card.contains(el)) return;
+  const c = card.getBoundingClientRect();
+  const f = el.getBoundingClientRect();
+  const margin = 12;
+  if (f.bottom > c.bottom - margin) card.scrollTop += f.bottom - (c.bottom - margin);
+  else if (f.top < c.top + margin) card.scrollTop += f.top - (c.top + margin);
+}
+let sized: ResizeObserver | undefined;
+watch(
+  dlg,
+  (el) => {
+    sized?.disconnect();
+    if (el) (sized ??= new ResizeObserver(showField)).observe(el);
+  },
+  { flush: "post" },
+);
+onBeforeUnmount(() => sized?.disconnect());
 // a dialog its parent mounts with v-if (People) is never told it closed
-onBeforeUnmount(() => props.open && restoreFocus());
+onBeforeUnmount(() => {
+  if (!props.open) return;
+  restoreFocus();
+  restorePage();
+});
 
 // THE TRAP HOLDS WHEN FOCUS HAS LEFT. onTab below hears a key pressed INSIDE the dialog.
 // When the control that had focus is taken away (a form swapped for its result, a row
