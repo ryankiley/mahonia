@@ -4,7 +4,7 @@ import { h, nextTick, ref } from "vue";
 import { foldRow } from "~/utils/rowFold";
 
 const TALL = 40.75;
-type Run = { el: HTMLElement; frames: Keyframe[]; finished: Promise<void>; onfinish?: () => void; cancel: () => void };
+type Run = { el: HTMLElement; frames: Keyframe[]; ms: number; finished: Promise<void>; onfinish?: () => void; cancel: () => void };
 let runs: Run[];
 const ids = ref<string[]>([]);
 let list: ReturnType<typeof mount>;
@@ -21,8 +21,8 @@ const glides = () => runs.filter((r) => r.frames[0]!.translate).map((r) => [r.el
 
 beforeEach(() => {
   runs = [];
-  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[]) {
-    const run: Run = { el: this, frames, finished: new Promise(() => {}), cancel: () => {} };
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], { duration }: { duration: number }) {
+    const run: Run = { el: this, frames, ms: duration, finished: new Promise(() => {}), cancel: () => {} };
     runs.push(run);
     return run as unknown as Animation;
   } as typeof Element.prototype.animate;
@@ -74,6 +74,10 @@ describe("a removed row", () => {
     expect(glides()).toEqual([["Spoon", "0 -40.75px"]]);
     const shown = runs.find((r) => r.el.textContent === "Stove" && r.frames[0]!.clipPath)!;
     expect(shown.frames.map((f) => f.clipPath)).toEqual(["inset(0px 0px 20px)", "inset(0px 0px 0px)"]);
+    // it fades in for as long as it takes to open, or the fade is over before it can be seen
+    const fade = runs.find((r) => r.el.textContent === "Stove" && r.frames[0]!.opacity !== undefined)!;
+    expect(fade.frames[1]!.opacity).toBe(1);
+    expect(fade.ms).toBe(shown.ms);
   });
 
   it("moves nothing for a row that only went elsewhere, or under reduced motion", async () => {

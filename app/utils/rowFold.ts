@@ -92,7 +92,9 @@ function reveal(el: HTMLElement, from: { shown: number; faded: number }, to: { s
   const clip = (shown: number) => ({ clipPath: `inset(0px 0px ${px(height - shown)})` });
   const fill = to.shown ? "none" : "forwards";
   const move = springCss("move");
-  const fade = springCss("fade");
+  // Going, a row fades ahead of being covered. Coming back it fades as it is uncovered: on the
+  // quicker curve it was solid before there was enough of it showing to see it fade.
+  const fade = to.shown ? move : springCss("fade");
   el.animate([{ opacity: from.faded }, { opacity: to.faded }], { duration: fade.duration, easing: fade.easing, fill });
   return el.animate([clip(from.shown), clip(to.shown)], { duration: move.duration, easing: move.easing, fill });
 }
