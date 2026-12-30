@@ -426,8 +426,7 @@
    .item__note), and a day's note in the trip plan (.plan__daynote), which took the
    item's recipe wholesale. No box and no handle; the lightest foreground, italic, and the
    same foreground while typing as at rest, so nothing jumps between editing and reading.
-   A static 16px, like .field, so focusing one on a phone never zooms the page. The caret
-   carries focus.
+   On the small step, under the name. The caret carries focus.
    A NOTE is a textarea (a sentence wraps; a value doesn't), sized to its content where
    the engine can and by script where it can't, so it reads as a caption that grows
    rather than a box with a scrollbar. */
@@ -436,7 +435,7 @@
   width: 100%;
   min-height: 0;
   color: var(--foreground-tertiary);
-  font-size: var(--text-input);
+  font-size: var(--text-chrome);
 }
 .item__note::placeholder,
 .plan__daynote::placeholder {

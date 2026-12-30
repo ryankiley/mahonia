@@ -66,8 +66,7 @@
 }
 /* A dialog's fields are CONTAINED, in the .well atom's tint: on a floating card there are no
    rows around a bare field to imply its edges. One height for a one-line one. No font-size
-   on either: .field's literal 16px is what keeps iOS from zooming the page on focus, and the
-   fluid --text-base zoomed (controls.scss, .field). Under .dlg, to outrank .field's own padding. */
+   on either: they keep .field's. Under .dlg, to outrank .field's own padding. */
 .dlg .dlg__line {
   padding-block: var(--space-2);
 }

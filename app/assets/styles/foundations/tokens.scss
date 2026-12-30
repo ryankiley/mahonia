@@ -438,19 +438,17 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
   --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
 
-  /* ---- type scale: 14 / 16 / 24 / 32 / 64, in rem. Four of them carry the page
-     (body, section, list name, total: 16 / 24 / 32 / 64) and 14 is furniture. The scaling happens at the ROOT: past the 1920px anchor the root
+  /* ---- type scale: 15 / 17 / 24 / 32 / 64, in rem. Four of them carry the page
+     (body, section, list name, total: 17 / 24 / 32 / 64) and 15 is what's under or beside it. The scaling happens at the ROOT: past the 1920px anchor the root
      font-size grows with the viewport (the html rule after this block, max(100%, 0.833vw)),
      so these, --container-page, and every rem anywhere in the app grow with it, and below
      the anchor nothing exists to move. ---- */
-  --text-base: 1rem; /* 16px — body, inputs, item names, labels, meta, controls */
-  /* INPUTS stay at a static 16px — the iOS input-zoom escape hatch. Safari zooms the page
-     on focus when an input's font-size is under 16px, and its check mis-reads CSS math
-     functions (max()/clamp()), zooming even though --text-base computes to 16px; a plain
-     1rem is read correctly. Established on a phone with the literal; this token holds
-     exactly that value, so a change here is a change to re-test on a phone. Past the
-     1920px anchor the rem itself grows (the root rule), and no iOS device is that wide. */
-  --text-input: 1rem;
+  --text-base: 1.0625rem; /* 17px — body, inputs, item names, labels, meta, controls */
+  /* INPUTS are the page's size, as a plain rem: Safari on a phone zooms the page on focus
+     when an input's font-size is under 16px, and its check mis-reads CSS math functions
+     (max()/clamp()). A field on the small step below is kept from it by
+     plugins/fieldZoom.client. */
+  --text-input: 1.0625rem;
   --text-title: 1.5rem; /* 24px — the one heading size */
   /* 32px — the LIST'S OWN NAME, and nothing else. A deliberate fifth step: a page title
      is a different role from a section heading (--text-title), which is why that size read as
@@ -459,14 +457,12 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
      so the number outranks the name. */
   --text-page-title: 2rem;
   --text-display: 4rem; /* 64px — the live total */
-  /* ---- CHROME ONLY — the step for text that annotates the app rather than being its
-     content: a popover's own text, and the toolbar's status line. Neither is a revival of
-     the removed small tier (there is no --text-sm; body text is --text-base), and
-     nothing in the DOCUMENT FLOW may use either — the test is whether the text belongs to the list or to the
-     furniture around it. Never put either on an <input>: under 16px iOS Safari zooms the
-     page on focus (see .field in atoms/controls.scss). Both are rem, so they grow past the
-     1920px anchor with the rest of the scale. ---- */
-  --text-chrome: 0.875rem; /* 14px — a popover's own text, the topbar status */
+  /* ---- THE SMALL STEP, for what stands under or beside something at --text-base: a row's
+     second line, a popover's own text, the toolbar's status line, the totals on a phone.
+     Never a line that stands alone (a name, a paragraph, a control's label). The fields of a
+     row's second line wear it too; plugins/fieldZoom.client keeps an iPhone from zooming
+     the page in on them. ---- */
+  --text-chrome: 0.9375rem; /* 15px — a row's second line, a popover's text, the topbar status */
 
   /* ---- line-height: two, and only these. Text is one tight leading at every size, on every
      page, so a name that wraps still reads as one name and a caption belongs to the line over
@@ -476,7 +472,7 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
   --leading-tight: 1.25; /* everything else */
 
   /* ---- letter-spacing: one, for the three big sizes (a heading, a page's title, the total),
-     where letters drift apart as they grow. Text at 16px and under takes the system font's
+     where letters drift apart as they grow. Text at --text-base and under takes the system font's
      own: tightened, a figure's digits closed up at the size they are read at. ---- */
   --tracking-tight: -0.02em;
 
@@ -489,7 +485,7 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
   /* ---- caption tuck: pulls a row's second line up over the name field's bottom padding,
      so it sits one plain line, and --line-gap, under the name in the editor and on the share
      page alike. ---- */
-  --caption-tuck: calc((var(--leading-tight) * 1rem - var(--field-h)) / 2);
+  --caption-tuck: calc((var(--leading-tight) * var(--text-base) - var(--field-h)) / 2);
 
   /* ---- a list row's padding, over its first line of text and under its last, on every list
      there is; and the same round a line that is a FIELD, which on the grid has some of that
@@ -754,8 +750,7 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
      spacing between them read as cramped ("this now feels tight between content"). So
      the spacing scale, the radii, the control heights and the reading measures are
      counted in it too, and past 1920px the whole page is the 1920 layout, larger. NOT in
-     it: hairlines, the focus ring, --touch-target (the size of a finger, not of the type) and
-     --text-input (the iOS escape hatch). The glyphs are sized from it in main.scss. */
+     it: hairlines, the focus ring, --touch-target (the size of a finger, not of the type). The glyphs are sized from it in main.scss. */
   --px: calc(1rem / 16);
   /* ONE CONTROL HEIGHT under a mouse, a button, a field, a tab and an icon alike, and
      --touch-target under a finger. The two names below are the same box in its two roles. */
@@ -772,7 +767,7 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
   }
   /* THE ICON SCALE: one token per SvgIcon size step, and the only place the sizes are
      stated (the class for a step reads its token). --icon is md, THE GLYPH:
-     the default, beside 16px text, named plainly so the maths written against it
+     the default, beside --text-base text, named plainly so the maths written against it
      (centring, flush pulls, slots) says what it is measuring. The same on every
      pointer: touch grows the button to --touch-target, not the picture. */
   --icon-sm: calc(14 * var(--px));
@@ -806,13 +801,13 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
      text line (so enlarging the hit area doesn't grow row height). Derived from
      --touch-target — a retune of --touch-target keeps the rhythm instead of needing every
      paired margin-block literal hand-updated. */
-  --touch-target-pull: calc((var(--leading-tight) * 1rem - var(--touch-target)) / 2);
+  --touch-target-pull: calc((var(--leading-tight) * var(--text-base) - var(--touch-target)) / 2);
   /* the same pull one size down, for an --icon-btn-sized box on a text line: the read
      row's classification chip is drawn at button size (it is the same chip the editor's
      toggle lights) but sits in a row of plain text, where it would otherwise stand the
      line 8px taller than an unmarked row's and push the caption under it down with it.
      Grow the picture, not the line. */
-  --icon-pull: calc((var(--leading-tight) * 1rem - var(--icon-btn)) / 2);
+  --icon-pull: calc((var(--leading-tight) * var(--text-base) - var(--icon-btn)) / 2);
   /* the space before each glyph in a row of icon buttons (.iconrow, atoms/controls.scss),
      which is the whole gap, and part of the button: 24px, 32 under a thumb */
   --action-lead: calc(24 * var(--px));
@@ -912,8 +907,7 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
 
 /* THE 1920px ANCHOR. Past it the root font-size grows with the viewport (16/1920 =
    0.833vw), so every rem in the app grows with it: the type scale, --container-page, --px and
-   whatever is counted in it, inputs included (the iOS guard's 1rem is a rem too, and no
-   iOS device is 1920px wide). max() keeps a reader's own larger default. Below the
+   whatever is counted in it, inputs included. max() keeps a reader's own larger default. Below the
    anchor this rule doesn't exist, so nothing about it can move a phone or a laptop. */
 @media (min-width: 1920px) {
   html {
