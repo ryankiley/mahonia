@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-29",
+  "changed": [
+    "The editor’s top bar shows a cloud only when a list is offline, still saving, or not saved."
+  ]
+}
