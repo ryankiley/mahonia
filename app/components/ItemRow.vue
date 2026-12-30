@@ -2154,9 +2154,9 @@ function dismissFix() {
    signal hover already uses, so a toggle would read as merely hovered.
    The OFF foreground is scoped to the off state (`:not`) rather than stated flat: a scoped
    rule carries its component's attribute, so a flat `.item__clsbtn` would outrank
-   the shared chip's own colour and leave a lit toggle drawn in --foreground-tertiary. */
+   the shared chip's own colour and leave a lit toggle drawn in --foreground-quaternary. */
 .item__clsbtn:not(.item__mark) {
-  color: var(--foreground-tertiary);
+  color: var(--foreground-quaternary);
 }
 .item__clsbtn {
   border-radius: var(--radius-pill);
