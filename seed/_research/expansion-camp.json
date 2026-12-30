@@ -153,7 +153,7 @@
     {
       "brand": "Ursack",
       "name": "Major Bear Bag",
-      "variant": "10.65L",
+      "attributes": {"volume_l": 10.65},
       "category_hint": "other",
       "common_name": "bear bag",
       "weight_value": 7.6,

@@ -96,7 +96,6 @@
     {
       "brand": "Evernew",
       "name": "Titanium NS Pot 0.9L",
-      "variant": "ECA422",
       "attributes": {"volume_l": 0.9},
       "category_hint": "cook",
       "common_name": "pot",
@@ -109,7 +108,6 @@
     {
       "brand": "Evernew",
       "name": "Ti Cup 400FD",
-      "variant": "EBY265, single wall",
       "attributes": {"volume_l": 0.4},
       "category_hint": "cook",
       "common_name": "cup",

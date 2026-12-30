@@ -216,7 +216,7 @@
     {
       "brand": "Gnuhr",
       "name": "OEM Soft Flask",
-      "variant": "500ml",
+      "attributes": {"volume_l": 0.5},
       "category_hint": "water",
       "common_name": "Soft flask",
       "weight_value": 32,

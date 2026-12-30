@@ -214,7 +214,7 @@
     {
       "brand": "Nitecore",
       "name": "NU25 MCT UL",
-      "variant": "400 lumen, USB-C",
+      "attributes": {"lumens": 400},
       "category_hint": "electronics",
       "common_name": "headlamp",
       "weight_value": 47,

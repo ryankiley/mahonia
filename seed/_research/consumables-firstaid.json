@@ -297,7 +297,6 @@
     {
       "brand": "ChapStick",
       "name": "Classic Original Lip Balm",
-      "variant": "0.15 oz",
       "category_hint": "consumable",
       "common_name": "lip balm",
       "weight_value": 0.15,
@@ -309,7 +308,6 @@
     {
       "brand": "Aquaphor",
       "name": "Lip Repair",
-      "variant": "0.35 fl oz",
       "category_hint": "consumable",
       "common_name": "lip balm",
       "weight_value": 10,
@@ -333,7 +331,6 @@
     {
       "brand": "Sun Bum",
       "name": "Sunscreen Lip Balm SPF 30",
-      "variant": "0.15 oz",
       "category_hint": "consumable",
       "common_name": "lip balm",
       "weight_value": 0.15,

@@ -653,7 +653,7 @@
     {
       "brand": "Nalgene",
       "name": "Wide Mouth Silo Bottle",
-      "variant": "48oz",
+      "attributes": {"volume_l": 1.42},
       "category_hint": "water",
       "common_name": "water bottle",
       "weight_value": 209,

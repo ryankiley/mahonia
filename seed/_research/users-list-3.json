@@ -195,7 +195,7 @@
     {
       "brand": "Igneous",
       "name": "NOBO Bottle",
-      "variant": "1L, HDPE",
+      "attributes": {"volume_l": 1},
       "category_hint": "water",
       "common_name": "water bottle",
       "weight_value": 65,

@@ -4,7 +4,7 @@
     {
       "brand": "Black Diamond",
       "name": "Distance Flask",
-      "variant": "500ml",
+      "attributes": {"volume_l": 0.5},
       "category_hint": "water",
       "common_name": "soft flask",
       "weight_value": 42,
@@ -16,7 +16,7 @@
     {
       "brand": "HydraPak",
       "name": "SoftFlask Speed",
-      "variant": "500ml",
+      "attributes": {"volume_l": 0.5},
       "category_hint": "water",
       "common_name": "soft flask",
       "weight_value": 46,
@@ -40,7 +40,7 @@
     {
       "brand": "HydraPak",
       "name": "PocketFlask",
-      "variant": "500ml",
+      "attributes": {"volume_l": 0.5},
       "category_hint": "water",
       "common_name": "soft flask",
       "weight_value": 32,

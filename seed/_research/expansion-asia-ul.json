@@ -100,7 +100,7 @@
     {
       "brand": "PaaGo Works",
       "name": "RUSH 20",
-      "variant": "20L",
+      "attributes": {"volume_l": 20},
       "category_hint": "pack",
       "common_name": "backpack",
       "weight_value": 450,
@@ -112,7 +112,7 @@
     {
       "brand": "PaaGo Works",
       "name": "RUSH 30",
-      "variant": "30L",
+      "attributes": {"volume_l": 30},
       "category_hint": "pack",
       "common_name": "backpack",
       "weight_value": 720,

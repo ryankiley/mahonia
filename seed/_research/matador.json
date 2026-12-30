@@ -134,7 +134,7 @@
     {
       "brand": "Matador",
       "name": "FlatPak Toiletry Bottle",
-      "variant": "90ml",
+      "attributes": {"volume_l": 0.09},
       "category_hint": "other",
       "common_name": "toiletry bottle",
       "weight_value": 11.5,

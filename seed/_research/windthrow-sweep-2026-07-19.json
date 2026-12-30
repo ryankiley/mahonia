@@ -197,7 +197,7 @@
     {
       "brand": "Snow Peak",
       "name": "Camping Bucket Jumbo",
-      "variant": "6 gal",
+      "attributes": {"volume_l": 22.712},
       "category_hint": "other",
       "common_name": "container",
       "weight_value": 370,
@@ -247,7 +247,6 @@
     {
       "brand": "Nanga",
       "name": "Down Blanket",
-      "variant": "Single",
       "attributes": {"length": "210cm"},
       "attributes_source_url": "https://store.nanga.jp/products/down-blanket-single",
       "attributes_quote": "サイズ 150cm×210cm",
@@ -370,7 +369,7 @@
     {
       "brand": "CAYL",
       "name": "Chopee Cordura",
-      "variant": "20L",
+      "attributes": {"volume_l": 20},
       "category_hint": "pack",
       "common_name": "daypack",
       "weight_value": 340,

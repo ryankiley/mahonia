@@ -3,7 +3,6 @@
     {
       "brand": "Bonfus",
       "name": "Solus 1P",
-      "variant": "0.75 DCF",
       "attributes": {"persons": 1},
       "category_hint": "shelter",
       "common_name": "tent",
@@ -16,7 +15,6 @@
     {
       "brand": "Bonfus",
       "name": "Middus 2P",
-      "variant": "0.75 DCF",
       "attributes": {"persons": 2},
       "category_hint": "shelter",
       "common_name": "tent",
@@ -145,7 +143,7 @@
     {
       "brand": "Gossamer Gear",
       "name": "The Free",
-      "variant": "1P",
+      "attributes": {"persons": 1},
       "category_hint": "shelter",
       "common_name": "tent",
       "weight_value": 33.02,
@@ -157,7 +155,7 @@
     {
       "brand": "Big Agnes",
       "name": "Sarvis VST 2",
-      "variant": "2P",
+      "attributes": {"persons": 2},
       "category_hint": "shelter",
       "common_name": "tent",
       "weight_value": 40,
@@ -254,7 +252,7 @@
     {
       "brand": "Nitecore",
       "name": "NB10000 Gen 4",
-      "variant": "10000mAh",
+      "attributes": {"capacity_mah": 10000},
       "category_hint": "electronics",
       "common_name": "power bank",
       "weight_value": 5,
@@ -266,7 +264,7 @@
     {
       "brand": "Flextail",
       "name": "Zero Power 5000",
-      "variant": "5000mAh",
+      "attributes": {"capacity_mah": 5000},
       "category_hint": "electronics",
       "common_name": "power bank",
       "weight_value": 85,

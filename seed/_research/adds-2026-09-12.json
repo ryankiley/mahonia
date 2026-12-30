@@ -16,7 +16,6 @@
     {
       "brand": "Montbell",
       "name": "Round Trekking Bell",
-      "variant": "Monta Bear",
       "category_hint": "other",
       "common_name": "bear bell",
       "weight_value": 36,
@@ -39,7 +38,6 @@
     {
       "brand": "Montbell",
       "name": "Square Trekking Bell with Silencer",
-      "variant": "Monta Bear",
       "category_hint": "other",
       "common_name": "bear bell",
       "weight_value": 44,
@@ -387,7 +385,6 @@
     {
       "brand": "Bioré",
       "name": "UV Athlizm Skin Protect Essence SPF50+",
-      "variant": "70g",
       "category_hint": "consumable",
       "common_name": "sunscreen",
       "weight_value": 70,
