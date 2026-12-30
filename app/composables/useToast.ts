@@ -1,5 +1,11 @@
 import { onBeforeUnmount, ref, type Ref } from "vue";
 
+/** One line said. The id is what makes the same words twice two toasts. */
+export interface Toast {
+  id: number;
+  text: string;
+}
+
 /**
  * A line of text that says itself and goes away. (An undo is a different object, one
  * that holds what to take back and waits while you point at it: useUndo + UndoBar.)
@@ -22,12 +28,13 @@ import { onBeforeUnmount, ref, type Ref } from "vue";
  *  about 200 words a minute, so a failure and its next step (~65 characters) gets 4s. */
 export const readingMs = (msg: string) => Math.max(2000, msg.length * 60);
 
-export function useToast(): { toast: Ref<string | null>; flash: (msg: string, ms?: number) => void } {
-  const toast = ref<string | null>(null);
+export function useToast(): { toast: Ref<Toast | null>; flash: (msg: string, ms?: number) => void } {
+  const toast = ref<Toast | null>(null);
+  let said = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   function flash(msg: string, ms = readingMs(msg)) {
-    toast.value = msg;
+    toast.value = { id: ++said, text: msg };
     clearTimeout(timer);
     timer = setTimeout(() => (toast.value = null), ms);
   }

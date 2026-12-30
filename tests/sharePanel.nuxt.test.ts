@@ -294,7 +294,7 @@ describe("SharePanel — restoring a recent change", () => {
     await restoreButtons(w)[0]!.trigger("click");
     await flushPromises();
     expect(restore).toHaveBeenCalledWith(12);
-    expect(flash).toHaveBeenCalledWith("Couldn’t restore that version. Check your connection and try again.");
+    expect(flash).toHaveBeenCalledWith("Couldn’t restore that version. Try again.");
   });
 });
 

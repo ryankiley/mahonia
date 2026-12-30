@@ -4,7 +4,7 @@ import { uid } from "~~/shared/id";
 import type { CatalogSearchResult } from "~~/shared/catalogSearch";
 import { keptGearType, pickFromCatalog } from "~~/shared/catalogMatch";
 import { splitWeightTail } from "~~/shared/pasteList";
-import { counted, formatCount, tidyText } from "~~/shared/tidyText";
+import { counted, tidyText } from "~~/shared/tidyText";
 import { isWaterName, waterMgFromMl, waterPhrase } from "~~/shared/water";
 import { colorKeyForName, nextFolderColor, usedColorKeys } from "~~/shared/categories";
 import { sortedPeople } from "~~/shared/people";
@@ -392,8 +392,8 @@ export function createEdits({
     const ids = items.map((i) => i.id);
     const made = items.length;
     if (!made) return "";
-    const rows = counted(made, "item");
-    const label = capped ? `${rows} (a list holds ${formatCount(MAX_ITEMS)} items; ${capped} didn’t fit)` : rows;
+    // the count of what came of what was pasted, when the list had no room for the rest
+    const label = capped ? `${made} of ${counted(made + capped, "item")}` : counted(made, "item");
     offerUndo(label, () => {
       // quiet: undoing the paste means the rows were never there, so the history
       // shouldn't read "Removed" twelve times over. A row nested under a pasted row
@@ -413,7 +413,7 @@ export function createEdits({
         dispatch({ t: "updateItem", id: before.id, patch: restorePatch(before) });
         discardEmpty(before.id);
       }
-    }, "Added");
+    }, "Added", capped ? " (list full)" : undefined);
 
     // The catalog, asked once for all of them, and for the row pasted INTO as well:
     // it took the paste's first line through the plain free-text commit, which links

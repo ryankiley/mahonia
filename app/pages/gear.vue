@@ -450,7 +450,7 @@ onMounted(() => {
 // and how to take it back. Every change here that takes something away offers it: a
 // piece removed, an item taken out of a kit (Ryan: "we should audit for toasts that
 // don't allow undo"); and an add offers to take the piece back off.
-const { pending: undoable, offer: offerUndo, hold: holdUndo, release: releaseUndo, clear: clearUndo, take: undo } = useUndo();
+const { stack: undos, offer: offerUndo, hold: holdUndo, release: releaseUndo, clear: clearUndo, take: undo } = useUndo();
 onBeforeUnmount(clearUndo);
 
 // Put a piece away: Remove's, and the way back from an add. True when it went.
@@ -917,12 +917,13 @@ async function exportGear(kind: string) {
          place on screen. -->
     <ToastRegion :toast="toast">
       <UndoBar
-        v-if="undoable"
-        :undo="undoable"
+        v-for="(u, i) in undos"
+        :key="u.id"
+        :undo="u"
+        :depth="undos.length - 1 - i"
         @take="undo()"
         @hold="(held: boolean) => (held ? holdUndo() : releaseUndo())"
       />
-      <div v-else-if="toast" class="toast">{{ toast }}</div>
     </ToastRegion>
   </div>
 </template>

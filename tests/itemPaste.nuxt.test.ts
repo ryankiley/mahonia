@@ -469,6 +469,6 @@ describe("pasting a list into an item's name", () => {
     expect(byId(c, "blank")!.name).toBe("One");
     expect(itemsOf(c)).toHaveLength(MAX_ITEMS);
     expect(itemsOf(c).slice(-3).map((i) => i.name)).toEqual(["One", "Two", "Three"]);
-    expect(c.pendingUndo.value?.label).toBe("2 items (a list holds 1,000 items; 2 didn’t fit)");
+    expect(c.pendingUndo.value?.label).toBe("2 of 4 items");
   });
 });

@@ -425,7 +425,7 @@ function create() {
     });
   });
 
-  // single-level undo for destructive removes — drives the editor's UndoBar, on the
+  // undo for destructive removes, stacked when several come in a row — drives the editor's UndoBar, on the
   // timer My Gear's uses too (useUndo). `verb` is what the bar says happened to
   // `label`: removes, its first tenant, say nothing and read "Removed"; a paste that
   // made rows says "Added" (pasteItemsAfter).
@@ -1444,7 +1444,7 @@ function create() {
     ...edits,
     saveItemToVault,
     pendingBlankId, offerUndoAdd,
-    pendingUndo: undo.pending, undoRemove: undo.take, holdUndo: undo.hold, releaseUndo: undo.release,
+    undos: undo.stack, pendingUndo: undo.pending, undoRemove: undo.take, holdUndo: undo.hold, releaseUndo: undo.release,
   };
 }
 

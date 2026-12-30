@@ -1174,99 +1174,159 @@ input[type="search"]::-webkit-search-decoration {
   background: var(--background-hover);
 }
 
-// Toast / snackbar — a brief status pill at the bottom edge (the copy confirmations
-// after Share, the undo bar). Shared by the editor and the read-only share views;
-// pair with <Transition name="toast">. Motion is opacity + transform only, on a CSS
-// transition (NOT a keyframe/filter): Safari reliably animates both — including the
-// LEAVE, where a filter transition on removal just snaps off — and a transition rests
-// at the VISIBLE base state, so if animation is ever throttled the toast still shows
-// (a keyframe would hold its hidden from-frame). It arrives as the event — a pop
-// spring rise that settles a slight scale-up, opacity leading on the fade spring so
-// the text reads before the pop finishes — and leaves quick + quiet on the step
-// spring, a small sink. Every state shares one transform function, translate(-50%, …)
-// scale(…), so Safari interpolates cleanly (mismatched functions it won't).
-// The bottom offset clears the HOME INDICATOR: viewport-fit=cover (nuxt.config) lets the
-// page run under it, and in the installed app a toast 24px up sat on the bar. max(),
-// as .wrap does for the side insets: the gap stays the floor, and the inset only wins
-// where there is one (0 on a desktop, ~34px on a Face ID iPhone).
-.toast {
+// Toasts: a line at the bottom edge that says what just happened (a copy, a failure, an
+// undo). ToastRegion draws them for every page. The region holds the place and each toast
+// only its own motion. They all stand in one grid cell, on its bottom edge, so nothing that
+// comes or goes moves another by layout: a toast replacing one takes its exact place, and a
+// message over an undo is lifted clear of it (--lift).
+// The bottom gap clears the HOME INDICATOR: viewport-fit=cover (nuxt.config) lets the page
+// run under it. max(), as .wrap does for the side insets: the gap stays the floor, and the
+// inset only wins where there is one (0 on a desktop, ~34px on a Face ID iPhone).
+.toasts {
+  --toast-gap: max(var(--space-5), env(safe-area-inset-bottom, 0px));
   position: fixed;
-  left: 50%;
-  bottom: max(var(--space-5), env(safe-area-inset-bottom));
+  inset: auto var(--space-4) var(--toast-gap);
   z-index: var(--z-float); // above --z-topbar and --z-menu
-  transform: translate(-50%, 0) scale(1);
-  // size to the text, up to a cap. `width: max-content` is load-bearing: a fixed box
-  // with left:50% + width:auto shrink-to-fits against only the half-viewport RIGHT of
-  // the 50% mark, so a long message would wrap at ~50% width instead of growing to the
-  // cap. The cap keeps a wide toast within the gutters (and clear of iOS's viewport-
-  // growth bug, since a fixed box escapes the html{overflow-x:clip} guard).
-  width: max-content;
-  max-width: calc(100% - 2 * var(--space-4));
-  padding: var(--space-2) var(--space-4);
-  background: var(--foreground-primary);
-  color: var(--background-primary);
-  border-radius: var(--radius-2);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: end;
+  justify-items: center;
+  pointer-events: none; // the empty width beside a toast is still the page's
+}
+// The floating surface (.popover's recipe above), a tone up: a toast can land on the My
+// Gear sheet or a dialog, and in dark it is the tone that separates two floats.
+.toast {
+  grid-area: 1 / 1;
+  max-width: 100%;
+  padding: var(--space-3) var(--space-4);
+  outline: 1px solid transparent;
+  border-radius: var(--radius-3);
+  background: var(--surface-2);
+  color: var(--foreground-primary);
+  font-size: var(--text-chrome);
   box-shadow: var(--shadow-soft);
+  text-wrap: pretty;
+  pointer-events: auto;
+}
+// It comes up from under the screen's edge and goes back the same way, solid all the way, so
+// the travel is what you see, and a bar leaving a stack uncovers the next one's words
+// instead of mixing with them. Transform and opacity only, on a CSS transition
+// and not a keyframe: Safari animates both on the way out too, and a transition rests at
+// the VISIBLE state, so a throttled one still shows its toast. (`translate` is the lift a
+// message makes over an undo bar, below.)
+.toast {
+  transition: translate var(--spring-pop-dur) var(--spring-pop);
 }
 .toast-enter-active {
   transition:
     opacity var(--spring-fade-dur) var(--spring-fade),
-    transform var(--spring-pop-dur) var(--spring-pop);
+    transform var(--spring-pop-dur) var(--spring-pop),
+    translate var(--spring-pop-dur) var(--spring-pop);
 }
 .toast-leave-active {
   transition:
-    opacity var(--spring-fade-dur) var(--spring-fade),
-    transform var(--spring-step-dur) var(--spring-step);
-  // a departing toast is already dead (the undo bar's pendingUndo is null) but still
-  // painted mid-fade — without this, its Undo button eats a late click that then
-  // silently no-ops. Harmless on the plain message toasts, which aren't interactive.
+    opacity var(--spring-step-dur) var(--spring-step),
+    transform var(--spring-step-dur) var(--spring-step),
+    translate var(--spring-pop-dur) var(--spring-pop);
+  // a departing toast is already spent, so its Undo can't take a late click
   pointer-events: none;
 }
-.toast-enter-from {
-  opacity: 0;
-  transform: translate(-50%, 10px) scale(0.96);
+// (under .toasts, to outrank the place a stacked undo bar holds, below)
+.toasts .toast-enter-from,
+.toasts .toast-leave-to {
+  transform: translateY(calc(100% + var(--toast-gap)));
 }
-.toast-leave-to {
+// Over an undo bar that journey starts and ends on screen, behind the bar, so there a
+// message fades as well.
+.toasts :is(.toast-enter-from, .toast-leave-to):not(.undobar):has(~ .undobar) {
   opacity: 0;
-  transform: translate(-50%, 6px) scale(0.98);
+}
+// Replaced rather than finished: the next one is rising over it, so it steps back where
+// it stands instead of sinking through it.
+.toasts .toast-leave-to:has(~ .toast-enter-active) {
+  opacity: 0;
+  transform: scale(0.94);
 }
 
-// The undo bar — a toast carrying an action, drawn by UndoBar for the editor (an item
-// removed) and My Gear (a piece removed, an item taken out of a kit) alike. The button
-// is the word alone, no icon: the bar is one line of text. Bare by the reset, which
-// gives every <button> no padding, ground or border and the pointer cursor.
+// The undo bar: a toast carrying an action, drawn by UndoBar for the editor and My Gear.
+// One width and one line whatever it names, so bars stack squarely and Undo is in the same
+// place each time. The button's corner is the toast's less the inset, as a menu's rows are
+// (--popover-item-radius).
+// THE STACK: a bar behind steps back and up, a sliver of its top edge showing, and past two
+// it is only there to come forward. Light tells them apart by the shadow; dark can't, so
+// each one back is a step nearer the page.
 .undobar {
+  --depth: 0;
+  --step-up: calc(-1 * var(--depth) * var(--space-2));
   display: flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-3);
+  width: min(100%, 28rem);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  background: color-mix(in oklab, var(--background-primary) calc(var(--depth) * 25%), var(--surface-2));
+  opacity: clamp(0, 3 - var(--depth), 1);
+  transform: translateY(var(--step-up)) scale(calc(1 - var(--depth) * 0.05));
+  transform-origin: top;
+}
+// A message said over an undo stands a gap above the bar, and above the slivers of a stack.
+// On `translate`, apart from the transform it comes and goes by, so the two never fight: as
+// bars arrive and go it rides up and down with them. A bar on its way out no longer counts.
+.toast:not(.undobar) {
+  --bar-h: calc(var(--control-h) + 2 * var(--space-2));
+  translate: 0 calc(-1 * var(--lift, 0px));
+}
+@media (pointer: coarse) {
+  .toast:not(.undobar) {
+    --bar-h: calc(var(--touch-target) + 2 * var(--space-2));
+  }
+}
+.toasts:has(.undobar:not(.toast-leave-active)) .toast:not(.undobar) {
+  --lift: calc(var(--bar-h) + var(--space-2));
+}
+.toasts:has(.undobar[inert]:not(.toast-leave-active)) .toast:not(.undobar) {
+  --lift: calc(var(--bar-h) + var(--space-5));
+}
+// The stack moves as one thing: the bars behind step back on the spring the new one arrives
+// on, so it reads as pushing them, and come forward on it when the front one goes.
+.undobar:not(.toast-enter-active, .toast-leave-active) {
+  transition:
+    opacity var(--spring-fade-dur) var(--spring-fade),
+    background var(--spring-pop-dur) var(--spring-pop),
+    transform var(--spring-pop-dur) var(--spring-pop);
+}
+.undobar__said {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  white-space: pre; // the tail brings its own leading space
+}
+.undobar__name,
+.undobar__tail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+// a short tail (" to Kitchen") is kept whole and the name gives way to it
+.undobar__tail {
+  flex: none;
+  max-width: 50%;
 }
 .undobar__btn {
-  color: var(--background-primary);
-  font-weight: var(--font-weight-semibold);
-  /* soft underline, matching the site's --underline house style — but the toast is
-     inverted (background text on foreground), so soften the BACKGROUND rather than using
-     --foreground-tertiary (which would vanish on the dark toast). Translucent background
-     stays legible + quiet. */
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--background-primary) 55%, transparent);
-  text-underline-offset: var(--underline-offset);
+  flex: none;
+  padding-inline: var(--space-3);
+  border-radius: var(--popover-item-radius);
+  font-size: inherit;
 }
-// THE TARGET, drawn apart from the word — the .switch::before pattern (above). "Undo"
-// is one line of type, ~21px tall, and it is the one control in the app you have a
-// few seconds to hit before it's gone. On a coarse pointer a transparent ::before grows
-// the hit area to --touch-target tall (1lh is the button's own line) and a step wider
-// each side, without moving a pixel of the toast: absolutely positioned, so it costs no
-// layout. It reaches a few px past the centre toast's edge, which is fine — nothing under
-// a toast is meant to be tapped through it.
-@media (pointer: coarse) {
-  .undobar__btn {
-    position: relative;
-  }
-  .undobar__btn::before {
-    content: "";
-    position: absolute;
-    inset: calc((1lh - var(--touch-target)) / 2) calc(-1 * var(--space-2));
-  }
+
+// Only a blank edge shows of a bar behind, not the top of its button. The words wait for the
+// new bar to cover them before they go, or the old one stands there empty on its way back.
+.undobar > * {
+  transition:
+    opacity var(--spring-fade-dur) var(--spring-fade),
+    background var(--spring-fade-dur) var(--spring-fade); // the button's own hover
+}
+.undobar[inert] > * {
+  opacity: 0;
+  transition-delay: calc(var(--spring-fade-dur) / 2);
 }
 
 // An icon button parked at a panel's TRAILING edge — the close × on the vault pane,

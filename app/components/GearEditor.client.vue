@@ -75,7 +75,7 @@ const { toast, flash } = useToast();
 const snapshot = c.snapshot;
 const totals = c.totals;
 const status = c.status;
-const pendingUndo = c.pendingUndo;
+const undos = c.undos;
 // The undo bar only ever answers a remove, a paste or a kit added, so it is Lazy, off
 // the first load. Nothing can be removed before a pointer or focus has been in the
 // editor, so that moment fetches its chunk, and the first remove finds it in hand.
@@ -605,7 +605,7 @@ async function copyEditLink() {
   // a claimed open holds no edit link to copy — the server only ever stored its
   // hash, so this device can't produce one without rotating (which mints a new one)
   if (!c.editToken && c.claimCode)
-    return flash("The edit link isn’t saved on this device. Use “Get a new edit link” in Sharing.");
+    return flash("No edit link here. Get a new one in Sharing.");
   if (!(await askConfirm({
     title: "Copy the edit link?",
     message: "Anyone with it can edit this list. Only send it to people you trust.",
@@ -628,7 +628,7 @@ async function rotate() {
     flash("Edit link replaced");
   } else {
     // not "the old one still works": the answer can be what was lost, and the replace not
-    flash("Couldn’t replace the edit link. Check your connection and try again.");
+    flash("Couldn’t replace the edit link. Try again.");
   }
 }
 const { copyList } = useCopyList();
@@ -645,14 +645,14 @@ async function addListGear(keep: string[]) {
   const res = await c.confirmVaultPicker(keep);
   if (!res) return;
   const added = res.landed.length;
-  if (!added && res.failed) return flash("Couldn’t reach My Gear. Check your connection and try again.");
+  if (!added && res.failed) return flash("Couldn’t reach My Gear. Try again.");
   const said = `Added ${added} to My Gear`;
   if (!res.missed) return flash(said);
   // what didn't land: a request that broke off, no room, or gear you'd removed there
   // (capture never brings a removed piece back; adding it again on /gear does)
-  if (res.failed) return flash(`${said}. Couldn’t reach it for the rest, so try again.`);
-  if (res.full) return flash(`${said}. It’s full, so remove something there to make room.`);
-  flash(`${said}. ${res.missed} you’d removed there stayed out.`);
+  if (res.failed) return flash(`Added ${added} of ${added + res.missed}. Try again for the rest.`);
+  if (res.full) return flash(`Added ${added} of ${added + res.missed}. My Gear is full.`);
+  flash(`Added ${added}. ${res.missed} you’d removed stayed out.`);
 }
 
 // THE TWO WAYS TO STOP HAVING THIS LIST.
@@ -749,7 +749,7 @@ async function deleteThisList() {
   // it was. The teardown above wrote the list to this device, so reopening the
   // capability restores both the snapshot and whatever hadn't drained out of the queue.
   startSession(token ? { token } : { code });
-  flash("Couldn’t delete that list. Check your connection and try again.");
+  flash("Couldn’t delete that list. Try again.");
 }
 
 // FORGET, FROM THE DEAD END. The pair above needs a loaded list — the ⋯ menu only
@@ -1049,7 +1049,7 @@ function onCorrected(res: { status: string; itemName?: string }) {
     res.status === "applied"
       ? "Catalog updated for everyone. Thank you."
       : res.status === "proposed"
-        ? "Suggested. It applies once there’s a source link."
+        ? "Suggested. It still needs a source link."
         : res.status === "noop"
           ? "That already matches the catalog"
           : "Couldn’t send that fix. Try again.",
@@ -1450,12 +1450,13 @@ function onCorrected(res: { status: string; itemName?: string }) {
 
     <ToastRegion :toast="toast">
       <LazyUndoBar
-        v-if="pendingUndo"
-        :undo="pendingUndo"
+        v-for="(u, i) in undos"
+        :key="u.id"
+        :undo="u"
+        :depth="undos.length - 1 - i"
         @take="c.undoRemove()"
         @hold="(held: boolean) => (held ? c.holdUndo() : c.releaseUndo())"
       />
-      <div v-else-if="toast" class="toast">{{ toast }}</div>
     </ToastRegion>
 
     <!-- the pane arrives from the edge it lives on; motion is in VaultPane's own

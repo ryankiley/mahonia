@@ -71,7 +71,7 @@ const cloud = computed(() => {
   if (!snapshot.value) return null;
   // the server no longer knows this list (deleted or reaped), but this device's copy is intact
   if (status.value === "missing")
-    return { icon: CloudAlertGlyph, says: "This link no longer works. The list is saved on this device.", alert: true };
+    return { icon: CloudAlertGlyph, says: "Link no longer works. Saved on this device.", alert: true };
   if (isOffline.value) return { icon: IconCloudOff, says: "Offline. Saved on this device." };
   if (failed.value) return { icon: CloudAlertGlyph, says: "Not saved yet. Trying again.", alert: true };
   if (slow.value) return { icon: IconCloud, says: "Saving…" };

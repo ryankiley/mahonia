@@ -287,7 +287,7 @@ function restoreTo(s: SnapshotMeta, i: number) {
       confirmLabel: "Restore",
     });
     if (!ok) return;
-    flash((await props.restore(s.id)) ? "Restored" : "Couldn’t restore that version. Check your connection and try again.");
+    flash((await props.restore(s.id)) ? "Restored" : "Couldn’t restore that version. Try again.");
   });
 }
 
