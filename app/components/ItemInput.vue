@@ -103,11 +103,11 @@ onMounted(() => {
   // nothing for a scroll to reveal.
   //
   // The one case where something IS hidden is the phone keyboard, and that has its
-  // own handler (GearEditor's onFocusIn): it waits for the keyboard to finish rising,
+  // own handler (useFieldReveal): it waits for the keyboard to finish rising,
   // measures against the VISUAL viewport rather than the layout one, and moves the
-  // least that clears it. With the browser's scroll out of the way that handler is now
-  // the only thing that can move the page, which is the point — one decision, made
-  // once, by the code that knows about the keyboard.
+  // least that clears it. One decision, made once, by the code that knows about the
+  // keyboard. (iOS scrolls to the field whatever this asks; there, that is the one move
+  // and the handler stays out of it.)
   if (props.autofocus) inputEl.value?.focus({ preventScroll: true });
 });
 

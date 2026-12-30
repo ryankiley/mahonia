@@ -10,7 +10,7 @@ import { useWindowEvent } from "./dom";
 //
 // The list's own cap (10.5 rows, or 50dvh) can't see the keyboard: iOS doesn't shrink
 // dvh for it, so a menu under a field in the lower half of the screen opened at full
-// height behind the keyboard and showed nothing. GearEditor's onFocusIn lifts such a
+// height behind the keyboard and showed nothing. useFieldReveal lifts such a
 // field toward the top on touch; this sizes the menu to the room that leaves (`room`,
 // worn as --ac-room, the list's third cap) and flips it ABOVE the field only when below
 // has less than a few rows even then, the page having no more scroll to give. The
@@ -76,8 +76,8 @@ export function useSuggestPlacement(anchor: () => Element | null | undefined, sh
     scope = effectScope(true);
     scope.run(() => {
       // The room under the field moves while you type: the keyboard finishes rising (the
-      // visual viewport resizes), the editor lifts the field toward the top (GearEditor's
-      // onFocusIn scrolls the page), a finger scrolls it, the window turns. Each
+      // visual viewport resizes), the editor lifts the field toward the top
+      // (useFieldReveal scrolls the page), a finger scrolls it, the window turns. Each
       // re-measures, once per frame at most.
       useWindowEvent("scroll", schedule, { passive: true });
       useWindowEvent("resize", schedule, { passive: true });

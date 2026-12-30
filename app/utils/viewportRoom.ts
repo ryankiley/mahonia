@@ -10,7 +10,7 @@
 // reads 0 — the layout itself has moved out of the keyboard's way.
 //
 // Three readers, one model: the add-item suggestions (ItemInput) size and place their
-// menu in the band; the editor (GearEditor's onFocusIn) lifts a field that opens one; and
+// menu in the band; the editor (useFieldReveal) lifts a field that opens one; and
 // the phone vault sheet (VaultPane) rides above the keyboard instead of under it. The DOM
 // reads are kept in two small functions so the decisions themselves are pure and tested
 // (tests/viewportRoom.test.ts).

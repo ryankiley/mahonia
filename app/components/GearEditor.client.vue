@@ -521,92 +521,13 @@ watch(
 // the toast clears its own timer (useToast)
 onBeforeUnmount(() => c.dispose(ownedEpoch));
 
-// On touch, the browser's own "scroll the focused field into view" is flaky — it
-// sometimes no-ops, leaving the field sitting under the keyboard. Force it: once
-// the keyboard has had time to animate up, bring the field into the space that's
-// left. Skips the sticky-header fields, which are always visible anyway.
-//
-// It runs on EVERY pointer type now, and it has to: ItemInput focuses a new row with
-// preventScroll, so the browser no longer reveals a focused field on any device and
-// this is the only thing left that can. The old coarse gate was written when this
-// centred the field — a big unasked-for jump, correctly kept off desktop — but it
-// moves the minimum now, which is precisely what the browser used to do here anyway.
-// Without the gate, holding Enter to add a run of rows keeps each new field on screen
-// on a laptop, which is the case the gate would now break.
-//
-// The DELAY is what stays keyboard-specific: 300ms buys the keyboard time to finish
-// rising so `visualViewport.height` is the real remaining space. There is no keyboard
-// on a fine pointer and nothing to wait for, so it acts on the next tick instead —
-// a 300ms lag on a desktop Enter would read as the page drifting on its own.
-/** Breathing room between a rescued field and the edge it was hiding behind — enough
- *  that the field reads as "on screen" rather than "just barely on screen". */
-const FOCUS_MARGIN = 12;
-let focusScrollTimer: ReturnType<typeof setTimeout> | undefined;
-function onFocusIn(ev: FocusEvent) {
-  const el = ev.target as HTMLElement | null;
-  if (!el?.matches?.("input, textarea")) return;
-  if (el.getAttribute("list") === "gear-types") void loadGearTypes();
-  if (el.closest(".topbar")) return;
-  // Nor the My Gear pane's fields (its search): the pane is FIXED, so scrolling the page
-  // can't move them — it only dragged the list behind the sheet for nothing — and on a
-  // phone the sheet rides above the keyboard by itself (VaultPane's viewport watch).
-  if (el.closest("[data-vault-pane]")) return;
-  const coarse = coarsePointer();
-  const wait = coarse ? 300 : 0;
-  clearTimeout(focusScrollTimer);
-  focusScrollTimer = setTimeout(() => {
-    // Only intervene if the field is ACTUALLY obscured (hidden under the keyboard or
-    // scrolled off the top). When iOS's own focus-scroll already made it visible, a
-    // second scroll is a visible double-reposition. The one exception is a field that
-    // opens suggestions, on touch — see `lift` below.
-    //
-    // Everything here is measured in the VISUAL viewport — the area left above the
-    // keyboard — because that is the space the field has to end up inside. The two
-    // viewports differ by exactly the amount that matters: iOS keeps the LAYOUT
-    // viewport full height when the keyboard is up, and offsets the visual one.
-    // getBoundingClientRect() answers in layout coordinates, so it needs offsetTop
-    // taken off it to say where the field sits on the part of the screen you can see.
-    const vv = window.visualViewport;
-    const margin = FOCUS_MARGIN * typeScale(); // grows with the type past 1920px
-    const vvH = vv?.height ?? window.innerHeight;
-    const vvTop = vv?.offsetTop ?? 0;
-    const r = el.getBoundingClientRect();
-    const top = r.top - vvTop;
-    const bottom = r.bottom - vvTop;
-
-    // A field that OPENS SUGGESTIONS (aria-autocomplete="list": the add-item and rename
-    // boxes) goes further, on touch. Its menu hangs below it, and with the keyboard up a
-    // field in the lower half of the screen has no room under it: the minimum move below
-    // parked it 12px above the keyboard and the suggestions, the whole point of typing
-    // there, opened behind the keyboard. So a field in the lower half goes to the top
-    // instead, FOCUS_MARGIN under the sticky topbar, and the menu gets the screen; in the
-    // upper half it already has the room and stays where you tapped it. The menu sizes
-    // itself to whatever this leaves, and flips above only when the page had no more
-    // scroll to give (useSuggestPlacement; the arithmetic is app/utils/viewportRoom).
-    // A fine pointer has no keyboard eating the screen, so it keeps the minimum move.
-    if (coarse && el.getAttribute("aria-autocomplete") === "list") {
-      const lift = liftForSuggestions(r, { top: vvTop, bottom: vvTop + vvH }, visibleBand().top, margin);
-      if (lift) return void window.scrollBy({ top: lift, behavior: motionIsInstant() ? "auto" : "smooth" });
-    }
-
-    // Move the LEAST that makes the field visible, not scrollIntoView({block:"center"}).
-    // Centring was measured moving the page 448px to fix an overlap of about 110 — and
-    // it centred in the LAYOUT viewport, the one this function had already decided not
-    // to trust, so with a keyboard up it aimed at the middle of a screen half of which
-    // was keyboard. A minimum move also keeps the row you tapped near where you tapped
-    // it, which is the thing a big jump costs you: after centring, the row you were
-    // working on is somewhere you have to find again.
-    const delta =
-      bottom > vvH - margin
-        ? bottom - (vvH - margin)
-        : top < margin
-          ? top - margin
-          : 0;
-    if (delta) window.scrollBy({ top: delta, behavior: motionIsInstant() ? "auto" : "smooth" });
-  }, wait);
-}
-useWindowEvent("focusin", onFocusIn); // auto-removes on unmount
-onBeforeUnmount(() => clearTimeout(focusScrollTimer));
+// the gear types a type field suggests, asked for as one takes focus
+useWindowEvent("focusin", (ev) => {
+  const el = ev.target;
+  if (el instanceof HTMLInputElement && el.getAttribute("list") === "gear-types") void loadGearTypes();
+});
+// a field the keyboard or the page's edge hides is brought into view
+useFieldReveal();
 
 // The four export actions and the rows that draw them are the sharing panel's
 // (SharePanel's Export tab, through useListExports). What the editor hands it is the
