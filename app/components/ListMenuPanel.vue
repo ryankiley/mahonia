@@ -145,6 +145,28 @@ const isCurrent = (e: SwitcherRow) => !!currentShareCode && e.shareCode === curr
      clipped row now runs right up to the rule instead of stopping short of it, which
      cropped it "too early above the hairline". */
   padding-bottom: var(--space-1);
+  /* Rows fade out on their way under the search field; they were cropped flat in the open
+     air just below it. The fade grows with the first stretch of scroll, so at rest the
+     first row is whole. A browser without scroll timelines keeps the plain edge. */
+  @supports (animation-timeline: scroll()) {
+    mask-image: linear-gradient(to bottom, transparent, #000 var(--lm-fade));
+    animation: lm-fade linear both;
+    animation-timeline: scroll(self);
+    animation-range: 0 var(--space-5);
+    /* a row the keyboard scrolls to stops below the fade, not in it */
+    scroll-padding-top: var(--space-5);
+  }
+}
+/* registered, so the keyframes can run the length instead of flipping it */
+@property --lm-fade {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes lm-fade {
+  to {
+    --lm-fade: var(--space-5);
+  }
 }
 .lm__panel .menu__foot {
   margin-top: 0;
