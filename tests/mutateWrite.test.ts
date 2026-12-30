@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { CATALOG_DDL } from "../server/utils/catalog";
 import { LISTS_DDL, SNAPSHOTS_DDL, TRAIL_FAVICONS_DDL } from "../server/utils/db";
-import { applyOpsByEditHash, findByEditHash, getByEditHash, listSnapshotsByEditHash, restoreSnapshotByEditHash } from "../server/utils/listRepo";
+import { applyOpsByEditHash, findByEditHash, getByEditHash, listSnapshotsByEditHash, MAX_LIST_BYTES, restoreSnapshotByEditHash } from "../server/utils/listRepo";
 import { sha256Hex } from "../server/utils/tokens";
 import { encodePolyline } from "../shared/polyline";
 import type { ListData, ListSnapshot } from "../shared/types";
@@ -132,5 +132,40 @@ describe("the autosave's echo is the list a fresh read returns", () => {
     const points = (await listSnapshotsByEditHash(hash, db))!;
     expect(points).toHaveLength(1);
     expect(points[0]!.reason).toBe("Renamed Tent → Tent v2");
+  });
+});
+
+// The per-field limits multiply out to some twenty megabytes of list, written whole on
+// every save and read whole by every visitor to its share link. A batch that grows a
+// list past the ceiling is refused whole; nothing is cut to fit.
+describe("a list's stored size has a ceiling", () => {
+  const note = "n".repeat(2_000);
+  const rows = (from: number, n: number) =>
+    Array.from({ length: n }, (_, k) => ({ t: "addItem" as const, item: item({ id: `big${from + k}`, folderId: "f1", name: `Row ${from + k}`, description: note }) }));
+
+  it("refuses the batch that would take a list past it, and leaves the list as it stood", async () => {
+    const db = await createTestDb(LISTS_DDL, SNAPSHOTS_DDL, TRAIL_FAVICONS_DDL);
+    const hash = await seed(db);
+    // 900 rows of the longest note a row takes is just under the ceiling
+    for (let from = 0; from < 900; from += 300) expect(await applyOpsByEditHash(hash, rows(from, 300), db)).toBeTruthy();
+    const before = await findByEditHash(hash, db);
+    expect(Buffer.byteLength(JSON.stringify(before!.data))).toBeLessThan(MAX_LIST_BYTES);
+
+    await expect(applyOpsByEditHash(hash, rows(900, 99), db)).rejects.toMatchObject({ statusCode: 413 });
+    const after = await findByEditHash(hash, db);
+    expect(after!.version).toBe(before!.version);
+    expect((after!.data as ListData).items).toHaveLength(901);
+  });
+
+  it("still takes an edit that makes an oversized list smaller, and one that leaves it the same size", async () => {
+    const db = await createTestDb(LISTS_DDL, SNAPSHOTS_DDL, TRAIL_FAVICONS_DDL);
+    // stored before there was a ceiling: a thousand rows of the longest note
+    const data: ListData = { folders: [folder()], items: Array.from({ length: 1_000 }, (_, k) => item({ id: `old${k}`, folderId: "f1", name: `Row ${k}`, description: note })) };
+    const hash = await seed(db, data);
+    expect(Buffer.byteLength(JSON.stringify(data))).toBeGreaterThan(MAX_LIST_BYTES);
+
+    const cut = await applyOpsByEditHash(hash, [{ t: "removeItem", id: "old0" }], db);
+    expect(cut!.items).toHaveLength(999);
+    await expect(applyOpsByEditHash(hash, [{ t: "updateItem", id: "old1", patch: { name: "A much longer name than Row 1 was" } }], db)).rejects.toMatchObject({ statusCode: 413 });
   });
 });

@@ -23,6 +23,7 @@ import { pinsOnKept, routeFromSegments, routeSegments, segmentOf, type RouteSegm
 import { MAX_TRAIL_URL_LEN } from "../../shared/trailLink";
 import type { DayRange } from "../../shared/tripPlan";
 import type { ListState, TripDay } from "../../shared/types";
+import { readResponseCapped } from "./http";
 import { orRefuse, refuse } from "./mcpRefusal";
 import { routeFromLink, type RouteMeta } from "./routeLink";
 import { decodeWebpLossless } from "./webpLossless";
@@ -34,6 +35,19 @@ const MAX_LINES = 10;
 /** and the points of one: a long day's track, at a point every few metres */
 const MAX_POINTS = 5000;
 const TILE_TIMEOUT_MS = 10_000;
+/** A tile of heights is tens of kilobytes; an answer past this is no tile. */
+const MAX_TILE_BYTES = 4_000_000;
+
+/** The fetch the ground's heights are read with: a deadline, no redirect followed (the
+ *  tile host answers directly, and a redirect is the one way a fixed address becomes
+ *  another), and a body read no further than a tile can be. */
+const tileFetch: typeof fetch = async (input, init) => {
+  const res = await fetch(input, { ...init, redirect: "error", signal: AbortSignal.timeout(TILE_TIMEOUT_MS) });
+  if (!res.ok || res.status === 204) return res;
+  const read = await readResponseCapped(res, MAX_TILE_BYTES, "reject");
+  if (!read.ok) throw new Error("elevation: an answer larger than a tile");
+  return new Response(read.body ? new Uint8Array(read.body) : null, { status: 200 });
+};
 
 export const SEGMENTS_ARG = {
   type: "array",
@@ -223,7 +237,7 @@ export async function readSegmentEdits(raw: readonly unknown[]): Promise<Segment
   const terrain = new Terrain({
     origin: MAP_ELEVATION_ORIGIN,
     decode: async (bytes) => decodeWebpLossless(bytes),
-    fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(TILE_TIMEOUT_MS) }),
+    fetch: tileFetch,
   });
   // one after another: a line's tiles are held decoded while it is read, a megabyte each
   for (const e of lines) {

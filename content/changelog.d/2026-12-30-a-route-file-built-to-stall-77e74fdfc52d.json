@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-30",
+  "fixed": [
+    "A route file built to stall the import is now refused in under a second instead of hanging it.",
+    "A list holds up to 2 MB of text, and a change that would take it past that is refused instead of saved.",
+    "An assistant can only have map files fetched for a list it holds the edit link to, a limited number an hour."
+  ]
+}

@@ -1067,6 +1067,17 @@ function describeChange(ops: readonly Op[], before: Parameters<typeof summarizeO
 }
 
 /**
+ * The most a list's content may weigh as stored, in bytes of JSON. The per-field limits
+ * (shared/ops.ts) multiply out to some twenty megabytes: a thousand rows, each with the
+ * longest note a row takes. Nobody packs that, but anybody could store it, in a hundred
+ * requests, in a list that is then written whole on every save, read whole by every
+ * visitor to its share link, and never reaped. Two megabytes is ten times the largest
+ * list a person has made, and under what a function may answer with.
+ */
+export const MAX_LIST_BYTES = 2_000_000;
+const listBytes = (data: unknown) => Buffer.byteLength(JSON.stringify(data ?? null));
+
+/**
  * Apply a batch of ops via compare-and-set on version. Ops MERGE: if another
  * editor bumped the version between read and write, we re-read and re-apply onto
  * the latest state (so independent edits both land). Returns the authoritative
@@ -1118,6 +1129,13 @@ export async function applyOpsByEditHash(
     // waypoint survived until the first save and then vanished. stateData is that
     // list of entities, the same one a full snapshot stores.
     const data = stateData(state);
+    // Refused whole, loudly, like a batch of too many ops: a batch cut to fit would be
+    // adopted by the editor as the list. Only a batch that GROWS a list past the ceiling
+    // is refused, so one stored before there was a ceiling can still be cut down.
+    const bytes = listBytes(data);
+    if (bytes > MAX_LIST_BYTES && bytes > listBytes(row.data)) {
+      throw createError({ statusCode: 413, statusMessage: "List too large" });
+    }
     const totals = computeTotals(data);
 
     // Throttle off the in-hand row (no extra query). Stamping lastSnapshotAt in

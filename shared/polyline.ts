@@ -119,30 +119,83 @@ function perpM(p: LatLon, a: LatLon, b: LatLon): { distM: number; t: number } {
  * real: even sampling spends its budget uniformly, so it under-samples exactly the corners
  * that make a route recognisable and over-samples the straights. DP keeps the corners.
  *
- * Which of the points it keeps at this tolerance, as a mask. A route in pieces is thinned
- * piece by piece, so every piece keeps both its ends and no piece is bent toward another.
+ * What it answers is each point's WEIGHT: the widest tolerance that still keeps it. A point
+ * is kept at a tolerance when it is the farthest from its stretch's chord, by more than the
+ * tolerance, and so was every split above it; so its weight is the least of those distances
+ * down to it, and the points kept at any tolerance are the ones weighing more. One pass
+ * answers every tolerance, where finding the one that fits used to be a pass each. A
+ * stretch whose farthest point is within `floor` is not split further (nobody asks for a
+ * tolerance under it), and its points weigh nothing.
+ *
+ * A route in pieces is thinned piece by piece, so every piece keeps both its ends (they
+ * weigh Infinity) and no piece is bent toward another.
+ *
+ * AND IT HAS A BUDGET, because its worst case is the square of the points: a line whose
+ * every split peels off one point, which no trail is and a file written to be one can be
+ * (a megabyte of zigzag held the server for a minute). The scans are counted, and past
+ * what a real track of this many points takes several times over, the stretches still
+ * open are halved instead of scanned, each half weighing half its parent: the rest of the
+ * line is kept evenly, which is all an even budget of work can say about it.
  */
-function keepMask(points: readonly LatLon[], toleranceM: number): Uint8Array {
-  const keep = new Uint8Array(points.length);
-  const stack = cutAt(0, pieceStarts(points), points.length).map(([a, b]): [number, number] => [a, b - 1]);
-  for (const [lo, hi] of stack) keep[lo] = keep[hi] = 1;
+function keepWeights(points: readonly LatLon[], floor: number): Float64Array {
+  const weight = new Float64Array(points.length);
+  const stack = cutAt(0, pieceStarts(points), points.length).map(([a, b]): [number, number, number] => [a, b - 1, Infinity]);
+  for (const [lo, hi] of stack) weight[lo] = weight[hi] = Infinity;
+  const budget = SCANS_PER_POINT * points.length + 500_000;
+  let scanned = 0;
   while (stack.length) {
-    const [lo, hi] = stack.pop()!;
+    const [lo, hi, cap] = stack.pop()!;
+    if (hi - lo < 2) continue;
     let worst = 0;
     let at = -1;
-    for (let i = lo + 1; i < hi; i++) {
-      const d = perpM(points[i]!, points[lo]!, points[hi]!).distM;
-      if (d > worst) {
-        worst = d;
-        at = i;
+    if (scanned > budget) {
+      // every stretch here was split from a scanned one, so its cap is a distance
+      at = (lo + hi) >> 1;
+      worst = cap / 2;
+    } else {
+      scanned += hi - lo - 1;
+      for (let i = lo + 1; i < hi; i++) {
+        const d = perpM(points[i]!, points[lo]!, points[hi]!).distM;
+        if (d > worst) {
+          worst = d;
+          at = i;
+        }
       }
     }
-    if (at !== -1 && worst > toleranceM) {
-      keep[at] = 1;
-      stack.push([lo, at], [at, hi]);
+    if (at !== -1 && worst > floor) {
+      const here = Math.min(cap, worst);
+      weight[at] = here;
+      stack.push([lo, at, here], [at, hi, here]);
     }
   }
-  return keep;
+  return weight;
+}
+/** A recorded track's splits run a few dozen deep, each level a scan of every point; fifty
+ *  thousand points of one measured 25 scans a point. */
+const SCANS_PER_POINT = 150;
+
+/** Which of the points Douglas–Peucker keeps at this tolerance, as a mask (keepWeights). */
+function keepMask(points: readonly LatLon[], toleranceM: number): Uint8Array {
+  return Uint8Array.from(keepWeights(points, toleranceM), (w) => (w > toleranceM ? 1 : 0));
+}
+
+/** The most points a line is simplified from. A file of more (ten megabytes of track is a
+ *  third of a million) is first thinned evenly to this, every piece keeping its ends: the
+ *  stored line holds a fraction of it either way (MAX_GEOMETRY_LEN), and what is given up is
+ *  a corner cut by less than the gap between two fixes. */
+const SIMPLIFY_MAX = 30_000;
+
+/** The points a long line is simplified from, by index (SIMPLIFY_MAX), or null for a line
+ *  short enough to be simplified whole. */
+function thinnedForSimplify(points: readonly LatLon[]): number[] | null {
+  if (points.length <= SIMPLIFY_MAX) return null;
+  const step = Math.ceil(points.length / SIMPLIFY_MAX);
+  const out: number[] = [];
+  for (const [a, b] of cutAt(0, pieceStarts(points), points.length)) {
+    for (let i = a; i < b - 1; i += step) out.push(i);
+    out.push(b - 1);
+  }
+  return out;
 }
 
 /** The finest a line is stored at: only the points that don't bend it are dropped, the ones
@@ -179,43 +232,65 @@ export function routeGeometryFromPoints(points: readonly LatLon[], maxLen = MAX_
  * more with every edit. Past the bound, old and new are loosened alike, so neither is starved
  * for the other.
  */
-export function keptForGeometry(points: readonly LatLon[], fixed?: Uint8Array, maxLen = MAX_GEOMETRY_LEN): number[] {
+export function keptForGeometry(all: readonly LatLon[], fixed?: Uint8Array, maxLen = MAX_GEOMETRY_LEN): number[] {
+  // a line with nothing fixed is one simplification at every tolerance: thinned first if it
+  // is very long, weighed once, and the weights read at each tolerance tried
+  const from = fixed ? null : thinnedForSimplify(all);
+  const points = from ? from.map((i) => all[i]!) : all;
+  const weights = fixed ? null : keepWeights(points, FINEST_M);
+  const whole = (t: number) => (weights ? Uint8Array.from(weights, (w) => (w > t ? 1 : 0)) : keepMask(points, t));
+  const around = fixed && stretchKeeper(points, fixed);
   const fits = (m: Uint8Array) => encodePolyline(points.filter((_, i) => m[i])).length <= maxLen;
   let t = FINEST_M;
-  let keep = fixed ? keepMaskAround(points, fixed, t, 0) : keepMask(points, t);
+  let keep = around ? around(t, 0) : whole(t);
   while (!fits(keep)) {
     t *= 1.5;
     // past half the earth's girth every stretch is down to its ends: a line cut into more
     // stretches than fit is thinned whole
-    keep = fixed && t < 2e7 ? keepMaskAround(points, fixed, t, t) : keepMask(points, t);
+    keep = around && t < 2e7 ? around(t, t) : whole(t);
   }
   const out: number[] = [];
-  keep.forEach((k, i) => k && out.push(i));
+  keep.forEach((k, i) => k && out.push(from ? from[i]! : i));
   return out;
 }
 
-/** keepMask over each stretch of the line apart: the fixed stretches at `tOld` (0 keeps every
- *  point), the others at `tNew`. A stretch's two ends are always kept. */
-function keepMaskAround(points: readonly LatLon[], fixed: Uint8Array, tNew: number, tOld: number): Uint8Array {
-  const out = new Uint8Array(points.length);
+/**
+ * The line's stretches weighed apart, once, and what is kept of them at a pair of
+ * tolerances: the fixed stretches at `tOld` (0 keeps every point), the others at `tNew`. A
+ * stretch's two ends are always kept. Weighed once because the caller tries tolerance after
+ * tolerance until the line fits, and a stretch's weights answer all of them (keepWeights).
+ */
+function stretchKeeper(points: readonly LatLon[], fixed: Uint8Array): (tNew: number, tOld: number) => Uint8Array {
   const n = points.length;
-  if (n < 3) return out.fill(1);
   // an edge is fixed when both its ends are; a stretch is a run of edges of one kind (a
-  // stretch across a jump is thinned piece by piece, both the jump's ends kept: keepMask)
+  // stretch across a jump is thinned piece by piece, both the jump's ends kept: keepWeights)
   const edgeFixed = (i: number) => !!fixed[i] && !!fixed[i + 1];
+  const stretches: { a: number; b: number; kind: boolean; weights?: Float64Array }[] = [];
   let a = 0;
   while (a < n - 1) {
     const kind = edgeFixed(a);
     let b = a + 1;
     while (b < n - 1 && edgeFixed(b) === kind) b++;
-    const t = kind ? tOld : tNew;
-    if (t <= 0) out.fill(1, a, b + 1);
-    else keepMask(points.slice(a, b + 1), t).forEach((k, i) => k && (out[a + i] = 1));
+    stretches.push({ a, b, kind });
     a = b;
   }
-  // and a fixed point with no fixed neighbour, alone between two new ones, kept all the same
-  if (tOld <= 0) fixed.forEach((f, i) => f && (out[i] = 1));
-  return out;
+  return (tNew, tOld) => {
+    const out = new Uint8Array(n);
+    if (n < 3) return out.fill(1);
+    for (const s of stretches) {
+      const t = s.kind ? tOld : tNew;
+      if (t <= 0) {
+        out.fill(1, s.a, s.b + 1);
+        continue;
+      }
+      // no tolerance asked for is under the finest, so nothing under it needs weighing
+      s.weights ??= keepWeights(points.slice(s.a, s.b + 1), FINEST_M);
+      s.weights.forEach((w, i) => w > t && (out[s.a + i] = 1));
+    }
+    // and a fixed point with no fixed neighbour, alone between two new ones, kept all the same
+    if (tOld <= 0) fixed.forEach((f, i) => f && (out[i] = 1));
+    return out;
+  };
 }
 
 /**

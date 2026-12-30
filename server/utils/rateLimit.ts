@@ -242,12 +242,22 @@ const RATE_LIMITS = {
   "mcp": 600,
   "mcp-read": 120,
   "mcp-write": 30,
+  // What a call has the server fetch for it, counted one at a time: a map file by its
+  // link (gpx_url, up to ten a call), the ground's heights under a drawn line. Per
+  // account, or per address with none, and apart from "mcp-write" because that one is
+  // per list and a list is free to make: without this the only ceiling on what one
+  // address could have fetched, and had read, was the flood guard above, times ten. A
+  // route is set a few times in a trip's life, a file or a handful of them at a time.
+  "mcp-reach": 30,
   // heavier / abuse-prone writes
   "restore": 30,
   // catalog: autocomplete search is per-keystroke; corrections are rare writes
   "catalog-search": 240,
   "catalog-match": 30, // one request per import, every row's name in it
-  "catalog-use": 120,
+  "catalog-use": 60,
+  // one address counts one row as used once an hour: the count ranks the search, and
+  // without this a loop could put any row at the top of its tier
+  "catalog-use-row": 1,
   "catalog-correct": 20,
   // trail-link favicon lookup — the ONE endpoint that fetches a caller-named third-party
   // host, so it's the tightest public budget here. A real editor asks once per link it
@@ -290,6 +300,17 @@ const RATE_LIMITS = {
   // no account gate in front of it, and each request has an outward-facing effect.
   "feedback": 5,
   "auth-request": 5,
+  // Mail to one address, counted over an HOUR (WINDOWS below), which the minute's
+  // budgets above can't bound: five a minute, every minute, was 7,200 sign-in mails a
+  // day to anyone whose address is known, from one machine, each one spending the link
+  // before it and the person's own asks refused as over the address's budget.
+  // "from" is one client asking for one address, so a stranger runs out of their own
+  // five before touching what the address's owner may ask for; "to" is everything sent
+  // to the address, links and notices, whoever asked, which is what a pool of machines
+  // meets. "signup-to" is accounts made for one address, each of which mails it.
+  "auth-mail-from": 5,
+  "auth-mail-to": 20,
+  "auth-signup-to": 3,
   "auth-verify": 20,
   "auth-me": 120,
   "passkey": 30,
@@ -317,6 +338,14 @@ const RATE_LIMITS = {
 
 export type RateLimitAction = keyof typeof RATE_LIMITS;
 
+/** the budgets counted over longer than the minute */
+const WINDOWS: Partial<Record<RateLimitAction, number>> = {
+  "auth-mail-from": 3_600_000,
+  "auth-mail-to": 3_600_000,
+  "auth-signup-to": 3_600_000,
+  "catalog-use-row": 3_600_000,
+};
+
 /**
  * Per-IP rate limit for a public mutating endpoint, with the budget looked up
  * from RATE_LIMITS. Backed by Nitro's `useStorage("kv")` — Upstash Redis in prod
@@ -333,9 +362,13 @@ export async function rateLimit(event: H3Event, action: RateLimitAction): Promis
 /** The shared tail of both limiters: one consume, one 429 — a single place for
  *  the status line, so the two keyings can't drift in how they refuse. */
 async function enforce(key: string, action: RateLimitAction): Promise<void> {
-  const over = await consumeRateLimit(useKv(), key, RATE_LIMITS[action], WINDOW_MS, Date.now());
-  if (over) throw createError({ statusCode: 429, statusMessage: "Too many requests" });
+  if (await spend(key, action)) throw createError({ statusCode: 429, statusMessage: "Too many requests" });
 }
+
+/** one hit against a budget: whether it is now over */
+const spend = (key: string, action: RateLimitAction) =>
+  consumeRateLimit(useKv(), key, RATE_LIMITS[action], WINDOWS[action] ?? WINDOW_MS, Date.now());
+const subjectKey = (action: RateLimitAction, subject: string) => `rl:${action}:s:${sha256Hex(subject)}`;
 
 /**
  * Limit by a SUBJECT rather than by IP — the same budget, keyed on who the request
@@ -346,5 +379,23 @@ async function enforce(key: string, action: RateLimitAction): Promise<void> {
  * so the KV store never holds a raw email.
  */
 export async function rateLimitSubject(action: RateLimitAction, subject: string): Promise<void> {
-  await enforce(`rl:${action}:s:${sha256Hex(subject)}`, action);
+  await enforce(subjectKey(action, subject), action);
 }
+
+/** rateLimitSubject for a caller that goes on either way, doing less: a hit against the
+ *  subject's budget, and whether that put it over. For mail that rides on something
+ *  that has already happened, which must not fail for want of a notice. */
+export function overSubjectLimit(action: RateLimitAction, subject: string): Promise<boolean> {
+  return spend(subjectKey(action, subject), action);
+}
+
+/** Limit one client's requests ABOUT one subject: the address's scope and the subject
+ *  together, so what a stranger spends asking about someone is the stranger's own. */
+export async function rateLimitPair(event: H3Event, action: RateLimitAction, subject: string): Promise<void> {
+  await rateLimitSubject(action, pairOf(event, subject));
+}
+/** rateLimitPair for a caller that goes on either way (overSubjectLimit). */
+export function overPairLimit(event: H3Event, action: RateLimitAction, subject: string): Promise<boolean> {
+  return overSubjectLimit(action, pairOf(event, subject));
+}
+const pairOf = (event: H3Event, subject: string) => `${rateLimitScope(getClientIp(event) || "unknown")}|${subject}`;
