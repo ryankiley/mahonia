@@ -232,6 +232,7 @@ function onGripKey(e: KeyboardEvent) {
 // one you clicked into and out of (no empty-row litter). discardEmpty verifies
 // the emptiness against the snapshot, so a row with content is never touched.
 const wrapRef = useTemplateRef<HTMLElement>("wrapRef");
+useRowFold(wrapRef, () => props.item.id);
 const isPendingBlank = computed(() => c.pendingBlankId.value === props.item.id);
 function onRowBlur(e: FocusEvent) {
   const next = e.relatedTarget as Node | null;

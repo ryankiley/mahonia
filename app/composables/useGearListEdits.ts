@@ -15,6 +15,7 @@ import type { VaultEntry } from "~~/shared/vault";
 import { vaultRowFields } from "~~/shared/vault";
 import { bySortOrder, entryUnitFromInput, isBlankRow, nextSortOrder, parseWeightInput, siblingItems, storedClassification } from "~~/shared/weights";
 import { createNesting } from "~/composables/useGearListNesting";
+import { foldRow } from "~/composables/useRowFold";
 import type { Ref } from "vue";
 
 /**
@@ -203,13 +204,15 @@ export function createEdits({
       .filter((i) => i.folderId === id)
       .map((i) => ({ ...i }))
       .sort((a, b) => (a.parentId ? 1 : 0) - (b.parentId ? 1 : 0));
-    dispatch({ t: "removeFolder", id });
+    foldRow(id, "shut", () => dispatch({ t: "removeFolder", id }));
     if (folder) {
       const f = { ...folder };
-      offerUndo(folder.name || "Folder", () => {
-        dispatch({ t: "addFolder", folder: f });
-        for (const it of items) dispatch({ t: "addItem", item: it });
-      });
+      offerUndo(folder.name || "Folder", () =>
+        foldRow(id, "open", () => {
+          dispatch({ t: "addFolder", folder: f });
+          for (const it of items) dispatch({ t: "addItem", item: it });
+        }),
+      );
     }
   }
 
@@ -509,13 +512,15 @@ export function createEdits({
     // removing a parent cascades to its children (reducer) — capture them so undo can
     // restore the whole group
     const kids = (snapshot.value?.items ?? []).filter((i) => i.parentId === id).map((i) => ({ ...i }));
-    dispatch({ t: "removeItem", id });
+    foldRow(id, "shut", () => dispatch({ t: "removeItem", id }));
     if (item) {
       const saved = { ...item };
-      offerUndo(item.groupName || item.name || "Item", () => {
-        dispatch({ t: "addItem", item: saved }); // parent first, so children re-link
-        for (const k of kids) dispatch({ t: "addItem", item: k });
-      });
+      offerUndo(item.groupName || item.name || "Item", () =>
+        foldRow(id, "open", () => {
+          dispatch({ t: "addItem", item: saved }); // parent first, so children re-link
+          for (const k of kids) dispatch({ t: "addItem", item: k });
+        }),
+      );
     }
   }
   function setItemWeight(id: string, raw: string) {
