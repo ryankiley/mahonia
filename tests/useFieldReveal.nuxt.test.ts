@@ -21,8 +21,11 @@ function field(top: () => number, suggests = false) {
   document.body.append(el);
   return el;
 }
-const focus = (el: HTMLElement, from: HTMLElement | null = null) =>
+function focus(el: HTMLElement, from: HTMLElement | null = null) {
+  el.focus();
+  vi.clearAllTimers(); // happy-dom may or may not send its own focusin; this one is the case
   el.dispatchEvent(new FocusEvent("focusin", { bubbles: true, relatedTarget: from }));
+}
 function keyboardUp() {
   vv.height = 411;
   vv.dispatchEvent(new Event("resize"));
@@ -88,6 +91,15 @@ describe("useFieldReveal", () => {
     vi.advanceTimersByTime(400);
     expect(scrollBy).toHaveBeenCalledTimes(1);
     expect(scrollBy.mock.calls[0]![0].top).toBe(300 - 12);
+  });
+
+  it("lets a field go that was left before the keyboard settled", () => {
+    const el = field(() => 500, true);
+    focus(el);
+    keyboardUp();
+    el.blur();
+    vi.advanceTimersByTime(2000);
+    expect(scrollBy).not.toHaveBeenCalled();
   });
 
   it("doesn't wait for a keyboard that is already up", () => {

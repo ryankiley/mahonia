@@ -49,6 +49,7 @@ export function useFieldReveal() {
     const from = pageAt();
     const act = () => {
       rising = undefined;
+      if (document.activeElement !== el) return; // left already, by Done or another tap
       if (coarse && Math.abs(pageAt() - from) > 1) return;
       reveal(el, coarse);
     };
