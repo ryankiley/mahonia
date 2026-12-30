@@ -456,6 +456,7 @@ const ITEM_RULES = {
     whole: (raw) => cleanText(String(raw ?? ""), MAX_ITEM_NAME_LEN),
     patch: (raw) => (typeof raw === "string" ? cleanText(raw, MAX_ITEM_NAME_LEN) : SKIP),
   },
+  groupName: typed(MAX_ITEM_NAME_LEN),
   // "" clears these, so a free rename can drop the catalog-derived brand and variant
   // from a row that is now a custom one
   brand: typed(MAX_BRAND_LEN),
@@ -528,7 +529,7 @@ const ITEM_RULES = {
 
 const ITEM_KEYS = Object.keys(ITEM_RULES) as (keyof Item)[];
 /** The optional text fields, which the read-time tidy brings up to date (tidyStoredList). */
-const ITEM_TEXT_KEYS = ["brand", "variant", "commonName", "description"] as const;
+const ITEM_TEXT_KEYS = ["groupName", "brand", "variant", "commonName", "description"] as const;
 
 /** The two of finishItem's rules a stored row is held to on a read as well (tidyStoredList). */
 function foldAndSplit(it: Item): void {
@@ -549,12 +550,16 @@ function foldAndSplit(it: Item): void {
  *     without one would wipe it anyway;
  *   - catalogWeightMgAtLink describes the product catalogItemId names (it is the
  *     baseline the "the catalog's weight changed" nudge measures against), so a row
- *     with no link has none.
+ *     with no link has none;
+ *   - a name over a product with no name left is the row's name.
  */
 function finishItem(it: Item): Item {
   foldAndSplit(it);
   if (it.priceCents == null) it.currency = undefined;
   if (it.catalogItemId == null) it.catalogWeightMgAtLink = undefined;
+  if (it.groupName && !it.name) {
+    Object.assign(it, { name: it.groupName, groupName: undefined, brand: undefined, variant: undefined });
+  }
   return it;
 }
 

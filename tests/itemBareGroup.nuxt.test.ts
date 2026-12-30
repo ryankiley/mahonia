@@ -83,15 +83,15 @@ describe("the cells a bare group stands down", () => {
     }
   });
 
-  it("keeps the count and the marks on a group that carries a line of its own", () => {
-    // a weight or calories — either on its own is a number the row contributes, and
-    // hiding a number this view cannot also correct is the bug
-    for (const carrier of [
-      item({ id: "dinners", name: "Dinners", unitWeightMg: 210_000 }),
-      item({ id: "dinners", name: "Dinners", kcal: 700, classification: "consumable" }),
-    ]) {
+  it("keeps the marks on a group that carries a line of its own, and the count on calories", () => {
+    // calories have nowhere else to say their count; a weight says it on itself, under the
+    // name (namedBag.nuxt.test.ts)
+    for (const [carrier, counted] of [
+      [item({ id: "dinners", name: "Dinners", unitWeightMg: 210_000 }), false],
+      [item({ id: "dinners", name: "Dinners", kcal: 700, classification: "consumable" }), true],
+    ] as const) {
       const w = mountRow(carrier, [CHILD]);
-      expect(hasQty(w)).toBe(true);
+      expect(hasQty(w)).toBe(counted);
       expect(hasClassMarks(w)).toBe(true);
       w.unmount();
     }

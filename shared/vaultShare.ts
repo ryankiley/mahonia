@@ -35,6 +35,7 @@ export type SharedPiece = Pick<
   | "weightMg"
   | "kind"
   | "ownWeightMg"
+  | "bag"
   | "parts"
   | "inKits"
 >;
@@ -79,6 +80,7 @@ export function sharedGear(
     if (e.kind === "kit") {
       out.kind = "kit";
       out.ownWeightMg = e.ownWeightMg ?? 0;
+      if (e.bag) out.bag = { brand: e.bag.brand, name: e.bag.name, variant: e.bag.variant };
       // a part the owner put away is gone from their gear and from the kit's weight; the
       // owner's page still lists it, marked, so it can come out of the kit, which is
       // nothing a reader can do

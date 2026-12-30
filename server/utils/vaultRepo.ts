@@ -17,6 +17,7 @@ import {
   VAULT_SHORT_MAX,
   VAULT_URL_MAX,
   vaultNormKey,
+  type KitBag,
   type VaultCapture,
   type VaultEntry,
   type VaultGearKey,
@@ -29,6 +30,7 @@ import {
 } from "../../shared/vault";
 import type { VaultImportRow } from "../../shared/vaultImport";
 import { VAULT_KIT_PARTS_MAX, VAULT_KIT_QTY_MAX, kitWeightMg } from "../../shared/vaultKit";
+import { isObjectLike } from "./http";
 import { CLASSIFICATIONS, UNITS, type Classification, type Unit } from "../../shared/types";
 import { clampUnitWeightMg, isSerialId, kcalOf } from "../../shared/ops";
 import { PRICE_MAX_CENTS } from "../../shared/money";
@@ -112,7 +114,7 @@ function toEntry(row: Row): VaultEntry {
     // A kit's stored weight is its OWN; withKits replaces weightMg with the derived
     // total once the parts are read. Until then the two agree, which is also the
     // honest figure for a kit whose parts were never read.
-    ...(row.kind === "kit" ? { kind: "kit" as const, ownWeightMg: Number(row.weightMg), parts: [] } : {}),
+    ...(row.kind === "kit" ? { kind: "kit" as const, ownWeightMg: Number(row.weightMg), ...(row.bag ? { bag: row.bag } : {}), parts: [] } : {}),
   };
 }
 
@@ -347,6 +349,12 @@ function sanitizeOne(c: Omit<VaultCapture, "normKey">): VaultCapture | null {
     // from turning the whole otherwise-valid upsert into an overflow error.
     catalogItemId: isSerialId(c.catalogItemId) ? c.catalogItemId : undefined,
   };
+}
+
+/** A kit's bag off the wire, bounded as the piece of gear it is; null for none. */
+function bagOf(v: unknown): KitBag | null {
+  const bag = isObjectLike(v) ? sanitizeOne(v as unknown as VaultCapture) : null;
+  return bag && { brand: bag.brand, name: bag.name, variant: bag.variant, catalogItemId: bag.catalogItemId };
 }
 
 /** Each identity once, the last spelling of it winning. Load-bearing for the upsert
@@ -1270,7 +1278,7 @@ export async function setKitParts(
   vaultId: number,
   kitId: number,
   parts: { id: number; qty?: number }[],
-  { ownWeightMg }: { ownWeightMg: number },
+  { ownWeightMg, bag }: { ownWeightMg: number; bag?: KitBag | null },
 ): Promise<Row | null> {
   if (!isSerialId(kitId) || !Array.isArray(parts) || !Number.isFinite(ownWeightMg)) return null;
   const qtyOf = new Map<number, number>();
@@ -1301,7 +1309,13 @@ export async function setKitParts(
   const [[row]] = await atomically(db, (d) => [
     d
       .update(vaultItems)
-      .set({ kind: "kit", weightMg: clampUnitWeightMg(ownWeightMg), weightPinned: false, updatedAt: new Date() })
+      .set({
+        kind: "kit",
+        weightMg: clampUnitWeightMg(ownWeightMg),
+        weightPinned: false,
+        updatedAt: new Date(),
+        ...(bag !== undefined ? { bag: bagOf(bag) } : {}),
+      })
       .where(and(eq(vaultItems.id, kitId), eq(vaultItems.vaultId, vaultId)))
       .returning(),
     leavePutAwayKits(d, kitId),
@@ -1323,7 +1337,7 @@ async function clearKit(db: Db, vaultId: number, kitId: number): Promise<Row | n
   const [[row]] = await atomically(db, (d) => [
     d
       .update(vaultItems)
-      .set({ kind: "piece", weightMg: clampUnitWeightMg(kit.weightMg), updatedAt: new Date() })
+      .set({ kind: "piece", bag: null, weightMg: clampUnitWeightMg(kit.weightMg), updatedAt: new Date() })
       .where(and(eq(vaultItems.id, kitId), eq(vaultItems.vaultId, vaultId)))
       .returning(),
     d.delete(vaultKitParts).where(eq(vaultKitParts.kitId, kitId)),
@@ -1336,7 +1350,7 @@ async function clearKit(db: Db, vaultId: number, kitId: number): Promise<Row | n
 async function kitVaultItem(db: Db, vaultId: number, op: Extract<VaultItemOp, { t: "kit" }>) {
   if (!isSerialId(op.id) || !Array.isArray(op.parts)) return null;
   const row = op.parts.length
-    ? await setKitParts(db, vaultId, op.id, op.parts, { ownWeightMg: op.ownWeightMg ?? 0 })
+    ? await setKitParts(db, vaultId, op.id, op.parts, { ownWeightMg: op.ownWeightMg ?? 0, bag: op.bag })
     : await clearKit(db, vaultId, op.id);
   // the written row, shown as every read shows it: no read back
   return row ? { item: await shownRow(db, vaultId, row) } : null;
@@ -1503,10 +1517,10 @@ export async function captureKit(
     return [
       d
         .insert(vaultItems)
-        .values({ ...rowValues(clean, vaultId, now), kind: "kit" })
+        .values({ ...rowValues(clean, vaultId, now), kind: "kit", bag: bagOf(kit.bag) })
         .onConflictDoUpdate({
           target: [vaultItems.vaultId, vaultItems.normKey],
-          set: { ...captureSet(now, sql`excluded.weight_mg`), kind: sql`'kit'`, weightPinned: false },
+          set: { ...captureSet(now, sql`excluded.weight_mg`), kind: sql`'kit'`, bag: sql`excluded.bag`, weightPinned: false },
         })
         .returning(),
       ...(prior ? [leavePutAwayKits(d, kitId)] : []),
@@ -1566,7 +1580,7 @@ export async function importVaultItems(
     if (!cap) continue;
     // a kit from our own JSON names its parts by identity; nothing else states one
     const parts = row.kit && Number.isFinite(row.kit.ownWeightMg) ? cleanPartRefs(row.kit.parts) : [];
-    const kit = parts.length ? { ownWeightMg: clampUnitWeightMg(row.kit!.ownWeightMg), parts } : undefined;
+    const kit = parts.length ? { ownWeightMg: clampUnitWeightMg(row.kit!.ownWeightMg), bag: row.kit!.bag, parts } : undefined;
     byKey.set(cap.normKey, { cap, pins: pinFlags(row), kit, row }); // last wins, like sanitize's own dedupe
   }
   if (!byKey.size) return { added: 0, skipped: 0 };
@@ -1604,6 +1618,7 @@ export async function importVaultItems(
       landing.map(({ cap, pins, kit, row }) => ({
         ...rowValues(kit ? { ...cap, weightMg: kit.ownWeightMg } : cap, vaultId, now),
         kind: kit ? "kit" : "piece",
+        bag: bagOf(kit?.bag),
         ...pins,
         // a kit's weight is nobody's to pin (see setKitParts)
         ...(kit ? { weightPinned: false } : {}),

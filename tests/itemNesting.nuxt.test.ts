@@ -144,6 +144,19 @@ describe("nesting into a row that carries a weight", () => {
     expect(itemsOf(c)).toHaveLength(before);
   });
 
+  // Things go IN a stuff sack: it is the group, and keeps its weight on its own line.
+  it("nests straight into a bag, which keeps its weight", async () => {
+    const c = await open([
+      item({ id: "sack", name: "Ultra-Sil", commonName: "Stuff sack", unitWeightMg: 16000, sortOrder: 0 }),
+      item({ id: "cable", name: "Cable", unitWeightMg: 20000, sortOrder: 1 }),
+    ]);
+    c.nestItem("cable", "sack");
+    await vi.waitFor(() => expect(byId(c, "cable")?.parentId).toBe("sack"));
+    expect(itemsOf(c)).toHaveLength(2);
+    expect(byId(c, "sack")).toMatchObject({ unitWeightMg: 16000, commonName: "Stuff sack" });
+    expect(totalsOf(c).totalMg).toBe(36000);
+  });
+
   // Whatever weight it had became a child's the first time round, so a second nest
   // must not wrap the wrapper.
   it("does not wrap a row that already holds children", async () => {

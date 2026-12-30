@@ -22,6 +22,7 @@ import {
   VAULT_PIN_FIELDS,
   gearFromItem,
   vaultNormKey,
+  type KitBag,
   type VaultCapture,
   type VaultKitPartRef,
   type VaultPinField,
@@ -40,7 +41,7 @@ import {
  */
 export interface VaultImportRow extends VaultCapture {
   pinned?: VaultPinField[];
-  kit?: { ownWeightMg: number; parts: VaultKitPartRef[] };
+  kit?: { ownWeightMg: number; bag?: KitBag; parts: VaultKitPartRef[] };
   /** What only /gear writes, carried by a backup: how many you own, the icon you
    *  picked, the unit the weight reads in. Checked server-side like an edit. */
   owned?: number;
@@ -124,20 +125,26 @@ export function vaultImportFromJson(text: string, parsed: unknown = parseJson(te
       // the ids in the file belong to the vault that wrote it. The part rows
       // themselves are in the file beside the kit, so the server can link them once
       // they're in (importVaultItems).
-      kit: item.kind === "kit" && Array.isArray(item.parts) ? kitOf(item.parts, item.ownWeightMg) : undefined,
+      kit: item.kind === "kit" && Array.isArray(item.parts) ? kitOf(item.parts, item.ownWeightMg, item.bag) : undefined,
     });
   }
   return { rows, from: "json" };
 }
 
-function kitOf(parts: unknown[], ownWeightMg: unknown): VaultImportRow["kit"] {
+function kitOf(parts: unknown[], ownWeightMg: unknown, bag: unknown): VaultImportRow["kit"] {
   const refs: VaultKitPartRef[] = [];
   for (const p of parts) {
     if (!isRecord(p) || typeof p.name !== "string") continue;
     const normKey = vaultNormKey(str(p.brand), p.name, str(p.variant));
     if (normKey) refs.push({ normKey, qty: typeof p.qty === "number" && p.qty > 0 ? Math.round(p.qty) : 1 });
   }
-  return { ownWeightMg: typeof ownWeightMg === "number" && ownWeightMg > 0 ? ownWeightMg : 0, parts: refs };
+  return {
+    ownWeightMg: typeof ownWeightMg === "number" && ownWeightMg > 0 ? ownWeightMg : 0,
+    ...(isRecord(bag) && typeof bag.name === "string"
+      ? { bag: { name: bag.name, brand: str(bag.brand), variant: str(bag.variant), catalogItemId: isCatalogId(bag.catalogItemId) ? bag.catalogItemId : undefined } }
+      : {}),
+    parts: refs,
+  };
 }
 
 /**

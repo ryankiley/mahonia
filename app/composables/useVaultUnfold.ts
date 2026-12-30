@@ -7,6 +7,7 @@
 // addVaultItem, which the pane's row drag and the autocomplete's pick also reach.
 
 import { listNormKeys, type VaultEntry } from "~~/shared/vault";
+import { itemDisplayName } from "~~/shared/weights";
 
 /** The slice of useGearList this composes. */
 type Controller = Pick<ReturnType<typeof useGearList>, "snapshot" | "addVaultItem">;
@@ -33,7 +34,13 @@ type Controller = Pick<ReturnType<typeof useGearList>, "snapshot" | "addVaultIte
  */
 export function addVaultKit(c: Controller, entry: VaultEntry, folderId: string | null, gear: readonly VaultEntry[]): string {
   if (!c.snapshot.value || entry.kind !== "kit") return "";
-  const parentId = c.addVaultItem({ ...entry, weightMg: entry.ownWeightMg ?? 0 }, folderId);
+  // a kit that knows its bag is that bag again, under the kit's name
+  const { bag } = entry;
+  const parentId = c.addVaultItem(
+    { ...entry, ...(bag ? { brand: bag.brand, name: bag.name, variant: bag.variant, catalogItemId: bag.catalogItemId } : {}), weightMg: entry.ownWeightMg ?? 0 },
+    folderId,
+    bag ? { groupName: itemDisplayName(entry.brand, entry.name, entry.variant) } : {},
+  );
   if (!parentId) return "";
   const held = listNormKeys(c.snapshot.value.items);
   const byId = new Map(gear.map((g) => [g.id, g]));

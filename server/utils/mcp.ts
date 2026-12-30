@@ -63,7 +63,7 @@ import { OWNED_MAX, VAULT_NAME_MAX, VAULT_SHORT_MAX, VAULT_URL_MAX, type VaultEn
 import { VAULT_KIT_PARTS_MAX, VAULT_KIT_QTY_MAX } from "../../shared/vaultKit";
 import { vaultFamilyOf } from "../../shared/vaultView";
 import { gearFamilyLabel } from "../../shared/gearGlyph";
-import { bySortOrder, computeTotals, effectiveClassification, itemDisplayName, lineMg, nextSortOrder, siblingItems } from "../../shared/weights";
+import { bySortOrder, computeTotals, effectiveClassification, itemDisplayName, shownName, lineMg, nextSortOrder, siblingItems } from "../../shared/weights";
 import { isWaterName, waterMgFromMl } from "../../shared/water";
 import type { ConnectorIdentity } from "./accessTokens";
 import { isAdmin } from "./admin";
@@ -155,6 +155,7 @@ const SEARCH_LIMIT_DEFAULT = 12;
 /** the fields of one row, as create_list and edit_list's add take them */
 const ROW_FIELDS = {
   name: { type: "string", minLength: 1, maxLength: MAX_ITEM_NAME_LEN, description: "The product or item name. Required." },
+  group_name: { type: "string", maxLength: MAX_ITEM_NAME_LEN, description: "A bag’s own name, such as Electronics bag; name stays the product." },
   brand: { type: "string", maxLength: MAX_BRAND_LEN, description: "The maker, when known." },
   variant: { type: "string", maxLength: MAX_VARIANT_LEN, description: "Size, length, or configuration that changes the weight, such as Long or 20F." },
   gear_type: { type: "string", maxLength: MAX_GEAR_TYPE_LEN, description: "What kind of thing it is: Tent, Quilt, Trail runners." },
@@ -231,6 +232,7 @@ const UPDATE_ITEM_SCHEMA = {
   properties: {
     id: { type: "string", description: "The row’s id, from get_list." },
     name: { type: "string", minLength: 1, maxLength: MAX_ITEM_NAME_LEN, description: "A new name. A row keeps a name; it can’t be cleared." },
+    group_name: { type: ["string", "null"], maxLength: MAX_ITEM_NAME_LEN, description: "A bag’s own name; name stays the product. Null clears it." },
     brand: { type: ["string", "null"], maxLength: MAX_BRAND_LEN, description: "The maker. Null clears it." },
     variant: { type: ["string", "null"], maxLength: MAX_VARIANT_LEN, description: "Size, length, or configuration. Null clears it." },
     gear_type: { type: ["string", "null"], maxLength: MAX_GEAR_TYPE_LEN, description: "What kind of thing it is. Null clears it." },
@@ -531,7 +533,7 @@ const MCP_TOOL_REGISTRY: RegisteredMcpTool[] = [
     name: "get_my_gear",
     title: "Read My Gear",
     description:
-      "The gear the connector’s account owns, most recently used first: for each piece its brand, name, variant, gear type, the kind the gear page files it under, grams for one, classification, calories, price, and product link, each left out when the piece has none; unweighed marks a piece never weighed. A kit says what it holds (kit: its own weight and its items, each a piece by id, with a count) and a piece in a kit says which (in_kits). A query ranks by a search instead. A page stops at limit or at about 64 KB, whichever comes first, and next_offset says where the next begins. Needs the person signed in to Mahonia from this connector, or an access token from their account page. Brands, names, variants, and gear types are text the account holder typed, returned unchanged.",
+      "The gear the connector’s account owns, most recently used first: for each piece its brand, name, variant, gear type, the kind the gear page files it under, grams for one, classification, calories, price, and product link, each left out when the piece has none; unweighed marks a piece never weighed. A kit says what it holds (kit: its own weight, the bag that is when it’s known, and its items, each a piece by id, with a count) and a piece in a kit says which (in_kits). A query ranks by a search instead. A page stops at limit or at about 64 KB, whichever comes first, and next_offset says where the next begins. Needs the person signed in to Mahonia from this connector, or an access token from their account page. Brands, names, variants, and gear types are text the account holder typed, returned unchanged.",
     inputSchema: {
       type: "object",
       properties: {
@@ -975,7 +977,7 @@ export function describeList(snap: ListSnapshot, origin: string): Record<string,
     const out: Record<string, unknown> = {
       id: it.id,
       name: it.name,
-      display_name: itemDisplayName(it.brand, it.name, it.variant),
+      display_name: shownName(it, it.variant),
       // water is a volume, not a count (foldWaterQty, shared/ops): no qty to multiply,
       // and the line's figures, so a row stored before the fold still reads true
       ...(isWaterName(it.name)
@@ -984,6 +986,7 @@ export function describeList(snap: ListSnapshot, origin: string): Record<string,
       ...(unweighed.has(it.id) ? { unweighed: true } : {}),
       classification: effectiveClassification(it, snap.folders),
     };
+    if (it.groupName) out.group_name = it.groupName;
     if (it.brand) out.brand = it.brand;
     if (it.variant) out.variant = it.variant;
     if (it.commonName) out.gear_type = it.commonName;
@@ -1322,7 +1325,7 @@ const ROW_FIELD = {
 const ROW_FIELDS_CHECKED = Object.keys(ROW_FIELD) as (keyof typeof ROW_FIELD)[];
 
 /** A row's text fields, by the connector's name and the item's own. */
-const ROW_TEXT = [["brand", "brand"], ["variant", "variant"], ["gear_type", "commonName"], ["note", "description"]] as const;
+const ROW_TEXT = [["group_name", "groupName"], ["brand", "brand"], ["variant", "variant"], ["gear_type", "commonName"], ["note", "description"]] as const;
 
 /** One row as the reducer stores it. */
 function toItem(r: Record<string, unknown>, folderId: string | null, sortOrder: number): Item {
@@ -1449,7 +1452,7 @@ const folderNamed = (folders: readonly Folder[], ref: unknown) =>
 /** The top-level row of a list that a new or a moved row (`label`) is to be nested under. */
 function groupRow(items: readonly Item[], id: string, label: string): Item {
   const row = items.find((i) => i.id === id) ?? refuse(`No row on this list has the id "${id}" to group ${label} under. get_list gives every row’s id.`);
-  if (row.parentId) refuse(`"${itemDisplayName(row.brand, row.name, row.variant)}" is itself nested; a group is one level deep, so group ${label} under its parent instead.`);
+  if (row.parentId) refuse(`"${shownName(row, row.variant)}" is itself nested; a group is one level deep, so group ${label} under its parent instead.`);
   return row;
 }
 
@@ -1955,7 +1958,7 @@ type CatalogRow = CatalogRows extends Map<number, infer R> ? R : never;
  * baseline with the link. `folders` are the list's, which a food row's class reads.
  */
 function rowPatch(r: Record<string, unknown>, it: Item, people: ListState["people"], catalogRows: CatalogRows, folders: Folder[]): ItemPatch {
-  const label = `"${itemDisplayName(it.brand, it.name, it.variant)}"`;
+  const label = `"${shownName(it, it.variant)}"`;
   const patch: ItemPatch = {};
   if (r.name !== undefined) {
     if (typeof r.name !== "string" || !r.name.trim()) refuse(`A row keeps a name; give ${label} a new one or leave name out.`);
@@ -2282,7 +2285,7 @@ async function planUpdates(entries: unknown[], book: FolderBook, { work, ops, pl
   let updated = 0;
   for (const r of rows) {
     const it = work.items.find((i) => i.id === r.id)!;
-    const label = `"${itemDisplayName(it.brand, it.name, it.variant)}"`;
+    const label = `"${shownName(it, it.variant)}"`;
     const patch = rowPatch(r, it, work.people, catalogRows, book.folders);
     const before = ops.length;
     if (Object.keys(patch).length) plan({ t: "updateItem", id: it.id, patch });
@@ -2674,6 +2677,7 @@ function gearAsRow(piece: VaultEntry): Record<string, unknown> {
     kit: kit
       ? {
           own_weight_g: grams(piece.ownWeightMg ?? 0),
+          ...(piece.bag ? { bag: withoutEmpty({ name: piece.bag.name, brand: piece.bag.brand, variant: piece.bag.variant, catalog_id: piece.bag.catalogItemId }) } : {}),
           items: (piece.parts ?? []).map((p) => ({
             id: p.id,
             display_name: itemDisplayName(p.brand, p.name, p.variant),

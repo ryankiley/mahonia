@@ -62,9 +62,10 @@ describe("a bare group in the share view", () => {
     expect(own(w).find(".item__roweight").text()).toContain("100");
   });
 
-  it("keeps the count on a group carrying a line of its own", () => {
+  it("puts the count of a group with its own weight on that weight, not beside the total", () => {
     const w = mountRow(item({ id: "kit", name: "Cook kit", qty: 4, unitWeightMg: 210_000 }), [CHILD]);
-    expect(amount(w)).toBe("×4");
+    expect(amount(w)).toBe("");
+    expect(own(w).text()).toContain("4 × 210 g");
   });
 
   it("says no figures on a group that is only there around somebody's row", () => {

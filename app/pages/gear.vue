@@ -4,7 +4,7 @@ import { counted, formatCount, pluralNoun } from "~~/shared/tidyText";
 import { SvgIcon } from "~/utils/icon";
 import type { Unit } from "~~/shared/types";
 import { startingUnits } from "~~/shared/startingUnits";
-import type { VaultEntry } from "~~/shared/vault";
+import type { KitBag, VaultEntry } from "~~/shared/vault";
 import type { VaultOpResult } from "~/composables/useVaultList";
 import { gearFamilyLabel, type GearGlyph } from "~~/shared/gearGlyph";
 import { kitPartRefs, liveKit } from "~~/shared/vaultKit";
@@ -191,16 +191,16 @@ const inKitsById = computed(() => {
 // pieces the page holds), then saved and the vault's answer put in place. No re-read
 // of the whole gear for a stepper press; only a save that fails reloads, to put the
 // page right.
-async function setKit(entry: VaultEntry, parts: { id: number; qty: number }[], ownWeightMg: number) {
+async function setKit(entry: VaultEntry, parts: { id: number; qty: number }[], ownWeightMg: number, bag: KitBag | null = entry.bag ?? null) {
   if (busy.has(entry.id)) return;
   if (entry.id === DRAFT_ID) return void saveDraftKit(entry.name, parts);
   const before = gear.value.find((i) => i.id === entry.id);
   if (!before) return;
   const held = new Map((before.parts ?? []).map((p) => [p.id, p]));
-  putRow({ ...before, kind: "kit", ownWeightMg, parts: parts.map((r) => ({ name: "", weightMg: 0, ...held.get(r.id), id: r.id, qty: r.qty })) });
+  putRow({ ...before, kind: "kit", ownWeightMg, bag: bag ?? undefined, parts: parts.map((r) => ({ name: "", weightMg: 0, ...held.get(r.id), id: r.id, qty: r.qty })) });
   busy.add(entry.id);
   opError.value = "";
-  const res = await vault.op({ t: "kit", id: entry.id, parts, ownWeightMg });
+  const res = await vault.op({ t: "kit", id: entry.id, parts, ownWeightMg, ...(bag || before.bag ? { bag } : {}) });
   busy.delete(entry.id);
   if (!res.ok || !res.item) {
     fail("save the kit");
@@ -214,13 +214,13 @@ async function setKit(entry: VaultEntry, parts: { id: number; qty: number }[], o
   // took something out: say what, and put it back on Undo
   const kept = new Set(parts.map((r) => r.id));
   const gone = (before.parts ?? []).filter((p) => !kept.has(p.id));
-  const lostOwn = !!before.ownWeightMg && !ownWeightMg;
+  const lostOwn = (!!before.ownWeightMg && !ownWeightMg) || (!!before.bag && !bag);
   if (gone.length || lostOwn) {
     offerUndo({
       verb: "Took",
-      label: gone.length === 1 ? itemDisplayName(gone[0]!.brand, gone[0]!.name, gone[0]!.variant) : gone.length ? counted(gone.length, "item") : "its own weight",
+      label: gone.length === 1 ? itemDisplayName(gone[0]!.brand, gone[0]!.name, gone[0]!.variant) : gone.length ? counted(gone.length, "item") : before.bag ? itemDisplayName(before.bag.brand, before.bag.name, before.bag.variant) : "its own weight",
       tail: ` out of ${itemDisplayName(before.brand, before.name, before.variant)}`,
-      restore: () => setKit(before, kitPartRefs(before.parts ?? []), before.ownWeightMg ?? 0),
+      restore: () => setKit(before, kitPartRefs(before.parts ?? []), before.ownWeightMg ?? 0, before.bag ?? null),
     });
   }
 }
@@ -776,7 +776,7 @@ async function exportGear(kind: string) {
                 :unit="unit"
                 :busy="busy.has(kit.id)"
                 :readonly="readonly"
-                @kit="(parts: { id: number; qty: number }[], own: number) => setKit(kit, parts, own)"
+                @kit="(parts: { id: number; qty: number }[], own: number, bag: KitBag | null) => setKit(kit, parts, own, bag)"
                 @rename="(n: string) => renameKit(kit, n)"
                 @remove="remove(kit)"
                 @cancel="draftKit = null"

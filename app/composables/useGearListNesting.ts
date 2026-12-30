@@ -1,7 +1,7 @@
 import type { Op } from "~~/shared/ops";
 import { uid } from "~~/shared/id";
 import type { Item, ListSnapshot } from "~~/shared/types";
-import { bySortOrder, carriesContent, nextSortOrder, siblingItems } from "~~/shared/weights";
+import { bySortOrder, carriesContent, isBag, nextSortOrder, siblingItems } from "~~/shared/weights";
 import type { Ref } from "vue";
 
 /**
@@ -63,6 +63,9 @@ export function createNesting({ snapshot, dispatch, dispatchAll, pendingBlankId,
 // a drag, where the group is a side effect of the drop and stealing focus summons the
 // soft keyboard the instant the finger lifts.
 //
+// A BAG is the exception (isBag, shared/weights). Things go in a stuff sack, so it is the
+// group itself: its line shows its own weight under its name, where it can be edited.
+//
 // Returns the id to actually nest into: the row itself, or the new group.
 function containerFor(targetId: string, focusNewGroup: boolean): string {
   const items = snapshot.value?.items;
@@ -71,7 +74,7 @@ function containerFor(targetId: string, focusNewGroup: boolean): string {
   // nothing to strand: no weight of its own, or already a group (whatever weight
   // it had became a child's the first time round). A nested row can't be a parent
   // at all (one level deep) — leave it to the reducer's own coercion.
-  if (target.unitWeightMg <= 0 || target.parentId != null) return targetId;
+  if (target.unitWeightMg <= 0 || target.parentId != null || isBag(target)) return targetId;
   if (items.some((i) => i.parentId === targetId)) return targetId;
   const id = uid();
   const group: Item = {

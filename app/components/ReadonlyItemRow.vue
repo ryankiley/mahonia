@@ -36,7 +36,7 @@ const NO_ITEMS: ItemT[] = [];
 import { SvgIcon } from "~/utils/icon";
 import { personColor } from "~~/shared/people";
 import type { Classification, Item } from "~~/shared/types";
-import { effectiveClassificationInFolder, formatKcal, formatWeight, isBareGroup, groupLineMg, splitWornQty, rowDisplayKcal } from "~~/shared/weights";
+import { effectiveClassificationInFolder, formatKcal, formatWeight, isBareGroup, groupLineMg, ownWeightLabel, productUnderName, splitWornQty, rowDisplayKcal } from "~~/shared/weights";
 import { itemQtyLabel } from "~~/shared/water";
 import { consumableIcon } from "~/utils/itemMarks";
 
@@ -155,17 +155,32 @@ const markTitle = computed(() =>
 );
 // A quantity of one is the default — see itemQtyLabel's `hideSingle`. A BARE GROUP
 // carries no count in this column at all (`group`): the weight beside it is the group's
-// total, which the row's own count is already inside — see itemQtyLabel. Only a bare one,
-// because these views heal nothing they render: a group that arrived carrying a real
-// count keeps it on screen rather than leaving a total no visible number accounts for.
+// total, which the row's own count is already inside — see itemQtyLabel. Nor does a bag
+// with a weight: a count of several is on that weight, under the name (ownWeight).
 const qtyLabel = computed(() =>
-  itemQtyLabel(props.item, effClass.value, { hideSingle: true, group: bareGroup.value }),
+  itemQtyLabel(props.item, effClass.value, { hideSingle: true, group: bareGroup.value || !!ownWeight.value }),
 );
 // nested groups start OPEN in a shared list, like its folders: a reader sees the stakes
 // under the tent without first having to find the chevron (Ryan, 2026-12-15; they had
 // started closed, for a compact read). Local + per-view, NEVER persisted, matching
 // ReadonlyFolderSection (the owner's editor collapse can't bleed into the share).
 const collapsed = ref(false);
+// The line under the name, in the editor's order: which bag a named one is, the gear type,
+// the variant, a bag's own weight (the weight column shows the total), the note.
+const ownWeight = computed(() =>
+  isParent.value && !isContextOnly.value && props.item.unitWeightMg > 0 ? ownWeightLabel(props.item, rowUnit.value) : "",
+);
+const product = computed(() => productUnderName(props.item));
+const captionParts = computed(() => {
+  const own = ownWeight.value;
+  return [
+    // a named bag's name and product already say what it is
+    { is: "item__rogtype", text: product.value ? "" : props.item.commonName },
+    { is: "item__rovariant", text: variantOnRow.value ? props.item.variant : "" },
+    // with nothing before it to say what the figure is of, it says so itself
+    { is: "item__roown", text: own && !product.value && !props.item.commonName ? `Own weight ${own}` : own },
+  ].filter((part) => part.text);
+});
 // The carrier, tagged only on the row that CLAIMS it (a child of a claimed group
 // inherits silently — the editor's checklist face draws the same line), from the
 // list's own people so the share reads exactly what the owner marked.
@@ -184,7 +199,7 @@ const rowPerson = computed(() =>
         --><span v-if="rowPerson" class="item__carrier"><span class="swatch item__carrier-dot" :style="{ background: personColor(rowPerson) }" aria-hidden="true" /><span class="item__carrier-name">{{ rowPerson.name }}</span><span class="visually-hidden"> carries this</span></span></span>
         <!-- collapse a group of nested items — trails the name like the folder chevron.
              The name text truncates so a long group name never shoves the chevron off. -->
-        <NestChevron v-if="isParent" :collapsed="collapsed" :label="item.name || 'group'" @toggle="collapsed = !collapsed" />
+        <NestChevron v-if="isParent" :collapsed="collapsed" :label="item.groupName || item.name || 'group'" @toggle="collapsed = !collapsed" />
         <!-- …and how many are behind it, while it is shut. Once a reader folds a group,
              the chevron is the only thing saying anything is in there — a turned-over
              chevron trailing a name reads as punctuation, not as three rows folded
@@ -213,7 +228,7 @@ const rowPerson = computed(() =>
            the cell's own right edge — 20px right of where every number in the column
            stops, since a number ends where the 2ch unit slot begins. It is standing in
            for the number, so it belongs in the number's place. -->
-      <span class="t-num item__roweight" :class="{ 'item__roweight--derived': isParent, 'item__roweight--alone': !qtyLabel }"><template v-if="isContextOnly" /><template v-else-if="rowWeightMg > 0">{{ formatWeight(rowWeightMg, rowUnit, { withUnit: false }) }}<span class="t-muted item__wunit">{{ rowUnit }}</span></template><template v-else>—<span class="item__wunit" /></template></span>
+      <span class="t-num item__roweight" :class="{ 'item__roweight--derived': isParent, 'item__roweight--alone': !qtyLabel }"><template v-if="isContextOnly" /><template v-else-if="rowWeightMg > 0">{{ formatWeight(rowWeightMg, rowUnit, { withUnit: false }) }}<span class="t-muted item__wunit">{{ rowUnit }}<span v-if="ownWeight" class="item__total"> total</span></span></template><template v-else>—<span class="item__wunit" /></template></span>
       <!-- CLASSIFICATION — a shirt for worn, a cookie for consumable (a droplet when
            the consumable is water), a backpack for a base row that has departed from a
            classed folder. See `showMark`: the mark is drawn only where the row differs
@@ -241,10 +256,11 @@ const rowPerson = computed(() =>
            same place the editor keeps it), then the owner's note, the last two in the
            italic caption voice. Any may be absent; each dot belongs to the part after it,
            so whatever comes first opens the line without one. -->
-      <p v-if="item.commonName || variantOnRow || item.description" class="item__rosub">
-        <span v-if="item.commonName" class="item__rogtype">{{ item.commonName }}</span
-        ><span v-if="variantOnRow" class="item__rovariant">{{ item.commonName ? " · " : "" }}{{ item.variant }}</span
-        ><span v-if="item.description" class="item__ronote">{{ item.commonName || variantOnRow ? " · " : "" }}{{ item.description }}</span>
+      <p v-if="product || captionParts.length || item.description" class="item__rosub">
+        <span v-if="product" class="item__rogtype">{{ product }}</span
+        ><span v-if="captionParts.length" :class="{ item__follow: product }"
+          ><span v-for="(part, i) in captionParts" :key="part.is" :class="part.is">{{ i ? " · " : "" }}{{ part.text }}</span></span
+        ><span v-if="item.description" class="item__ronote" :class="{ item__follow: product }">{{ !product && captionParts.length ? " · " : "" }}{{ item.description }}</span>
       </p>
     </div>
     <!-- nested items: the same read row, indented one level (their weights sum into the
@@ -356,8 +372,16 @@ const rowPerson = computed(() =>
      field's dead space */
   color: var(--foreground-tertiary);
 }
-.item__rogtype {
+.item__rogtype,
+.item__roown {
   color: var(--foreground-secondary);
+}
+/* a named bag's line: the product, then the type and the bag's weight, then the note, each
+   whole on its line where it fits (.item__follow, atoms/item.scss) */
+.item__rosub:has(> .item__follow) {
+  display: flex;
+  flex-wrap: wrap;
+  overflow-x: clip;
 }
 .item__rovariant,
 .item__ronote {
