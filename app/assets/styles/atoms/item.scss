@@ -575,8 +575,11 @@ textarea.plan__daynote {
    sits in the strip between the two; when the follower starts a line, the strip and its dot
    hang off that edge, so no line opens or ends with a dot (the note's recipe: ItemRow's
    .item__subfields). */
-.item__follow {
+.item__follow,
+:has(+ .item__follow) {
   --sub-sep: calc(2 * var(--space-1) + 0.35em);
+}
+.item__follow {
   position: relative;
   max-width: calc(100% + var(--sub-sep));
   margin-left: calc(-1 * var(--sub-sep));
@@ -593,7 +596,7 @@ textarea.plan__daynote {
   font-style: normal;
 }
 :has(+ .item__follow) {
-  margin-right: calc(2 * var(--space-1) + 0.35em);
+  margin-right: var(--sub-sep);
 }
 
 /* The quiet "Add an item" affordance — ONE recipe for the folder's add row and a nested
