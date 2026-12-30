@@ -187,6 +187,7 @@ watch(
       <template v-for="{ part, entry } in rows" :key="part.id">
         <VaultGearRow
           v-if="entry"
+          :data-item-id="kitLine(kit.id, part.id)"
           :entry="entry"
           :unit="unit"
           :readonly="readonly"
@@ -229,7 +230,7 @@ watch(
           </template>
         </VaultGearRow>
         <!-- put away from My Gear: listed by name, it stops counting and can only come out -->
-        <li v-else class="kitsec__line kitsec__line--gone iconrow">
+        <li v-else :data-item-id="kitLine(kit.id, part.id)" class="kitsec__line kitsec__line--gone iconrow">
           <span class="kitsec__name t-clip">{{ itemDisplayName(part.brand, part.name, part.variant) }} <span class="kitsec__gone">· removed</span></span>
           <TipButton
             v-if="!readonly"
@@ -243,7 +244,7 @@ watch(
       </template>
       <!-- a weight of the kit's own (a group saved off a list whose heading had one), by the
            bag it is where the kit knows -->
-      <li v-if="kit.ownWeightMg || bagName" class="kitsec__line iconrow">
+      <li v-if="kit.ownWeightMg || bagName" :data-item-id="kitLine(kit.id, 'own')" class="kitsec__line iconrow">
         <span class="kitsec__name">{{ bagName || "The kit’s own weight" }}</span>
         <span v-if="kit.ownWeightMg" class="t-num">{{ formatWeight(kit.ownWeightMg, unit) }}</span>
         <TipButton

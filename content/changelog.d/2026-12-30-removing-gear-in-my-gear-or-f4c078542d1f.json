@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-30",
+  "changed": [
+    "Removing gear in My Gear, or taking an item out of a kit, glides the page closed, and Undo opens it back up."
+  ]
+}

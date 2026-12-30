@@ -35,6 +35,10 @@ const moving = new Set<Animation>();
 const lifted = new Set<HTMLElement>();
 
 const ROWS = "[data-item-id], [data-folder]";
+/** What My Gear's lines go by here: a piece or a kit, and a line of a kit (a piece can be in
+ *  several, so its own id wouldn't say which). */
+export const gearLine = (id: number) => `gear-${id}`;
+export const kitLine = (kit: number, part: number | "own") => `kit-${kit}-${part}`;
 const px = (n: number) => `${n}px`;
 const find = (id: string) => document.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(id)}"], [data-folder="${CSS.escape(id)}"]`);
 const inView = ({ top, bottom }: Place) => bottom > 0 && top < window.innerHeight;
@@ -80,6 +84,9 @@ export function foldRow(id: string, way: Way, edit: () => void) {
       play(done);
     });
 }
+
+/** One edit that takes several out, or none. */
+export const foldRows = (ids: string[], way: Way, edit: () => void) => ids.reduce((run, id) => () => foldRow(id, way, run), edit)();
 
 /** how much of a row is showing, and how faded it is */
 function stateOf(el: HTMLElement) {
@@ -180,7 +187,7 @@ function comeBack(id: string) {
   const from = was ? stateOf(was) : { shown: 0, faded: 0 };
   was?.remove();
   if (!row) return null;
-  const whole = row.parentElement?.closest<HTMLElement>(".nestcollapse, .editor__ungrouped");
+  const whole = row.parentElement?.closest<HTMLElement>(".nestcollapse, .editor__ungrouped, .vsec");
   const el = whole?.querySelectorAll("[data-item-id]").length === 1 ? whole : row;
   reveal(el, from, { shown: el.getBoundingClientRect().height, faded: 1 });
   return el;
