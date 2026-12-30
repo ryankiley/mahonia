@@ -12,6 +12,7 @@ import {
   normalizeRouteGeometry,
   pointAlong,
   routeGeometryFromPoints,
+  routePieces,
   sliceAlong,
   snapAlong,
 } from "../shared/polyline";
@@ -154,6 +155,35 @@ describe("simplification fits the budget without wasting it", () => {
     const geo = routeGeometryFromPoints(zigzag);
     expect(geo).toBeDefined();
     expect(decodePolyline(geo!).length).toBeLessThanOrEqual(MAX_ROUTE_POINTS);
+  });
+
+  // Douglas–Peucker's worst case is the square of the points, a line whose every split
+  // peels off one point, and it was run again at each tolerance tried: a megabyte of this,
+  // which a file can be written to hold and a link can hand the server, took a minute.
+  it("thins a track written to be its worst case in the time a real one takes", { timeout: 15_000 }, () => {
+    const worst = Array.from({ length: 60_000 }, (_, i) => ({
+      lat: 10 + (i % 7) * 1e-4 + i * 1e-5,
+      lon: 20 + ((i * 7919) % 100) * 1e-4,
+    }));
+    const started = performance.now();
+    const kept = decodePolyline(routeGeometryFromPoints(worst)!);
+    // generous, for a loaded machine: before it had a budget this took most of a minute
+    expect(performance.now() - started).toBeLessThan(10_000);
+    expect(kept.length).toBeGreaterThan(1_000);
+    expect(kept[0]).toEqual({ lat: expect.closeTo(worst[0]!.lat, 5), lon: expect.closeTo(worst[0]!.lon, 5) });
+    expect(kept.at(-1)).toEqual({ lat: expect.closeTo(worst.at(-1)!.lat, 5), lon: expect.closeTo(worst.at(-1)!.lon, 5) });
+  });
+
+  it("keeps every piece's two ends on a line long enough to be thinned before it is simplified", () => {
+    // 80,000 points in two pieces a degree apart
+    const long = Array.from({ length: 80_000 }, (_, i) => ({ lat: 45 + (i >= 40_000 ? 1 : 0) + Math.sin(i / 300) * 0.01, lon: 6 + i * 1e-5, ...(i === 40_000 ? { jump: true as const } : {}) }));
+    const pieces = routePieces(decodePolyline(routeGeometryFromPoints(long)!));
+    expect(pieces).toHaveLength(2);
+    for (const [k, piece] of pieces.entries()) {
+      const [a, b] = [long[k * 40_000]!, long[k * 40_000 + 39_999]!];
+      expect(piece[0]).toEqual({ lat: expect.closeTo(a.lat, 5), lon: expect.closeTo(a.lon, 5) });
+      expect(piece.at(-1)).toEqual({ lat: expect.closeTo(b.lat, 5), lon: expect.closeTo(b.lon, 5) });
+    }
   });
 
   it("keeps loosening for corners tens of kilometres apart, and keeps the track's two ends", () => {

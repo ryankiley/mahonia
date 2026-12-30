@@ -21,6 +21,42 @@
  *  shallow enough that the walks below can recurse without a stack to spare. */
 const MAX_DEPTH = 256;
 
+/** More elements than a route file of the size the import takes can hold: ten megabytes of
+ *  track points, each with its height and its time, is some 250,000. The ceiling is on
+ *  memory, which the byte limit alone doesn't bound: an element is several objects here
+ *  whatever it holds, so ten megabytes of `<a/>` is two and a half million of them and
+ *  over a gigabyte, in a function that has two. A file past it reads as no XML at all. */
+export const MAX_ELEMENTS = 500_000;
+
+/** The reading a tree allows (Meter), as multiples of its own size. gpx.test.ts's files,
+ *  every dialect the import reads, come to under three walks an element and under one
+ *  read a character. */
+const WALKS_PER_ELEMENT = 12;
+const READS_PER_CHARACTER = 4;
+
+/**
+ * How much reading a tree may be asked for, counted across every element of it: elements
+ * walked by getElementsByTagName, and characters handed out as textContent. Both walk a
+ * whole subtree per call, and the readers call them on an element and again on the elements
+ * inside it wherever a file nests one of a kind in another (a <LineString> in a
+ * <LineString>'s coordinates, a route point in a route point). No route file does; one
+ * written to, 250 deep and under a kilobyte zipped, had the readers hand out the same text
+ * 250 times over and took the process down. A real file's readers walk each element a few
+ * times and read each run of text once, so the allowance is that several times over, and
+ * a tree asked for more throws: the file reads as no route.
+ */
+interface Meter {
+  walked: number;
+  maxWalked: number;
+  read: number;
+  maxRead: number;
+}
+const spend = (meter: Meter, walked: number, read: number) => {
+  meter.walked += walked;
+  meter.read += read;
+  if (meter.walked > meter.maxWalked || meter.read > meter.maxRead) throw new Error("xml: more reading than a route file takes");
+};
+
 class XmlElement {
   readonly children: XmlElement[] = [];
   /** text and elements in document order, for textContent */
@@ -30,6 +66,7 @@ class XmlElement {
     readonly tagName: string,
     private readonly attrs: Map<string, string>,
     readonly parentElement: XmlElement | null,
+    private readonly meter: Meter,
   ) {}
 
   get localName(): string {
@@ -41,21 +78,34 @@ class XmlElement {
   }
 
   get textContent(): string {
+    const out = this.text();
+    spend(this.meter, 0, out.length);
+    return out;
+  }
+
+  private text(): string {
     let out = "";
-    for (const n of this.nodes) out += typeof n === "string" ? n : n.textContent;
+    for (const n of this.nodes) out += typeof n === "string" ? n : n.text();
     return out;
   }
 
   /** every element below this one, in document order, or those with this tag name */
   getElementsByTagName(name: string): XmlElement[] {
     const out: XmlElement[] = [];
+    let walked = 0;
     const walk = (el: XmlElement) => {
+      // spent as it goes, a subtree at a time, so a walk that is over stops there
+      if ((walked += el.children.length) > 10_000) {
+        spend(this.meter, walked, 0);
+        walked = 0;
+      }
       for (const c of el.children) {
         if (name === "*" || c.tagName === name) out.push(c);
         walk(c);
       }
     };
     walk(this);
+    spend(this.meter, walked, 0);
     return out;
   }
 }
@@ -81,9 +131,12 @@ const ends = (c: string) => isSpace(c) || c === "/" || c === ">" || c === "=";
  * indexOf or a character at a time, and nothing backtracks.
  */
 export function readXmlTree(text: string): Document | null {
-  const doc = new XmlElement("#document", new Map(), null);
+  // unbounded while the tree is built, which reads nothing; set once its size is known
+  const meter: Meter = { walked: 0, maxWalked: Infinity, read: 0, maxRead: Infinity };
+  const doc = new XmlElement("#document", new Map(), null, meter);
   const open: XmlElement[] = [doc];
   let pos = 0;
+  let made = 0;
   const n = text.length;
   while (pos < n) {
     const lt = text.indexOf("<", pos);
@@ -133,7 +186,8 @@ export function readXmlTree(text: string): Document | null {
       const parent = open.at(-1)!;
       // one root
       if (parent === doc && doc.children.length) return null;
-      const el = new XmlElement(tag.name, tag.attrs, parent === doc ? null : parent);
+      if (++made > MAX_ELEMENTS) return null;
+      const el = new XmlElement(tag.name, tag.attrs, parent === doc ? null : parent, meter);
       parent.children.push(el);
       parent.nodes.push(el);
       if (!tag.closed) {
@@ -144,6 +198,8 @@ export function readXmlTree(text: string): Document | null {
     }
   }
   if (open.length > 1 || !doc.children.length) return null;
+  meter.maxWalked = WALKS_PER_ELEMENT * made + 100_000;
+  meter.maxRead = READS_PER_CHARACTER * n + 100_000;
   return doc as unknown as Document;
 }
 

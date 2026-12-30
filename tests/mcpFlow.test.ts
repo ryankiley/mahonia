@@ -21,11 +21,13 @@ import { SLOPE_TILE, webpOf } from "./helpers/webp";
 // that proves the tools and the repo agree on what a list is.
 
 vi.mock("../server/utils/db", async (o) => (await import("./helpers/dbMock")).mockDbModule(o));
+// every budget a call spends, by name, for the tests that ask which were
+const spent = vi.hoisted(() => [] as string[]);
 vi.mock("../server/utils/rateLimit", async () => {
   const kv = (await import("./helpers/kv")).memoryKv();
   return {
-    rateLimit: async () => {},
-    rateLimitSubject: async () => {},
+    rateLimit: async (_event: unknown, action: string) => void spent.push(action),
+    rateLimitSubject: async (action: string) => void spent.push(action),
     useKv: () => kv,
   };
 });
@@ -1243,6 +1245,35 @@ describe("a route from a link to its map file", () => {
     expect(((await stored(link)).data as { waypoints?: unknown[] }).waypoints).toHaveLength(2);
   });
 
+  // The write budget is keyed on the link's hash, and a made-up link is a hash nobody has
+  // spent: with the files fetched before the list was read, anyone could have the server
+  // fetch ten addresses of their choosing a call, for a list that doesn't exist.
+  it.each([
+    ["a whole route", { list: { gpx_url: `${HOST}/valley.gpx?unopened=1` } }],
+    ["segments", { list: { segments: [{ gpx_url: `${HOST}/valley.gpx?unopened=2` }, { gpx_url: `${HOST}/far.gpx?unopened=2` }] } }],
+  ])("fetches nothing for %s on an edit link that opens no list", async (_, args) => {
+    spent.length = 0;
+    const r = await call("edit_list", { edit_link: `https://mahonia.app/e/ABCDEF#${"x".repeat(43)}`, ...args });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("doesn’t open a list");
+    expect(fetched.filter((u) => u.includes("unopened"))).toEqual([]);
+    expect(spent).not.toContain("mcp-reach");
+  });
+
+  it("spends the budget for reaching out on a call that fetches a file, and on no other", async () => {
+    spent.length = 0;
+    const link = (await call("create_list", { title: "Budgeted" })).data.edit_link as string;
+    await call("edit_list", { edit_link: link, list: { title: "Still budgeted" } });
+    expect(spent).not.toContain("mcp-reach");
+    await call("edit_list", { edit_link: link, list: { gpx_url: `${HOST}/valley.gpx` } });
+    expect(spent.filter((a) => a === "mcp-reach")).toHaveLength(1);
+    await call("create_list", { title: "Budgeted too", gpx_url: `${HOST}/valley.gpx` });
+    expect(spent.filter((a) => a === "mcp-reach")).toHaveLength(2);
+    // once for each file, so ten in a call cost ten
+    await call("edit_list", { edit_link: link, list: { segments: [{ keep: 1 }, { gpx_url: `${HOST}/far.gpx` }, { gpx_url: `${HOST}/both.gpx` }] } });
+    expect(spent.filter((a) => a === "mcp-reach")).toHaveLength(4);
+  });
+
   type Segment = { segment: number; distance_m: number; ascent_m: number; descent_m: number; days?: number[] };
   const segmentsOf = (data: Record<string, unknown>) => (data.trail as { segments?: Segment[] }).segments ?? [];
 
@@ -1365,7 +1396,7 @@ describe("a route changed one segment at a time, by coordinates and day", () => 
 
   let up = true;
   beforeAll(() => {
-    stubFetch((url) => (up && url.startsWith("https://tiles.mapterhorn.com/") ? { ok: true, status: 200, arrayBuffer: async () => webpOf(SLOPE_TILE).buffer as ArrayBuffer } : null));
+    stubFetch((url) => (up && url.startsWith("https://tiles.mapterhorn.com/") ? imageResponse(webpOf(SLOPE_TILE), "image/webp") : null));
   });
   afterAll(() => void stubFetch(() => null));
 
@@ -1491,6 +1522,16 @@ describe("a route changed one segment at a time, by coordinates and day", () => 
     up = false;
     const r = await edit(link, [{ points: KUJU, days: [2] }]);
     up = true;
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("ground’s heights");
+    expect(await pieces(link)).toEqual([]);
+  });
+
+  it("reads no further into an answer than a tile can be", async () => {
+    const link = await list();
+    stubFetch(() => imageResponse(new Uint8Array(5_000_000), "image/webp"));
+    const r = await edit(link, [{ points: KUJU, days: [2] }]);
+    stubFetch((url) => (up && url.startsWith("https://tiles.mapterhorn.com/") ? imageResponse(webpOf(SLOPE_TILE), "image/webp") : null));
     expect(r.isError).toBe(true);
     expect(r.text).toContain("ground’s heights");
     expect(await pieces(link)).toEqual([]);

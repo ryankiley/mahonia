@@ -678,8 +678,10 @@ interface ToolResult {
 
 /** A tool's failure: a sentence the model can read and act on, flagged isError. A tool
  *  says one by refusing (mcpRefusal.ts), which callTool answers in this shape; the route
- *  answers its own refusals of a tools/call in it too (mcp.post.ts). */
-export const toolFailure = (text: string): ToolResult => ({ content: [{ type: "text", text }], isError: true });
+ *  answers its own refusals of a tools/call in it too (mcp.post.ts). A refusal quotes
+ *  what it refused, a row's name or an argument as sent, so it is read by the model
+ *  with the hidden characters out, as a result is (unhidden). */
+export const toolFailure = (text: string): ToolResult => ({ content: [{ type: "text", text: dropHidden(text) }], isError: true });
 /** the sentence for a classification argument that isn't one of the three */
 const notClassification = (v: unknown) => `"${String(v)}" isn’t a classification; use base, worn, or consumable.`;
 /** a class as a call gives it: undefined when left out or null, refused when it isn't one */
@@ -1569,6 +1571,7 @@ async function create(event: H3Event, args: Record<string, unknown>): Promise<To
     run: async () => {
       // inside the window: the file can take seconds to come, and a retry landing
       // meanwhile is the one the window is for
+      if (args.gpx_url != null) await spendReach(event);
       const route = args.gpx_url != null ? orRefuse(await routeFromLink(args.gpx_url)) : null;
       await linkCatalog(plan.items, plan.folders.folders);
       // the route's ends come with it, as setMeta seeds them when the import sets a line;
@@ -2400,6 +2403,33 @@ async function editList(event: H3Event, args: Record<string, unknown>): Promise<
 /** the list's own fields an empty string clears (tripMeta) */
 const CLEARED_BY_EMPTY = ["start_date", "end_date", "trail_url", "trail_label"];
 
+/** Refuses an edit link whose /e/CODE names one list while its token opens another: read
+ *  one list, write another, and the client's approval prompt would have shown the wrong one. */
+function sameList(args: Record<string, unknown>, w: Work): void {
+  if (typeof args.edit_link === "string" && /\/e\//i.test(args.edit_link) && shareCodeFrom(args.edit_link) !== w.shareCode) {
+    refuse("That edit link’s code and the token after its # belong to different lists. Copy the edit link again, whole.");
+  }
+}
+
+/** The budget for a call that has the server fetch something for it (a map file, the
+ *  ground's heights), spent once for each file and each line: the account's when the call
+ *  carries one, else the address's, as create_list spends its write budget. Apart from the
+ *  write budget because that one is per list, and lists are free to make. */
+async function spendReach(event: H3Event, times = 1): Promise<void> {
+  const caller = whoCalls(event);
+  for (let k = 0; k < times; k++) {
+    if (typeof caller === "object") await rateLimitSubject("mcp-reach", `reach:${caller.userId}`);
+    else await rateLimit(event, "mcp-reach");
+  }
+}
+
+/** what a call's route parts have the server fetch or read the ground under: its map
+ *  files, each one, and its drawn lines, each one */
+const reaches = (gpx: unknown, segments: unknown, changes: readonly unknown[]): number =>
+  (gpx != null ? 1 : 0) +
+  (Array.isArray(segments) ? segments.filter((e) => isRecord(e) && e.gpx_url != null).length : 0) +
+  changes.filter((e) => isRecord(e) && e.points != null).length;
+
 /** edit_list's parts planned against the list and applied as one batch: a part that can't
  *  be planned refuses the call before anything is sent. */
 async function applyEdit(
@@ -2408,20 +2438,28 @@ async function applyEdit(
   args: Record<string, unknown>,
   { days, segments: changes, folders, add, update, remove }: Record<"days" | "segments" | "folders" | "add" | "update" | "remove", unknown[]>,
 ): Promise<Record<string, unknown>> {
-  // the map file first, which can take seconds, so the list is read as it stands once it
-  // has come; a link that brings no route refuses the call before anything is planned
   const { gpx_url: gpx, segments } = argsOf(args.list);
   if (gpx != null && segments != null) refuse("Give the route as gpx_url or as segments, not both; a segments entry takes a gpx_url of its own.");
-  const file = gpx != null ? orRefuse(await routeFromLink(gpx)) : null;
   if (changes.length && (gpx != null || segments != null)) refuse("Give the whole route in list (gpx_url or segments) or change it a segment at a time with segments, not both in one call.");
+  // A call that reaches out (a map file by its link, the ground's heights under a drawn
+  // line) first proves its link opens a list, and spends the budget for reaching out.
+  // The write budget alone is keyed on the link's hash, and a made-up link is a hash
+  // nobody has spent: with the list read only after the files had come, anyone could
+  // have the server fetch ten addresses of their choosing a call, for no list at all.
+  if (gpx != null || segments != null || changes.length) {
+    sameList(args, await openForEdit(hash));
+    await spendReach(event, reaches(gpx, segments, changes));
+  }
+  // the map file before the list is read to plan against, since it can take seconds and
+  // the list should be planned as it stands once the file has come; a link that brings
+  // no route refuses the call before anything is planned
+  const file = gpx != null ? orRefuse(await routeFromLink(gpx)) : null;
   const entries = segments != null ? await readSegments(segments) : null;
   const edits = changes.length ? await readSegmentEdits(changes) : null;
   const w = await openForEdit(hash);
   const made = entries && planSegments(entries, w.work);
   const route = made?.route ?? file;
-  if (typeof args.edit_link === "string" && /\/e\//i.test(args.edit_link) && shareCodeFrom(args.edit_link) !== w.shareCode) {
-    refuse("That edit link’s code and the token after its # belong to different lists. Copy the edit link again, whole.");
-  }
+  sameList(args, w);
   const rowsBefore = w.work.items.length;
   // null leaves these as they are, since some clients send it for every field they leave
   // out; the answer says so, for the caller that meant to clear one
@@ -2455,7 +2493,10 @@ async function applyEdit(
   planRemoves(remove, w);
   // marked as an assistant's, so the list's recent changes say who made it; a call that
   // asks for what the list already holds (a retried move) answers the list as it stands
-  const after = w.ops.length ? await applyOpsByEditHash(hash, w.ops, undefined, { actor: "assistant" }) : await getByEditHash(hash);
+  const after = w.ops.length
+    ? await applyOpsByEditHash(hash, w.ops, undefined, { actor: "assistant" }).catch((e: { statusCode?: number }) =>
+        e?.statusCode === 413 ? refuse("That would make the list larger than a list can be, 2 MB of text, so nothing was changed. Shorten its notes, or split it into two lists.") : Promise.reject(e))
+    : await getByEditHash(hash);
   if (!after) refuse(NO_EDIT_LIST);
   const trip = tripOf(after);
   // the list's own facts only: the rows aren't echoed, so they aren't described

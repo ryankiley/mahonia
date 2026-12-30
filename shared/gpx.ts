@@ -69,6 +69,17 @@ function ownerOf(el: Element, names: ReadonlySet<string>): Element | null {
 
 /** Points pushed track by track: the first point pushed after the track changes starts a new
  *  piece (asPieces), whichever points of a track were refused before it. */
+/**
+ * More points than a file of the import's size holds, however it writes them: ten megabytes
+ * of the tersest coordinates is a million and a half. A file that reads as more is one whose
+ * elements sit inside each other so that each is read again with the one around it, and the
+ * readers stop here instead of filling memory with the copies. It reads as no route.
+ */
+export const MAX_FILE_POINTS = 2_000_000;
+function roomFor(out: readonly TrackPoint[]): void {
+  if (out.length >= MAX_FILE_POINTS) throw new Error("more points than a route file holds");
+}
+
 function trackWriter(out: TrackPoint[]) {
   let owner: unknown;
   let fresh = false;
@@ -78,6 +89,7 @@ function trackWriter(out: TrackPoint[]) {
       owner = next;
     },
     push(p: TrackPoint) {
+      roomFor(out);
       out.push(fresh ? { ...p, jump: true } : p);
       fresh = false;
     },
@@ -455,6 +467,7 @@ function georssPoints(doc: Document): TrackPoint[] {
       const lat = finiteTextNumber(tokens[i]);
       const lon = finiteTextNumber(tokens[i + 1]);
       if (!validLatLon(lat, lon)) continue;
+      roomFor(out);
       out.push({ lat, lon });
     }
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readRouteFile } from "../shared/gpx";
-import { readXmlTree } from "../server/utils/xmlTree";
+import { MAX_ELEMENTS, readXmlTree } from "../server/utils/xmlTree";
 
 // The server's reader for a route file's XML (the connector's gpx_url). gpx.test.ts reads
 // every one of its files with this and with a real DOMParser and holds the two to the same
@@ -68,6 +68,37 @@ ${gpx("<metadata><name>Plain</name></metadata>")}
   it("refuses nesting no route file has, rather than walk it", () => {
     expect(readXmlTree(`${"<a>".repeat(300)}${"</a>".repeat(300)}`)).toBeNull();
     expect(readXmlTree(`${"<a>".repeat(100)}${"</a>".repeat(100)}`)).not.toBeNull();
+  });
+
+  // an element is several objects whatever it holds, so the byte limit alone lets ten
+  // megabytes of empty tags through as over a gigabyte of tree
+  it("refuses more elements than a route file of the import's size can hold", () => {
+    const filled = (n: number) => `<gpx>${"<a/>".repeat(n - 1)}</gpx>`;
+    expect(readXmlTree(filled(MAX_ELEMENTS))).not.toBeNull();
+    expect(readXmlTree(filled(MAX_ELEMENTS + 1))).toBeNull();
+  });
+
+  // The readers ask an element for its text or its descendants, and again for each element
+  // of the same kind inside it. No route file nests one in another; a file written to,
+  // 250 deep and under a kilobyte zipped, had the same text read 250 times over and took
+  // the process down.
+  it.each([
+    ["GeoRSS lines", (fill: string) => `<feed>${"<line>".repeat(250)}${fill}${"</line>".repeat(250)}</feed>`, "1 2 "],
+    ["KML line strings", (fill: string) => `<kml>${"<LineString><coordinates>".repeat(120)}${fill}${"</coordinates></LineString>".repeat(120)}</kml>`, "1,1 "],
+    ["GPX route points", (fill: string) => `<gpx><rte>${'<rtept lat="1" lon="1">'.repeat(250)}${fill}${"</rtept>".repeat(250)}</rte></gpx>`, '<rpt lat="1" lon="1"/>'],
+    ["GPX track points over empty tags", (fill: string) => `<gpx><trk>${'<trkpt lat="1" lon="1">'.repeat(250)}${fill}${"</trkpt>".repeat(250)}</trk></gpx>`, "<a/>"],
+  ])("refuses %s nested in each other, without reading them once for each", async (_, wrap, unit) => {
+    const started = performance.now();
+    await expect(read(wrap(unit.repeat(Math.floor(400_000 / unit.length))))).rejects.toThrow();
+    // generous, for a loaded machine: read once for each, these take seconds to minutes
+    expect(performance.now() - started).toBeLessThan(5_000);
+  });
+
+  it("refuses a file that reads as more points than a file its size can hold", async () => {
+    // three lines inside each other is within what a tree lets be read, and three times
+    // 750,000 points is past what any file's bytes could hold
+    const file = `<kml>${"<LineString><coordinates>".repeat(3)}${"1,1 ".repeat(750_000)}${"</coordinates></LineString>".repeat(3)}</kml>`;
+    await expect(read(file)).rejects.toThrow(/more points/);
   });
 
   it("reads a long track in one pass", async () => {
