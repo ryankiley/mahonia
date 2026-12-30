@@ -33,13 +33,13 @@
   gap: var(--row-gap, var(--item-gap));
 }
 
-/* how far a row's name stands in from its box: the glyph and its gap. The "Add an item" under
+/* how far a row's name stands in from the margin, its box between them. The "Add an item" under
    the rows keeps it, its plus in the boxes' column, and so do nested rows' boxes. */
 .editor__body {
   --check-lead: calc(var(--icon) + var(--space-2));
   /* the ring is drawn this far inside its glyph; the glyph is moved back by it, so the ring's
      own edge stands on the margin, and a nested one's under its parent's first letter */
-  --check-inset: calc(var(--icon) / 8);
+  --check-inset: calc(var(--check-size) / 8);
 }
 
 /* ---- the person filter -----------------------------------------------------------
@@ -163,8 +163,8 @@
 /* in the editor the thread hangs from the middle of the group's own box, and the boxes on it
    stand under the group's name */
 .item-nest.nest-block {
-  margin-left: calc(var(--icon) / 2 - var(--check-inset));
-  padding-left: calc(var(--check-lead) - var(--icon) / 2 + var(--check-inset) - 1px);
+  margin-left: calc(var(--check-size) / 2 - var(--check-inset));
+  padding-left: calc(var(--check-lead) - var(--check-size) / 2 + var(--check-inset) - 1px);
 }
 
 /* collapse a nested group — hide/show its children. Shared by the editor's ItemRow and
@@ -516,12 +516,12 @@ textarea.plan__daynote {
   color: var(--foreground-tertiary);
   transition: color var(--spring-fade-dur) var(--spring-fade);
 }
-/* its plus in the boxes' column, so the words stand under the names */
+/* its plus under the middle of the boxes, so the words stand under the names */
 :is(.folder__add, .item-nest) > :is(.folder__addbtn, .item-nest__add) {
   --icon-slot: 1; /* the plus takes a ring's whole box */
   gap: calc(var(--check-lead) - var(--icon));
   svg {
-    translate: calc(-1 * var(--check-inset));
+    translate: calc((var(--check-size) - var(--icon)) / 2 - var(--check-inset));
   }
 }
 /* pointer-gated — it paints (see the note on .btn:hover, controls.scss) */

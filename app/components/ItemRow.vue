@@ -1974,7 +1974,7 @@ function dismissFix() {
   }
 }
 .item__box {
-  inset-inline: calc(-1 * var(--space-2));
+  inset-inline: calc(-1 * var(--space-2)) calc(var(--check-size) - var(--check-inset) - var(--check-lead));
 }
 @media (pointer: coarse) {
   .item__box {
