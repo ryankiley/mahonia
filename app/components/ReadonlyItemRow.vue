@@ -256,8 +256,8 @@ const rowPerson = computed(() =>
       <p v-if="product || captionParts.length || item.description" class="item__rosub">
         <span v-if="product" class="item__rogtype">{{ product }}</span
         ><span v-if="captionParts.length" :class="{ item__follow: product }"
-          ><span v-for="(part, i) in captionParts" :key="part.is" :class="part.is">{{ i ? " · " : "" }}{{ part.text }}</span></span
-        ><span v-if="item.description" class="item__ronote" :class="{ item__follow: product }">{{ !product && captionParts.length ? " · " : "" }}{{ item.description }}</span>
+          ><span v-for="(part, i) in captionParts" :key="part.is" :class="part.is"><span v-if="i" class="sep">{{ " · " }}</span>{{ part.text }}</span></span
+        ><span v-if="item.description" class="item__ronote" :class="{ item__follow: product }"><span v-if="!product && captionParts.length" class="sep">{{ " · " }}</span>{{ item.description }}</span>
       </p>
     </div>
     <!-- nested items: the same read row, indented one level (their weights sum into the
@@ -355,8 +355,8 @@ const rowPerson = computed(() =>
   color: var(--foreground-secondary);
 }
 /* the sub-line — a full-width caption line under the row holding the common name and,
-   trailing it, the owner's note. Two voices within: the common name is an upright quiet
-   LABEL (--foreground-secondary); the note keeps the quietest italic aside voice
+   trailing it, the owner's note. Two voices within: the common name and the size
+   or version are an upright quiet LABEL (--foreground-secondary); the note keeps the quietest italic aside voice
    (--foreground-tertiary). */
 .item__rosub {
   grid-column: 1 / -1;
@@ -367,6 +367,7 @@ const rowPerson = computed(() =>
   font-size: var(--text-chrome);
 }
 .item__rogtype,
+.item__rovariant,
 .item__roown {
   color: var(--foreground-secondary);
 }
@@ -377,7 +378,6 @@ const rowPerson = computed(() =>
   flex-wrap: wrap;
   overflow-x: clip;
 }
-.item__rovariant,
 .item__ronote {
   color: var(--foreground-tertiary);
 }
