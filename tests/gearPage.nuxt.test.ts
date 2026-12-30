@@ -463,7 +463,7 @@ describe("a kit on /gear", () => {
     await vi.waitFor(() => expect(w.findAll(".kitsec")).toHaveLength(2));
     const names = () => w.findAll<HTMLInputElement>(".kitsec .folder__name").map((i) => i.element.value);
     const before = names();
-    await w.findAll(".modebar__opt").find((b) => b.text().includes("Gear"))!.trigger("click");
+    await w.findAll(".modebar__opt").find((b) => b.text().includes("Items"))!.trigger("click");
     await w.get(".vault__view .optmenu__btn").trigger("click");
     await w.findAll(".menu__item").find((b) => b.text().includes("Lightest"))!.trigger("click");
     await kitsTab(w).trigger("click");
@@ -585,7 +585,7 @@ describe("the /gear page's words and names", () => {
     listRows = [entry(1, "Tent"), entry(2, "Quilt")];
     const w = await openPage();
     const search = w.get(".vault__searchwrap input");
-    expect(search.attributes("placeholder")).toBe("Search…");
+    expect(search.attributes("placeholder")).toBe("Search");
     expect(search.attributes("aria-label")).toBe("Search");
 
     // an aria-label replaces the trigger's contents, so it has to carry the order too

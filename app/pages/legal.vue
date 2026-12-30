@@ -19,8 +19,8 @@ usePageSeo({
 
     <main id="main-content" tabindex="-1" class="wrap page">
       <div class="prose">
-        <h1 class="t-title">Legal</h1>
-        <p class="t-muted">Last updated December 25, 2026</p>
+        <h1 class="visually-hidden">Legal</h1>
+        <p class="t-faint">Last updated December 29, 2026</p>
         <p>
           How Mahonia handles your data, and the terms for using it. Jump to
           <a href="#privacy">Privacy</a> or <a href="#terms">Terms</a>.
@@ -91,7 +91,7 @@ usePageSeo({
           </li>
           <li>
             <strong>Analytics.</strong> Cookieless, aggregate counts of page views, a handful of in-app
-            actions (making a list, importing one, copying a read-only link, opening Packing or Trip,
+            actions (making a list, importing one, copying a read-only link, opening Trip,
             signing in). No advertising cookies, no cross-site tracking, no profile.
           </li>
         </ul>

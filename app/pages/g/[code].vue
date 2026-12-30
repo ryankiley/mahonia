@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconBackpack, IconSafeSimple, IconToolbox } from "~/icons/central";
+import { IconSafeSimple } from "~/icons/central";
 import type { Unit } from "~~/shared/types";
 import type { VaultKitPart, VaultRowView } from "~~/shared/vault";
 import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH, ogCardAlt } from "~~/shared/ogCard";
@@ -31,9 +31,9 @@ const kits = computed(() => items.value.filter((e) => e.kind === "kit"));
 type Tab = "gear" | "kits";
 const tab = ref<Tab>("gear");
 const tabs = computed(() => [
-  { key: "gear", label: "Gear", icon: IconBackpack },
+  { key: "gear", label: "Items" },
   ...(kits.value.length
-    ? [{ key: "kits", label: "Kits", icon: IconToolbox }]
+    ? [{ key: "kits", label: "Kits" }]
     : []),
 ]);
 const sections = computed(() => vaultSections(pieces.value, false));
@@ -108,7 +108,7 @@ useSeoMeta({
       </div>
 
       <template v-if="tab === 'gear'">
-        <p class="t-muted sharedgear__count">{{ counted(pieces.length, "piece") }}</p>
+        <p class="t-faint sharedgear__count">{{ counted(pieces.length, "piece") }}</p>
         <VaultSection
           v-for="section in sections"
           :key="section.key"
@@ -156,11 +156,9 @@ useSeoMeta({
 </template>
 
 <style scoped lang="scss">
-.sharedgear__title {
-  margin-bottom: var(--space-4);
-}
+.sharedgear__title,
 .sharedgear__bar {
-  margin-bottom: var(--space-4);
+  margin-bottom: var(--space-5);
 }
 .sharedgear__count {
   margin-bottom: var(--space-2);

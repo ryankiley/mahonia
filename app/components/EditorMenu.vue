@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { IconBug, IconCircleMinus, IconFileArrowLeftIn, IconKeyboard, IconSafeSimple, IconSquareDottedBehindSquare, IconTrashCan, IconUserAdd, IconWeight } from "~/icons/central";
+import { IconBubbleQuestion, IconBug, IconCircleMinus, IconFileArrowLeftIn, IconKeyboard, IconSafeSimple, IconSquareDottedBehindSquare, IconTrashCan, IconUserAdd, IconWeight } from "~/icons/central";
 import { SvgIcon } from "~/utils/icon";
-import { SITE_LINKS } from "~/utils/siteLinks";
 
 // The editor's ⋯ menu — the list of actions, NOT the button that opens it. The
 // trigger stays in the toolbar (GearEditor), where it is one glyph on the first
@@ -132,9 +131,8 @@ const SITE_ACTIONS: MenuAction[] = [
   { label: "Keyboard shortcuts", icon: IconKeyboard, event: "shortcuts", hidden: () => touch },
   { label: "Send feedback…", icon: IconBug, event: "feedback" },
 ];
-// Help, About and Legal sit beside them: links, not events, since they go somewhere
-// rather than do something to the list. The table is utils/siteLinks, which My Gear's
-// menu reads too.
+// Help sits beside them: a link, not an event, since it goes somewhere rather than do
+// something to the list. About and Legal are at the foot of that page.
 // what the menu renders: the rows a state hides (Duplicate on the first-run screen)
 const menuActions = computed(() => MENU_ACTIONS.filter((a) => !a.hidden?.()));
 const siteActions = computed(() => SITE_ACTIONS.filter((a) => !a.hidden?.()));
@@ -156,14 +154,13 @@ function act(event: MenuEvent | FootEvent) {
       <li v-for="a in menuActions" :key="a.label" role="none">
         <MenuButton :icon="a.icon" @click="act(a.event)">{{ a.label }}</MenuButton>
       </li>
-      <!-- The site foot: help, then the two pages the editor's footer used to carry
-           before it had none (main #376). Ruled off from the list operations above
+      <!-- The site foot: feedback and help. Ruled off from the list operations above
            by the shared .menu__foot, and from the destructive pair below by the next. -->
       <li role="none" class="menu__foot">
         <MenuButton v-for="a in siteActions" :key="a.label" :icon="a.icon" @click="act(a.event)">{{ a.label }}</MenuButton>
-        <NuxtLink v-for="l in SITE_LINKS" :key="l.to" :to="l.to" role="menuitem" class="menu__item" @click="emit('close')">
-          <SvgIcon :icon="l.icon" aria-hidden="true" />
-          {{ l.label }}
+        <NuxtLink to="/help" role="menuitem" class="menu__item" @click="emit('close')">
+          <SvgIcon :icon="IconBubbleQuestion" aria-hidden="true" />
+          Help
         </NuxtLink>
       </li>
       <!-- Deleting this list, last and under a hairline. Not one of the rows
@@ -192,7 +189,7 @@ function act(event: MenuEvent | FootEvent) {
 <style scoped lang="scss">
 /* A short phone can't show the whole menu. Keep all links and actions reachable. */
 .editor__actions {
-  max-height: calc(100svh - var(--space-6));
+  max-height: calc(100svh - 2 * var(--space-6));
   overflow-y: auto;
   overscroll-behavior: contain;
 }

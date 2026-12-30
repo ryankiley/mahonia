@@ -85,16 +85,16 @@ const openTrip = async (w: VueWrapper) => {
 };
 
 describe("the share page's mode bar", () => {
-  it("starts the column at the editor's step when there is a bar", () => {
+  it("stands under the list's name, over what it changes", () => {
     const w = mountView(withTrip());
     expect(w.find('[role="radiogroup"]').exists()).toBe(true);
-    expect(w.get("main.view").classes()).toContain("has-modes");
+    const order = [...w.get("main.view").element.children].map((el) => el.className);
+    expect(order.slice(0, 3)).toEqual(["view__header", "modebar", "view__figure"]);
   });
 
-  it("keeps the title's own top padding on a list with no trip, which has no bar", () => {
+  it("draws no bar on a list with no trip", () => {
     const w = mountView(blankList());
     expect(w.find('[role="radiogroup"]').exists()).toBe(false);
-    expect(w.get("main.view").classes()).not.toContain("has-modes");
   });
 
   // Ryan, 2026-12-07: "hide the packing gear line on the trip tab". What the pack is

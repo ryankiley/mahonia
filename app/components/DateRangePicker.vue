@@ -170,7 +170,7 @@ onMounted(() => {
       :aria-label="monthLabel"
       @keydown="onKey"
     >
-      <span v-for="(w, i) in WEEKDAYS" :key="i" class="t-muted cal__wd" aria-hidden="true">{{ w }}</span>
+      <span v-for="(w, i) in WEEKDAYS" :key="i" class="t-faint cal__wd" aria-hidden="true">{{ w }}</span>
       <!-- keyed by DATE, not index: a month change must replace these nodes, not
            repaint them in place under whatever still holds focus -->
       <template v-for="(c, i) in cells" :key="c ? c.iso : `pad-${i}`">
@@ -231,6 +231,7 @@ onMounted(() => {
   gap: var(--space-1);
 }
 .cal__month {
+  white-space: nowrap;
   font-weight: var(--font-weight-semibold);
 }
 /* Row gap only. A column gap slit the range band with a 2px gutter every day, so the
@@ -241,7 +242,7 @@ onMounted(() => {
 .cal__grid {
   display: grid;
   grid-template-columns: repeat(7, var(--icon-btn));
-  row-gap: var(--space-half);
+  row-gap: var(--space-1);
 }
 .cal__wd {
   display: grid;

@@ -8,7 +8,7 @@ import type { KitBag, VaultEntry } from "~~/shared/vault";
 import type { VaultOpResult } from "~/composables/useVaultList";
 import { gearFamilyLabel, type GearGlyph } from "~~/shared/gearGlyph";
 import { kitPartRefs, liveKit } from "~~/shared/vaultKit";
-import { formatPrice, sumPrices } from "~~/shared/money";
+import { oneCurrency } from "~~/shared/money";
 import { itemDisplayName } from "~~/shared/weights";
 import {
   vaultSections,
@@ -87,7 +87,7 @@ function putRow(row: VaultEntry) {
 }
 
 // ---- Gear | Kits | Food --------------------------------------------------------
-// Tabs at the top, the list's own Gear / Packing / Trip bar (ModeBar) in its spot
+// Tabs at the top, the list's own Gear / Trip bar (ModeBar) in its spot
 // (Ryan: "tabs at the top for kits vs all gear. similar to how pack lists have them").
 // Gear is your pieces by kind; Kits is the sets; Food is your food on its own
 // (2026-11-09), because almost everything this page was built around is wrong for it:
@@ -102,7 +102,7 @@ const TAB_KEY = "gear.vault.tab.v1";
 // the whole tab after its smallest things (Ryan: "I don't know if I like candy being the
 // main food icon").
 const TAB_ICON = { gear: IconBackpack, kits: IconToolbox, food: IconForkKnife };
-const TABS = VAULT_TABS.map((key) => ({ key, label: VAULT_TAB_LABEL[key], icon: TAB_ICON[key] }));
+const TABS = VAULT_TABS.map((key) => ({ key, label: VAULT_TAB_LABEL[key] }));
 // What a tab says when it has nothing to draw: what it holds, then how it fills, as ONE
 // paragraph in one voice. It was a line and a quieter line under it, balanced
 // separately, which set a headline over body copy for two short sentences and left
@@ -111,7 +111,7 @@ const TABS = VAULT_TABS.map((key) => ({ key, label: VAULT_TAB_LABEL[key], icon: 
 // can't define a kit differently.
 const KIT_IS = "A kit is a set you pack together, like a stove, pot, and lighter.";
 const EMPTY_COPY: Record<VaultTab, string> = {
-  gear: "The gear you own, ready to pick on any list. Add a piece, or save it from a list.",
+  gear: "The gear you own, ready to pick on any list. Add an item, or save it from a list.",
   kits: `${KIT_IS} It goes onto a list as one group.`,
   food: "Meals and snacks, each with its calories. Add some, or save it from a list.",
 };
@@ -170,8 +170,8 @@ const flat = computed(() => tab.value === "food" || view.value !== "kinds" || !!
 const sections = computed(() => vaultSections(filtered.value, flat.value));
 const narrowed = computed(() => filtered.value.length !== onTab.value.length);
 
-// The count line counts what the tab holds: pieces on Gear, kits on Kits.
-const countNoun = computed(() => (tab.value === "kits" ? "kit" : tab.value === "food" ? "item" : "piece"));
+// The count line counts what the tab holds.
+const countNoun = computed(() => (tab.value === "kits" ? "kit" : "item"));
 
 // ---- kits ----------------------------------------------------------------
 // id → "Cook kit, Fire kit" for a piece's "In …" line, read off the kits as they now
@@ -294,35 +294,12 @@ const emptyTab = computed(() => {
 });
 // the Kits tab's sections: the kits, then an unsaved new kit where "New kit" was
 const kitSections = computed(() => (draftKit.value ? [...filtered.value, draftKit.value] : filtered.value));
-// What the gear on screen cost. Follows `filtered` like the weight beside it — both
-// figures describe what you are looking at, so a search for "jacket" answers what the
-// jackets cost without a second control.
-//
-// Absent for a vault holding two currencies, which is sumPrices' rule and not a
-// display decision: no figure at all beats a figure that adds pounds to dollars.
-//
-// Absent on Food too. Food is bought to be eaten, so a total of what your food cost
-// adds up meals long gone: the reason the weight total went (it added up everything
-// you own, which nobody carries at once). Splitting food off is also what keeps the
-// Gear tab's total to what your kit is worth.
-const totalPrice = computed(() => (tab.value === "food" ? undefined : sumPrices(filtered.value)));
 // The money this vault keeps its prices in, when it keeps them in one — over ALL
 // the gear, not the filtered view, because which currency you buy in is not a
 // property of what you're currently looking at. Handed to the edit dialog so a
-// price typed as a bare number joins the currency you've already stated instead of
-// sitting currency-less next to a total that has one. Absent for a vault holding
-// two, which is the same state that withholds the total (sumPrices).
-const vaultCurrency = computed(() => sumPrices(items.value)?.currency);
-// A total standing for three rows out of ninety is a true number that reads as a
-// bigger claim than it is, so the figure names its own denominator — but only when
-// there is one worth naming.
-const priceTitle = computed(() => {
-  const total = totalPrice.value;
-  if (!total) return undefined;
-  return total.counted === filtered.value.length
-    ? "What this gear cost"
-    : `What ${total.counted} of these ${filtered.value.length} pieces cost. The rest have no price.`;
-});
+// price typed as a bare number joins the currency you've already stated. Absent for a
+// vault holding two.
+const vaultCurrency = computed(() => oneCurrency(items.value));
 
 // A search answers inside the open tab; this is where else it matched (matchesElsewhere),
 // said under the results, or in place of them when the tab found nothing. The query is
@@ -705,31 +682,19 @@ async function exportGear(kind: string) {
 
         <!-- the gear -->
         <div v-else class="vault__body">
-          <!-- The list's own order, top to bottom: the tabs, the page's name at the
-               page-title step with a quiet line of facts under it, then what you do
-               with the page. A list's head carries a display-size total below that; this
-               page has no such figure (see the count), so the name and the count are the
-               head and the tools come straight after. -->
+          <!-- The list's own order, top to bottom: the page's name, the tabs, then what the
+               tab holds: its count, its tools and its rows. -->
+          <h1 class="vault__title">My Gear</h1>
           <div class="vault__tabbar">
             <ModeBar :modes="TABS" :current="tab" label="My Gear view" @pick="pickTab" />
           </div>
-          <div class="vault__head">
-            <h1 class="vault__title">My Gear</h1>
-            <p v-if="onTab.length" class="t-muted vault__count">
-              <template v-if="narrowed">{{ formatCount(filtered.length) }} of {{ formatCount(onTab.length) }}</template>
-              <template v-else>{{ formatCount(onTab.length) }}</template>
-              {{ pluralNoun(onTab.length, countNoun) }}
-              <!-- No weight total: it added up everything you own, which nobody carries
-                   at once, so it answered no question (it went 2026-11-08, with the unit
-                   picker it doubled as; each row has its own, and the page opens in your
-                   most recent list's unit). What it cost stays: that
-                   one is a real question about a closet, and the reason a price is worth
-                   recording at all. -->
-              <template v-if="totalPrice">
-                · <span class="t-num" :title="priceTitle">{{ formatPrice(totalPrice.cents, totalPrice.currency) }}</span>
-              </template>
-            </p>
-          </div>
+          <p v-if="onTab.length" class="t-faint vault__count">
+            <template v-if="narrowed">{{ formatCount(filtered.length) }} of {{ formatCount(onTab.length) }}</template>
+            <template v-else>{{ formatCount(onTab.length) }}</template>
+            {{ pluralNoun(onTab.length, countNoun) }}
+            <!-- No total beside it, of weight or of money: nobody carries everything they
+                 own at once, and a sum of prices skipped every piece without one. -->
+          </p>
           <!-- Nothing to search or order until there IS gear — controls over
                "Nothing here yet" are furniture for a room with no floor. The same goes
                for one TAB with nothing on it: a search field and "0 kits" over "No kits
@@ -978,7 +943,7 @@ async function exportGear(kind: string) {
    left-aligned list of gear, which is why this is scoped to the signed-out block
    rather than the page. */
 .vault__auth {
-  padding-block: var(--space-5) var(--space-5);
+  padding-block: var(--space-5) var(--space-6);
 }
 /* balance, as the gear pane's copy of this sentence takes: it's centred, so a
    ragged right edge reads as a mistake rather than as rag, and at a narrow window
@@ -991,12 +956,6 @@ async function exportGear(kind: string) {
 /* --- the head: the list's title block, measure for measure ---
    ListHead's column: the name at the page-title step, the line under it --space-1 below.
    The tabs' own margin (below) puts the name where a list's sits under its tabs. */
-.vault__head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin-bottom: var(--space-5);
-}
 /* the list name's type (ListHead's .head__title), on a heading rather than a textarea;
    the field's own block padding too, so the words land on the list name's line */
 .vault__title {
@@ -1022,6 +981,12 @@ async function exportGear(kind: string) {
 .vault__searchwrap {
   flex: 1 1 auto;
   min-width: 8rem;
+  /* it hangs by a tab's own inset, so the two grounds share an edge and the word in it
+     stands under the tabs' and the count's */
+  margin-inline-start: calc(-1 * var(--space-2));
+  :deep(.sf__input) {
+    padding-inline-start: var(--space-2);
+  }
 }
 /* THE ONE BOX the order and the add both wear, and the field beside them already
    does: the field's height, the search's --radius-2 corner (SearchField says why it is
@@ -1038,7 +1003,6 @@ async function exportGear(kind: string) {
   border-radius: var(--radius-2);
   background: var(--background-field);
   font-weight: var(--font-weight-regular);
-  letter-spacing: normal;
   white-space: nowrap;
   transition: background var(--spring-fade-dur) var(--spring-fade), color var(--spring-fade-dur) var(--spring-fade);
 }
@@ -1111,11 +1075,10 @@ async function exportGear(kind: string) {
    does, which has nothing over it, and doesn't step down the page when you sign in.
    Every one of these lands a little above the middle of the window, where a lone block
    reads as centred. The sum, term by term: the tabs (--control-h and ModeBar's
-   two --space-1), their margin (--space-1 + --space-5), the title (its two --space-1 and
-   one line of page-title type) and its margin (--space-5), the page's --space-1 top
-   padding, less the signed-out page's --space-5. */
+   two --space-1), their two margins (--space-5 each) and the title (its two
+   --space-1 and one line of page-title type). */
 .vault__body > .vault__mid {
-  padding-bottom: calc(var(--control-h) + 6 * var(--space-1) + var(--space-5) + var(--text-page-title) * var(--leading-tight));
+  padding-bottom: calc(var(--control-h) + 4 * var(--space-1) + 2 * var(--space-5) + var(--text-page-title) * var(--leading-tight));
 }
 /* the kit's name is typed where its button was, so it is centred as the button was */
 .vault__mid :deep(.addfolder__input) {
@@ -1139,21 +1102,15 @@ async function exportGear(kind: string) {
 }
 /* "New kit" a section's gap below the last kit, as the kits stand from each other */
 .vault__addkit {
-  margin-top: var(--space-5);
+  margin-top: var(--space-6);
 }
-/* The list's mode bar, in the list's exact spot: the editor's body pads its top by
-   --space-1 (.editor__body) where a page pads by --space-5 (.page), so this page takes
-   the editor's padding whenever the tabs are up (signed in) and its first tab lands
-   where the list's does, 8px under the bar. Keyed on the tabs being there, not on a
-   class, because they render client-side only. */
-.vault__page:has(.vault__tabbar) {
-  padding-top: var(--space-1);
-}
-/* The editor's two seams under its tabs, added: ModeBar's own margin there
-   (.editor__modes, --space-1) and its body's column gap (--body-gap, --space-5). The
-   tabs have this row to themselves, so they keep their icons as long as the list's do. */
+/* The editor's gap on both sides (--body-gap), so the name and the tabs stand here exactly
+   where a list's do. */
 .vault__tabbar {
-  margin-bottom: calc(var(--space-1) + var(--space-5));
+  margin-block: var(--space-5);
+}
+.vault__count {
+  margin-bottom: var(--space-4);
 }
 
 @media (max-width: $bp-stack) {
@@ -1164,6 +1121,7 @@ async function exportGear(kind: string) {
      Both keep their words as their names (triggerLabel, aria-label), and the open menu
      names every order. */
   .vault__add {
+    flex: none; /* a square, however little room the row has */
     width: var(--field-h);
     padding-inline: 0;
   }

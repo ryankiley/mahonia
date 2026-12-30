@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { IconBrackets1, IconBug, IconFileArrowLeftIn, IconFileExcel, IconSquareChecklist } from "~/icons/central";
+import { IconBrackets1, IconBubbleQuestion, IconBug, IconFileArrowLeftIn, IconFileExcel, IconSquareChecklist } from "~/icons/central";
 import { SvgIcon } from "~/utils/icon";
-import { SITE_LINKS } from "~/utils/siteLinks";
 // My Gear's ⋯ actions menu — the same quiet kebab the editor and the read views
 // carry, in the one place that didn't have one.
 //
@@ -19,7 +18,7 @@ import { SITE_LINKS } from "~/utils/siteLinks";
 // the bar ran brand, page name, that word, the account glyph and ⋯ edge to edge with
 // no air; the bar now holds the page's name and two glyphs at every width.
 //
-// Help, About and Legal close it, as they close the editor's menu, and for the editor's
+// Help closes it, as it closes the editor's menu, and for the editor's
 // reason: this page has no footer (gear.vue marks the body `bare`). It had the site's,
 // from when it was a site page; it is laid out as the editor is now (Your packs, the
 // tabs, this ⋯), and a footer under it was the one part still saying "website", ruling
@@ -69,12 +68,12 @@ const emit = defineEmits<{ pick: [action: string]; open: [] }>();
         </template>
       </li>
       <!-- the site foot, ruled off from this page's own rows: for everyone, signed in or
-           not, since it is now the only way from here to these three -->
+           not: Help is the one way from here to the site's own pages, and has the rest at its foot -->
       <li role="none" class="menu__foot">
         <MenuButton :icon="IconBug" @click="close(); emit('pick', 'feedback')">Send feedback…</MenuButton>
-        <NuxtLink v-for="l in SITE_LINKS" :key="l.to" :to="l.to" role="menuitem" class="menu__item" @click="close()">
-          <SvgIcon :icon="l.icon" aria-hidden="true" />
-          {{ l.label }}
+        <NuxtLink to="/help" role="menuitem" class="menu__item" @click="close()">
+          <SvgIcon :icon="IconBubbleQuestion" aria-hidden="true" />
+          Help
         </NuxtLink>
       </li>
     </template>

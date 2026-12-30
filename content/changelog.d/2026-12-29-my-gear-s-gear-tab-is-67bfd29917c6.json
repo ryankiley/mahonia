@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-29",
+  "changed": [
+    "My Gear’s Gear tab is now called Items, and names show in full on a phone.",
+    "My Gear’s rows no longer show prices. Edit an item to see or change its price."
+  ],
+  "fixed": [
+    "My Gear’s add button keeps its shape on a narrow phone."
+  ]
+}

@@ -111,12 +111,6 @@ describe("design literals", () => {
       (d) => (d.prop === "font-size" || d.prop === "font") && !/var\(--text-[a-z-]+\)|^inherit$/.test(d.value),
       [
         {
-          file: "app/components/AccountMenu.vue",
-          prop: "font-size",
-          value: "calc(var(--avatar) * 0.64)",
-          why: "the initial is a fraction of its disc, so the two grow together",
-        },
-        {
           file: "app/components/MapCredit.vue",
           prop: "font-size",
           value: "calc(10 * var(--px))",

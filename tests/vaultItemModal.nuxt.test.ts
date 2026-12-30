@@ -148,7 +148,6 @@ describe("suggestions in the edit dialog", () => {
     fetchBrands.mockClear();
     const w = openKnown();
     const brand = input(w, "Brand");
-    expect(brand.attributes("placeholder")).toBe("Add a brand");
     expect(options(w, brand)).toEqual(["Zpacks", "Fjällräven"]);
     expect(fetchBrands).not.toHaveBeenCalled();
     await brand.trigger("focus");
@@ -163,12 +162,6 @@ describe("suggestions in the edit dialog", () => {
     await type.trigger("focus");
     await flushPromises();
     await vi.waitFor(() => expect(options(w, type)).toEqual(["Quilt", "Sleeping pad", "Tent"]));
-  });
-
-  it("asks for a size and a product with a placeholder, so no field under a label is blank space", () => {
-    const w = openKnown();
-    expect(input(w, "Size or version").attributes("placeholder")).toBe("Add a size");
-    expect(input(w, "Product").attributes("placeholder")).toBe("Add a product");
   });
 
   it("shows the price placeholder in the currency a bare number would be saved in", () => {

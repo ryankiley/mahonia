@@ -49,14 +49,14 @@ export type VaultView = "kinds" | "dense" | "kcal" | "az" | "heaviest" | "lighte
 export type VaultTab = "gear" | "food" | "kits";
 /** ...in the order /gear and the list's panel show them, and what each is called. */
 export const VAULT_TABS = ["gear", "kits", "food"] as const satisfies readonly VaultTab[];
-export const VAULT_TAB_LABEL: Record<VaultTab, string> = { gear: "Gear", kits: "Kits", food: "Food" };
+export const VAULT_TAB_LABEL: Record<VaultTab, string> = { gear: "Items", kits: "Kits", food: "Food" };
 
 /** What filing a piece by tab or kind reads: whether it is a kit, and what its icon is
  *  drawn from. */
 export type VaultKindFacts = Pick<VaultEntry, "kind" | "icon" | "commonName" | "name">;
 
 /**
- * The tab a piece sits on: a kit on Kits, food on Food, everything else on Gear.
+ * The tab a piece sits on: a kit on Kits, food on Food, everything else on Items.
  *
  * Food is the Food KIND, read off the icon the way every kind is (vaultFamilyOf), so a
  * new icon moves a piece between tabs exactly as it moves it between kinds, and nothing

@@ -104,7 +104,7 @@ describe("the panel's tabs from the keyboard", () => {
     const pane = await openPane();
     const tabs = () => pane.findAll<HTMLButtonElement>('[role="tab"]');
     const stops = () => tabs().filter((t) => t.attributes("tabindex") === "0").map((t) => t.text());
-    expect(stops()).toEqual(["Gear"]);
+    expect(stops()).toEqual(["Items"]);
 
     tabs()[0]!.element.focus();
     await tabs()[0]!.trigger("keydown", { key: "ArrowLeft" });

@@ -30,22 +30,8 @@ defineExpose({ focus: () => inputEl.value?.focus() });
 
 <template>
   <div class="sf">
-    <input
-      ref="inputEl"
-      v-model="query"
-      class="field well sf__input"
-      type="search"
-      :placeholder="`${label}…`"
-      :aria-label="label"
-    />
-    <button
-      v-if="query"
-      type="button"
-      class="sf__clear foreground-quiet"
-      aria-label="Clear search"
-      title="Clear search"
-      @click="clear"
-    >
+    <input ref="inputEl" v-model="query" class="field well sf__input" type="search" :placeholder="label" :aria-label="label" />
+    <button v-if="query" type="button" class="sf__clear foreground-quiet" aria-label="Clear search" title="Clear search" @click="clear">
       <SvgIcon :icon="IconCircleX" />
     </button>
   </div>

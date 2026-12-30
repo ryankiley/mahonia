@@ -109,7 +109,7 @@ const GROUPS: { title: string; rows: Row[] }[] = [
   display: grid;
   grid-template-columns: auto 1fr;
   /* the dialog's own gap between its blocks, which the groups were */
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 .keys__group,
 .keys__list {
@@ -117,7 +117,7 @@ const GROUPS: { title: string; rows: Row[] }[] = [
   display: grid;
   grid-template-columns: auto 1fr;
   align-items: baseline;
-  gap: var(--space-2) var(--space-3);
+  gap: var(--space-2) var(--space-4);
 }
 @supports (grid-template-columns: subgrid) {
   .keys__group,
@@ -147,7 +147,7 @@ const GROUPS: { title: string; rows: Row[] }[] = [
   align-items: center;
   justify-content: center;
   min-width: 1.6em;
-  padding: 0.1em 0.4em;
+  padding-inline: var(--space-1);
   font: inherit;
   /* …then one step down, which is what the line above this rule is about. The cap is a
      BOX, not a word: at --text-base its 1.4 leading plus 0.1em of padding and a 1px edge
@@ -159,11 +159,11 @@ const GROUPS: { title: string; rows: Row[] }[] = [
      which is right for one set inline in a sentence — every <kbd> here is a <dt> in the
      key column of a <dl>, and none of them is.) */
   font-size: var(--text-chrome);
-  line-height: 1.4;
+  line-height: var(--leading-tight);
   color: var(--foreground-primary);
   background: var(--background-secondary);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-2);
+  border-radius: var(--radius-1);
 }
 .keys__note em {
   font-style: normal;
