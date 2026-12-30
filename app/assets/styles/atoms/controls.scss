@@ -1431,6 +1431,7 @@ input[type="search"]::-webkit-search-decoration {
 }
 .check {
   --icon-slot: 1;
+  --icon: var(--check-size);
   position: relative;
   align-self: center;
   /* the glyph's own box, so it grows with the glyph (--px) */

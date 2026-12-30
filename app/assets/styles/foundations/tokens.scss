@@ -772,6 +772,9 @@ $item-cols-edit: 1fr var(--item-col-qty) var(--item-col-weight) var(--item-col-c
      pointer: touch grows the button to --touch-target, not the picture. */
   --icon-sm: calc(14 * var(--px));
   --icon: calc(20 * var(--px));
+  /* the check circle's glyph (.check): its ring is three quarters of it, 18px, so the one
+     mark a row is tapped by stands over the 15px rings beside it */
+  --check-size: calc(24 * var(--px));
   /* between an icon and its word, from the edge of its art (utils/icon.ts): one distance,
      whatever the icon and whichever side it's on. As roomy as the old square boxes read,
      whose 4px gap came with 2 to 4px of empty box */
