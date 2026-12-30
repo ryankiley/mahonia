@@ -41,6 +41,9 @@ const props = withDefaults(
     // children. Off means no request and no menu — typing and committing free text are
     // untouched, so renaming a group still works exactly as it did.
     suggest?: boolean;
+    // FALSE where the field names a bag (ItemRow's product field): a typed volume there
+    // is not a bottle of water.
+    water?: boolean;
   }>(),
   {
     initial: "",
@@ -48,6 +51,7 @@ const props = withDefaults(
     mode: "row",
     autofocus: false,
     suggest: true,
+    water: true,
   },
 );
 const pick = computed(() => props.mode === "pick");
@@ -64,6 +68,9 @@ const emit = defineEmits<{
   pasteRows: [{ first: NameCommit | null; rest: string[] }];
   // pick mode: Enter on text that isn't a pick — the parent submits its own form
   submit: [];
+  // row mode: a name was emptied and left. The parent decides what that takes off, and a
+  // name it keeps comes back into the field.
+  clear: [];
   // the text as typed, every change: a pick-mode parent submits it, so it has to have it
   draft: [string];
 }>();
@@ -188,7 +195,7 @@ onScopeDispose(() => openScope?.stop());
 // adds a consumable with the derived weight. "water" alone defaults to 1 L.
 type WaterSug = { ml: number; name: string; label: string; weightMg: number };
 const waterSuggestion = computed<WaterSug | null>(() => {
-  if (pick.value) return null;
+  if (pick.value || !props.water) return null;
   // read by shared/water, the way the Enter and paste paths read the same text, so
   // the menu can't offer less than Enter would make ("Water - 2 L" once did)
   // the name is the one the line keeps ("Drinking water"), or Water for a bare volume
@@ -627,7 +634,7 @@ watch(options, (opts, prev) => {
 // row wherever it came from: the litres field takes over on the name alone (see
 // ItemRow), so the classification follows. Null when the text names nothing.
 function freeCommit(raw: string): NameCommit | null {
-  const water = waterPhrase(raw);
+  const water = props.water ? waterPhrase(raw) : null;
   if (water) return { name: water.name, weightMg: waterMgFromMl(water.ml), classification: "consumable" };
   const split = splitWeightTail(raw);
   const name = tidyText(split.name);
@@ -655,7 +662,10 @@ function commitFree() {
     sizing.value = null;
   }
   const raw = draft.value.trim();
-  if (!raw) return;
+  if (!raw) {
+    if (props.initial) emit("clear");
+    return;
+  }
   // Editing an unchanged name shouldn't emit a redundant update. Compared on the
   // TIDIED form — the same pass the reducer applies on the way in (shared/tidyText) —
   // so retyping "Ryan's" over a stored "Ryan’s" is correctly read as no change. The

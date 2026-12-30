@@ -414,6 +414,11 @@ export function captureFromList(
   return [...byKey.values()].slice(0, VAULT_CAPTURE_MAX);
 }
 
+/** The key a group's kit is held under: the name the person gave a bag ("Electronics bag"),
+ *  else the product's own, as any row's is. */
+export const kitKey = (parent: Pick<Item, "groupName" | "brand" | "name" | "variant">): string =>
+  parent.groupName ? vaultNormKey(null, parent.groupName, null) : vaultNormKey(parent.brand, parent.name, parent.variant);
+
 /**
  * Could this group row be saved as a KIT — the render gate for its save button, the
  * way isVaultWorthy is for a piece's. A named group that isn't water, holding at
@@ -425,7 +430,7 @@ export function captureFromList(
  */
 export function isKitWorthy(parent: Item, children: readonly Item[]): boolean {
   if (isWaterName(parent.name)) return false;
-  const own = vaultNormKey(parent.brand, parent.name, parent.variant);
+  const own = kitKey(parent);
   return (
     !!own &&
     children.some((c) => {

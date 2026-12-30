@@ -556,6 +556,35 @@ textarea.plan__daynote {
   overflow: hidden;
 }
 
+/* What FOLLOWS on a caption's line, after a dot: a named bag's type and weight after the
+   product it is. In a wrapping row whose box clips its left edge. On a shared line the dot
+   sits in the strip between the two; when the follower starts a line, the strip and its dot
+   hang off that edge, so no line opens or ends with a dot (the note's recipe: ItemRow's
+   .item__subfields). */
+.item__follow {
+  --sub-sep: calc(2 * var(--space-1) + 0.35em);
+  position: relative;
+  max-width: calc(100% + var(--sub-sep));
+  margin-left: calc(-1 * var(--sub-sep));
+  padding-left: var(--sub-sep);
+}
+.item__follow::before {
+  content: "·";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--sub-sep);
+  text-align: center;
+  color: var(--foreground-tertiary);
+  font-style: normal;
+}
+:has(> .item__follow) {
+  column-gap: 0;
+}
+:has(+ .item__follow) {
+  margin-right: calc(2 * var(--space-1) + 0.35em);
+}
+
 /* The quiet "Add an item" affordance — ONE recipe for the folder's add row and a nested
    group's alike, which were hand-copied from each other (right down to needing the mobile
    compaction written twice, below). Dim text flush with the item names, sharing the name

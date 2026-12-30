@@ -432,6 +432,22 @@ export const fixtures: Fixture[] = [
     { t: "updateItem", id: "pot", patch: { qty: 2 } },
   ]),
 
+  // ---- a bag's own name over the product it is -------------------------------------
+
+  fixture("group-name", [
+    row("sack", "Ultra-Sil Stuff Sack", { brand: "Sea to Summit", variant: "3 L", commonName: "Stuff sack", unitWeightMg: 16000 }),
+    row("cable", "Cable", { parentId: "sack", unitWeightMg: 20000, sortOrder: 1 }),
+    // naming it leaves the product, tidied like any name
+    { t: "updateItem", id: "sack", patch: { groupName: "  Ryan's   bag " } },
+    // "" takes the name off again
+    row("pouch", "Pod", { groupName: "Poop kit", sortOrder: 2 }),
+    { t: "updateItem", id: "pouch", patch: { groupName: "" } },
+    // with the product gone, the person's name is the row's
+    row("case", "Toiletry Case", { groupName: "Bathroom", brand: "Acme", variant: "S", sortOrder: 3 }),
+    { t: "updateItem", id: "case", patch: { name: "" } },
+    row("long", "Dry Bag", { groupName: "g".repeat(400), sortOrder: 4 }),
+  ]),
+
   // ---- day notes (#495), and labels tidied rather than only cut --------------------
 
   fixture("day-and-waypoint-text", [
@@ -839,6 +855,7 @@ function csvImportVector(name: string, text: string) {
       parent: it.parentId ? (indexOf.get(it.parentId) ?? null) : null,
       name: it.name,
       brand: it.brand ?? null,
+      groupName: it.groupName ?? null,
       commonName: it.commonName ?? null,
       qty: it.qty,
       wornQty: it.wornQty ?? null,

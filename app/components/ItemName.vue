@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Item } from "~~/shared/types";
 import { itemSearchName, itemSearchUrl } from "~~/shared/links";
-import { itemDisplayName } from "~~/shared/weights";
+import { shownName } from "~~/shared/weights";
 
 // Renders a product like "Sea to Summit Trek TkII Down Sleeping Bag": brand + model
 // in normal foreground, and nothing else. The VARIANT ("Long, 18F") used to trail it as a
@@ -19,11 +19,11 @@ import { itemDisplayName } from "~~/shared/weights";
 // rendering an empty line with a weight beside it; a nameless leaf renders as the
 // blank it is.
 const props = defineProps<{ item: Item; search?: boolean; group?: boolean }>();
-const main = computed(() => itemDisplayName(props.item.brand, props.item.name));
+const main = computed(() => shownName(props.item));
 // A group reaches these views unnamed when nesting wrapped a weighed row that had no
 // gear type to take (useGearList.containerFor) — it starts empty, awaiting a name.
 const unnamed = computed(() => props.group && !main.value);
-const href = computed(() => (props.search && !props.group ? itemSearchUrl(props.item) : null));
+const href = computed(() => (props.search && !props.group && !props.item.groupName ? itemSearchUrl(props.item) : null));
 const searchLabel = computed(() => `Search the web for ${itemSearchName(props.item)}`);
 </script>
 

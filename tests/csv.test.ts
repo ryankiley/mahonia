@@ -467,8 +467,8 @@ describe("CSV round trip: what a flat file used to lose", () => {
     const s = snap();
     s.items[0]!.entryUnit = "oz";
     const [header, ...rows] = parseCsv(listToCsv(s));
-    expect(header!.at(-1)).toBe("Weight (g)");
-    expect(rows.map((r) => r.at(-1))).toEqual(["538", "300"]);
+    const grams = header!.indexOf("Weight (g)");
+    expect(rows.map((r) => r[grams])).toEqual(["538", "300"]);
     expect(csvToListData(listToCsv(s)).items[0]!.unitWeightMg).toBe(538_000);
   });
 });

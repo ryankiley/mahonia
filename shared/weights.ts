@@ -561,6 +561,24 @@ export const itemDisplayName = (
   variant?: string | null,
 ): string => [nameRepeatsBrand(brand, name) ? null : brand, name, variant].filter(Boolean).join(" ");
 
+/** What a row's name line reads: the person's own name for a bag ("Electronics bag"),
+ *  else the product. */
+export const shownName = (item: Pick<Item, "groupName" | "brand" | "name">, variant?: string): string =>
+  item.groupName || itemDisplayName(item.brand, item.name, variant);
+
+/** The product a named bag is, for the line under its name; "" when the name line says it. */
+export const productUnderName = (item: Pick<Item, "groupName" | "brand" | "name">): string =>
+  item.groupName ? itemDisplayName(item.brand, item.name) : "";
+
+/** Is this a thing gear goes INSIDE: a stuff sack, dry bag, pouch or case? Read off the gear
+ *  type, or the name where there is none. A bag holds its rows itself and keeps its weight,
+ *  where anything else with a weight is wrapped in a group (useGearListNesting). A sleeping
+ *  bag and a bivy sack are not bags in this sense. */
+export const isBag = (item: Pick<Item, "commonName" | "name">): boolean => {
+  const kind = (item.commonName || item.name).trim();
+  return /\b(bag|sack|pouch|case|cubes?)$/i.test(kind) && !/\b(sleeping bag|bivy sack)$/i.test(kind);
+};
+
 /**
  * Is `carriedMg` worth showing, or would it just restate a figure already on screen?
  *

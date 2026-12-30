@@ -1,7 +1,7 @@
 import type { Ref } from "vue";
 import { MAX_QTY } from "~~/shared/ops";
 import type { Item, ListSnapshot, Unit } from "~~/shared/types";
-import { effectiveClassification, formatWeight, fromMg, groupLineMg, itemDisplayName, lineMg, rowDisplayKcal } from "~~/shared/weights";
+import { effectiveClassification, formatWeight, fromMg, groupLineMg, lineMg, parseWeightInput, rowDisplayKcal, shownName } from "~~/shared/weights";
 import { isWaterName, parseVolumeMl, waterLiters, waterMgFromMl } from "~~/shared/water";
 import { sameText } from "~~/shared/tidyText";
 import { motionIsInstant } from "~/plugins/inputModality.client";
@@ -47,7 +47,7 @@ export function useItemRowFields({
   );
   const rowKcal = computed(() => rowDisplayKcal(item.value, children.value, list.value.folders));
   const effClass = computed(() => effectiveClassification(item.value, list.value.folders));
-  const editableName = computed(() => itemDisplayName(item.value.brand, item.value.name));
+  const editableName = computed(() => shownName(item.value));
 
   const litersDisplay = computed(() => waterLiters(waterMg.value));
   function onWaterLiters(e: Event) {
@@ -75,6 +75,14 @@ export function useItemRowFields({
     if (isWater.value || isParent.value) return;
     const el = e.target as HTMLInputElement;
     if (!el.value.trim().startsWith("<")) gear.setItemWeight(item.value.id, el.value);
+    el.value = weightDisplay.value;
+  }
+  // A group's weight cell is its total, so what the bag itself weighs is a field of its own
+  // on the line under its name. Emptied, the bag weighs nothing again.
+  function onOwnWeight(e: Event) {
+    const el = e.target as HTMLInputElement;
+    const mg = el.value.trim() ? parseWeightInput(el.value, rowUnit.value) : 0;
+    if (mg != null) gear.updateItem(item.value.id, { unitWeightMg: mg, weightOverridden: true });
     el.value = weightDisplay.value;
   }
   function onWeightKeydown(e: KeyboardEvent) {
@@ -169,6 +177,7 @@ export function useItemRowFields({
     litersDisplay,
     onCommonName,
     onNote,
+    onOwnWeight,
     onQty,
     onRowUnit,
     onVariant,

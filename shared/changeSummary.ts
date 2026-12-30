@@ -20,7 +20,7 @@
 
 import { foldForSearch } from "./searchText";
 import type { Folder, Item, Person } from "./types";
-import { itemDisplayName } from "./weights";
+import { itemDisplayName, shownName } from "./weights";
 import { counted as plural, tidyText } from "./tidyText";
 import { isOpObject, MAX_PERSON_NAME_LEN, type Op } from "./ops";
 
@@ -121,7 +121,7 @@ export function summarizeOps(ops: readonly Op[], before?: SummaryBefore): string
   const peopleById = new Map((before?.people ?? []).map((p) => [p.id, p]));
   const labelOf = (id: string) => {
     const it = itemsById.get(id);
-    return it ? itemDisplayName(it.brand, it.name, it.variant) : "";
+    return it ? shownName(it, it.variant) : "";
   };
 
   const added = new Tally(), removed = new Tally();
@@ -144,9 +144,9 @@ export function summarizeOps(ops: readonly Op[], before?: SummaryBefore): string
         // name can be absent and a brand a number, the reducer keeps both rows, and
         // itemDisplayName trims what it is handed, so a field that wasn't text threw here
         // after the write landed.
-        const it: { brand?: unknown; name?: unknown; variant?: unknown } = op.item ?? {};
+        const it: { groupName?: unknown; brand?: unknown; name?: unknown; variant?: unknown } = op.item ?? {};
         const text = (v: unknown) => (v ? String(v) : undefined);
-        added.add(itemDisplayName(text(it.brand), String(it.name ?? ""), text(it.variant)));
+        added.add(text(it.groupName) || itemDisplayName(text(it.brand), String(it.name ?? ""), text(it.variant)));
         break;
       }
       case "removeItem": {
@@ -210,6 +210,13 @@ export function summarizeOps(ops: readonly Op[], before?: SummaryBefore): string
       case "updateItem": {
         const p = op.patch ?? {};
         const was = itemsById.get(op.id);
+        // a bag's own name, given, changed or taken off (its product is untouched)
+        if (typeof p.groupName === "string" && p.name === undefined) {
+          const from = labelOf(op.id);
+          const to = was ? shownName({ ...was, groupName: tidyText(p.groupName) }, was.variant) : "";
+          if (!from || from !== to) renamed.add(from && to ? `${from} → ${to}` : undefined);
+          break;
+        }
         // Checked in the order a person would describe them. A patch usually carries
         // one intent; when it carries several, the first match wins rather than the
         // row being counted three times.

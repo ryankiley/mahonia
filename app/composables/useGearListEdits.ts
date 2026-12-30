@@ -511,7 +511,7 @@ export function createEdits({
     dispatch({ t: "removeItem", id });
     if (item) {
       const saved = { ...item };
-      offerUndo(item.name || "Item", () => {
+      offerUndo(item.groupName || item.name || "Item", () => {
         dispatch({ t: "addItem", item: saved }); // parent first, so children re-link
         for (const k of kids) dispatch({ t: "addItem", item: k });
       });

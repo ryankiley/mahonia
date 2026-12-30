@@ -46,6 +46,7 @@ function asCommonNoun(s: string): string {
  * while a free-typed "Rain jacket" doesn't become "Rain jacket rain jacket".
  */
 function itemPhrase(it: Item): string {
+  if (it.groupName) return it.groupName;
   const name = itemDisplayName(it.brand, it.name).trim();
   if (!name) return "";
   const common = gearTypeBeside(name, it.commonName);

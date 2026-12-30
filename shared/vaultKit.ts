@@ -87,7 +87,11 @@ export function kitFromGroup(
   folderName?: string,
 ): { kit: VaultKitCapture; parts: VaultCapture[] } | null {
   if (isWaterName(parent.name)) return null;
-  const own = captureOf(parent, folderName);
+  // a set goes by the name the person gave it; the bag under that name is its own weight
+  const own = captureOf(
+    parent.groupName ? { ...parent, name: parent.groupName, brand: undefined, variant: undefined, catalogItemId: undefined } : parent,
+    folderName,
+  );
   if (!own) return null;
   const parts = new Map<string, VaultKitPartRef>();
   const captures = new Map<string, VaultCapture>();
