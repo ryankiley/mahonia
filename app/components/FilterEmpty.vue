@@ -25,7 +25,7 @@ defineEmits<{ clear: [] }>();
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-1) var(--space-3);
+  gap: var(--space-1) var(--space-4);
 }
 .filterempty__clear {
   flex: none;

@@ -221,7 +221,7 @@ onMounted(() => props.autofocus && input.value?.focus());
 .placein > .field:not(input) {
   display: block;
   min-height: 0;
-  padding-block: calc((var(--field-h) - var(--leading-normal) * 1em) / 2);
+  padding-block: calc((var(--field-h) - var(--leading-tight) * 1em) / 2);
   resize: none;
   overflow: hidden;
 }
@@ -232,7 +232,7 @@ onMounted(() => props.autofocus && input.value?.focus());
   .placein > .field:not(input) {
     min-height: 0;
     padding-block: var(--space-half);
-    line-height: var(--leading-snug);
+    line-height: var(--leading-tight);
   }
 }
 /* The name's copy: a .field too, on the field's own line breaks (the reset's `stable` for a

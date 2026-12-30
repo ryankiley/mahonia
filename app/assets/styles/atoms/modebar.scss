@@ -32,7 +32,7 @@
   align-items: center;
   gap: var(--space-half);
   padding: var(--space-1);
-  border-radius: var(--radius-3);
+  border-radius: var(--radius-2);
   color: var(--foreground-primary);
   // the row's own padding would otherwise indent it past the title beneath it
   margin-left: calc((var(--space-1) + var(--space-2)) * -1);
@@ -53,9 +53,9 @@
   // word, and 24px leaves 2px of air above and below a mark that needs to sit in its own
   // space rather than press against the plate's edges. 32 leaves it 6px either side
   // (the portfolio found 28 "still snug" around 18px glyphs) without making the bar
-  // read as buttons. That 32px is --control-compact, which the
+  // read as buttons. That 32px is --control-h, which the
   // people chips and the map's expand control share for the same row rhythm.
-  height: var(--control-compact);
+  height: var(--control-h);
   padding: 0 var(--space-2);
   border-radius: var(--radius-2);
   font-size: var(--text-chrome);
@@ -78,7 +78,7 @@
   .modebar__opt::before {
     content: "";
     position: absolute;
-    inset: calc((var(--control-compact) - var(--touch-target)) / 2) 0;
+    inset: calc((var(--control-h) - var(--touch-target)) / 2) 0;
   }
 }
 

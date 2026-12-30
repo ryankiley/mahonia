@@ -41,7 +41,7 @@ const creditId = useId();
       title="Map credits"
       @click="open = !open"
     >
-      <SvgIcon :icon="IconInfoSimple" size="xs" aria-hidden="true" />
+      <SvgIcon :icon="IconInfoSimple" size="sm" aria-hidden="true" />
     </button>
   </div>
 </template>
@@ -73,7 +73,7 @@ const creditId = useId();
   grid-template-columns: 1fr;
   margin: 0;
   font-size: calc(10 * var(--px));
-  line-height: var(--leading-normal);
+  line-height: var(--leading-tight);
   transition: grid-template-columns var(--spring-step-dur) var(--spring-step);
 
   a {

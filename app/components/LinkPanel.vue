@@ -186,8 +186,8 @@ function onFocusOut(e: FocusEvent) {
      `1px solid transparent` was opting back IN so a focus ring could foreground it). The
      fill IS the field here; a ring on top said the same thing twice, and the site's
      own inputs carry no border at all — the caret carries focus. */
-  /* smaller than the panel's own corner — derived, so it tracks --radius-3 */
-  border-radius: calc(var(--radius-3) - var(--space-1));
+  /* smaller than the panel's own corner — derived, so it tracks --radius-2 */
+  border-radius: calc(var(--radius-2) - var(--space-1));
 }
 /* Every label after the first starts a new field and takes the step that separates one
    pair from the next. A rule about the panel's labels, not about what happens to sit

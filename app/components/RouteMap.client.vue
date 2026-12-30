@@ -2672,7 +2672,7 @@ onBeforeUnmount(() => {
   --routemap-bar: var(--routemap-button);
   // A bar's corner, and the line's: a rounded square, not a pill (Ryan, 2026-12-07: "the
   // shape of B but filled", of the frosted-glass mockup at 14).
-  --routemap-radius: var(--radius-3);
+  --routemap-radius: var(--radius-2);
   // the credit's chip, as tall as its (i) is wide: the corner the line at the foot keeps clear of
   --routemap-credit-h: calc(20 * var(--px));
   // THE MAP'S CORNER, CONCENTRIC WITH THE BARS' (Ryan, 2026-12-07: "can the map shape be
@@ -3126,8 +3126,8 @@ onBeforeUnmount(() => {
   outline: 1px solid transparent;
   border-radius: calc(var(--routemap-credit-h) / 2);
   color: var(--map-foreground-primary);
-  font-size: var(--text-micro);
-  line-height: var(--leading-snug);
+  font-size: var(--text-chrome);
+  line-height: var(--leading-tight);
   text-wrap: pretty;
   transition: translate calc(var(--spring-step-dur) * 0.6) var(--spring-step);
 }
@@ -3189,8 +3189,8 @@ onBeforeUnmount(() => {
 /* …and it does want the smaller step — the design call #289 left open when it removed
    the dead `var(--fs-xs)` (a --fs-* scale this app has never had, so the declaration was
    invalid and the caption had always rendered at the inherited --text-base).
-   --text-chrome, not --text-micro: this is a caption under a figure, the register a
-   popover's own text is set in (the pin popup's, routemap/popup.scss) — where --text-micro is for a
+   --text-chrome, not --text-chrome: this is a caption under a figure, the register a
+   popover's own text is set in (the pin popup's, routemap/popup.scss) — where --text-chrome is for a
    label sitting above a field, as that popup's head line is. The only text it ever holds is
    a failure line, and reporting that the map didn't load at the same size as an item name
    overstates it. */
@@ -3268,7 +3268,7 @@ onBeforeUnmount(() => {
   padding: 0 var(--space-2);
   color: var(--foreground-secondary);
   font-size: var(--text-chrome);
-  line-height: var(--leading-snug);
+  line-height: var(--leading-tight);
   text-wrap: pretty;
 
   &:empty {
@@ -3305,7 +3305,7 @@ onBeforeUnmount(() => {
   --editbar-pad: var(--space-2);
   padding-left: var(--space-4);
   font-size: var(--text-chrome);
-  line-height: var(--leading-snug);
+  line-height: var(--leading-tight);
 }
 // an edit's bar comes up from the map's foot, and drops away when it's over
 .rise-enter-from,

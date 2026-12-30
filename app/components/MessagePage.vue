@@ -16,7 +16,7 @@ defineProps<{ icon: IconNode }>();
 <template>
   <main id="main-content" tabindex="-1" class="wrap page page--alone">
     <div class="prose">
-      <SvgIcon :icon="icon" size="xl" class="page__mark" aria-hidden="true" />
+      <SvgIcon :icon="icon" class="page__mark" aria-hidden="true" />
       <slot />
       <p>
         <slot name="action">

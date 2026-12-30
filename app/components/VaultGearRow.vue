@@ -184,7 +184,7 @@ const meta = computed(() => {
       >
         <template #trigger="{ open }">
           <span class="t-muted">{{ rowUnit }}</span>
-          <MenuChevron class="vault__unitchev" :open="open" size="xs" />
+          <MenuChevron class="vault__unitchev" :open="open" size="sm" />
         </template>
       </OptionMenu>
     </span>

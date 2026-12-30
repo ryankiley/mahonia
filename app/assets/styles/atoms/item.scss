@@ -539,7 +539,6 @@ $edit-only: ".item__unitchev, .item__clsbtn:not(.item__mark), .item__actions > :
   min-height: 0;
   color: var(--foreground-tertiary);
   font-size: var(--text-input);
-  font-style: italic;
 }
 .item__note::placeholder,
 .plan__daynote::placeholder {
@@ -573,7 +572,7 @@ textarea.plan__daynote {
      the same 36px box with the text on the same pixel, but one that can fold — a
      min-height floored the add row's packing fold at 36px (measured 2026-10-17). */
   min-height: 0;
-  padding: calc((var(--field-h) - 1.5em) / 2) 0;
+  padding: calc((var(--field-h) - var(--leading-tight) * 1em) / 2) 0;
   color: var(--foreground-tertiary);
   /* padding-block on the step spring: the packing fold (atoms/modeswitch.scss) closes
      it with the track, or the row would stop 12px short */
@@ -598,7 +597,7 @@ textarea.plan__daynote {
   .item__roqty,
   .item__roweight {
     padding-block: var(--space-half);
-    line-height: var(--leading-snug);
+    line-height: var(--leading-tight);
     display: inline-flex;
     align-items: center;
   }
@@ -608,7 +607,7 @@ textarea.plan__daynote {
   .folder__addbtn,
   .item-nest__add {
     padding-block: var(--space-half);
-    line-height: var(--leading-snug);
+    line-height: var(--leading-tight);
   }
 }
 

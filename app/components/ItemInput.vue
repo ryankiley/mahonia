@@ -959,7 +959,7 @@ const hlVersion = (text: string) => highlightParts(text, sizingText.value);
 .ac__menu {
   width: min(40rem, calc(min(100vw, var(--container-page)) - 2 * var(--space-4)));
   /* the rest state of the exit's wipe, below */
-  clip-path: inset(-2px round var(--radius-4));
+  clip-path: inset(-2px round var(--radius-3));
 }
 /* The EXIT folds. The card wipes upward into the field (a clip-path inset from the
    bottom) while it fades, so the list reads as retracting into the input it grew from
@@ -977,14 +977,14 @@ const hlVersion = (text: string) => highlightParts(text, sizingText.value);
 .ac__menu.menu-leave-to {
   opacity: 0;
   transform: none;
-  clip-path: inset(-2px -2px 100% -2px round var(--radius-4));
+  clip-path: inset(-2px -2px 100% -2px round var(--radius-3));
 }
 /* FLIPPED ABOVE the field (useSuggestPlacement: the keyboard left no room below, even
    after the editor lifted the field). It hangs from its anchor's top edge and pops in
    rising from below (.ac__menu--above, atoms/controls.scss), and its exit mirrors too,
    wiping DOWNWARD into the field. */
 .ac__menu--above.menu-leave-to {
-  clip-path: inset(100% -2px -2px -2px round var(--radius-4));
+  clip-path: inset(100% -2px -2px -2px round var(--radius-3));
 }
 @media (max-width: $bp-stack) {
   /* span the row's own edges — the content column — so the menu keeps the site's

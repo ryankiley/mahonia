@@ -44,7 +44,7 @@ html {
   // When focusing an input scrolls it into view (iOS Safari does this on every
   // field focus), leave room for the sticky topbar so the field doesn't land
   // hidden underneath it — which read as the page "jumping" on focus.
-  scroll-padding-top: 5rem;
+  scroll-padding-top: calc(var(--topbar-h) + var(--space-4));
   // Keep the scrollbar's column reserved while the page is locked (see the :has()
   // rule below) so the content doesn't jump sideways by a scrollbar's width when a
   // dialog opens and the bar disappears. Overlay scrollbars (macOS, phones) have no
@@ -271,4 +271,12 @@ ul {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+/* A field that suggests from a native datalist gets a triangle of the browser's own in
+   Chrome and Safari, which read as a broken chevron and pushed what follows the field along
+   as it came and went. The suggestions still open as you type. */
+input::-webkit-calendar-picker-indicator,
+input::-webkit-list-button {
+  display: none !important;
 }

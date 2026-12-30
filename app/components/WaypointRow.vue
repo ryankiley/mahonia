@@ -296,7 +296,7 @@ function timeEntry(e: Event) {
   .wprow__named > .field {
     min-height: 0;
     padding-block: var(--space-half);
-    line-height: var(--leading-snug);
+    line-height: var(--leading-tight);
   }
   .wprow__rail,
   .wprow__acts {

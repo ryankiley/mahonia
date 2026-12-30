@@ -1686,7 +1686,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
      themselves, which was already true and made the 16px above the first one look like a
      mistake. Reached from the panel's own --space-4 gap, the identical arithmetic
      .editor__addfolder does for exactly this reason. */
-  margin: calc(var(--folder-gap, var(--space-6)) - var(--space-4)) 0 0;
+  margin: calc(var(--folder-gap, var(--space-5)) - var(--space-4)) 0 0;
   display: flex;
   flex-direction: column;
   /* the gap between days is the shared one, atoms/tripday.scss .tripday__days */
@@ -1775,7 +1775,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 /* (the gap, and the day's own reach above it: its padding stays while the track folds) */
 .dayin-enter-from:not(:first-child),
 .dayin-leave-to:not(:first-child) {
-  margin-top: calc(-1 * var(--folder-gap, var(--space-6)) - var(--day-bleed-block));
+  margin-top: calc(-1 * var(--folder-gap, var(--space-5)) - var(--day-bleed-block));
 }
 /* The first day has no gap above it to give up, but the one under it it still pays: that
    gap is the next day's, and the next day isn't first until this one is gone. So a day
@@ -1784,7 +1784,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    down. The first day gives up the gap under it instead. */
 .dayin-enter-from:first-child,
 .dayin-leave-to:first-child {
-  margin-bottom: calc(-1 * var(--folder-gap, var(--space-6)) - var(--day-bleed-block));
+  margin-bottom: calc(-1 * var(--folder-gap, var(--space-5)) - var(--day-bleed-block));
 }
 /* (a day is a folder-shaped thing, and its header IS the folder's: the atom's row,
    title and chevron, with its remove opposite) */
@@ -1795,12 +1795,12 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 /* The day's note: the item note's caption voice, at day scale — the lightest foreground,
    italic, no box and no handle, one line until the text wraps. That is the shared caption
    field (atoms/item.scss, one rule with ItemRow's .item__note); its box in this column and
-   its size are set here: --text-lead, a step over body and under the heading (see the
+   its size are set here: --text-base, a step over body and under the heading (see the
    token). Over 16px, so a phone still never zooms on focus; the snug leading because an
    18px line at the body's 1.5 opens wide gaps between a note's lines. */
 .plan__daynoteline :deep(.plan__daynote) {
-  font-size: var(--text-lead);
-  line-height: var(--leading-snug);
+  font-size: var(--text-base);
+  line-height: var(--leading-tight);
 }
 /* The same wrapping line at every width: the light, the burn and the forecast, the
    forecast on the burn's line wherever there is room for it (Ryan, 2026-12-06: "back into
@@ -1844,11 +1844,11 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
   color: var(--foreground-tertiary);
 }
 /* Literally the "Add folder" treatment — same type, same foregrounds, same distance from the
-   run of things above it. .editor__addfolder reaches --space-7 from a --space-4 parent
+   run of things above it. .editor__addfolder reaches --space-6 from a --space-4 parent
    gap and this has the identical arithmetic to do, so it does it the identical way. */
 .plan__addwrap {
   align-self: flex-start;
-  margin-top: calc(var(--space-7) - var(--space-4));
+  margin-top: calc(var(--space-6) - var(--space-4));
 }
 /* A day's list, sitting under its figures the way a folder's items sit under its name, and
    taking the folder's add row verbatim (.folder__addbtn is the shared atom), because "Add a
@@ -1904,7 +1904,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 }
 @media (max-width: $bp-stack) {
   .plan__entry:has(> .plan__at) {
-    --called-line: calc(var(--text-input) * var(--leading-snug) + 2 * var(--space-half));
+    --called-line: calc(var(--text-input) * var(--leading-tight) + 2 * var(--space-half));
   }
 }
 /* WHERE A ROW IS, the place search (DayPlaceInput) as wide as what it holds, its arrow out
@@ -1978,7 +1978,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 }
 @media (max-width: $bp-stack) {
   .plan__wplist {
-    --rail-mid: calc(var(--space-2) + var(--space-half) + var(--leading-snug) * 0.5rem);
+    --rail-mid: calc(var(--space-2) + var(--space-half) + var(--leading-tight) * 0.5rem);
   }
 }
 .plan__wplist :deep(.wprow__rail) {
@@ -2031,7 +2031,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    ground nobody has planned. */
 .plan__rest {
   /* over the panel's own gap, the arithmetic .plan__days does */
-  margin-top: calc(var(--folder-gap, var(--space-6)) - var(--space-4));
+  margin-top: calc(var(--folder-gap, var(--space-5)) - var(--space-4));
 }
 .plan__file {
   margin: var(--space-4) 0 0;

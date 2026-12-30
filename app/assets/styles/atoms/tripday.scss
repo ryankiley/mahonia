@@ -18,7 +18,7 @@
    keeps the step tighter one its folders do (ReadonlyListView), having no add row to
    end each day. */
 .tripday__days {
-  row-gap: var(--folder-gap, var(--space-6));
+  row-gap: var(--folder-gap, var(--space-5));
 }
 
 /* A DAY IS FOUR GROUPS, each a step further from the last than its own lines are from
@@ -32,14 +32,14 @@
   margin: calc(-1 * var(--space-2)) 0 0;
   color: var(--foreground-tertiary);
 }
-/* The day's note, a step under the heading: --text-lead, a step over body and under the
+/* The day's note, a step under the heading: --text-base, a step over body and under the
    heading (see the token), in the snug leading, since an 18px line at the body's 1.5
    opens wide gaps between a note's lines. Its voice (italic, the lightest ink) is the
    item note's, which each view gives it its own way. */
 .tripday__noteline {
   margin-top: var(--space-3);
-  font-size: var(--text-lead);
-  line-height: var(--leading-snug);
+  font-size: var(--text-base);
+  line-height: var(--leading-tight);
 }
 
 /* THE DAY'S FIGURES, glyph-and-figure pairs, an item row's grammar at day scale: each

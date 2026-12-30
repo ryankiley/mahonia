@@ -107,7 +107,7 @@ const captionParts = computed(() =>
   /* half-step between the type system's two trackings: the full --tracking-tight
      visibly pinches a bare two-letter unit ("oz"), while normal tracking reads
      loose beside the tightly-tracked display figure */
-  letter-spacing: var(--tracking-snug);
+  letter-spacing: var(--tracking-tight);
   color: var(--foreground-secondary);
   transition: color var(--spring-fade-dur) var(--spring-fade);
 }

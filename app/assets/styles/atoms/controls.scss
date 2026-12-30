@@ -9,18 +9,23 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--btn-icon-gap);
+  gap: var(--icon-gap);
   min-height: var(--control-h);
   padding: 0 var(--space-4);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-2);
   color: var(--foreground-primary);
   font-size: var(--text-base);
   font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--tracking-tight);
   transition:
     background var(--spring-fade-dur) var(--spring-fade),
     color var(--spring-fade-dur) var(--spring-fade),
     opacity var(--spring-fade-dur) var(--spring-fade);
+}
+/* a finger's size under a finger */
+@media (pointer: coarse) {
+  .btn {
+    min-height: var(--touch-target);
+  }
 }
 /* HOVER IS POINTER-GATED, HERE AND EVERYWHERE — foreground included.
    iOS leaves :hover latched on the last thing you tapped until you tap something
@@ -59,6 +64,10 @@
   opacity: var(--opacity-disabled);
   cursor: default;
   pointer-events: none;
+}
+/* a button that acts on the field beside it is that field's height */
+.well + .btn {
+  min-height: var(--field-h);
 }
 
 .btn--primary {
@@ -108,6 +117,7 @@
 }
 
 .btn--icon {
+  flex-shrink: 0; /* never narrower than its width, however full its row */
   min-height: var(--icon-btn);
   width: var(--icon-btn);
   padding: 0;
@@ -237,7 +247,6 @@ img.sitemark {
      link's does (Ryan, 2026-12-21) */
   border-radius: 0;
   font-weight: var(--font-weight-regular);
-  letter-spacing: normal;
   white-space: nowrap;
   color: var(--foreground-tertiary);
 }
@@ -360,7 +369,7 @@ button svg {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 
 // Fields — read as plain text; the active field gets a quiet background tint on
@@ -508,7 +517,7 @@ input[type="search"]::-webkit-search-decoration {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-5);
-  margin-top: var(--space-3);
+  margin-top: var(--space-4);
 }
 .legend__item {
   padding-inline-start: calc(var(--swatch) + var(--space-2));
@@ -538,7 +547,7 @@ input[type="search"]::-webkit-search-decoration {
 // draw outside, and take no space.
 // Items inside consume the row wash (--background-hover-opacity / --background-hover) and the
 // concentric --popover-item-radius, both in tokens.scss: the radius is derived from this
-// surface's --radius-4, so it stays pinned to this surface's geometry, and the wash is
+// surface's --radius-3, so it stays pinned to this surface's geometry, and the wash is
 // declared on the root so a row drawn like a menu's outside a popover lights too.
 // The floating surface itself, and the dialog card (.dlg, atoms/dialog.scss) wears the
 // same one: one recipe for everything that floats over the page, written once so the
@@ -552,9 +561,13 @@ input[type="search"]::-webkit-search-decoration {
 .dlg,
 .routemap .maplibregl-popup-content {
   outline: 1px solid transparent;
-  border-radius: var(--radius-4);
+  border-radius: var(--radius-3);
   background: var(--surface-1);
   box-shadow: var(--shadow-soft);
+}
+// one step rounder than what opens beside a control: it is several times the size
+.dlg {
+  border-radius: var(--radius-4);
 }
 // A popover opened over another float — a dialog, or a popover such as the My Gear
 // pane — takes the next tone up (--surface-2), or in dark mode it would be the
@@ -829,7 +842,7 @@ input[type="search"]::-webkit-search-decoration {
 // keeping its own width and giving way only where that doesn't fit.
 .menu__panel {
   width: 22.5rem;
-  max-height: calc(100svh - var(--space-8));
+  max-height: calc(100svh - 2 * var(--space-6));
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -851,7 +864,7 @@ input[type="search"]::-webkit-search-decoration {
 .menu__callout {
   display: flex;
   align-items: start;
-  gap: var(--space-3);
+  gap: var(--space-4);
   margin-bottom: var(--space-1);
   // a row's inset above as well as beside: the callout's first line then sits exactly
   // where a first row would put its own
@@ -1123,7 +1136,7 @@ input[type="search"]::-webkit-search-decoration {
   // row at the fold is the scroll cue, glyphs sliced cleanly AT the card's visual edge
   // (the .popover outline-not-border fix keeps the overflow clip flush). A full-text fold
   // read as a complete list and left the card too tall. One row = 2×space-2 padding + a
-  // 1.5-line-height base-size line; phrasing it in the same vars keeps the fold mid-row
+  // base-size line; phrasing it in the same vars keeps the fold mid-row
   // past the 1920px anchor where the type (and the rows) scale fluidly. The dvh cap keeps
   // it on screen on small devices (dvh tracks the collapsing mobile URL bar; the vh line
   // is the older-browser fallback). The THIRD cap is the one that sees the keyboard,
@@ -1131,9 +1144,9 @@ input[type="search"]::-webkit-search-decoration {
   // keyboard (or the topbar, when flipped above). Unset until it is measured.
   // +2px: an eye-tuned crop point rather than a derived one, a hair more of the fold
   // row's glyphs, which is what makes the cut read as a fold and not a clip.
-  max-height: min(calc(10.5 * (2 * var(--space-2) + 1.5 * var(--text-base)) + var(--space-2) + 2px), 55vh);
+  max-height: min(calc(10.5 * (2 * var(--space-2) + var(--leading-tight) * var(--text-base)) + var(--space-2) + 2px), 55vh);
   max-height: min(
-    calc(10.5 * (2 * var(--space-2) + 1.5 * var(--text-base)) + var(--space-2) + 2px),
+    calc(10.5 * (2 * var(--space-2) + var(--leading-tight) * var(--text-base)) + var(--space-2) + 2px),
     50dvh,
     var(--ac-room, 50dvh)
   );
@@ -1155,7 +1168,7 @@ input[type="search"]::-webkit-search-decoration {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: var(--space-4);
   padding: var(--space-2);
   cursor: pointer;
   border-radius: var(--popover-item-radius);
@@ -1195,14 +1208,8 @@ input[type="search"]::-webkit-search-decoration {
   padding: var(--space-2) var(--space-4);
   background: var(--foreground-primary);
   color: var(--background-primary);
-  // Rounder than the in-flow surfaces it used to share --radius-2 with, and that is
-  // the point: a lifted drag row is a ROW that came off the page and keeps a row's
-  // corner, while this is a small object that was never in the flow. --radius-3 is
-  // where the other little floating things already sit (the trail card), and it stays
-  // decisively under the corner variant's --radius-4 below. Still not a pill — a
-  // capsule would read as a button you could press.
-  border-radius: var(--radius-3);
-  box-shadow: var(--shadow-pop); // lift it off the page
+  border-radius: var(--radius-2);
+  box-shadow: var(--shadow-soft);
 }
 .toast-enter-active {
   transition:
@@ -1272,7 +1279,6 @@ input[type="search"]::-webkit-search-decoration {
 // it, not the box, stands on the panel's edge as the title does on the other side.
 .btn--flush-end {
   justify-content: flex-end;
-  border-radius: var(--radius-1); // a pill's round end would cut the press short, over the mark
 }
 @media (pointer: coarse) {
   // Touch devices: icon buttons hit the --touch-target minimum tap target (Apple HIG).
@@ -1330,8 +1336,9 @@ input[type="search"]::-webkit-search-decoration {
   color: var(--foreground-primary);
   transition: background var(--spring-fade-dur) var(--spring-fade);
 }
+// a hint on a ground needs the step up: the faint ink is 3.8:1 there
 .well::placeholder {
-  color: var(--foreground-tertiary);
+  color: var(--foreground-secondary);
 }
 // Focus DEEPENS the ground — house style carries focus on the caret, not a ring — so it
 // has to deepen from the same substance, or the state that matters most is the one that
@@ -1344,17 +1351,14 @@ input[type="search"]::-webkit-search-decoration {
 // over it, the list header's link panel (ListHead) and a map pin's popup (RouteMap). Each
 // card sets only the field's corner, concentric with its own. After .well, so its padding
 // wins over the well's.
-// Twice its type tall: 2em is the proportion a compact field wants, where --field-h (36px)
-// read visibly taller at the 16px this field has to keep. The leading is tightened so the
-// 2em governs; the inherited 1.5 plus the padding already passed it, and the field came out
-// 34px. 1.25 stays a number: no --leading-* step holds it, and this is its one use.
+// The compact control's height, with the leading tight so that governs.
 // 16px (--text-input) while the label drops to 12: anything under 16px makes iOS Safari
 // zoom the page on focus (.field above).
 .well--compact {
-  min-height: 2em;
+  min-height: var(--control-h);
   padding: var(--space-1) var(--space-2);
   font-size: var(--text-input);
-  line-height: 1.25;
+  line-height: var(--leading-tight);
 }
 // The label: the smaller chrome step in the quiet foreground, on a tight line so it reads
 // as attached to the field under it, and its words start where the field's text does (the
@@ -1362,8 +1366,7 @@ input[type="search"]::-webkit-search-decoration {
 .well-label {
   padding-inline: var(--space-2);
   color: var(--foreground-tertiary);
-  font-size: var(--text-micro);
-  font-weight: var(--font-weight-semibold);
+  font-size: var(--text-chrome);
   line-height: var(--leading-tight);
 }
 
@@ -1413,7 +1416,7 @@ input[type="search"]::-webkit-search-decoration {
 
 // ---- Checkbox -------------------------------------------------------------
 // A native checkbox, made invisible, with two icons stacked under it: an empty
-// square and a checked one, cross-fading — and a third, the mixed square, where a
+// circle and a filled one, cross-fading — and a third, the mixed circle, where a
 // box stands for several rows at once (.check__icon--mixed, below). The native
 // control keeps every bit of behaviour that matters (label association, focus,
 // Space, the accessibility tree)
@@ -1426,7 +1429,7 @@ input[type="search"]::-webkit-search-decoration {
 // `color` on an ancestor rule.
 // Press feedback, the way every button has it (reset.scss): the box is an <input>, so
 // the reset's button rule doesn't reach it. A label press activates its control, so
-// this fires from anywhere on the packing row, which is the whole row's tap target.
+// this fires from anywhere on a label around it.
 .check:has(.check__box:not(:disabled):active) {
   opacity: var(--opacity-pressed);
 }
@@ -1445,12 +1448,12 @@ input[type="search"]::-webkit-search-decoration {
   position: absolute;
   inset: 0;
   appearance: none;
-  border-radius: 4px;
+  border-radius: var(--radius-1);
   cursor: pointer;
 }
 // A box that stands for NO ROW — the checklist's bare group whose children a person
 // filter has all hidden (see shared/packing). It isn't a control here, so it stops
-// looking like one: no pointer, and the square steps back rather than sitting at full
+// looking like one: no pointer, and the circle steps back rather than sitting at full
 // strength inviting a press that would do nothing. Scoped to the empty face on purpose
 // — the other two are held at opacity 0 by rules this one would otherwise outrank,
 // which would stack all three glyphs in the single cell they share.
@@ -1474,7 +1477,7 @@ input[type="search"]::-webkit-search-decoration {
     transform var(--spring-pop-dur) var(--spring-pop),
     opacity calc(var(--spring-fade-dur) * 0.6) var(--spring-fade);
 }
-// The empty square steps aside for the tick — and for the dash, but ONLY where there
+// The empty circle steps aside for the tick — and for the dash, but ONLY where there
 // is a dash to step aside for. `:has()` is doing real work in that second selector:
 // this atom's other two users (AppDialogs, VaultPickerModal) build a .check by hand
 // with two glyphs, so an unguarded rule would leave either of them painting NOTHING —
@@ -1489,12 +1492,12 @@ input[type="search"]::-webkit-search-decoration {
   opacity: 1;
   transform: scale(1);
 }
-// The MIXED square — a dash — for a box that stands for several rows at once (the
+// The MIXED circle — a dash — for a box that stands for several rows at once (the
 // checklist's group row, whose box is its children's: ItemRow) while only some of
 // them are ticked. Keyed on the native `indeterminate` property, a DOM property
 // rather than an attribute (Vue binds it as one), which is also what the
 // accessibility tree reads as "mixed" — so no aria-checked of its own. A plain
-// cross-fade with the empty square, no spring: the tick pops because you pressed
+// cross-fade with the empty circle, no spring: the tick pops because you pressed
 // it, where mixed arrives from a tick on some OTHER row.
 .check__icon--mixed {
   opacity: 0;
@@ -1555,27 +1558,35 @@ input[type="search"]::-webkit-search-decoration {
   color: var(--foreground-tertiary);
 }
 
-/* The reorder grip — the last icon in a row's or a folder's trailing cluster. Sizing
-   and colour come from .btn--icon and the surface's quiet-glyph rule; this is only
-   the drag affordance and the flush-right optics. The dots sit flush to the right
-   edge — the visible glyph, not just the 44px tap target: the icon is as wide as its art
-   (utils/icon.ts) and right-aligned in its still-full-size button. */
+/* A HANDLE IS THE LAST THING ON ITS ROW, whatever it moves: a gear row, a folder's heading, a
+   trip's row. Its dots stand on the page's edge at every width, so all of them make one column
+   (Ryan, 2026-12-29: in the left margin it "doesn't make sense to me", in the middle of the row
+   it isn't "normal or conventional", and hung outside the row it "seems weird"). The rest of its
+   box reaches back into the row, over the space before it. */
 .grip {
   cursor: grab;
   touch-action: none;
   justify-content: flex-end;
-  border-radius: var(--radius-1); /* as .btn--flush-end's */
 }
 .grip:active {
   cursor: grabbing;
+}
+@media not all and (max-width: t.$bp-stack) {
+  .btn--icon.grip {
+    width: var(--space-5);
+    padding: 0;
+    @media (pointer: coarse) {
+      width: var(--touch-target);
+    }
+  }
 }
 /* a grip's place held on a row that has none, so its bin stands in the others' column */
 .grip--held {
   visibility: hidden;
 }
 
-/* A ROW OF ICON BUTTONS, EVEN TO THE EYE: a gear row's trailing cluster, a folder
-   heading's, and My Gear's. Equal boxes round glyphs of different widths leave different
+/* A ROW OF ICON BUTTONS, EVEN TO THE EYE: a folder heading's trailing
+   cluster, a trip row's, and My Gear's. Equal boxes round glyphs of different widths leave different
    gaps, 20 to 22px here (Ryan, 2026-12-22: "it's more about having exactly even spacing").
    So each button is its glyph, as wide as its art, after one lead, and every gap is that
    lead: 24px, or 32 under a thumb. The lead is the button's, so a press between two glyphs
@@ -1589,19 +1600,11 @@ input[type="search"]::-webkit-search-decoration {
     width: auto;
     padding-left: var(--action-lead);
     justify-content: flex-end;
-    border-radius: var(--radius-1); // as .btn--flush-end's
   }
 }
 @media not all and (max-width: t.$bp-stack) {
   .iconrow {
     @include iconrow;
-  }
-  // the grip's dots are the narrowest glyph: its box finds the rest of --touch-target in the gutter
-  @media (pointer: coarse) {
-    .iconrow .grip {
-      padding-right: var(--space-1);
-      margin-right: calc(-1 * var(--space-1));
-    }
   }
 }
 @media (max-width: t.$bp-stack) {

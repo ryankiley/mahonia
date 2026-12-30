@@ -1513,7 +1513,7 @@ function dismissFix() {
                 :icon="IconChevronDownMedium"
                 class="chev item__unitchev"
                 :class="{ 'is-open': open }"
-                size="xs"
+                size="sm"
                 aria-hidden="true"
               />
             </template>
@@ -2074,7 +2074,7 @@ function dismissFix() {
   color: var(--foreground-tertiary);
 }
 /* THE WEIGHT: the figure, its unit, and the chevron's box. Laid out as the edit row's
-   cell is (the field, --space-1, then the unit menu's word, --icon-gap and its --icon-xs
+   cell is (the field, --space-1, then the unit menu's word, --icon-gap and its --icon-sm
    chevron), so the figure ends where the field's does for every unit. */
 .item__cweight {
   display: flex;
@@ -2084,14 +2084,11 @@ function dismissFix() {
 }
 .item__cwchev {
   flex: none;
-  width: calc(var(--chev-w) * var(--icon-xs));
+  width: calc(var(--chev-w) * var(--icon-sm));
   margin-left: calc(var(--icon-gap) - var(--space-1));
 }
 /* a group's total and water's weight are read, not typed, and the edit row sets them
    in its derived voice (.item__weight .field:read-only): the same here */
-.item__cweight--derived {
-  font-style: italic;
-}
 .item__cweight--derived .item__cweightnum {
   color: var(--foreground-secondary);
 }
@@ -2133,7 +2130,7 @@ function dismissFix() {
   /* the fields' size and leading: the row's own text is set tighter, and the sub-line
      stood 5px a line shorter than the edit face's */
   font-size: var(--text-input);
-  line-height: var(--leading-normal);
+  line-height: var(--leading-tight);
   /* and their line breaks: a field can't take the page's `pretty` (reset.scss) */
   text-wrap: stable;
   color: var(--foreground-tertiary);
@@ -2146,10 +2143,6 @@ function dismissFix() {
 }
 .item__cgtype {
   color: var(--foreground-secondary);
-}
-.item__cvariant,
-.item__cnote {
-  font-style: italic;
 }
 @supports (field-sizing: content) {
   .item__csub {
@@ -2202,25 +2195,15 @@ function dismissFix() {
    field all the same, so the parent of a nested group read as editable (Ryan,
    2026-09-05). Same box, so the column doesn't move; muted foreground, an arrow cursor and no
    caret, so the number reads as a figure. The unit chevron beside it stays live: the
-   group's unit is still yours to pick.
-   And ITALIC, number and unit both: the row's own vocabulary for "derived". A group's
-   type line is already set in italic, and a total in the same voice reads as a sum of
-   the items inside rather than a weight of its own (Ryan, 2026-09-05: chosen over a
-   glyph before the figure, which would be one more mark to learn on the row #299 just
-   quieted). The chevron is a glyph, so it stays upright. */
+   group's unit is still yours to pick. */
 .item__weight .field:read-only {
   color: var(--foreground-secondary);
   cursor: default;
   caret-color: transparent;
-  font-style: italic;
-}
-.item__weight:has(.field:read-only) .item__unit {
-  font-style: italic;
 }
 /* the group's calorie readout, on the name line. It sat in the class column while that
    was two marks wide; one mark is narrower than "2,700 kcal". */
 .item__gkcalinline {
-  font-style: italic;
   white-space: nowrap;
   margin-left: var(--space-1);
   /* nowrap AND unshrinkable: with the reset's min-width: 0 a nowrap span can be
@@ -2847,7 +2830,7 @@ function dismissFix() {
   .item-wrap .item__name :deep(.field) {
     min-height: 0;
     padding-block: var(--space-half);
-    line-height: var(--leading-snug);
+    line-height: var(--leading-tight);
   }
   /* The sub-line sits directly under the name field here as on desktop, but the mobile
      name field is a text-tight box (padding-block 2px, see above), so the desktop tuck
@@ -3219,7 +3202,7 @@ function dismissFix() {
     grid-column: 2 / -1;
     grid-row: 1;
     padding-block: var(--space-half);
-    line-height: var(--leading-snug);
+    line-height: var(--leading-tight);
     display: flex;
     align-items: center;
   }

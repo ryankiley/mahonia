@@ -114,7 +114,7 @@ const isCurrent = (e: SwitcherRow) => !!currentShareCode && e.shareCode === curr
    light, and focusing it swapped in --background-tertiary, which WAS --surface-1 in dark,
    so the box vanished outright at 1.000:1 the moment you typed in it.
    Only the geometry is local. The radius agrees with the atom's by construction —
-   --popover-item-radius is pinned to the same `--radius-4 - --space-2` step — but it is
+   --popover-item-radius is pinned to the same `--radius-3 - --space-2` step — but it is
    named rather than repeated, because this box is concentric with THIS popover. */
 .lm__field {
   width: 100%;
@@ -133,9 +133,9 @@ const isCurrent = (e: SwitcherRow) => !!currentShareCode && e.shareCode === curr
      seventh hid perfectly behind the edge and the list read as complete; on a phone's
      44px rows it left a sliver of letter-tops instead (Ryan, 2026-11-10). A row is a
      link row's line (1.5 leading) plus its padding, or the touch floor (controls.scss). */
-  --lm-row: calc(var(--text-base) * var(--leading-normal) + 2 * var(--space-2));
+  --lm-row: calc(var(--text-base) * var(--leading-tight) + 2 * var(--space-2));
   @media (pointer: coarse) {
-    --lm-row: max(var(--touch-target), calc(var(--text-base) * var(--leading-normal) + 2 * var(--space-2)));
+    --lm-row: max(var(--touch-target), calc(var(--text-base) * var(--leading-tight) + 2 * var(--space-2)));
   }
   max-height: calc(5.5 * var(--lm-row));
   overflow-y: auto;

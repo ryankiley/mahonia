@@ -12,11 +12,10 @@
   background: var(--background-secondary);
   border-radius: var(--radius-2);
   /* a hairline ring (subtle in BOTH themes — no white glow in dark, which the
-     old --ink-derived shadow caused) + the shared floating-surface drop (--shadow-pop,
-     also used by the toast) so the two lifted surfaces read at one height */
+     old --ink-derived shadow caused) + the one floating-surface shadow */
   box-shadow:
     0 0 0 1px var(--border-strong),
-    var(--shadow-pop);
+    var(--shadow-soft);
 }
 
 // WHAT IT WILL GO INSIDE: a thread down the left and a faint tint, for a target with no

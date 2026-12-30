@@ -7,7 +7,7 @@ import { type FunctionalComponent, h, mergeProps } from "vue";
 // its path strings and nothing else, and utils/mapPins can serialise one for a map pin.
 //
 // SIZE is a named step (ICON_STROKES' keys), not a number, so a step moves in one place:
-// CSS sizes each step from its token (--icon-xs … --icon-xl, tokens.scss; main.scss
+// CSS sizes each step from its token (--icon and --icon-sm, tokens.scss; main.scss
 // applies them), and they grow with the type past 1920px. The width/height attributes are
 // a fallback for the moment before the stylesheet arrives, so every step carries the same
 // height, the default step's 20px, and the px of each step is stated only in CSS.
@@ -30,8 +30,7 @@ import { type FunctionalComponent, h, mergeProps } from "vue";
 // art's numbers are kept with the glyph, so a page has nothing to measure.
 //
 // WHY a functional component: the editor puts ~9 icons on every gear row, so a 150-item
-// list mounts ~1,450 of these, and a mode switch (Gear↔Packing) tears the rows down and
-// builds them again. The glyph data is stored under its final SVG attribute names, so a
+// list mounts ~1,450 of these. The glyph data is stored under its final SVG attribute names, so a
 // render is a plain h() over the glyph's own objects, with nothing to convert.
 //
 // To regenerate app/icons/central (after changing a pick, or a package update): install the
@@ -59,10 +58,8 @@ export type IconChoice<K extends string = string> = { key: K; label: string; ico
  *  beside 14px text and in small indicators (a chevron). A menu's tick is md, the leading
  *  icons' size, since 2026-11-27. */
 export const ICON_STROKES = {
-  xs: 1,
   sm: 1.25,
   md: 1.5,
-  xl: 1.5,
 } as const;
 export type IconSize = keyof typeof ICON_STROKES;
 

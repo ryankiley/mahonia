@@ -39,7 +39,7 @@ const searchLabel = computed(() => `Search the web for ${itemSearchName(props.it
 </template>
 
 <style scoped>
-/* The packing row lays its name cell out as a flex row (name + carrier + chevron), and a
+/* The read row can lay its name out in a flex row, and a
    flex item's automatic minimum is its MIN-CONTENT width — so a name with no space or
    hyphen in it grew this span to the whole word and ran it off the side of the phone,
    past a parent that was itself correctly bounded. `min-width: 0` lets it shrink to the
@@ -52,7 +52,6 @@ const searchLabel = computed(() => `Search the web for ${itemSearchName(props.it
    actually called that) */
 .iname__unnamed {
   color: var(--foreground-tertiary);
-  font-style: italic;
 }
 /* read-only search link: a DOTTED underline marks the product NAME as a lookup link.
    Soft colour, firming to --foreground-secondary on hover/focus, never primary foreground.
@@ -67,7 +66,7 @@ const searchLabel = computed(() => `Search the web for ${itemSearchName(props.it
      line, so this costs the layout nothing and takes a name link from the 19px its text
      happens to occupy up past the 24px minimum. Every row on a shared list is one of
      these, read on a phone, and a short name ("Pot", "i") was a genuinely hard tap. */
-  padding-block: 0.22rem;
+  padding-block: var(--space-1);
   text-decoration-line: underline;
   text-decoration-style: dotted;
   text-decoration-color: var(--underline);

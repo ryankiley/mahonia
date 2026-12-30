@@ -27,7 +27,7 @@ defineProps<{
 .mapslink {
   --up: var(--maps-up, var(--space-4));
   --down: var(--maps-down, var(--space-2));
-  --after: var(--maps-after, var(--space-6));
+  --after: var(--maps-after, var(--space-5));
   display: inline-flex;
   align-items: center;
   flex: none;

@@ -698,7 +698,7 @@ async function exportGear(kind: string) {
              both. -->
         <div v-if="!hasGear" class="vault__auth vault__mid">
           <h1 class="visually-hidden">My Gear</h1>
-          <SvgIcon :icon="IconSafeSimple" size="xl" class="page__mark" aria-hidden="true" />
+          <SvgIcon :icon="IconSafeSimple" class="page__mark" aria-hidden="true" />
           <p class="vault__sentline">{{ VAULT_ASK }}</p>
           <button type="button" class="btn btn--primary" @click="openAccount">Sign in</button>
         </div>
@@ -878,7 +878,7 @@ async function exportGear(kind: string) {
                your gear" told a signed-in visitor who'd lost signal that their gear was
                gone. The line above says what is true then. -->
           <div v-if="emptyShown" class="vault__mid">
-            <SvgIcon :icon="emptyTab.icon" size="xl" class="page__mark" aria-hidden="true" />
+            <SvgIcon :icon="emptyTab.icon" class="page__mark" aria-hidden="true" />
             <p class="vault__sentline">{{ emptyTab.text }}</p>
             <div v-if="emptyTab.kit || emptyTab.add || emptyTab.list" class="vault__emptyacts">
               <!-- New kit is the page's one action here, so it is drawn as one; pressed,
@@ -978,7 +978,7 @@ async function exportGear(kind: string) {
    left-aligned list of gear, which is why this is scoped to the signed-out block
    rather than the page. */
 .vault__auth {
-  padding-block: var(--space-5) var(--space-6);
+  padding-block: var(--space-5) var(--space-5);
 }
 /* balance, as the gear pane's copy of this sentence takes: it's centred, so a
    ragged right edge reads as a mistake rather than as rag, and at a narrow window
@@ -1034,7 +1034,7 @@ async function exportGear(kind: string) {
   height: 100%;
   padding-inline: var(--space-3);
   margin-inline: 0; /* over the bare trigger's reach */
-  gap: var(--btn-icon-gap);
+  gap: var(--icon-gap);
   border-radius: var(--radius-2);
   background: var(--background-field);
   font-weight: var(--font-weight-regular);
@@ -1110,12 +1110,12 @@ async function exportGear(kind: string) {
    less the signed-out page's own top padding: it then sits where the signed-out prompt
    does, which has nothing over it, and doesn't step down the page when you sign in.
    Every one of these lands a little above the middle of the window, where a lone block
-   reads as centred. The sum, term by term: the tabs (--control-compact and ModeBar's
+   reads as centred. The sum, term by term: the tabs (--control-h and ModeBar's
    two --space-1), their margin (--space-1 + --space-5), the title (its two --space-1 and
    one line of page-title type) and its margin (--space-5), the page's --space-1 top
    padding, less the signed-out page's --space-5. */
 .vault__body > .vault__mid {
-  padding-bottom: calc(var(--control-compact) + 6 * var(--space-1) + var(--space-5) + var(--text-page-title) * var(--leading-tight));
+  padding-bottom: calc(var(--control-h) + 6 * var(--space-1) + var(--space-5) + var(--text-page-title) * var(--leading-tight));
 }
 /* the kit's name is typed where its button was, so it is centred as the button was */
 .vault__mid :deep(.addfolder__input) {
@@ -1139,7 +1139,7 @@ async function exportGear(kind: string) {
 }
 /* "New kit" a section's gap below the last kit, as the kits stand from each other */
 .vault__addkit {
-  margin-top: var(--space-6);
+  margin-top: var(--space-5);
 }
 /* The list's mode bar, in the list's exact spot: the editor's body pads its top by
    --space-1 (.editor__body) where a page pads by --space-5 (.page), so this page takes
