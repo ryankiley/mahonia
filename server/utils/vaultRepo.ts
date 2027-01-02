@@ -599,7 +599,7 @@ function gearKeyOf(r: Pick<Row, "normKey" | "weightMg" | "weightPinned" | "kind"
 /**
  * Fold a list's gear into a vault, reporting only HOW MANY rows were written.
  *
- * The shape almost every caller wants (the claim backfill, the tests), kept so
+ * The shape the tests want, kept so
  * the one caller that needs to know WHICH gear landed — the capture endpoint,
  * which tells the editor what it may stop offering to save — doesn't push a
  * second return value through eighty call sites.

@@ -25,7 +25,7 @@ export function playOnce(el: HTMLElement, cls: string, ms: number): () => void {
 
 <script setup lang="ts">
 import { IconDotGrid1x3Horizontal, IconShareAndroid, IconSafeSimple } from "~/icons/central";
-import { SvgIcon, type IconNode } from "~/utils/icon";
+import { SvgIcon } from "~/utils/icon";
 import type { Spring } from "~/utils/spring";
 import { motionIsInstant } from "~/plugins/inputModality.client";
 // The ⋯ menu's own glyphs are NOT here — they ride its lazy chunk (EditorMenu);

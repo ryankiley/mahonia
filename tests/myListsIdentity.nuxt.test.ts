@@ -12,7 +12,6 @@ import { snapshotFor as baseSnapshot } from "./helpers/list";
 import { stubLocalStorage } from "./helpers/storage";
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import type { ListSnapshot, MyListEntry } from "~~/shared/types";
-import { madeHere } from "~/composables/useMyLists";
 
 // The real store is IndexedDB and there isn't one. Deletes are RECORDED rather than
 // swallowed: "the row goes, the on-device copy stays" is the whole distinction

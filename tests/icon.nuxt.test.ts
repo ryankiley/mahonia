@@ -53,7 +53,7 @@ describe("SvgIcon", () => {
   });
 
   it("passes class and aria-hidden through to the svg, beside its own", () => {
-    const out = svgOpen(html({ icon: central.IconFormSquare, size: "sm" }, { class: "item__boxicon is-on", "aria-hidden": "true" }));
+    const out = svgOpen(html({ icon: central.IconTrashCan, size: "sm" }, { class: "item__boxicon is-on", "aria-hidden": "true" }));
     expect(out).toMatch(/class="svgicon svgicon--sm item__boxicon is-on"/);
     expect(out).toMatch(/aria-hidden="true"/);
   });
@@ -61,11 +61,11 @@ describe("SvgIcon", () => {
 
 describe("width", () => {
   it("is the art's own, its line included", () => {
-    // the pin's path runs from 5 to 19
-    const out = svgOpen(html({ icon: central.IconMapPin }));
-    expect(out).toContain('viewBox="4.1 0 15.8 24"');
+    // the arrow's lines run from 6.25 to 18
+    const out = svgOpen(html({ icon: central.IconArrowUpRight }));
+    expect(out).toContain('viewBox="5.4 0 13.6 24"');
     // the same shape, which is what CSS keeps at every size
-    expect(out).toContain('width="13.17" height="20"');
+    expect(out).toContain('width="11.33" height="20"');
   });
 
   it("reads a curve where it's drawn, not at the points that pull it", () => {

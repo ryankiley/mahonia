@@ -81,7 +81,7 @@ describe("snapshot diff/apply round-trips", () => {
     const r = rnd(42);
     for (let n = 0; n < 200; n++) {
       const mk = () => {
-        const fs = Array.from({ length: Math.floor(r() * 4) }, (_, i) => folder("f" + Math.floor(r() * 5), { name: "n" + Math.floor(r() * 9), sortOrder: Math.floor(r() * 5) }));
+        const fs = Array.from({ length: Math.floor(r() * 4) }, () => folder("f" + Math.floor(r() * 5), { name: "n" + Math.floor(r() * 9), sortOrder: Math.floor(r() * 5) }));
         const fids = [...new Set(fs.map((f) => f.id))];
         const folders = fids.map((id) => fs.find((f) => f.id === id)!);
         const items = Array.from({ length: Math.floor(r() * 8) }, () => {

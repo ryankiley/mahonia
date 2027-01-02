@@ -16,7 +16,6 @@ import {
   sliceAlong,
   snapAlong,
 } from "../shared/polyline";
-import { approxM } from "../shared/routeCodec";
 import { distToLine } from "./helpers/trailTiles";
 
 // The route's shape is the app's first stored geography, and the first value here that a

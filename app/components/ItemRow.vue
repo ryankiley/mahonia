@@ -90,7 +90,7 @@ const { hasVault, vaultKnown } = useVaultAccess();
 // THIS LIST's gear, and at what weight. It belongs to the open list, which asked
 // once when it opened (useGearList.askVaultGear) — so a 150-row list reads two
 // refs rather than holding a cache of its own.
-const { vaultGear, vaultGearAsked, vaultGearSettled } = c;
+const { vaultGear, vaultGearAsked } = c;
 
 // ---- nesting: children render as the SAME row, indented under this one ----
 // A row with children is a "group": its weight column shows the group total (own +

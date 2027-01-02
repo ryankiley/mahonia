@@ -10,7 +10,6 @@ import { hikeReadings } from "../shared/hikeReadings";
 import { hikeStretches, mainLine } from "../shared/hikes";
 import { applyOps, seedRouteEnds } from "../shared/ops";
 import {
-  cumulativeM,
   decodePolyline,
   encodePolyline,
   joinPieces,
