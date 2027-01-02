@@ -237,7 +237,6 @@ export function useRouteMapEdit(d: EditDeps) {
   const picked = ref<number | null>(null);
   const canUndo = computed(() => (version.value, editor.value?.canUndo ?? false));
   const canRedo = computed(() => (version.value, editor.value?.canRedo ?? false));
-  const edited = computed(() => (version.value, editor.value?.edited ?? false));
   /** a press of a tool down on the map */
   const gesture = shallowRef<(Press & Act) | null>(null);
   /** Where the last line ends, while the pen is out and its way back could be added: the place
@@ -1421,7 +1420,6 @@ export function useRouteMapEdit(d: EditDeps) {
     note,
     canUndo,
     canRedo,
-    edited,
     segmentCount,
     dayList,
     segments,

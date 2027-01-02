@@ -3230,20 +3230,16 @@ onBeforeUnmount(() => {
   // uncovers its contents from the bottom up, rather than cutting through the last row of them
   // (Ryan, 2026-12-22: "a motion blip at the bottom")
   justify-content: flex-end;
-  // one more of the map's controls, at their size, while it holds only its buttons (Ryan,
-  // 2026-12-21: "done and cancel seem like a different density than the map controls")
-  --editbar-pad: var(--space-1);
+  // a panel: a popover's padding, its words a step further in (LinkPanel; Ryan, 2026-12-21)
+  --editbar-pad: var(--space-3);
   padding: var(--editbar-pad);
   // a button's round end, and the padding round it
   border-radius: calc(var(--routemap-button) / 2 + var(--editbar-pad));
   color: var(--map-foreground-primary);
 }
-// With something to say or days to list it's a panel: a popover's padding, its words a step
-// further in (LinkPanel; Ryan, 2026-12-21), and a phone's is the map's width, inset as the tools
-// over it are.
+// With something to say or days to list, which is whenever it is up, a phone's is the map's
+// width, inset as the tools over it are.
 .routemap__editbar:has(> .routemap__editnote:not(:empty), > .daylines, > .pathpanel) {
-  --editbar-pad: var(--space-3);
-
   @media (max-width: 480px) {
     width: auto;
   }

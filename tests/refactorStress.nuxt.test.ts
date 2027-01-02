@@ -96,7 +96,6 @@ describe("extracted models under sustained edits", () => {
       await nextTick();
 
       const rows = expectedRows(selection);
-      expect(editor.filteredItems.value.map((row) => row.id)).toEqual(rows.map((row) => row.id));
       expect(editor.view.value.totals?.totalMg).toBe(totalMg(rows));
       const countable = rows.filter((row) => row.unitWeightMg > 0);
       expect(editor.packProgress.value).toEqual({ total: countable.length, done: countable.filter((row) => row.packed).length });

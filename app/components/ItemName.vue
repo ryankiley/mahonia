@@ -10,7 +10,7 @@ import { shownName } from "~~/shared/weights";
 // see shared/variantShown), so the name line reads the same everywhere.
 // A custom-renamed item (nameOverridden) drops the brand and shows just the name.
 //
-// With `search` (the read-only share views), the product name becomes a web-search
+// On the read-only share views, its one home, the product name is a web-search
 // link. Water / unnamed rows resolve to no link (itemSearchUrl → null), so they render
 // as plain text. So does a GROUP: its name is a heading the person wrote over the rows
 // inside it ("Tent", "Day 2"), not a product to look up, and the rows under it carry
@@ -18,12 +18,12 @@ import { shownName } from "~~/shared/weights";
 // — the FACT, not a guess. A nameless group gets a stand-in label rather than
 // rendering an empty line with a weight beside it; a nameless leaf renders as the
 // blank it is.
-const props = defineProps<{ item: Item; search?: boolean; group?: boolean }>();
+const props = defineProps<{ item: Item; group?: boolean }>();
 const main = computed(() => shownName(props.item));
 // A group reaches these views unnamed when nesting wrapped a weighed row that had no
 // gear type to take (useGearList.containerFor) — it starts empty, awaiting a name.
 const unnamed = computed(() => props.group && !main.value);
-const href = computed(() => (props.search && !props.group && !props.item.groupName ? itemSearchUrl(props.item) : null));
+const href = computed(() => (!props.group && !props.item.groupName ? itemSearchUrl(props.item) : null));
 const searchLabel = computed(() => `Search the web for ${itemSearchName(props.item)}`);
 </script>
 

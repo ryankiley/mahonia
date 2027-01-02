@@ -708,10 +708,10 @@ describe("a day picked, then drawn", () => {
     expect(edit.segments.value.map((s) => s.days)).toEqual([[0], [1]]);
     edit.select(1);
     edit.split(2);
-    expect(edit.edited.value).toBe(true);
+    expect(edit.canUndo.value).toBe(true);
     edit.undo();
     expect(edit.segments.value.map((s) => s.days)).toEqual([[0], [1]]);
-    expect(edit.edited.value).toBe(false);
+    expect(edit.canUndo.value).toBe(false);
     edit.redo();
     await edit.leave();
     expect(lastDays(save)).toEqual([[0], [1, 2]]);
@@ -755,7 +755,7 @@ describe("a path selected", () => {
     again.select(0);
     again.split(2);
     again.undo();
-    expect([again.dayCount.value, again.path.value?.pieces, again.edited.value]).toEqual([1, 1, false]);
+    expect([again.dayCount.value, again.path.value?.pieces, again.canUndo.value]).toEqual([1, 1, false]);
     again.redo();
     expect([again.dayCount.value, again.path.value?.pieces]).toEqual([2, 2]);
   });
