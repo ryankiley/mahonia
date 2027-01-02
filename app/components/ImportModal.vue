@@ -10,7 +10,6 @@ import type { CatalogSearchResult } from "~~/shared/catalogSearch";
 import { MAX_TITLE_LEN } from "~~/shared/ops";
 import { editLinkPath, shareCodeInText } from "~~/shared/links";
 import { pickListMeta, type ListData, type ListMeta, type ListSnapshot } from "~~/shared/types";
-import { SvgIcon } from "~/utils/icon";
 
 // "Import a list" dialog — mint a NEW list from a LighterPack share link, a
 // Mahonia link, a pasted CSV, spreadsheet cells, Markdown table or typed list
