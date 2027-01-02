@@ -19,7 +19,7 @@ import { textDraft } from "~/composables/useLinkPanel";
 // One row sits under the title holding either "Add a trail" or the link itself, so
 // the affordance occupies exactly the slot its result will — adding a link swaps the row
 // in place rather than moving it. The affordance rests quiet and darkens on hover — it
-// used to hide until hovered, and the note by .head__meta says why that changed. A
+// used to hide until hovered, and the note in the styles below says why that changed. A
 // resolved link raises a card with the destination and its actions: on hover where
 // there's a pointer that hovers, on a press on the name everywhere (see `pinned`). ONE
 // card, one layout, every device. The title lives in here rather than beside it so DOM
@@ -746,17 +746,8 @@ function openFields(next: "add" | "edit") {
    lift to --foreground-primary under the pointer or keyboard focus; the icon inherits
    currentColor, so it lifts with the text. Restating the resting colour here used to TIE
    the atom's hover on specificity (scoping adds a [data-v-] attribute) and win on order,
-   so the button never answered the pointer; the scoped block now says only what is this
-   button's. */
-.head__add {
-  /* BOTH properties in one declaration, including the opacity the media query below
-     animates. `transition` is a shorthand: a second declaration replaces the whole list
-     rather than adding to it, so a `transition: opacity …` down there would silently drop
-     the colour ease and the hover would snap. */
-  transition:
-    opacity var(--spring-fade-dur) var(--spring-fade),
-    color var(--spring-fade-dur) var(--spring-fade);
-}
+   so the button never answered the pointer; the ease is the atom's too, so there is
+   nothing left here to say. */
 /* how many trails, where the affordance would be and laid out as it is: a fact, so nothing
    answers a pointer, as the share page's (ReadonlyListView .view__dates) */
 .head__count {
@@ -766,9 +757,6 @@ function openFields(next: "add" | "edit") {
   color: var(--foreground-tertiary);
   white-space: nowrap;
 }
-/* Hover-capable pointers only. On touch there IS no hover, so these stay painted —
-   hiding them would leave phone users with no way to reach the field at all. Opacity,
-   not display, so nothing reflows as the affordance comes and goes. */
 /* The meta affordances used to hide until the title block was hovered.
    That was defensible when there was ONE of them and the row was
    otherwise empty; with trail and dates side by side, the row is a real part of the

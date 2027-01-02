@@ -456,25 +456,9 @@ function onMove(e: PointerEvent) {
 }
 const onLeave = () => (hoverX.value = null);
 
-/**
- * Evenly spaced marks across the drawing, each the distance over it. CSS decides how many are
- * shown; this just supplies the full set.
- *
- * TWENTY-FIVE, and the number is doing work. Every count shown has to contain the start,
- * the midpoint and the end, and each has to be a subset of the next so no mark ever
- * appears at one width and vanishes at another — which means the counts must all divide
- * the same span. 24 divides by 12, 6 and 4, so 3, 5 and 7 marks all fall out of one array
- * and all include index 0, 12 and 24.
- *
- * Rendering 9 instead (the first thing I tried) only offered 3, 5 and 9, because 8 has no
- * factor giving seven. That forced a jump from 5 straight to 9, which was too dense for
- * the column — and the column is the real constraint: it caps at ~85rem, so the chart is
- * 1333px wide on a 2560px monitor and exactly as wide on a 3440px one. There is no width
- * to grow into, so the top rung has to be chosen to look right at that one size.
- */
-const scaleTicks = computed(() =>
-  Array.from({ length: 25 }, (_, i) => Math.round(groundAt((VB_W * i) / 24).m)),
-);
+/** Three marks across the drawing, the ends and the middle, each the distance over it: a
+ *  frame of reference, and the cursor reads the rest. */
+const scaleTicks = computed(() => [0, 0.5, 1].map((f) => Math.round(groundAt(VB_W * f).m)));
 /** Where the route breaks, each hike under a scale of its own, from 0 to its own length: a sum
  *  running on across a drive is a distance nobody walks (Ryan, 2026-12-22: "not sure I agree
  *  with showing it as cumulative mileage vs new mileage per hike"). A route walked straight
@@ -730,14 +714,6 @@ const id = useId();
   .tprofile__hike span {
     display: none;
   }
-}
-/* Three at every width, the ends and the middle: a frame of reference, and the cursor reads the
-   rest. */
-.tprofile__scale span {
-  display: none;
-}
-.tprofile__scale span:nth-child(12n + 1) {
-  display: block;
 }
 /* Actual dots, not dashes. A zero-length dash with a ROUND cap renders as a circle whose
    diameter is the stroke width — `2 3` drew stubby rectangles instead, which read as a

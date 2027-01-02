@@ -40,7 +40,7 @@ import { effectiveClassificationInFolder, formatKcal, formatWeight, isBareGroup,
 import { itemQtyLabel } from "~~/shared/water";
 import { consumableIcon } from "~/utils/itemMarks";
 
-// The share view's row (/s): name (a web-search link via <ItemName search>),
+// The share view's row (/s): name (a web-search link via <ItemName>),
 // amount, line weight — and its nested children, rendered the SAME way one level down
 // (indented), exactly mirroring the editor. Deliberately its OWN component, not ItemRow
 // with a flag — the read pages must not pull the editor graph (autocomplete, drag,
@@ -193,7 +193,7 @@ const rowPerson = computed(() =>
   <div>
     <div class="item-row item item--ro">
       <span class="item__roname t-clip" :class="{ 'item__roname--group': isParent }">
-        <span class="item__ronametext" :class="{ 't-clip': isParent }"><ItemName :item="item" :group="isParent" search /><span v-if="lineKcal && !isContextOnly" class="item__class"> · {{ formatKcal(lineKcal) }} kcal</span><!--
+        <span class="item__ronametext" :class="{ 't-clip': isParent }"><ItemName :item="item" :group="isParent" /><span v-if="lineKcal && !isContextOnly" class="item__class"> · {{ formatKcal(lineKcal) }} kcal</span><!--
           who carries it — the dot names the person in colour, the hidden text names
           them for flattened readers of this SSR'd page (the class-mark precedent)
         --><span v-if="rowPerson" class="item__carrier"><span class="swatch item__carrier-dot" :style="{ background: personColor(rowPerson) }" aria-hidden="true" /><span class="item__carrier-name">{{ rowPerson.name }}</span><span class="visually-hidden"> carries this</span></span></span>

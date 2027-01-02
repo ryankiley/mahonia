@@ -1836,14 +1836,8 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
    the next row in it, as .folder__add is under a folder's items. */
 .plan__wpadd {
   display: flex;
-  column-gap: var(--space-5);
   padding-block: calc(var(--row-pad-field) - 1px) var(--row-pad-field);
   border-top: 1px solid var(--border-primary);
-}
-/* …and when the list is empty, the add row IS the first row, so it drops its rule, the same
-   exception .folder__add--first makes for an empty folder */
-.plan__wplist:empty + .plan__wpadd {
-  border-top: 0;
 }
 /* what the trail link's card and panel hang from, and as wide as they get (HikeTrail) */
 .plan__hikeline {

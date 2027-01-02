@@ -151,7 +151,6 @@ export function useGearEditorView({
     clearChecks,
     emptyFilterName,
     everPlan,
-    filteredItems,
     filterCaption,
     hasUnassigned,
     headline,

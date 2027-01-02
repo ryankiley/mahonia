@@ -732,8 +732,8 @@ const menu = useItemMenu();
 // $bp-stack (720px): the stacked row carries ⋯ + grip and the rest live in the ⋯ menu,
 // the grid row carries every action inline and never shows the ⋯. Both sets used to be
 // built on every row and one hidden, about 30 elements and five components a row; a list
-// of 200 built 6,000 elements nobody could see. Built for the width now, with the CSS
-// left as it was, so a width this misses still lands on the right set.
+// of 200 built 6,000 elements nobody could see. Built for the width now, read at the
+// stylesheet's own breakpoint, so the two can't disagree.
 const stacked = useMediaQuery("(max-width: 720px)");
 
 // ---- the class popover ----
@@ -2651,13 +2651,6 @@ function dismissFix() {
   overflow: visible;
 }
 
-/* the ⋯ overflow menu is the stacked row's: the grid shows every action inline (below) */
-.item__more {
-  @media not all and (max-width: $bp-stack) {
-    display: none;
-  }
-}
-
 /* ---- carried by ---- */
 /* NO .item__mark ground on this one, unlike the classification toggles. That atom
    clips its pill to the CONTENT box, and .btn--icon is padding:0 at --icon-btn — so
@@ -2879,23 +2872,8 @@ function dismissFix() {
      four-figure weight, so "1 × 1,588 g" one level down ran its grip off the side of
      every iPhone but the largest; at 375 even a top-level six-figure weight went ~15px
      over. Two icons is what the line can hold, and the drag grip and the menu that
-     carries everything else are the two that have to be reachable.
-     Hide each departed one's BOX, not just the button in it. Two of them sit inside a
-     <Tooltip>, which renders a .tooltip-trigger wrapper, and the nesting menu has its
-     own .menu div — hiding only the button leaves those wrappers as zero-width flex
-     items, and a zero-width flex item still takes its share of the cluster's gap. That
-     was three phantom 4px gaps inside a cluster whose visible content is two buttons,
-     and the nesting one is CONDITIONAL (a group row offers no nest action), so the
-     cluster came out 4px narrower on group rows than on the rest — enough to knock
-     those rows out of the column the classification cell now rides. :has() is what
-     reaches a wrapper from the hidden button inside it; the alternative is a class per
-     Tooltip, which is markup spent on saying what the button already says. */
-  .item__nest,
-  .item__actions .tooltip-trigger:has(.item__vault-btn),
-  .item__actions .tooltip-trigger:has(.item__dup),
-  .item__actions .tooltip-trigger:has(.item__del) {
-    display: none;
-  }
+     carries everything else are the two that have to be reachable. The rest are not
+     built at this width at all (`stacked` in the script), so there is nothing to hide. */
   /* The classification cell is one mark of a fixed size, so there is nothing to
      shrink: it holds its size beside the other controls.
      THE AUTO MARGIN LIVES HERE, not on .item__actions. The weight field is
