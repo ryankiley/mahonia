@@ -4,8 +4,6 @@
 // in a server context stays inert.
 
 import { recall, remember } from "../utils/remember";
-import { motionIsInstant } from "../plugins/inputModality.client";
-import { springCss } from "../utils/spring";
 
 export type EditorMode = "edit" | "plan";
 export const MODE_ORDER: EditorMode[] = ["edit", "plan"];
@@ -28,14 +26,8 @@ function create() {
   // zoom across switches.
   const everPlan = ref(mode.value === "plan");
 
-  // WHICH VIEW IS ON SCREEN: the mode's own, half a fade late. A switch is a crossfade
-  // through the page's background, and the fade is a cover's, not the views'
-  // (atoms/modeswitch.scss): it comes down over the view that leaves, the views change places
-  // under it, and it lifts off the one that arrives. So the views swap when the cover is
-  // opaque, and until then the one that leaves is the one shown. A switch with no motion
-  // swaps at once, and one taken back while the cover is still coming down never swaps.
-  const shown = ref<EditorView>(viewOf(mode.value));
-  let swapTimer: ReturnType<typeof setTimeout> | undefined;
+  // which view is on screen: the mode's own, a beat late
+  const { shown, switching } = useShownView(() => viewOf(mode.value));
 
   watch(mode, (m) => {
     remember(MODE_KEY, m);
@@ -43,13 +35,9 @@ function create() {
       everPlan.value = true;
       tally("trip_opened");
     }
-    clearTimeout(swapTimer);
-    const to = viewOf(m);
-    if (motionIsInstant()) shown.value = to;
-    else if (to !== shown.value) swapTimer = setTimeout(() => (shown.value = to), springCss("fade").duration / 2);
   });
 
-  return { mode, shown, everPlan };
+  return { mode, shown, switching, everPlan };
 }
 
 export function useEditorMode() {

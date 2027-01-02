@@ -27,7 +27,7 @@ export function useGearEditorView({
   const controller = useGearList();
   const snapshot = controller.snapshot;
   const totals = controller.totals;
-  const { mode, shown, everPlan } = useEditorMode();
+  const { mode, shown, switching, everPlan } = useEditorMode();
 
   // The three row tables a structural edit rebuilds. Each keeps last time's array for any
   // group whose rows didn't change (keepUnchangedGroups, shared/weights), so an add, a
@@ -164,6 +164,7 @@ export function useGearEditorView({
     personFilterAttr,
     personSlotById,
     shown,
+    switching,
     sortedFolders,
     tripLengthM,
     ungrouped,

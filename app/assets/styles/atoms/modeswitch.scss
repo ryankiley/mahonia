@@ -1,22 +1,13 @@
 // ── THE MODE SWITCH ──────────────────────────────────────────────────────────
-// What moves when the editor changes between Gear and Trip. Keyed on the editor body's
-// attributes, never on enter/leave classes, so a switch is one CSS pass and mounts nothing.
-// data-mode is the view picked; data-shown is the view on screen, the mode's own half a
-// fade late, because the views change places under the crossfade's cover (below).
+// What moves when a list changes between Gear and Trip, in the editor and on the share
+// page: a crossfade through the page. Which view is on screen, and when, is useShownView's.
 // A switch made from the keyboard runs none of it: atoms/modality.scss zeroes the springs'
-// lengths, which is every duration and delay here.
-.editor__body {
-  --mode-slot: calc(var(--spring-fade-dur) / 2);
-  --t-out: var(--mode-slot) var(--spring-fade);
-  /* counted from the views' swap, which is --mode-slot after the press */
-  --t-uncover: var(--spring-fade-dur) var(--spring-fade) calc(var(--spring-step-dur) / 2);
-}
+// lengths, which is every duration here.
 
-// ── Gear ↔ Trip: a crossfade ─────────────────────────────────────────────────
-/* THE VIEW THAT ISN'T ON SCREEN is display: none, keyed on the body's data-shown: out
-   of layout, paint, find-in-page, the tab order and the accessibility tree in every
-   engine. Its boxes are built again each time it comes back (80ms for a 190-row list
-   in WebKit, 35 for a 12-day plan, a few in Chromium), and that is spent where the
+/* THE VIEW THAT ISN'T ON SCREEN is display: none, keyed in the editor on the body's
+   data-shown: out of layout, paint, find-in-page, the tab order and the accessibility tree
+   in every engine. Its boxes are built again each time it comes back (80ms for a 190-row
+   list in WebKit, 35 for a 12-day plan, a few in Chromium), and that is spent where the
    cover below is opaque, in a frame nobody sees.
    Skipping it instead (content-visibility: hidden keeps the boxes: 10ms and 5 to come
    back) was tried and is not enough on its own: WebKit lets Tab walk into what it
@@ -31,27 +22,29 @@
 .editor__body:not([data-shown="plan"]) [data-view="plan"] {
   display: none !important;
 }
-/* THE TRIP SWITCH IS A CROSSFADE THROUGH THE PAGE, AND THE FADE IS A COVER'S. A sheet
-   the colour of the page lies over the views' box (GearEditor's .editor__views), clear
-   at rest. A switch to or from Trip brings it down over the view that leaves (--t-out);
-   --mode-slot after the press it is opaque and the views change places under it
-   (data-shown catches up with data-mode, useEditorMode's timer); then it lifts off the
-   view that arrives (--t-uncover), which has stood on its final pixels since the swap.
-   What reaches the eye is what a view fading on its own opacity gave, on the same
-   springs and the same beats, and the page's one heavy frame, the views changing
-   places, falls where the screen is blank anyway.
+
+/* THE FADE IS A COVER'S. A sheet the colour of the page lies over the box that holds the
+   two views, clear at rest. A switch brings it down over the view that leaves; a third
+   of a fade after the press it hides what's under it and the views change places; then it lifts off the
+   view that arrives, which has stood on its final pixels since the swap. So the page's one
+   heavy frame, the views changing places, falls where the screen is blank anyway.
+   It goes down on the fade spring and lifts on the step: the fade is most of the way there in
+   its first two frames, which clears a view you are done with and makes one arriving pop.
    Why not the views' own opacity: to blend a view the browser paints all of it into a
    layer of its own, and WebKit paints the whole list for that, top to bottom, when
    the fade starts and again when it ends: 100ms and more each on a 190-row list
    (measured 2026-12-07), in the middle of the motion. The cover has nothing in it, so
    it blends for free in every engine.
-   While it comes down it takes the pointer: a press in that sixth of a second used to
+   While it comes down it takes the pointer: a press in that moment used to
    land on the view that was leaving, and tick a row you could no longer see.
    It reaches past the box by what a view hangs outside it: a row's grip and a day's
    kind button in the gutter (--space-4, the page's own, so on a phone it stops at the
    screen's edge), a focus ring above and below. One below the top bar, so everything
    in a view is under it and the bar is not. */
-.editor__views::after {
+.viewswap {
+  position: relative;
+}
+.viewswap::after {
   content: "";
   position: absolute;
   inset: calc(-1 * var(--space-1)) calc(-1 * var(--space-4));
@@ -59,11 +52,10 @@
   background: var(--background-primary);
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--t-uncover);
+  transition: opacity var(--spring-step-dur) var(--spring-step);
 }
-.editor__body[data-mode="plan"]:not([data-shown="plan"]) .editor__views::after,
-.editor__body:not([data-mode="plan"])[data-shown="plan"] .editor__views::after {
+.viewswap.is-switching::after {
   opacity: 1;
   pointer-events: auto;
-  transition: opacity var(--t-out);
+  transition: opacity calc(var(--spring-fade-dur) / 2) var(--spring-fade);
 }

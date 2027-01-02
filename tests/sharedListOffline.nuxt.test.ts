@@ -444,7 +444,7 @@ describe("a share page come back to after a while", () => {
       .findAll('[role="radio"]')
       .find((mode) => mode.text().includes("Trip"))!
       .trigger("click");
-    expect(shows(page, ".view__folders")).toBe(false);
+    await vi.waitFor(() => expect(shows(page, ".view__folders")).toBe(false));
 
     edit("Timberline", {});
     comeBack(AWHILE);

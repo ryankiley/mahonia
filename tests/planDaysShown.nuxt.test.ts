@@ -73,7 +73,7 @@ describe("a day picked under the editor's trip map", () => {
   // the panel stays mounted behind the gear, and a pick held across a trip there: Days 1
   // and 3 looked gone on the way back (2026-12-20 walkthrough)
   it("starts every return to the Trip tab on all of them", async () => {
-    // the view on screen, which a switch swaps half a fade after the press; the editor's
+    // the view on screen, which a switch swaps a beat after the press; the editor's
     // one for the page, so it goes back as it was for the next file
     const { shown: onScreen } = useEditorMode();
     const was = onScreen.value;
