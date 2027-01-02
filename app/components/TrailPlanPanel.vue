@@ -943,13 +943,13 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
 <template>
   <section class="plan" aria-label="Trip plan">
     <!-- The trip's distance is the one Headline in GearEditor, shared with the weight the
-         other two views show — the same element, so switching view changes the number
+         Gear view shows — the same element, so switching view changes the number
          without the figure unmounting and re-counting under you. It has the display size
          because it is entered, or exactly summed from what was entered; the burn
          estimates stay small on purpose, so the least certain number on the page never
          gets the most typographic mass. -->
 
-    <!-- THE FIGURES ROW, in the seat the totals row holds in the other two views.
+    <!-- THE FIGURES ROW, in the seat the totals row holds in the Gear view.
          Flipping between Gear and Trip should look like one number changing and one
          row of small figures changing under it — not like two different pages. So this is
          the first thing under the headline in both, and what differs (rows here, a chart
@@ -1119,7 +1119,7 @@ const distanceValue = (m: number | undefined) => distanceFieldValue(m, distanceU
              ghost day becomes real on its first note, as on its first distance. With none, it is
              offered while the heading is being edited, as a row's is (Ryan, 2026-12-29). -->
         <Transition name="reveal">
-          <div v-if="d?.note || notingDay === i" class="reveal plan__daynoteline tripday__noteline">
+          <div v-if="d?.note || notingDay === i" class="reveal tripday__noteline">
             <NoteField :value="d?.note" voice="plan__daynote" :label="`Note for day ${i + 1}`" @change="commitDayText(d, i, 'note', $event)" />
           </div>
         </Transition>

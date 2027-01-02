@@ -27,7 +27,7 @@ type Verify =
   | { hangs: true }
   | { ok: true; sweep: boolean }
   | { ok: false; reason: "invalid" }
-  | { ok: false; reason: "confirm"; email: string; asked: boolean; evicts: boolean };
+  | { ok: false; reason: "confirm"; email: string; asked: boolean };
 let verify: Verify = { ok: false, reason: "invalid" };
 /** how many times the link has reached the server */
 let verifyAsked = 0;
@@ -144,7 +144,7 @@ describe("the page a sign-in link lands on", () => {
   });
 
   it("asks over the bare address when no page is remembered", async () => {
-    verify = { ok: false, reason: "confirm", email: "a@example.com", asked: true, evicts: false };
+    verify = { ok: false, reason: "confirm", email: "a@example.com", asked: true };
     await arrived();
     expect(navigateTo.mock.calls).toEqual([["/", { replace: true }]]);
     expect(link().open).toBe(true);
@@ -180,7 +180,7 @@ describe("the dialog a sign-in link asks in", () => {
   }
 
   it("is the sign-in card, titled for the question", async () => {
-    const w = await asked({ ok: false, reason: "confirm", email: "a@example.com", asked: true, evicts: true });
+    const w = await asked({ ok: false, reason: "confirm", email: "a@example.com", asked: true });
     const card = w.get('[role="dialog"]');
     expect(card.attributes("aria-label")).toBe("Sign in as a@example.com?");
     expect(card.get(".signin__head h2").text().replace(/\s+/g, " ")).toBe("Sign in as a@example.com?");
@@ -198,17 +198,17 @@ describe("the dialog a sign-in link asks in", () => {
   });
 
   it("asks only whether the address is yours for a link nobody's browser asked for", async () => {
-    const w = await asked({ ok: false, reason: "confirm", email: "a@example.com", asked: false, evicts: false });
+    const w = await asked({ ok: false, reason: "confirm", email: "a@example.com", asked: false });
     expect(w.get(".signin__body p").text().replace(/\s+/g, " ")).toBe("Only sign in if this address is yours.");
   });
 
   it("holds the yes until the question has been on screen a moment", async () => {
-    const w = await asked({ ok: false, reason: "confirm", email: "a@example.com", asked: true, evicts: false });
+    const w = await asked({ ok: false, reason: "confirm", email: "a@example.com", asked: true });
     expect(w.get(".signin__actions .btn--primary").attributes("disabled")).toBeDefined();
   });
 
   it("leaves you on the page underneath for a no: nothing signed in, nowhere to go", async () => {
-    const w = await asked({ ok: false, reason: "confirm", email: "a@example.com", asked: true, evicts: false });
+    const w = await asked({ ok: false, reason: "confirm", email: "a@example.com", asked: true });
     await w.get(".signin__actions .btn--soft").trigger("click");
     await flushPromises();
     expect(useSignInLink().state.open).toBe(false);

@@ -237,7 +237,7 @@ img.sitemark {
 
 // Quiet text button — bare like --link, one step calmer: regular weight, faint
 // foreground, no chrome; darkens to primary foreground on hover. For tertiary/secondary text
-// actions (the Your-lists row actions, the packing "Clear checks"). Composes .btn,
+// actions (the Your-lists row actions). Composes .btn,
 // so it inherits the shared transition + disabled/active states.
 .btn--quiet {
   gap: var(--icon-gap);

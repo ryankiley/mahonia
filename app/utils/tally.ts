@@ -1,4 +1,4 @@
-// Six aggregate tallies, nothing attached: a count of times, not of people — the Legal
+// Five aggregate tallies, nothing attached: a count of times, not of people — the Legal
 // page's "cookieless, aggregate counts", extended from page views to a handful of
 // in-app actions (Ryan, 2026-09-05, so that which parts of the app get used stops
 // being a guess). Through @vercel/analytics' track; in dev it logs to the console, so a

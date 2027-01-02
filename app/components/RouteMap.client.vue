@@ -1135,7 +1135,6 @@ function openPopup(marker: Marker, content: HTMLElement) {
     offset: POPUP_OFFSET,
     maxWidth: "none",
     focusAfterOpen: false,
-    className: "routemap__popup",
   })
     .setLngLat(marker.getLngLat())
     .setDOMContent(content)
@@ -2277,7 +2276,7 @@ onBeforeUnmount(() => {
   -->
   <figure
     class="routemap"
-    :class="{ 'is-bare': shown === 'bare', 'is-expanded': expanded, 'is-readonly': readonly, 'is-night': scheme === 'dark', 'is-credit-open': creditOpen, 'is-editing': editing }"
+    :class="{ 'is-bare': shown === 'bare', 'is-expanded': expanded, 'is-night': scheme === 'dark', 'is-credit-open': creditOpen, 'is-editing': editing }"
     :style="{ '--routemap-ground': drawn ? groundColour(scheme) : 'var(--map-bare)' }"
   >
     <!-- The frame is what anything floating over the map is positioned against. It has to

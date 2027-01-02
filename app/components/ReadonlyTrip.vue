@@ -176,7 +176,7 @@ const endsAtFact = (i: number) => {
 };
 /** a part of a row's sub-line: its words, its class, what a screen reader hears before
  *  them, and whether it's an estimate, which wears a "~" for the eye */
-type SubPart = { t: string; c: string; sr?: string; approx?: boolean };
+type SubPart = { t: string; c?: string; sr?: string; approx?: boolean };
 const isPart = (p: SubPart | null): p is SubPart => !!p;
 /**
  * EVERY TIME THE EDITOR SHOWS (Ryan, 2026-12-07: "show all time on shared page"), in the
@@ -188,7 +188,7 @@ const whenPart = (typed: string, guess: string, sr = ""): SubPart | null => {
   if (typed) return { t: typed, c: "trip__when", ...(sr ? { sr: `${sr} at ` } : {}) };
   return guess ? { t: guess, c: "trip__when trip__guess", sr: sr ? `${sr} about ` : "About ", approx: true } : null;
 };
-const notePart = (note?: string): SubPart | null => (note ? { t: note, c: "trip__placenote" } : null);
+const notePart = (note?: string): SubPart | null => (note ? { t: note } : null);
 /** how far into its day a row on the route is, first under its name, as the editor's */
 const distPart = (m: number | null | undefined): SubPart | null => {
   const t = m == null ? "" : rowDistance(m, distanceUnit.value);

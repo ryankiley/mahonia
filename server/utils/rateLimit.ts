@@ -281,9 +281,9 @@ const RATE_LIMITS = {
   // what a trip day that's over had, one call to Open-Meteo's archive on a miss, a past
   // day's answer kept at the edge for a month
   "past-weather": 60,
-  // vault: capture is a debounced background write from an open editor (one per few
-  // seconds at worst); search is per-keystroke, like the catalog's, so it carries the
-  // same order of budget. Capture and a hand-typed add (gear-write) are the two
+  // vault: capture folds an open list's gear into My Gear, a few calls a minute at
+  // worst; search is per-keystroke, like the catalog's, so it carries the same order
+  // of budget. Capture and a hand-typed add (gear-write) are the two
   // endpoints that can MINT a gear, so between them these budgets cap how fast rows
   // can be conjured from nothing. Minting itself is idempotent per account — one
   // gear per user, enforced by the index — so what they bound is the writes.

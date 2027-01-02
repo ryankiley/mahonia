@@ -43,7 +43,6 @@ const TOKEN = "read-ahead-token";
 const record = (title: string): LocalListRecord => ({
   snapshot: snapshotFor({ shareCode: "AHEAD0000001", slug: "ahead-aaa111", title }),
   pending: [],
-  updatedAt: 1,
 });
 // the server's copy, so a load that reaches the network has something to adopt
 registerEndpoint("/api/edit/list", () => ({ snapshot: record("On the server").snapshot }));

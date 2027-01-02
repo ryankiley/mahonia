@@ -144,7 +144,7 @@ onMounted(() => {
     <div class="cal__head">
       <button
         type="button"
-        class="btn btn--icon btn--ghost cal__nav foreground-quiet"
+        class="btn btn--icon btn--ghost foreground-quiet"
         aria-label="Previous month"
         @click="step(-1)"
       >
@@ -155,7 +155,7 @@ onMounted(() => {
       <span class="cal__month" aria-live="polite">{{ monthLabel }}</span>
       <button
         type="button"
-        class="btn btn--icon btn--ghost cal__nav foreground-quiet"
+        class="btn btn--icon btn--ghost foreground-quiet"
         aria-label="Next month"
         @click="step(1)"
       >
@@ -174,7 +174,7 @@ onMounted(() => {
       <!-- keyed by DATE, not index: a month change must replace these nodes, not
            repaint them in place under whatever still holds focus -->
       <template v-for="(c, i) in cells" :key="c ? c.iso : `pad-${i}`">
-        <span v-if="!c" class="cal__pad" />
+        <span v-if="!c" />
         <!-- aria-selected covers the whole span, not just its two ends: the days
              between are as selected as the days bounding them, and marking only the
              ends told a screen reader the opposite of what the grid shows -->

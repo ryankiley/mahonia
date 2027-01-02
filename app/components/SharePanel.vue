@@ -334,7 +334,7 @@ const showWho = computed(() => new Set(activity.value.map((s) => whoKey(s.by))).
          change who holds the list. -->
     <div v-if="tab === 'share'" :id="panelId('share')" role="tabpanel" :aria-labelledby="tabId('share')">
       <p v-if="!canLink" class="t-muted share__note">You’re offline. Links need a connection.</p>
-      <ul v-else class="share__rows">
+      <ul v-else>
         <!-- the read-only link, and the edit link where there is one to copy or to make
              (linkRows) -->
         <li v-for="r in linkRows" :key="r.key">
@@ -402,7 +402,7 @@ const showWho = computed(() => new Set(activity.value.map((s) => whoKey(s.by))).
 
     <!-- EXPORT: the files. The link is the tab beside it. -->
     <div v-else :id="panelId('export')" role="tabpanel" :aria-labelledby="tabId('export')">
-      <ul class="share__rows">
+      <ul>
         <li v-for="item in exportItems" :key="item.key">
           <ShareRow :icon="item.icon" :label="item.label" :hint="item.hint" @click="act(item.run)">
             {{ item.format }}

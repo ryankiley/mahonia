@@ -12,7 +12,7 @@ export const UNITS: Unit[] = ["g", "kg", "oz", "lb"];
 /** Where a catalog weight comes from. One list, read by the seed's gate, the table's
  *  CHECK constraint and the connector's schema, so a fifth source can't be added to one
  *  and not the others. */
-export const WEIGHT_SOURCES = ["manufacturer", "measured", "community", "imported"] as const;
+export const WEIGHT_SOURCES = ["manufacturer", "measured", "community"] as const;
 export type WeightSource = (typeof WEIGHT_SOURCES)[number];
 
 // One field, not two booleans — structurally prevents "worn AND consumable".
@@ -370,7 +370,7 @@ export interface ListData {
    * The people splitting this load. OPTIONAL and `?? []`-coerced everywhere, like
    * `days` — lists written before this have no key at all.
    *
-   * PUBLIC, unlike `waypoints`: who carries what is list content the same way
+   * PUBLIC: who carries what is list content the same way
    * folders are (the whole point is a friend seeing their half over a share link), so
    * rowToSnapshot forwards it on every read path. The names are whatever the
    * owner typed — first names in practice — and renaming or removing a person is

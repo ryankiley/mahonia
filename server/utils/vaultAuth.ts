@@ -24,9 +24,7 @@ import { resolveSession } from "./authSession";
  * has to persist.
  *
  * So there is no vault token, no Authorization header on this path, and no
- * anonymous vault. The session cookie is the capability — which also happens to
- * fix the capture beacon: `navigator.sendBeacon` can't set headers, but it is
- * same-origin, so the cookie rides along on its own.
+ * anonymous vault. The session cookie is the capability.
  */
 
 /** The shared preamble of every resolver below: session or 401, and the vault the

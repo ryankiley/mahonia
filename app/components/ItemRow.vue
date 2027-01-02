@@ -1265,7 +1265,7 @@ function dismissFix() {
                   <!-- what the bag weighs by itself; the weight cell is the group's total -->
                   <span v-if="ownWeightShown" class="item__own">
                     <span v-if="cnameShown || variantShown || !productShown" class="item__gtype-dot" aria-hidden="true">{{ cnameShown || variantShown ? "·" : "Own weight" }}</span>
-                    <span v-if="item.qty > 1" class="item__own-unit">{{ item.qty }} ×</span>
+                    <span v-if="item.qty > 1">{{ item.qty }} ×</span>
                     <input
                       class="item__note item__gtype-input item__own-input"
                       :value="weightDisplay"
@@ -1279,7 +1279,7 @@ function dismissFix() {
                       @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
                       @change="onOwnWeight"
                     />
-                    <span class="item__own-unit">{{ rowUnit }}</span>
+                    <span>{{ rowUnit }}</span>
                   </span>
                 </span>
               </div>

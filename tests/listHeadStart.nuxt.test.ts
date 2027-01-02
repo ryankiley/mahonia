@@ -130,7 +130,7 @@ describe("load() on a page that asked ahead", () => {
 
   it("asks again when the answer is older than this device's copy", async () => {
     // another tab saved after the page asked and before the copy was read
-    const record: LocalListRecord = { snapshot: listAt(4, "Saved in the other tab"), pending: [], updatedAt: 1 };
+    const record: LocalListRecord = { snapshot: listAt(4, "Saved in the other tab"), pending: [] };
     idb.disk.set(localKey(TOKEN), record);
     answers = [() => ({ snapshot: listAt(3, "Before the save") }), () => ({ snapshot: listAt(4, "Saved in the other tab") })];
     openPageAt(`/e/${CODE}#${TOKEN}`);

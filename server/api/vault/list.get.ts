@@ -3,7 +3,7 @@ import { openPrivate } from "../../utils/authSession";
 import { resolveVaultForRead } from "../../utils/vaultAuth";
 import { listVaultItems } from "../../utils/vaultRepo";
 
-// The /vault page's read: every live row, most-recently-used first.
+// The /gear page's read: every live row, most-recently-used first.
 // `private, no-store` — this is one person's gear; nothing between us and them
 // may keep a copy.
 export default defineEventHandler(async (event) => {

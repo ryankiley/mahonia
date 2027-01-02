@@ -1135,7 +1135,7 @@ function onCorrected(res: { status: string; itemName?: string; waitsFor?: "sourc
             </button>
           </Tooltip>
           <!-- The account affordance. The editor has its own topbar and never renders
-               SiteTopbar, so until now edit AND checklist mode offered no way to sign
+               SiteTopbar, so until now the editor offered no way to sign
                in, reach your account, or sign out — on the one screen people spend
                their time. `compact` gives it the icon shape this glyph row needs. -->
           <AccountMenu compact has-gear-button />
@@ -1257,7 +1257,7 @@ function onCorrected(res: { status: string; itemName?: string; waitsFor?: "sourc
            views have always done (ReadonlyListView's h1). -->
       <ListHead :key="listKey" :snapshot="snapshot" />
       <!-- WHICH VIEW OF THIS LIST, under its name: the name, the trail and the dates are the
-           same on all three, and the tabs change what is below them. Part of the page, not
+           same on both, and the tabs change what is below them. Part of the page, not
            the chrome, so it scrolls away with everything else. -->
       <div class="editor__tabs">
         <ModeBar
@@ -1276,7 +1276,7 @@ function onCorrected(res: { status: string; itemName?: string; waitsFor?: "sourc
            route's distance), and two display-size figures on one screen would make you
            choose which one the page is about. The pack's weight isn't lost — it rides in
            the plan's chips, and per day in the burn-down column. -->
-      <!-- THE PAGE'S ONE BIG NUMBER, and one ELEMENT for all three views. It used to be
+      <!-- THE PAGE'S ONE BIG NUMBER, and one ELEMENT for both views. It used to be
            two — the weight inside TotalsBar, the distance inside TrailPlanPanel — so
            switching to planning unmounted one and mounted the other, and the figure
            jumped and re-counted every time. Here it stays put and only the value under it
@@ -1610,7 +1610,7 @@ function onCorrected(res: { status: string; itemName?: string; waitsFor?: "sourc
   }
 }
 /* The big figure sits between the switcher and whatever that switcher chose. Its own
-   space, because it belongs to neither — it is the page's headline in all three views. */
+   space, because it belongs to neither — it is the page's headline in both views. */
 /* NO margin of its own. The body is a flex column with its own gap (--body-gap), so a margin on
    the figure is a SECOND gap stacked on the first — which is how the number ended up 32px clear of
    the totals and 48 clear of the elevation chart, two different distances from two

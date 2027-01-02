@@ -6,9 +6,9 @@
 // production, where there's no build-time migration step and the schema is ensured
 // on first use). See server/db/schema.ts for what each table is for.
 //
-// Nothing here is required to use Mahonia. A list is opened by its edit link and a
-// vault by its vault link, both unchanged — an account only ever REMEMBERS
-// capabilities you already hold, so that you don't have to keep the links yourself.
+// Nothing here is required to make a list: one is opened by its edit link, unchanged.
+// An account REMEMBERS the links you already hold, so that you don't have to keep
+// them yourself, and it is what My Gear belongs to.
 
 export const ACCOUNT_DDL: string[] = [
   // display_name is optional, opt-in, and the only publicly visible part of an

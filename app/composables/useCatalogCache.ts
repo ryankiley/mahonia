@@ -17,7 +17,6 @@ import { idbRequest } from "~~/shared/idb";
 
 interface CatalogCacheRecord {
   items: LocalCatalogRow[];
-  updatedAt: number;
 }
 
 const DB_NAME = "mahonia-catalog";
@@ -59,7 +58,7 @@ export function useCatalogCache() {
   function persistSoon() {
     clearTimeout(persistTimer);
     persistTimer = setTimeout(() => {
-      void idbSet({ items: memItems, updatedAt: Date.now() });
+      void idbSet({ items: memItems });
     }, 1500);
   }
 
