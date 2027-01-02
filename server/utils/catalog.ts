@@ -124,9 +124,6 @@ export const CATALOG_DDL: string[] = [
   )`,
   // identity for idempotent upsert — coalesce so NULL brand/variant compare equal
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_catalog_identity ON catalog_items ((coalesce(brand,'')), name, (coalesce(variant,'')))`,
-  // The ranking index no query has ordered by since ranking left SQL for rankCandidates.
-  // Delete this statement once it has deployed.
-  `DROP INDEX IF EXISTS idx_catalog_rank`,
   // catalog_edits — the wiki history (Phase 3); see schema.ts for the rationale.
   // undo — an in-app verification's prior row fields, for revert_catalog_edit (schema.ts)
   `CREATE TABLE IF NOT EXISTS catalog_edits (
