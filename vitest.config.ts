@@ -44,7 +44,7 @@ export default defineVitestConfig({
     // default failed 117 tests, every one a timeout, while 4 workers passed them all):
     // CI's runner has four vCPUs, so a higher cap buys nothing where the full suite
     // actually runs; and locally this machine is shared with other sessions' suites
-    // and Ryan's own work — see "Checking a change" in CLAUDE.md for why a full local
+    // and Ryan's own work — see "CI is the gate" in CLAUDE.md for why a full local
     // run is the exception now, not the routine.
     maxWorkers: 4,
   },

@@ -45,8 +45,8 @@ export default defineEventHandler(async (event) => {
     confirmed: body?.confirmed === true,
   });
   if (redeemed.kind === "confirm") {
-    const { email, asked, evicts } = redeemed;
-    return { ok: false as const, reason: "confirm" as const, email, asked, evicts };
+    const { email, asked } = redeemed;
+    return { ok: false as const, reason: "confirm" as const, email, asked };
   }
   if (redeemed.kind === "invalid") {
     // An ordinary answer, not a 401: the request is malformed or stale, and a 401

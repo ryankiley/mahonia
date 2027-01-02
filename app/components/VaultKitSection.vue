@@ -231,7 +231,7 @@ watch(
         </VaultGearRow>
         <!-- put away from My Gear: listed by name, it stops counting and can only come out -->
         <li v-else :data-item-id="kitLine(kit.id, part.id)" class="kitsec__line kitsec__line--gone iconrow">
-          <span class="kitsec__name t-clip">{{ itemDisplayName(part.brand, part.name, part.variant) }} <span class="kitsec__gone">· removed</span></span>
+          <span class="kitsec__name t-clip">{{ itemDisplayName(part.brand, part.name, part.variant) }} · removed</span>
           <TipButton
             v-if="!readonly"
             :icon="IconCircleMinus"

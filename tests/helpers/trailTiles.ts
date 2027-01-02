@@ -30,8 +30,8 @@ export function en(p: LatLon): { e: number; n: number } {
   return { e: (p.lon - CORNER.lon) * M_PER_DEG * COS, n: (p.lat - CORNER.lat) * M_PER_DEG };
 }
 
-/** A straight line east from the corner, a point every `step` metres. */
-export const east = (toM: number, step = 50): LatLon[] => Array.from({ length: toM / step + 1 }, (_, i) => at(i * step, 0));
+/** A straight line east from the corner, a point every 50 metres. */
+export const east = (toM: number): LatLon[] => Array.from({ length: toM / 50 + 1 }, (_, i) => at(i * 50, 0));
 
 /** A line's length in metres, as the app measures it. */
 export const lengthM = (pts: readonly LatLon[]) => cumulativeM(pts).at(-1)!;

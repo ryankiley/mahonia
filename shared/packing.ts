@@ -43,7 +43,7 @@
 //
 // Nothing here reconciles a group's stored flag from its children. The box and the
 // count both derive, so a bare group's flag is inert rather than wrong; "Clear checks"
-// still reaches it (GearEditor shows that button whenever anything in view is packed,
+// still reaches it (the editor's menu offers it whenever anything in view is packed,
 // precisely so a flag no box draws is never stranded).
 import type { Item } from "./types";
 import { matchesSelection, type PersonSelection } from "./people";

@@ -64,7 +64,7 @@ const partEntry = (p: VaultKitPart): VaultRowView => ({
 });
 // grams, and each piece in the unit its owner picked for it; the reader's choice isn't
 // kept, as on a shared list
-const unit = ref<Unit>("g");
+const unit: Unit = "g";
 
 const title = computed(() => (data.value ? sharedGearTitle(data.value) : ""));
 const summary = computed(() => (data.value ? sharedGearSummary(data.value) : ""));
@@ -134,7 +134,7 @@ useSeoMeta({
             bare
           />
         </VaultSection>
-        <p v-if="!pieces.length" class="t-muted sharedgear__none">
+        <p v-if="!pieces.length" class="t-muted">
           No gear here yet.
         </p>
       </template>

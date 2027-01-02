@@ -55,13 +55,13 @@ beforeEach(() => {
 describe("writing a live list to the device", () => {
   it("stores the record exactly as JSON carries it, and no proxy", async () => {
     const live = reactive(list());
-    const record: LocalListRecord = { snapshot: live, pending: [{ t: "updateItem", id: "a", patch: { packed: true } }] as never, updatedAt: 7 };
+    const record: LocalListRecord = { snapshot: live, pending: [{ t: "updateItem", id: "a", patch: { packed: true } }] as never };
 
     await useLocalListStore().set(KEY, record);
 
     expect(idb.puts).toHaveLength(1);
     const stored = idb.puts[0]!.value as LocalListRecord;
-    expect(JSON.stringify(stored)).toBe(JSON.stringify({ snapshot: list(), pending: record.pending, updatedAt: 7 }));
+    expect(JSON.stringify(stored)).toBe(JSON.stringify({ snapshot: list(), pending: record.pending }));
     expect(stored.snapshot.items[1]).not.toHaveProperty("personId");
     expect(stored.snapshot.items[2]!.unitWeightMg).toBeNull();
     expect(proxiesIn(stored)).toBe(0);
@@ -71,18 +71,18 @@ describe("writing a live list to the device", () => {
     const live = reactive(list());
     // filtering through the proxy hands back the rows as proxies, into a plain array
     live.items = live.items.filter((i) => i.id !== "b");
-    await useLocalListStore().set(KEY, { snapshot: live, pending: [], updatedAt: 1 });
+    await useLocalListStore().set(KEY, { snapshot: live, pending: [] });
 
     const stored = idb.puts[0]!.value as LocalListRecord;
     const expected = list();
     expected.items = expected.items.filter((i) => i.id !== "b");
-    expect(JSON.stringify(stored)).toBe(JSON.stringify({ snapshot: expected, pending: [], updatedAt: 1 }));
+    expect(JSON.stringify(stored)).toBe(JSON.stringify({ snapshot: expected, pending: [] }));
     expect(proxiesIn(stored)).toBe(0);
   });
 
   it("stores a copy, which a later edit to the live list leaves alone", async () => {
     const live = reactive(list());
-    await useLocalListStore().set(KEY, { snapshot: live, pending: [], updatedAt: 1 });
+    await useLocalListStore().set(KEY, { snapshot: live, pending: [] });
     live.items[0]!.name = "Renamed";
     live.title = "Renamed list";
 

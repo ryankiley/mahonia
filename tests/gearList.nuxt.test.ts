@@ -563,7 +563,7 @@ describe("useGearList — what My Gear holds of this list", () => {
       gear({ id: "i3", name: "Water", brand: undefined, qty: 3, unitWeightMg: 3_000_000, classification: "consumable" }),
     ]);
   const onDevice = (snapshot: ListSnapshot) =>
-    records.set(localKey(TOKEN), { snapshot, pending: [], updatedAt: 1 });
+    records.set(localKey(TOKEN), { snapshot, pending: [] });
 
   it("reads a stored water count off the device copy folded, weighing what it did", async () => {
     onDevice(countedWater());

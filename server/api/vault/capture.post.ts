@@ -7,8 +7,8 @@ import { VAULT_CAPTURE_MAX, type VaultCapture, type VaultKitCapture } from "../.
 
 // Fold the gear in an open list into the holder's vault.
 //
-// The client sends the list's whole capture set (deduped, fingerprinted, and only
-// when that fingerprint changed — see app/composables/useVault.ts), not a delta.
+// The client sends the whole capture set it means (deduped — see
+// app/composables/useVault.ts), not a delta.
 // Sending the full set makes the endpoint idempotent: a replayed or duplicated
 // request re-upserts the same rows and changes nothing but `times_seen`, so the
 // offline queue and a flaky connection need no reconciliation logic.
@@ -51,10 +51,8 @@ export default defineEventHandler(async (event) => {
   // is open but empty never brings a vault into existence.
   if (!items.length && !kit) return { ok: true, captured: 0, keys: [] };
 
-  // The beacon carries no header — `navigator.sendBeacon` can't set one — but it
-  // is same-origin, so the session cookie rides along and IS the capability. That
-  // is the whole reason this endpoint needed a body token under link ownership and
-  // doesn't now.
+  // The session cookie IS the capability: no body token, as there was under link
+  // ownership.
   const { db, vaultId } = await resolveOrMintVault(event);
   if (kit) {
     const res = await captureKit(db, vaultId, kit, items, { overwriteWeight: body?.overwriteWeight === true });

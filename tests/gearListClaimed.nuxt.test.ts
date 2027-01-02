@@ -242,7 +242,6 @@ describe("useGearList — a claimed open (share code + session, no token held)",
     records.set(claimedLocalKey(CODE), {
       snapshot: snapshotFor("Alpine Loop"),
       pending: [],
-      updatedAt: 1,
     });
     failOpens = true;
     try {
@@ -316,7 +315,7 @@ describe("useGearList — a claimed open (share code + session, no token held)",
     // The hydrate path stamps before the server answers; a 401 with the session
     // resolved signed-in can only mean the CLAIM is dead (unclaimed or deleted on
     // another device), and the bare address must stop offering to resume it.
-    records.set(claimedLocalKey(CODE), { snapshot: snapshotFor("Alpine Loop"), pending: [], updatedAt: 1 });
+    records.set(claimedLocalKey(CODE), { snapshot: snapshotFor("Alpine Loop"), pending: [] });
     sessionResolved(true);
     refuseOpens = true;
     try {
@@ -338,7 +337,7 @@ describe("useGearList — a claimed open (share code + session, no token held)",
     // itself unanswered (offline, or still being asked) that is as likely the session
     // as the claim, and forgetting on it lost where you left off for a list the
     // account still holds.
-    records.set(claimedLocalKey(CODE), { snapshot: snapshotFor("Alpine Loop"), pending: [], updatedAt: 1 });
+    records.set(claimedLocalKey(CODE), { snapshot: snapshotFor("Alpine Loop"), pending: [] });
     sessionUnresolved();
     refuseOpens = true;
     try {
@@ -420,7 +419,7 @@ describe("useGearList — a claimed open (share code + session, no token held)",
   // as merely offline for the length of a dropped connection took the dead-end's frank
   // wording down with it, and came back to re-fire everything that watches for the verdict.
   it("stays missing through a dropped connection, with a copy on screen", async () => {
-    records.set(claimedLocalKey(CODE), { snapshot: snapshotFor("Alpine Loop"), pending: [], updatedAt: 1 });
+    records.set(claimedLocalKey(CODE), { snapshot: snapshotFor("Alpine Loop"), pending: [] });
     sessionResolved(true);
     refuseOpens = true;
     try {
@@ -447,7 +446,7 @@ describe("useGearList — a claimed open (share code + session, no token held)",
   // after the open was refused must not read as the list having come back, which started
   // the retries, the queue and the ledger stamp all over again.
   it("stays missing when a flush answers after the open was refused", async () => {
-    records.set(claimedLocalKey(CODE), { snapshot: snapshotFor("Alpine Loop"), pending: [], updatedAt: 1 });
+    records.set(claimedLocalKey(CODE), { snapshot: snapshotFor("Alpine Loop"), pending: [] });
     sessionResolved(true);
     _setFlushBackoff(5);
     refuseOpens = true;
@@ -649,7 +648,7 @@ describe("useGearList — a claimed open (share code + session, no token held)",
       signedInAs = { owner: "1", account: "aaaa" };
       document.cookie = "mh_signed_in=1; path=/";
       document.cookie = "mh_session_owner=1; path=/";
-      const kept = { snapshot: snapshotFor(RENAME.title), pending: [{ t: "setMeta" as const, patch: RENAME }], updatedAt: 1 };
+      const kept = { snapshot: snapshotFor(RENAME.title), pending: [{ t: "setMeta" as const, patch: RENAME }] };
       records.set(`${claimedLocalKey(CODE)}:aaaa`, kept);
       expect(await onDevice()).toBeUndefined();
       localStorage.setItem("gear.account.now.v1.1", "aaaa");

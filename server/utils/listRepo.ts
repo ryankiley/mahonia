@@ -226,9 +226,8 @@ export function rowToSnapshot(row: SnapshotRow): ListSnapshot {
     days: data.days ?? [],
     // People ride every read path, the same way days do — who carries what is
     // list CONTENT (the point of the feature is a friend seeing their half over
-    // a share link), where `packed` above is one person's progress and waypoints
-    // below are a location. The names are owner-typed labels, removable and
-    // renameable like folder names.
+    // a share link), where `packed` above is one person's progress. The names are
+    // owner-typed labels, removable and renameable like folder names.
     people: data.people ?? [],
     // The route and its waypoints ride every read path, like the days they belong to:
     // a share link shows the map, the pins and the facts read off the line (Ryan,

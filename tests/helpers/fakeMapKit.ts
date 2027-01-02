@@ -143,9 +143,7 @@ export class FakeMap extends Evented {
   private maxZoom: number;
   dragPan: Handler;
   cooperativeGestures: Handler;
-  touchZoomRotate = new Handler(true);
   scrollZoom = new Handler(true);
-  keyboard = new Handler(true);
 
   constructor(options: Record<string, unknown>) {
     super();
@@ -244,9 +242,6 @@ export class FakeMap extends Evented {
     const layer = this.getLayer(id)! as Layer & { layout?: Record<string, unknown> };
     layer.layout = { ...layer.layout, [name]: value };
     return this;
-  }
-  getLayoutProperty(id: string, name: string) {
-    return (this.getLayer(id) as (Layer & { layout?: Record<string, unknown> }) | undefined)?.layout?.[name];
   }
   setTerrain(terrain: Record<string, unknown> | null) {
     this.terrain = terrain;

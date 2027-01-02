@@ -18,7 +18,6 @@ import type { ListMeta, ListSnapshot, TripDay } from "./types";
 export interface LocalListRecord {
   snapshot: ListSnapshot;
   pending: Op[]; // ops applied locally but not yet acknowledged by the server
-  updatedAt: number;
 }
 
 /**

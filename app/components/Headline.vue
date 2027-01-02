@@ -11,7 +11,7 @@
 //
 // Deliberately dumb: it holds no opinion about what the number means. The composing view
 // decides which figure the page is about, and this only knows how to show one and let you
-// change its unit — which is why the same gesture works in all three.
+// change its unit — which is why the same gesture works in both views.
 const props = defineProps<{
   /** the number, already formatted and WITHOUT its unit */
   value: string;

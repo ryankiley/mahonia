@@ -386,7 +386,7 @@ function create() {
     const left = !accountIsHere();
     const filedFor = account ?? undefined;
     if (left && !pending.length) return void store.del(key, filedFor, { keepUnsent: true });
-    store.set(key, { snapshot: snapshot.value, pending: pending.slice(), updatedAt: Date.now() }, filedFor);
+    store.set(key, { snapshot: snapshot.value, pending: pending.slice() }, filedFor);
   }
 
   // Mirror to IndexedDB, debounced — local writes are cheap but frequent (every

@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 import * as schema from "../server/db/schema";
 import { ACCOUNT_DDL } from "../server/utils/accountSchema";
 import {
-  MAGIC_LINK_TTL_MS,
   MAX_LIVE_LINKS,
   claimUnverifiedAccount,
   consumeMagicToken,
@@ -178,7 +177,7 @@ describe("a sign-in link signs in only the browser that asked, unasked", () => {
     const token = await issueMagicToken(db, userId, asker);
     for (const browserHash of [null, sha256Hex("some other browser")]) {
       const out = await redeemMagicLink(db, token, { browserHash, confirmed: false });
-      expect(out).toEqual({ kind: "confirm", email: "ryan@example.com", asked: true, evicts: false });
+      expect(out).toEqual({ kind: "confirm", email: "ryan@example.com", asked: true });
     }
     // still good for the yes that follows
     expect(await unspent()).toBe(1);
@@ -205,15 +204,6 @@ describe("a sign-in link signs in only the browser that asked, unasked", () => {
     const out = await redeemMagicLink(db, token, { browserHash: null, confirmed: false });
     // `asked: false`, so the page doesn't tell them it was asked for elsewhere
     expect(out).toMatchObject({ kind: "confirm", asked: false });
-  });
-
-  it("says when signing in will clear the account of whoever was there first", async () => {
-    // a passkey signup nobody has proved the address for: the page has to say what
-    // redeeming does, because for one of its two readers that is the whole point
-    const squatted = await createAccount(db, "taken@example.com");
-    const token = await issueMagicToken(db, squatted!.id);
-    const out = await redeemMagicLink(db, token, { browserHash: null, confirmed: false });
-    expect(out).toMatchObject({ kind: "confirm", email: "taken@example.com", evicts: true });
   });
 
   it("gives a dead link one answer, asked or confirmed", async () => {
@@ -417,17 +407,10 @@ describe("sweepExpiredAuth", () => {
     expect(rows.map((r) => r.tokenHash)).toEqual(["live"]);
   });
 
-  it("drops long-spent links but keeps a just-consumed one briefly", async () => {
-    // a link consumed seconds ago stays, so a double-click gets "already used"
-    // rather than a bare "unknown link" while the first click sets up its session
+  it("drops a link when it expires, spent or not", async () => {
     await db.insert(schema.authTokens).values([
       { tokenHash: "fresh-consumed", userId, expiresAt: new Date(Date.now() + 60_000), consumedAt: new Date() },
-      {
-        tokenHash: "old-consumed",
-        userId,
-        expiresAt: new Date(Date.now() + 60_000),
-        consumedAt: new Date(Date.now() - MAGIC_LINK_TTL_MS - 60_000),
-      },
+      { tokenHash: "expired-consumed", userId, expiresAt: new Date(Date.now() - 60_000), consumedAt: new Date(Date.now() - 120_000) },
       { tokenHash: "expired", userId, expiresAt: new Date(Date.now() - 60_000) },
     ]);
     await sweepExpiredAuth(db);

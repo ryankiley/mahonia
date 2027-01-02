@@ -309,7 +309,6 @@ describe("a list opened through an account, when the same person comes and goes"
     const kept: LocalListRecord = {
       snapshot: { ...fresh(), title: RENAME.title },
       pending: [typedThere],
-      updatedAt: Date.now(),
     };
     records.set(accountSlot(claimedLocalKey(CODE), "aaaa"), structuredClone(kept));
 

@@ -128,7 +128,7 @@ export const catalogItems = pgTable(
     // food rows only; null everywhere else. A pick pre-fills the row's kcal with it.
     kcal: integer("kcal"),
     // REQUIRED provenance — forces every row to declare where its weight came from
-    weightSource: text("weight_source").notNull(), // manufacturer|measured|community|imported
+    weightSource: text("weight_source").notNull(), // manufacturer|measured|community
     sourceUrl: text("source_url"), // the citation (manufacturer spec page preferred)
     productUrl: text("product_url"), // optional buy/official link, distinct from the citation
     verified: boolean("verified").notNull().default(false), // owner-curated trust
@@ -417,8 +417,8 @@ export const vaultItems = pgTable(
  * same lighter in the cook kit and the fire kit); the vault's totals count it once,
  * where it is filed, and a kit adds only its own weight to them.
  *
- * No FK, like the rest of the vault: the links are deleted with the vault (the
- * purge), and a put-away part keeps its link so it can come back counted.
+ * No FK, like the rest of the vault: the links are deleted with the vault (account
+ * deletion), and a put-away part keeps its link so it can come back counted.
  */
 export const vaultKitParts = pgTable(
   "vault_kit_parts",
@@ -434,9 +434,9 @@ export const vaultKitParts = pgTable(
 // ---------------------------------------------------------------------------
 // THE OPTIONAL ACCOUNT LAYER
 //
-// Nothing below is required to use Mahonia. A list opens by its edit link and a
-// vault by its vault link, both unchanged. An account does one job: it REMEMBERS
-// those links, so they don't have to be carried between devices by hand.
+// Nothing below is required to make a list: one opens by its edit link, unchanged.
+// An account REMEMBERS those links, so they don't have to be carried between
+// devices by hand, and it is what My Gear belongs to (see vaults above).
 //
 // Identity is an email address and nothing else — no name, no password, no
 // profile. Sign-in is a single-use emailed link, so there is no password to

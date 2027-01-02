@@ -8,7 +8,7 @@
 // contains no usable credential.
 
 import { randomBytes } from "node:crypto";
-import { and, desc, eq, gt, isNull, lt, notInArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lt, notInArray, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
 import { createError, deleteCookie, getCookie, setCookie } from "h3";
 import { authTokens, credentials, listSnapshots, lists, oauthCodes, sessions, users, vaults } from "../db/schema";
@@ -308,9 +308,8 @@ type Redemption =
   /** A good link in a browser that didn't ask for it: nothing is spent, and the
    *  page asks the person, naming the account, before sending it again. `asked`
    *  is whether any browser asked (the welcome mail's link was asked for by
-   *  nobody); `evicts` is whether signing in will clear the account of whoever
-   *  was there first (claimUnverifiedAccount). The page words itself by both. */
-  | { kind: "confirm"; email: string; asked: boolean; evicts: boolean }
+   *  nobody), and the page words itself by it. */
+  | { kind: "confirm"; email: string; asked: boolean }
   /** `sameBrowser`: redeemed by the browser that asked, not on a person's yes. */
   | { kind: "ok"; user: RedeemedUser; sameBrowser: boolean };
 
@@ -332,7 +331,7 @@ export async function redeemMagicLink(
 ): Promise<Redemption> {
   if (!rawToken) return { kind: "invalid" };
   const pending = await db
-    .select({ email: users.email, emailVerified: users.emailVerified, browserHash: authTokens.browserHash })
+    .select({ email: users.email, browserHash: authTokens.browserHash })
     .from(authTokens)
     .innerJoin(users, eq(users.id, authTokens.userId))
     .where(redeemable(rawToken, new Date()))
@@ -341,7 +340,7 @@ export async function redeemMagicLink(
   if (!row) return { kind: "invalid" };
   const sameBrowser = !!row.browserHash && row.browserHash === from.browserHash;
   if (!sameBrowser && !from.confirmed) {
-    return { kind: "confirm", email: row.email, asked: !!row.browserHash, evicts: !row.emailVerified };
+    return { kind: "confirm", email: row.email, asked: !!row.browserHash };
   }
   const user = await consumeMagicToken(db, rawToken);
   return user ? { kind: "ok", user, sameBrowser } : { kind: "invalid" };
@@ -786,7 +785,7 @@ export async function reapUnusedAccounts(db: Db): Promise<number> {
 }
 
 /**
- * Drop expired sessions and spent magic links. Cheap, index-backed, and safe to
+ * Drop expired sessions and magic links. Cheap, index-backed, and safe to
  * run repeatedly — called opportunistically from the link-request path (a rare,
  * heavily rate-limited endpoint) so the two tables can't grow without bound
  * without needing a cron of their own.
@@ -799,17 +798,7 @@ export async function sweepExpiredAuth(db: Db): Promise<void> {
     // the connector's authorization codes live a minute; the ones nobody redeemed go
     // with the same sweep rather than their own
     db.delete(oauthCodes).where(lt(oauthCodes.expiresAt, now)),
-    db
-      .delete(authTokens)
-      .where(
-        or(
-          lt(authTokens.expiresAt, now),
-          // a consumed link is spent the moment it's redeemed, but keep it briefly so
-          // a user double-clicking their link gets "already used" rather than a bare
-          // "unknown link" while the first click's session is still being set up.
-          // An unconsumed link's NULL compares as NULL, never true, so it is left alone.
-          lt(authTokens.consumedAt, new Date(now.getTime() - MAGIC_LINK_TTL_MS)),
-        ),
-      ),
+    // a link, spent or not, goes when it expires: a spent one has fifteen minutes at most
+    db.delete(authTokens).where(lt(authTokens.expiresAt, now)),
   ]);
 }

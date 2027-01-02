@@ -17,13 +17,13 @@ let served: ListSnapshot | undefined;
 
 /**
  * The four routes a load-then-edit touches, as the optimistic-snapshot suites want
- * them: the list as `listResponse()` says, a poll that reports nothing new, the
+ * them: the list last handed to openList, a poll that reports nothing new, the
  * fire-and-forget ranking ping, and a mutate that swallows writes — these cases are
  * about the snapshot the reducer builds, not about what reaches the server.
  * File-global, like every registerEndpoint: call it once at module scope.
  */
-export function registerEditorEndpoints(listResponse: () => unknown = () => served): void {
-  registerEndpoint("/api/edit/list", () => ({ snapshot: listResponse() }));
+export function registerEditorEndpoints(): void {
+  registerEndpoint("/api/edit/list", () => ({ snapshot: served }));
   registerEndpoint("/api/edit/changes", () => ({ version: 1 }));
   registerEndpoint("/api/catalog/use", () => ({}));
   registerEndpoint("/api/edit/mutate", { method: "POST", handler: () => ({ ok: true }) });

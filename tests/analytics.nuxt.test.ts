@@ -1,4 +1,4 @@
-// The counting, kept off the first load. Vercel's page views and the six in-app tallies run
+// The counting, kept off the first load. Vercel's page views and the five in-app tallies run
 // through one runtime (@vercel/analytics/nuxt/runtime), which used to be imported up front by
 // the package's own Nuxt module and by utils/tally. Both now ask for it when it is wanted: the
 // plugin once the page is idle, a tally when there is something to count. That it is OFF the
