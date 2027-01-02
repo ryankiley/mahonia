@@ -168,6 +168,7 @@ const {
   personFilterAttr,
   personSlotById,
   shown,
+  switching,
   sortedFolders,
   tripLengthM,
   ungrouped,
@@ -178,16 +179,6 @@ const {
 const ungroupedRows = computed(() => rowCount(ungrouped.value, childrenByParent.value));
 const itemDnd = useItemDnd();
 const anyItemDrag = computed(() => itemDnd.dragId.value != null);
-
-// THE TRIP SWITCH IS A CROSSFADE, both ways, and nothing here runs it. The view on screen
-// is state (useEditorMode's `shown`, the mode's own view half a fade late) and the fade
-// is a cover's, in CSS (atoms/modeswitch.scss): it comes down over the view that leaves,
-// the views change places under it, and it lifts off the one that arrives, already on
-// its final pixels. A script here used to lift the leaving view out of the flow at its
-// own box while each view faded on its own opacity. An opacity on a view has the
-// browser paint the whole view into a layer of its own to blend it, and in WebKit that
-// is the entire list, top to bottom: 100ms or more to start a fade and again to end
-// one on a 190-row list, where a cover the colour of the page costs nothing.
 
 // the map behind Trip, started on the press or the hover that says it's coming, or on the
 // switch itself when a key made it (useMapWarm)
@@ -1228,8 +1219,7 @@ function onCorrected(res: { status: string; itemName?: string; waitsFor?: "sourc
       </div>
     </header>
 
-    <!-- data-mode is the view picked, data-shown the one on screen, half a fade late
-         (useEditorMode, atoms/modeswitch.scss) -->
+    <!-- data-shown is the view on screen, a beat behind the one picked (useShownView) -->
     <!-- data-filter-person narrows the rows to one person with
          one body attribute, matched in CSS against each row's
          own data-person (atoms/item.scss). Absent = everyone. -->
@@ -1242,7 +1232,6 @@ function onCorrected(res: { status: string; itemName?: string; waitsFor?: "sourc
       tabindex="-1"
       class="wrap editor__body"
       :class="{ 'has-people': people.length > 0 }"
-      :data-mode="mode"
       :data-shown="shown"
       :data-filter-person="personFilterAttr"
     >
@@ -1295,7 +1284,7 @@ function onCorrected(res: { status: string; itemName?: string; waitsFor?: "sourc
            that isn't stays mounted and is display: none (atoms/modeswitch.scss). The box
            is what the Trip crossfade's cover covers, so the headline above it stays put
            through a switch. -->
-      <div class="editor__views">
+      <div class="editor__views viewswap" :class="{ 'is-switching': switching }">
         <!-- view.*: while narrowed to one person the chips, the bar and the category
              legend all describe that person's pack. The `??` never runs — see the
              `view` computed — it only narrows the type for the template. -->
@@ -1667,13 +1656,11 @@ function onCorrected(res: { status: string; itemName?: string; waitsFor?: "sourc
      the read views already give the same seam (.view is a --space-6 column). */
   gap: var(--body-gap);
 }
-/* The views' box carries the body's column on: the same gap between its blocks, and the
-   corner the Trip crossfade's cover is placed from (atoms/modeswitch.scss). */
+/* The views' box carries the body's column on: the same gap between its blocks. */
 .editor__views {
   display: flex;
   flex-direction: column;
   gap: var(--body-gap);
-  position: relative;
 }
 /* the first-run pointer moved out of the column and onto the list switcher it
    points at — it lives in ListMenu now, tethered to that control */

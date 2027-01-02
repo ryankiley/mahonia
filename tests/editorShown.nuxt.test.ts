@@ -1,8 +1,8 @@
 // The view on screen (useEditorMode's `shown`): the gear or the plan. A switch to or from
 // Trip is a crossfade under a cover (atoms/modeswitch.scss), and the views change places
-// where the cover is opaque, half a fade after the press. Until then the view that leaves
+// where the cover is opaque, a beat after the press. Until then the view that leaves
 // is still the one shown: nothing is torn down or built in the frame of the press, and a
-// tap in that sixth of a second lands on the cover, not on a view that is fading (Ryan,
+// tap in that moment lands on the cover, not on a view that is fading (Ryan,
 // 2026-12-08, on what the tab-switch passes had left: "Yes, all four").
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
@@ -13,9 +13,9 @@ async function openedIn(stored: string | null) {
   localStorage.clear();
   if (stored) localStorage.setItem("gear.mode.v1", stored);
   const { useEditorMode } = await import("~/composables/useEditorMode");
-  const { springCss } = await import("~/utils/spring");
-  // when the cover is opaque: half the fade's length after the press
-  return { em: useEditorMode(), half: springCss("fade").duration / 2 };
+  const { swapDelayMs } = await import("~/composables/useShownView");
+  // when the cover hides the view that leaves, and the two change places
+  return { em: useEditorMode(), beat: swapDelayMs() };
 }
 
 describe("the view on screen", () => {
@@ -40,12 +40,12 @@ describe("the view on screen", () => {
   });
 
   it("is still the view that leaves until the cover is down, and then the one that arrives", async () => {
-    const { em, half } = await openedIn(null);
-    expect(half).toBeGreaterThan(0);
+    const { em, beat } = await openedIn(null);
+    expect(beat).toBeGreaterThan(0);
     em.mode.value = "plan";
     await nextTick();
     expect(em.shown.value).toBe("gear");
-    vi.advanceTimersByTime(half - 1);
+    vi.advanceTimersByTime(beat - 1);
     expect(em.shown.value).toBe("gear");
     vi.advanceTimersByTime(1);
     expect(em.shown.value).toBe("plan");
@@ -53,32 +53,32 @@ describe("the view on screen", () => {
     em.mode.value = "edit";
     await nextTick();
     expect(em.shown.value).toBe("plan");
-    vi.advanceTimersByTime(half);
+    vi.advanceTimersByTime(beat);
     expect(em.shown.value).toBe("gear");
   });
 
   it("never swaps when the switch is taken back while the cover is still coming down", async () => {
-    const { em, half } = await openedIn(null);
+    const { em, beat } = await openedIn(null);
     em.mode.value = "plan";
     await nextTick();
-    vi.advanceTimersByTime(half / 2);
+    vi.advanceTimersByTime(beat / 2);
     em.mode.value = "edit";
     await nextTick();
     for (let i = 0; i < 8; i++) {
-      vi.advanceTimersByTime(half / 2);
+      vi.advanceTimersByTime(beat / 2);
       expect(em.shown.value).toBe("gear");
     }
   });
 
   it("swaps back, as late again, when the switch is taken back after the views changed places", async () => {
-    const { em, half } = await openedIn(null);
+    const { em, beat } = await openedIn(null);
     em.mode.value = "plan";
     await nextTick();
-    vi.advanceTimersByTime(half);
+    vi.advanceTimersByTime(beat);
     expect(em.shown.value).toBe("plan");
     em.mode.value = "edit";
     await nextTick();
-    vi.advanceTimersByTime(half - 1);
+    vi.advanceTimersByTime(beat - 1);
     expect(em.shown.value).toBe("plan");
     vi.advanceTimersByTime(1);
     expect(em.shown.value).toBe("gear");
@@ -96,15 +96,15 @@ describe("the view on screen", () => {
   });
 
   it("goes with the last switch when one with no motion overtakes one still fading", async () => {
-    const { em, half } = await openedIn(null);
+    const { em, beat } = await openedIn(null);
     em.mode.value = "plan";
     await nextTick();
-    vi.advanceTimersByTime(half / 2);
+    vi.advanceTimersByTime(beat / 2);
     document.documentElement.dataset.input = "keyboard";
     em.mode.value = "edit";
     await nextTick();
     expect(em.shown.value).toBe("gear");
-    vi.advanceTimersByTime(half * 4);
+    vi.advanceTimersByTime(beat * 4);
     expect(em.shown.value).toBe("gear");
   });
 });

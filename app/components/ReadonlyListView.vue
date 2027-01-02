@@ -122,6 +122,8 @@ watch(view, (v) => {
 });
 // the map behind Trip, started on the press or the hover that says it's coming (useMapWarm)
 const warmMap = useMapWarm(() => !!props.list?.routeGeometry);
+// the one on screen, a beat behind the one picked, as the editor's is (useShownView)
+const { shown, switching } = useShownView(() => view.value);
 const VIEW_MODES = [
   { key: "gear", label: "Gear" },
   { key: "trip", label: "Trip" },
@@ -142,11 +144,12 @@ const profile = computed(() => parseProfile(props.list?.trailProfile));
 const hasTrip = computed(() => days.value.length > 0 || profile.value.length > 0);
 // A trip taken off the list while the reader was on it (the page asks again when they
 // come back) goes back to the gear, which is all there is: left on "trip", the page would
-// be blank with no bar to leave it by. Unloaded too, so a trip added later loads when
-// it's opened, not into a hidden box.
+// be blank with no bar to leave it by. With no fade, since nobody pressed anything and the
+// trip is already gone. Unloaded too, so a trip added later loads when it's opened, not
+// into a hidden box.
 watch(hasTrip, (has) => {
   if (has) return;
-  view.value = "gear";
+  view.value = shown.value = "gear";
   tripOpened.value = false;
 });
 
@@ -262,51 +265,55 @@ const figure = computed(() => {
       @intent="(k) => k === 'trip' && warmMap()"
     />
 
-    <!-- The big number (the weight, or on the Trip tab the trip's length), then what the
-         pack is made of, which is the Gear tab's alone (Ryan, 2026-12-07: "hide the
-         packing gear line on the trip tab"). v-show, so a tab switch doesn't rebuild it,
-         and the column's gap collapses with it. -->
-    <div class="view__figure">
-      <Headline
-        :value="figure.value"
-        :unit="figure.unit"
-        :options="figure.options"
-        :label="figure.label"
-        :trigger-label="`${figure.value} ${figure.unit}, change unit`"
-        :caption="figure.caption"
-        @pick="figure.pick"
-      />
-      <TotalsBar v-show="view === 'gear'" :list="list" :totals="totals" :person-filter="personFilter ?? null" :length-m="lengthM" />
-    </div>
-    <!-- The trip: the route's profile, its map and every day on it, as the editor's Trip
-         tab reads them (ReadonlyTrip). Loaded when a reader first opens it, then kept. -->
-    <LazyReadonlyTrip v-if="list && hasTrip && tripOpened" v-show="view === 'trip'" :list="list" :all-items="allItems" :on-screen="view === 'trip'" />
+    <!-- The big number: the weight, or on the Trip tab the trip's length. Above the views'
+         box, so it stays put through a switch and counts from one to the other. -->
+    <Headline
+      :value="figure.value"
+      :unit="figure.unit"
+      :options="figure.options"
+      :label="figure.label"
+      :trigger-label="`${figure.value} ${figure.unit}, change unit`"
+      :caption="figure.caption"
+      @pick="figure.pick"
+    />
 
-    <!-- whose half of the load — the editor's chips, readonly (no manage button).
-         SSR'd like the rest of the page (the names are already in the rows below);
-         the filter itself is client state that starts, and renders, as Everyone.
-         The heading names the block for a first-time viewer — every other block on
-         this page has one, and an unlabelled row of names doesn't say it filters. -->
-    <section v-if="people?.length" v-show="view === 'gear'" class="view__people">
-      <p class="t-label">People</p>
-      <PeopleBar
-        :people="people"
-        :selected="personFilter ?? null"
-        :show-unassigned="showUnassigned"
-        :weights="chipWeights"
-        @pick="(id) => $emit('pick-person', id)"
-      />
-    </section>
+    <!-- THE VIEWS, one on screen at a time, in the box the crossfade's cover lies over
+         (atoms/modeswitch.scss). v-show, so a switch rebuilds neither. -->
+    <div class="view__views viewswap" :class="{ 'is-switching': switching }">
+      <!-- what the pack is made of, which is the Gear tab's alone (Ryan, 2026-12-07: "hide
+           the packing gear line on the trip tab") -->
+      <TotalsBar v-show="shown === 'gear'" :list="list" :totals="totals" :person-filter="personFilter ?? null" :length-m="lengthM" />
 
-    <!-- a filter that matches nothing says so, with the same way back the editor offers -->
-    <FilterEmpty v-if="view === 'gear' && filteredEmptyName" :name="filteredEmptyName" @clear="$emit('pick-person', null)" />
+      <!-- The trip: the route's profile, its map and every day on it, as the editor's Trip
+           tab reads them (ReadonlyTrip). Loaded when a reader first opens it, then kept. -->
+      <LazyReadonlyTrip v-if="list && hasTrip && tripOpened" v-show="shown === 'trip'" :list="list" :all-items="allItems" :on-screen="shown === 'trip'" />
 
-    <div v-show="view === 'gear'" class="view__folders">
-      <ReadonlyFolderSection v-for="f in shownFolders" :key="f.id" :folder="f" :items="itemsByFolder.get(f.id) ?? NO_ITEMS" />
-      <section v-if="ungrouped.length">
-        <h2 class="t-label view__ungrouped">Unfiled</h2>
-        <ReadonlyItemRow v-for="it in ungrouped" :key="it.id" :item="it" />
+      <!-- whose half of the load — the editor's chips, readonly (no manage button).
+           SSR'd like the rest of the page (the names are already in the rows below);
+           the filter itself is client state that starts, and renders, as Everyone.
+           The heading names the block for a first-time viewer — every other block on
+           this page has one, and an unlabelled row of names doesn't say it filters. -->
+      <section v-if="people?.length" v-show="shown === 'gear'" class="view__people">
+        <p class="t-label">People</p>
+        <PeopleBar
+          :people="people"
+          :selected="personFilter ?? null"
+          :show-unassigned="showUnassigned"
+          :weights="chipWeights"
+          @pick="(id) => $emit('pick-person', id)"
+        />
       </section>
+
+      <!-- a filter that matches nothing says so, with the same way back the editor offers -->
+      <FilterEmpty v-if="shown === 'gear' && filteredEmptyName" :name="filteredEmptyName" @clear="$emit('pick-person', null)" />
+
+      <div v-show="shown === 'gear'" class="view__folders">
+        <ReadonlyFolderSection v-for="f in shownFolders" :key="f.id" :folder="f" :items="itemsByFolder.get(f.id) ?? NO_ITEMS" />
+        <section v-if="ungrouped.length">
+          <h2 class="t-label view__ungrouped">Unfiled</h2>
+          <ReadonlyItemRow v-for="it in ungrouped" :key="it.id" :item="it" />
+        </section>
+      </div>
     </div>
   </main>
 
@@ -334,13 +341,11 @@ const figure = computed(() => {
   flex-direction: column;
   gap: var(--space-5); /* the editor's --body-gap, so a list and its share page line up */
 }
-/* the big number and the breakdown under it, at the editor's body gap (--body-gap), the
-   clearance a display-size figure's optical mass needs before the chips under it stop
-   reading as its caption */
-.view__figure {
+/* the views' box carries the page's column on */
+.view__views {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: inherit;
 }
 /* the title/head block and the quiet lines under it (who + edited, the offline line
    when the list is a copy, then route + dates), kept tight (--space-1) so the name and

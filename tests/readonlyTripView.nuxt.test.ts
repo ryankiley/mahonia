@@ -73,13 +73,14 @@ const withTrip = (over: Partial<ListSnapshot> = {}) =>
     ],
   });
 
-// the Trip view loads when a reader opens it (LazyReadonlyTrip), so its days are there
-// once the chunk has resolved
+// the Trip view loads when a reader opens it (LazyReadonlyTrip), and takes the gear's place
+// a beat after the press (useShownView), so it's there once both have happened
 const openTrip = async (w: VueWrapper) => {
   await w.findAll('[role="radio"]').find((b) => b.text().includes("Trip"))!.trigger("click");
   await vi.waitFor(async () => {
     await flushPromises();
     expect(w.find(".trip__day").exists()).toBe(true);
+    expect(w.get(".trip").isVisible()).toBe(true);
   }, { timeout: 5000 });
   return w.findAll(".trip__day");
 };
@@ -89,7 +90,7 @@ describe("the share page's mode bar", () => {
     const w = mountView(withTrip());
     expect(w.find('[role="radiogroup"]').exists()).toBe(true);
     const order = [...w.get("main.view").element.children].map((el) => el.className);
-    expect(order.slice(0, 3)).toEqual(["view__header", "modebar", "view__figure"]);
+    expect(order.slice(0, 3)).toEqual(["view__header", "modebar", "headline"]);
   });
 
   it("draws no bar on a list with no trip", () => {
@@ -647,6 +648,7 @@ describe("a day picked under the share page's map", () => {
     await w.findAll(".daykey [role='radio']").find((c) => c.text().startsWith("Day 2"))!.trigger("click");
     expect(visible()).toBe(1);
     await w.findAll('[role="radio"]').find((b) => b.text().includes("Gear"))!.trigger("click");
+    await vi.waitFor(() => expect(w.get(".trip").isVisible()).toBe(false));
     await openTrip(w);
     expect(visible()).toBe(2);
   });
